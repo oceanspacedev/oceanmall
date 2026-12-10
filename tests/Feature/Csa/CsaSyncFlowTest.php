@@ -1,0 +1,426 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Csa;
+
+use App\Integrations\Csa\Actions\CancelOrderInCsa;
+use App\Integrations\Csa\Actions\SyncOrderToCsa;
+use App\Integrations\Csa\Exceptions\CsaApiException;
+use App\Integrations\Csa\Jobs\CancelOrderInCsaJob;
+use App\Integrations\Csa\Jobs\SyncOrderToCsaJob;
+use App\Integrations\Csa\Livewire\CsaOrderSync;
+use App\Integrations\Csa\Models\CsaSyncRecord;
+use App\Integrations\Csa\Support\CsaSettings;
+use App\Models\OrderShipment;
+use App\Models\Product;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use InvalidArgumentException;
+use Livewire\Livewire;
+use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Events\Orders\OrderCancelled;
+use Shopper\Core\Events\Orders\OrderCompleted;
+use Shopper\Core\Events\Orders\OrderPaid;
+use Shopper\Core\Models\Inventory;
+use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderAddress;
+use Shopper\Core\Models\OrderItem;
+use Shopper\Core\Models\PaymentMethod;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+final class CsaSyncFlowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config()->set('csa.base_url', 'https://csa-core.example.test/api');
+        config()->set('csa.secret_key', 'csa-secret-test-key');
+        config()->set('csa.enabled', true);
+        config()->set('csa.api_type', 'bjual_x');
+        config()->set('csa.trigger', 'on_paid');
+        config()->set('csa.auto_cancel', true);
+        config()->set('csa.default_bank_code', 'KTOKO');
+        config()->set('csa.shipping_reason_code', 'R-ONGKIR');
+        config()->set('csa.bank_map', ['komerce-va-bca' => 'BBCA1']);
+        config()->set('csa.warehouse_map', ['oceanmall-cirebon' => 'GDG01']);
+
+        resolve(CsaSettings::class)->flush();
+    }
+
+    public function test_bjual_add_posts_exact_spec_payload_satisfies_crosscheck_and_is_idempotent(): void
+    {
+        $order = $this->createPaidOrder(
+            unitPrice: 150_000,
+            qty: 2,
+            lineDiscount: 20_000,
+            headerDiscount: 10_000,
+            shippingCost: 15_000,
+        );
+        // Expected grand total: (150_000 * 2 - 20_000) - 10_000 + 15_000 = 285_000.
+
+        $captured = null;
+
+        Http::fake([
+            'https://csa-core.example.test/api/bjual_x' => function (Request $request) use (&$captured) {
+                $captured = $request;
+
+                return Http::response([
+                    'result' => true,
+                    'onsuccess' => [
+                        'csiteid' => 'PUSAT',
+                        'ccusid' => 'CUST-OM',
+                        'ccusnam' => 'OCEANMALL ONLINE',
+                        'cwhseid' => 'GDG01',
+                        'cconum' => 'BJ-202612-0001',
+                    ],
+                ], 200);
+            },
+        ]);
+
+        $record = resolve(SyncOrderToCsa::class)->handle($order);
+
+        $this->assertNotNull($captured);
+        $this->assertSame('csa-secret-test-key', $captured->header('secretkey')[0] ?? null);
+
+        $body = $captured->data();
+        $this->assertSame('add', $body['action']);
+        $this->assertSame('', $body['bjualHeaderInfo']['ccusid']); // SecretKey context
+        $this->assertSame('GDG01', $body['bjualHeaderInfo']['cwhseid']);
+        $this->assertSame($order->number, $body['bjualHeaderInfo']['ctrxnum_pos']);
+        $this->assertSame(10_000, $body['bjualHeaderInfo']['nrpdisc']);
+        $this->assertSame(15_000, $body['bjualHeaderInfo']['nadj']);
+        $this->assertSame('R-ONGKIR', $body['bjualHeaderInfo']['creason']);
+
+        // Line items
+        $this->assertCount(1, $body['lineItemsInfo']);
+        $line = $body['lineItemsInfo'][0];
+        $this->assertSame(1, $line['nline']);
+        $this->assertSame('SKU-RAPA-01', $line['cstocode']);
+        $this->assertSame(2, $line['nqjual']);
+        $this->assertSame(150_000, $line['nhrgjua']);
+        $this->assertSame(20_000, $line['nrpdisc']);
+
+        // Exact CSA crosscheck invariant (spec page 4)
+        $itemsNet = ($line['nhrgjua'] * $line['nqjual']) - ($line['nrpdisc'] ?? 0);
+        $expectedPay = $itemsNet - ($body['bjualHeaderInfo']['nrpdisc'] ?? 0) + ($body['bjualHeaderInfo']['nadj'] ?? 0) + ($body['bjualHeaderInfo']['nadj2'] ?? 0);
+        $this->assertSame(285_000, $expectedPay);
+        $this->assertSame($expectedPay, $body['paymentInfo'][0]['namount']);
+        $this->assertSame('BBCA1', $body['paymentInfo'][0]['cbnkid']);
+
+        // Stored CSA identifiers
+        $this->assertSame(CsaSyncRecord::STATUS_SYNCED, $record->status);
+        $this->assertSame('PUSAT', $record->csa_site_id);
+        $this->assertSame('CUST-OM', $record->csa_customer_id);
+        $this->assertSame('BJ-202612-0001', $record->csa_document_number);
+
+        // Idempotency: calling sync again must NOT send a second HTTP request
+        $again = resolve(SyncOrderToCsa::class)->handle($order);
+        $this->assertSame($record->id, $again->id);
+        Http::assertSentCount(1);
+    }
+
+    public function test_bjual_cancel_sends_exact_stored_triple_from_add_response(): void
+    {
+        $order = $this->createPaidOrder();
+
+        Http::fake([
+            'https://csa-core.example.test/api/bjual_x' => Http::sequence()
+                ->push([
+                    'result' => true,
+                    'onsuccess' => [
+                        'csiteid' => 'PUSAT',
+                        'ccusid' => 'CUST-OM',
+                        'ccusnam' => 'OCEANMALL',
+                        'cwhseid' => 'GDG01',
+                        'cconum' => 'BJ-9991',
+                    ],
+                ], 200)
+                ->push([
+                    'result' => true,
+                    'onsuccess' => [
+                        'csiteid' => 'PUSAT',
+                        'ccusid' => 'CUST-OM',
+                        'ccusnam' => 'OCEANMALL',
+                        'cconum' => 'BJ-9991',
+                    ],
+                ], 200),
+        ]);
+
+        resolve(SyncOrderToCsa::class)->handle($order);
+        $cancelled = resolve(CancelOrderInCsa::class)->handle($order);
+
+        $this->assertNotNull($cancelled);
+        $this->assertSame(CsaSyncRecord::STATUS_CANCELLED, $cancelled->status);
+        $this->assertNotNull($cancelled->cancelled_at);
+
+        Http::assertSent(static function (Request $request) use ($order): bool {
+            $data = $request->data();
+
+            return ($data['action'] ?? null) === 'cancel'
+                && ($data['bjualHeaderInfo']['ccusid'] ?? null) === 'CUST-OM'
+                && ($data['bjualHeaderInfo']['ctrxnum_pos'] ?? null) === $order->number
+                && ($data['bjualHeaderInfo']['cconum'] ?? null) === 'BJ-9991';
+        });
+    }
+
+    public function test_bso_add_and_cancel_follow_spec_including_surat_jalan_failure(): void
+    {
+        config()->set('csa.api_type', 'bso_x');
+        config()->set('csa.ppn_percent', 11);
+        resolve(CsaSettings::class)->flush();
+
+        $order = $this->createPaidOrder();
+
+        Http::fake([
+            'https://csa-core.example.test/api/bso_x' => Http::sequence()
+                ->push([
+                    'result' => true,
+                    'onsuccess' => [
+                        'csiteid' => 'PUSAT',
+                        'ccusid' => 'CUST-OM',
+                        'ccusnam' => 'OCEANMALL',
+                        'csonum' => 'SO-2026-0042',
+                    ],
+                ], 200)
+                ->push([
+                    'result' => false,
+                    'onfail' => [
+                        'cerror' => 'SO sudah memiliki Surat Jalan dan Pengiriman',
+                    ],
+                ], 200),
+        ]);
+
+        $synced = resolve(SyncOrderToCsa::class)->handle($order);
+        $this->assertSame(CsaSyncRecord::API_BSO, $synced->api_type);
+        $this->assertSame('SO-2026-0042', $synced->csa_document_number);
+        $this->assertSame($order->number, $synced->request_payload['soHeaderInfo']['ccustpo'] ?? null);
+        $this->assertSame(11, (int) ($synced->request_payload['soHeaderInfo']['npctppn'] ?? 0));
+
+        try {
+            resolve(CancelOrderInCsa::class)->handle($order);
+            $this->fail('Expected CsaApiException when CSA rejects cancel on HTTP 200 result=false');
+        } catch (CsaApiException $e) {
+            $this->assertFalse($e->retryable);
+            $this->assertStringContainsString('Surat Jalan', $e->getMessage());
+        }
+
+        $synced->refresh();
+        $this->assertSame(CsaSyncRecord::STATUS_CANCEL_FAILED, $synced->status);
+        $this->assertStringContainsString('Surat Jalan', (string) $synced->last_error);
+
+        Http::assertSent(static function (Request $request) use ($order): bool {
+            $data = $request->data();
+
+            return ($data['action'] ?? null) === 'cancel'
+                && ($data['soHeaderInfo']['ccusid'] ?? null) === 'CUST-OM'
+                && ($data['soHeaderInfo']['custpo'] ?? null) === $order->number
+                && ($data['soHeaderInfo']['csonum'] ?? null) === 'SO-2026-0042';
+        });
+    }
+
+    public function test_missing_bank_code_fails_fast_without_http_request(): void
+    {
+        config()->set('csa.default_bank_code', '');
+        config()->set('csa.bank_map', []);
+        resolve(CsaSettings::class)->flush();
+
+        $order = $this->createPaidOrder();
+        Http::fake();
+
+        try {
+            resolve(SyncOrderToCsa::class)->handle($order);
+            $this->fail('Expected InvalidArgumentException for unmapped CSA bank code.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertStringContainsString('cbnkid', $e->getMessage());
+        }
+
+        Http::assertNothingSent();
+
+        $record = CsaSyncRecord::query()->where('order_id', $order->id)->firstOrFail();
+        $this->assertSame(CsaSyncRecord::STATUS_FAILED, $record->status);
+    }
+
+    public function test_lifecycle_events_dispatch_jobs_according_to_trigger_setting(): void
+    {
+        Queue::fake();
+        $order = $this->createPaidOrder();
+
+        // Trigger = on_paid
+        event(new OrderPaid($order));
+        Queue::assertPushed(SyncOrderToCsaJob::class, 1);
+
+        // Trigger = on_completed ignores OrderPaid and reacts to OrderCompleted
+        Queue::fake();
+        config()->set('csa.trigger', 'on_completed');
+        resolve(CsaSettings::class)->flush();
+
+        event(new OrderPaid($order));
+        Queue::assertNotPushed(SyncOrderToCsaJob::class);
+
+        event(new OrderCompleted($order));
+        Queue::assertPushed(SyncOrderToCsaJob::class, 1);
+
+        // OrderCancelled dispatches CancelOrderInCsaJob only when order has a CSA record
+        Queue::fake();
+        event(new OrderCancelled($order));
+        Queue::assertNotPushed(CancelOrderInCsaJob::class);
+
+        CsaSyncRecord::query()->create([
+            'order_id' => $order->id,
+            'api_type' => CsaSyncRecord::API_BJUAL,
+            'document_kind' => CsaSyncRecord::KIND_SALE,
+            'pos_reference' => $order->number,
+            'status' => CsaSyncRecord::STATUS_SYNCED,
+            'csa_customer_id' => 'CUST-OM',
+            'csa_document_number' => 'BJ-100',
+        ]);
+
+        event(new OrderCancelled($order));
+        Queue::assertPushed(CancelOrderInCsaJob::class, 1);
+    }
+
+    public function test_csa_sync_pending_command_and_order_detail_livewire_card_work(): void
+    {
+        $adminRole = Role::query()->firstOrCreate([
+            'name' => config('shopper.admin.roles.admin', 'administrator'),
+            'guard_name' => 'web',
+        ]);
+        $admin = User::factory()->create();
+        $admin->assignRole($adminRole);
+
+        $order = $this->createPaidOrder();
+
+        Http::fake([
+            'https://csa-core.example.test/api/bjual_x' => Http::response([
+                'result' => true,
+                'onsuccess' => [
+                    'csiteid' => 'PUSAT',
+                    'ccusid' => 'CUST-OM',
+                    'ccusnam' => 'OCEANMALL',
+                    'cwhseid' => 'GDG01',
+                    'cconum' => 'BJ-LIVEWIRE-1',
+                ],
+            ], 200),
+        ]);
+
+        $this->actingAs($admin);
+
+        Livewire::test(CsaOrderSync::class, ['order' => $order])
+            ->call('togglePayload')
+            ->assertSee('bjualHeaderInfo')
+            ->call('syncNow')
+            ->assertSee('BJ-LIVEWIRE-1')
+            ->assertSee('Tersinkron');
+
+        // Backfill another paid order via CLI --sync
+        $order2 = $this->createPaidOrder();
+        $this->artisan('csa:sync-pending', ['--sync' => true])
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('csa_sync_records', [
+            'order_id' => $order2->id,
+            'status' => CsaSyncRecord::STATUS_SYNCED,
+        ]);
+    }
+
+    private function createPaidOrder(
+        int $unitPrice = 100_000,
+        int $qty = 1,
+        int $lineDiscount = 0,
+        int $headerDiscount = 0,
+        int $shippingCost = 10_000,
+    ): Order {
+        $customer = User::factory()->create([
+            'first_name' => 'Budi',
+            'last_name' => 'Santoso',
+        ]);
+
+        $paymentMethod = PaymentMethod::query()->firstOrCreate(
+            ['slug' => 'komerce-va-bca'],
+            [
+                'title' => 'BCA Virtual Account',
+                'driver' => 'komerce',
+                'is_enabled' => true,
+            ],
+        );
+
+        $inventory = Inventory::query()->firstOrCreate(
+            ['code' => 'oceanmall-cirebon'],
+            [
+                'name' => 'OceanMall Cirebon',
+                'email' => 'wh@oceanmall.test',
+                'street_address' => 'Jl. Tuparev 109F',
+                'postal_code' => '45153',
+                'city' => 'Cirebon',
+                'is_default' => true,
+            ],
+        );
+
+        $shippingAddress = OrderAddress::query()->create([
+            'first_name' => 'Budi',
+            'last_name' => 'Santoso',
+            'street_address' => 'Jl. Sudirman No. 1',
+            'postal_code' => '10220',
+            'city' => 'Jakarta Pusat',
+            'state' => 'DKI Jakarta',
+            'phone' => '08123456789',
+            'country_name' => 'Indonesia',
+        ]);
+
+        $product = Product::query()->where('sku', 'SKU-RAPA-01')->first()
+            ?? Product::factory()->standard()->create([
+                'name' => 'RAPAtech Charger 30W',
+                'sku' => 'SKU-RAPA-01',
+                'published_at' => now()->subDay(),
+            ]);
+
+        $grandTotal = ($unitPrice * $qty - $lineDiscount) - $headerDiscount + $shippingCost;
+
+        $order = Order::factory()->create([
+            'number' => 'ORD-CSA-'.uniqid(),
+            'customer_id' => $customer->id,
+            'payment_method_id' => $paymentMethod->id,
+            'shipping_address_id' => $shippingAddress->id,
+            'price_amount' => $grandTotal,
+            'currency_code' => 'IDR',
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'paid_at' => now(),
+        ]);
+
+        OrderItem::query()->create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+            'product_type' => $product->getMorphClass(),
+            'name' => $product->name,
+            'sku' => $product->sku,
+            'quantity' => $qty,
+            'unit_price_amount' => $unitPrice,
+            'discount_amount' => $lineDiscount,
+        ]);
+
+        OrderShipment::query()->create([
+            'order_id' => $order->id,
+            'inventory_id' => $inventory->id,
+            'carrier_code' => 'jne',
+            'carrier_name' => 'JNE',
+            'service_code' => 'REG',
+            'service_name' => 'REG',
+            'cost' => $shippingCost,
+            'currency_code' => 'IDR',
+            'status' => 'pending',
+            'driver' => 'rajaongkir',
+        ]);
+
+        return $order->refresh();
+    }
+}

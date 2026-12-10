@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Integrations\Biteship\BiteshipServiceProvider;
+use App\Integrations\Csa\CsaServiceProvider;
 use App\Integrations\KiriminAja\KiriminAjaServiceProvider;
 use App\Integrations\Komerce\KomerceServiceProvider;
 use App\Integrations\Midtrans\MidtransServiceProvider;
@@ -31,4 +32,5 @@ return [
     MidtransServiceProvider::class,
     BiteshipServiceProvider::class,
     KiriminAjaServiceProvider::class,
+    CsaServiceProvider::class,
 ];

@@ -156,7 +156,7 @@ final class OrderController extends Controller
                     'carrier_logo' => resolve(CarrierLogos::class)->forCode($shipment->carrier_code),
                     'cost' => $shipment->cost,
                     'currency' => $shipment->currency_code,
-                    'can_track' => ! $isCancelled && $hasAwb && $shippingCapabilities->trackerFor($shipment) !== null,
+                    'can_track' => ! $isCancelled && ! $isSuperseded && $hasAwb && $shippingCapabilities->trackerFor($shipment) !== null,
                     'tracking_history' => $history,
                 ];
             });
@@ -166,12 +166,19 @@ final class OrderController extends Controller
         );
         $discountTotal = (int) $order->items->sum(static fn ($item): int => (int) $item->discount_amount);
         $liveShipments = $orderShipments->reject(
-            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED,
+            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
+                || ShipmentMetadata::isSupersededByReship($shipment, $orderShipments),
         );
-        $activeCost = (int) $liveShipments->sum('cost');
+        $activeCost = (int) $liveShipments->sum(
+            static fn (OrderShipment $shipment): int => ShipmentMetadata::effectiveCost($shipment, $orderShipments),
+        );
         $shippingTotal = ($liveShipments->isNotEmpty() && $activeCost > 0)
             ? $activeCost
-            : ($orderShipments->isNotEmpty() ? (int) $orderShipments->sum('cost') : (int) ($order->shippingOption?->price ?? 0));
+            : ($orderShipments->isNotEmpty()
+                ? (int) $orderShipments
+                    ->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $orderShipments))
+                    ->sum('cost')
+                : (int) ($order->shippingOption?->price ?? 0));
         $taxTotal = (int) ($order->tax_amount ?? 0);
         $taxInclusive = ($grossSubtotal - $discountTotal + $shippingTotal) === (int) $order->price_amount;
 

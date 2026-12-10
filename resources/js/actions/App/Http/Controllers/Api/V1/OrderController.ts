@@ -176,7 +176,7 @@ show.head = (args: { number: string | number } | [number: string | number ] | st
     show.form = showForm
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::showProof
- * @see app/Http/Controllers/Api/V1/OrderController.php:459
+ * @see app/Http/Controllers/Api/V1/OrderController.php:466
  * @route '/api/v1/orders/{number}/payment-proofs/{proof}'
  */
 export const showProof = (args: { number: string | number, proof: number | { id: number } } | [number: string | number, proof: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -191,7 +191,7 @@ showProof.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::showProof
- * @see app/Http/Controllers/Api/V1/OrderController.php:459
+ * @see app/Http/Controllers/Api/V1/OrderController.php:466
  * @route '/api/v1/orders/{number}/payment-proofs/{proof}'
  */
 showProof.url = (args: { number: string | number, proof: number | { id: number } } | [number: string | number, proof: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -219,7 +219,7 @@ showProof.url = (args: { number: string | number, proof: number | { id: number }
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::showProof
- * @see app/Http/Controllers/Api/V1/OrderController.php:459
+ * @see app/Http/Controllers/Api/V1/OrderController.php:466
  * @route '/api/v1/orders/{number}/payment-proofs/{proof}'
  */
 showProof.get = (args: { number: string | number, proof: number | { id: number } } | [number: string | number, proof: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -228,7 +228,7 @@ showProof.get = (args: { number: string | number, proof: number | { id: number }
 })
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::showProof
- * @see app/Http/Controllers/Api/V1/OrderController.php:459
+ * @see app/Http/Controllers/Api/V1/OrderController.php:466
  * @route '/api/v1/orders/{number}/payment-proofs/{proof}'
  */
 showProof.head = (args: { number: string | number, proof: number | { id: number } } | [number: string | number, proof: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -238,7 +238,7 @@ showProof.head = (args: { number: string | number, proof: number | { id: number 
 
     /**
 * @see \App\Http\Controllers\Api\V1\OrderController::showProof
- * @see app/Http/Controllers/Api/V1/OrderController.php:459
+ * @see app/Http/Controllers/Api/V1/OrderController.php:466
  * @route '/api/v1/orders/{number}/payment-proofs/{proof}'
  */
     const showProofForm = (args: { number: string | number, proof: number | { id: number } } | [number: string | number, proof: number | { id: number } ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -248,7 +248,7 @@ showProof.head = (args: { number: string | number, proof: number | { id: number 
 
             /**
 * @see \App\Http\Controllers\Api\V1\OrderController::showProof
- * @see app/Http/Controllers/Api/V1/OrderController.php:459
+ * @see app/Http/Controllers/Api/V1/OrderController.php:466
  * @route '/api/v1/orders/{number}/payment-proofs/{proof}'
  */
         showProofForm.get = (args: { number: string | number, proof: number | { id: number } } | [number: string | number, proof: number | { id: number } ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -257,7 +257,7 @@ showProof.head = (args: { number: string | number, proof: number | { id: number 
         })
             /**
 * @see \App\Http\Controllers\Api\V1\OrderController::showProof
- * @see app/Http/Controllers/Api/V1/OrderController.php:459
+ * @see app/Http/Controllers/Api/V1/OrderController.php:466
  * @route '/api/v1/orders/{number}/payment-proofs/{proof}'
  */
         showProofForm.head = (args: { number: string | number, proof: number | { id: number } } | [number: string | number, proof: number | { id: number } ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -273,7 +273,7 @@ showProof.head = (args: { number: string | number, proof: number | { id: number 
     showProof.form = showProofForm
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::retryPayment
- * @see app/Http/Controllers/Api/V1/OrderController.php:285
+ * @see app/Http/Controllers/Api/V1/OrderController.php:292
  * @route '/api/v1/orders/{number}/retry-payment'
  */
 export const retryPayment = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -288,7 +288,7 @@ retryPayment.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::retryPayment
- * @see app/Http/Controllers/Api/V1/OrderController.php:285
+ * @see app/Http/Controllers/Api/V1/OrderController.php:292
  * @route '/api/v1/orders/{number}/retry-payment'
  */
 retryPayment.url = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -316,7 +316,7 @@ retryPayment.url = (args: { number: string | number } | [number: string | number
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::retryPayment
- * @see app/Http/Controllers/Api/V1/OrderController.php:285
+ * @see app/Http/Controllers/Api/V1/OrderController.php:292
  * @route '/api/v1/orders/{number}/retry-payment'
  */
 retryPayment.post = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -326,7 +326,7 @@ retryPayment.post = (args: { number: string | number } | [number: string | numbe
 
     /**
 * @see \App\Http\Controllers\Api\V1\OrderController::retryPayment
- * @see app/Http/Controllers/Api/V1/OrderController.php:285
+ * @see app/Http/Controllers/Api/V1/OrderController.php:292
  * @route '/api/v1/orders/{number}/retry-payment'
  */
     const retryPaymentForm = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -336,7 +336,7 @@ retryPayment.post = (args: { number: string | number } | [number: string | numbe
 
             /**
 * @see \App\Http\Controllers\Api\V1\OrderController::retryPayment
- * @see app/Http/Controllers/Api/V1/OrderController.php:285
+ * @see app/Http/Controllers/Api/V1/OrderController.php:292
  * @route '/api/v1/orders/{number}/retry-payment'
  */
         retryPaymentForm.post = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -347,7 +347,7 @@ retryPayment.post = (args: { number: string | number } | [number: string | numbe
     retryPayment.form = retryPaymentForm
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::syncPayment
- * @see app/Http/Controllers/Api/V1/OrderController.php:313
+ * @see app/Http/Controllers/Api/V1/OrderController.php:320
  * @route '/api/v1/orders/{number}/sync-payment'
  */
 export const syncPayment = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -362,7 +362,7 @@ syncPayment.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::syncPayment
- * @see app/Http/Controllers/Api/V1/OrderController.php:313
+ * @see app/Http/Controllers/Api/V1/OrderController.php:320
  * @route '/api/v1/orders/{number}/sync-payment'
  */
 syncPayment.url = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -390,7 +390,7 @@ syncPayment.url = (args: { number: string | number } | [number: string | number 
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::syncPayment
- * @see app/Http/Controllers/Api/V1/OrderController.php:313
+ * @see app/Http/Controllers/Api/V1/OrderController.php:320
  * @route '/api/v1/orders/{number}/sync-payment'
  */
 syncPayment.post = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -400,7 +400,7 @@ syncPayment.post = (args: { number: string | number } | [number: string | number
 
     /**
 * @see \App\Http\Controllers\Api\V1\OrderController::syncPayment
- * @see app/Http/Controllers/Api/V1/OrderController.php:313
+ * @see app/Http/Controllers/Api/V1/OrderController.php:320
  * @route '/api/v1/orders/{number}/sync-payment'
  */
     const syncPaymentForm = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -410,7 +410,7 @@ syncPayment.post = (args: { number: string | number } | [number: string | number
 
             /**
 * @see \App\Http\Controllers\Api\V1\OrderController::syncPayment
- * @see app/Http/Controllers/Api/V1/OrderController.php:313
+ * @see app/Http/Controllers/Api/V1/OrderController.php:320
  * @route '/api/v1/orders/{number}/sync-payment'
  */
         syncPaymentForm.post = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -421,7 +421,7 @@ syncPayment.post = (args: { number: string | number } | [number: string | number
     syncPayment.form = syncPaymentForm
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::track
- * @see app/Http/Controllers/Api/V1/OrderController.php:338
+ * @see app/Http/Controllers/Api/V1/OrderController.php:345
  * @route '/api/v1/orders/{number}/shipments/{shipment}/track'
  */
 export const track = (args: { number: string | number, shipment: string | number } | [number: string | number, shipment: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -436,7 +436,7 @@ track.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::track
- * @see app/Http/Controllers/Api/V1/OrderController.php:338
+ * @see app/Http/Controllers/Api/V1/OrderController.php:345
  * @route '/api/v1/orders/{number}/shipments/{shipment}/track'
  */
 track.url = (args: { number: string | number, shipment: string | number } | [number: string | number, shipment: string | number ], options?: RouteQueryOptions) => {
@@ -462,7 +462,7 @@ track.url = (args: { number: string | number, shipment: string | number } | [num
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::track
- * @see app/Http/Controllers/Api/V1/OrderController.php:338
+ * @see app/Http/Controllers/Api/V1/OrderController.php:345
  * @route '/api/v1/orders/{number}/shipments/{shipment}/track'
  */
 track.post = (args: { number: string | number, shipment: string | number } | [number: string | number, shipment: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -472,7 +472,7 @@ track.post = (args: { number: string | number, shipment: string | number } | [nu
 
     /**
 * @see \App\Http\Controllers\Api\V1\OrderController::track
- * @see app/Http/Controllers/Api/V1/OrderController.php:338
+ * @see app/Http/Controllers/Api/V1/OrderController.php:345
  * @route '/api/v1/orders/{number}/shipments/{shipment}/track'
  */
     const trackForm = (args: { number: string | number, shipment: string | number } | [number: string | number, shipment: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -482,7 +482,7 @@ track.post = (args: { number: string | number, shipment: string | number } | [nu
 
             /**
 * @see \App\Http\Controllers\Api\V1\OrderController::track
- * @see app/Http/Controllers/Api/V1/OrderController.php:338
+ * @see app/Http/Controllers/Api/V1/OrderController.php:345
  * @route '/api/v1/orders/{number}/shipments/{shipment}/track'
  */
         trackForm.post = (args: { number: string | number, shipment: string | number } | [number: string | number, shipment: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -493,7 +493,7 @@ track.post = (args: { number: string | number, shipment: string | number } | [nu
     track.form = trackForm
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::confirmReceived
- * @see app/Http/Controllers/Api/V1/OrderController.php:363
+ * @see app/Http/Controllers/Api/V1/OrderController.php:370
  * @route '/api/v1/orders/{number}/confirm-received'
  */
 export const confirmReceived = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -508,7 +508,7 @@ confirmReceived.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::confirmReceived
- * @see app/Http/Controllers/Api/V1/OrderController.php:363
+ * @see app/Http/Controllers/Api/V1/OrderController.php:370
  * @route '/api/v1/orders/{number}/confirm-received'
  */
 confirmReceived.url = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -536,7 +536,7 @@ confirmReceived.url = (args: { number: string | number } | [number: string | num
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::confirmReceived
- * @see app/Http/Controllers/Api/V1/OrderController.php:363
+ * @see app/Http/Controllers/Api/V1/OrderController.php:370
  * @route '/api/v1/orders/{number}/confirm-received'
  */
 confirmReceived.post = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -546,7 +546,7 @@ confirmReceived.post = (args: { number: string | number } | [number: string | nu
 
     /**
 * @see \App\Http\Controllers\Api\V1\OrderController::confirmReceived
- * @see app/Http/Controllers/Api/V1/OrderController.php:363
+ * @see app/Http/Controllers/Api/V1/OrderController.php:370
  * @route '/api/v1/orders/{number}/confirm-received'
  */
     const confirmReceivedForm = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -556,7 +556,7 @@ confirmReceived.post = (args: { number: string | number } | [number: string | nu
 
             /**
 * @see \App\Http\Controllers\Api\V1\OrderController::confirmReceived
- * @see app/Http/Controllers/Api/V1/OrderController.php:363
+ * @see app/Http/Controllers/Api/V1/OrderController.php:370
  * @route '/api/v1/orders/{number}/confirm-received'
  */
         confirmReceivedForm.post = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -567,7 +567,7 @@ confirmReceived.post = (args: { number: string | number } | [number: string | nu
     confirmReceived.form = confirmReceivedForm
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::cancel
- * @see app/Http/Controllers/Api/V1/OrderController.php:379
+ * @see app/Http/Controllers/Api/V1/OrderController.php:386
  * @route '/api/v1/orders/{number}/cancel'
  */
 export const cancel = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -582,7 +582,7 @@ cancel.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::cancel
- * @see app/Http/Controllers/Api/V1/OrderController.php:379
+ * @see app/Http/Controllers/Api/V1/OrderController.php:386
  * @route '/api/v1/orders/{number}/cancel'
  */
 cancel.url = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -610,7 +610,7 @@ cancel.url = (args: { number: string | number } | [number: string | number ] | s
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::cancel
- * @see app/Http/Controllers/Api/V1/OrderController.php:379
+ * @see app/Http/Controllers/Api/V1/OrderController.php:386
  * @route '/api/v1/orders/{number}/cancel'
  */
 cancel.post = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -620,7 +620,7 @@ cancel.post = (args: { number: string | number } | [number: string | number ] | 
 
     /**
 * @see \App\Http\Controllers\Api\V1\OrderController::cancel
- * @see app/Http/Controllers/Api/V1/OrderController.php:379
+ * @see app/Http/Controllers/Api/V1/OrderController.php:386
  * @route '/api/v1/orders/{number}/cancel'
  */
     const cancelForm = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -630,7 +630,7 @@ cancel.post = (args: { number: string | number } | [number: string | number ] | 
 
             /**
 * @see \App\Http\Controllers\Api\V1\OrderController::cancel
- * @see app/Http/Controllers/Api/V1/OrderController.php:379
+ * @see app/Http/Controllers/Api/V1/OrderController.php:386
  * @route '/api/v1/orders/{number}/cancel'
  */
         cancelForm.post = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -641,7 +641,7 @@ cancel.post = (args: { number: string | number } | [number: string | number ] | 
     cancel.form = cancelForm
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::storeReturn
- * @see app/Http/Controllers/Api/V1/OrderController.php:396
+ * @see app/Http/Controllers/Api/V1/OrderController.php:403
  * @route '/api/v1/orders/{number}/returns'
  */
 export const storeReturn = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -656,7 +656,7 @@ storeReturn.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::storeReturn
- * @see app/Http/Controllers/Api/V1/OrderController.php:396
+ * @see app/Http/Controllers/Api/V1/OrderController.php:403
  * @route '/api/v1/orders/{number}/returns'
  */
 storeReturn.url = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -684,7 +684,7 @@ storeReturn.url = (args: { number: string | number } | [number: string | number 
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::storeReturn
- * @see app/Http/Controllers/Api/V1/OrderController.php:396
+ * @see app/Http/Controllers/Api/V1/OrderController.php:403
  * @route '/api/v1/orders/{number}/returns'
  */
 storeReturn.post = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -694,7 +694,7 @@ storeReturn.post = (args: { number: string | number } | [number: string | number
 
     /**
 * @see \App\Http\Controllers\Api\V1\OrderController::storeReturn
- * @see app/Http/Controllers/Api/V1/OrderController.php:396
+ * @see app/Http/Controllers/Api/V1/OrderController.php:403
  * @route '/api/v1/orders/{number}/returns'
  */
     const storeReturnForm = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -704,7 +704,7 @@ storeReturn.post = (args: { number: string | number } | [number: string | number
 
             /**
 * @see \App\Http\Controllers\Api\V1\OrderController::storeReturn
- * @see app/Http/Controllers/Api/V1/OrderController.php:396
+ * @see app/Http/Controllers/Api/V1/OrderController.php:403
  * @route '/api/v1/orders/{number}/returns'
  */
         storeReturnForm.post = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -715,7 +715,7 @@ storeReturn.post = (args: { number: string | number } | [number: string | number
     storeReturn.form = storeReturnForm
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::uploadProof
- * @see app/Http/Controllers/Api/V1/OrderController.php:428
+ * @see app/Http/Controllers/Api/V1/OrderController.php:435
  * @route '/api/v1/orders/{number}/payment-proof'
  */
 export const uploadProof = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -730,7 +730,7 @@ uploadProof.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::uploadProof
- * @see app/Http/Controllers/Api/V1/OrderController.php:428
+ * @see app/Http/Controllers/Api/V1/OrderController.php:435
  * @route '/api/v1/orders/{number}/payment-proof'
  */
 uploadProof.url = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -758,7 +758,7 @@ uploadProof.url = (args: { number: string | number } | [number: string | number 
 
 /**
 * @see \App\Http\Controllers\Api\V1\OrderController::uploadProof
- * @see app/Http/Controllers/Api/V1/OrderController.php:428
+ * @see app/Http/Controllers/Api/V1/OrderController.php:435
  * @route '/api/v1/orders/{number}/payment-proof'
  */
 uploadProof.post = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -768,7 +768,7 @@ uploadProof.post = (args: { number: string | number } | [number: string | number
 
     /**
 * @see \App\Http\Controllers\Api\V1\OrderController::uploadProof
- * @see app/Http/Controllers/Api/V1/OrderController.php:428
+ * @see app/Http/Controllers/Api/V1/OrderController.php:435
  * @route '/api/v1/orders/{number}/payment-proof'
  */
     const uploadProofForm = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -778,7 +778,7 @@ uploadProof.post = (args: { number: string | number } | [number: string | number
 
             /**
 * @see \App\Http\Controllers\Api\V1\OrderController::uploadProof
- * @see app/Http/Controllers/Api/V1/OrderController.php:428
+ * @see app/Http/Controllers/Api/V1/OrderController.php:435
  * @route '/api/v1/orders/{number}/payment-proof'
  */
         uploadProofForm.post = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

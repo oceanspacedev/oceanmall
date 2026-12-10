@@ -124,7 +124,7 @@ final class OrderShipmentOpsPresenter
                     strtolower(trim((string) $shipment->status)),
                     [NormalizeShipmentStatus::RETURNED, NormalizeShipmentStatus::DELIVERY_FAILED],
                     true,
-                ) && empty(data_get($shipment->metadata, 'reshipped_to_shipment_id'));
+                ) && ! $isSuperseded;
 
                 return [
                     'id' => $shipment->id,
@@ -152,6 +152,7 @@ final class OrderShipmentOpsPresenter
                         ? ShipmentMetadata::fulfillmentError($shipment)
                         : null,
                     'can_track' => ! $isCancelled
+                        && ! $isSuperseded
                         && $hasAwb
                         && resolve(ShippingCapabilities::class)->trackerFor($shipment) !== null,
                     'can_reship' => $canReship,
@@ -289,6 +290,10 @@ final class OrderShipmentOpsPresenter
             }
         }
 
+        if (filled(data_get($shipment->metadata, ShipmentMetadata::RESHIP_OF_SHIPMENT_ID))) {
+            return true;
+        }
+
         if (! in_array($shipment->status, ['pending', 'ready'], true)) {
             return true;
         }
@@ -325,7 +330,7 @@ final class OrderShipmentOpsPresenter
         if ($orderShipments === null && is_numeric(data_get($shipment->metadata, ShipmentMetadata::RESHIPPED_TO_SHIPMENT_ID))) {
             $orderShipments = OrderShipment::query()
                 ->where('order_id', $shipment->order_id)
-                ->get(['id', 'metadata']);
+                ->get(['id', 'status', 'metadata']);
         }
 
         if ($orderShipments !== null && ShipmentMetadata::isSupersededByReship($shipment, $orderShipments)) {
@@ -410,7 +415,7 @@ final class OrderShipmentOpsPresenter
         foreach ($active as $shipment) {
             $rawTotals[(int) $shipment->id] = max(
                 0,
-                ShipmentItemValue::forOrder($order, self::shipmentLines($shipment)) + (int) $shipment->cost,
+                ShipmentItemValue::forOrder($order, self::shipmentLines($shipment)) + ShipmentMetadata::effectiveCost($shipment, $shipments),
             );
         }
 

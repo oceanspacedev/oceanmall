@@ -170,7 +170,7 @@ final class ShipmentFulfillment
         if (is_numeric(data_get($shipment->metadata, ShipmentMetadata::RESHIPPED_TO_SHIPMENT_ID))) {
             $orderShipments = OrderShipment::query()
                 ->where('order_id', $order->id)
-                ->get(['id', 'metadata']);
+                ->get(['id', 'status', 'metadata']);
 
             if (ShipmentMetadata::isSupersededByReship($shipment, $orderShipments)) {
                 return __('The shipment was superseded by a replacement shipment.');

@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::signed
- * @see app/Http/Controllers/OrderInvoiceController.php:29
+ * @see app/Http/Controllers/OrderInvoiceController.php:31
  * @route '/orders/{order}/invoice/signed'
  */
 export const signed = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ signed.definition = {
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::signed
- * @see app/Http/Controllers/OrderInvoiceController.php:29
+ * @see app/Http/Controllers/OrderInvoiceController.php:31
  * @route '/orders/{order}/invoice/signed'
  */
 signed.url = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ signed.url = (args: { order: string | { number: string } } | [order: string | { 
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::signed
- * @see app/Http/Controllers/OrderInvoiceController.php:29
+ * @see app/Http/Controllers/OrderInvoiceController.php:31
  * @route '/orders/{order}/invoice/signed'
  */
 signed.get = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -58,7 +58,7 @@ signed.get = (args: { order: string | { number: string } } | [order: string | { 
 })
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::signed
- * @see app/Http/Controllers/OrderInvoiceController.php:29
+ * @see app/Http/Controllers/OrderInvoiceController.php:31
  * @route '/orders/{order}/invoice/signed'
  */
 signed.head = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -68,7 +68,7 @@ signed.head = (args: { order: string | { number: string } } | [order: string | {
 
     /**
 * @see \App\Http\Controllers\OrderInvoiceController::signed
- * @see app/Http/Controllers/OrderInvoiceController.php:29
+ * @see app/Http/Controllers/OrderInvoiceController.php:31
  * @route '/orders/{order}/invoice/signed'
  */
     const signedForm = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -78,7 +78,7 @@ signed.head = (args: { order: string | { number: string } } | [order: string | {
 
             /**
 * @see \App\Http\Controllers\OrderInvoiceController::signed
- * @see app/Http/Controllers/OrderInvoiceController.php:29
+ * @see app/Http/Controllers/OrderInvoiceController.php:31
  * @route '/orders/{order}/invoice/signed'
  */
         signedForm.get = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -87,7 +87,7 @@ signed.head = (args: { order: string | { number: string } } | [order: string | {
         })
             /**
 * @see \App\Http\Controllers\OrderInvoiceController::signed
- * @see app/Http/Controllers/OrderInvoiceController.php:29
+ * @see app/Http/Controllers/OrderInvoiceController.php:31
  * @route '/orders/{order}/invoice/signed'
  */
         signedForm.head = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({

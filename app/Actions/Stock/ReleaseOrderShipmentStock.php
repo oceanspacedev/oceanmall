@@ -7,8 +7,10 @@ namespace App\Actions\Stock;
 use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Models\OrderShipment;
 use App\Models\OrderShipmentLine;
+use App\Shipping\ShipmentMetadata;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Collection;
 use Shopper\Core\Models\Order;
 
 final class ReleaseOrderShipmentStock
@@ -39,23 +41,26 @@ final class ReleaseOrderShipmentStock
             ->get();
 
         $activeShipments = $allShipments->reject(
-            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED,
+            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
+                || ShipmentMetadata::isSupersededByReship($shipment, $allShipments),
+        )->values();
+
+        $effectiveAllShipments = $allShipments->reject(
+            static fn (OrderShipment $shipment): bool => self::isSupersededInOrder($shipment, $allShipments),
         )->values();
 
         if ($onlyShipments === null) {
-            // When active shipments exist, cancelled historical shipments were
+            // When active shipments exist, cancelled/superseded historical shipments were
             // superseded and must never double-release or release stock held
             // by an already-shipped (AWB-bearing) active shipment.
             $targets = $activeShipments->isNotEmpty()
                 ? $activeShipments->reject(
                     static fn (OrderShipment $shipment): bool => trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== '',
                 )->values()
-                : $allShipments->reject(
-                    static fn (OrderShipment $shipment): bool => filled(data_get($shipment->metadata, 'reshipped_to_shipment_id')),
-                )->values();
+                : $effectiveAllShipments;
         } else {
             $onlyIds = collect($onlyShipments)->pluck('id')->map(static fn ($id): int => (int) $id)->all();
-            $targets = ($activeShipments->isNotEmpty() ? $activeShipments : $allShipments)
+            $targets = ($activeShipments->isNotEmpty() ? $activeShipments : $effectiveAllShipments)
                 ->whereIn('id', $onlyIds)
                 ->values();
         }
@@ -80,12 +85,32 @@ final class ReleaseOrderShipmentStock
         // Shopper's Order does not cast it, so it is stored as JSON text.
         $metadata['released_shipment_ids'] = array_values(array_unique($releasedIds));
 
-        $expectedScope = $activeShipments->isNotEmpty() ? $activeShipments : $allShipments;
+        $expectedScope = $activeShipments->isNotEmpty() ? $activeShipments : $effectiveAllShipments;
         if (($onlyShipments === null && $targets->count() === $expectedScope->count()) || count($metadata['released_shipment_ids']) >= $expectedScope->count()) {
             $metadata['stock_released_at'] = now()->toIso8601String();
         }
 
         $order->forceFill(['metadata' => json_encode($metadata, JSON_THROW_ON_ERROR)])->save();
+    }
+
+    /**
+     * When every shipment on an order is already cancelled, exclude origins whose
+     * same-order replacement exists in $allShipments so stock is released once on
+     * the replacement rather than double-released across origin + replacement.
+     *
+     * @param  Collection<int, OrderShipment>  $allShipments
+     */
+    private static function isSupersededInOrder(OrderShipment $shipment, Collection $allShipments): bool
+    {
+        if (ShipmentMetadata::isSupersededByReship($shipment, $allShipments)) {
+            return true;
+        }
+
+        $replacementId = data_get($shipment->metadata, ShipmentMetadata::RESHIPPED_TO_SHIPMENT_ID);
+
+        return is_numeric($replacementId)
+            && (int) $replacementId !== (int) $shipment->id
+            && $allShipments->contains(static fn (OrderShipment $candidate): bool => (int) $candidate->id === (int) $replacementId);
     }
 
     /**

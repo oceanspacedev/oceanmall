@@ -146,7 +146,7 @@ final class RefreshPendingShipmentTracking extends Command
 
         $orderShipmentsByOrder = OrderShipment::query()
             ->whereIn('order_id', $candidates->pluck('order_id')->unique()->all())
-            ->get(['id', 'order_id', 'metadata'])
+            ->get(['id', 'order_id', 'status', 'metadata'])
             ->groupBy('order_id');
 
         return $candidates->reject(static function (OrderShipment $shipment) use ($orderShipmentsByOrder): bool {

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Actions\Orders\GenerateInvoiceNumber;
+use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Http\Middleware\EnsureCpanelIsStaffOnly;
 use App\Models\OrderShipment;
+use App\Shipping\ShipmentMetadata;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Shopper\Core\Enum\OrderRefundStatus;
@@ -60,7 +62,23 @@ final class OrderInvoiceController extends Controller
 
         $itemsSubtotal = (int) $order->items->sum(static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity);
         $discountAmount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
-        $shipmentsCost = (int) OrderShipment::query()->where('order_id', $order->id)->sum('cost');
+        $orderShipments = OrderShipment::query()
+            ->where('order_id', $order->id)
+            ->get(['id', 'status', 'cost', 'metadata']);
+        $liveShipments = $orderShipments->reject(
+            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
+                || ShipmentMetadata::isSupersededByReship($shipment, $orderShipments),
+        );
+        $activeCost = (int) $liveShipments->sum(
+            static fn (OrderShipment $shipment): int => ShipmentMetadata::effectiveCost($shipment, $orderShipments),
+        );
+        $shipmentsCost = ($liveShipments->isNotEmpty() && $activeCost > 0)
+            ? $activeCost
+            : ($orderShipments->isNotEmpty()
+                ? (int) $orderShipments
+                    ->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $orderShipments))
+                    ->sum('cost')
+                : 0);
         $shippingAmount = (int) ($order->shippingOption?->price ?? ($shipmentsCost > 0 ? $shipmentsCost : max(0, (int) $order->price_amount - $itemsSubtotal + $discountAmount)));
         $refundedTotal = (int) OrderRefund::query()
             ->where('order_id', $order->id)

@@ -168,6 +168,10 @@ final class MirrorManualShopperShipping
             ->orderBy('id')
             ->get();
 
+        $shipments = $shipments
+            ->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $shipments))
+            ->values();
+
         if ($targetShipmentId !== null) {
             $explicit = $shipments->firstWhere('id', $targetShipmentId);
 
@@ -229,18 +233,40 @@ final class MirrorManualShopperShipping
         );
 
         if ($tracking === '') {
+            $unlabelledNonTerminal = $manualShipments->filter(static function (OrderShipment $shipment): bool {
+                if (filled($shipment->awb) || filled($shipment->tracking_number)) {
+                    return false;
+                }
+
+                return ! in_array(
+                    strtolower(trim((string) $shipment->status)),
+                    [NormalizeShipmentStatus::RETURNED, NormalizeShipmentStatus::DELIVERY_FAILED],
+                    true,
+                );
+            });
+
             $sameCarrier = $row->carrier_id
-                ? $manualShipments->filter(static fn (OrderShipment $s): bool => (int) $s->getAttribute('carrier_id') === (int) $row->carrier_id)
-                : $manualShipments;
+                ? $unlabelledNonTerminal->filter(static fn (OrderShipment $s): bool => (int) $s->getAttribute('carrier_id') === (int) $row->carrier_id)
+                : $unlabelledNonTerminal;
 
             if ($sameCarrier->count() === 1) {
                 return $sameCarrier->first();
             }
 
-            return $manualShipments->count() === 1 ? $manualShipments->first() : null;
+            return $unlabelledNonTerminal->count() === 1 ? $unlabelledNonTerminal->first() : null;
         }
 
-        $open = $manualShipments->filter(static fn (OrderShipment $shipment): bool => ! filled($shipment->awb) && ! filled($shipment->tracking_number));
+        $open = $manualShipments->filter(static function (OrderShipment $shipment): bool {
+            if (filled($shipment->awb) || filled($shipment->tracking_number)) {
+                return false;
+            }
+
+            return ! in_array(
+                strtolower(trim((string) $shipment->status)),
+                [NormalizeShipmentStatus::RETURNED, NormalizeShipmentStatus::DELIVERY_FAILED],
+                true,
+            );
+        });
 
         if ($open->count() > 1 && $row->carrier_id) {
             $sameCarrier = $open->filter(static fn (OrderShipment $shipment): bool => (int) $shipment->getAttribute('carrier_id') === (int) $row->carrier_id);

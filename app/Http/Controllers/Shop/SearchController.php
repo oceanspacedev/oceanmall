@@ -6,8 +6,8 @@ namespace App\Http\Controllers\Shop;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -21,12 +21,22 @@ final class SearchController extends Controller
 
         $query = trim((string) $request->string('q', ''));
         $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($query));
+        $pattern = "%{$escaped}%";
 
         $products = mb_strlen($query) < 2
             ? null
             : Product::query()
                 ->scopes('publish')
-                ->whereRaw("lower(name) like ? escape '!'", ["%{$escaped}%"])
+                ->where(function (Builder $sub) use ($pattern): void {
+                    $sub->whereRaw("lower(name) like ? escape '!'", [$pattern])
+                        ->orWhereRaw("lower(sku) like ? escape '!'", [$pattern])
+                        ->orWhereHas('brand', static function (Builder $brand) use ($pattern): void {
+                            $brand->whereRaw("lower(name) like ? escape '!'", [$pattern]);
+                        })
+                        ->orWhereHas('categories', static function (Builder $category) use ($pattern): void {
+                            $category->whereRaw("lower(name) like ? escape '!'", [$pattern]);
+                        });
+                })
                 ->with(['media', 'brand'])
                 ->withCurrentPrices()
                 ->paginate(12)

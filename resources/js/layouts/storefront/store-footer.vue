@@ -58,13 +58,17 @@ const trustPoints = [
                         :href="home.url()"
                         class="inline-flex items-center gap-2.5"
                     >
-                        <BrandIcon class="h-10 w-auto" />
+                        <BrandIcon class="h-9 w-9" />
                         <div class="flex flex-col">
                             <span
-                                class="text-xl leading-none font-extrabold tracking-tight"
+                                class="inline-flex items-baseline text-[1.3125rem] leading-none tracking-[-0.03em]"
                             >
-                                <span class="text-[#0066FF]">OCEAN</span>
-                                <span class="text-[var(--om-navy)]">MALL</span>
+                                <span
+                                    class="font-extrabold text-[var(--om-navy)]"
+                                    >Ocean</span
+                                ><span class="font-medium text-zinc-500"
+                                    >Mall</span
+                                >
                             </span>
                             <span
                                 class="mt-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase"

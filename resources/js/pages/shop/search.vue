@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { Search as SearchIcon } from 'lucide-vue-next';
-import { ref, watch } from 'vue';
+import { onUnmounted, ref, watch } from 'vue';
 import AppPageHeader from '@/components/shop/app-page-header.vue';
 import Container from '@/components/shop/container.vue';
 import EmptyState from '@/components/shop/empty-state.vue';
 import PagePagination from '@/components/shop/page-pagination.vue';
 import ProductCard from '@/components/shop/product-card.vue';
 import SearchField from '@/components/shop/search-field.vue';
+import { Button } from '@/components/ui/button';
 import { home } from '@/routes';
-import { search as searchRoute } from '@/routes/shop';
+import { index as shopIndex, search as searchRoute } from '@/routes/shop';
 import type { Product } from '@/types/shop';
 
 type Paginated<T> = {
@@ -28,20 +29,41 @@ const props = defineProps<{
 const search = ref<string>(props.query);
 let debounceId: number | undefined;
 
+watch(
+    () => props.query,
+    (next) => {
+        if (next !== search.value) {
+            window.clearTimeout(debounceId);
+            search.value = next;
+        }
+    },
+);
+
 watch(search, (value) => {
     window.clearTimeout(debounceId);
+
+    const trimmed = value.trim();
+
+    if (trimmed === props.query) {
+        return;
+    }
+
     debounceId = window.setTimeout(() => {
-        router.get(
-            searchRoute.url(),
-            { q: value },
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
+        router.get(searchRoute.url(), trimmed ? { q: trimmed } : {}, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
     }, 300);
+});
+
+onUnmounted(() => {
+    window.clearTimeout(debounceId);
 });
 </script>
 
 <template>
-    <Head title="Cari" />
+    <Head :title="query ? `Cari: ${query}` : 'Cari'" />
 
     <AppPageHeader
         class="lg:hidden"
@@ -51,41 +73,51 @@ watch(search, (value) => {
     />
 
     <Container class="py-6 sm:py-10">
-        <h1
-            class="hidden text-lg font-semibold tracking-tight text-foreground lg:block"
-        >
-            Cari
-        </h1>
+        <div class="hidden lg:block">
+            <h1 class="text-lg font-semibold tracking-tight text-foreground">
+                <template v-if="query">
+                    Hasil pencarian untuk &ldquo;{{ query }}&rdquo;
+                </template>
+                <template v-else>Cari produk</template>
+            </h1>
+        </div>
+
         <label class="sr-only" for="shop-search">Cari</label>
         <SearchField
             id="shop-search"
             v-model="search"
-            placeholder="Cari produk..."
-            class="mt-0 max-w-xl lg:mt-6"
+            placeholder="Cari brand, produk, atau kategori…"
+            class="mt-0 max-w-xl lg:hidden"
         />
 
-        <div class="mt-8">
+        <div class="mt-6 lg:mt-8">
             <EmptyState
                 v-if="products === null"
                 title="Mulai pencarian"
-                description="Ketik minimal 2 karakter untuk mencari."
+                description="Ketik minimal 2 karakter untuk mencari produk, brand, atau kategori."
                 :icon="SearchIcon"
                 class="py-10"
             />
 
             <EmptyState
                 v-else-if="!products.data.length"
-                title="Tidak ada hasil"
-                description="Coba kata kunci lain."
+                :title="`Tidak ada hasil untuk “${query}”`"
+                description="Periksa ejaan kata kunci atau coba cari nama brand dan kategori lain."
                 :icon="SearchIcon"
-            />
+            >
+                <template #action>
+                    <Button as-child variant="outline" size="xl">
+                        <Link :href="shopIndex.url()">Lihat semua produk</Link>
+                    </Button>
+                </template>
+            </EmptyState>
 
             <template v-else>
                 <p class="mb-6 text-sm text-muted-foreground">
-                    {{ products.total }} hasil untuk "<span
+                    {{ products.total }} hasil untuk &ldquo;<span
                         class="font-medium text-foreground"
                         >{{ query }}</span
-                    >"
+                    >&rdquo;
                 </p>
 
                 <div

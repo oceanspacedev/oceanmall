@@ -147,7 +147,20 @@ final class KomerceModuleTest extends TestCase
         $this->seed(KomercePaymentMethodSeeder::class);
 
         $this->assertSame(
-            ['komerce-qris', 'komerce-va-bca', 'komerce-va-bni', 'komerce-va-bri', 'komerce-va-mandiri', 'komerce-va-permata', 'komerce-va-qris'],
+            [
+                'komerce-qris',
+                'komerce-va-bca',
+                'komerce-va-bnc',
+                'komerce-va-bni',
+                'komerce-va-bri',
+                'komerce-va-bsi',
+                'komerce-va-cimb',
+                'komerce-va-danamon',
+                'komerce-va-mandiri',
+                'komerce-va-permata',
+                'komerce-va-qris',
+                'komerce-va-smbc',
+            ],
             PaymentMethod::query()->where('driver', 'komerce')->orderBy('slug')->pluck('slug')->all(),
         );
         $this->assertSame(0, PaymentMethod::query()->where('driver', 'komerce')->where('is_enabled', true)->count());

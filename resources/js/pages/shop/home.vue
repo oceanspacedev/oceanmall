@@ -39,7 +39,7 @@ function brandShopUrl(brandId: number): string {
     <Head title="Beranda" />
 
     <div class="pb-6">
-        <Container class="pt-3">
+        <Container class="pt-3 lg:hidden">
             <Card
                 v-if="isGuest"
                 class="border-[var(--om-navy)]/25"

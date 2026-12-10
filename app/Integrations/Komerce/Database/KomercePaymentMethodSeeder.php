@@ -26,6 +26,11 @@ final class KomercePaymentMethodSeeder extends Seeder
         'komerce-va-mandiri' => 'MANDIRI',
         'komerce-va-bni' => 'BNI',
         'komerce-va-permata' => 'PERMATA',
+        'komerce-va-bsi' => 'BSI',
+        'komerce-va-cimb' => 'CIMB',
+        'komerce-va-danamon' => 'DANAMON',
+        'komerce-va-bnc' => 'BNC',
+        'komerce-va-smbc' => 'SMBC',
     ];
 
     private const BANK_TITLES = [
@@ -34,6 +39,11 @@ final class KomercePaymentMethodSeeder extends Seeder
         'MANDIRI' => 'Mandiri',
         'BNI' => 'BNI',
         'PERMATA' => 'Permata',
+        'BSI' => 'BSI',
+        'CIMB' => 'CIMB Niaga',
+        'DANAMON' => 'Danamon',
+        'BNC' => 'Bank Neo Commerce',
+        'SMBC' => 'SMBC Indonesia',
     ];
 
     public function run(): void

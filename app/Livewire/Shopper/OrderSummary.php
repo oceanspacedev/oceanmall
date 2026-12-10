@@ -6,6 +6,7 @@ namespace App\Livewire\Shopper;
 
 use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Models\OrderShipment;
+use App\Shipping\ShipmentMetadata;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Shopper\Core\Enum\OrderRefundStatus;
@@ -26,14 +27,19 @@ class OrderSummary extends BaseOrderSummary
 
         $shipments = OrderShipment::query()
             ->where('order_id', $this->order->id)
-            ->get(['status', 'cost']);
+            ->get(['id', 'status', 'cost', 'metadata']);
         $activeShipments = $shipments->reject(
-            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED,
+            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
+                || ShipmentMetadata::isSupersededByReship($shipment, $shipments),
         );
-        $activeCost = (float) $activeShipments->sum('cost');
+        $activeCost = (float) $activeShipments->sum(
+            static fn (OrderShipment $shipment): int => ShipmentMetadata::effectiveCost($shipment, $shipments),
+        );
         $shipmentsCost = ($activeShipments->isNotEmpty() && $activeCost > 0)
             ? $activeCost
-            : (float) $shipments->sum('cost');
+            : (float) $shipments
+                ->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $shipments))
+                ->sum('cost');
         $shippingPrice = $shippingOption?->price
             ?? ($shipmentsCost > 0 ? $shipmentsCost : max(0, (float) ($this->order->price_amount - $subtotal)));
 

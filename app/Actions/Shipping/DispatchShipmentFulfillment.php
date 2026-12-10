@@ -73,7 +73,7 @@ final readonly class DispatchShipmentFulfillment
         if (is_numeric(data_get($shipment->metadata, ShipmentMetadata::RESHIPPED_TO_SHIPMENT_ID))) {
             $orderShipments = OrderShipment::query()
                 ->where('order_id', $shipment->order_id)
-                ->get(['id', 'metadata']);
+                ->get(['id', 'status', 'metadata']);
 
             if (ShipmentMetadata::isSupersededByReship($shipment, $orderShipments)) {
                 return false;

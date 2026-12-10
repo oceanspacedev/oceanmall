@@ -57,6 +57,10 @@ final readonly class RefreshShipmentTracking
      */
     public function handleForCustomer(OrderShipment $shipment): bool
     {
+        if ($this->isSuperseded($shipment)) {
+            throw new RuntimeException('Paket ini telah digantikan oleh pengiriman ulang dan tidak dapat dilacak lagi.');
+        }
+
         if (NormalizeShipmentStatus::isTerminal(is_string($shipment->status) ? $shipment->status : null)) {
             return false;
         }
@@ -144,6 +148,21 @@ final readonly class RefreshShipmentTracking
         }
 
         return $shipment->refresh();
+    }
+
+    private function isSuperseded(OrderShipment $shipment): bool
+    {
+        $replacementId = data_get($shipment->metadata, ShipmentMetadata::RESHIPPED_TO_SHIPMENT_ID);
+
+        if (! is_numeric($replacementId)) {
+            return false;
+        }
+
+        $orderShipments = OrderShipment::query()
+            ->where('order_id', $shipment->order_id)
+            ->get(['id', 'status', 'metadata']);
+
+        return ShipmentMetadata::isSupersededByReship($shipment, $orderShipments);
     }
 
     private function airwayBill(OrderShipment $shipment): ?string

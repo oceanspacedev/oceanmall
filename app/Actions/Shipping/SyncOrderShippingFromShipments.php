@@ -82,11 +82,14 @@ final class SyncOrderShippingFromShipments
         $cancelledShipments = $shipments->filter(
             static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED,
         );
+        $supersededShipments = $activeShipments->filter(
+            static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $shipments),
+        );
         $effectiveShipments = $activeShipments->reject(
             static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $shipments),
         );
 
-        $this->releaseCancelledShipmentBindings($order, $activeShipments, $cancelledShipments);
+        $this->releaseCancelledShipmentBindings($order, $effectiveShipments, $cancelledShipments, $supersededShipments);
 
         foreach ($effectiveShipments as $shipment) {
             $this->syncShopperOrderShipping($order, $shipment);
@@ -228,38 +231,42 @@ final class SyncOrderShippingFromShipments
     }
 
     /**
-     * @param  Collection<int, OrderShipment>  $activeShipments
+     * @param  Collection<int, OrderShipment>  $effectiveShipments
      * @param  Collection<int, OrderShipment>  $cancelledShipments
+     * @param  Collection<int, OrderShipment>  $supersededShipments
      */
     private function releaseCancelledShipmentBindings(
         Order $order,
-        Collection $activeShipments,
+        Collection $effectiveShipments,
         Collection $cancelledShipments,
+        Collection $supersededShipments,
     ): void {
-        if ($cancelledShipments->isEmpty()) {
+        $staleShipments = $cancelledShipments->concat($supersededShipments);
+
+        if ($staleShipments->isEmpty()) {
             return;
         }
 
-        if ($activeShipments->isEmpty() && $order->status === OrderStatus::Cancelled) {
+        if ($effectiveShipments->isEmpty() && $order->status === OrderStatus::Cancelled) {
             return;
         }
 
-        $activeAwbs = $activeShipments
+        $activeAwbs = $effectiveShipments
             ->map(static fn (OrderShipment $s): string => strtolower(trim((string) ($s->awb ?: $s->tracking_number))))
             ->filter()
             ->values()
             ->all();
 
-        foreach ($cancelledShipments as $cancelled) {
-            $cancelledAwb = trim((string) ($cancelled->awb ?: $cancelled->tracking_number));
+        foreach ($staleShipments as $stale) {
+            $staleAwb = trim((string) ($stale->awb ?: $stale->tracking_number));
 
-            if ($cancelledAwb === '' || in_array(strtolower($cancelledAwb), $activeAwbs, true)) {
+            if ($staleAwb === '' || in_array(strtolower($staleAwb), $activeAwbs, true)) {
                 continue;
             }
 
             $staleShippings = OrderShipping::query()
                 ->where('order_id', $order->id)
-                ->where('tracking_number', $cancelledAwb)
+                ->where('tracking_number', $staleAwb)
                 ->get();
 
             foreach ($staleShippings as $staleShipping) {

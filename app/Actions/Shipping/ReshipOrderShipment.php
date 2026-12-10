@@ -48,6 +48,22 @@ final class ReshipOrderShipment
             }
 
             $originalMeta = is_array($locked->metadata) ? $locked->metadata : [];
+            $existingReplacementId = $originalMeta[ShipmentMetadata::RESHIPPED_TO_SHIPMENT_ID] ?? null;
+
+            if (is_numeric($existingReplacementId) && (int) $existingReplacementId !== (int) $locked->id) {
+                $existingReplacement = OrderShipment::query()
+                    ->where('order_id', $locked->order_id)
+                    ->whereKey((int) $existingReplacementId)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (
+                    $existingReplacement instanceof OrderShipment
+                    && strtolower(trim((string) $existingReplacement->status)) !== NormalizeShipmentStatus::CANCELLED
+                ) {
+                    throw new RuntimeException('Pengiriman ini sudah memiliki pengiriman ulang.');
+                }
+            }
 
             $reship = OrderShipment::query()->create([
                 'order_id' => $locked->order_id,

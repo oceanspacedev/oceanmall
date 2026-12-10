@@ -19,6 +19,7 @@ use App\Shipping\ShippingCapabilities;
 use App\Support\ShipmentItemValue;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Shopper\Core\Enum\OrderStatus;
@@ -41,9 +42,10 @@ final class OverrideAllocation
             $order->loadMissing('shippingAddress');
             $oldShippingTotal = $this->shipmentTotal($order);
             $normalizedMoves = $this->normalizeMoves($order, $moves);
+            $sourceShipmentIds = $this->sourceShipmentIds($normalizedMoves);
             $affectedShipmentIds = $this->affectedShipmentIds($order, $normalizedMoves);
 
-            $this->ensureShipmentsCanBeChanged($affectedShipmentIds);
+            $this->ensureShipmentsCanBeChanged($affectedShipmentIds, $sourceShipmentIds);
             $this->ensureDestinationStock($order, $normalizedMoves);
 
             $cleanReason = is_string($reason) && trim($reason) !== '' ? trim($reason) : null;
@@ -141,15 +143,13 @@ final class OverrideAllocation
      */
     private function sourceLine(Order $order, array $move, int $fromInventoryId): OrderShipmentLine
     {
+        $activeShipmentIds = $this->activeShipments($order)
+            ->filter(static fn (OrderShipment $shipment): bool => (int) $shipment->inventory_id === $fromInventoryId)
+            ->pluck('id')
+            ->all();
+
         $query = OrderShipmentLine::query()
-            ->whereHas('shipment', function ($query) use ($order, $fromInventoryId): void {
-                $query->where('order_id', $order->id)
-                    ->where('inventory_id', $fromInventoryId)
-                    ->where(static function ($q): void {
-                        $q->whereNull('status')
-                            ->orWhereRaw('lower(status) != ?', [NormalizeShipmentStatus::CANCELLED]);
-                    });
-            });
+            ->whereIn('order_shipment_id', $activeShipmentIds);
 
         $lineId = data_get($move, 'shipment_line_id');
 
@@ -167,7 +167,7 @@ final class OverrideAllocation
      * @param  list<array{shipment_line_id: int, from_inventory_id: int, to_inventory_id: int}>  $moves
      * @return list<int>
      */
-    private function affectedShipmentIds(Order $order, array $moves): array
+    private function sourceShipmentIds(array $moves): array
     {
         $ids = [];
 
@@ -177,15 +177,30 @@ final class OverrideAllocation
             if ($sourceLine->shipment) {
                 $ids[] = (int) $sourceLine->shipment->id;
             }
+        }
 
-            $targetShipmentId = OrderShipment::query()
-                ->where('order_id', $order->id)
-                ->where('inventory_id', $move['to_inventory_id'])
-                ->where(static function ($query): void {
-                    $query->whereNull('status')
-                        ->orWhereRaw('lower(status) != ?', [NormalizeShipmentStatus::CANCELLED]);
-                })
-                ->value('id');
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * @param  list<array{shipment_line_id: int, from_inventory_id: int, to_inventory_id: int}>  $moves
+     * @return list<int>
+     */
+    private function affectedShipmentIds(Order $order, array $moves): array
+    {
+        $ids = [];
+        $activeShipments = $this->activeShipments($order);
+
+        foreach ($moves as $move) {
+            $sourceLine = OrderShipmentLine::query()->with('shipment')->findOrFail($move['shipment_line_id']);
+
+            if ($sourceLine->shipment) {
+                $ids[] = (int) $sourceLine->shipment->id;
+            }
+
+            $targetShipmentId = $activeShipments
+                ->first(static fn (OrderShipment $shipment): bool => (int) $shipment->inventory_id === $move['to_inventory_id'])
+                ?->id;
 
             if ($targetShipmentId !== null) {
                 $ids[] = (int) $targetShipmentId;
@@ -197,8 +212,9 @@ final class OverrideAllocation
 
     /**
      * @param  list<int>  $shipmentIds
+     * @param  list<int>  $sourceShipmentIds
      */
-    private function ensureShipmentsCanBeChanged(array $shipmentIds): void
+    private function ensureShipmentsCanBeChanged(array $shipmentIds, array $sourceShipmentIds = []): void
     {
         $shipments = OrderShipment::query()
             ->whereIn('id', $shipmentIds)
@@ -206,6 +222,15 @@ final class OverrideAllocation
             ->get();
 
         foreach ($shipments as $shipment) {
+            if (
+                in_array((int) $shipment->id, $sourceShipmentIds, true)
+                && filled(data_get($shipment->metadata, ShipmentMetadata::RESHIP_OF_SHIPMENT_ID))
+            ) {
+                throw ValidationException::withMessages([
+                    'shipment' => __('Allocation cannot be overridden for a reshipped parcel.'),
+                ]);
+            }
+
             if (! in_array($shipment->status, ['pending', 'ready'], true)) {
                 throw ValidationException::withMessages([
                     'shipment' => __('Allocation can only be overridden before shipment labels are created.'),
@@ -296,16 +321,8 @@ final class OverrideAllocation
     private function currentAllocationTotals(Order $order): array
     {
         $totals = [];
-        $shipments = OrderShipment::query()
-            ->with('lines')
-            ->where('order_id', $order->id)
-            ->where(static function ($query): void {
-                $query->whereNull('status')
-                    ->orWhereRaw('lower(status) != ?', [NormalizeShipmentStatus::CANCELLED]);
-            })
-            ->get();
 
-        foreach ($shipments as $shipment) {
+        foreach ($this->activeShipments($order) as $shipment) {
             foreach ($shipment->lines as $line) {
                 $key = $this->stockKey((int) $shipment->inventory_id, $line->purchasable_type, (int) $line->purchasable_id);
                 $totals[$key] = ($totals[$key] ?? 0) + (int) $line->qty;
@@ -389,16 +406,12 @@ final class OverrideAllocation
             $sourceLine->update(['qty' => $sourceLine->qty - $move['qty']]);
         }
 
-        $targetShipment = OrderShipment::query()
-            ->where('order_id', $order->id)
-            ->where('inventory_id', $move['to_inventory_id'])
-            ->where(static function ($query): void {
-                $query->whereNull('status')
-                    ->orWhereRaw('lower(status) != ?', [NormalizeShipmentStatus::CANCELLED]);
-            })
-            ->first();
+        $targetShipment = $this->activeShipments($order)
+            ->first(static fn (OrderShipment $shipment): bool => (int) $shipment->inventory_id === $move['to_inventory_id']);
 
-        if (! $targetShipment instanceof OrderShipment) {
+        if ($targetShipment instanceof OrderShipment) {
+            $targetShipment = OrderShipment::query()->lockForUpdate()->findOrFail($targetShipment->id);
+        } else {
             $targetShipment = OrderShipment::query()->create([
                 'order_id' => $order->id,
                 'inventory_id' => $move['to_inventory_id'],
@@ -427,12 +440,18 @@ final class OverrideAllocation
 
     private function deleteEmptyShipments(Order $order): void
     {
+        $deletableIds = $this->activeShipments($order)
+            ->reject(static fn (OrderShipment $shipment): bool => filled(data_get($shipment->metadata, ShipmentMetadata::RESHIP_OF_SHIPMENT_ID)))
+            ->pluck('id')
+            ->all();
+
+        if ($deletableIds === []) {
+            return;
+        }
+
         OrderShipment::query()
             ->where('order_id', $order->id)
-            ->where(static function ($query): void {
-                $query->whereNull('status')
-                    ->orWhereRaw('lower(status) != ?', [NormalizeShipmentStatus::CANCELLED]);
-            })
+            ->whereIn('id', $deletableIds)
             ->whereDoesntHave('lines')
             ->delete();
     }
@@ -651,13 +670,15 @@ final class OverrideAllocation
 
     private function shipmentTotal(Order $order): int
     {
-        return (int) OrderShipment::query()
+        $allShipments = OrderShipment::query()
             ->where('order_id', $order->id)
-            ->where(static function ($query): void {
-                $query->whereNull('status')
-                    ->orWhereRaw('lower(status) != ?', [NormalizeShipmentStatus::CANCELLED]);
-            })
-            ->sum('cost');
+            ->orderBy('id')
+            ->get();
+
+        return (int) $allShipments
+            ->reject(static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
+                || ShipmentMetadata::isSupersededByReship($shipment, $allShipments))
+            ->sum(static fn (OrderShipment $shipment): int => ShipmentMetadata::effectiveCost($shipment, $allShipments));
     }
 
     private function updateOrderShippingTotal(Order $order, int $oldShippingTotal): void
@@ -728,15 +749,7 @@ final class OverrideAllocation
 
     private function allocationPlan(Order $order): AllocationPlan
     {
-        $shipments = OrderShipment::query()
-            ->with('lines')
-            ->where('order_id', $order->id)
-            ->where(static function ($query): void {
-                $query->whereNull('status')
-                    ->orWhereRaw('lower(status) != ?', [NormalizeShipmentStatus::CANCELLED]);
-            })
-            ->orderBy('id')
-            ->get()
+        $shipments = $this->activeShipments($order)
             ->map(fn (OrderShipment $shipment): ShipmentDraft => new ShipmentDraft(
                 (int) $shipment->inventory_id,
                 $this->shipmentLines($shipment),
@@ -745,5 +758,27 @@ final class OverrideAllocation
             ->all();
 
         return new AllocationPlan($shipments);
+    }
+
+    /**
+     * Active, non-cancelled, non-superseded shipments for an order.
+     *
+     * @return Collection<int, OrderShipment>
+     */
+    private function activeShipments(Order $order): Collection
+    {
+        $shipments = OrderShipment::query()
+            ->with('lines')
+            ->where('order_id', $order->id)
+            ->where(static function ($query): void {
+                $query->whereNull('status')
+                    ->orWhereRaw('lower(status) != ?', [NormalizeShipmentStatus::CANCELLED]);
+            })
+            ->orderBy('id')
+            ->get();
+
+        return $shipments
+            ->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $shipments))
+            ->values();
     }
 }

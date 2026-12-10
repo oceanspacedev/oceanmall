@@ -127,17 +127,17 @@ final readonly class CancelOrderWithProviders
 
             $shipments = OrderShipment::query()->where('order_id', $order->id)->get();
             $activeShipments = $this->activeShipments($shipments);
-            $cancelledShipments = $this->cancelledShipments($shipments);
+            $staleShipments = $this->staleShipments($shipments);
 
             if ($activeShipments->isNotEmpty()) {
-                $unshipped = $this->unshippedShipments($order, $activeShipments, $cancelledShipments);
+                $unshipped = $this->unshippedShipments($order, $activeShipments, $staleShipments);
 
                 if ($unshipped->isNotEmpty()) {
                     $releaseScope = $unshipped->count() === $activeShipments->count() ? null : $unshipped;
                     $this->releaseStock->handle($order->refresh(), $releaseScope);
                     $this->cancelUnshippedLocalShipments($unshipped);
                 }
-            } elseif ($cancelledShipments->isNotEmpty() && ! $this->unmappedMovedOrderShippingExists($order, $cancelledShipments)) {
+            } elseif ($staleShipments->isNotEmpty() && ! $this->unmappedMovedOrderShippingExists($order, $staleShipments)) {
                 $this->releaseStock->handle($order->refresh());
             }
 
@@ -177,11 +177,11 @@ final readonly class CancelOrderWithProviders
         if ($activeShipments->isEmpty()) {
             return $this->unmappedMovedOrderShippingExists(
                 $order,
-                $shipments->isEmpty() ? null : $this->cancelledShipments($shipments),
+                $shipments->isEmpty() ? null : $this->staleShipments($shipments),
             );
         }
 
-        return $this->unshippedShipments($order, $activeShipments, $this->cancelledShipments($shipments))->count() < $activeShipments->count();
+        return $this->unshippedShipments($order, $activeShipments, $this->staleShipments($shipments))->count() < $activeShipments->count();
     }
 
     public function closeUnshippedLocalShipments(Order $order): void
@@ -193,7 +193,7 @@ final readonly class CancelOrderWithProviders
             return;
         }
 
-        $unshipped = $this->unshippedShipments($order, $activeShipments, $this->cancelledShipments($shipments));
+        $unshipped = $this->unshippedShipments($order, $activeShipments, $this->staleShipments($shipments));
 
         if ($unshipped->isNotEmpty()) {
             $this->cancelUnshippedLocalShipments($unshipped);
@@ -207,18 +207,23 @@ final readonly class CancelOrderWithProviders
     private function activeShipments(Collection $shipments): Collection
     {
         return $shipments->reject(
-            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED,
+            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
+                || ShipmentMetadata::isSupersededByReship($shipment, $shipments),
         )->values();
     }
 
     /**
+     * Cancelled or reship-superseded parcels whose historical AWBs/OrderShipping rows
+     * must not trigger hasShipped() on an active replacement parcel.
+     *
      * @param  Collection<int, OrderShipment>  $shipments
      * @return Collection<int, OrderShipment>
      */
-    private function cancelledShipments(Collection $shipments): Collection
+    private function staleShipments(Collection $shipments): Collection
     {
         return $shipments->filter(
-            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED,
+            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
+                || ShipmentMetadata::isSupersededByReship($shipment, $shipments),
         )->values();
     }
 

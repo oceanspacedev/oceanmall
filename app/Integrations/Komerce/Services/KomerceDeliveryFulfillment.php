@@ -447,24 +447,21 @@ final class KomerceDeliveryFulfillment
         }
 
         $sourceId = (int) $rawSourceId;
-        $visited = [(int) $shipment->id];
-        $foundValidSource = false;
+        $visited = [(int) $shipment->id => true];
 
         for ($depth = 0; $depth < 10; $depth++) {
-            if (in_array($sourceId, $visited, true)) {
-                break;
+            if (isset($visited[$sourceId])) {
+                return $recordedCost;
             }
 
-            $visited[] = $sourceId;
+            $visited[$sourceId] = true;
             $source = OrderShipment::query()
                 ->where('order_id', $order->id)
                 ->find($sourceId);
 
             if (! $source instanceof OrderShipment) {
-                return $foundValidSource ? null : $recordedCost;
+                return $recordedCost;
             }
-
-            $foundValidSource = true;
 
             if ((int) $source->cost > 0) {
                 return (int) $source->cost;
@@ -472,14 +469,18 @@ final class KomerceDeliveryFulfillment
 
             $nextSourceId = data_get($source->metadata, ShipmentMetadata::RESHIP_OF_SHIPMENT_ID);
 
-            if (! is_numeric($nextSourceId)) {
+            if (! filled($nextSourceId)) {
                 return null;
+            }
+
+            if (! is_numeric($nextSourceId)) {
+                return $recordedCost;
             }
 
             $sourceId = (int) $nextSourceId;
         }
 
-        return $foundValidSource ? null : $recordedCost;
+        return $recordedCost;
     }
 
     /**

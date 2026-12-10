@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shipping;
 
+use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Models\OrderShipment;
 use Illuminate\Support\Collection;
 
@@ -33,7 +34,7 @@ final class ShipmentMetadata
     public const string RESHIP_OF_SHIPMENT_ID = 'reship_of_shipment_id';
 
     /**
-     * Whether a shipment was superseded by a replacement shipment on the same order.
+     * Whether a shipment was superseded by an active (non-cancelled) replacement shipment on the same order.
      *
      * @param  Collection<int, OrderShipment>  $orderShipments
      */
@@ -48,7 +49,60 @@ final class ShipmentMetadata
         $targetId = (int) $replacementId;
 
         return $targetId !== (int) $shipment->id
-            && $orderShipments->contains(static fn (OrderShipment $candidate): bool => (int) $candidate->id === $targetId);
+            && $orderShipments->contains(static fn (OrderShipment $candidate): bool => (int) $candidate->id === $targetId
+                && strtolower(trim((string) $candidate->status)) !== NormalizeShipmentStatus::CANCELLED);
+    }
+
+    /**
+     * Effective shipping cost of a shipment on its order: reshipped parcels
+     * record cost = 0 to avoid double-charging the customer, so inherit the
+     * nearest positive ancestor cost along the same-order reship chain.
+     *
+     * @param  Collection<int, OrderShipment>  $orderShipments
+     */
+    public static function effectiveCost(OrderShipment $shipment, Collection $orderShipments): int
+    {
+        $recordedCost = max(0, (int) $shipment->cost);
+
+        if ($recordedCost > 0) {
+            return $recordedCost;
+        }
+
+        $rawSourceId = data_get($shipment->metadata, self::RESHIP_OF_SHIPMENT_ID);
+
+        if (! is_numeric($rawSourceId)) {
+            return $recordedCost;
+        }
+
+        $sourceId = (int) $rawSourceId;
+        $visited = [(int) $shipment->id => true];
+
+        for ($depth = 0; $depth < 10; $depth++) {
+            if (isset($visited[$sourceId])) {
+                break;
+            }
+
+            $visited[$sourceId] = true;
+            $source = $orderShipments->first(static fn (OrderShipment $candidate): bool => (int) $candidate->id === $sourceId);
+
+            if (! $source instanceof OrderShipment) {
+                break;
+            }
+
+            if ((int) $source->cost > 0) {
+                return (int) $source->cost;
+            }
+
+            $nextSourceId = data_get($source->metadata, self::RESHIP_OF_SHIPMENT_ID);
+
+            if (! is_numeric($nextSourceId)) {
+                break;
+            }
+
+            $sourceId = (int) $nextSourceId;
+        }
+
+        return $recordedCost;
     }
 
     /**

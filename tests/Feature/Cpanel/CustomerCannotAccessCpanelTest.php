@@ -8,7 +8,6 @@ use App\Livewire\Shopper\OrderAllocationOverride;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -138,16 +137,27 @@ final class CustomerCannotAccessCpanelTest extends TestCase
     {
         $customer = $this->customer();
 
-        try {
-            Livewire::test(Login::class)
-                ->set('data.email', $customer->email)
-                ->set('data.password', 'password')
-                ->call('authenticate');
+        Livewire::test(Login::class)
+            ->set('data.email', $customer->email)
+            ->set('data.password', 'password')
+            ->call('authenticate')
+            ->assertHasErrors(['data.email'])
+            ->assertNoRedirect();
 
-            $this->fail('Customer credentials must not sign in to cpanel.');
-        } catch (ValidationException $e) {
-            $this->assertArrayHasKey('data.email', $e->errors());
-        }
+        $this->assertGuest();
+    }
+
+    public function test_suspended_staff_credentials_return_validation_error_without_escaping_livewire(): void
+    {
+        $admin = $this->admin();
+        $admin->suspend();
+
+        Livewire::test(Login::class)
+            ->set('data.email', $admin->email)
+            ->set('data.password', 'password')
+            ->call('authenticate')
+            ->assertHasErrors(['data.email'])
+            ->assertNoRedirect();
 
         $this->assertGuest();
     }

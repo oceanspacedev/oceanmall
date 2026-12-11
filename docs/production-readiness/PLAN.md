@@ -82,7 +82,7 @@ When Gemini is back, run one Gemini agent at a time at `thought_level=high`.
 | Q1 | Review by another vendor of fixes written by Claude lanes: L6 payment races, L5B sign-in and access, then L1 and L4 | Gemini or Codex | Payment state and account access fixes may not merge without it |
 | Q2 | L2 and L3 fix rounds from `reviews/l2-r1.md` and `reviews/l3-r1.md` | started 13:22 WIB as FIX-L2L3 on Claude Opus 5.5 (high) | Written by a Claude model on top of reviews by a Claude model, so its commits join Q1: review by another vendor before any merge |
 | Q3 | L3 scenarios L3-014 to L3-032 | next free Claude slot, or Codex | Branch `qa/l3-admin-catalog`; unreviewed wip specs in `1f80add` |
-| Q4 | L7: review the four Gemini-written round-1 commits, finish the Octane state probe, production boot, load smoke | next free Claude slot, or Codex | Branch `qa/l7-parity`; wip in `56c620e`; Octane runs on 8171 |
+| Q4 | L7 remaining work | started 13:28 WIB as L7 round 3 on Claude Opus 5.5 (xhigh) | Its own fixes join Q1 |
 
 ## Known limits found while grounding
 

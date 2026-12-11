@@ -7,6 +7,8 @@ read this file, then the last rows of `decisions.tsv`, then `scenarios.tsv` and 
 - Worktree: `/Users/apriansyahrs/Documents/Code/oceanmall-qa` (the operator's own checkout is never written to).
 - Live report: [`REPORT.md`](REPORT.md). Setup steps: [`SETUP.md`](SETUP.md).
 - Scenario matrix: [`scenarios.tsv`](scenarios.tsv). Defects: [`defects.tsv`](defects.tsv). Decision trail: [`decisions.tsv`](decisions.tsv).
+- Who is running what: [`agents.tsv`](agents.tsv). Lane contract: [`LANE-GUIDE.md`](LANE-GUIDE.md). Lane worktrees: `/Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/<lane>`.
+- An hourly audit is scheduled on the T3 thread that started the run. It re-reads this folder, replaces stuck lanes, integrates finished ones and starts the queued lanes.
 
 ## Goal
 
@@ -51,11 +53,11 @@ Normal for presentation defects: fix, check on the real screen, rerun the scenar
 
 Riskiest unknown first. Each box closes only with a decision-trail row that carries evidence.
 
-- [ ] **P0 Frame.** Plan, trail, report skeleton.
-- [ ] **P1 Environment from zero.** Install, configure, migrate, seed, build, serve, queue, scheduler. Baseline every automated suite. Fix the red CI on `staging`.
-- [ ] **P2 Komerce sandbox.** Probe each product with the real keys. Record which capabilities are entitled.
-- [ ] **P3 Android.** Emulator, build, launch, sign in against the local backend.
-- [ ] **P4 Business map.** Features, roles, rules and integrations read from the code into `inventory/`, then the scenario matrix.
+- [x] **P0 Frame.** Plan, trail, report skeleton.
+- [x] **P1 Environment from zero.** Install, configure, migrate, seed, build, serve, queue, scheduler. Baseline every automated suite. Fix the red CI on `staging`. Done 2026-12-11: six environments, PHPUnit 1438/1438, see `SETUP.md`.
+- [x] **P2 Komerce sandbox.** Probe each product with the real keys. Record which capabilities are entitled. Done 2026-12-11: Cost, Delivery, Payment entitled; QRISLY not configured.
+- [ ] **P3 Android.** Emulator, build, launch, sign in against the local backend. Owned by lane L4 (running).
+- [ ] **P4 Business map.** Each lane maps its own scope from the code into `lanes/<lane>/inventory.md` and writes its scenarios before running them. The hub merges them into `scenarios.tsv`.
 - [ ] **P5 Scenario lanes.** Each lane owns complete cross-role lifecycles on its own app instance and database.
   - [ ] L1 Prepaid lifecycle: VA / QRIS, paid, fulfilment, tracking, received, review; expiry, cancel, refund.
   - [ ] L2 COD and manual transfer: COD rules and remittance, payment proof, returns, refunds, finance reconciliation.

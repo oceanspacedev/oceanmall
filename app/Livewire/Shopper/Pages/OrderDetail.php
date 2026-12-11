@@ -6,6 +6,7 @@ namespace App\Livewire\Shopper\Pages;
 
 use App\Actions\Orders\CancelOrderWithProviders;
 use App\Actions\Orders\MarkOrderPaid;
+use App\Actions\Orders\RefuseReusedBankMutation;
 use App\Actions\Orders\RemitCodOrder;
 use App\Actions\Orders\SyncOrderPayment;
 use App\Actions\Shipping\NormalizeShipmentStatus;
@@ -24,6 +25,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\On;
+use RuntimeException;
 use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -116,6 +118,14 @@ final class OrderDetail extends ShopperOrderDetail
                     $reference = filled($data['bank_reference'] ?? null)
                         ? trim((string) $data['bank_reference'])
                         : ('manual-'.$this->order->number);
+
+                    try {
+                        resolve(RefuseReusedBankMutation::class)->handle($this->order, $reference);
+                    } catch (RuntimeException $e) {
+                        Notification::make()->title('Gagal menandai pesanan lunas.')->body($e->getMessage())->danger()->send();
+
+                        return;
+                    }
 
                     resolve(MarkOrderPaid::class)->handle(
                         order: $this->order,

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Cpanel;
 
 use App\Actions\Orders\MarkOrderPaid;
+use App\Actions\Orders\RefuseReusedBankMutation;
 use App\Models\OrderNote;
 use App\Models\OrderPaymentProof;
 use App\Models\User;
@@ -19,7 +20,10 @@ use Shopper\Payment\Models\PaymentTransaction;
 
 final readonly class VerifyPaymentProof
 {
-    public function __construct(private MarkOrderPaid $markOrderPaid) {}
+    public function __construct(
+        private MarkOrderPaid $markOrderPaid,
+        private RefuseReusedBankMutation $refuseReusedBankMutation,
+    ) {}
 
     public function approve(
         OrderPaymentProof $proof,
@@ -57,6 +61,9 @@ final readonly class VerifyPaymentProof
             $ref = trim((string) $bankReference) !== ''
                 ? trim((string) $bankReference)
                 : 'proof-'.$proof->id.'-'.$order->number;
+
+            $this->refuseReusedBankMutation->handle($order, $ref);
+            self::refuseReusedProofFile($proof);
 
             $outcome = $this->markOrderPaid->handle(
                 order: $order,
@@ -116,6 +123,27 @@ final readonly class VerifyPaymentProof
 
             return $proof->refresh();
         });
+    }
+
+    private static function refuseReusedProofFile(OrderPaymentProof $proof): void
+    {
+        if ($proof->sha256 === null) {
+            return;
+        }
+
+        $settled = OrderPaymentProof::query()
+            ->with('order')
+            ->where('sha256', $proof->sha256)
+            ->where('status', OrderPaymentProof::STATUS_APPROVED)
+            ->where('order_id', '!=', $proof->order_id)
+            ->first();
+
+        if ($settled !== null) {
+            throw new RuntimeException(sprintf(
+                'File bukti transfer yang sama sudah melunasi pesanan #%s. Minta pelanggan mengunggah bukti transfer pesanan ini.',
+                $settled->order?->number,
+            ));
+        }
     }
 
     public function reject(OrderPaymentProof $proof, User $actor, string $reason): OrderPaymentProof

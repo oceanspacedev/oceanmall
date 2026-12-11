@@ -54,3 +54,82 @@ Closes Grok 4.7's review of `5355de9`. It replaces the "Known limit" bullet abov
   - Base `e1816df` control: 1435 passed, the 14 known PostgreSQL-only failures plus `test_bug_2`.
   - `8b5716c`, two runs: 1437 passed, the 14 known, `test_bug_2`, and the COD split test above.
   - `07c9724` content: 1439 passed, only the 14 known failures, 1 skipped. `test_bug_2` passed in this run.
+
+## D-L2-012 round 5: a cancelled order's cost of goods comes from the stock ledger (`9a10d56`, `e6538fc`)
+
+Closes Grok 4.7's review of `8b5716c`. It replaces the "Order without any shipment row" bullet above.
+
+### The premise, tested
+
+Rounds 3 and 4 both worked out "what came back into stock" from the order's parcels and the cancel's release markers. Each missed a path that moves stock without touching those records. Stock in Shopper is not a column: it is the sum of `sh_inventory_histories.quantity`, and every row has a `reference` morph. The question was whether every path that moves stock for an order writes a row that references the order.
+
+| Path | Writer | Row | References the order |
+|---|---|---|---|
+| Checkout reservation, web and API (`CreateOrder` → Shopper `CreateOrderFromCartAction`) | `Shopper\Core\Stock\LockingStockReserver::applyAllocations` (vendor, line 69) | -qty per warehouse | yes |
+| Cancel release, for every cancel: cpanel cancel and archive, customer cancel, `orders:expire-unpaid`, Komerce / Midtrans / Xendit / Stripe expiry, all through `CancelOrderWithProviders` | `ReleaseOrderShipmentStock::releaseLine` (`:162`) | +qty | yes |
+| Return restock | `ProcessReturnRequest::restock` (`:94`) | +qty | yes |
+| Allocation override | `OverrideAllocation::transferStock` (`:367`, `:377`) | +qty at the source, -qty at the destination | yes, net 0 |
+| Staff stock edit (product and variant inventory screens) | Livewire `Inventory`, `VariantStock` | +/- | no order involved |
+| Reship, fulfilment, courier cancel, tracking | none | none | not applicable |
+| Shopper `RestoreOrderStockListener` | not registered in this app | none | not applicable |
+
+Every release writer since the first one (`5ad4642`, 2026-08-04) passes the order, so release rows already in the database are counted too. The real checkout test (`test_cogs_snapshot_invoice_numbering_pkp_invoice_and_finance_exports`) now asserts that the reservation row references the order.
+
+### Rule chosen
+
+The ledger is complete for orders, so one rule covers every case. A cancelled order books, per item, `min(quantity, max(0, units its own ledger rows still hold out of stock for that product))` times `unit_cost_amount`. An open order keeps the full item cost.
+
+The reviewer's smaller change was to keep the parcel rule and add two cases: no parcel rows and no whole-order marker means not released, and restocked return quantities are subtracted per product. That is two more special cases and one more query. The next path that moves stock for an order would need a third. The ledger is the stock figure itself, so "units that did not come back into stock" is its sum by definition, and it needs one query. The parcel rule (`ReleaseOrderShipmentStock::unreleasedShipments()`) is deleted.
+
+Limits:
+- The floor at 0 per product means a product given back more often than it was taken (a double restock, which would be a stock defect) never lowers another item's cost.
+- The cap at the item quantity keeps the cost of an item at or below what was sold.
+- A product that does not track inventory (Shopper types other than standard and variant) has no reservation row and books 0 once cancelled.
+
+### Root cause of the two cases
+
+1. Order without `order_shipments` rows. `CancelOrderWithProviders` (`app/Actions/Orders/CancelOrderWithProviders.php:132-141`) releases stock only through parcels. With none, it releases nothing and the unit stays out, while the parcel rule summed an empty list and booked 0.
+2. Return restocked by staff, then the order cancelled. `ProcessReturnRequest::restock()` writes a ledger row and `restocked_at` but changes no parcel or release marker, so the parcel rule still booked the full cost. This is reachable: the restock sets `shipping_status` to Returned or PartiallyReturned, which hides the cancel action, but the next `SyncOrderShippingFromShipments` (courier webhook or tracking refresh) derives it from the parcels again and the order can be cancelled.
+
+### Change
+
+- `app/Support/FinanceReportService.php:285` `costOfGoods(Order $order, ?array $unitsOut = null)` prices a cancelled order from the ledger. `:304` `unitsOutOfCancelled()` reads it for every cancelled order of a report in one grouped query (`reference_id`, `stockable_type`, `stockable_id`, `SUM(quantity)`; portable SQL).
+- `app/Actions/Stock/ReleaseOrderShipmentStock.php`: `unreleasedShipments()` removed, it has no caller left.
+- `OrderSummary` is unchanged and still calls `costOfGoods($order)`.
+
+### Tests (`Fase3GovernanceFinanceTest`)
+
+- `test_cancelled_order_without_parcel_rows_books_the_stock_its_cancel_kept_out`: no parcel rows, cancel, full refund. Stock stays 9 of 10, COGS 60000.
+- `test_cancelled_order_books_no_cost_for_a_returned_unit_staff_restocked`: two units shipped, order completed by the customer, one unit returned (`SubmitReturnRequest`, approve, `restock`), shipping status synced from the parcel, cancel, full refund. Stock 9 of 10, COGS 60000.
+- `test_finance_reports_run_the_same_queries_for_more_cancelled_orders`: the margin report and promo ROI run the same number of queries with 2 and with 8 cancelled orders.
+- The helper `sellFromWarehouse()` now reserves with the order as reference, as `LockingStockReserver` does at checkout. Without that, the round 4 tests stand on stock rows checkout never writes.
+- At `9a10d56` (tests on the `364c1c5` code) the first two fail and everything else passes:
+  - `test_cancelled_order_without_parcel_rows_books_the_stock_its_cancel_kept_out`: `Failed asserting that 0 is identical to 60000.`
+  - `test_cancelled_order_books_no_cost_for_a_returned_unit_staff_restocked`: `Failed asserting that 120000 is identical to 60000.`
+- At `e6538fc` all 14 tests of the file pass on SQLite and on PostgreSQL. Round 3 and 4 tests are unchanged apart from the helper: open orders keep their cost, the refund counts once, the cancelled sale stays in the reports.
+
+### Queries
+
+Measured with a throwaway probe (200 paid orders with one parcel each, 100 of them cancelled, 50 of those shipped):
+
+| | `364c1c5` | `e6538fc` |
+|---|---|---|
+| `profitAndMargin` | 7 queries | 6 queries |
+| `promoRoi` | 7 queries | 6 queries |
+| COGS in the margin report | 9,000,000 | 9,000,000 |
+| order card, `costOfGoods()` of a cancelled order | 2 queries | 1 query |
+
+### Verification
+
+Run from `qa/l2-cod-finance` at `e6538fc` with `php -d memory_limit=1G vendor/bin/phpunit`.
+
+- SQLite: 1457/1457 passed, 10688 assertions (1454 before plus the 3 new tests).
+- PostgreSQL 17 (`oceanmall-qa-pg`, `l2_fix_phpunit`, `DB_CONNECTION=pgsql` with `DB_*` in the process environment): 1441 passed, 15 not passing, 1 skipped. 14 are the PostgreSQL-only failures of `docs/production-readiness/evidence/baseline/phpunit-postgresql.txt`, the same names. The 15th is the known order-dependent flake `Iteration11AdversarialRemediationTest::test_bug_2_...` (`66` vs `67`), which passed 3 times of 3 alone at this head. `Fase3GovernanceFinanceTest` passes 14/14 on PostgreSQL.
+
+### D-L2-014: cancelling an order without parcel rows never restocks (open, owner)
+
+A paid order with no `order_shipments` rows that nothing shipped stays out of stock when it is cancelled: `CancelOrderWithProviders` only releases through parcels, and `hasShipped()` answers false. The new test shows stock 9 of 10 after the cancel. Storefront checkout always writes parcel rows (`CreateOrder` refuses a plan that does not list every cart product), so this hits orders placed before parcels existed or by another Shopper flow, the ones `EnsureOrderShipments` fills at fulfilment. Not fixed here: it changes stock allocation, which AGENTS.md sends to an independent review, and the two candidate fixes differ. Releasing from the order's own reservation rows puts each unit back where it was taken (what Shopper's unregistered `RestoreOrderStockListener` does). Calling `EnsureOrderShipments` before the release books the default warehouse, which may not be where checkout took the stock. Once fixed, the finance rule needs no change: the test's stock goes back to 10 and its COGS to 0, and the test must be updated to say so. A count of such orders in production: open orders with no row in `order_shipments`.
+
+### Open question for the owner
+
+An open order whose return staff restocked still books the full item cost (the brief keeps open orders' COGS). Whether a restocked return should lower the cost of an order that stays open (Completed, refunded in part) is an accounting choice.

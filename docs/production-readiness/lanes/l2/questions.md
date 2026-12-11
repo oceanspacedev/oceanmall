@@ -19,3 +19,11 @@ Every report places a refund in the period of the sale (`paid_at`), not of the r
 ## The customer's other pending payment proofs once one is approved
 
 When staff approve one transfer proof, the order is paid and any other proof the customer uploaded for that order stays pending. Approving one of those later is refused with an error (D-L2-005), so they sit in the proof queue until someone rejects each by hand. Options: close the others automatically with a status such as "superseded" and a note, reject them with a standard reason the customer sees, or keep them pending for staff to review (a second transfer may mean the customer paid twice and is owed a refund).
+
+## Cost of goods of an open order whose return was restocked
+
+A cancelled order now books the cost of the units its own stock rows still hold out, so a restocked return lowers it. An order that stays open (Completed, partly refunded after a return) still books the full item cost even when staff put the returned units back into stock. Options: keep the full cost and treat the refund as the only correction, or book only the units that stayed out for every order, open ones included. [Round 5 note](review-r2-fixes.md)
+
+## Cancelled orders without parcel rows keep their stock out (D-L2-014)
+
+Cancelling a paid order that has no `order_shipments` rows does not put its units back, although nothing shipped. Options: release from the order's own reservation rows (back to the warehouse checkout took them from), or create the parcel row first and release from it (the default warehouse, which may differ). It also needs a one-off look at production: open orders with no `order_shipments` row. [Round 5 note](review-r2-fixes.md)

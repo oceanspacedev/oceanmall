@@ -15,9 +15,11 @@ const evidence = resolve(
 
 function env(name: string): string {
     const value = process.env[name];
+
     if (!value) {
         throw new Error(`${name} is required for this L4 step`);
     }
+
     return value;
 }
 
@@ -47,11 +49,13 @@ test('L4-017 helper adds a Web cart line for the app agreement check', async ({
     await addButton.click();
 
     await page.goto('/cart');
+
     if (productName !== '') {
         await expect(page.getByText(productName).first()).toBeVisible({
             timeout: 20_000,
         });
     }
+
     await page.screenshot({
         path: `${evidence}/l4-017-web-added-line.png`,
         fullPage: true,

@@ -11,9 +11,11 @@ const evidence = resolve(
 
 function env(name: string): string {
     const value = process.env[name];
+
     if (!value) {
         throw new Error(`${name} is required for this L4 step`);
     }
+
     return value;
 }
 
@@ -27,11 +29,13 @@ test('L4-019 a Web password change revokes the mobile token', async ({
     await expect(page).not.toHaveURL(/\/login$/, { timeout: 20_000 });
 
     await page.goto('/settings/security');
+
     if (page.url().includes('/confirm-password')) {
         await page.locator('#password').fill(env('L4_PASSWORD_CURRENT'));
         await page.getByRole('button', { name: 'Konfirmasi' }).click();
         await expect(page).toHaveURL(/\/settings\/security/, { timeout: 20_000 });
     }
+
     await page.getByLabel('Password saat ini').fill(env('L4_PASSWORD_CURRENT'));
     await page
         .getByLabel('Password baru', { exact: true })

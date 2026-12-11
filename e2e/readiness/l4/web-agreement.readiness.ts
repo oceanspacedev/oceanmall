@@ -119,11 +119,13 @@ test.describe('L4 Web agreement', () => {
         await expect(
             page.getByText(new RegExp(total.replace('.', '\\.'))).first(),
         ).toBeVisible();
+
         if (process.env.L4_STATUS) {
             await expect(
                 page.getByText(new RegExp(process.env.L4_STATUS, 'i')).first(),
             ).toBeVisible();
         }
+
         await page.screenshot({
             path: `${evidence}/l4-012-${number}-detail.png`,
             fullPage: true,
@@ -219,11 +221,13 @@ test.describe('L4 Web agreement', () => {
         await expect(page.getByText(appItem).first()).toBeVisible({
             timeout: 20_000,
         });
+
         if (productName !== '') {
             await expect(page.getByText(productName).first()).toBeVisible({
                 timeout: 20_000,
             });
         }
+
         await page.screenshot({
             path: `${evidence}/l4-017-web-cart-shared-lines.png`,
             fullPage: true,
@@ -244,9 +248,11 @@ test.describe('L4 Web agreement', () => {
             .locator('label')
             .filter({ hasText: 'Rani Android' })
             .first();
+
         if ((await savedAddress.count()) > 0) {
             await savedAddress.click();
         }
+
         await expect(
             page.getByRole('heading', { name: /metode pengiriman/i }).first(),
         ).toBeVisible({ timeout: 30_000 });

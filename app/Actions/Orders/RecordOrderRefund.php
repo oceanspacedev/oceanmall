@@ -56,6 +56,15 @@ final class RecordOrderRefund
         ): OrderRefund {
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
 
+            // A dispute refunds money the order never captured (paid after cancel, a second payment).
+            if ($dispute === null && ! in_array($lockedOrder->payment_status, [
+                PaymentStatus::Paid,
+                PaymentStatus::PartiallyRefunded,
+                PaymentStatus::Refunded,
+            ], true)) {
+                throw new RuntimeException('Pesanan belum dibayar sehingga tidak ada dana yang bisa direfund.');
+            }
+
             $alreadyRefunded = (int) OrderRefund::query()
                 ->where('order_id', $lockedOrder->id)
                 ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])

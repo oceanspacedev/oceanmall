@@ -77,7 +77,7 @@ Every release writer since the first one (`5ad4642`, 2026-08-04) passes the orde
 
 ### Rule chosen
 
-The ledger is complete for orders, so one rule covers every case. A cancelled order books, per item, `min(quantity, max(0, units its own ledger rows still hold out of stock for that product))` times `unit_cost_amount`. An open order keeps the full item cost.
+The ledger is complete for orders, so one rule covers every case. A cancelled order books, per item, `min(quantity, max(0, units its own ledger rows still hold out of stock for that product))` times `unit_cost_amount`. Lines of the same product share those units: each unit is booked once across the order's lines (review of round 5 by Grok 4.7 found two lines each taking the whole pool; fixed with `test_two_lines_of_one_product_share_the_units_still_out`). An open order keeps the full item cost.
 
 The reviewer's smaller change was to keep the parcel rule and add two cases: no parcel rows and no whole-order marker means not released, and restocked return quantities are subtracted per product. That is two more special cases and one more query. The next path that moves stock for an order would need a third. The ledger is the stock figure itself, so "units that did not come back into stock" is its sum by definition, and it needs one query. The parcel rule (`ReleaseOrderShipmentStock::unreleasedShipments()`) is deleted.
 

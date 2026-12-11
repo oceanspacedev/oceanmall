@@ -290,8 +290,16 @@ final class FinanceReportService
 
         $unitsOut ??= self::unitsOutOfCancelled(collect([$order]))[$order->id] ?? [];
 
-        return (int) $order->items->sum(static fn ($item): int => (int) ($item->unit_cost_amount ?? 0)
-            * min((int) $item->quantity, max(0, $unitsOut[$item->product_type.':'.$item->product_id] ?? 0)));
+        // Lines of one product share its units: each unit is booked once.
+        $cogs = 0;
+        foreach ($order->items as $item) {
+            $key = $item->product_type.':'.$item->product_id;
+            $units = min((int) $item->quantity, max(0, $unitsOut[$key] ?? 0));
+            $unitsOut[$key] = ($unitsOut[$key] ?? 0) - $units;
+            $cogs += (int) ($item->unit_cost_amount ?? 0) * $units;
+        }
+
+        return $cogs;
     }
 
     /**

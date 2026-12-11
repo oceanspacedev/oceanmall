@@ -608,6 +608,27 @@ final class Fase3GovernanceFinanceTest extends TestCase
         $this->assertCostOfGoodsBooked($order->refresh(), $staff, 60000);
     }
 
+    public function test_two_lines_of_one_product_share_the_units_still_out(): void
+    {
+        $staff = User::factory()->create();
+        $manual = PaymentMethod::factory()->create(['slug' => 'bank-transfer', 'driver' => 'manual']);
+        $promo = Discount::factory()->create(['code' => 'HEMAT10']);
+        $inventory = Inventory::factory()->create(['is_default' => true]);
+        $product = Product::factory()->standard()->create(['published_at' => now()->subDay()]);
+        $product->mutateStock($inventory->id, 10);
+        $order = $this->paidOrderWithDiscount($manual, $promo);
+        // Two lines of the same product (no unique key prevents it), one unit back in stock.
+        $this->reserveAtCheckout($order, $product, $inventory, 60000, 1);
+        $this->reserveAtCheckout($order, $product, $inventory, 60000, 1);
+        $product->mutateStock($inventory->id, 1, reference: $order);
+
+        resolve(CancelOrderWithProviders::class)->handle($order, true, 'Stok habis', $staff);
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 111000, 'Full refund', $staff);
+
+        $this->assertSame(9, (int) $product->fresh()->stockInventory($inventory->id));
+        $this->assertCostOfGoodsBooked($order->refresh(), $staff, 60000);
+    }
+
     public function test_cancelled_order_books_no_cost_for_a_returned_unit_staff_restocked(): void
     {
         $staff = User::factory()->create();

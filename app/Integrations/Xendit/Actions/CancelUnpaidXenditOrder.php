@@ -37,7 +37,7 @@ final readonly class CancelUnpaidXenditOrder
         private CancelOrderWithProviders $cancel,
     ) {}
 
-    public function handle(Order $order, string $reason = 'Payment expired'): Order
+    public function handle(Order $order, string $reason = 'Payment expired', bool $onlyWhileAwaitingPayment = true): Order
     {
         if ($order->payment_status === PaymentStatus::Paid || $order->status === OrderStatus::Cancelled) {
             return $order;
@@ -71,6 +71,10 @@ final readonly class CancelUnpaidXenditOrder
             }
 
             if ($verdict === ConfirmXenditInvoice::NOT_PAID) {
+                if ($onlyWhileAwaitingPayment && ! CancelOrderWithProviders::eligibleForExpiry($order->refresh())) {
+                    return $order;
+                }
+
                 $this->expireRemote($order, $invoiceId);
             }
         }
@@ -81,7 +85,9 @@ final readonly class CancelUnpaidXenditOrder
             return $order;
         }
 
-        $cancelled = $this->cancel->handle($order, throughPaymentProvider: false);
+        $cancelled = $onlyWhileAwaitingPayment
+            ? $this->cancel->expireLocally($order, $reason)
+            : $this->cancel->handle($order, throughPaymentProvider: false);
 
         if ($cancelled->status === OrderStatus::Cancelled) {
             XenditOrderPayment::write($cancelled, ['cancel_reason' => $reason]);

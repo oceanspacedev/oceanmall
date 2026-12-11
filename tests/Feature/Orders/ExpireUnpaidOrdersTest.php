@@ -240,7 +240,7 @@ final class ExpiringGatewayDriver extends Driver implements ExpiresPayments
         return true;
     }
 
-    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired'): Order
+    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired', bool $onlyWhileAwaitingPayment = true): Order
     {
         $this->expired[] = $order->id;
 

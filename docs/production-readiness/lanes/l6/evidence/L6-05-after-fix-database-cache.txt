@@ -1,0 +1,10 @@
+# L6-05  2026-12-11T06:46:16Z
+# commit ec198fb + uncommitted app changes
+# database oceanmall_l6_probe (PostgreSQL 17, container oceanmall-qa-pg), cache database, app http://127.0.0.1:8168, fake Komerce http://127.0.0.1:8169
+
+13:46:25.353  coupon L6CPN1346161061 (usage_limit 2) is in four prepared carts; all four place-order requests fire together
+    a: {"http":201,"order":"ORD-20261211-000079","message":null}
+    b: {"http":201,"order":"ORD-20261211-000080","message":null}
+    c: {"http":422,"order":null,"message":"Kode promo di keranjangmu baru saja habis. Lepas kode promo dari keranjang lalu coba lagi."}
+    d: {"http":422,"order":null,"message":"Kode promo di keranjangmu baru saja habis. Lepas kode promo dari keranjang lalu coba lagi."}
+13:46:29.411  coupon after the race: {"total_use":2,"usage_limit":2,"orders_holding_it":2}

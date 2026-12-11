@@ -66,7 +66,7 @@ final class MarkOrderPaid
                 return self::CANCELLED_ORDER;
             }
 
-            if ($lockedOrder->payment_status === PaymentStatus::Paid) {
+            if (self::holdsCapture($lockedOrder)) {
                 return self::ALREADY_PROCESSED;
             }
 
@@ -123,6 +123,27 @@ final class MarkOrderPaid
 
             return self::HANDLED;
         });
+    }
+
+    /**
+     * The order was paid already (a partial refund since does not undo
+     * that): another capture is a second payment, not this order's.
+     */
+    public static function holdsCapture(Order $order): bool
+    {
+        return in_array($order->payment_status, [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded], true);
+    }
+
+    /** A refund does not erase the successful capture or change its reference. */
+    public static function capturedReference(Order $order, string $driver, string $reference): bool
+    {
+        return PaymentTransaction::query()
+            ->where('order_id', $order->id)
+            ->where('driver', $driver)
+            ->where('reference', $reference)
+            ->where('type', TransactionType::Capture)
+            ->where('status', TransactionStatus::Success)
+            ->exists();
     }
 
     public static function isClosed(Order $order): bool

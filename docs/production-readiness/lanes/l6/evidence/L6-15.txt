@@ -1,0 +1,3 @@
+ORD-20261211-000110 expected paid; before/after [status,payment,transactions,stock movements] [["processing","paid",1,2],["processing","paid",1,2]]
+ORD-20261211-000112 expected refunded; before/after [status,payment,transactions,stock movements] [["processing","refunded",2,1],["processing","refunded",2,1]]
+Outer transaction rolled back; no live settlement or gateway call.

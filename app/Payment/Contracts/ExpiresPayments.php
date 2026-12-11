@@ -29,5 +29,5 @@ interface ExpiresPayments
      * Cancel an unpaid order whose payment expired (cancelling the remote
      * payment first). Must not cancel an order the provider reports as paid.
      */
-    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired'): Order;
+    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired', bool $onlyWhileAwaitingPayment = true): Order;
 }

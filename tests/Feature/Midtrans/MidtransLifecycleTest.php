@@ -194,6 +194,24 @@ final class MidtransLifecycleTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_serviceable_expiry_preserves_partially_refunded_order_on_attempt_close(): void
+    {
+        $order = $this->initiatedOrder(expiresAt: now()->subMinute()->toIso8601String());
+        Http::fake([
+            self::API.'ORD-2026-0001/status' => Http::response($this->statusBody('ORD-2026-0001', 'pending')),
+            self::API.'ORD-2026-0001/expire' => function () use ($order) {
+                $order->forceFill(['status' => OrderStatus::Processing, 'payment_status' => PaymentStatus::PartiallyRefunded])->saveQuietly();
+
+                return Http::response($this->statusBody('ORD-2026-0001', 'expire', extra: ['status_code' => '200']));
+            },
+        ]);
+
+        $this->artisan('orders:expire-unpaid')->expectsOutputToContain('Expired 0 order(s); skipped 1.')->assertSuccessful();
+
+        $this->assertSame(OrderStatus::Processing, $order->refresh()->status);
+        $this->assertSame(PaymentStatus::PartiallyRefunded, $order->payment_status);
+    }
+
     public function test_expiry_settles_a_payment_that_landed_just_before(): void
     {
         $order = $this->initiatedOrder(expiresAt: now()->subMinutes(5)->toIso8601String());

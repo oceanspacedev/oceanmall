@@ -1,0 +1,31 @@
+guards read from the code:
+  on  AutoCancelRefusesPaid
+  on  CancelHoldsPaymentLock
+  on  CancelLocksOrder
+  on  CouponReleaseChecksPaid
+  on  CouponReleaseOnce
+  on  FulfilRechecksOrder
+  on  LateCaptureIsDisputed
+  on  MarkPaidKeepsRefunds
+  on  MarkPaidLocks
+  on  MarkPaidRefusesClosed
+  on  RetryCancelsPreviousCharge
+  on  RetryHoldsPaymentLock
+  on  RetryRechecksOrder
+caught no-row-lock-in-mark-paid: two deliveries of one paid callback both mark the order paid -> OrderPaidFiresOnce
+caught mark-paid-accepts-closed: a callback revives a cancelled order as paid -> CancelledOrderNeverPaid
+caught expiry-ignores-paid: the expiry cancels an order paid while it ran -> ExpiryNeverCancelsPaid
+caught no-row-lock-in-cancel: two cancels both give the stock back -> StockReleasedOnce
+caught coupon-release-ignores-paid: cancelling a paid order gives its coupon use back -> PaidOrderKeepsCoupon
+caught coupon-released-twice: a repeated OrderCancelled gives the coupon use back again -> CouponReleasedOnce
+caught fulfil-without-recheck: the courier is booked for an order cancelled meanwhile -> CancelledGoodsNeverShip
+caught retry-keeps-old-va-open: the old VA stays payable after pay again and after the cancel -> VoidedOrderHasNoPayableCharge
+caught cancel-without-payment-lock: D-L6-01: pay again opens a charge on an order cancelled meanwhile -> NoChargeForClosedOrder
+caught retry-without-payment-lock: D-L6-01 from the retry side -> NoChargeForClosedOrder
+caught lost-capture-not-disputed: D-L6-02: a second paid QR is answered 200 and recorded nowhere -> EveryCaptureAccounted
+caught partial-refund-repaid: a proof approved after a partial refund marks the order paid again (the L2 review case) -> RefundedOrderNeverRepaid
+caught refund-repaid-twice-fired: same case: OrderPaid fires a second time -> OrderPaidFiresOnce
+caught refunded-order-repaid: a proof approved after a full refund marks the order paid again -> RefundedOrderNeverRepaid
+caught retry-ignores-refund: D-L6-03: pay again opens a QR for an order refunded while it ran -> NoChargeForClosedOrder
+caught refund-inside-retry-gap: D-L6-04 (open): a refund inside pay again's check-to-create gap still gets a new QR -> NoChargeForClosedOrder
+TLC output: storage/logs/qa/l6/tlc-controls

@@ -1,0 +1,14 @@
+# L6-04  2026-12-11T06:46:29Z
+# commit ec198fb + uncommitted app changes
+# database oceanmall_l6_probe (PostgreSQL 17, container oceanmall-qa-pg), cache database, app http://127.0.0.1:8168, fake Komerce http://127.0.0.1:8169
+
+13:46:33.322  a) product 145 has 1 unit; two customers have checkout ready
+    a: {"http":422,"order":null,"message":"Sebagian barang di keranjangmu sudah habis. Perbarui keranjang lalu coba lagi."}
+    b: {"http":201,"order":"ORD-20261211-000081","message":null}
+13:46:35.333  a) stock left: 0 (movements must sum to 0, never below)
+13:46:39.061  b) product 146 has 1 unit; two customers have checkout ready
+13:46:39.470  b) customer A's place-order is inside its Komerce payment create call (held); B places now
+    b: {"http":422,"order":null,"message":"Sebagian barang di keranjangmu sudah habis. Perbarui keranjang lalu coba lagi."}
+13:46:39.841  b) B answered after 0.36 s while A was held
+    a: {"http":201,"order":"ORD-20261211-000082","message":null}
+13:46:40.102  b) stock left: 0 (movements must sum to 0, never below)

@@ -18,6 +18,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShipmentStatus;
@@ -110,6 +111,25 @@ final class CpanelCancelReleaseStockTest extends TestCase
 
         $this->assertSame(OrderStatus::Cancelled, $order->refresh()->status);
         $this->assertSame(10, $this->stock());
+    }
+
+    public static function settledPayments(): array
+    {
+        return [[PaymentStatus::Paid], [PaymentStatus::PartiallyRefunded], [PaymentStatus::Refunded]];
+    }
+
+    #[DataProvider('settledPayments')]
+    public function test_local_expiry_does_not_release_stock_after_settlement(PaymentStatus $status): void
+    {
+        $order = $this->order('manual', PaymentStatus::Pending, OrderStatus::New);
+        $order->update(['payment_status' => $status, 'status' => OrderStatus::Processing]);
+
+        resolve(CancelOrderWithProviders::class)->expireLocally($order->refresh());
+
+        $this->assertSame(OrderStatus::Processing, $order->refresh()->status);
+        $this->assertSame($status, $order->payment_status);
+        $this->assertSame(8, $this->stock());
+        $this->assertSame(0, $this->cancelledNotifications($order));
     }
 
     public function test_cpanel_archive_of_unpaid_manual_order_releases_stock_once(): void
@@ -426,7 +446,7 @@ final class ExpiringPayDriver extends Driver implements ExpiresPayments, Reconci
         return true;
     }
 
-    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired'): Order
+    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired', bool $onlyWhileAwaitingPayment = true): Order
     {
         $order->forceFill([
             'status' => OrderStatus::Cancelled,

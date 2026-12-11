@@ -233,9 +233,9 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             : Komerce::paymentEnabled();
     }
 
-    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired'): Order
+    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired', bool $onlyWhileAwaitingPayment = true): Order
     {
-        return resolve(CancelUnpaidKomerceOrder::class)->handle($order, $reason);
+        return resolve(CancelUnpaidKomerceOrder::class)->handle($order, $reason, $onlyWhileAwaitingPayment);
     }
 
     public function name(): string

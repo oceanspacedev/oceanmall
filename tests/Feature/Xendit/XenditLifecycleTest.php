@@ -11,7 +11,9 @@ use App\Integrations\Xendit\Payment\XenditDriver;
 use App\Payment\Contracts\ReconcilesPayments;
 use App\Payment\Exceptions\PaymentRetryRefused;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Shopper\Core\Enum\OrderStatus;
@@ -84,6 +86,34 @@ final class XenditLifecycleTest extends TestCase
         $this->assertSame(PaymentStatus::Paid, $order->payment_status);
         $this->assertNotSame(OrderStatus::Cancelled, $order->status);
         Http::assertNotSent(static fn (Request $request): bool => str_contains($request->url(), 'expire!'));
+    }
+
+    public function test_serviceable_expiry_preserves_refunded_order_on_invoice_close(): void
+    {
+        $order = $this->xenditOrder('inv_1', 150000, ['expiry_date' => now()->subMinute()->toIso8601String()]);
+        $this->putXenditInvoice('inv_1');
+        Event::listen(ResponseReceived::class, static function (ResponseReceived $event) use ($order): void {
+            if (str_ends_with($event->request->url(), '/expire!')) {
+                $order->forceFill(['status' => OrderStatus::Processing, 'payment_status' => PaymentStatus::Refunded])->saveQuietly();
+            }
+        });
+
+        $this->artisan('orders:expire-unpaid')->expectsOutputToContain('Expired 0 order(s); skipped 1.')->assertSuccessful();
+
+        $this->assertSame(OrderStatus::Processing, $order->refresh()->status);
+        $this->assertSame(PaymentStatus::Refunded, $order->payment_status);
+    }
+
+    public function test_staff_can_intentionally_cancel_a_non_awaiting_order_through_xendit(): void
+    {
+        $order = $this->xenditOrder('inv_1');
+        $order->forceFill(['status' => OrderStatus::Processing, 'payment_status' => PaymentStatus::Refunded])->saveQuietly();
+        $this->putXenditInvoice('inv_1', ['status' => 'EXPIRED']);
+
+        resolve(CancelOrderWithProviders::class)->handle($order, reason: 'Payment expired');
+
+        $this->assertSame(OrderStatus::Cancelled, $order->refresh()->status);
+        $this->assertSame(PaymentStatus::Refunded, $order->payment_status);
     }
 
     public function test_expire_unpaid_leaves_unexpired_invoices_and_unreachable_xendit_alone(): void

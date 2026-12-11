@@ -214,6 +214,12 @@ final class Fase1BusinessFixesTest extends TestCase
         $paidOrder->refresh();
         $this->assertSame(OrderStatus::Processing, $paidOrder->status);
         $this->assertSame(PaymentStatus::PartiallyRefunded, $paidOrder->payment_status);
+
+        $this->postStripeWebhook('charge.refunded', 'pi_str_2', 10000000, refund: true)
+            ->assertOk()
+            ->assertJsonPath('status', 'handled');
+        $this->assertSame(OrderStatus::Cancelled, $paidOrder->refresh()->status);
+        $this->assertSame(PaymentStatus::Refunded, $paidOrder->payment_status);
     }
 
     public function test_coupon_store_clears_confirm_payment_session_and_api_rejects_rp0_and_exhausted_coupons(): void

@@ -235,11 +235,13 @@ final class MidtransNotificationTest extends TestCase
             'order_id' => $order->id, 'driver' => 'midtrans', 'type' => TransactionType::Initiate,
             'status' => TransactionStatus::Failed, 'amount' => 150000, 'currency_code' => 'IDR', 'reference' => 'ORD-2026-0001',
         ]);
-        Http::fake([self::API.'*' => Http::response($this->statusBody('ORD-2026-0001~2', 'settlement'))]);
+        Http::fake([
+            self::API.'ORD-2026-0001~2/status' => Http::response($this->statusBody('ORD-2026-0001~2', 'settlement')),
+            self::API.'ORD-2026-0001/status' => Http::response($this->statusBody('ORD-2026-0001', 'settlement')),
+        ]);
         $this->postNotification($this->statusBody('ORD-2026-0001~2', 'settlement'))->assertJson(['status' => 'handled']);
 
         // The first (supposedly expired) attempt reports money too.
-        Http::fake([self::API.'*' => Http::response($this->statusBody('ORD-2026-0001', 'settlement'))]);
         $this->postNotification($this->statusBody('ORD-2026-0001', 'settlement'))->assertJson(['status' => 'needs_review']);
 
         Event::assertDispatchedTimes(OrderPaid::class, 1);

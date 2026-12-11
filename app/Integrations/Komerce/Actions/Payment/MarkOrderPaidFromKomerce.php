@@ -239,12 +239,15 @@ final class MarkOrderPaidFromKomerce
             $capturedPayment = (array) ($retrieved->data['raw_response'] ?? []);
         }
 
-        $this->alertPaidAfterCancellation($order, $paymentId, $provider, $this->remoteAmount($capturedPayment, $provider));
+        $this->alertPaidAfterCancellation($order, $paymentId, $provider, $capturedPayment);
 
         return 'paid_after_cancel';
     }
 
-    private function alertPaidAfterCancellation(Order $order, string $paymentId, string $provider, ?int $amount): void
+    /**
+     * @param  array<string, mixed>  $capturedPayment  the verified read-back: its amount, or null, is recorded, never the order total
+     */
+    private function alertPaidAfterCancellation(Order $order, string $paymentId, string $provider, array $capturedPayment): void
     {
         report(new KomercePaidAfterCancellation($order->number, $paymentId, $provider));
 
@@ -253,10 +256,11 @@ final class MarkOrderPaidFromKomerce
             driver: KomerceDriver::CODE,
             type: PaymentDispute::TYPE_PAID_AFTER_CANCELLATION,
             reference: $paymentId,
-            amount: $amount ?? (int) $order->price_amount,
+            amount: $this->remoteAmount($capturedPayment, $provider),
             expectedAmount: (int) $order->price_amount,
             currencyCode: (string) $order->currency_code,
             reason: "Dana Komerce ({$provider}) masuk setelah pesanan dibatalkan.",
+            payload: $capturedPayment,
         );
         throw_if($dispute === null, RuntimeException::class, 'Could not record late payment.');
     }

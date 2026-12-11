@@ -18,7 +18,7 @@ async function switchProvider(page: Page, path: string, provider: string, sectio
 }
 
 test('L3-023 General settings persist a cleaned invoice prefix and print PKP data', async ({ page }) => {
-    const keys = ['name', 'is_pkp', 'company_npwp', 'pkp_name', 'pkp_address', 'invoice_prefix'];
+    const keys = ['name', 'legal_name', 'default_currency_id', 'is_pkp', 'company_npwp', 'pkp_name', 'pkp_address', 'invoice_prefix'];
     const original = fixture('settings-backup', ...keys);
     const order = fixture('invoice-fixture');
     await adminLogin(page);
@@ -26,15 +26,20 @@ test('L3-023 General settings persist a cleaned invoice prefix and print PKP dat
     try {
         await page.goto('/cpanel/setting/general');
         const form = page.locator('form[wire\\:submit="store"]');
-        await form.locator('input[id$=".name"]').fill('L3 Readiness Store');
+        await form.getByLabel('Nama toko').fill('L3 Readiness Store');
+        await form.getByLabel('Nama hukum perusahaan').fill('L3 Readiness Legal');
         const pkp = form.locator('button[id$=".is_pkp"]');
+
         if (await pkp.getAttribute('aria-checked') === 'false') {
             await pkp.click();
         }
+
         await form.getByLabel('NPWP Perusahaan / PKP').fill('01.234.567.8-901.000');
         await form.getByLabel('Nama Badan Usaha PKP').fill('L3 Readiness PKP');
         await form.getByLabel('Alamat Terdaftar Faktur Pajak').fill('Jl. Readiness No. 3');
         await form.getByLabel('Prefiks Nomor Invoice').fill('qa*L3');
+        await form.getByRole('combobox', { name: 'Mata uang default' }).click();
+        await page.getByRole('option', { name: 'Indonesia, Rupiah', exact: true }).click();
         await settingsUpdate(page, () => form.getByRole('button', { name: /simpan|save/i }).click());
 
         const settings = fixture('setting', ...keys);
@@ -81,12 +86,15 @@ test('L3-024 operator shipping switch changes checkout and providers:status', as
 
 async function setTaxMode(page: Page, taxZone: number, inclusive: boolean) {
     await page.goto(`/cpanel/setting/taxes?tax-zone=${taxZone}`);
-    await page.locator('button[wire\\:click*="mountAction(\'edit\'"]').click();
-    const toggle = page.locator('button[id$=".is_tax_inclusive"]');
+    const zoneHeader = page.getByRole('heading', { name: 'Indonesia', exact: true }).locator('xpath=ancestor::div[contains(@class,"justify-between")][1]');
+    await zoneHeader.getByRole('button').first().click();
+    const toggle = page.getByRole('switch', { name: 'Termasuk pajak' });
     await expect(toggle).toBeVisible();
+
     if (await toggle.getAttribute('aria-checked') !== String(inclusive)) {
         await toggle.click();
     }
+
     await settingsUpdate(page, () => page.getByRole('button', { name: /simpan|save/i }).filter({ visible: true }).last().click());
     await expect.poll(() => fixture('tax-zone').is_tax_inclusive).toBe(inclusive);
 }

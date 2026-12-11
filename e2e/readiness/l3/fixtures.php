@@ -12,6 +12,7 @@ use App\Models\User;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Discount;
@@ -132,10 +133,10 @@ $result = match ($argv[1] ?? '') {
     'promotions' => promotions(),
     'discount' => Discount::query()->where('code', $argv[2])->firstOrFail(['id', 'value', 'total_use']),
     'inventory' => Inventory::query()->where('is_default', true)->firstOrFail(['id', 'name', 'latitude', 'longitude']),
-    'inventory-named' => Inventory::query()->where('name', $argv[2])->firstOrFail(['id', 'name', 'latitude', 'longitude']),
+    'inventory-named' => Inventory::query()->with('country:id,cca2')->where('name', $argv[2])->firstOrFail(['id', 'name', 'latitude', 'longitude', 'country_id', 'priority']),
     'order' => Order::query()->where('number', $argv[2])->firstOrFail(['id', 'number', 'price_amount', 'discount_amount', 'discount_id']),
     'shipments' => OrderShipment::query()->where('order_id', $argv[2])->with('lines')->orderBy('inventory_id')->get(),
-    'override-logs' => AllocationOverrideLog::query()->where('order_id', $argv[2])->get(),
+    'override-logs' => AllocationOverrideLog::query()->with('actor:id,email')->where('order_id', $argv[2])->get(),
     'stock' => Product::query()->findOrFail($argv[2])->stockInventory((int) $argv[3]),
     'variant' => ProductVariant::factory()->for(Product::query()->findOrFail($argv[2]))->create(['name' => 'Readiness Variant', 'sku' => Str::random(10)])->only(['id', 'name']),
     'history' => InventoryHistory::query()->where('stockable_type', $argv[2])->where('stockable_id', $argv[3])->orderBy('id')->get(['quantity', 'old_quantity', 'user_id', 'description']),
@@ -152,6 +153,16 @@ $result = match ($argv[1] ?? '') {
         'created_at' => now(),
     ])->only(['id', 'number']),
     'csa' => CsaSyncRecord::query()->count(),
+    'clear-coupon-limit' => (static function () use ($argv): bool {
+        $id = (string) $argv[2];
+        foreach ([$id, '127.0.0.1'] as $bucket) {
+            foreach (['minute:', 'day:'] as $prefix) {
+                RateLimiter::clear(md5('coupon'.$prefix.$bucket));
+            }
+        }
+
+        return true;
+    })(),
     'staff-otp' => [
         'code' => (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp(decrypt(
             (string) User::query()->where('email', $argv[2])->firstOrFail()->store_two_factor_secret,

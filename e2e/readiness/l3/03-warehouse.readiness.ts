@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 import { addApiCart, adminLogin, apiData, fixture, openCheckout, placeOrder, settingsUpdate, storefrontAddress, warehousePin } from './support';
 
@@ -47,6 +48,7 @@ test('L3-015 product and variant adjustments record the actor and reason', async
     ]) {
         await page.goto(row.url);
         const tab = page.getByRole('tab', { name: row.tab }).or(page.getByRole('button', { name: row.tab })).first();
+
         if (row.type === 'product' || await tab.isVisible()) {
             await tab.click();
         }
@@ -60,9 +62,11 @@ test('L3-015 product and variant adjustments record the actor and reason', async
             await modal.getByLabel(/Kuantitas|Jumlah|Quantity/i).fill(String(adjustment.quantity));
             await modal.getByLabel(/Alasan/i).fill(adjustment.reason);
             await settingsUpdate(page, () => modal.getByRole('button', { name: /Kirim|Simpan|Submit|Tambah/i }).last().click());
+
             if (adjustment.warning) {
                 await expect(page.getByText(adjustment.warning).last()).toBeVisible();
             }
+
             await expect(modal).toBeHidden();
         }
 
@@ -70,7 +74,14 @@ test('L3-015 product and variant adjustments record the actor and reason', async
         const manual = history.filter((entry: { user_id: number | null }) => entry.user_id !== null);
         console.log('L3-015', row.type, JSON.stringify(manual));
         expect(manual.map((entry: { description: string }) => entry.description)).toEqual(['Readiness stock received', 'Readiness stock damaged']);
-        expect(manual.map((entry: { quantity: number }) => entry.quantity)).toEqual([10, 7]);
+        // quantity is the signed movement. The on-hand stock is the sum, which stockInventory uses.
+        expect(manual.map((entry: { quantity: number }) => entry.quantity)).toEqual([10, -3]);
+        expect(manual.reduce((sum: number, entry: { quantity: number }) => sum + entry.quantity, 0)).toBe(7);
+
+        if (row.type === 'product') {
+            expect(fixture('stock', row.id, inventory.id)).toBe(7);
+        }
+
         expect(manual[0].user_id).toBe(manual[1].user_id);
     }
 });
@@ -79,22 +90,34 @@ async function secondWarehouse(page: Page) {
     const name = `L3 Jakarta Warehouse ${Date.now()}`;
     await page.goto('/cpanel/setting/locations/create');
     const form = page.locator('form[wire\\:submit="store"]');
-    for (const [field, value] of Object.entries({
-        name, email: `warehouse-${Date.now()}@example.com`,
-        street_address: 'Jl. Medan Merdeka Selatan No. 3', city: 'Jakarta Pusat', state: 'DKI Jakarta',
-        postal_code: '10110', latitude: '-6.218', longitude: '106.846',
-        'shipping_origins.rajaongkir': '17601',
-    })) {
-        await form.locator(`input[id$=".${field}"]`).fill(value);
-    }
-    const country = form.locator('[id$=".country_id"] [role="combobox"], [id$=".country_id"] .fi-select-input-btn');
-    await country.first().click();
-    await page.getByRole('option', { name: 'Indonesia', exact: true }).filter({ visible: true }).click();
+    await form.locator('input[id$=".name"]').fill(name);
+    // Blurring the live name field re-renders the form to generate the code.
+    await form.locator('input[id$=".name"]').blur();
+    await expect(form.locator('input[id$=".code"]')).toHaveValue(name.toLowerCase().replaceAll(' ', '-'));
+    await form.locator('input[id$=".email"]').fill(`warehouse-${Date.now()}@example.com`);
+    await form.getByRole('button', { name: 'Negara' }).click();
+    await page.getByRole('combobox', { name: /Negara/i }).fill('Indonesia');
+    await page.getByRole('option', { name: 'Indonesia', exact: true }).click();
+    await form.getByRole('spinbutton', { name: 'Prioritas' }).fill('1');
+    await form.getByLabel('Alamat Jalan').fill('Jl. Medan Merdeka Selatan No. 3');
+    await form.getByLabel('Kota').fill('Jakarta Pusat');
+    await form.getByLabel(/Provinsi/i).fill('DKI Jakarta');
+    await form.getByLabel('Kode pos').fill('10110');
+    await form.locator('input[id$=".latitude"]').fill('-6.218');
+    await form.locator('input[id$=".longitude"]').fill('106.846');
+    await form.locator('input[id$=".shipping_origins.rajaongkir"]').fill('17601');
     await settingsUpdate(page, () => form.getByRole('button', { name: /simpan|save/i }).click());
     await expect(page).toHaveURL(/\/cpanel\/setting\/locations$/);
 
     return fixture('inventory-named', name);
 }
+
+test('L3-016 warehouse setup persists the country and priority before checkout', async ({ page }) => {
+    await adminLogin(page);
+    const warehouse = await secondWarehouse(page);
+    expect(warehouse.priority).toBe(1);
+    expect(warehouse.country.cca2).toBe('ID');
+});
 
 test('L3-016 and L3-017 real checkout allocates stock and staff can move a pending shipment', async ({ page, playwright, baseURL }) => {
     await adminLogin(page);
@@ -126,9 +149,8 @@ test('L3-016 and L3-017 real checkout allocates stock and staff can move a pendi
         await page.goto(`/cpanel/orders/${order.order_id}/detail`);
         const reason = `Readiness override ${order.number}`;
         await expect(page.getByRole('button', { name: 'Pindahkan Stok Gudang' })).toBeVisible();
-        const warehouse = page.locator('label').filter({ hasText: 'Gudang Tujuan' }).first();
-        const field = page.locator(`[id="${await warehouse.getAttribute('for')}"]`);
-        await field.locator('.fi-select-input-btn, [role="combobox"]').first().click();
+        await page.getByRole('spinbutton', { name: 'Jumlah (Qty)' }).fill('2');
+        await page.getByRole('combobox', { name: 'Gudang Tujuan' }).click();
         await page.getByRole('option', { name: second.name, exact: true }).filter({ visible: true }).click();
         await page.getByLabel('Alasan Override (Opsional)').fill(reason);
         await settingsUpdate(page, () => page.getByRole('button', { name: 'Pindahkan Stok Gudang' }).click());
@@ -140,7 +162,8 @@ test('L3-016 and L3-017 real checkout allocates stock and staff can move a pendi
         const logs = fixture('override-logs', order.order_id);
         expect(logs).toHaveLength(1);
         expect(logs[0].payload.reason).toBe(reason);
-        expect(logs[0].actor_id).toBeTruthy();
+        expect(logs[0].user_id).toBeTruthy();
+        expect(logs[0].actor.email).toBe('admin@oceanmall.test');
         await page.goto('/cpanel/orders/allocation-logs');
         await expect(page.getByText(reason, { exact: false }).first()).toBeVisible();
         console.log('L3-016, L3-017', JSON.stringify({ splitOrder: splitOrder.number, overrideOrder: order.number, warehouseIds: [product.inventory, second.id], reason }));

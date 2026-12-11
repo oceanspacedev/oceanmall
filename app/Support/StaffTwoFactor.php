@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Support;
+
+use App\Models\User;
+use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider as FortifyTwoFactorProvider;
+use Laravel\Fortify\Fortify;
+use Shopper\Contracts\TwoFactorAuthenticationProvider as ShopperTwoFactorProvider;
+use Throwable;
+
+/**
+ * The second factor a staff member holds for /cpanel: the Shopper store secret
+ * (cpanel profile) or the Fortify secret (storefront security settings). The
+ * `web` guard is shared by the storefront /login and /cpanel/login, so /cpanel
+ * asks for "a second factor passed in this session", whichever door was used.
+ */
+final class StaffTwoFactor
+{
+    public const SESSION_KEY = 'cpanel.two_factor_passed';
+
+    public static function holds(User $user): bool
+    {
+        return filled($user->store_two_factor_secret)
+            || (filled($user->two_factor_secret) && filled($user->two_factor_confirmed_at));
+    }
+
+    public static function passed(User $user): bool
+    {
+        return (string) session(self::SESSION_KEY) === (string) $user->getKey();
+    }
+
+    public static function markPassed(User $user): void
+    {
+        session()->put(self::SESSION_KEY, (string) $user->getKey());
+    }
+
+    /**
+     * A current authenticator code for either secret, or an unused recovery
+     * code of either kind (consumed on use).
+     */
+    public function verify(User $user, string $code): bool
+    {
+        $code = trim($code);
+        $totp = (string) preg_replace('/\s+/', '', $code);
+
+        try {
+            if (preg_match('/^\d{6}$/', $totp) === 1) {
+                if (filled($user->store_two_factor_secret)
+                    && resolve(ShopperTwoFactorProvider::class)->verify(decrypt($user->store_two_factor_secret), $totp)) {
+                    return true;
+                }
+
+                if (filled($user->two_factor_secret) && filled($user->two_factor_confirmed_at)
+                    && resolve(FortifyTwoFactorProvider::class)->verify(Fortify::currentEncrypter()->decrypt($user->two_factor_secret), $totp)) {
+                    return true;
+                }
+            }
+
+            foreach ($user->getStoreAuthenticationRecoveryCodes() ?? [] as $candidate) {
+                if (is_string($candidate) && hash_equals($candidate, $code)) {
+                    $user->replaceStoreAuthenticationRecoveryCode($candidate);
+
+                    return true;
+                }
+            }
+
+            if (filled($user->two_factor_recovery_codes)) {
+                foreach ($user->recoveryCodes() as $candidate) {
+                    if (is_string($candidate) && hash_equals($candidate, $code)) {
+                        $user->replaceRecoveryCode($candidate);
+
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        return false;
+    }
+}

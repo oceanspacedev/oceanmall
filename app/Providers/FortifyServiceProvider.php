@@ -7,8 +7,10 @@ namespace App\Providers;
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Models\User;
+use App\Support\StaffTwoFactor;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -16,6 +18,8 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
+use Laravel\Fortify\Events\ValidTwoFactorAuthenticationCodeProvided;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
 
@@ -37,6 +41,23 @@ class FortifyServiceProvider extends ServiceProvider
         $this->configureActions();
         $this->configureViews();
         $this->configureRateLimiting();
+        $this->configureStaffTwoFactor();
+    }
+
+    /**
+     * A code passed on the storefront two-factor challenge, or a secret just
+     * confirmed in this session, also satisfies /cpanel (EnsureStaffHasTwoFactor).
+     */
+    private function configureStaffTwoFactor(): void
+    {
+        $mark = static function (ValidTwoFactorAuthenticationCodeProvided|TwoFactorAuthenticationConfirmed $event): void {
+            if ($event->user instanceof User) {
+                StaffTwoFactor::markPassed($event->user);
+            }
+        };
+
+        Event::listen(ValidTwoFactorAuthenticationCodeProvided::class, $mark);
+        Event::listen(TwoFactorAuthenticationConfirmed::class, $mark);
     }
 
     /**

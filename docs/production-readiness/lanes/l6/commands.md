@@ -105,3 +105,33 @@ Java binary via `JAVA` (no mise needed), the generated QRISLY
 `NoChargeForClosedOrder.cfg` and `model/statechart-view.mjs`. Exit 1, shortest
 counterexample 10 steps. Evidence: `formal-final.txt`, `formal-controls.txt`,
 `formal-audit.txt`, `qrisly-statechart.txt`, `qrisly-chart.mmd`.
+
+## Serviceable expiry re-review (L6-16)
+
+From this lane only, without sourcing the probe environment:
+
+```sh
+export APP_ENV=testing DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL=''
+php -d memory_limit=1G vendor/bin/phpunit --filter test_serviceable_expiry
+php -d memory_limit=1G vendor/bin/phpunit --filter 'CpanelCancelReleaseStockTest|ExpireUnpaid|PaymentRetryCancelRaceTest|LostCaptureDisputeTest|RefundedOrderStaysRefundedTest|CouponCheckoutLockOrderTest|RetryAfterRefundTest|KomerceCheckoutTest|MidtransLifecycleTest|XenditLifecycleTest|Stripe|PaymentOrderHardeningTest'
+nice -n 10 php -d memory_limit=1G vendor/bin/phpunit
+
+export JAVA_TOOL_OPTIONS='-Xmx1g -XX:MaxDirectMemorySize=512m -XX:ActiveProcessorCount=2'
+s=.claude/skills/verify-order-payment-races
+out=storage/logs/qa/l6
+nice -n 10 python3 -u "$s/scripts/check.py" --out "$out/tlc-eligibility"
+nice -n 10 python3 -u "$s/scripts/check.py" --mutants --out "$out/tlc-eligibility-controls"
+JAVA="$(command -v java)" TLA2TOOLS="$HOME/.cache/oceanmall-formal/tla2tools-1.7.4.jar" \
+  "$HOME/.claude/plugins/cache/t3-pstack/t3-pstack/2.11.0/skills/statechart/scripts/statechart" \
+  "$PWD/$out/tlc-eligibility/qrisly/OrderPaymentRaces.tla" --config "$PWD/$out/tlc-eligibility/qrisly/all.cfg" \
+  --view "$PWD/$s/model/statechart-view.mjs" --out "$PWD/$out/eligibility-chart"
+```
+
+The chart exits 1 on the unchanged 10-step D-L6-04 trace. Its 100,000-state
+rerun cap does not apply to the formal checker's per-rule searches.
+The same statechart command with `payment_api` instead of `qrisly` hit
+TLC 1.7.4's default fingerprint-set division-by-zero (exit 2).
+Appending `-Dtlc2.tool.fp.FPSet.impl=tlc2.tool.fp.OffHeapDiskFPSet` to
+`JAVA_TOOL_OPTIONS` (as in `check.py`) and using fresh output directory
+`eligibility-chart-payment-api-offheap` completed, exit 0: all rules hold,
+no diagram generated because the chart budget is 500 states.

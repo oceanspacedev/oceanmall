@@ -36,6 +36,25 @@ defects. A cache lease that expires mid-HTTP call, never-initiated orders,
 provider outage recovery and failures writing a dispute are outside the
 strict model. No bank or courier settlement was observed.
 
-**Review still required:** `45abe78`, `3bda2f1`, `8a0ec3b` are this
-reviewer's fixes, not independently approved fixes. The parent owns an
-independent review of these diffs and the final integrated L2 proof path.
+## Independent review and serviceable expiry follow-up
+
+Grok 4.7 accepted `45abe78` (unknown secondary/late capture read is
+retryable) and `3bda2f1` (same refunded capture is not a new dispute).
+It requested changes to `8a0ec3b`. The local expiry guard was correct,
+but the three serviceable drivers shared a finalization path with staff
+cancellation. A cached payment lock does not exclude settlement or refund.
+The coupon listener already preserves refunded uses; the damaging local
+write was cancellation of the order and release of unshipped stock.
+
+`85f6488d47102771b1423306e01f3f1f3b9737f6` carries scheduler intent
+through all three implementations to the existing locked New + Pending
+guard. Staff requests explicitly retain their separate semantics and do not
+depend on the reason text. Stripe post-refund cleanup is unchanged.
+`4edba5694a2d5bc11d4a524d5b36845b1c4e6525` adds the modeled serviceable
+expiry invariant and guard-removal control. Test bounds and red/green results:
+`evidence/L6-16.txt`. No disposition change to D-L6-04.
+
+`4e06b277e55c2ffb41db107daa5414b9c1b1df9b` explicitly checks cumulative
+full-refund cancellation through the Stripe webhook after a partial refund.
+The parent still owns different-family re-review of the new diffs and
+any integrated checks. Grok's prior review is not an approval of them.

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use Illuminate\Support\Str;
+
 /**
  * The Terms and Privacy Policy text, read from mobile/lib/legal-content.json: the same file the
  * mobile app bundles, so the in-app text and the public web page can never disagree.
@@ -82,8 +84,38 @@ final class LegalContent
         return $this->available() && ! $this->isDraft() && $this->hasSupportContact();
     }
 
+    /** Whether the pages answer: published, or a draft in local development. */
+    public function visible(): bool
+    {
+        return $this->publishable() || app()->isLocal();
+    }
+
     /**
-     * @return array{title: string, updated: string, sections: list<array{heading: string, body: string}>}|null
+     * Storefront links to the legal pages, or null while they answer 404. The return policy is
+     * the terms section about returns.
+     *
+     * @return array{terms: string, privacy: string, returns: string, support: string}|null
+     */
+    public function links(): ?array
+    {
+        if (! $this->visible()) {
+            return null;
+        }
+
+        $terms = route('legal.show', 'syarat-ketentuan');
+        $returns = collect($this->document('syarat-ketentuan')['sections'] ?? [])
+            ->first(static fn (array $section): bool => Str::contains($section['heading'], 'pengembalian', ignoreCase: true));
+
+        return [
+            'terms' => $terms,
+            'privacy' => route('legal.show', 'kebijakan-privasi'),
+            'returns' => $returns !== null ? $terms.'#'.$returns['anchor'] : $terms,
+            'support' => route('legal.support'),
+        ];
+    }
+
+    /**
+     * @return array{title: string, updated: string, sections: list<array{heading: string, anchor: string, body: string}>}|null
      */
     public function document(string $slug): ?array
     {
@@ -96,6 +128,7 @@ final class LegalContent
         $doc['sections'] = array_map(
             static fn (array $section): array => [
                 'heading' => $section['heading'],
+                'anchor' => Str::slug($section['heading']),
                 'body' => str_replace('{{contact}}', $contact, $section['body']),
             ],
             $doc['sections'],

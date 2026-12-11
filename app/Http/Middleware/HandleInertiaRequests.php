@@ -11,6 +11,8 @@ use App\Payment\PaymentMethodCatalog;
 use App\Shipping\Contracts\PresentsCarriers;
 use App\Shipping\ShippingCapabilities;
 use App\Support\EnabledCarriers;
+use App\Support\LegalContent;
+use App\Support\StoreIdentity;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
@@ -87,6 +89,8 @@ class HandleInertiaRequests extends Middleware
             'footer_categories' => $this->topCategories(6, 'footer'),
             'payment_methods' => $this->footerPaymentMethods(),
             'shipping_couriers' => $this->footerShippingCouriers(),
+            'legal' => resolve(LegalContent::class)->links(),
+            'seller' => StoreIdentity::current(),
         ];
     }
 

@@ -50,4 +50,5 @@ FV	w3 REVIEW-FIX-FV	2026-12-12T01:06+0700	a7d31df..66166c3	candidate	qa/candidat
 FV	w3 FIX-FV-R2	2026-12-12T01:11+0700	review fix-fv-w3 findings	candidate	qa/candidate		readiness-wave3-fix-fv-r2		done	2h	claude-opus-5-5 xhigh; re-review by Astra after; done: aa37944..0ebd820; SQLite 1623/1623, pgsql 29/29
 FV	w3 REVIEW-FIX-FV-R2	2026-12-12T01:31+0700	66166c3..0ebd820	candidate	qa/candidate		readiness-wave3-review-fix-fv-r2		done	2h	Astra re-review; done: Astra CHANGES NEEDED panel login + reconcile province (reviews/fix-fv-r2-w3.md)
 FV	w3 FIX-FV-R3	2026-12-12T01:38+0700	reviews/fix-fv-r2-w3.md	candidate	qa/candidate		readiness-wave3-fix-fv-r3		done	2h	claude-opus-5-5 xhigh; done: b218e01 6e42363 2cb2c51 74d4f5d dd8024e; SQLite 1632/1632, pgsql 57
-FV	w3 REVIEW-FIX-FV-R3	2026-12-12T02:02+0700	0ebd820..dd8024e	candidate	qa/candidate		readiness-wave3-review-fix-fv-r3		running	2h	Astra re-review
+FV	w3 REVIEW-FIX-FV-R3	2026-12-12T02:02+0700	0ebd820..dd8024e	candidate	qa/candidate		readiness-wave3-review-fix-fv-r3		done	2h	Astra re-review; done: CHANGES NEEDED panel hook (numeric password, unequal hash work, two throttles); guest cart, anonymized order, reconcile ACCEPT
+FV	w3 REVIEW-FIX-FV-R4	2026-12-12T02:10+0700	dd8024e..e0deda6	candidate	qa/candidate		readiness-wave3-review-fix-fv-r4		running	2h	Astra narrow re-review of integrator fix

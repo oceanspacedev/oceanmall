@@ -133,6 +133,40 @@ final class KomerceUatCommandTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_uat_command_reads_backup_and_monitoring_flags_from_config_for_config_cache_parity(): void
+    {
+        config()->set('komerce.uat.backup_disk', 's3');
+        config()->set('komerce.uat.sentry_dsn', 'https://example@sentry.invalid/1');
+        config()->set('komerce.uat.nightwatch_enabled', true);
+
+        Http::fake();
+
+        $exit = Artisan::call('komerce:uat', [
+            '--json' => true,
+            '--skip-live-probe' => true,
+        ]);
+        $json = json_decode(Artisan::output(), true);
+        $this->assertIsArray($json);
+        $this->assertSame(1, $exit);
+
+        $payload = ['json' => $json];
+        $monitoring = $this->gate($payload, 'volume_monitoring_oncall');
+        $this->assertSame('PARTIAL', $monitoring['status']);
+        $this->assertStringContainsString('Ada alat observability', $monitoring['detail']);
+
+        $dbGate = $this->gate($payload, 'production_database_and_backup');
+        $connection = (string) config('database.default');
+        $driver = (string) config('database.connections.'.$connection.'.driver', $connection);
+
+        if (in_array($driver, ['sqlite', ''], true)) {
+            $this->assertSame('FAIL', $dbGate['status']);
+            $this->assertStringContainsString('env backup=yes', $dbGate['detail']);
+        } else {
+            $this->assertSame('PASS', $dbGate['status']);
+            $this->assertStringContainsString('backup terdeteksi', $dbGate['detail']);
+        }
+    }
+
     /**
      * @return array{exit: int, raw: string, json: array<string, mixed>}
      */

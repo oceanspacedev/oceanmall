@@ -7,6 +7,7 @@ namespace Tests\Feature\Security;
 use App\Models\User;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Features;
@@ -198,6 +199,47 @@ final class RevokedAccountLoginTest extends TestCase
             Str::before(__('shopper::pages/auth.login.throttled'), ':seconds'),
             (string) $login->errors()->first('data.email'),
         );
+        $this->assertGuest();
+    }
+
+    /** Shopper's form lets a number through and its hash check coerces it: the panel fails it closed. */
+    public function test_a_numeric_password_of_a_refused_account_signs_nothing_in(): void
+    {
+        $customer = $this->revoke($this->customer(), 'suspend');
+        $customer->forceFill(['password' => '12345678'])->saveQuietly();
+        Event::fake([Login::class]);
+
+        Livewire::test(PanelLogin::class)
+            ->set('data.email', $customer->email)
+            ->set('data.password', 12345678)
+            ->call('authenticate')
+            ->assertHasErrors(['data.email' => __('shopper::pages/auth.login.failed')]);
+
+        Event::assertNotDispatched(Login::class);
+        $this->assertGuest();
+    }
+
+    /** A refused account is answered once, right or wrong, so its two answers cost the same. */
+    #[DataProvider('revocations')]
+    public function test_the_panel_checks_a_refused_accounts_password_once_either_way(string $revocation): void
+    {
+        $customer = $this->revoke($this->customer(), $revocation);
+        $lookups = 0;
+        DB::listen(static function ($query) use (&$lookups): void {
+            if (str_contains($query->sql, 'from "users"') && str_contains($query->sql, '"email"')) {
+                $lookups++;
+            }
+        });
+
+        foreach (['password', 'wrong-password'] as $password) {
+            $lookups = 0;
+            Livewire::test(PanelLogin::class)
+                ->set('data.email', $customer->email)
+                ->set('data.password', $password)
+                ->call('authenticate')
+                ->assertHasErrors('data.email');
+            $this->assertSame(1, $lookups, $password.': Shopper looked the refused account up again');
+        }
         $this->assertGuest();
     }
 

@@ -167,7 +167,14 @@ Choices:
   `RevokedAccountSessionTest` and `RevokedAccountLoginTest` fail in that case, so check them after
   bumping `shopper/framework`.
 - **Two counters.** Shopper's own limiter still runs behind the hook's `cpanel-login:{ip}`. The
-  hook counts every attempt, so it always pauses first.
+  hook pauses before any lookup, so a paused attempt learns nothing. Shopper's window starts later
+  and can outlast the hook's by up to a minute; an allowed staff member may then see Shopper's own
+  pause message. The hook's check and hit are two cache calls, so under concurrency a sixth
+  attempt can slip into one window.
+- **Concurrent revocation.** The ordinary form guarantee holds for an account already revoked when
+  the attempt starts. An account revoked between the hook and Shopper's sign-in is refused by the
+  late response; that cannot unspend a recovery code or undo the cart merge, and the guest-cart
+  check ends the session on its next storefront request.
 - **Reconcile precision.** One province zone in any country makes every order with a shipment
   ambiguous, unless its price is below its items. A discounted order stores checkout's own tax
   (`CreateOrder` keeps it) and could be checked strictly, but is not. Strict checks for future
@@ -175,3 +182,16 @@ Choices:
   an owner decision.
 - The round-2 owner decisions (unsuspend, the token race, `*@anonymized.local`) and D-L3-011 are
   unchanged.
+
+## Round 4 (integrator, after the round-3 review, reviews/fix-fv-r3-w3.md in the hub)
+
+- The hook now answers every attempt on a refused account itself, right or wrong password: one
+  lookup and one hash check either way, and Shopper never runs (review (a)2). A non-text email or
+  password fails closed with the generic message, since Shopper's form lets a number through and
+  its hash check coerces it (review (a)1). Empty fields still reach Shopper's validation.
+- Tests: `test_a_numeric_password_of_a_refused_account_signs_nothing_in` and
+  `test_the_panel_checks_a_refused_accounts_password_once_either_way` (suspended, anonymized)
+  failed before (Login fired / Shopper looked the account up twice) and pass after.
+- The two-counter and concurrent-revocation limits are documented above (review (a)3); they show
+  a pause message or need a revocation landing inside one request, and are accepted residuals.
+- Full SQLite suite: 1635 passed, 0 failed.

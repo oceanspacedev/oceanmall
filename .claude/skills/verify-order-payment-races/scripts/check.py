@@ -156,7 +156,7 @@ def check(jar: Path, out: Path, provider: str, guards: dict[str, bool], rules: l
     output = run_tlc(jar, workdir, config)
     (workdir / "all.out").write_text(output)
     if "No error has been found" in output:
-        states = re.search(r"([\d,]+) distinct states found", output)
+        states = re.search(r"(?m)^[\d,]+ states generated, ([\d,]+) distinct states found, 0 states left on queue\.", output)
         if not quiet:
             print(f"  {provider}: all {len(rules)} rules hold ({states.group(1) if states else '?'} distinct states)")
         return []

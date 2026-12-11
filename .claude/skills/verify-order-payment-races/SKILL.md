@@ -77,7 +77,7 @@ Yes if the diff touches a file below. The last column is where the model stands 
 | `app/Actions/Stock/ReleaseOrderShipmentStock.php` | `ApplyCancel` (stock part); CancelLocksOrder |
 | `app/Shipping/ShipmentFulfillment.php`, `app/Integrations/Komerce/Services/KomerceDeliveryFulfillment.php` `execute`, `app/Actions/Shipping/DispatchShipmentFulfillment.php` | `FulfilStarts` through `FulfilPickupPersists`; FulfilRechecksOrder |
 
-**Sync commit: `85f6488`.** This includes the callback changes in `45abe78` and `3bda2f1`.
+**Sync commit: `13546dc`.** This includes the callback changes in `45abe78` and `3bda2f1`.
 The model starts with a configured provider and an issued charge (or a manual
 proof); it does not model the scheduler's local-only grace/no-initiation
 branches changed in `8a0ec3b`. Failed read-backs and dispute-storage failures
@@ -89,7 +89,14 @@ intent, its forwarding by Komerce, and the final locked write. Its mutant
 retains the older paid-only guard; a fully refunded order still witnesses
 the stronger invariant's failure without the new guard. Processing/Pending
 and New/Refunded are also checked independently in PHP fixtures.
-When `git diff 85f6488 -- <files above>` is not empty, read the change against the model before
+The Payment API completion line has **232,321 distinct states**, not the
+intermediate progress count. `CancelRemote` conservatively allows an attempt
+even when the new preflight would refuse it. It models a remote state change
+only on a pending charge, not dispatch of a cancel request, stale reads,
+dispute type, or atomicity between a local snapshot and the provider. Neither
+the TLC pass nor the final row lock proves the absence of such requests.
+The command/ledger and two-session evidence for those boundaries is L6-17/18.
+When `git diff 13546dc -- <files above>` is not empty, read the change against the model before
 trusting a pass, and move this commit forward only after you have confirmed that the model still
 describes the code at the new commit.
 

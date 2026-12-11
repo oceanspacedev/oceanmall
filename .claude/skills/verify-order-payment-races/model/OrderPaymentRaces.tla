@@ -345,7 +345,10 @@ CancelReconcileLock(a) ==
     /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, ref, remote, acked, cancelEvents, stockReleases, discountHeld, couponUse,
                    couponReleases, parcel, lockHolder, snap, pcR, prevR, pcF>>
 
-\* cancelRemotePayment, lines 93-128: cancels the charge named in the stale
+\* Conservative abstraction: allow the HTTP operation even when the PHP
+\* expiry preflight would skip it. This models effects, not outbound calls;
+\* a locally eligible preflight and remote acceptance are NOT one atomic step.
+\* cancelRemotePayment cancels the charge named in the
 \* order object's metadata. QRISLY has no cancel endpoint. A refusal (already
 \* paid, expired, cancelled) is reported and the cancel goes on.
 CancelRemote(a) ==

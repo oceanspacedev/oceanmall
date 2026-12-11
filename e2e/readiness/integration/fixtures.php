@@ -1,0 +1,165 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Data the final verification specs need on the integration candidate (:8180).
+ *
+ *   php e2e/readiness/integration/fixtures.php <operation> [args...]
+ *
+ * Prints one JSON value. Refuses to run outside the local candidate database.
+ */
+
+use App\Models\Product;
+use App\Models\User;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use PragmaRX\Google2FA\Google2FA;
+use Shopper\Core\Models\Currency;
+use Shopper\Core\Models\Inventory;
+use Shopper\Core\Models\Order;
+use Shopper\Core\Models\Setting;
+
+require __DIR__.'/../../../vendor/autoload.php';
+$app = require __DIR__.'/../../../bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+
+if (! app()->isLocal() || DB::connection()->getDatabaseName() !== 'oceanmall_candidate') {
+    throw new RuntimeException('Run against the local integration candidate database only.');
+}
+
+function customer(): array
+{
+    $user = User::factory()->create([
+        'email' => 'fv-'.Str::lower(Str::random(12)).'@example.com',
+        'email_verified_at' => now(),
+    ]);
+
+    return ['id' => $user->id, 'email' => $user->email, 'token' => $user->createToken('final-verification')->plainTextToken];
+}
+
+function product(int $amount = 200000, int $stock = 20): array
+{
+    $product = Product::factory()->standard()->create([
+        'name' => 'Final Verification '.Str::random(8),
+        'is_visible' => true,
+        'published_at' => now()->subDay(),
+        'weight_value' => 500,
+        'weight_unit' => 'g',
+        'allow_backorder' => false,
+        'security_stock' => 0,
+    ]);
+    $inventory = Inventory::query()->where('is_default', true)->firstOrFail();
+    $product->mutateStock($inventory->id, $stock);
+    $product->prices()->create([
+        'currency_id' => Currency::query()->where('code', 'IDR')->value('id'),
+        'amount' => $amount,
+    ]);
+
+    return ['id' => $product->id, 'name' => $product->name, 'slug' => $product->slug, 'inventory' => $inventory->id];
+}
+
+/** A throwaway administrator holding only a Shopper store secret, as cpanel enrolment leaves it. */
+function staffWithStoreSecret(): array
+{
+    $secret = (new Google2FA)->generateSecretKey();
+    $user = User::factory()->create([
+        'email' => 'fv-2fa-'.Str::lower(Str::random(8)).'@example.com',
+        'email_verified_at' => now(),
+        'store_two_factor_secret' => encrypt($secret),
+    ]);
+    $user->assignRole('administrator');
+
+    return ['id' => $user->id, 'email' => $user->email, 'password' => 'password', 'secret' => $secret];
+}
+
+function deleteUser(string $email): array
+{
+    $user = User::query()->where('email', $email)->firstOrFail();
+    $id = $user->id;
+    $user->tokens()->delete();
+    DB::table('sessions')->where('user_id', $id)->delete();
+    $user->roles()->detach();
+    $user->delete();
+
+    return [
+        'deleted' => $id,
+        'user_rows' => User::query()->whereKey($id)->count(),
+        'role_rows' => DB::table('model_has_roles')->where('model_id', $id)->where('model_type', (new User)->getMorphClass())->count(),
+    ];
+}
+
+function restoreSettings(array $settings): bool
+{
+    foreach ($settings as $key => $row) {
+        if ($row === null) {
+            Setting::query()->where('key', $key)->delete();
+        } else {
+            Setting::query()->updateOrCreate(['key' => $key], $row);
+        }
+        Cache::forget("shopper-setting.{$key}");
+    }
+
+    return true;
+}
+
+function order(string $number): array
+{
+    $order = Order::query()->where('number', $number)->firstOrFail();
+
+    return [
+        'id' => $order->id,
+        'number' => $order->number,
+        'status' => $order->status?->value,
+        'payment_status' => $order->payment_status?->value,
+        'payment_method_id' => $order->payment_method_id,
+        'price_amount' => $order->price_amount,
+        'discount_id' => $order->discount_id,
+        'discount_code' => $order->discount_code,
+        'discount_type' => $order->discount_type,
+        'discount_value_at_apply' => $order->discount_value_at_apply,
+        'metadata' => $order->metadata,
+        'transactions' => DB::table('sh_payment_transactions')->where('order_id', $order->id)->orderBy('id')->get(['id', 'driver', 'type', 'status', 'amount', 'payment_method_id']),
+    ];
+}
+
+/** What the CSA module has written or queued: its outbox rows, queued CSA jobs and failed jobs. */
+function csaState(): array
+{
+    return [
+        'csa_sync_records' => DB::table('csa_sync_records')->count(),
+        'queued_csa_jobs' => DB::table('jobs')->where('payload', 'like', '%Csa%')->count(),
+        'failed_jobs' => DB::table('failed_jobs')->count(),
+        'failed_csa_jobs' => DB::table('failed_jobs')->where('payload', 'like', '%Csa%')->count(),
+        'csa_settings_row' => Setting::query()->where('key', 'csa_settings')->exists(),
+    ];
+}
+
+$result = match ($argv[1] ?? '') {
+    'order' => order((string) $argv[2]),
+    'csa-state' => csaState(),
+    'legal-state' => (static fn (App\Support\LegalContent $legal): array => ['draft' => $legal->isDraft(), 'support_contact' => $legal->hasSupportContact(), 'publishable' => $legal->publishable()])(app(App\Support\LegalContent::class)),
+    'legal-rows' => DB::table('sh_legals')->orderBy('id')->get(),
+    'legal-restore' => (static function () use ($argv): bool {
+        DB::table('sh_legals')->delete();
+        foreach (json_decode($argv[2], true, flags: JSON_THROW_ON_ERROR) as $row) {
+            DB::table('sh_legals')->insert($row);
+        }
+
+        return true;
+    })(),
+    'customer' => customer(),
+    'product' => product((int) ($argv[2] ?? 200000), (int) ($argv[3] ?? 20)),
+    'staff-2fa' => staffWithStoreSecret(),
+    'delete-user' => deleteUser((string) $argv[2]),
+    'user-exists' => User::query()->where('email', $argv[2])->exists(),
+    'setting' => Setting::query()->whereIn('key', array_slice($argv, 2))->pluck('value', 'key'),
+    'settings-backup' => collect(array_slice($argv, 2))->mapWithKeys(fn ($key) => [$key => Setting::query()->where('key', $key)->first()?->only(['display_name', 'value', 'locked'])]),
+    'settings-restore' => restoreSettings(json_decode($argv[2], true, flags: JSON_THROW_ON_ERROR)),
+    'config' => collect(array_slice($argv, 2))->mapWithKeys(fn ($key) => [$key => config($key)]),
+    default => throw new InvalidArgumentException('Unknown fixture operation.'),
+};
+
+echo json_encode($result, JSON_THROW_ON_ERROR);

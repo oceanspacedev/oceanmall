@@ -22,7 +22,8 @@ final class StaffTwoFactor
 
     /**
      * Set when staff save a store secret and have not yet entered a code from
-     * it. The challenge may show that secret's QR for this session only.
+     * it. For this session only, the challenge shows that secret's QR and
+     * takes only a code from it.
      */
     public const ENROLMENT_KEY = 'cpanel.two_factor_enrolment';
 
@@ -59,7 +60,8 @@ final class StaffTwoFactor
 
     public static function enrolling(User $user): bool
     {
-        return (string) session(self::ENROLMENT_KEY) === (string) $user->getKey();
+        return (string) session(self::ENROLMENT_KEY) === (string) $user->getKey()
+            && filled($user->store_two_factor_secret);
     }
 
     /** Drop a passed factor and any in-progress enrolment, as on disable. */
@@ -70,24 +72,29 @@ final class StaffTwoFactor
 
     /**
      * A current authenticator code for either secret, or an unused recovery
-     * code of either kind (consumed on use).
+     * code of either kind (consumed on use). While a store secret is being set
+     * up, only a code from that secret: its recovery codes were shown on
+     * screen and prove nothing was scanned.
      */
     public function verify(User $user, string $code): bool
     {
         $code = trim($code);
         $totp = (string) preg_replace('/\s+/', '', $code);
+        $isTotp = preg_match('/^\d{6}$/', $totp) === 1;
 
         try {
-            if (preg_match('/^\d{6}$/', $totp) === 1) {
-                if (filled($user->store_two_factor_secret)
-                    && resolve(ShopperTwoFactorProvider::class)->verify(decrypt($user->store_two_factor_secret), $totp)) {
-                    return true;
-                }
+            if ($isTotp && filled($user->store_two_factor_secret)
+                && resolve(ShopperTwoFactorProvider::class)->verify(decrypt($user->store_two_factor_secret), $totp)) {
+                return true;
+            }
 
-                if (filled($user->two_factor_secret) && filled($user->two_factor_confirmed_at)
-                    && resolve(FortifyTwoFactorProvider::class)->verify(Fortify::currentEncrypter()->decrypt($user->two_factor_secret), $totp)) {
-                    return true;
-                }
+            if (self::enrolling($user)) {
+                return false;
+            }
+
+            if ($isTotp && filled($user->two_factor_secret) && filled($user->two_factor_confirmed_at)
+                && resolve(FortifyTwoFactorProvider::class)->verify(Fortify::currentEncrypter()->decrypt($user->two_factor_secret), $totp)) {
+                return true;
             }
 
             foreach ($user->getStoreAuthenticationRecoveryCodes() ?? [] as $candidate) {

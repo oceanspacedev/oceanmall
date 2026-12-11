@@ -89,4 +89,27 @@ final class StaffTwoFactorEnrolmentConfirmTest extends TestCase
         // Set up and confirmed: the challenge no longer shows the QR code.
         $this->get(route('cpanel.two-factor.show'))->assertRedirect(route('shopper.dashboard'));
     }
+
+    /** The recovery codes are on screen after enabling: they prove nothing was scanned. */
+    public function test_a_recovery_code_does_not_finish_enrolment(): void
+    {
+        $this->enable();
+        $recovery = $this->admin->refresh()->getStoreAuthenticationRecoveryCodes()[0];
+
+        $this->from(route('cpanel.two-factor.show'))
+            ->post(route('cpanel.two-factor.store'), ['code' => $recovery])
+            ->assertSessionHasErrors('code');
+        $this->get(route('shopper.dashboard'))->assertRedirect(route('cpanel.two-factor.show'));
+        $this->assertContains($recovery, $this->admin->refresh()->getStoreAuthenticationRecoveryCodes());
+
+        $this->post(route('cpanel.two-factor.store'), ['code' => $this->code()])
+            ->assertRedirect(route('shopper.dashboard'));
+
+        // Once set up, a later session may still use the recovery code.
+        $this->flushSession();
+        $this->actingAs($this->admin);
+        $this->post(route('cpanel.two-factor.store'), ['code' => $recovery])
+            ->assertRedirect(route('shopper.dashboard'));
+        $this->get(route('shopper.dashboard'))->assertOk();
+    }
 }

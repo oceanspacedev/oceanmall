@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\RateLimiter;
 /**
  * The /cpanel second-factor step for a staff session that has not passed one
  * yet (see EnsureStaffHasTwoFactor). Accepts the code of either secret the
- * account holds, or one of its recovery codes.
+ * account holds, or one of its recovery codes; while a new store secret is
+ * being set up, only a code from that secret (StaffTwoFactor::verify).
  */
 final class StaffTwoFactorChallengeController extends Controller
 {
@@ -32,9 +33,7 @@ final class StaffTwoFactorChallengeController extends Controller
             return redirect()->route('shopper.dashboard');
         }
 
-        $qrCode = StaffTwoFactor::enrolling($user) && filled($user->store_two_factor_secret)
-            ? $user->getStoreAuthenticationQrCodeSvg()
-            : null;
+        $qrCode = StaffTwoFactor::enrolling($user) ? $user->getStoreAuthenticationQrCodeSvg() : null;
 
         return view('cpanel.two-factor-challenge', ['qrCode' => $qrCode]);
     }

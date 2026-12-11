@@ -1,0 +1,56 @@
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Container/Container.php on line 1134
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Container/Container.php on line 1134
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Container/Container.php on line 1134
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Container/Container.php on line 1134
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Container/Container.php on line 1134
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Container/Container.php on line 1134
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Container/Container.php on line 1134
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Container/Container.php on line 1134
+
+Deprecated: Function spl_object_hash() is deprecated since 8.6, consider using spl_object_id() instead in /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Container/Container.php on line 1134
+
+   Symfony\Component\ErrorHandler\Error\FatalError 
+
+  Uncaught ErrorException: Class Illuminate\Session\CacheBasedSessionHandler implementing SessionHandlerInterface is missing the create_sid() method which will be required in PHP 9.0 in /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Session/CacheBasedSessionHandler.php:8
+Stack trace:
+#0 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Foundation/Bootstrap/HandleExceptions.php(263): Illuminate\Foundation\Bootstrap\HandleExceptions->handleError(2, 'Class Illuminat...', '/Users/apriansy...', 8)
+#1 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Session/CacheBasedSessionHandler.php(8): Illuminate\Foundation\Bootstrap\HandleExceptions->{closure:Illuminate\Foundation\Bootstrap\HandleExceptions::forwardsTo():262}(2, 'Class Illuminat...', '/Users/apriansy...', 8)
+#2 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/composer/ClassLoader.php(576): include('/Users/apriansy...')
+#3 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/composer/ClassLoader.php(427): {closure:Composer\Autoload\ClassLoader::initializeIncludeClosure():575}('/Users/apriansy...')
+#4 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Session/SessionManager.php(184): Composer\Autoload\ClassLoader->loadClass('Illuminate\\Sess...')
+#5 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Session/SessionManager.php(140): Illuminate\Session\SessionManager->createCacheHandler('redis')
+#6 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Support/Manager.php(105): Illuminate\Session\SessionManager->createRedisDriver()
+#7 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Support/Manager.php(82): Illuminate\Support\Manager->createDriver('redis')
+#8 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Session/SessionServiceProvider.php(52): Illuminate\Support\Manager->driver()
+#9 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Container/Container.php(1137): Illuminate\Session\SessionServiceProvider->{closure:Illuminate\Session\SessionServiceProvider::registerSessionDriver():48}(Object(Illuminate\Foundation\Application), Array)
+#10 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Container/Container.php(937): Illuminate\Container\Container->build(Object(Closure))
+#11 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Foundation/Application.php(1085): Illuminate\Container\Container->resolve('session.store', Array, true)
+#12 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Container/Container.php(865): Illuminate\Foundation\Application->resolve('session.store', Array)
+#13 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Foundation/Application.php(1065): Illuminate\Container\Container->make('session.store', Array)
+#14 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/octane/src/ApplicationFactory.php(90): Illuminate\Foundation\Application->make('session.store')
+#15 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/octane/src/ApplicationFactory.php(30): Laravel\Octane\ApplicationFactory->warm(Object(Illuminate\Foundation\Application))
+#16 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/octane/src/Worker.php(50): Laravel\Octane\ApplicationFactory->createApplication(Array)
+#17 /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l7-parity/vendor/laravel/framework/src/Illuminate/Support/HigherOrderTapProxy.php(33): Laravel\Octane\Worker->boot()
+#18 Command line code(6): Illuminate\Support\HigherOrderTapProxy->__call('boot', Array)
+#19 {main}
+  thrown
+
+  at vendor/laravel/framework/src/Illuminate/Session/CacheBasedSessionHandler.php:8
+      4▕ 
+      5▕ use Illuminate\Contracts\Cache\Repository as CacheContract;
+      6▕ use SessionHandlerInterface;
+      7▕ 
+  ➜   8▕ class CacheBasedSessionHandler implements SessionHandlerInterface
+      9▕ {
+     10▕     /**
+     11▕      * The cache repository instance.
+     12▕      *
+

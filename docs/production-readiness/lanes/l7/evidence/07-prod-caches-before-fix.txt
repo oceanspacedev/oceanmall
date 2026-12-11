@@ -1,0 +1,90 @@
+=== RUN ALL 4 PRODUCTION CACHES (with BACKUP_DISK / SENTRY / NIGHTWATCH set in env) ===
+
+ INFO Configuration cached successfully. 
+
+
+ INFO Routes cached successfully. 
+
+
+
+ INFO Blade templates cached successfully. 
+
+
+ INFO Events cached successfully. 
+
+
+=== CHECK BOOTSTRAP CACHE FILES ===
+total 944
+-rw-r--r--@ 1 apriansyahrs  staff    91K Dec 11 12:53 config.php
+-rw-r--r--@ 1 apriansyahrs  staff   170B Dec 11 12:53 events.php
+-rwxr-xr-x@ 1 apriansyahrs  staff   9.2K Dec 11 12:22 packages.php
+-rw-r--r--@ 1 apriansyahrs  staff   328K Dec 11 12:53 routes-v7.php
+-rwxr-xr-x@ 1 apriansyahrs  staff    29K Dec 11 12:35 services.php
+
+=== PROVE env()-OUTSIDE-CONFIG BUG IN komerce:uat WHEN CONFIG IS CACHED ===
+{
+ "production_ready": false,
+ "app_env": "local",
+ "app_url_host": "127.0.0.1",
+ "gates": [
+ {
+ "id": "live_sandbox_pay_to_awb",
+ "syarat": "UAT live sandbox/portal Komerce (bayar sungguhan sampai AWB kurir)",
+ "status": "BLOCKED",
+ "detail": "Kunci Cost/Payment/Delivery hidup. paid+AWB=0 pending_orders=0 webhook_secret=yes. Pembayaran Collaborator masih PENDING/belum ada; AWB kurir belum terbit. Probe: skipped"
+ },
+ {
+ "id": "production_keys_and_webhook",
+ "syarat": "Key production + webhook URL publik terdaftar di Collaborator",
+ "status": "FAIL",
+ "detail": "plan=komship (inferred) delivery_entitled=yes cost_quota=n/a; keys payment=yes cost=yes delivery=yes webhook_secret=yes; payment_host=sandbox; delivery_host=sandbox; public_https=no; routes=yes; APP_URL bukan HTTPS publik (127.0.0.1). Collaborator dashboard tidak dicek dari sini."
+ },
+ {
+ "id": "production_database_and_backup",
+ "syarat": "Database production (bukan SQLite) + backup",
+ "status": "PASS",
+ "detail": "driver=pgsql; backup terdeteksi."
+ },
+ {
+ "id": "queue_worker_and_scheduler",
+ "syarat": "Queue worker + scheduler jalan 24/7 di server",
+ "status": "PASS",
+ "detail": "queue=redis worker=yes scheduler=yes pending=0 failed=0. Ini deteksi proses saat ini, bukan jaminan systemd/supervisor."
+ },
+ {
+ "id": "inventory_rajaongkir_origins",
+ "syarat": "Origin gudang + destinasi RajaOngkir lengkap di semua lokasi",
+ "status": "FAIL",
+ "detail": "Pinpoint (latitude/longitude) gudang kosong: #1 OceanMall Cirebon. Tanpa pinpoint, Delivery calculate tidak jalan dan AWB tidak bisa terbit. OceanMall Cirebon city=Cirebon origin=17248"
+ },
+ {
+ "id": "volume_monitoring_oncall",
+ "syarat": "Volume/load, monitoring gagal AWB, on-call",
+ "status": "PARTIAL",
+ "detail": "Ada alat observability, tetapi load test + rotasi on-call masih harus dikonfirmasi manusia. failed_jobs=0 fulfillment_error=0."
+ }
+ ],
+ "probes": []
+}
+
+=== TEST HTTP ROUTES WITH ALL 4 CACHES WARM (via Artisan Kernel dispatch) ===
+/                      => HTTP 200 (256053 bytes)
+/shop                  => HTTP 200 (303476 bytes)
+/categories            => HTTP 200 (26511 bytes)
+/search?q=minimo       => HTTP 200 (49365 bytes)
+/cart                  => HTTP 200 (22746 bytes)
+/login                 => HTTP 200 (22484 bytes)
+/cpanel/login          => HTTP 200 (35979 bytes)
+/api/v1/cart           => HTTP 200 (143 bytes)
+config_cached=yes
+routes_cached=yes
+events_cached=yes
+cpanel_order_detail_override=App\Livewire\Shopper\Pages\OrderDetail
+komerce_module_config_loaded=yes
+
+=== TEST LIVE HTTP SERVER AT :8170 WITH ALL 4 CACHES WARM ===
+LIVE :8170 / => HTTP 200
+LIVE :8170 /shop => HTTP 200
+LIVE :8170 /categories => HTTP 200
+LIVE :8170 /search?q=minimo => HTTP 200
+LIVE :8170 /cpanel/login => HTTP 200

@@ -54,7 +54,7 @@ final class FinanceReportService
             $discount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
             $itemsTotal = (int) $order->items->sum(static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity);
             $shipping = (int) ($order->shippingOption?->price ?? ($shippingByOrder[$order->id] ?? max(0, $gross - $itemsTotal + $discount)));
-            $cogs = (int) $order->items->sum(static fn ($item): int => (int) ($item->unit_cost_amount ?? 0) * (int) $item->quantity);
+            $cogs = self::costOfGoods($order);
             $refunds = (int) ($refundsByOrder[$order->id] ?? 0);
             $gatewayFee = (int) ($order->gateway_fee ?? 0);
             $netRevenue = max(0, $gross - $refunds);
@@ -156,7 +156,7 @@ final class FinanceReportService
             $refunds = (int) ($refundsByOrder[$order->id] ?? 0);
             $netRevenue = max(0, (int) $order->price_amount - $refunds);
             $discount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
-            $cogs = (int) $order->items->sum(static fn ($item): int => (int) ($item->unit_cost_amount ?? 0) * (int) $item->quantity);
+            $cogs = self::costOfGoods($order);
             $netMargin = $netRevenue - $cogs - (int) ($order->gateway_fee ?? 0);
 
             if (! isset($grouped[$code])) {
@@ -268,6 +268,19 @@ final class FinanceReportService
             'channels' => array_values($channels),
             'cod_orders' => $codOrders,
         ];
+    }
+
+    /**
+     * Cost of the goods an order sold. A cancelled order sold none: cancelling
+     * puts its stock back, so its sale and refund stay in the reports but no COGS.
+     */
+    public static function costOfGoods(Order $order): int
+    {
+        if ($order->status === OrderStatus::Cancelled) {
+            return 0;
+        }
+
+        return (int) $order->items->sum(static fn ($item): int => (int) ($item->unit_cost_amount ?? 0) * (int) $item->quantity);
     }
 
     /**

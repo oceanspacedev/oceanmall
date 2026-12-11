@@ -11,6 +11,7 @@ use App\Actions\Warehouse\OverrideAllocation;
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
 use App\Livewire\Shopper\OrderFinanceOpsPanel;
+use App\Livewire\Shopper\OrderSummary;
 use App\Livewire\Shopper\Pages\FinanceReports;
 use App\Models\AllocationOverrideLog;
 use App\Models\OrderShipment;
@@ -37,6 +38,7 @@ use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\CarrierOption;
 use Shopper\Core\Models\Country;
 use Shopper\Core\Models\Currency;
+use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
@@ -459,5 +461,50 @@ final class Fase3GovernanceFinanceTest extends TestCase
         $this->assertSame(111000, $margin['summary']['gross']);
         $this->assertSame(0, $margin['summary']['refunds']);
         $this->assertSame(111000, $margin['summary']['net_revenue']);
+    }
+
+    public function test_cancelled_order_books_no_cost_of_goods_because_cancelling_restocks(): void
+    {
+        $staff = User::factory()->create();
+        $manual = PaymentMethod::factory()->create(['slug' => 'bank-transfer', 'driver' => 'manual']);
+        $promo = Discount::factory()->create(['code' => 'HEMAT10']);
+        [$cancelled, $open] = Order::factory()->count(2)->create([
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Unfulfilled,
+            'payment_method_id' => $manual->id,
+            'discount_id' => $promo->id,
+            'price_amount' => 111000,
+            'paid_at' => now(),
+            'currency_code' => 'IDR',
+        ])->all();
+        foreach ([$cancelled, $open] as $order) {
+            OrderItem::query()->create([
+                'order_id' => $order->id, 'name' => 'Kabel', 'sku' => 'KBL-'.$order->id, 'quantity' => 1,
+                'unit_price_amount' => 100000, 'unit_cost_amount' => 60000,
+                'product_type' => 'product', 'product_id' => 1,
+            ]);
+        }
+
+        resolve(CancelOrderWithProviders::class)->handle($cancelled, true, 'Stok habis', $staff);
+        resolve(RecordOrderRefund::class)->handle($cancelled->refresh(), 111000, 'Full refund', $staff);
+        $this->assertSame(OrderStatus::Cancelled, $cancelled->refresh()->status);
+
+        $reports = resolve(FinanceReportService::class);
+        $margin = $reports->profitAndMargin(now()->subDay(), now());
+        $this->assertSame(222000, $margin['summary']['gross']);
+        $this->assertSame(111000, $margin['summary']['refunds']);
+        $this->assertSame(60000, $margin['summary']['cogs'], 'only the open order sold goods');
+        $this->assertSame(51000, $margin['summary']['gross_profit']);
+        $rows = collect($margin['rows'])->keyBy('order_id');
+        $this->assertSame(0, $rows[$cancelled->id]['cogs']);
+        $this->assertSame(0, $rows[$cancelled->id]['gross_profit']);
+
+        $this->assertSame(51000, $reports->promoRoi(now()->subDay(), now())['summary']['net_margin']);
+
+        Livewire::actingAs($staff)
+            ->test(OrderSummary::class, ['order' => $cancelled])
+            ->assertViewHas('cogsTotal', 0)
+            ->assertViewHas('grossProfit', 0);
     }
 }

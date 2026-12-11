@@ -23,6 +23,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\On;
 use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -43,6 +44,12 @@ use Throwable;
  */
 final class OrderDetail extends ShopperOrderDetail
 {
+    #[On('order.updated')]
+    public function refreshOrder(): void
+    {
+        $this->order->refresh();
+    }
+
     public function startProcessingAction(): Action
     {
         return parent::startProcessingAction()

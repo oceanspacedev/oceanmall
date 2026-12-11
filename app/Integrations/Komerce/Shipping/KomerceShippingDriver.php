@@ -39,6 +39,7 @@ use App\Shipping\InventoryOrigins;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
 use App\Shipping\ShippingQuoteFailure;
+use App\Support\CarrierLogos;
 use App\Support\EnabledCarriers;
 use App\Support\OrderShipmentOpsPresenter;
 use DateTimeInterface;
@@ -729,7 +730,7 @@ final class KomerceShippingDriver extends Driver implements CancelsShipments, Fu
                 // Official Delivery tariff row, persisted as-is for Store Order.
                 $context->describe($this->code(), $serviceCode, [
                     'carrier_name' => RajaOngkirCouriers::name($carrierCode) ?? $shippingName,
-                    'carrier_logo' => KomerceCourierAssets::logoUrl($carrierCode),
+                    'carrier_logo' => resolve(CarrierLogos::class)->forCode($carrierCode) ?? KomerceCourierAssets::logoUrl($carrierCode),
                     'provider' => self::TARIFF_PROVIDER,
                     'group' => str_replace('calculate_', '', $bucket),
                     'shipping_name' => $shippingName,

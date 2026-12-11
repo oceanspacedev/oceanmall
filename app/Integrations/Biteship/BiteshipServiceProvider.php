@@ -73,7 +73,7 @@ final class BiteshipServiceProvider extends ServiceProvider
 
     /**
      * Biteship courier codes whose local logo file has another name
-     * (idexpress → images/couriers/ide.svg), also for a namespaced slug
+     * (idexpress → images/couriers/ide.png), also for a namespaced slug
      * ("biteship-idexpress"). Local files only: no provider CDN URL is ever
      * returned or stored.
      */

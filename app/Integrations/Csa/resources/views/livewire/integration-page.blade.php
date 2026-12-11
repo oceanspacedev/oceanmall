@@ -18,7 +18,7 @@
                     <x-filament::badge color="gray">Belum Dikonfigurasi (.env)</x-filament::badge>
                 @endif
 
-                @if ($activeEnabled)
+                @if ($activeEnabled && $canManageSync)
                     <x-filament::button
                         type="button"
                         wire:click="syncPendingNow"
@@ -83,17 +83,19 @@
         <form wire:submit="saveSettings" class="space-y-8">
             {{ $this->form }}
 
-            <div class="flex justify-end border-t border-gray-200 pt-5 dark:border-white/10">
-                <x-filament::button
-                    type="submit"
-                    color="primary"
-                    icon="heroicon-o-check"
-                    wire:loading.attr="disabled"
-                >
-                    <span wire:loading.remove wire:target="saveSettings">Simpan Konfigurasi CSA</span>
-                    <span wire:loading wire:target="saveSettings">Menyimpan…</span>
-                </x-filament::button>
-            </div>
+            @if ($canManageSettings)
+                <div class="flex justify-end border-t border-gray-200 pt-5 dark:border-white/10">
+                    <x-filament::button
+                        type="submit"
+                        color="primary"
+                        icon="heroicon-o-check"
+                        wire:loading.attr="disabled"
+                    >
+                        <span wire:loading.remove wire:target="saveSettings">Simpan Konfigurasi CSA</span>
+                        <span wire:loading wire:target="saveSettings">Menyimpan…</span>
+                    </x-filament::button>
+                </div>
+            @endif
         </form>
     @endif
 

@@ -12,7 +12,13 @@ use App\Models\OrderPaymentProof;
 use App\Models\OrderReturnRequest;
 use App\Models\PaymentDispute;
 use App\Models\User;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Concerns\InteractsWithSchemas;
+use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -25,8 +31,10 @@ use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
 use Throwable;
 
-final class OrderFinanceOpsPanel extends Component
+final class OrderFinanceOpsPanel extends Component implements HasSchemas
 {
+    use InteractsWithSchemas;
+
     #[Locked]
     public Order $order;
 
@@ -89,6 +97,41 @@ final class OrderFinanceOpsPanel extends Component
         $this->dispatch('order.updated');
 
         Notification::make()->title('Bukti transfer ditolak.')->warning()->send();
+    }
+
+    public function refundForm(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Grid::make(['default' => 1, 'sm' => 3])
+                    ->schema([
+                        TextInput::make('refundAmount')
+                            ->label('Nominal Refund')
+                            ->numeric()
+                            ->minValue(1)
+                            ->required()
+                            ->prefix((string) $this->order->currency_code),
+                        Select::make('refundMethod')
+                            ->label('Metode Refund')
+                            ->options([
+                                'manual_bank_transfer' => 'Transfer Bank Manual',
+                                'gateway' => 'API Gateway (jika didukung)',
+                            ])
+                            ->native(false)
+                            ->selectablePlaceholder(false)
+                            ->required(),
+                        TextInput::make('refundReference')
+                            ->label('Referensi Transfer')
+                            ->placeholder('Ref transfer / gateway')
+                            ->maxLength(120),
+                    ]),
+                TextInput::make('refundReason')
+                    ->label('Alasan Refund')
+                    ->placeholder('Alasan wajib refund')
+                    ->required()
+                    ->minLength(3)
+                    ->maxLength(500),
+            ]);
     }
 
     public function recordRefund(): void

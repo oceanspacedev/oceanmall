@@ -9,6 +9,13 @@ use App\Actions\Warehouse\OverrideAllocation;
 use App\Models\AllocationOverrideLog;
 use App\Models\User;
 use App\Support\OrderShipmentOpsPresenter;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Concerns\InteractsWithSchemas;
+use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -23,14 +30,16 @@ use Throwable;
  * shipments are not yet registered with a carrier or labelled, whatever the
  * shipping driver (part of the always-on oceanmall-store addon).
  */
-final class OrderAllocationOverride extends Component
+final class OrderAllocationOverride extends Component implements HasSchemas
 {
+    use InteractsWithSchemas;
+
     #[Locked]
     public Order $order;
 
     public ?int $shipment_line_id = null;
 
-    public int $qty = 1;
+    public ?int $qty = null;
 
     public ?int $from_inventory_id = null;
 
@@ -62,6 +71,47 @@ final class OrderAllocationOverride extends Component
                 }
             }
         }
+    }
+
+    public function overrideForm(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Grid::make(['default' => 1, 'sm' => 2])
+                    ->schema([
+                        Select::make('shipment_line_id')
+                            ->label('Pilih Produk')
+                            ->options(fn (): array => collect($this->lineOptions())->pluck('label', 'id')->all())
+                            ->native(false)
+                            ->selectablePlaceholder(false)
+                            ->required()
+                            ->live()
+                            ->columnSpanFull(),
+                        TextInput::make('qty')
+                            ->label('Jumlah (Qty)')
+                            ->numeric()
+                            ->minValue(1)
+                            ->required(),
+                        Select::make('from_inventory_id')
+                            ->label('Gudang Asal')
+                            ->options(fn (): array => collect($this->inventories())->pluck('name', 'id')->all())
+                            ->native(false)
+                            ->selectablePlaceholder(false)
+                            ->required(),
+                        Select::make('to_inventory_id')
+                            ->label('Gudang Tujuan')
+                            ->options(fn (): array => collect($this->inventories())->pluck('name', 'id')->all())
+                            ->native(false)
+                            ->selectablePlaceholder(false)
+                            ->required()
+                            ->columnSpanFull(),
+                        Textarea::make('reason')
+                            ->label('Alasan Override (Opsional)')
+                            ->rows(2)
+                            ->placeholder('Contoh: Stok gudang asal menipis / dekat alamat tujuan')
+                            ->columnSpanFull(),
+                    ]),
+            ]);
     }
 
     public function applyOverride(OverrideAllocation $overrideAllocation): void
@@ -117,13 +167,8 @@ final class OrderAllocationOverride extends Component
 
     public function render(): View
     {
-        $presenter = resolve(OrderShipmentOpsPresenter::class);
-        $shipments = $presenter->shipments($this->order);
-        $inventories = $presenter->inventories();
-        $overridable = array_values(array_filter(
-            $shipments,
-            static fn (array $shipment): bool => (bool) $shipment['can_override'],
-        ));
+        $inventories = $this->inventories();
+        $lineOptions = $this->lineOptions();
 
         return view('livewire.shopper.order-allocation-override', [
             'successMessage' => $this->successMessage,
@@ -131,7 +176,7 @@ final class OrderAllocationOverride extends Component
             'inventories' => $inventories,
             // A second warehouse is needed to move stock anywhere, and only
             // staff allowed to override allocations should see the form.
-            'canOverride' => $overridable !== []
+            'canOverride' => $lineOptions !== []
                 && count($inventories) > 1
                 && Gate::allows('override-allocation', $this->order),
             'overrideLogs' => AllocationOverrideLog::query()
@@ -140,16 +185,38 @@ final class OrderAllocationOverride extends Component
                 ->latest('id')
                 ->limit(5)
                 ->get(),
-            'lineOptions' => collect($overridable)->flatMap(
-                static fn (array $shipment): array => collect($shipment['lines'])->map(
-                    static fn (array $line): array => [
-                        'id' => $line['id'],
-                        'label' => $line['name'].' ×'.$line['qty'].' · '.($shipment['inventory_name'] ?? 'Warehouse'),
-                        'inventory_id' => $shipment['inventory_id'],
-                    ],
-                )->all(),
-            )->values()->all(),
+            'lineOptions' => $lineOptions,
         ]);
+    }
+
+    /**
+     * @return list<array{id: int, name: string}>
+     */
+    private function inventories(): array
+    {
+        return resolve(OrderShipmentOpsPresenter::class)->inventories();
+    }
+
+    /**
+     * @return list<array{id: int, label: string, inventory_id: int}>
+     */
+    private function lineOptions(): array
+    {
+        $shipments = resolve(OrderShipmentOpsPresenter::class)->shipments($this->order);
+        $overridable = array_values(array_filter(
+            $shipments,
+            static fn (array $shipment): bool => (bool) $shipment['can_override'],
+        ));
+
+        return collect($overridable)->flatMap(
+            static fn (array $shipment): array => collect($shipment['lines'])->map(
+                static fn (array $line): array => [
+                    'id' => $line['id'],
+                    'label' => $line['name'].' ×'.$line['qty'].' · '.($shipment['inventory_name'] ?? 'Warehouse'),
+                    'inventory_id' => $shipment['inventory_id'],
+                ],
+            )->all(),
+        )->values()->all();
     }
 
     private function seedOverrideDefaults(): void

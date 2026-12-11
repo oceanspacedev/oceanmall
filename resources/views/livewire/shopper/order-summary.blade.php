@@ -28,7 +28,12 @@
 
             @if ($discountAmount > 0)
                 <div class="flex items-center justify-between text-gray-500 dark:text-gray-400">
-                    <span>Diskon Promo</span>
+                    <span>
+                        Diskon Promo
+                        @if (! empty($discountCode))
+                            <span class="font-mono text-xs text-gray-400 dark:text-gray-500">({{ $discountCode }})</span>
+                        @endif
+                    </span>
                     <span class="font-medium text-warning-600 dark:text-warning-400 om-tabular">
                         -{{ shopper_money_format($discountAmount, $order->currency_code) }}
                     </span>

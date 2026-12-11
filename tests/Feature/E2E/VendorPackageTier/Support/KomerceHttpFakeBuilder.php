@@ -482,7 +482,7 @@ final class KomerceHttpFakeBuilder
                 'display_name' => 'QRIS',
                 'bank_code' => '',
                 'logo_url' => 'https://example.test/qris.png',
-                'min_amount' => 10000,
+                'min_amount' => 1000,
                 'max_amount' => 10000000,
             ],
         ];

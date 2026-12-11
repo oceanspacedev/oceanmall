@@ -8,11 +8,17 @@ use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Addons\Store\OceanMallStoreAddon;
 use App\Integrations\Komerce\KomerceAddon;
 use App\Integrations\Komerce\Livewire\KomerceOrderShipping;
+use App\Livewire\Shopper\OrderAllocationOverride;
 use App\Livewire\Shopper\OrderCustomer;
+use App\Livewire\Shopper\OrderFinanceOpsPanel;
 use App\Livewire\Shopper\OrderFulfillment;
+use App\Livewire\Shopper\OrderPaymentTransactions;
 use App\Livewire\Shopper\OrderSummary;
 use App\Livewire\Shopper\Pages\OrderDetail;
+use App\Livewire\Shopper\Pages\OrderIndex;
 use App\Models\OrderShipment;
+use App\Models\OrderShipmentLine;
+use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
@@ -25,9 +31,11 @@ use Shopper\Core\Events\Orders\OrderCancelled;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderAddress;
+use Shopper\Core\Models\OrderItem;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Facades\Shopper;
 use Shopper\Payment\Facades\Payment;
+use Shopper\Payment\Models\PaymentTransaction;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -365,5 +373,247 @@ final class CpanelOrderDetailTest extends TestCase
         Livewire::actingAs($admin)
             ->test(OrderDetail::class, ['order' => $orderAllCancelled])
             ->assertActionHidden('markComplete');
+    }
+
+    public function test_order_allocation_override_finance_ops_and_payment_transactions_components_work(): void
+    {
+        $admin = $this->admin();
+        $invA = Inventory::factory()->create(['name' => 'Gudang Alpha', 'is_default' => true]);
+        $invB = Inventory::factory()->create(['name' => 'Gudang Beta', 'is_default' => false]);
+        $product = Product::factory()->standard()->create(['name' => 'Produk QA Panel', 'sku' => 'QA-PNL-1']);
+        $product->mutateStock($invA->id, 10);
+        $product->mutateStock($invB->id, 10);
+
+        $order = Order::factory()->create([
+            'currency_code' => 'IDR',
+            'price_amount' => 100_000,
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Unfulfilled,
+        ]);
+        OrderItem::factory()->create([
+            'order_id' => $order->id,
+            'product_type' => $product->getMorphClass(),
+            'product_id' => $product->id,
+            'name' => $product->name,
+            'quantity' => 2,
+            'unit_price_amount' => 50_000,
+        ]);
+        $shipmentA = OrderShipment::query()->create([
+            'order_id' => $order->id,
+            'inventory_id' => $invA->id,
+            'status' => 'pending',
+            'cost' => 10_000,
+        ]);
+        $lineA = OrderShipmentLine::query()->create([
+            'order_shipment_id' => $shipmentA->id,
+            'purchasable_type' => $product->getMorphClass(),
+            'purchasable_id' => $product->id,
+            'qty' => 1,
+        ]);
+        $shipmentB = OrderShipment::query()->create([
+            'order_id' => $order->id,
+            'inventory_id' => $invB->id,
+            'status' => 'pending',
+            'cost' => 10_000,
+        ]);
+        $lineB = OrderShipmentLine::query()->create([
+            'order_shipment_id' => $shipmentB->id,
+            'purchasable_type' => $product->getMorphClass(),
+            'purchasable_id' => $product->id,
+            'qty' => 1,
+        ]);
+
+        // OrderAllocationOverride: switching shipment_line_id syncs from_inventory_id; empty qty fails validation cleanly.
+        Livewire::actingAs($admin)
+            ->test(OrderAllocationOverride::class, ['order' => $order])
+            ->assertOk()
+            ->assertSet('shipment_line_id', $lineA->id)
+            ->assertSet('from_inventory_id', $invA->id)
+            ->set('shipment_line_id', $lineB->id)
+            ->assertSet('from_inventory_id', $invB->id)
+            ->set('qty', '')
+            ->call('applyOverride')
+            ->assertHasErrors(['qty' => 'required']);
+
+        // OrderFinanceOpsPanel: refundForm renders & records a partial refund cleanly.
+        Livewire::actingAs($admin)
+            ->test(OrderFinanceOpsPanel::class, ['order' => $order])
+            ->assertOk()
+            ->assertSee('Nominal Refund')
+            ->set('refundAmount', 40_000)
+            ->set('refundMethod', 'manual_bank_transfer')
+            ->set('refundReference', 'TRF-QA-01')
+            ->set('refundReason', 'Pengembalian sebagian sesuai permintaan')
+            ->call('recordRefund')
+            ->assertHasNoErrors()
+            ->assertSet('refundAmount', 60_000);
+
+        // OrderPaymentTransactions: Filament table renders rows and empty state cleanly.
+        PaymentTransaction::query()->create([
+            'order_id' => $order->id,
+            'driver' => 'komerce',
+            'type' => 'capture',
+            'status' => 'success',
+            'amount' => 100_000,
+            'currency_code' => 'IDR',
+            'reference' => 'KPAY-TBL-01',
+            'notes' => 'Lunas VA BCA',
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(OrderPaymentTransactions::class, ['order' => $order])
+            ->assertOk()
+            ->assertSee('TRF-QA-01')
+            ->assertSee('KPAY-TBL-01')
+            ->assertSee('2 catatan')
+            ->call('refreshOrder')
+            ->assertOk();
+    }
+
+    public function test_order_summary_shows_gross_subtotal_coupon_code_and_refreshes_on_order_updated(): void
+    {
+        $admin = $this->admin();
+        $product = Product::factory()->standard()->create(['name' => 'Kabel Spiral', 'sku' => 'KBL-01']);
+
+        $discount = \Shopper\Core\Models\Discount::query()->create([
+            'code' => 'OCEAN10',
+            'type' => \Shopper\Core\Enum\DiscountType::Percentage,
+            'value' => 10,
+            'apply_to' => \Shopper\Core\Enum\DiscountApplyTo::Order,
+            'min_required' => \Shopper\Core\Enum\DiscountRequirement::None,
+            'eligibility' => \Shopper\Core\Enum\DiscountEligibility::Everyone,
+            'is_active' => true,
+            'start_at' => now()->subDay(),
+        ]);
+
+        $order = Order::factory()->create([
+            'currency_code' => 'IDR',
+            'price_amount' => 171_200,
+            'tax_amount' => 15_876,
+            'discount_id' => $discount->id,
+            'status' => OrderStatus::New,
+            'payment_status' => PaymentStatus::Pending,
+            'shipping_status' => ShippingStatus::Unfulfilled,
+        ]);
+        OrderItem::factory()->create([
+            'order_id' => $order->id,
+            'product_type' => $product->getMorphClass(),
+            'product_id' => $product->id,
+            'name' => $product->name,
+            'quantity' => 2,
+            'unit_price_amount' => 89_000,
+            'discount_amount' => 17_800,
+            'unit_cost_amount' => 57_900,
+        ]);
+        OrderShipment::query()->create([
+            'order_id' => $order->id,
+            'inventory_id' => Inventory::factory()->create()->id,
+            'status' => 'pending',
+            'cost' => 11_000,
+        ]);
+
+        // Subtotal must be gross (2 x 89.000 = 178.000), NOT post-discount 160.200,
+        // so 178.000 - 17.800 (OCEAN10) + 11.000 = 171.200 reconciles visually.
+        $summary = Livewire::actingAs($admin)
+            ->test(OrderSummary::class, ['order' => $order])
+            ->assertOk()
+            ->assertSee('178.000')
+            ->assertSee('OCEAN10')
+            ->assertSee('17.800')
+            ->assertSee('11.000')
+            ->assertSee('171.200')
+            ->assertSee('2 item');
+
+        // Updating payment_status + invoice and dispatching order.updated must refresh OrderSummary & OrderDetail reactively.
+        $order->forceFill([
+            'payment_status' => PaymentStatus::Paid,
+            'invoice_number' => 'INV-QA-REACT-01',
+        ])->save();
+
+        $summary->dispatch('order.updated')
+            ->assertSee('INV-QA-REACT-01');
+
+        Livewire::actingAs($admin)
+            ->test(OrderDetail::class, ['order' => $order->fresh()])
+            ->dispatch('order.updated')
+            ->assertOk();
+    }
+
+    public function test_simulate_generate_awb_blocks_unpaid_non_cod_orders_and_allows_cod_orders(): void
+    {
+        $this->requireModules('Komerce');
+
+        config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        $this->registerKomerceAddon();
+        $admin = $this->admin();
+
+        $unpaidVaOrder = $this->orderWithShipment(['driver' => 'komerce'], [
+            'payment_status' => PaymentStatus::Pending,
+            'status' => OrderStatus::New,
+        ]);
+        $unpaidShipment = OrderShipment::query()->where('order_id', $unpaidVaOrder->id)->firstOrFail();
+
+        Livewire::actingAs($admin)
+            ->test(KomerceOrderShipping::class, ['order' => $unpaidVaOrder])
+            ->assertDontSee('Terbitkan Resi Simulasi')
+            ->call('simulateGenerateAwb', $unpaidShipment->id)
+            ->assertSee('Lunasi pesanan dulu sebelum menerbitkan resi simulasi.');
+
+        $this->assertNull($unpaidShipment->refresh()->awb);
+
+        $codMethod = PaymentMethod::factory()->create([
+            'title' => 'COD',
+            'slug' => 'cod',
+            'driver' => 'manual',
+            'is_enabled' => true,
+            'metadata' => json_encode(['payment_type' => 'cod']),
+        ]);
+        $codOrder = $this->orderWithShipment(['driver' => 'komerce'], [
+            'payment_method_id' => $codMethod->id,
+            'payment_status' => PaymentStatus::Pending,
+            'status' => OrderStatus::New,
+        ]);
+        $codShipment = OrderShipment::query()->where('order_id', $codOrder->id)->firstOrFail();
+
+        Livewire::actingAs($admin)
+            ->test(KomerceOrderShipping::class, ['order' => $codOrder])
+            ->assertSee('Terbitkan Resi Simulasi')
+            ->call('simulateGenerateAwb', $codShipment->id)
+            ->assertSee('Nomor resi simulasi berhasil diterbitkan');
+
+        $this->assertNotNull($codShipment->refresh()->awb);
+    }
+
+    public function test_order_index_shows_order_grand_total_including_shipping(): void
+    {
+        $admin = $this->admin();
+        $product = Product::factory()->standard()->create(['name' => 'Kabel Index', 'sku' => 'KBL-IDX']);
+
+        $order = Order::factory()->create([
+            'currency_code' => 'IDR',
+            'price_amount' => 171_200,
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Unfulfilled,
+        ]);
+        OrderItem::factory()->create([
+            'order_id' => $order->id,
+            'product_type' => $product->getMorphClass(),
+            'product_id' => $product->id,
+            'name' => $product->name,
+            'quantity' => 2,
+            'unit_price_amount' => 89_000,
+            'discount_amount' => 17_800,
+        ]);
+
+        // OrderIndex must show price_amount (Rp 171.200 including shipping), matching Dashboard & Detail,
+        // rather than item-only $order->total() (Rp 160.200).
+        Livewire::actingAs($admin)
+            ->test(OrderIndex::class)
+            ->assertOk()
+            ->assertSee('171.200')
+            ->assertDontSee('160.200');
     }
 }

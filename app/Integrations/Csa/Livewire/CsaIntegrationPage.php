@@ -155,8 +155,10 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
                     ->label('Kirim Ulang')
                     ->icon('heroicon-o-arrow-up-tray')
                     ->color('primary')
-                    ->visible(static fn (CsaSyncRecord $record): bool => $record->canPush() && Csa::configured())
+                    ->visible(fn (CsaSyncRecord $record): bool => $this->canManageSync() && $record->canPush() && Csa::configured())
                     ->action(function (CsaSyncRecord $record): void {
+                        abort_unless($this->canManageSync(), 403);
+
                         if (! $record->order instanceof Order) {
                             return;
                         }
@@ -182,8 +184,10 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
                     ->requiresConfirmation()
                     ->modalHeading('Batalkan Dokumen di CSA')
                     ->modalDescription(static fn (CsaSyncRecord $record): string => "Kirim action:cancel ke CSA untuk dokumen {$record->csa_document_number} (#{$record->pos_reference})?")
-                    ->visible(static fn (CsaSyncRecord $record): bool => $record->canCancel() && Csa::configured())
+                    ->visible(fn (CsaSyncRecord $record): bool => $this->canManageSync() && $record->canCancel() && Csa::configured())
                     ->action(function (CsaSyncRecord $record): void {
+                        abort_unless($this->canManageSync(), 403);
+
                         if (! $record->order instanceof Order) {
                             return;
                         }
@@ -410,8 +414,7 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
 
     public function saveSettings(CsaSettings $settings): void
     {
-        $user = auth()->user();
-        abort_unless($user !== null && ($user->isAdmin() || Gate::allows('finance-dashboard')), 403);
+        abort_unless($this->canManageSettings(), 403);
 
         $state = $this->form->getState();
 
@@ -446,6 +449,8 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
 
     public function syncPendingNow(): void
     {
+        abort_unless($this->canManageSync(), 403);
+
         if (! Csa::enabled()) {
             Notification::make()
                 ->title('Integrasi CSA belum aktif')
@@ -514,9 +519,29 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
         return view('csa::livewire.integration-page', [
             'configured' => Csa::configured(),
             'activeEnabled' => Csa::enabled(),
+            'canManageSync' => $this->canManageSync(),
+            'canManageSettings' => $this->canManageSettings(),
             'counts' => $counts,
             'tabs' => $tabs,
         ])->title('Integrasi CSA');
+    }
+
+    private function canManageSync(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && (
+            $user->isAdmin()
+            || Gate::allows('finance-dashboard')
+            || Gate::allows('manage-order-fulfillment')
+        );
+    }
+
+    private function canManageSettings(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && ($user->isAdmin() || Gate::allows('finance-dashboard'));
     }
 
     private function fillFormFromSettings(CsaSettings $settings): void

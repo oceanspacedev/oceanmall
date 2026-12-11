@@ -211,7 +211,7 @@ final class F7TrackingAndLifecycleTest extends VendorPackageTierTestCase
         Http::assertSent(fn ($req): bool => str_contains($req->url(), '/order/api/v1/orders/history-airway-bill')
             && $req->hasHeader('x-api-key', 'delivery-key')
             && ($req->data()['airway_bill'] ?? null) === 'JNE-SCHED-KOMSHIP'
-            && ($req->data()['shipping'] ?? null) === 'JNE Express');
+            && ($req->data()['shipping'] ?? null) === 'JNE');
     }
 
     public function test_customer_confirm_received_completes_paid_shipped_order_on_web_and_api(): void

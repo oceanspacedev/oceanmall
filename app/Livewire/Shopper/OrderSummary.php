@@ -9,13 +9,21 @@ use App\Models\OrderShipment;
 use App\Shipping\ShipmentMetadata;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\On;
 use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Models\Contracts\TaxZone;
+use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\OrderRefund;
 use Shopper\Livewire\Components\Orders\OrderSummary as BaseOrderSummary;
 
 class OrderSummary extends BaseOrderSummary
 {
+    #[On('order.updated')]
+    public function refreshOrder(): void
+    {
+        $this->order->refresh();
+    }
+
     public function render(): View
     {
         $this->order->loadMissing(['shippingOption.carrier', 'paymentMethod', 'items', 'zone.countries']);
@@ -23,7 +31,12 @@ class OrderSummary extends BaseOrderSummary
         $shippingOption = $this->order->shippingOption;
         $carrier = $shippingOption?->carrier;
         $paymentMethod = $this->order->paymentMethod;
-        $subtotal = (float) $this->order->total();
+        $discountAmount = (int) $this->order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
+        $itemsNet = (float) $this->order->total();
+        $grossItemsSubtotal = $this->order->items->isNotEmpty()
+            ? (float) $this->order->items->sum(static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity)
+            : $itemsNet;
+        $itemsQty = (int) $this->order->items->sum('quantity');
 
         $shipments = OrderShipment::query()
             ->where('order_id', $this->order->id)
@@ -41,15 +54,24 @@ class OrderSummary extends BaseOrderSummary
                 ->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $shipments))
                 ->sum('cost');
         $shippingPrice = $shippingOption?->price
-            ?? ($shipmentsCost > 0 ? $shipmentsCost : max(0, (float) ($this->order->price_amount - $subtotal)));
+            ?? ($shipmentsCost > 0 ? $shipmentsCost : max(0, (float) ($this->order->price_amount - $itemsNet)));
 
         $taxAmount = $this->order->tax_amount ?? 0;
         $isTaxInclusive = $this->resolveTaxInclusivity();
         $total = $this->order->price_amount !== null
             ? (int) $this->order->price_amount
-            : (int) ($subtotal + $shippingPrice + ($isTaxInclusive ? 0 : $taxAmount));
+            : (int) ($itemsNet + $shippingPrice + ($isTaxInclusive ? 0 : $taxAmount));
 
-        $discountAmount = (int) $this->order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
+        $discountId = $this->order->discount_id;
+        if ($discountId === null) {
+            $orderMeta = is_string($this->order->metadata)
+                ? json_decode($this->order->metadata, true)
+                : (is_array($this->order->metadata) ? $this->order->metadata : []);
+            $discountId = is_array($orderMeta) ? ($orderMeta['released_discount_id'] ?? null) : null;
+        }
+        $discountCode = is_numeric($discountId)
+            ? Discount::query()->whereKey((int) $discountId)->value('code')
+            : null;
         $refundedTotal = (int) OrderRefund::query()
             ->where('order_id', $this->order->id)
             ->where('status', '!=', OrderRefundStatus::Rejected->value)
@@ -63,16 +85,17 @@ class OrderSummary extends BaseOrderSummary
         $grossProfit = max(0, $total - $refundedTotal) - $cogsTotal - $gatewayFee;
 
         return view('livewire.shopper.order-summary', [
-            'subtotal' => $subtotal,
+            'subtotal' => $grossItemsSubtotal,
             'shippingPrice' => $shippingPrice,
             'shippingOption' => $shippingOption,
             'taxAmount' => $taxAmount,
             'isTaxInclusive' => $isTaxInclusive,
             'carrierLogoUrl' => $carrier?->logo(),
             'paymentLogoUrl' => $paymentMethod?->logo(),
-            'itemsCount' => $this->order->items->count(),
+            'itemsCount' => max($itemsQty, $this->order->items->count()),
             'total' => $total,
             'discountAmount' => $discountAmount,
+            'discountCode' => $discountCode,
             'refundedTotal' => $refundedTotal,
             'gatewayFee' => $gatewayFee,
             'netSettlement' => $netSettlement,

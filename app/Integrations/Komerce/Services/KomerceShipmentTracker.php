@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Integrations\Komerce\Services;
 
+use App\Integrations\Komerce\Shipping\RajaOngkirCourier;
 use App\Integrations\Komerce\Support\KomerceTrackingContext;
 use App\Models\OrderShipment;
 use RuntimeException;
@@ -86,22 +87,40 @@ final readonly class KomerceShipmentTracker
     }
 
     /**
-     * Courier as Komerce Delivery names it (shipping name, e.g. "JNE").
+     * Courier as Komerce Delivery names it (shipping name, e.g. "JNE", "JNT", "IDEXPRESS").
      */
     public static function deliveryCourier(OrderShipment $shipment): ?string
     {
         foreach ([
-            $shipment->carrier_name,
-            $shipment->carrier_code,
+            data_get($shipment->metadata, 'komerce.detail.shipping'),
             data_get($shipment->metadata, 'komerce.shipping'),
-            data_get($shipment->metadata, 'komerce.carrier_name'),
+            data_get($shipment->metadata, 'rate.shipping_name'),
         ] as $candidate) {
             if (is_scalar($candidate) && trim((string) $candidate) !== '') {
-                return trim((string) $candidate);
+                $normalized = RajaOngkirCourier::deliveryName(trim((string) $candidate));
+
+                if ($normalized !== '') {
+                    return $normalized;
+                }
             }
         }
 
-        return null;
+        $fallbackName = is_scalar($shipment->carrier_name) && trim((string) $shipment->carrier_name) !== ''
+            ? trim((string) $shipment->carrier_name)
+            : (is_scalar(data_get($shipment->metadata, 'komerce.carrier_name'))
+                ? trim((string) data_get($shipment->metadata, 'komerce.carrier_name'))
+                : null);
+        $carrierCode = is_scalar($shipment->carrier_code) && trim((string) $shipment->carrier_code) !== ''
+            ? trim((string) $shipment->carrier_code)
+            : null;
+
+        if ($carrierCode === null && $fallbackName === null) {
+            return null;
+        }
+
+        $normalized = RajaOngkirCourier::deliveryName($carrierCode, $fallbackName);
+
+        return $normalized !== '' ? $normalized : null;
     }
 
     /**

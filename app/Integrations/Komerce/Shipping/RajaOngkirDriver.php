@@ -33,6 +33,7 @@ use DateTimeInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Inventory;
 use Shopper\Shipping\DataTransferObjects\Address;
@@ -296,6 +297,23 @@ final class RajaOngkirDriver extends Driver implements DelegatesFulfillment, Del
         // Shopper's Address DTO has no subdistrict id: without a warehouse
         // origin and a destination id there is nothing to quote.
         if ($originId === '' || $destinationId === '') {
+            return collect();
+        }
+
+        // With Komerce Delivery configured these quotes are registered through
+        // Store Order (fulfillmentDriver()), which only accepts a Delivery
+        // calculate tariff, and that needs the warehouse pin point. Without
+        // one a Cost quote would be sold but could never get an airway bill.
+        $origin = $context->origin();
+
+        if ($origin instanceof Inventory
+            && Komerce::shippingDeliveryEnabled()
+            && ! (is_numeric($origin->getAttribute('latitude')) && is_numeric($origin->getAttribute('longitude')))) {
+            $message = 'Warehouse #'.$origin->getKey().' has no pin point (latitude/longitude): Komerce Delivery cannot issue an airway bill for it.';
+
+            Log::warning($message, ['inventory_id' => $origin->getKey(), 'inventory' => $origin->getAttribute('name')]);
+            $context->markFailure($this->code(), ShippingQuoteFailure::UNAVAILABLE, $message);
+
             return collect();
         }
 

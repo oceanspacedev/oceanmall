@@ -27,6 +27,7 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
@@ -47,6 +48,12 @@ final class KomerceOrderShipping extends Component
 
         $this->order = $order;
         $this->ensureShipmentsExist();
+    }
+
+    #[On('order.updated')]
+    public function refreshOrder(): void
+    {
+        $this->order->refresh();
     }
 
     public function processDeliveryOrder(?int $shipmentId = null): void
@@ -332,6 +339,12 @@ final class KomerceOrderShipping extends Component
         Gate::authorize('print-shipment-label', $this->order);
         $this->overrideError = null;
         $this->successMessage = null;
+
+        if (! OrderPaymentType::canFulfill($this->order)) {
+            $this->overrideError = 'Lunasi pesanan dulu sebelum menerbitkan resi simulasi.';
+
+            return;
+        }
 
         $shipment = OrderShipment::query()
             ->where('order_id', $this->order->id)

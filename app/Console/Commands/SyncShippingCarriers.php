@@ -34,6 +34,22 @@ final class SyncShippingCarriers extends Command
 
         if ($only !== '') {
             $drivers = $drivers->filter(static fn ($driver, string $code): bool => $code === $only);
+        } else {
+            // Two drivers in the same provider family (e.g. rajaongkir + komerce)
+            // share one courier sync service; run once per family so daily quota
+            // is not burned twice on the exact same route probe.
+            $seenFamilies = [];
+            $drivers = $drivers->filter(static function ($driver, string $code) use ($capabilities, &$seenFamilies): bool {
+                $family = $capabilities->providerFamily($code);
+
+                if (isset($seenFamilies[$family])) {
+                    return false;
+                }
+
+                $seenFamilies[$family] = true;
+
+                return true;
+            });
         }
 
         if ($drivers->isEmpty()) {

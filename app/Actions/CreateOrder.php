@@ -109,6 +109,8 @@ final class CreateOrder
                     resolve(AttachCartShippingAddress::class)->handle($cart, (array) data_get($checkout, 'shipping_address'));
                     $cart->unsetRelation('addresses');
 
+                    $cartContext = resolve(CartManager::class)->calculate($cart);
+
                     $context = resolve(CheckoutAllocationContext::class);
                     $context->set($allocationPlan);
 
@@ -131,11 +133,19 @@ final class CreateOrder
                 $shipmentTotal = $this->storeShipments($order, $allocationPlan, $checkout);
                 $shippingPrice = $shipmentTotal ?? (int) data_get($checkout, 'shipping_option.0.price', 0);
 
+                // Shopper's CreateOrderTaxLinesAction overwrites tax_amount using pre-discount
+                // line subtotals; preserve the discounted cart tax so checkout, customer order,
+                // and cPanel order detail stay aligned to the rupiah.
+                $alignedTaxAmount = $cartContext->discountTotal > 0
+                    ? $cartContext->taxTotal
+                    : $order->tax_amount;
+
                 $order->update([
                     'customer_id' => $order->customer_id ?? Auth::id() ?? $cart->customer_id,
                     'shipping_option_id' => $this->shippingOptionId($checkout),
                     'payment_method_id' => data_get($checkout, 'payment.0.id'),
                     'price_amount' => $order->price_amount + $shippingPrice,
+                    'tax_amount' => $alignedTaxAmount,
                 ]);
 
                 $this->storeShippingAddressMetadata($order, $checkout);

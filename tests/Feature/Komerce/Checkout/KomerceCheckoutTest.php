@@ -761,6 +761,8 @@ final class KomerceCheckoutTest extends TestCase
                 && data_get($body, 'items.0.name') !== null
                 && data_get($body, 'items.0.quantity') >= 1
                 && data_get($body, 'items.0.price') >= 0
+                // Komerce answers 400 "total item amount does not match amount" otherwise.
+                && collect(data_get($body, 'items'))->sum(static fn (array $item): int => $item['quantity'] * $item['price']) === 100000
                 && data_get($body, 'expiry_duration') === 86400;
         });
     }

@@ -133,9 +133,9 @@ final class BiteshipModuleTest extends BiteshipTestCase
         $logos = resolve(CarrierLogos::class);
 
         $idexpress = new Carrier(['slug' => 'biteship-idexpress', 'metadata' => [EnabledCarriers::COURIER_CODE => 'idexpress']]);
-        $this->assertStringContainsString('images/couriers/ide.svg', (string) $logos->forCarrier($idexpress));
+        $this->assertStringContainsString('images/couriers/ide.png', (string) $logos->forCarrier($idexpress));
 
         $jne = new Carrier(['slug' => 'biteship-jne', 'metadata' => [EnabledCarriers::COURIER_CODE => 'jne']]);
-        $this->assertStringContainsString('images/couriers/jne.svg', (string) $logos->forCarrier($jne));
+        $this->assertStringContainsString('images/couriers/jne.png', (string) $logos->forCarrier($jne));
     }
 }

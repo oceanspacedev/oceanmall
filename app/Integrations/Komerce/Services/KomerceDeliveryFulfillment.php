@@ -234,10 +234,22 @@ final class KomerceDeliveryFulfillment
             throw new RuntimeException('Komerce pickup vehicle must be Motor, Mobil, or Truk.');
         }
 
-        $pickupTime = $this->requiredString(config('komerce.pickup_time'), 'Komerce pickup time');
-        if (preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/', $pickupTime) !== 1) {
-            throw new RuntimeException('Komerce pickup time must use the HH:mm:ss format.');
+        // Official RajaOngkir pickup_order guidelines: Motor <= 5 kg, Truk required >= 10 kg.
+        $shipmentWeightKg = $this->shipmentWeightKilograms($shipment);
+        if ($shipmentWeightKg >= 10.0) {
+            $pickupVehicle = 'Truk';
+        } elseif ($shipmentWeightKg > 5.0 && $pickupVehicle === 'Motor') {
+            $pickupVehicle = 'Mobil';
         }
+
+        $rawPickupTime = $this->requiredString(config('komerce.pickup_time'), 'Komerce pickup time');
+        if (preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/', $rawPickupTime) !== 1) {
+            throw new RuntimeException('Komerce pickup time must use the HH:mm or HH:mm:ss format.');
+        }
+
+        // Official RajaOngkir pickup_order docs specify HH:mm (sending HH:mm:ss
+        // causes JNT to return an empty AWB and LION to return status=failed).
+        $pickupTime = substr($rawPickupTime, 0, 5);
 
         ShipmentFulfillment::assertEligible($shipment);
 
@@ -373,8 +385,15 @@ final class KomerceDeliveryFulfillment
             data_get($shippingAddress, 'postal_code'),
         ], 'Order receiver address');
 
-        return [
-            'order_date' => now()->format('Y-m-d'),
+        $shipperEmail = $this->requiredEmail($inventory->getAttribute('email'), 'Shipment inventory email');
+        $receiverEmail = $this->firstValidEmail([
+            data_get($shippingAddress, 'email'),
+            $order->customer?->email,
+        ]) ?? $shipperEmail;
+        $paymentMethod = $this->paymentMethod($order);
+
+        $payload = [
+            'order_date' => now('Asia/Jakarta')->format('Y-m-d'),
             'brand_name' => $this->requiredString(
                 shopper_setting('name') ?: shopper_setting('legal_name') ?: config('app.name'),
                 'Store brand name',
@@ -386,7 +405,7 @@ final class KomerceDeliveryFulfillment
             ),
             'shipper_destination_id' => $originId,
             'shipper_address' => $shipperAddress,
-            'shipper_email' => $this->requiredEmail($inventory->getAttribute('email'), 'Shipment inventory email'),
+            'shipper_email' => $shipperEmail,
             'receiver_name' => $this->receiverName($shippingAddress),
             'receiver_phone' => $this->requiredPhone(
                 data_get($shippingAddress, 'phone_number'),
@@ -394,13 +413,13 @@ final class KomerceDeliveryFulfillment
             ),
             'receiver_destination_id' => $destinationId,
             'receiver_address' => $receiverAddress,
-            'receiver_email' => (string) ($order->customer?->email ?? ''),
+            'receiver_email' => $receiverEmail,
             'shipping' => $carrierName,
             'shipping_type' => $shippingType,
             'shipping_cost' => $shippingCost,
             'shipping_cashback' => $shippingCashback,
-            'payment_method' => $paymentMethod = $this->paymentMethod($order),
-            'service_fee' => $serviceFee,
+            'payment_method' => $paymentMethod,
+            'service_fee' => $paymentMethod === 'COD' ? $serviceFee : 0,
             'additional_cost' => $this->requiredNonNegativeInteger(
                 $deliveryRate['additional_cost'] ?? 0,
                 'Delivery rate additional_cost',
@@ -417,7 +436,7 @@ final class KomerceDeliveryFulfillment
             'cod_value' => $this->requiredNonNegativeInteger(
                 $paymentMethod === 'COD'
                     ? $this->codValueForShipment($order, $shipment, $deliveryRate)
-                    : ($deliveryRate['cod_value'] ?? 0),
+                    : 0,
                 'Delivery rate cod_value',
             ),
             'insurance_value' => $this->requiredNonNegativeInteger(
@@ -426,6 +445,18 @@ final class KomerceDeliveryFulfillment
             ),
             'order_details' => $orderDetails,
         ];
+
+        $originPinPoint = $this->originPinPoint($shipment);
+        if ($originPinPoint !== null) {
+            $payload['origin_pin_point'] = $originPinPoint;
+        }
+
+        $destinationPinPoint = $this->destinationPinPoint($shipment);
+        if ($destinationPinPoint !== null) {
+            $payload['destination_pin_point'] = $destinationPinPoint;
+        }
+
+        return $payload;
     }
 
     /**
@@ -524,6 +555,7 @@ final class KomerceDeliveryFulfillment
                 ?? $address?->phone
                 ?? data_get($metadataAddress, 'phone_number')
                 ?? data_get($metadata, 'phone_number'),
+            'email' => $address?->getAttribute('email') ?? data_get($metadataAddress, 'email'),
             'country_name' => $address?->country_name,
         ];
 
@@ -721,8 +753,8 @@ final class KomerceDeliveryFulfillment
 
     private function pickupDate(string $pickupTime): string
     {
-        $wib = now('Asia/Jakarta');
-        $todayPickup = now('Asia/Jakarta')->setTimeFromTimeString($pickupTime);
+        $wib = now('Asia/Jakarta')->toImmutable();
+        $todayPickup = $wib->setTimeFromTimeString($pickupTime);
 
         if ($wib->addMinutes(90)->lessThanOrEqualTo($todayPickup)) {
             return $wib->format('Y-m-d');
@@ -1003,9 +1035,19 @@ final class KomerceDeliveryFulfillment
     private function deliveryRate(OrderShipment $shipment): array
     {
         $rate = data_get($this->decodeMetadata($shipment->metadata), 'rate');
+        $isCod = $this->paymentMethod($shipment->order) === 'COD';
 
         if (is_array($rate) && $this->isOfficialDeliveryTariff($rate)) {
-            return $rate;
+            // Checkout quotes with is_cod=false (service_fee=0) before the customer
+            // chooses a payment method. Komerce Store Order rejects COD orders whose
+            // service_fee is 0 ("service fee is invalid"), so re-quote with is_cod=true.
+            if (! $isCod || (int) ($rate['service_fee'] ?? 0) > 0 || ($rate['cod_quoted'] ?? false) === true) {
+                return $rate;
+            }
+
+            $codRate = $this->rateFromDeliveryCalculate($shipment, $rate);
+
+            return $codRate ?? $rate;
         }
 
         $fromCalculate = $this->rateFromDeliveryCalculate($shipment, is_array($rate) ? $rate : []);
@@ -1050,9 +1092,12 @@ final class KomerceDeliveryFulfillment
             (string) ($costRate['carrier_code'] ?? $shipment->carrier_code ?? ''),
             is_string($costRate['shipping_name'] ?? null) ? (string) $costRate['shipping_name'] : (string) ($shipment->carrier_name ?? ''),
         );
-        $wantedService = RajaOngkirCourier::deliveryService(
+        $serviceCandidates = RajaOngkirCourier::deliveryServiceCandidates(
             (string) ($costRate['service_name'] ?? $costRate['service'] ?? $shipment->service_name ?? $shipment->service_code ?? ''),
+            $wantedName,
         );
+
+        $isCod = $this->paymentMethod($shipment->order) === 'COD';
 
         $response = resolve(ShippingDeliveryClient::class)->calculate(
             $originId,
@@ -1061,9 +1106,10 @@ final class KomerceDeliveryFulfillment
             $destinationPin,
             $weightKilograms,
             $itemValue,
-            false,
+            $isCod,
         );
 
+        $carrierRows = [];
         foreach (['calculate_reguler', 'calculate_cargo', 'calculate_instant'] as $bucket) {
             $rows = data_get($response, 'data.'.$bucket, []);
             if (! is_array($rows)) {
@@ -1073,20 +1119,26 @@ final class KomerceDeliveryFulfillment
                 if (! is_array($row)) {
                     continue;
                 }
-                if (
-                    strtoupper((string) ($row['shipping_name'] ?? '')) === strtoupper($wantedName)
-                    && strtoupper((string) ($row['service_name'] ?? '')) === strtoupper($wantedService)
-                ) {
+                if (strtoupper((string) ($row['shipping_name'] ?? '')) === strtoupper($wantedName)) {
+                    $carrierRows[] = $row;
+                }
+            }
+        }
+
+        foreach ($serviceCandidates as $candidate) {
+            foreach ($carrierRows as $row) {
+                if (strtoupper((string) ($row['service_name'] ?? '')) === $candidate) {
                     return [
                         'provider' => 'shipping_delivery',
                         'shipping_name' => (string) $row['shipping_name'],
                         'service_name' => (string) $row['service_name'],
                         'shipping_cost' => (int) $row['shipping_cost'],
                         'shipping_cashback' => (int) ($row['shipping_cashback'] ?? 0),
-                        'service_fee' => (int) ($row['service_fee'] ?? 0),
+                        'service_fee' => $isCod ? (int) ($row['service_fee'] ?? 0) : 0,
                         'additional_cost' => 0,
                         'grandtotal' => (int) ($row['grandtotal'] ?? 0),
-                        'cod_value' => 0,
+                        'cod_value' => $isCod ? (int) ($row['grandtotal'] ?? 0) : 0,
+                        'cod_quoted' => $isCod,
                         'insurance_value' => 0,
                     ];
                 }
@@ -1269,6 +1321,26 @@ final class KomerceDeliveryFulfillment
         }
 
         return $value;
+    }
+
+    /**
+     * @param  list<mixed>  $candidates
+     */
+    private function firstValidEmail(array $candidates): ?string
+    {
+        foreach ($candidates as $candidate) {
+            if (! is_scalar($candidate)) {
+                continue;
+            }
+
+            $email = trim((string) $candidate);
+
+            if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
+                return $email;
+            }
+        }
+
+        return null;
     }
 
     private function requiredPhone(mixed $value, string $field): string

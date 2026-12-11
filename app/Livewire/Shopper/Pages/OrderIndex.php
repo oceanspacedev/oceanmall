@@ -8,12 +8,21 @@ use Filament\Actions\BulkAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
+use Shopper\Core\Models\Contracts\Order;
 
 class OrderIndex extends \Shopper\Livewire\Pages\Order\Index
 {
     public function table(Table $table): Table
     {
         $configured = parent::table($table);
+
+        $totalColumn = $configured->getColumn('total');
+        if ($totalColumn instanceof TextColumn) {
+            $totalColumn->state(fn (Order $record): string => shopper_money_format(
+                amount: $record->price_amount !== null ? (int) $record->price_amount : $record->total(),
+                currency: $record->currency_code,
+            ));
+        }
 
         return $configured
             ->pushColumns([

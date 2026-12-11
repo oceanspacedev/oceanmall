@@ -212,40 +212,11 @@
             @endif
 
             @if ($refundedTotal < (int) $order->price_amount && in_array($order->payment_status?->value, ['paid', 'partially_refunded'], true))
-                <form wire:submit="recordRefund" class="space-y-3 border-t border-gray-200 pt-4 dark:border-white/10">
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        <div>
-                            <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Nominal Refund</label>
-                            <x-filament::input.wrapper>
-                                <x-filament::input type="number" min="1" wire:model="refundAmount" placeholder="Nominal" />
-                            </x-filament::input.wrapper>
-                        </div>
-                        <div>
-                            <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Metode Refund</label>
-                            <x-filament::input.wrapper>
-                                <x-filament::input.select wire:model="refundMethod">
-                                    <option value="manual_bank_transfer">Transfer Bank Manual</option>
-                                    <option value="gateway">API Gateway (jika didukung)</option>
-                                </x-filament::input.select>
-                            </x-filament::input.wrapper>
-                        </div>
-                        <div>
-                            <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Referensi Transfer</label>
-                            <x-filament::input.wrapper>
-                                <x-filament::input type="text" wire:model="refundReference" placeholder="Ref transfer / gateway" />
-                            </x-filament::input.wrapper>
-                        </div>
-                    </div>
-
-                    <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Alasan Refund</label>
-                        <x-filament::input.wrapper>
-                            <x-filament::input type="text" wire:model="refundReason" placeholder="Alasan wajib refund" />
-                        </x-filament::input.wrapper>
-                    </div>
+                <form wire:submit="recordRefund" class="space-y-4 border-t border-gray-200 pt-4 dark:border-white/10">
+                    {{ $this->refundForm }}
 
                     <div class="flex justify-end">
-                        <x-filament::button type="submit" size="sm" color="warning" icon="heroicon-o-receipt-refund">
+                        <x-filament::button type="submit" size="sm" color="warning" icon="phosphor-arrow-u-up-left">
                             Catat Refund
                         </x-filament::button>
                     </div>

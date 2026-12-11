@@ -55,7 +55,7 @@ final class DriverScopedContextTest extends TestCase
         $driver = Shipping::driver('rajaongkir');
 
         app()->forgetScopedInstances();
-        $inventory = Inventory::factory()->create(['rajaongkir_origin_id' => '501']);
+        $inventory = Inventory::factory()->create(['rajaongkir_origin_id' => '501', 'latitude' => -6.732, 'longitude' => 108.5523]);
         $context = resolve(ShippingQuoteContext::class);
         $context->begin(['destination_id' => '114', 'destination_driver' => 'rajaongkir'], $inventory);
         $context->forCouriers(['jne']);
@@ -70,6 +70,29 @@ final class DriverScopedContextTest extends TestCase
         $this->assertCount(1, $rates);
         Http::assertSent(fn (ClientRequest $request): bool => (string) $request['origin'] === '501'
             && (string) $request['destination'] === '114');
+    }
+
+    public function test_rajaongkir_does_not_quote_an_unpinned_warehouse_while_delivery_is_configured(): void
+    {
+        Http::fake();
+
+        app()->forgetScopedInstances();
+        $inventory = Inventory::factory()->create(['rajaongkir_origin_id' => '501', 'latitude' => null, 'longitude' => null]);
+        $context = resolve(ShippingQuoteContext::class);
+        $context->begin(['destination_id' => '114', 'destination_driver' => 'rajaongkir'], $inventory);
+        $context->forCouriers(['jne']);
+
+        $rates = Shipping::driver('rajaongkir')->calculateRates(
+            $this->address(),
+            $this->address(),
+            [new Package(length: 10, width: 10, height: 10, weight: 1)],
+        );
+
+        // Store Order needs a Delivery calculate tariff, which needs the
+        // warehouse pin point: a Cost quote here could never get an AWB.
+        $this->assertCount(0, $rates);
+        $this->assertSame('unavailable', $context->lastFailure()?->reason);
+        Http::assertNothingSent();
     }
 
     public function test_rajaongkir_track_reads_tracking_context_after_scoped_flush(): void

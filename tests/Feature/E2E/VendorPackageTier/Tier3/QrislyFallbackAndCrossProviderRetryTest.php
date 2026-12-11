@@ -16,7 +16,7 @@ use Tests\Feature\E2E\VendorPackageTier\Support\VendorPackageTierTestCase;
 
 final class QrislyFallbackAndCrossProviderRetryTest extends VendorPackageTierTestCase
 {
-    public function test_qrisly_401_and_403_fall_back_to_payment_api_when_above_10k_and_fail_cleanly_at_5k(): void
+    public function test_qrisly_401_and_403_fall_back_to_payment_api_down_to_1k_minimum(): void
     {
         $this->fixtures->manualOption->update(['price' => 0]);
 
@@ -72,10 +72,15 @@ final class QrislyFallbackAndCrossProviderRetryTest extends VendorPackageTierTes
                 ->where('paymentAction.data.payment_id', 'KOMPAY-QRIS-WEB-FB')
             );
 
-        // Rp 5,000 order (below Payment API 10,000 min) when QRISLY returns 401 during placeOrder:
-        // order stays Pending with payment_error and can_retry_payment=false (no 500)
+        // Rp 5,000 order when QRISLY returns 401 during placeOrder seamlessly falls back
+        // to Payment API QRIS (Komerce official QRIS minimum is Rp 1,000)
         $this->applyTier('payment_and_qrisly')
             ->withQrislyEntitled(false, 401, 'Invalid API Key')
+            ->withPaymentCreate([
+                'payment_id' => 'KOMPAY-QRIS-5K-API-FB',
+                'qris_string' => '000201-QRIS-5K-API-FALLBACK',
+                'amount' => 5000,
+            ])
             ->apply();
 
         $product5k = $this->fixtures->createStockedProduct(5000, 10, 500);
@@ -83,10 +88,10 @@ final class QrislyFallbackAndCrossProviderRetryTest extends VendorPackageTierTes
         $this->apiSaveShippingAddress($lowApiUser, ['destination_id' => null, 'destination_label' => null])->assertOk();
         $this->apiPickShippingOption($lowApiUser, $this->fixtures->manualOption->id)->assertOk();
 
-        $lowPlaced = $this->apiPlaceOrder($lowApiUser, $this->fixtures->paymentMethods['qris']->id)
+        $this->apiPlaceOrder($lowApiUser, $this->fixtures->paymentMethods['qris']->id)
             ->assertCreated()
-            ->assertJsonPath('data.can_retry_payment', false);
-        $this->assertNotNull($lowPlaced->json('data.payment_error'));
+            ->assertJsonPath('data.payment_action.data.provider', 'payment_api')
+            ->assertJsonPath('data.payment_action.data.payment_id', 'KOMPAY-QRIS-5K-API-FB');
     }
 
     public function test_cross_provider_qris_retry_both_directions_across_web_and_api_with_webhook_settlement(): void

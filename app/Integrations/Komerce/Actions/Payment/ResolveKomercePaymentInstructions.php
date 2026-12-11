@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Integrations\Komerce\Actions\Payment;
 
 use App\Integrations\Komerce\Komerce;
+use App\Integrations\Komerce\Payment\KomerceDriver;
 use App\Integrations\Komerce\Support\KomercePaymentProvider;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -73,7 +74,7 @@ final class ResolveKomercePaymentInstructions
         if ($paymentType === 'qris') {
             $amount = (int) ($order->price_amount ?? 0);
             $qrislyOk = Komerce::qrislyEnabled() && ($amount <= 0 || ($amount >= 1000 && $amount <= 100_000_000));
-            $paymentApiOk = Komerce::paymentEnabled() && ($amount <= 0 || $amount >= 10_000);
+            $paymentApiOk = Komerce::paymentEnabled() && ($amount <= 0 || $amount >= KomerceDriver::PAYMENT_API_QRIS_MIN_AMOUNT);
 
             return $qrislyOk || $paymentApiOk;
         }

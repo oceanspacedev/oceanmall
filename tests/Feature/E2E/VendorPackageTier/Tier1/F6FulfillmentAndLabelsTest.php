@@ -79,7 +79,7 @@ final class F6FulfillmentAndLabelsTest extends VendorPackageTierTestCase
         Http::assertSent(fn ($req): bool => str_contains($req->url(), '/order/api/v1/pickup/request')
             && $req->hasHeader('x-api-key', 'delivery-key')
             && $req->method() === 'POST'
-            && ($req->data()['pickup_time'] ?? null) === '10:00:00'
+            && ($req->data()['pickup_time'] ?? null) === '10:00'
             && ($req->data()['pickup_vehicle'] ?? null) === 'Motor'
             && ($req->data()['orders'][0]['order_no'] ?? null) === 'RO-E2E-1');
         Http::assertSent(fn ($req): bool => str_contains($req->url(), '/order/api/v1/orders/print-label')

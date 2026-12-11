@@ -159,7 +159,7 @@ final class KiriminAjaModuleTest extends TestCase
         $this->assertStringContainsString('images/couriers/pos.svg', (string) $logos->forCarrier($pos));
 
         $idx = new Carrier(['slug' => 'kiriminaja-idx', 'driver' => KiriminAjaDriver::CODE, 'metadata' => ['courier_code' => 'idx']]);
-        $this->assertStringContainsString('images/couriers/ide.svg', (string) $logos->forCarrier($idx));
+        $this->assertStringContainsString('images/couriers/ide.png', (string) $logos->forCarrier($idx));
     }
 
     public function test_generic_store_code_never_references_the_module(): void

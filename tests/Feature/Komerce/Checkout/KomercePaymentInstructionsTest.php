@@ -484,13 +484,13 @@ final class KomercePaymentInstructionsTest extends TestCase
             'metadata' => json_encode(['payment_type' => 'qris']),
         ]);
 
-        // Under Rp10.000 cannot fall back to Payment API.
+        // Under Rp1.000 (official Payment API QRIS minimum) cannot fall back to Payment API.
         $smallOrder = Order::factory()->create([
             'customer_id' => $user->id,
             'payment_method_id' => $qrisMethod->id,
             'payment_status' => PaymentStatus::Pending,
             'status' => OrderStatus::New,
-            'price_amount' => 5000,
+            'price_amount' => 500,
             'currency_code' => 'IDR',
             'metadata' => json_encode([
                 'komerce' => [

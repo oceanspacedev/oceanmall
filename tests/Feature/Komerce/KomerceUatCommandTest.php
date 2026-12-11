@@ -73,6 +73,8 @@ final class KomerceUatCommandTest extends TestCase
             'city' => 'Cirebon',
         ]);
         $inventory->setAttribute('rajaongkir_origin_id', '17248');
+        $inventory->setAttribute('latitude', -6.732);
+        $inventory->setAttribute('longitude', 108.5523);
         $inventory->save();
 
         Http::fake([
@@ -85,6 +87,29 @@ final class KomerceUatCommandTest extends TestCase
         $this->assertSame(1, $payload['exit']);
         $this->assertSame('PARTIAL', $origins['status']);
         $this->assertStringContainsString('17248', $origins['detail']);
+    }
+
+    public function test_origins_fail_when_a_location_has_no_pin_point(): void
+    {
+        $inventory = Inventory::factory()->create([
+            'name' => 'OceanMall Cirebon',
+            'city' => 'Cirebon',
+            'latitude' => null,
+            'longitude' => null,
+        ]);
+        $inventory->setAttribute('rajaongkir_origin_id', '17248');
+        $inventory->save();
+
+        Http::fake([
+            '*' => Http::response(['meta' => ['code' => 200, 'status' => 'success'], 'data' => []]),
+        ]);
+
+        $payload = $this->runUat();
+        $origins = $this->gate($payload, 'inventory_rajaongkir_origins');
+
+        $this->assertSame('FAIL', $origins['status']);
+        $this->assertStringContainsString('Pinpoint', $origins['detail']);
+        $this->assertStringContainsString('OceanMall Cirebon', $origins['detail']);
     }
 
     public function test_skip_live_probe_does_not_call_http(): void

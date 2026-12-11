@@ -21,6 +21,8 @@ use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
 use App\Enums\OrderNotificationType;
 use App\Http\Controllers\Controller;
+use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Payment\Contracts\ConfirmsBeforeOrder;
 use App\Payment\Drivers\ConfirmFirstStripeDriver;
 use App\Payment\PaymentActions;
@@ -82,7 +84,11 @@ final class CheckoutController extends Controller
             return redirect()->route('shop.cart');
         }
 
-        $cart->load(['lines.purchasable.media']);
+        $cart->load(['lines.purchasable']);
+        $cart->lines->loadMorph('purchasable', [
+            ProductVariant::class => ['media', 'product.media'],
+            Product::class => ['media'],
+        ]);
         $context = resolve(CartManager::class)->calculate($cart);
 
         $checkoutCartId = session()->get('checkout_cart_id');

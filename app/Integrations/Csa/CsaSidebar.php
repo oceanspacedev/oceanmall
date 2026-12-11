@@ -20,14 +20,16 @@ final class CsaSidebar extends AbstractAdminSidebar
             || $this->user->can('browse_orders')
         ));
 
-        $menu->group('Laporan', function (Group $group) use ($canAccess): void {
-            $group->weight(15);
+        $menu->group('Integrasi', function (Group $group) use ($canAccess): void {
+            $group->weight(20);
             $group->setAuthorized($canAccess);
+            $group->collapsible();
             $group->item('Integrasi CSA', function (Item $item) use ($canAccess): void {
-                $item->weight(2);
+                $item->weight(1);
                 $item->setAuthorized($canAccess);
                 $item->useSpa();
                 $item->route('shopper.integrations.csa');
+                $item->setIcon('phosphor-plugs-connected');
             });
         });
 

@@ -9,7 +9,7 @@
     </div>
 
     @if ($canWrite)
-        <form wire:submit="addNote" class="space-y-2.5">
+        <form wire:submit="addNote" class="space-y-3">
             <div>
                 <label for="order_internal_note" class="sr-only">Catatan internal</label>
                 <x-shopper::forms.textarea
@@ -22,15 +22,16 @@
                     <p class="mt-1 text-xs text-danger-600 dark:text-danger-400">{{ $message }}</p>
                 @enderror
             </div>
-            <div class="flex justify-end">
-                <x-filament::button type="submit" size="xs" color="primary" icon="heroicon-o-chat-bubble-left-ellipsis">
+            <div class="flex items-center justify-end">
+                <x-filament::button type="submit" size="sm" wire:loading.attr="disabled">
+                    <x-shopper::loader wire:loading wire:target="addNote" />
                     Simpan Catatan
                 </x-filament::button>
             </div>
         </form>
     @endif
 
-    <div class="max-h-72 space-y-2 overflow-y-auto">
+    <div class="space-y-3">
         @forelse ($entries as $entry)
             <div class="rounded-lg bg-white p-3 text-xs ring-1 ring-gray-200 dark:bg-gray-900 dark:ring-white/10">
                 <div class="flex flex-wrap items-center justify-between gap-2 text-gray-500 dark:text-gray-400">

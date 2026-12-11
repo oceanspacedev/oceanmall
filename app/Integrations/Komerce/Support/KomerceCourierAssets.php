@@ -7,7 +7,9 @@ namespace App\Integrations\Komerce\Support;
 final class KomerceCourierAssets
 {
     /**
-     * Official Komerce / Komship CDN logos for all supported expeditions.
+     * Official Komerce / Komship CDN logos, as served on the Komerce
+     * collaborator expedition page. Only URLs that resolve are listed; other
+     * couriers fall back to public/images/couriers.
      *
      * @var array<string, string>
      */
@@ -20,12 +22,9 @@ final class KomerceCourierAssets
         'ide' => 'https://storage.googleapis.com/komship-bucket/shipment/idexpress-logo.png',
         'sap' => 'https://storage.googleapis.com/komship-bucket/shipment/sap-express-logo.png',
         'ninja' => 'https://storage.googleapis.com/komerce/assets/illustration/NINJA.png',
-        'anteraja' => 'https://storage.googleapis.com/komerce/assets/illustration/anteraja.png',
-        'pos' => 'https://storage.googleapis.com/komerce/assets/illustration/POS.png',
-        'tiki' => 'https://storage.googleapis.com/komerce/assets/illustration/TIKI.png',
         'lion' => 'https://storage.googleapis.com/komerce/assets/logo/lion-parcel.svg',
-        'wahana' => 'https://storage.googleapis.com/komerce/assets/illustration/wahana.png',
         'gosend' => 'https://storage.googleapis.com/komerce/assets/illustration/gosend.svg',
+        'spx' => 'https://storage.googleapis.com/komerce/assets/spx-png.png',
     ];
 
     public static function logoUrl(?string $carrierCode): ?string

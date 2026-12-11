@@ -339,7 +339,7 @@ final class ProviderNeutralOpsTest extends TestCase
     {
         $carrier = new Carrier(['slug' => 'rajaongkir-jne', 'metadata' => ['courier_code' => 'jne']]);
 
-        $this->assertStringContainsString('images/couriers/jne.svg', (string) resolve(CarrierLogos::class)->forCarrier($carrier));
+        $this->assertStringContainsString('images/couriers/jne.png', (string) resolve(CarrierLogos::class)->forCarrier($carrier));
     }
 
     public function test_migration_copies_neutral_shipment_metadata_and_drops_provider_cdn_logos(): void

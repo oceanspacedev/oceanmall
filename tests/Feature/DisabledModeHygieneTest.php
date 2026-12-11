@@ -201,10 +201,10 @@ final class DisabledModeHygieneTest extends TestCase
         // Local file wins.
         $jne = $logos->forCarrier(new Carrier(['slug' => 'jne', 'name' => 'JNE']));
         $this->assertIsString($jne);
-        $this->assertStringContainsString('images/couriers/jne.svg', $jne);
+        $this->assertStringContainsString('images/couriers/jne.png', $jne);
 
         // No local file and no provider: no logo rather than a third-party URL.
-        $this->assertNull($logos->forCode('gosend'));
+        $this->assertNull($logos->forCode('j&t'));
 
         // Carrier metadata always wins.
         $this->assertSame(
@@ -219,12 +219,12 @@ final class DisabledModeHygieneTest extends TestCase
 
         config()->set('komerce.shipping_cost_api_key', 'test-cost-key');
 
-        $logo = resolve(CarrierLogos::class)->forCode('gosend');
+        $logo = resolve(CarrierLogos::class)->forCode('j&t');
 
         $this->assertIsString($logo);
         $this->assertStringContainsString('storage.googleapis.com/komerce', $logo);
         // A local asset still wins over the provider CDN.
-        $this->assertStringContainsString('images/couriers/jne.svg', (string) resolve(CarrierLogos::class)->forCode('jne'));
+        $this->assertStringContainsString('images/couriers/jne.png', (string) resolve(CarrierLogos::class)->forCode('jne'));
     }
 
     public function test_capability_state_is_read_from_the_cache_once_per_request(): void

@@ -28,6 +28,7 @@ import type {
     CartContext,
     DeliveryOption,
     PaymentAction,
+    Product,
     ShippingCapabilities,
 } from '@/types/shop';
 
@@ -785,13 +786,35 @@ function placeOrder(): void {
 }
 
 function lineImage(line: Cart['lines'][number]): string | null {
-    return (
-        line.purchasable.thumbnail ?? line.purchasable.images?.[0]?.url ?? null
-    );
+    const purchasable = line.purchasable;
+    const own = purchasable.thumbnail ?? purchasable.images?.[0]?.url ?? null;
+
+    if (own) {
+        return own;
+    }
+
+    if ('product' in purchasable) {
+        const parent = (purchasable as { product?: Product }).product;
+
+        return parent?.thumbnail ?? parent?.images?.[0]?.url ?? null;
+    }
+
+    return null;
 }
 
 function lineName(line: Cart['lines'][number]): string {
-    return (line.purchasable as { name?: string })?.name ?? '';
+    const purchasable = line.purchasable;
+    const ownName = 'name' in purchasable ? String(purchasable.name ?? '') : '';
+    const parentName =
+        'product' in purchasable
+            ? String((purchasable as { product?: Product }).product?.name ?? '')
+            : '';
+
+    if (parentName && ownName && parentName !== ownName) {
+        return `${parentName} — ${ownName}`;
+    }
+
+    return parentName || ownName;
 }
 
 const steps = [

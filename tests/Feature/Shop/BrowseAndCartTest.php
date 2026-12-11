@@ -6,10 +6,15 @@ namespace Tests\Feature\Shop;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
+use App\Support\CustomerCatalogPresenter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Models\CartLine;
+use Shopper\Core\Enum\ProductType;
 use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Price;
@@ -134,5 +139,73 @@ final class BrowseAndCartTest extends TestCase
         $this->actingAs($user)
             ->get(route('shop.checkout.index'))
             ->assertRedirect(route('shop.cart')); // empty cart redirects to cart
+    }
+
+    public function test_variant_without_own_media_falls_back_to_parent_product_thumbnail_on_cart_checkout_and_api(): void
+    {
+        $disk = (string) config('shopper.media.storage.disk_name', 'public');
+        Storage::fake($disk);
+
+        $thumbnailCollection = (string) config('shopper.media.storage.thumbnail_collection', 'thumbnail');
+        $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+
+        $product = Product::factory()->create([
+            'name' => 'RAPAtech Hybrid MagSafe Case',
+            'slug' => 'rapatech-hybrid-case',
+            'type' => ProductType::Variant,
+            'published_at' => now()->subDay(),
+        ]);
+        $product->addMedia(UploadedFile::fake()->createWithContent('parent-thumb.png', (string) $pngBytes))
+            ->toMediaCollection($thumbnailCollection, $disk);
+
+        $variant = ProductVariant::factory()->create([
+            'product_id' => $product->id,
+            'name' => 'Clear - ip 15',
+            'sku' => 'RAPA-CLR-15',
+        ]);
+
+        // Variant without own media must expose null thumbnail (not cPanel placeholder.jpg).
+        $variant->load(['media', 'product.media']);
+        $this->assertNull($variant->thumbnail);
+        $this->assertNotNull($product->fresh()->thumbnail);
+        $this->assertStringNotContainsString('placeholder.jpg', (string) $product->fresh()->thumbnail);
+
+        // Mobile/API presenter falls back to parent product's real thumbnail.
+        $apiThumb = resolve(CustomerCatalogPresenter::class)->purchasableThumbnail($variant);
+        $this->assertSame($product->fresh()->thumbnail, $apiThumb);
+
+        // Web Cart & Checkout must eager-load parent product + media so UI shows real thumbnail & parent name.
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $this->actingAs($user);
+
+        $cart = resolve(CartSessionManager::class)->create([
+            'currency_code' => 'IDR',
+            'customer_id' => $user->id,
+        ]);
+        CartLine::query()->create([
+            'cart_id' => $cart->id,
+            'purchasable_type' => $variant->getMorphClass(),
+            'purchasable_id' => $variant->id,
+            'quantity' => 1,
+            'unit_price_amount' => 179_000,
+        ]);
+
+        $this->get(route('shop.cart'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('shop/cart')
+                ->where('cart.lines.0.purchasable.thumbnail', null)
+                ->where('cart.lines.0.purchasable.product.name', 'RAPAtech Hybrid MagSafe Case')
+                ->where('cart.lines.0.purchasable.product.thumbnail', $product->fresh()->thumbnail)
+            );
+
+        $this->get(route('shop.checkout.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('shop/checkout')
+                ->where('cart.lines.0.purchasable.thumbnail', null)
+                ->where('cart.lines.0.purchasable.product.name', 'RAPAtech Hybrid MagSafe Case')
+                ->where('cart.lines.0.purchasable.product.thumbnail', $product->fresh()->thumbnail)
+            );
     }
 }

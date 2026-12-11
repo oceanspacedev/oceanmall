@@ -16,6 +16,7 @@ use App\Support\OrderShipmentOpsPresenter;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\On;
 use RuntimeException;
 use Shopper\Livewire\Components\Orders\Fulfillment as ShopperFulfillment;
 use Shopper\Shipping\Contracts\ShippingDriver;
@@ -30,6 +31,12 @@ use Throwable;
  */
 final class OrderFulfillment extends ShopperFulfillment
 {
+    #[On('order.updated')]
+    public function refreshOrder(): void
+    {
+        $this->order->refresh();
+    }
+
     /**
      * The only reader is Shopper's fulfillment view ("create shipping label"
      * button). Side effect for provider orders: once shipped, Shopper's

@@ -325,7 +325,7 @@ final class KomerceUat extends Command
             return;
         }
 
-        $inventories = Inventory::query()->get(['id', 'name', 'city', 'postal_code']);
+        $inventories = Inventory::query()->get(['id', 'name', 'city', 'postal_code', 'latitude', 'longitude']);
         $origins = resolve(InventoryOrigins::class)->forInventories($inventories->modelKeys(), RajaOngkirDriver::CODE);
         if ($inventories->isEmpty()) {
             $this->gate(
@@ -360,6 +360,27 @@ final class KomerceUat extends Command
                 'Origin gudang + destinasi RajaOngkir lengkap di semua lokasi',
                 'FAIL',
                 'Origin kosong: '.implode(', ', $missing).'. '.$rows,
+            );
+
+            return;
+        }
+
+        // Store Order only takes a Delivery calculate tariff, which needs the
+        // warehouse pin point: without it no order from that warehouse can get
+        // an airway bill.
+        $unpinned = $inventories
+            ->filter(static fn (Inventory $inventory): bool => ! is_numeric($inventory->getAttribute('latitude'))
+                || ! is_numeric($inventory->getAttribute('longitude')))
+            ->map(static fn (Inventory $inventory): string => '#'.$inventory->id.' '.$inventory->name)
+            ->values()
+            ->all();
+
+        if ($unpinned !== []) {
+            $this->gate(
+                'inventory_rajaongkir_origins',
+                'Origin gudang + destinasi RajaOngkir lengkap di semua lokasi',
+                'FAIL',
+                'Pinpoint (latitude/longitude) gudang kosong: '.implode(', ', $unpinned).'. Tanpa pinpoint, Delivery calculate tidak jalan dan AWB tidak bisa terbit. '.$rows,
             );
 
             return;

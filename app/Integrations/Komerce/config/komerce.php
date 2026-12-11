@@ -101,7 +101,7 @@ return [
 
     'pickup_vehicle' => env('KOMERCE_PICKUP_VEHICLE', 'Motor'),
 
-    'pickup_time' => env('KOMERCE_PICKUP_TIME', '10:00:00'),
+    'pickup_time' => env('KOMERCE_PICKUP_TIME', '10:00'),
 
     'timeout' => (int) env('KOMERCE_TIMEOUT', 30),
 

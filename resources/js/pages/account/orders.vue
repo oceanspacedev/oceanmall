@@ -51,6 +51,7 @@ type Order = {
     status: string;
     payment_status: string;
     shipping_status: string;
+    payment_method?: { id: number; slug: string } | null;
     shipping_address: Address | null;
     items: OrderItem[];
 };
@@ -141,6 +142,15 @@ return 'Dibatalkan';
     if (order.status === 'completed') {
 return 'Selesai';
 }
+
+    if (
+        (order.payment_status === 'pending' ||
+            order.payment_status === 'authorized') &&
+        order.shipping_status === 'unfulfilled' &&
+        order.payment_method?.slug !== 'cod'
+    ) {
+        return 'Menunggu pembayaran';
+    }
 
     return 'Diproses';
 }

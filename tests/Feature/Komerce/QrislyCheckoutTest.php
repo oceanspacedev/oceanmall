@@ -370,14 +370,14 @@ final class QrislyCheckoutTest extends TestCase
         $this->assertSame(1000, $methods500['komerce-qris']['min_amount']);
         $this->assertSame(100_000_000, $methods500['komerce-qris']['max_amount']);
 
-        // Case D: Payment-only (QRISLY off) + transient 500 still enforces Payment API min 10,000 for QRIS & VA.
+        // Case D: Payment-only (QRISLY off) + transient 500 enforces VA min 10,000 and QRIS min 1,000.
         Cache::flush();
         config()->set('komerce.qrisly_api_key', '');
         config()->set('komerce.qrisly_qris_id', '');
         $methodsPayOnly500 = collect(resolve(FetchPaymentMethods::class)->handle($country->id))->keyBy('slug');
         $this->assertSame(10000, $methodsPayOnly500['komerce-va-bca']['min_amount']);
-        $this->assertSame(10000, $methodsPayOnly500['komerce-qris']['min_amount']);
-        $this->assertStringContainsString('minimal Rp10.000', (string) PaymentMethodCatalog::amountOutOfRange($methodsPayOnly500['komerce-qris'], 5000));
+        $this->assertSame(1000, $methodsPayOnly500['komerce-qris']['min_amount']);
+        $this->assertStringContainsString('minimal Rp1.000', (string) PaymentMethodCatalog::amountOutOfRange($methodsPayOnly500['komerce-qris'], 500));
     }
 
     public function test_qrisly_in_flight_401_403_and_400_invalid_api_key_fall_back_to_payment_api_for_10k_plus(): void
@@ -460,7 +460,7 @@ final class QrislyCheckoutTest extends TestCase
         }
     }
 
-    public function test_qrisly_in_flight_401_rejects_under_10k_without_calling_payment_api_or_persisting(): void
+    public function test_qrisly_in_flight_401_falls_back_to_payment_api_for_5k_and_rejects_under_1k_without_calling_payment_api(): void
     {
         config()->set('komerce.payment_api_key', 'payment-key');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
@@ -493,22 +493,59 @@ final class QrislyCheckoutTest extends TestCase
 
         Http::fake([
             'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response(['meta' => ['message' => 'Unauthorized']], 401),
-            'https://payment.example.test/user/*' => Http::response(['success' => true], 200),
+            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+                'meta' => ['message' => 'success create payment', 'code' => 200, 'status' => 'success'],
+                'data' => [
+                    'payment_id' => 'KOMPAY-QRIS-5K-FB',
+                    'qr_string' => '000201010212-5K-FALLBACK',
+                    'amount' => 5000,
+                    'status' => 'PENDING',
+                    'expired_at' => '2026-12-11T05:05:00+07:00',
+                ],
+            ], 200),
+        ]);
+
+        // Official Komerce Payment API QRIS minimum is Rp 1,000 (verified live on sandbox),
+        // so a Rp 5,000 order seamlessly falls back from QRISLY 401 to Payment API QRIS.
+        $instructions = resolve(CreateKomercePayment::class)->handle($order, [
+            'payment_type' => 'qris',
+            'driver' => 'komerce',
+        ]);
+
+        $this->assertFalse(Komerce::qrislyEnabled());
+        $this->assertSame('payment_api', $instructions['provider']);
+        $this->assertSame('KOMPAY-QRIS-5K-FB', $instructions['payment_id']);
+        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), '/payment/create'));
+        $this->assertSame(1, PaymentTransaction::query()->where('order_id', $order->id)->count());
+
+        // Under Rp 1,000 (below official Payment API QRIS minimum) must reject without calling /payment/create.
+        $smallOrder = Order::factory()->create([
+            'number' => 'ORD-QRISLY-500',
+            'price_amount' => 500,
+            'currency_code' => 'IDR',
+            'payment_method_id' => $paymentMethod->id,
+            'customer_id' => $customer->id,
+            'payment_status' => PaymentStatus::Pending,
+            'status' => OrderStatus::New,
+        ]);
+        OrderItem::factory()->create([
+            'order_id' => $smallOrder->id,
+            'name' => 'Produk Sangat Kecil',
+            'quantity' => 1,
+            'unit_price_amount' => 500,
         ]);
 
         try {
-            resolve(CreateKomercePayment::class)->handle($order, [
+            resolve(CreateKomercePayment::class)->handle($smallOrder, [
                 'payment_type' => 'qris',
                 'driver' => 'komerce',
             ]);
-            $this->fail('Expected Payment API minimum error for Rp 5,000.');
+            $this->fail('Expected Payment API QRIS minimum error for Rp 500.');
         } catch (RuntimeException $e) {
-            $this->assertStringContainsString('Rp10,000', $e->getMessage());
+            $this->assertStringContainsString('Rp1,000', $e->getMessage());
         }
 
-        $this->assertFalse(Komerce::qrislyEnabled());
-        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/payment/create'));
-        $this->assertSame(0, PaymentTransaction::query()->where('order_id', $order->id)->count());
+        $this->assertSame(0, PaymentTransaction::query()->where('order_id', $smallOrder->id)->count());
     }
 
     public function test_qrisly_in_flight_401_rethrows_when_payment_api_disabled_and_500_does_not_fallback(): void

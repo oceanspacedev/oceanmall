@@ -51,6 +51,8 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
 
     public const PAYMENT_API_MIN_AMOUNT = 10_000;
 
+    public const PAYMENT_API_QRIS_MIN_AMOUNT = 1_000;
+
     /**
      * The lookup context is scoped and resolved per call: Shopper's
      * PaymentManager memoizes this driver across queue jobs and Octane requests.
@@ -138,7 +140,7 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
 
             if (Komerce::paymentEnabled()) {
                 return [
-                    'min_amount' => self::PAYMENT_API_MIN_AMOUNT,
+                    'min_amount' => self::PAYMENT_API_QRIS_MIN_AMOUNT,
                     'max_amount' => null,
                 ];
             }
@@ -448,7 +450,7 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
                 amount: $amount,
                 data: ['order_id' => $body['order_id'] ?? null, 'komerce_status' => $status],
             ),
-            'EXPIRED' => new WebhookResult(
+            'EXPIRED', 'FAILED' => new WebhookResult(
                 action: 'failed',
                 reference: $reference !== '' ? $reference : null,
                 amount: $amount,
@@ -493,14 +495,18 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
         string $paymentType,
         ?string $channelCode,
     ): PaymentResult {
-        $channelCode = $channelCode !== null ? trim($channelCode) : '';
+        $channelCode = $channelCode !== null ? strtoupper(trim($channelCode)) : '';
 
         if ($paymentType === 'bank_transfer' && $channelCode === '') {
             throw new RuntimeException('Komerce virtual account requires an explicit payment channel.');
         }
 
-        if (in_array($paymentType, ['bank_transfer', 'qris'], true) && $amount < 10_000) {
+        if ($paymentType === 'bank_transfer' && $amount < self::PAYMENT_API_MIN_AMOUNT) {
             throw new RuntimeException('Komerce Payment API requires a minimum amount of Rp10,000.');
+        }
+
+        if ($paymentType === 'qris' && $amount < self::PAYMENT_API_QRIS_MIN_AMOUNT) {
+            throw new RuntimeException('Komerce Payment API QRIS requires a minimum amount of Rp1,000.');
         }
 
         $customer = $order->customer;
@@ -515,14 +521,14 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
         }
 
         $payload = [
-            'order_id' => $order->number,
+            'order_id' => mb_substr(trim((string) $order->number), 0, 100),
             'amount' => $amount,
             'customer' => [
                 'name' => $customerName,
                 'email' => $customerEmail,
                 'phone' => $customerPhone,
             ],
-            'items' => $this->paymentItems($order),
+            'items' => $this->paymentItems($order, $amount),
         ];
 
         $callbackUrl = Route::has('webhooks.komerce.payment')
@@ -651,7 +657,7 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
     /**
      * @return list<array{name: string, quantity: int, price: int}>
      */
-    private function paymentItems(Order $order): array
+    private function paymentItems(Order $order, int $amount): array
     {
         $order->loadMissing('items');
 
@@ -676,23 +682,59 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             throw new RuntimeException('Order contains an item without a real name, quantity, or unit price.');
         }
 
+        // Komerce rejects the payment ("total item amount does not match
+        // amount") unless the items add up to the charged amount, which also
+        // carries shipping and discounts that are not order lines.
+        $itemsTotal = array_sum(array_map(
+            static fn (array $item): int => $item['quantity'] * $item['price'],
+            $items,
+        ));
+        $difference = $amount - $itemsTotal;
+
+        if ($difference > 0) {
+            $items[] = [
+                'name' => 'Ongkos kirim & biaya lain',
+                'quantity' => 1,
+                'price' => $difference,
+            ];
+        } elseif ($difference < 0) {
+            // A discount larger than shipping cannot be a negative line.
+            $items = [[
+                'name' => 'Pesanan '.$order->number,
+                'quantity' => 1,
+                'price' => $amount,
+            ]];
+        }
+
         return $items;
     }
 
     private function customerPhone(Order $order, mixed $customer): string
     {
-        $fromProfile = trim((string) ($customer?->phone_number ?? ''));
+        $fromProfile = $this->normalizeCustomerPhone((string) ($customer?->phone_number ?? ''));
         if ($fromProfile !== '') {
             return $fromProfile;
         }
 
         $metadata = $this->decodeMetadata($order->getAttribute('metadata'));
-        $fromShipping = trim((string) data_get($metadata, 'shipping_address.phone_number', ''));
+        $fromShipping = $this->normalizeCustomerPhone((string) data_get($metadata, 'shipping_address.phone_number', ''));
         if ($fromShipping !== '') {
             return $fromShipping;
         }
 
         throw new RuntimeException('Komerce payment requires the customer phone from the profile or shipping address.');
+    }
+
+    private function normalizeCustomerPhone(string $phone): string
+    {
+        $cleaned = preg_replace('/[\s().-]+/', '', trim($phone));
+        $normalized = is_string($cleaned) ? $cleaned : trim($phone);
+
+        if (str_starts_with($normalized, '+62')) {
+            return '62'.substr($normalized, 3);
+        }
+
+        return ltrim($normalized, '+');
     }
 
     /**
@@ -801,8 +843,8 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
     {
         return match (strtolower(trim($status))) {
             'paid' => 'captured',
-            'unpaid' => 'pending',
-            'expired' => 'failed',
+            'unpaid', 'pending' => 'pending',
+            'expired', 'failed' => 'failed',
             'canceled', 'cancelled' => 'canceled',
             default => 'pending',
         };

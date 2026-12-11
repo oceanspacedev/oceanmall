@@ -259,7 +259,7 @@ final readonly class FetchDeliveryRates
                 'carrier_name' => $carrier?->name ?? $details['carrier_name'] ?? $rate->carrierCode,
                 'carrier_logo' => $carrier instanceof Carrier
                     ? $logos->forCarrier($carrier)
-                    : ($details['carrier_logo'] ?? $logos->forCode($lookup)),
+                    : ($logos->forCode($lookup) ?? $details['carrier_logo'] ?? null),
                 // Shopper shipping driver that quoted the rate (order_shipments.driver).
                 'driver' => $driver->code(),
                 // Shopper carrier of the rate (order_shipments.carrier_id).

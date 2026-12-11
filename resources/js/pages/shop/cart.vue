@@ -81,8 +81,15 @@ function lineThumbnail(
         return purchasable.thumbnail;
     }
 
+    const ownImage = purchasable.images?.[0]?.url;
+    if (typeof ownImage === 'string' && ownImage) {
+        return ownImage;
+    }
+
     if ('product' in purchasable) {
-        return (purchasable as { product?: Product }).product?.thumbnail ?? null;
+        const parent = (purchasable as { product?: Product }).product;
+
+        return parent?.thumbnail ?? parent?.images?.[0]?.url ?? null;
     }
 
     return null;

@@ -46,6 +46,8 @@ abstract class TestCase extends BaseTestCase
             // (App\Support\ActiveProvider); tests that need one set it.
             'shopper.payment.provider' => null,
             'shopper.shipping.provider' => null,
+            // Prevent Inertia SSR from calling Vite dev server (public/hot) during HTTP-faked tests.
+            'inertia.ssr.enabled' => false,
         ]);
     }
 

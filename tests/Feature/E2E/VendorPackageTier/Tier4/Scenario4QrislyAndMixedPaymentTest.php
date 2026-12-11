@@ -115,10 +115,10 @@ final class Scenario4QrislyAndMixedPaymentTest extends VendorPackageTierTestCase
         $this->assertSame('payment_api', data_get($order15kMeta, 'komerce.provider'));
         $this->assertSame('KOMPAY-QRIS-15K', data_get($order15kMeta, 'komerce.payment_ref'));
 
-        // Rp 5,000 unpaid QRISLY order cannot retry via Payment API (below 10,000 minimum)
+        // Rp 5,000 unpaid QRISLY order can seamlessly retry via Payment API QRIS (min Rp 1,000)
         $this->apiShowOrder($mixedUser, $order5kUnpaidNumber)
             ->assertOk()
-            ->assertJsonPath('data.can_retry_payment', false);
+            ->assertJsonPath('data.can_retry_payment', true);
 
         // Signed Payment webhook settles the retried Rp 15,000 order
         $this->postSignedKomercePaymentWebhook([

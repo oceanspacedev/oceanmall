@@ -140,7 +140,7 @@ final class CodCompatibilityAndPaymentFilterTest extends VendorPackageTierTestCa
         $this->assertTrue($starterCatalog->has('komerce-va-bca'));
         $this->assertFalse($starterCatalog->has('komerce-va-bri')); // not in Starter catalog mock
         $this->assertTrue($starterCatalog->has('komerce-qris'));
-        $this->assertSame(10000, (int) data_get($starterCatalog->get('komerce-qris'), 'min_amount'));
+        $this->assertSame(1000, (int) data_get($starterCatalog->get('komerce-qris'), 'min_amount'));
 
         $this->applyTier('delivery_only');
         // Mark payment & qrisly unentitled (same as real 401 probe on delivery_only)

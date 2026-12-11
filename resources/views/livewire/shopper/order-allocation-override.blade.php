@@ -23,74 +23,14 @@
                     @endif
 
                     <form wire:submit="applyOverride" class="space-y-4">
-                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div class="sm:col-span-2">
-                                <label class="mb-1.5 block text-xs font-medium text-gray-700 dark:text-gray-300" for="shipment_line_id">
-                                    Pilih Produk
-                                </label>
-                                <x-filament::input.wrapper>
-                                    <x-filament::input.select id="shipment_line_id" wire:model.live="shipment_line_id">
-                                        @foreach ($lineOptions as $option)
-                                            <option value="{{ $option['id'] }}">{{ $option['label'] }}</option>
-                                        @endforeach
-                                    </x-filament::input.select>
-                                </x-filament::input.wrapper>
-                            </div>
-
-                            <div>
-                                <label class="mb-1.5 block text-xs font-medium text-gray-700 dark:text-gray-300" for="qty">
-                                    Jumlah (Qty)
-                                </label>
-                                <x-filament::input.wrapper>
-                                    <x-filament::input id="qty" type="number" min="1" wire:model="qty" />
-                                </x-filament::input.wrapper>
-                            </div>
-
-                            <div>
-                                <label class="mb-1.5 block text-xs font-medium text-gray-700 dark:text-gray-300" for="from_inventory_id">
-                                    Gudang Asal
-                                </label>
-                                <x-filament::input.wrapper>
-                                    <x-filament::input.select id="from_inventory_id" wire:model="from_inventory_id">
-                                        @foreach ($inventories as $inventory)
-                                            <option value="{{ $inventory['id'] }}">{{ $inventory['name'] }}</option>
-                                        @endforeach
-                                    </x-filament::input.select>
-                                </x-filament::input.wrapper>
-                            </div>
-
-                            <div class="sm:col-span-2">
-                                <label class="mb-1.5 block text-xs font-medium text-gray-700 dark:text-gray-300" for="to_inventory_id">
-                                    Gudang Tujuan
-                                </label>
-                                <x-filament::input.wrapper>
-                                    <x-filament::input.select id="to_inventory_id" wire:model="to_inventory_id">
-                                        @foreach ($inventories as $inventory)
-                                            <option value="{{ $inventory['id'] }}">{{ $inventory['name'] }}</option>
-                                        @endforeach
-                                    </x-filament::input.select>
-                                </x-filament::input.wrapper>
-                            </div>
-
-                            <div class="sm:col-span-2">
-                                <label class="mb-1.5 block text-xs font-medium text-gray-700 dark:text-gray-300" for="override_reason">
-                                    Alasan Override (Opsional)
-                                </label>
-                                <x-shopper::forms.textarea
-                                    id="override_reason"
-                                    rows="2"
-                                    wire:model="reason"
-                                    placeholder="Contoh: Stok gudang asal menipis / dekat alamat tujuan"
-                                />
-                            </div>
-                        </div>
+                        {{ $this->overrideForm }}
 
                         <div class="flex justify-end">
                             <x-filament::button
                                 type="submit"
                                 size="sm"
                                 color="gray"
-                                icon="heroicon-o-arrow-path-rounded-square"
+                                icon="phosphor-arrows-left-right"
                             >
                                 Pindahkan Stok Gudang
                             </x-filament::button>

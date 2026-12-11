@@ -241,7 +241,11 @@ final class CartController extends Controller
 
     private function cartResponse(Cart $cart): JsonResponse
     {
-        $cart->load(['lines.purchasable.media']);
+        $cart->load(['lines.purchasable']);
+        $cart->lines->loadMorph('purchasable', [
+            ProductVariant::class => ['media', 'product.media'],
+            Product::class => ['media'],
+        ]);
         $context = $cart->lines->isEmpty()
             ? null
             : resolve(CartManager::class)->calculate($cart);

@@ -20,6 +20,8 @@ use App\DTO\AllocationPlan;
 use App\DTO\CountryByZoneData;
 use App\Enums\OrderNotificationType;
 use App\Http\Controllers\Controller;
+use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
 use App\Payment\PaymentActions;
 use App\Payment\PaymentMethodCatalog;
@@ -56,7 +58,11 @@ final class CheckoutController extends Controller
     public function show(Request $request): JsonResponse
     {
         $user = $this->customer($request);
-        $cart = $this->customerCart->current($user)->load(['lines.purchasable.media']);
+        $cart = $this->customerCart->current($user)->load(['lines.purchasable']);
+        $cart->lines->loadMorph('purchasable', [
+            ProductVariant::class => ['media', 'product.media'],
+            Product::class => ['media'],
+        ]);
         $state = $this->checkoutState->get($user);
         $address = is_array($state['shipping_address'] ?? null) ? $state['shipping_address'] : null;
         $capabilities = resolve(ShippingCapabilities::class);

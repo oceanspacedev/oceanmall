@@ -164,15 +164,31 @@ final class CustomerCatalogPresenter
     {
         if (is_object($purchasable) && method_exists($purchasable, 'getAttribute')) {
             $thumbnail = $purchasable->thumbnail ?? null;
-            if ($thumbnail) {
+            if (is_string($thumbnail) && $thumbnail !== '') {
                 return $thumbnail;
+            }
+
+            $firstImage = $purchasable->images[0]['url'] ?? null;
+            if (is_string($firstImage) && $firstImage !== '') {
+                return $firstImage;
             }
         }
 
         if ($purchasable instanceof ProductVariant) {
-            $purchasable->loadMissing('product');
+            $purchasable->loadMissing('product.media');
+            $parent = $purchasable->product;
 
-            return $purchasable->product?->thumbnail ?? null;
+            if ($parent !== null) {
+                $parentThumbnail = $parent->thumbnail ?? null;
+                if (is_string($parentThumbnail) && $parentThumbnail !== '') {
+                    return $parentThumbnail;
+                }
+
+                $parentImage = $parent->images[0]['url'] ?? null;
+                if (is_string($parentImage) && $parentImage !== '') {
+                    return $parentImage;
+                }
+            }
         }
 
         return null;

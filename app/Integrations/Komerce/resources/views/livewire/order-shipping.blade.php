@@ -149,7 +149,7 @@
                                                 alt="{{ $shipment['carrier_name_display'] ?? $shipment['carrier'] }}"
                                                 class="max-h-full max-w-full object-contain"
                                                 loading="lazy"
-                                                onerror="this.onerror=null; this.src='{{ asset('images/couriers/'.($shipment['carrier_code'] ?? 'jnt').'.svg') }}';"
+                                                onerror="this.onerror=null; this.src='{{ \App\Support\CarrierLogos::local(strtolower((string) ($shipment['carrier_code'] ?? ''))) ?? asset('images/couriers/manual.svg') }}';"
                                             />
                                         @else
                                             <x-heroicon-o-truck class="size-4 text-gray-400" />
@@ -403,7 +403,7 @@
                         </div>
 
                         {{-- 3. BARIS SIMULASI KURIR LAPANGAN (SANDBOX) JIKA AKTIF --}}
-                        @if (($canSimulateCourier ?? false) && $status !== 'cancelled' && ! ($shipment['is_superseded'] ?? false))
+                        @if (($canSimulateCourier ?? false) && ($orderIsPaid ?? false) && $status !== 'cancelled' && ! ($shipment['is_superseded'] ?? false))
                             <div class="rounded-xl bg-gray-50 p-4 text-xs ring-1 ring-gray-200 dark:bg-gray-950 dark:ring-white/10">
                                 <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                                     <div class="flex items-center gap-3">

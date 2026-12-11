@@ -39,7 +39,7 @@ final class OrderController extends Controller
 
         $query = Order::query()
             ->where('customer_id', auth()->id())
-            ->with(['items.product', 'shippingAddress']);
+            ->with(['items.product', 'shippingAddress', 'paymentMethod:id,slug']);
 
         $query = match ($tab) {
             'unpaid', 'not-shipped' => $query

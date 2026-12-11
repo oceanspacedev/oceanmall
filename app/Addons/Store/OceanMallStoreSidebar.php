@@ -53,11 +53,13 @@ final class OceanMallStoreSidebar extends AbstractAdminSidebar
         $menu->group('Laporan', function (Group $group) use ($canViewFinance): void {
             $group->weight(15);
             $group->setAuthorized($canViewFinance);
+            $group->collapsible();
             $group->item('Keuangan, Pajak & Settlement', function (Item $item) use ($canViewFinance): void {
                 $item->weight(1);
                 $item->setAuthorized($canViewFinance);
                 $item->useSpa();
                 $item->route('shopper.reports.finance');
+                $item->setIcon('phosphor-chart-line-up');
             });
         });
 

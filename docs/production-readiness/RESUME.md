@@ -21,13 +21,13 @@ Written 2026-12-11 16:45 WIB by the root (Claude Fable 5.2), updated 16:50 WIB. 
 | L1 prepaid | `qa/l1-prepaid` `7831ff7` | 26 PASS, 3 FAIL, 2 BLOCKED, 1 NOT TESTED | fixes need review by another vendor; 3 operator decisions |
 | L2 COD, finance | `qa/l2-cod-finance` `d0be5e3` | 17 PASS, 1 FAIL, 2 BLOCKED | fix round needs review; 1 operator decision |
 | L3 admin, roles | `qa/l3-admin-catalog` `fdb3c0c` | 21 PASS, 1 FAIL, 10 NOT TESTED | fix round needs review; 10 scenarios; D-L3-009 and D-L3-011 need the operator |
-| L4 Android | `qa/l4-android` `351677c` | 6 PASS, 22 NOT TESTED | still running on SWE-2.1 (task `readiness-l4-recovery-swe-r2`); emulator and Metro up; the phone is now authorized in adb |
+| L4 Android | `qa/l4-android` `9d8c09d` | 28 PASS | finished 20:15 WIB on SWE-2.1; two fixes need review (`351677c` backend cart, `c0ccaef` mobile); hub replayed two Maestro flows (first launch passes, flow 04 fails at a `hideKeyboard` step); emulator and Metro still up; the phone is authorized in adb |
 | L5A dependencies | merged | 3 PASS | 6 high advisories in mobile need an Expo decision |
 | L5B access | `qa/l5-security` `d510d02` | 37 PASS, 1 FAIL, 1 BLOCKED | fixes need review by another vendor; merged into the L3 branch already |
 | L6 integrity | `qa/l6-integrity` `000e26f` | 16 PASS, 2 FAIL | Claude-written commits need review; `13546dc` needs changes (Midtrans); QRISLY finding open; skill `verify-order-payment-races` to copy to the operator's `.claude/skills/` at the end |
 | L7 parity | `qa/l7-parity` `1222b42` | 15 PASS, 1 FAIL, 1 BLOCKED | fixes need review |
 
-Total from `scripts/qa/collect.py`: 189 scenarios, 141 PASS, 9 FAIL, 6 BLOCKED, 33 NOT TESTED.
+Total from `scripts/qa/collect.py` at 20:25 WIB: 189 scenarios, 163 PASS, 9 FAIL, 6 BLOCKED, 11 NOT TESTED.
 
 ## Candidate state (18:30 WIB)
 
@@ -36,6 +36,13 @@ L3 (with L5B) and L7 at `2f4b690`, plus one lint fix. PHPUnit on the candidate: 
 SQLite, 1547 passed and 1 skipped on PostgreSQL 17. Lint is clean. Details and what is not done
 are in `docs/production-readiness/integration/candidate.md` on that branch. Task 1 of
 `briefs/wave3.md` therefore starts at the L2 merge and its conflict.
+
+## L4 and the candidate (20:25 WIB)
+
+`git merge qa/l4-android` into `qa/candidate` conflicts in `app/Providers/AppServiceProvider.php`
+and `app/Support/CustomerCart.php`: lane L4's `351677c` (D-L4-003) and lane L1's `b0335c5`
+(D-L1-001) both make a web sign-in adopt the cart the customer left. Keep one mechanism, with both
+lanes' tests passing. The integrator in task 1 takes this together with the L2 conflict.
 
 ## Next actions, in order
 

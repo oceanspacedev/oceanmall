@@ -144,6 +144,24 @@ Target: `acpRegistry_devin/gpt-6-2-astra-medium`, or Claude Opus 5.5 high.
   the next request and job, one request's settings never reach another's, and the module stays
   inert without a key.
 
+## Task 6: review the L4 fixes (written by SWE-2.1)
+
+Target: any family other than SWE, for example `cursor/grok-4.7 reasoning_effort=high`.
+
+- Worktree `.../oceanmall-qa-lanes/l4-android`, head `9d8c09d`, app :8140 (SQLite). Commits
+  `351677c` (D-L4-003, a web sign-in without a guest cart adopts the customer's mobile cart) and
+  `c0ccaef` (D-L4-004, destination search results stay above the keyboard in the mobile checkout).
+- Criteria: after `351677c` a customer who signs in on the Web sees the cart they built in the
+  app, a guest cart is still merged as AGENTS.md describes, and the checkout state that a cart
+  change must void is still voided. Compare with lane L1's fix of the same fault, `b0335c5` on
+  `qa/l1-prepaid`, and say which mechanism should survive. `c0ccaef` changes layout only.
+
+## Addition to task 1 (20:25 WIB)
+
+The candidate already holds L1, L6, L3 with L5B, and L7. Merging `qa/l4-android` conflicts in
+`app/Providers/AppServiceProvider.php` and `app/Support/CustomerCart.php` (L4 `351677c` against
+L1 `b0335c5`). Resolve it after the L2 conflict, keeping one mechanism and both lanes' tests.
+
 ## Already reviewed
 
 - L5A dependency upgrade: verified by the hub on both databases, merged.

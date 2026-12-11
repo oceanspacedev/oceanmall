@@ -1,6 +1,6 @@
 # Laporan kesiapan produksi OceanMall
 
-Diperbarui 2026-12-11 16:55 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
+Diperbarui 2026-12-11 20:25 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
 
 ## Ringkasan terbaru (16:55 WIB)
 
@@ -18,6 +18,22 @@ Diperbarui 2026-12-11 16:55 WIB. Branch `qa/production-readiness`, berbasis `ori
   Patch itu sudah menjadi perancangan ulang alur masuk staf dengan migrasi baru, dan cara staf
   mendaftar 2FA adalah keputusan pemilik. Perbaikan pertamanya yang lebih kecil (`1c6d642`) tetap dipakai.
 - **L4 (Android) masih berjalan** di SWE-2.1. Ponsel fisik sekarang sudah terotorisasi di adb.
+
+## Perkembangan 18:15 sampai 20:25 WIB
+
+- **Kandidat gabungan hijau di dua database.** `qa/candidate` memuat L1, L6, L3 (dengan L5B) dan
+  L7. PHPUnit: 1.548 dari 1.548 di SQLite, 1.547 lulus dan 1 dilewati di PostgreSQL 17. Lint
+  bersih. Suite browser storefront 24 dari 24. Probe akses L5B 30 lulus. Rekonsiliasi 0 pelanggaran.
+- **L4 (Android) selesai: 28 dari 28 skenario PASS menurut lane.** Build debug dan release ada,
+  aplikasi terpasang di emulator, pemeriksaan mobile dan 31 test lulus. Hub memutar ulang dua alur
+  Maestro: peluncuran pertama lulus, alur jelajah dan cari gagal di langkah `hideKeyboard`
+  (masalah harness yang dicatat lane sendiri, belum ditelusuri lebih jauh).
+- **Total skenario sekarang: 189, yaitu 163 PASS, 9 FAIL, 6 BLOCKED, 11 NOT TESTED.**
+- **Dua benturan menunggu integrator:** L2 dengan L1 (nominal booking ke Komerce) dan L4 dengan L1
+  (keranjang saat login web, diperbaiki dua kali dengan cara berbeda).
+- **Review silang antar vendor belum berjalan.** T3 masih menolak delegasi dari thread ini.
+- Store build Android belum bisa dibuat: host produksi, kontak dukungan, upload key, proyek EAS,
+  dan akun layanan Play belum ada (D-L4-001, butuh pemilik).
 
 ## Rekomendasi
 

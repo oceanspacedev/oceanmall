@@ -80,7 +80,7 @@ When Gemini is back, run one Gemini agent at a time at `thought_level=high`.
 | # | Work | Needs | Notes |
 |---|---|---|---|
 | Q1 | Review by another vendor of fixes written by Claude lanes: L6 payment races, L5B sign-in and access, then L1 and L4 | Gemini or Codex | Payment state and account access fixes may not merge without it |
-| Q2 | L2 fix round: the two CHANGES NEEDED and the server tests in `reviews/l2-r1.md`, the return queue evidence link, the cancelled Komerce order that keeps `shipping_status=shipped`. Never edit `MarkOrderPaid.php`: lane L6 owns it | Gemini or Codex, then a re-review by the Claude reviewer thread REVIEW-L2 | Record the operator questions in `lanes/l2/questions.md` |
+| Q2 | L2 and L3 fix rounds from `reviews/l2-r1.md` and `reviews/l3-r1.md` | started 13:22 WIB as FIX-L2L3 on Claude Opus 5.5 (high) | Written by a Claude model on top of reviews by a Claude model, so its commits join Q1: review by another vendor before any merge |
 | Q3 | L3 scenarios L3-014 to L3-032 | next free Claude slot, or Codex | Branch `qa/l3-admin-catalog`; unreviewed wip specs in `1f80add` |
 | Q4 | L7: review the four Gemini-written round-1 commits, finish the Octane state probe, production boot, load smoke | next free Claude slot, or Codex | Branch `qa/l7-parity`; wip in `56c620e`; Octane runs on 8171 |
 

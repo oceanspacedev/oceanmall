@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Security;
 
+use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Assert;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Shopper\Cart\Models\Cart;
+use Shopper\Cart\Models\CartAddress;
+use Shopper\Cart\Models\CartLine;
+use Shopper\Core\Enum\AddressType;
+use Shopper\Core\Models\Country;
+use Shopper\Core\Models\Inventory;
 use Shopper\Livewire\Pages\Customers\Show;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -26,6 +34,8 @@ final class RevokedAccountSessionTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const STREET = 'Jl. Kenanga 17';
+
     private ?string $sessionFiles = null;
 
     /** @return array<string, array{string}> */
@@ -34,6 +44,17 @@ final class RevokedAccountSessionTest extends TestCase
         return [
             'database' => ['database'],
             'file' => ['file'],
+        ];
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function revokedSessions(): array
+    {
+        return [
+            'suspended, database' => ['suspend', 'database'],
+            'suspended, file' => ['suspend', 'file'],
+            'anonymized, database' => ['anonymize', 'database'],
+            'anonymized, file' => ['anonymize', 'file'],
         ];
     }
 
@@ -54,13 +75,7 @@ final class RevokedAccountSessionTest extends TestCase
         $cookies = $this->signIn($customer);
         $this->browse($cookies, '/account/orders')->assertOk();
 
-        $this->configureShopperCpanel();
-        $admin = User::factory()->create();
-        $admin->assignRole(config('shopper.admin.roles.admin'));
-        Livewire::actingAs($admin)
-            ->test(Show::class, ['user' => $customer->id])
-            ->callAction('anonymize');
-        $this->assertStringEndsWith('@anonymized.local', (string) $customer->fresh()?->email);
+        $this->revoke($customer, 'anonymize');
 
         $this->browse($cookies, '/account/orders')->assertRedirect(route('login'));
         $this->assertGuest();
@@ -95,8 +110,78 @@ final class RevokedAccountSessionTest extends TestCase
 
         $customer->fresh()?->suspend();
 
-        $this->browse($rememberOnly, '/account/orders')->assertRedirect(route('login'));
+        $this->browse($rememberOnly, '/account/orders')
+            ->assertRedirect(route('login'))
+            ->assertCookieExpired($recaller);
         $this->assertGuest();
+    }
+
+    /**
+     * The session of a revoked customer held their cart, and the cart its
+     * delivery address. The cart pages read the cart from the session alone,
+     * so the session itself has to end, not only the sign-in.
+     */
+    #[DataProvider('revokedSessions')]
+    public function test_the_old_session_of_a_revoked_customer_shows_no_cart(string $revocation, string $driver): void
+    {
+        $this->useSessionDriver($driver);
+        $customer = $this->customer();
+        $cart = $this->cartWithAddress($customer);
+        $cookies = $this->signIn($customer, remember: true);
+        $this->browse($cookies, '/cart')
+            ->assertOk()
+            ->assertSee(self::STREET)
+            ->assertInertia(fn (Assert $page) => $page->where('cart.id', $cart->id));
+
+        $this->revoke($customer, $revocation);
+
+        $response = $this->browse($cookies, '/cart')
+            ->assertOk()
+            ->assertDontSee(self::STREET)
+            ->assertInertia(fn (Assert $page) => $page->where('cart', null))
+            ->assertCookieExpired(Auth::guard('web')->getRecallerName());
+        $this->assertGuest();
+        $session = (string) config('session.cookie');
+        $this->assertNotSame($cookies[$session], $response->getCookie($session)?->getValue(), 'the old session id is still in use');
+
+        $this->browse($cookies, '/cart')->assertInertia(fn (Assert $page) => $page->where('cart', null));
+    }
+
+    /**
+     * A session presented while the account was suspended is gone for good.
+     * One that was not presented then signs in again after the unsuspend
+     * (an owner decision, final-fixes.md).
+     */
+    #[DataProvider('sessionDrivers')]
+    public function test_a_session_ended_during_the_suspension_stays_ended_after_it(string $driver): void
+    {
+        $this->useSessionDriver($driver);
+        $customer = $this->customer();
+        $cookies = $this->signIn($customer);
+
+        $customer->fresh()?->suspend();
+        $this->browse($cookies, '/account/orders')->assertRedirect(route('login'));
+        $customer->fresh()?->unsuspend();
+
+        $this->browse($cookies, '/account/orders')->assertRedirect(route('login'));
+        $this->assertGuest();
+    }
+
+    #[DataProvider('sessionDrivers')]
+    public function test_the_old_session_of_a_suspended_customer_cannot_change_their_cart(string $driver): void
+    {
+        $this->useSessionDriver($driver);
+        $customer = $this->customer();
+        $line = $this->cartWithAddress($customer)->lines()->sole();
+        $cookies = $this->signIn($customer);
+        $this->browse($cookies, "/cart/{$line->id}", 'PATCH', ['quantity' => 2])->assertSessionHasNoErrors();
+        $this->assertSame(2, (int) $line->fresh()?->quantity);
+
+        $customer->fresh()?->suspend();
+
+        $this->browse($cookies, "/cart/{$line->id}", 'PATCH', ['quantity' => 3])->assertRedirect();
+        $this->assertSame(2, (int) $line->fresh()?->quantity);
+        $this->browse($cookies, '/cart')->assertInertia(fn (Assert $page) => $page->where('cart', null));
     }
 
     private function useSessionDriver(string $driver): void
@@ -144,13 +229,64 @@ final class RevokedAccountSessionTest extends TestCase
         return $cookies;
     }
 
-    /** @param  array<string, string>  $cookies */
-    private function browse(array $cookies, string $uri): TestResponse
+    private function revoke(User $customer, string $revocation): void
+    {
+        if ($revocation === 'suspend') {
+            $customer->fresh()?->suspend();
+
+            return;
+        }
+
+        $this->configureShopperCpanel();
+        $admin = User::factory()->create();
+        $admin->assignRole(config('shopper.admin.roles.admin'));
+        Livewire::actingAs($admin)
+            ->test(Show::class, ['user' => $customer->id])
+            ->callAction('anonymize');
+        $this->assertStringEndsWith('@anonymized.local', (string) $customer->fresh()?->email);
+    }
+
+    /** An open cart of the customer's, which the login puts in the session. */
+    private function cartWithAddress(User $customer): Cart
+    {
+        $country = Country::query()->where('cca2', 'ID')->first()
+            ?? Country::factory()->create(['cca2' => 'ID', 'name' => 'Indonesia']);
+        $product = Product::factory()->standard()->create(['published_at' => now()->subDay()]);
+        $product->mutateStock(Inventory::factory()->create(['is_default' => true, 'country_id' => $country->id])->id, 10);
+        $cart = Cart::query()->create(['currency_code' => 'IDR', 'customer_id' => $customer->id]);
+        CartLine::query()->create([
+            'cart_id' => $cart->id,
+            'purchasable_type' => $product->getMorphClass(),
+            'purchasable_id' => $product->id,
+            'quantity' => 1,
+            'unit_price_amount' => 50000,
+        ]);
+        CartAddress::query()->create([
+            'cart_id' => $cart->id,
+            'country_id' => $country->id,
+            'type' => AddressType::Shipping,
+            'first_name' => 'Rina',
+            'last_name' => 'Pratiwi',
+            'address_1' => self::STREET,
+            'city' => 'Jakarta Pusat',
+            'state' => 'DKI Jakarta',
+            'postal_code' => '10110',
+            'phone' => '081298765432',
+        ]);
+
+        return $cart;
+    }
+
+    /**
+     * @param  array<string, string>  $cookies
+     * @param  array<string, mixed>  $data
+     */
+    private function browse(array $cookies, string $uri, string $method = 'GET', array $data = []): TestResponse
     {
         $this->startNewProcess();
         $this->defaultCookies = [];
 
-        return $this->withCookies($cookies)->get($uri);
+        return $this->withCookies($cookies)->call($method, $uri, $data, $this->prepareCookiesForRequest());
     }
 
     private function startNewProcess(): void

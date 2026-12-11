@@ -53,7 +53,9 @@ final class User extends Authenticatable implements HasStoreAuthentication, HasS
      * A new password, suspension, or /cpanel anonymization revokes mobile tokens
      * so access cannot outlive account revocation. Web sessions and remember-me
      * cookies of a revoked account stop signing in through the user provider
-     * (App\Auth\ActiveAccountUserProvider), whatever stores them.
+     * (App\Auth\ActiveAccountUserProvider), whatever stores them, and end on
+     * their next request (EndRevokedSession). A token issued later does not
+     * authenticate (AppServiceProvider, Sanctum::authenticateAccessTokensUsing).
      */
     protected static function booted(): void
     {

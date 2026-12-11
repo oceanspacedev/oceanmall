@@ -13,9 +13,9 @@ use SensitiveParameter;
  * The web guard resolves its signed-in user from the session id or the
  * remember-me cookie through these two lookups, whatever stores the session.
  * A suspended or anonymized account resolves to nobody, so every session and
- * remember-me cookie it already holds is a guest on its next request.
- * Credential lookups (login, password reset) still find it, so login can say
- * why it is refused.
+ * remember-me cookie it already holds is a guest on its next request, and
+ * EndRevokedSession ends that session. Credential lookups (login, password
+ * reset) still find it, so login can say why it is refused.
  */
 final class ActiveAccountUserProvider extends EloquentUserProvider
 {

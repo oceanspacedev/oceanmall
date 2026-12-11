@@ -83,7 +83,8 @@ class FortifyServiceProvider extends ServiceProvider
                 ]);
             }
 
-            return $user;
+            // An anonymized account belongs to no one: it fails like a wrong password.
+            return $user->accessRevoked() ? null : $user;
         });
     }
 

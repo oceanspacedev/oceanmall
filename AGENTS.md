@@ -64,6 +64,10 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   A suspended or anonymized account resolves to no user in the `users` provider
   (`App\Auth\ActiveAccountUserProvider`, driver `active-eloquent`), so its open web sessions and
   remember-me cookies stop signing in on any session driver (production runs Redis).
+  `EndRevokedSession` (web group, ahead of `auth` via the priority list) then invalidates such a
+  session, including a pending two-factor challenge (`login.id`), and expires the remember-me cookie,
+  so the old cookie no longer reaches the session cart. Web and API login refuse it (an anonymized
+  account fails like a wrong password), and Sanctum rejects a token whose owner is revoked.
   The customer's track endpoints go through `RefreshShipmentTracking::handleForCustomer()` (15 min
   cooldown per shipment, final statuses never re-asked) plus the `shipment-track` limiter; staff,
   webhooks and the schedule call `handle()`.

@@ -62,6 +62,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 use Shopper\Cart\Models\Cart;
 use Shopper\Contracts\LoginResponse as ShopperLoginResponse;
@@ -286,6 +288,10 @@ class AppServiceProvider extends ServiceProvider
 
         // config/auth.php: a suspended or anonymized account signs in nowhere.
         Auth::provider('active-eloquent', static fn (Application $app, array $config): ActiveAccountUserProvider => new ActiveAccountUserProvider($app['hash'], $config['model']));
+        // Sanctum loads a token's owner itself, past the provider: a token
+        // issued while the account was being revoked must not work either.
+        Sanctum::authenticateAccessTokensUsing(static fn (PersonalAccessToken $token, bool $isValid): bool => $isValid
+            && ! ($token->tokenable instanceof User && $token->tokenable->accessRevoked()));
 
         // Customer reset links always point at APP_URL, never at the request Host.
         ResetPassword::createUrlUsing(static fn (object $notifiable, string $token): string => rtrim((string) config('app.url'), '/')

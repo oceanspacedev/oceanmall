@@ -1,0 +1,152 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Security;
+
+use App\Models\User;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
+use Laravel\Fortify\Features;
+use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Shopper\Livewire\Pages\Customers\Show;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+/**
+ * A suspended or anonymized account gets no new way in: no web login, no
+ * mobile token, no finished two-step challenge, and a bearer token issued
+ * while the account was being revoked does not authenticate. A suspended
+ * account is told why; an anonymized one fails like a wrong password.
+ */
+final class RevokedAccountLoginTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /** @return array<string, array{string}> */
+    public static function revocations(): array
+    {
+        return [
+            'suspended' => ['suspend'],
+            'anonymized in cpanel' => ['anonymize'],
+        ];
+    }
+
+    public function test_an_anonymized_account_cannot_sign_in_on_the_website(): void
+    {
+        $customer = $this->revoke($this->customer(), 'anonymize');
+
+        $this->post('/login', ['email' => $customer->email, 'password' => 'password'])
+            ->assertSessionHasErrors(['email' => __('auth.failed')]);
+
+        $this->assertGuest();
+    }
+
+    public function test_a_suspended_account_is_told_so_on_the_website(): void
+    {
+        $customer = $this->revoke($this->customer(), 'suspend');
+
+        $this->post('/login', ['email' => $customer->email, 'password' => 'password'])
+            ->assertSessionHasErrors(['email' => 'Akun Anda telah dinonaktifkan sementara.']);
+
+        $this->assertGuest();
+    }
+
+    public function test_an_anonymized_account_gets_no_mobile_token(): void
+    {
+        $customer = $this->revoke($this->customer(), 'anonymize');
+
+        $this->postJson('/api/v1/auth/login', ['email' => $customer->email, 'password' => 'password'])
+            ->assertStatus(422)
+            ->assertExactJson(['message' => 'Email atau kata sandi salah.']);
+
+        $this->assertSame(0, $customer->tokens()->count());
+    }
+
+    public function test_a_suspended_account_is_told_so_in_the_app(): void
+    {
+        $customer = $this->revoke($this->customer(), 'suspend');
+
+        $this->postJson('/api/v1/auth/login', ['email' => $customer->email, 'password' => 'password'])
+            ->assertForbidden()
+            ->assertExactJson(['message' => 'Akun ini telah dinonaktifkan sementara.']);
+
+        $this->assertSame(0, $customer->tokens()->count());
+    }
+
+    /**
+     * A login that passed its checks just before the account was revoked
+     * hands out its token after the revocation deleted the others.
+     */
+    #[DataProvider('revocations')]
+    public function test_a_token_issued_after_the_revocation_does_not_authenticate(string $revocation): void
+    {
+        $customer = $this->revoke($this->customer(), $revocation);
+        $token = $customer->createToken('mobile')->plainTextToken;
+
+        $this->withToken($token)->getJson('/api/v1/auth/me')->assertUnauthorized();
+    }
+
+    public function test_a_token_of_an_active_account_still_authenticates(): void
+    {
+        $customer = $this->customer();
+        $token = $customer->createToken('mobile')->plainTextToken;
+
+        $this->withToken($token)->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.id', $customer->id);
+    }
+
+    #[DataProvider('revocations')]
+    public function test_a_pending_two_factor_challenge_does_not_finish_after_the_revocation(string $revocation): void
+    {
+        $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
+        $customer = $this->customer(twoFactor: true);
+
+        $this->post('/login', ['email' => $customer->email, 'password' => 'password'])
+            ->assertRedirect(route('two-factor.login'));
+
+        $this->revoke($customer, $revocation);
+        Event::fake([Login::class]);
+
+        $this->post(route('two-factor.login.store'), ['recovery_code' => 'recovery-code-1']);
+
+        $this->assertGuest();
+        Event::assertNotDispatched(Login::class);
+        $this->assertSame(['recovery-code-1'], $customer->fresh()?->recoveryCodes(), 'the recovery code was spent');
+    }
+
+    private function customer(bool $twoFactor = false): User
+    {
+        Role::query()->firstOrCreate(['name' => config('shopper.admin.roles.user'), 'guard_name' => 'web']);
+        $factory = User::factory();
+        $customer = ($twoFactor ? $factory->withTwoFactor() : $factory)->create();
+        $customer->assignRole(config('shopper.admin.roles.user'));
+
+        return $customer;
+    }
+
+    private function revoke(User $customer, string $revocation): User
+    {
+        if ($revocation === 'suspend') {
+            $customer->suspend();
+
+            return $customer;
+        }
+
+        $this->configureShopperCpanel();
+        $admin = User::factory()->create();
+        $admin->assignRole(config('shopper.admin.roles.admin'));
+        Livewire::actingAs($admin)
+            ->test(Show::class, ['user' => $customer->id])
+            ->callAction('anonymize');
+        auth()->forgetGuards();
+
+        $customer->refresh();
+        $this->assertStringEndsWith('@anonymized.local', (string) $customer->email);
+
+        return $customer;
+    }
+}

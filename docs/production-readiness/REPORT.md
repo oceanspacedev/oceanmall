@@ -1,6 +1,23 @@
 # Laporan kesiapan produksi OceanMall
 
-Diperbarui 2026-12-11 13:30 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
+Diperbarui 2026-12-11 16:55 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
+
+## Ringkasan terbaru (16:55 WIB)
+
+- **Pengujian lane hampir selesai, penggabungan belum dimulai.** Dari 189 skenario, 141 PASS,
+  9 FAIL, 6 BLOCKED, 33 NOT TESTED. Satu-satunya yang sudah digabung ke hub adalah upgrade dependency.
+- **Uji coba gabung sudah dilakukan.** L1 dan L6 masuk bersih ke branch kandidat `qa/candidate`.
+  L2 berbenturan dengan L1 di satu file, yaitu nominal yang dikirim ke Komerce saat booking
+  (`KomerceDeliveryFulfillment.php`). Keduanya sudah terbukti di sandbox, jadi penyatuannya harus
+  menjaga dua-duanya.
+- **Review silang belum lengkap.** Perbaikan L1, L5B, sebagian L6, putaran perbaikan L2 dan L3,
+  serta L7 belum direview model dari vendor lain. Lima tugas untuk itu sudah disiapkan di
+  `briefs/wave3.md`, tetapi belum bisa dijalankan dari sesi ini (lihat "Butuh operator").
+- **Patch pendaftaran 2FA staf dihentikan.** Setelah enam putaran perbaikan dan tiga review yang
+  menolak, patch itu diparkir di branch `proposal/staff-2fa-enrolment` dan tidak ikut kandidat.
+  Patch itu sudah menjadi perancangan ulang alur masuk staf dengan migrasi baru, dan cara staf
+  mendaftar 2FA adalah keputusan pemilik. Perbaikan pertamanya yang lebih kecil (`1c6d642`) tetap dipakai.
+- **L4 (Android) masih berjalan** di SWE-2.1. Ponsel fisik sekarang sudah terotorisasi di adb.
 
 ## Rekomendasi
 
@@ -41,51 +58,67 @@ Satu perintah membangun environment yang berfungsi dari file ter-track saja. Lih
 Tiap lane memetakan fitur dan menulis daftar skenario dari kode sebelum menjalankan apa pun.
 Hasilnya digabung ke [`scenarios.tsv`](scenarios.tsv) saat lane melapor.
 
-| Lane | Cakupan | Stack | Model | Status |
+| Lane | Cakupan | Model | Hasil | Status |
 |---|---|---|---|---|
-| L1 | Siklus prabayar: VA dan QRIS, booking kurir, tracking, terima barang, kedaluwarsa, batal, refund | PostgreSQL + Redis | Claude Opus 5.5 | berjalan |
-| L2 | COD, transfer manual, retur, refund, keuangan dan ekspor | PostgreSQL + Redis | Codex GPT-6.2 Sol | selesai. Review: 5 commit diterima, 2 perlu perubahan. Menunggu putaran perbaikan |
-| L3 | Katalog, inventori, promo, pengaturan, role dan permission | PostgreSQL + Redis | Gemini 4 Neon | terhenti (kuota). 13 PASS, 19 belum dites. Review: 4 commit diterima, 3 perlu perubahan. Putaran perbaikan berjalan |
-| L4 | Aplikasi Android di emulator, kesesuaian dengan Web | SQLite | Claude Opus 5.5 | berjalan |
-| L5A | Advisory dan upgrade dependency | SQLite | Codex GPT-6.2 Sol | selesai dan sudah digabung ke hub |
-| L5B | Otorisasi dan batas akses, kontrak API | SQLite | Claude Opus 5.5 | selesai, menunggu review vendor lain |
-| L6 | Uang, stok, konkurensi, dan verifikasi formal state order | PostgreSQL | Claude Opus 5.5 | berjalan |
-| L7 | Test suite di PostgreSQL, Octane, config cache, seed produksi, scheduler, smoke beban | PostgreSQL + Redis | Gemini 4 Neon, lalu Claude Opus 5.5 | berjalan lagi sejak 13:28 (putaran 3) |
+| L1 | Siklus prabayar: VA dan QRIS, booking kurir, tracking, terima barang, kedaluwarsa, batal, refund | Claude Opus 5.5 | 26 PASS, 3 FAIL, 2 BLOCKED, 1 NOT TESTED | selesai, 5 perbaikan menunggu review vendor lain |
+| L2 | COD, transfer manual, retur, refund, keuangan dan ekspor | Codex GPT-6.2 Sol, lalu Grok 4.7 dan Astra | 17 PASS, 1 FAIL, 2 BLOCKED | selesai, putaran perbaikan menunggu review ulang |
+| L3 | Katalog, inventori, promo, pengaturan, role dan permission | Gemini 4 Neon, lalu Grok 4.7 dan Astra | 21 PASS, 1 FAIL, 10 NOT TESTED | putaran perbaikan menunggu review ulang, 10 skenario tersisa |
+| L4 | Aplikasi Android di emulator, kesesuaian dengan Web | Claude Opus 5.5, lalu SWE-2.1 | 6 PASS, 22 NOT TESTED | masih berjalan |
+| L5A | Advisory dan upgrade dependency | Codex GPT-6.2 Sol | 3 PASS | selesai dan sudah digabung ke hub |
+| L5B | Otorisasi dan batas akses, kontrak API | Claude Opus 5.5 | 37 PASS, 1 FAIL, 1 BLOCKED | selesai, 7 perbaikan menunggu review vendor lain |
+| L6 | Uang, stok, konkurensi, verifikasi formal state order | Claude Opus 5.5, lalu Astra | 16 PASS, 2 FAIL | selesai, sebagian sudah direview Grok, QRISLY masih terbuka |
+| L7 | PostgreSQL, Octane, config cache, seed produksi, scheduler | Gemini 4 Neon, lalu Grok 4.7 dan Astra | 15 PASS, 1 FAIL, 1 BLOCKED | selesai, perbaikan menunggu review |
 
 ## Kondisi provider
 
-Per 13:20 WIB hanya Claude yang berjalan.
+| Provider | Kondisi per 16:55 WIB |
+|---|---|
+| Claude | pulih 16:10 WIB setelah limit 5 jam habis pada 13:57 |
+| Antigravity (Gemini) | kuota habis 13:05, seharusnya pulih sekitar 15:05, belum dicoba lagi |
+| Codex | kredit workspace habis sejak 13:15 |
+| Cursor (Grok 4.7) | dipakai sejak 14:10. Gemini lewat Cursor ditolak karena di luar kuota mingguan |
+| Devin (Astra, SWE-2.1) | dipakai sejak 14:10 |
 
-| Provider | Kondisi | Dampak |
-|---|---|---|
-| Antigravity (Gemini) | kuota habis sekitar 13:05, pulih sekitar 15:05 WIB | L3 dan L7 terhenti di tengah jalan. Semua hasilnya sudah ter-commit |
-| Codex | kredit workspace habis sekitar 13:15, butuh isi ulang oleh pemilik workspace | pengganti L3 dan L7 gagal setelah beberapa menit. Pekerjaan setengah jadinya disimpan sebagai commit wip |
-| Claude | berjalan | menanggung L1, L4, L5B, L6, satu review, dan thread pengendali |
-
-Antrean pekerjaan yang menunggu provider ada di [PLAN.md](PLAN.md) bagian "Queue". Perbaikan
-buatan lane Claude yang menyentuh pembayaran dan akses tidak digabung sebelum direview model dari
-vendor lain, jadi itu menunggu Gemini atau Codex.
+Dari sesi Claude yang dilanjutkan ini, T3 menolak delegasi baru dengan `parent_not_active`.
+Membaca thread masih bisa. Langkah berikutnya tertulis di [RESUME.md](RESUME.md).
 
 ## Hasil skenario
 
-Dikumpulkan dari semua lane dengan `scripts/qa/collect.py` pada 13:26 WIB. Daftar lengkap ada di
-[`scenarios.tsv`](scenarios.tsv). L6 belum menulis daftar skenarionya.
+Dikumpulkan dari semua lane dengan `scripts/qa/collect.py` pada 16:50 WIB. Daftar lengkap ada di
+[`scenarios.tsv`](scenarios.tsv).
 
 | Lane | PASS | FAIL | BLOCKED | NOT TESTED |
 |---|---|---|---|---|
-| L1 (berjalan) | 15 | 4 | 1 | 12 |
-| L2 (selesai) | 17 | 1 | 2 | 0 |
-| L3 (terhenti, 19 tersisa) | 13 | 0 | 0 | 19 |
-| L4 (berjalan) | 5 | 0 | 0 | 23 |
-| L5A (selesai) | 9 | 0 | 0 | 0 |
-| L5B (selesai) | 37 | 1 | 1 | 0 |
-| L7 (berjalan lagi) | 0 | 0 | 0 | 17 |
-| Total | 96 | 6 | 4 | 71 |
+| L1 | 26 | 3 | 2 | 1 |
+| L2 | 17 | 1 | 2 | 0 |
+| L3 | 21 | 1 | 0 | 10 |
+| L4 (berjalan) | 6 | 0 | 0 | 22 |
+| L5A | 3 | 0 | 0 | 0 |
+| L5B | 37 | 1 | 1 | 0 |
+| L6 | 16 | 2 | 0 | 0 |
+| L7 | 15 | 1 | 1 | 0 |
+| Total | 141 | 9 | 6 | 33 |
 
-L1 masih berjalan dan sudah mencatat empat FAIL di siklus prabayar: booking otomatis ke Komerce
-Delivery setelah order lunas, tampilan keuangan order lunas, kesamaan nominal antara storefront,
-order, admin, request ke Komerce dan keuangan, serta keranjang saat login. Lane itu sedang
-memperbaikinya, jadi angka ini belum final.
+Angka ini laporan lane. Yang sudah diuji ulang hub: suite dan probe L5B, suite L2, suite L3
+(1.478 lulus pada state yang di-commit), dan upgrade dependency di dua database.
+
+Temuan L1 yang penting, semuanya dengan sandbox Komerce asli:
+
+- Setiap order dengan kupon ditolak Komerce dan tidak pernah di-booking (D-L1-002, D-L1-003, diperbaiki).
+- Batal dengan tiket refund lalu mencatat refund membuat refund terhitung dua kali (D-L1-006, diperbaiki).
+- Laporan PPN keuangan (37.301) berbeda dari order dan faktur (36.210) (D-L1-004, butuh keputusan pajak).
+- Komerce tidak punya pembatalan VA yang berfungsi, jadi VA order yang dibatalkan tetap bisa dibayar 24 jam (D-L1-005).
+- Membatalkan order lunas yang sudah di-booking tidak melepas stoknya (D-L1-007).
+- BNI VA menjawab HTTP 500 di sandbox, tiga dari tiga percobaan. Sembilan bank lain menerbitkan VA.
+
+Temuan L6 dan L7 yang penting:
+
+- Model TLA+ lulus 12 dari 12 aturan untuk Payment API dan transfer manual. Untuk QRISLY satu aturan
+  gagal: setelah pembayaran pertama lunas dan direfund staf, tagihan kedua masih bisa dibuka.
+  QRISLY jangan diaktifkan sebelum itu selesai.
+- Dugaan state bocor di sidebar admin pada Octane tidak terulang setelah cara ukurnya diperbaiki.
+  Yang nyata adalah pengaturan CSA yang tersimpan di worker (D-L7-006, diperbaiki).
+- Di PostgreSQL, suite L7 lulus 1.443 dengan 1 dilewati. Suite storefront di Octane lulus 24 dari 24.
 
 Skenario kritis yang bukan PASS dan sudah punya putusan:
 
@@ -313,7 +346,24 @@ Keputusan dari lane L5B:
 - **HSTS dan Content-Security-Policy.** Belum ada. HSTS tempatnya di Nginx. CSP butuh daftar
   domain pihak ketiga yang disepakati.
 
+Keputusan dari lane L1 dan L3:
+
+- **Pajak atas ongkir.** Laporan PPN keuangan menghitung 37.301, sedangkan order, faktur, dan
+  admin menghitung 36.210. Perlu diputuskan apakah ongkir kena PPN.
+- **VA yang tidak bisa dibatalkan.** Komerce tidak punya pembatalan VA yang berfungsi. Order yang
+  dibatalkan masih bisa dibayar lewat VA lamanya sampai 24 jam, dan bayar ulang ditolak selama VA
+  lama masih pending. Perlu diputuskan perlakuannya, dan perlu ditanyakan ke Komerce.
+- **Stok saat order lunas dibatalkan setelah booking.** Stok tetap tertahan. Test yang ada
+  menganggap "sudah ada AWB berarti barang sudah keluar gudang". Perlu diputuskan kapan stok dilepas.
+- **Pajak di keranjang tanpa negara.** Keranjang tanpa alamat tidak menampilkan pajak, sementara
+  harapan kesiapan menyebut PPN eksklusif tampil di total (D-L3-011).
+- **Cara staf mendaftar 2FA.** Ini juga menentukan nasib patch yang diparkir. Pilihan yang lebih
+  kecil: staf mendaftar lewat `/settings/security` yang sudah punya langkah konfirmasi kode.
+
 Akses dan izin:
+
+- **Jalankan ulang thread ini atau buka thread baru** supaya delegasi agen bisa dipakai lagi.
+  Thread baru lebih hemat kuota karena tidak membawa riwayat panjang.
 
 - **Isi ulang kredit workspace Codex**, kalau Codex mau dipakai lagi. Tanpa itu pekerjaan berjalan dengan Claude sekarang dan Gemini setelah kuotanya pulih.
 

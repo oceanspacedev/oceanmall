@@ -1,0 +1,65 @@
+# Resume point
+
+Written 2026-12-11 16:55 WIB by the root (Claude Fable 5.2). Read this first, then `PLAN.md`,
+`agents.tsv`, the last rows of `decisions.tsv`, and `REPORT.md` (Indonesian, for the operator).
+
+## What happened today
+
+1. 11:30 to 13:57 WIB: root on Claude. Environment from zero, baselines, seven lanes dispatched,
+   two reviews, dependency upgrade merged into the hub.
+2. 13:57 WIB: Claude hit its 5-hour limit. Lanes L4, L6, L7 round 3 and the L2/L3 fix round died.
+   Earlier the same day Antigravity ran out of quota and Codex ran out of workspace credits.
+3. 14:08 to 16:09 WIB: the operator allowed other models. The thread ran on Devin as controller.
+   It continued L6 on GPT-6.2 Astra, the L2/L3 fix round and L7 on Grok 4.7, L4 on SWE-2.1, with
+   reviews between Grok and Astra. It merged nothing and logged nothing in `decisions.tsv`.
+4. 16:33 WIB: root back on Claude. State rebuilt from disk and thread history.
+
+## State of each lane
+
+| Lane | Branch head | Scenarios | What is left |
+|---|---|---|---|
+| L1 prepaid | `qa/l1-prepaid` `7831ff7` | 26 PASS, 3 FAIL, 2 BLOCKED, 1 NOT TESTED | fixes need review by another vendor; 3 operator decisions |
+| L2 COD, finance | `qa/l2-cod-finance` `d0be5e3` | 17 PASS, 1 FAIL, 2 BLOCKED | fix round needs review; 1 operator decision |
+| L3 admin, roles | `qa/l3-admin-catalog` `fdb3c0c` | 21 PASS, 1 FAIL, 10 NOT TESTED | fix round needs review; 10 scenarios; D-L3-009 and D-L3-011 need the operator |
+| L4 Android | `qa/l4-android` `351677c` | 6 PASS, 22 NOT TESTED | still running on SWE-2.1 (task `readiness-l4-recovery-swe-r2`); emulator and Metro up; the phone is now authorized in adb |
+| L5A dependencies | merged | 3 PASS | 6 high advisories in mobile need an Expo decision |
+| L5B access | `qa/l5-security` `d510d02` | 37 PASS, 1 FAIL, 1 BLOCKED | fixes need review by another vendor; merged into the L3 branch already |
+| L6 integrity | `qa/l6-integrity` `000e26f` | 16 PASS, 2 FAIL | Claude-written commits need review; `13546dc` needs changes (Midtrans); QRISLY finding open; skill `verify-order-payment-races` to copy to the operator's `.claude/skills/` at the end |
+| L7 parity | `qa/l7-parity` `1222b42` | 15 PASS, 1 FAIL, 1 BLOCKED | fixes need review |
+
+Total from `scripts/qa/collect.py`: 189 scenarios, 141 PASS, 9 FAIL, 6 BLOCKED, 33 NOT TESTED.
+
+## Next actions, in order
+
+1. Dispatch the five tasks in [`briefs/wave3.md`](briefs/wave3.md): the integrator and four
+   reviews. They touch disjoint worktrees and can run together.
+2. When L4 reports: verify, merge `qa/l4-android` into the candidate (its `351677c` and L1's
+   `b0335c5` fix the same cart-at-sign-in fault: keep one), get its fixes reviewed.
+3. Apply review verdicts on the lane branches, re-merge into `qa/candidate`, rerun both suites.
+4. Finish what is NOT TESTED: L3-017 to L3-019 and L3-025 to L3-032, L4, L1-032.
+5. Have a model from another vendor review the integrator's conflict resolutions.
+6. Fast-forward `qa/production-readiness` to the accepted candidate, final regression, final
+   `REPORT.md` with GO, CONDITIONAL GO or NO-GO, trail audit, cross-model review of the trail.
+
+## Decisions taken at the pickup
+
+- The staff two-factor enrolment patch (six fix rounds, three rejected reviews, a new migration)
+  is parked on `proposal/staff-2fa-enrolment` (`052e5c2`) and is not part of the candidate.
+  D-L3-009 is `needs-operator`: how staff enrol is the operator's open question. The committed
+  first fix `1c6d642` stays and is under review in task 2.
+- Lane fixes to providers that have no key here (Xendit, Midtrans) are reviewed but do not block.
+
+## Environment
+
+- Hub `/Users/apriansyahrs/Documents/Code/oceanmall-qa` (:8100, SQLite), candidate `.../oceanmall-qa-lanes/candidate`
+  (:8180, PostgreSQL), lanes on :8110 to :8170. `scripts/qa/services.sh up` in a worktree starts
+  its services. PostgreSQL container `oceanmall-qa-pg`, Redis databases 2 to 15.
+- The operator's checkout fingerprint was `b95ca8cc2a86be56` at 13:12 WIB.
+- The hourly audit is a T3 scheduled task bound to the original thread. A new controlling thread
+  should create its own and delete that one.
+
+## Known tool problem
+
+From the resumed Claude session T3 answers `parent_not_active` ("The calling provider no longer
+owns an active thread run") to `delegate_task` and `task_status`. Reading threads works. Judge
+running agents by their side effects, and dispatch from a run that owns the thread.

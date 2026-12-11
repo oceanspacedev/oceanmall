@@ -31,15 +31,22 @@ Wajib (tanpa ini pembayaran atau keamanan tidak benar):
    PostgreSQL dan satu alat pelapor error sebelum menerima uang asli.
 6. **QRISLY tetap mati.** Model TLA+ masih menemukan satu pelanggaran: refund saat QR pengganti
    dibuat membuat QR kedua terbuka di Komerce (D-L6-04). QRIS lewat Payment API tidak terpengaruh.
+7. **Satu staf saja yang menyelesaikan sengketa pembayaran** sampai penyelesaiannya dibuat atomik.
+   Dua staf yang menekan "Catat Refund Sengketa" bersamaan pada sengketa yang sama bisa membukukan
+   refund dua kali: pemeriksaan "sengketa masih terbuka" ada di luar kunci order dan baris sengketa
+   tidak dikunci. Ini sudah ada sebelum run ini (temuan review Grok, `reviews/dispute-null-w3.md`).
 
-Keputusan bisnis yang harus diambil (kode sudah siap mengikuti salah satu pilihan):
+Keputusan bisnis yang harus diambil:
 
-7. **2FA staf (D-L3-009).** Reset secret 2FA toko yang sudah ada atau tambahkan tanggal konfirmasi,
-   keluarkan semua sesi saat deploy, dan apakah QR ditampilkan lagi setelah sesi hilang.
-8. **Stok saat order lunas dibatalkan setelah booking (D-L1-007).** Stok tetap tertahan sekarang.
-9. **Jendela retur (D-L2-006).** Catatan staf membuka lagi jendela retur yang sudah lewat. Tentukan
+8. **2FA staf (D-L3-009).** Reset secret 2FA toko yang sudah ada atau tambahkan tanggal konfirmasi,
+   keluarkan semua sesi saat deploy, dan apakah QR ditampilkan lagi setelah sesi hilang. Ini tidak
+   cukup dengan konfigurasi: tanggal konfirmasi yang tersimpan atau pemutusan sesi seluruh akun butuh
+   kode baru (patch pendaftaran 2FA staf diparkir di `proposal/staff-2fa-enrolment` setelah tiga
+   review menolak). Reset secret dan keluarkan sesi saat deploy bisa dilakukan tanpa kode baru.
+9. **Stok saat order lunas dibatalkan setelah booking (D-L1-007).** Stok tetap tertahan sekarang.
+10. **Jendela retur (D-L2-006).** Catatan staf membuka lagi jendela retur yang sudah lewat. Tentukan
    titik mulai dan lamanya (kode 7 hari, teks legal 2x24 jam).
-10. **PPN atas ongkir (D-L1-004).** Laporan PPN 37.301, order dan faktur 36.210.
+11. **PPN atas ongkir (D-L1-004).** Laporan PPN 37.301, order dan faktur 36.210.
 
 Sisanya ada di "Keputusan pemilik yang masih terbuka". Itu tidak memblokir peluncuran, tetapi tim
 keuangan harus tahu perilakunya.
@@ -51,13 +58,18 @@ keuangan harus tahu perilakunya.
 | PHPUnit SQLite, hub `b087871` | 1652/1652 | `integration-runs/hub-b087871-phpunit-sqlite.txt` |
 | PHPUnit PostgreSQL 17, hub `b087871` | 1651 lulus, 1 dilewati (tes khusus SQLite) | `integration-runs/hub-b087871-phpunit-postgresql.txt` |
 | ESLint, hub `b087871` | bersih | `integration-runs/hub-b087871-lint.txt` |
-| Suite storefront Playwright di server mirip produksi (:8180, PostgreSQL, Redis) | 24/24 | `integration/final/step4-final-head-rerun.txt` |
-| Order sandbox Komerce dengan kupon, rekonsiliasi uang, stok, kupon | 2/2 order, 0 pelanggaran | `integration/final/step2-*.txt`, `integration/final-fixes/round-3/reconcile-candidate.txt` |
-| 2FA staf dengan pengaturan produksi | lulus | `integration/final/step3-staff-2fa.txt` |
+| Suite storefront Playwright di server mirip produksi (:8180, PostgreSQL, Redis) | 24/24 di `47ecf04`, sebelum perbaikan login dan sengketa; tidak diulang di `b087871` | `integration/final/step4-final-head-rerun.txt` |
+| Order sandbox Komerce dengan kupon, rekonsiliasi uang, stok, kupon | 2/2 order, 0 pelanggaran (database uji tanpa zona pajak provinsi; dengan zona provinsi, pesanan berpengiriman dilaporkan ambigu, bukan terbukti benar) | `integration/final/step2-*.txt`, `integration/final-fixes/round-3/reconcile-candidate.txt` |
+| 2FA staf dengan pengaturan produksi | lulus di `47ecf04`; perubahan login `/cpanel` sesudahnya hanya dites di PHPUnit | `integration/final/step3-staff-2fa.txt` |
 | Model TLA+ order dan pembayaran | 12/12 aturan untuk Payment API dan transfer manual; 18/18 mutan tertangkap; QRISLY 1 pelanggaran | skill `verify-order-payment-races` |
-| Android di emulator | 28/28 skenario | `lanes/l4/` |
+| Android di emulator | 28/28 skenario menurut lane; hub memutar ulang 2 alur Maestro, 1 gagal di langkah `hideKeyboard` (masalah harness) | `lanes/l4/` |
 
 Kode hub identik dengan kandidat yang direview (`git diff qa/candidate HEAD -- . ':!docs'` kosong).
+
+Batas bukti: webhook Komerce asli tidak pernah teramati (laptop tidak bisa dijangkau Komerce);
+pelunasan diuji dengan request bertanda tangan lokal dan `komerce:simulate-payment`. Order kecil asli
+di checklist go-live harus menunjukkan callback Komerce yang menandai order lunas tanpa simulasi, dan
+jalur AWB manual paket Starter.
 
 ## Hasil skenario
 
@@ -132,6 +144,13 @@ Akun dan keamanan:
   form pembuatan akun, atau tambah penanda anonimisasi eksplisit.
 - **Login `/cpanel` saat akun dicabut di tengah request** bisa mendapat satu redirect sukses; request
   berikutnya ditolak. Kode pemulihan yang sudah terpakai tidak dikembalikan.
+- **Batas percobaan login `/cpanel`** berjalan di dua penghitung (milik aplikasi dan milik Shopper)
+  yang jendela waktunya bisa berbeda, dan bukan reservasi atomik: saat percobaan bersamaan, satu
+  percobaan ekstra bisa lolos dalam satu jendela. Reviewer (Astra) menerimanya dengan syarat Anda
+  menyetujuinya.
+- **Perbaikan terakhir login `/cpanel` (`2003563`) diterima integrator tanpa ronde review ke-5.**
+  Perubahannya persis usulan reviewer dan tesnya gagal sebelum perbaikan, tetapi tes itu hanya
+  membandingkan form baru, bukan staf aktif atau tantangan 2FA yang sedang berjalan.
 - **Token API mobile untuk akun staf**, HSTS dan Content-Security-Policy (lane L5B).
 - **Halaman lupa password `/cpanel`** memberi tahu apakah email punya akun staf (D-L5-9, low).
 
@@ -192,4 +211,6 @@ Satu perintah membangun environment dari file ter-track saja. Lihat [SETUP.md](S
 - [ ] Keputusan 2FA staf, stok setelah batal, jendela retur, PPN ongkir
 - [ ] Kontak dukungan diisi agar halaman legal tidak 404
 - [ ] `php artisan providers:status` dan `php artisan komerce:capabilities` di produksi menunjukkan provider yang diharapkan
-- [ ] Satu order kecil asli end-to-end (bayar, booking, terima) sebelum dibuka ke publik
+- [ ] Satu order kecil asli end-to-end (bayar, callback Komerce menandai lunas tanpa simulasi, AWB manual, terima) sebelum dibuka ke publik
+- [ ] Ulang suite storefront dan 2FA staf di server produksi setelah deploy (bukti terakhir di `47ecf04`)
+- [ ] Satu staf saja yang menyelesaikan sengketa pembayaran

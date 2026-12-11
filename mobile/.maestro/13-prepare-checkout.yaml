@@ -1,0 +1,41 @@
+appId: id.oceanmall.app
+name: L4-021/L4-025 Prepare a complete checkout
+tags:
+  - launch-critical
+env:
+  COURIER: J&T Express
+  METHOD: QRIS
+---
+# Precondition: signed in, primary address saved, and the shared cart has lines.
+# Leaves checkout fully chosen (courier + payment) but does not place the order.
+- launchApp:
+    stopApp: false
+- openLink: 'oceanmall://'
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 180000
+- tapOn: 'Keranjang'
+- extendedWaitUntil:
+    visible: 'Checkout \([0-9]+\)'
+    timeout: 60000
+- tapOn:
+    text: 'Checkout \([0-9]+\)'
+    enabled: true
+- extendedWaitUntil:
+    visible: 'Pilih pengiriman'
+    timeout: 90000
+- extendedWaitUntil:
+    visible: '${COURIER}'
+    timeout: 90000
+- tapOn: '${COURIER}'
+- extendedWaitUntil:
+    visible: 'Pilih metode pembayaran untuk melanjutkan.'
+    timeout: 90000
+- scrollUntilVisible:
+    element: '${METHOD}'
+    centerElement: true
+- tapOn: '${METHOD}'
+- extendedWaitUntil:
+    visible: 'Buat pesanan'
+    timeout: 30000
+- takeScreenshot: l4-021-checkout-ready

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\QaRegression;
 
+use App\Actions\Account\SubmitReturnRequest;
+use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Actions\CreateOrder;
 use App\Actions\Orders\CancelOrderWithProviders;
 use App\Actions\Orders\RecordOrderRefund;
 use App\Actions\Shipping\NormalizeShipmentStatus;
+use App\Actions\Shipping\SyncOrderShippingFromShipments;
 use App\Actions\Warehouse\OverrideAllocation;
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
@@ -26,6 +29,7 @@ use App\Support\OperatorSwitch;
 use Database\Seeders\GranularPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Fortify\Fortify;
 use Livewire\Livewire;
@@ -322,6 +326,8 @@ final class Fase3GovernanceFinanceTest extends TestCase
 
         $item = $order->items()->firstOrFail();
         $this->assertSame(800000, (int) $item->unit_cost_amount);
+        // The stock rows that reference the order price it once it is cancelled.
+        $this->assertSame(-1, (int) InventoryHistory::query()->whereMorphedTo('reference', $order)->where('stockable_id', $product->id)->sum('quantity'));
 
         $order->forceFill(['payment_status' => PaymentStatus::Paid, 'status' => OrderStatus::Processing])->save();
         event(new OrderPaid($order));
@@ -574,6 +580,106 @@ final class Fase3GovernanceFinanceTest extends TestCase
         $this->assertCostOfGoodsBooked($order->refresh(), $staff, 60000);
     }
 
+    public function test_cancelled_order_without_parcel_rows_books_the_stock_its_cancel_kept_out(): void
+    {
+        $staff = User::factory()->create();
+        $manual = PaymentMethod::factory()->create(['slug' => 'bank-transfer', 'driver' => 'manual']);
+        $promo = Discount::factory()->create(['code' => 'HEMAT10']);
+        $inventory = Inventory::factory()->create(['is_default' => true]);
+        $product = Product::factory()->standard()->create(['published_at' => now()->subDay()]);
+        $product->mutateStock($inventory->id, 10);
+        // Placed without an allocation plan: no parcel rows until fulfilment
+        // runs EnsureOrderShipments.
+        $order = $this->paidOrderWithDiscount($manual, $promo);
+        $this->reserveAtCheckout($order, $product, $inventory, 60000, 1);
+
+        resolve(CancelOrderWithProviders::class)->handle($order, true, 'Stok habis', $staff);
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 111000, 'Full refund', $staff);
+
+        $this->assertSame(9, (int) $product->fresh()->stockInventory($inventory->id), 'D-L2-014: with no parcel row the cancel puts nothing back');
+        $this->assertCostOfGoodsBooked($order->refresh(), $staff, 60000);
+    }
+
+    public function test_cancelled_order_books_no_cost_for_a_returned_unit_staff_restocked(): void
+    {
+        $staff = User::factory()->create();
+        $manual = PaymentMethod::factory()->create(['slug' => 'bank-transfer', 'driver' => 'manual']);
+        $promo = Discount::factory()->create(['code' => 'HEMAT10']);
+        $inventory = Inventory::factory()->create(['is_default' => true]);
+        $product = Product::factory()->standard()->create(['published_at' => now()->subDay()]);
+        $product->mutateStock($inventory->id, 10);
+        $order = $this->paidOrderWithDiscount($manual, $promo);
+        $this->sellFromWarehouse($order, $product, $inventory, 60000, 'AWB-RETUR-1', 2);
+
+        // The customer confirmed receipt while the courier still showed the
+        // parcel in transit, returned one of the two units, and staff put it back.
+        $customer = User::factory()->create();
+        $order->forceFill(['status' => OrderStatus::Completed, 'customer_id' => $customer->id])->save();
+        $returns = resolve(ProcessReturnRequest::class);
+        $rma = resolve(SubmitReturnRequest::class)->handle(
+            order: $order->refresh(),
+            customer: $customer,
+            reason: 'damaged',
+            description: 'Satu unit rusak',
+            requestedItems: [['order_item_id' => $order->items()->firstOrFail()->id, 'qty' => 1]],
+        );
+        $returns->approve($rma, $staff);
+        $returns->restock($rma, $staff, $inventory->id);
+        $this->assertSame(9, (int) $product->fresh()->stockInventory($inventory->id));
+
+        // The next courier update derives the shipping status from the parcel
+        // again, and the order can be cancelled.
+        resolve(SyncOrderShippingFromShipments::class)->handle($order->refresh());
+        $this->assertTrue($order->refresh()->canBeCancelled());
+
+        resolve(CancelOrderWithProviders::class)->handle($order, true, 'Pembeli batal', $staff);
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 111000, 'Full refund', $staff);
+
+        $this->assertSame(OrderStatus::Cancelled, $order->refresh()->status);
+        $this->assertSame(9, (int) $product->fresh()->stockInventory($inventory->id), 'the unit the customer kept stays out');
+        $this->assertCostOfGoodsBooked($order, $staff, 60000);
+    }
+
+    public function test_finance_reports_run_the_same_queries_for_more_cancelled_orders(): void
+    {
+        $staff = User::factory()->create();
+        $manual = PaymentMethod::factory()->create(['slug' => 'bank-transfer', 'driver' => 'manual']);
+        $promo = Discount::factory()->create(['code' => 'HEMAT10']);
+        $inventory = Inventory::factory()->create(['is_default' => true]);
+        $product = Product::factory()->standard()->create(['published_at' => now()->subDay()]);
+        $product->mutateStock($inventory->id, 100);
+        $reports = resolve(FinanceReportService::class);
+        $sellAndCancel = function (int $count) use ($manual, $promo, $product, $inventory, $staff): void {
+            foreach (range(1, $count) as $n) {
+                $order = $this->paidOrderWithDiscount($manual, $promo);
+                $this->sellFromWarehouse($order, $product, $inventory, 60000, $n % 2 === 0 ? null : 'AWB-'.$order->id);
+                resolve(CancelOrderWithProviders::class)->handle($order, true, 'Batal', $staff);
+            }
+        };
+        $queries = static function (callable $report): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $report();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+
+        $sellAndCancel(2);
+        $few = [
+            $queries(fn () => $reports->profitAndMargin(now()->subDay(), now())),
+            $queries(fn () => $reports->promoRoi(now()->subDay(), now())),
+        ];
+        $sellAndCancel(6);
+        $many = [
+            $queries(fn () => $reports->profitAndMargin(now()->subDay(), now())),
+            $queries(fn () => $reports->promoRoi(now()->subDay(), now())),
+        ];
+
+        $this->assertSame($few, $many);
+        $this->assertSame(8 * 60000 / 2, $reports->profitAndMargin(now()->subDay(), now())['summary']['cogs'], 'the shipped half stays booked');
+    }
+
     private function paidOrderWithDiscount(PaymentMethod $method, Discount $promo): Order
     {
         return Order::factory()->create([
@@ -589,18 +695,13 @@ final class Fase3GovernanceFinanceTest extends TestCase
     }
 
     /**
-     * One unit sold from $inventory as checkout does: the item with its cost
-     * snapshot, the stock taken, and the parcel that carries it (shipped when
-     * it has an AWB).
+     * Units sold from $inventory as checkout does: the item with its cost
+     * snapshot, the stock taken for the order (Shopper's LockingStockReserver),
+     * and the parcel that carries them (shipped when it has an AWB).
      */
-    private function sellFromWarehouse(Order $order, Product $product, Inventory $inventory, int $unitCost, ?string $awb): void
+    private function sellFromWarehouse(Order $order, Product $product, Inventory $inventory, int $unitCost, ?string $awb, int $qty = 1): void
     {
-        OrderItem::query()->create([
-            'order_id' => $order->id, 'name' => $product->name, 'sku' => 'SKU-'.$product->id, 'quantity' => 1,
-            'unit_price_amount' => 100000, 'unit_cost_amount' => $unitCost,
-            'product_type' => $product->getMorphClass(), 'product_id' => $product->id,
-        ]);
-        $product->decreaseStock($inventory->id, 1);
+        $this->reserveAtCheckout($order, $product, $inventory, $unitCost, $qty);
         $shipment = OrderShipment::query()->create([
             'order_id' => $order->id,
             'inventory_id' => $inventory->id,
@@ -616,8 +717,18 @@ final class Fase3GovernanceFinanceTest extends TestCase
         $shipment->lines()->create([
             'purchasable_type' => $product->getMorphClass(),
             'purchasable_id' => $product->id,
-            'qty' => 1,
+            'qty' => $qty,
         ]);
+    }
+
+    private function reserveAtCheckout(Order $order, Product $product, Inventory $inventory, int $unitCost, int $qty): void
+    {
+        OrderItem::query()->create([
+            'order_id' => $order->id, 'name' => $product->name, 'sku' => 'SKU-'.$product->id, 'quantity' => $qty,
+            'unit_price_amount' => 100000, 'unit_cost_amount' => $unitCost,
+            'product_type' => $product->getMorphClass(), 'product_id' => $product->id,
+        ]);
+        $product->decreaseStock($inventory->id, $qty, reference: $order);
     }
 
     private function assertCostOfGoodsBooked(Order $order, User $staff, int $cogs): void

@@ -47,3 +47,4 @@ L2	REVIEW-909792b	w3		909792b				readiness-wave3-review-909792b		done		Astra: CH
 FV	FINAL-VERIFY	w3		candidate b15d47a..47ecf04	candidate	qa/candidate	:8180	readiness-wave3-final-verify		done		10 PASS, 2 FAIL (L3-027 D-FV-001, L3-029 D-FV-002); D-FV-003 low; commits b396694..a7d31df
 FV	FIX-FV	w3	2026-12-12T00:44+0700	D-FV-001/002/003 + reconcile tax	candidate	qa/candidate		readiness-wave3-fix-fv		running	2h	claude-opus-5-5 xhigh; cross-family review after
 FV	REVIEW-FIX-FV	w3	2026-12-12T01:06+0700	a7d31df..66166c3	candidate	qa/candidate		readiness-wave3-review-fix-fv		running	2h	Astra, cross-family (account access)
+FV	FIX-FV-R2	w3	2026-12-12T01:11+0700	review fix-fv-w3 findings	candidate	qa/candidate		readiness-wave3-fix-fv-r2		running	2h	claude-opus-5-5 xhigh; re-review by Astra after

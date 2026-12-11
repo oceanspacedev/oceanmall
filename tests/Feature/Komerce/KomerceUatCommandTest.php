@@ -23,6 +23,12 @@ final class KomerceUatCommandTest extends TestCase
 
     public function test_uat_command_fails_closed_when_production_gates_are_missing(): void
     {
+        // The machine running the suite must not supply a backup: no backup env
+        // (BACKUP_DISK, DB_BACKUP_PATH) and no files under storage/app/backups.
+        config()->set('komerce.uat.backup_disk', null);
+        config()->set('komerce.uat.db_backup_path', null);
+        $this->app->useStoragePath(sys_get_temp_dir().'/oceanmall-uat-no-backups-'.bin2hex(random_bytes(4)));
+
         Http::fake([
             '*' => Http::response(['meta' => ['code' => 401]], 401),
         ]);

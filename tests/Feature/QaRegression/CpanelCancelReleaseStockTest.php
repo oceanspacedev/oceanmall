@@ -405,7 +405,7 @@ final class CpanelCancelReleaseStockTest extends TestCase
     {
         return $this->customer->notifications()
             ->get()
-            ->filter(static fn ($notification): bool => (int) ($notification->data['order_id'] ?? 0) === (int) $order->id
+            ->filter(static fn ($notification): bool => ($notification->data['order_id'] ?? null) === (int) $order->id
                 && ($notification->data['type'] ?? null) === OrderNotificationType::Cancelled->value)
             ->count();
     }

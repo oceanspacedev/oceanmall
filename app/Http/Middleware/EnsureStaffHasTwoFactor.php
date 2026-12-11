@@ -11,12 +11,13 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Second factor for staff on every /cpanel request: Shopper's pages, the staff
- * routes in routes/web.php (web group) and Livewire updates of /cpanel
- * components, decided on the update request itself, where every component's
- * name and page are visible. (Livewire also runs this persistently with a fake
- * request carrying the page's path and route, which cannot tell an update from
- * a page view.)
+ * Second factor for staff on every /cpanel request except Shopper's static
+ * assets: Shopper's pages (through DispatchShopperForStaffOnly, which every
+ * Shopper route runs), the staff routes in routes/web.php (web group) and
+ * Livewire updates of /cpanel components, decided on the update request
+ * itself, where every component's name and page are visible. (Livewire also
+ * runs this persistently with a fake request carrying the page's path and
+ * route, which cannot tell an update from a page view.)
  *
  * A staff member who holds a second factor must have passed it in this
  * session: the storefront /login and /cpanel/login share the `web` guard and
@@ -107,7 +108,9 @@ final class EnsureStaffHasTwoFactor
             return $next($request);
         }
 
-        if ($request->routeIs('shopper.profile', 'shopper.logout', 'shopper.login')) {
+        // Shopper sends an unconfigured store to initialize and a refusal to
+        // forbidden; refusing those here would bounce between them and profile.
+        if ($request->routeIs('shopper.profile', 'shopper.logout', 'shopper.login', 'shopper.initialize', 'shopper.forbidden')) {
             return $next($request);
         }
 
@@ -122,7 +125,7 @@ final class EnsureStaffHasTwoFactor
     {
         $prefix = trim((string) config('shopper.admin.prefix', 'cpanel'), '/');
 
-        return $request->is($prefix, $prefix.'/*');
+        return $request->is($prefix, $prefix.'/*') && ! $request->routeIs('shopper.asset');
     }
 
     /**

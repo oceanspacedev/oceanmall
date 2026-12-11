@@ -10,6 +10,7 @@ use App\Livewire\Shopper\Settings\UsersRole;
 use App\Livewire\Shopper\SlideOvers\CreateTeamMember;
 use App\Models\User;
 use Database\Seeders\GranularPermissionsSeeder;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Shopper\Models\Permission;
@@ -66,28 +67,54 @@ final class CpanelRbacEscalationTest extends TestCase
 
         $this->assertFalse($managerRole->fresh()->hasPermissionTo('orders.refund'));
 
-        // 2) Non-admin cannot grant access_dashboard to customer `user` role.
-        Livewire::actingAs($manager)
-            ->test(TeamPermissions::class, ['role' => $userRole])
-            ->call('togglePermission', $dashPerm->id)
-            ->assertForbidden();
+        // 2) Non-admin cannot grant access_dashboard to customer `user` role. Since
+        //    Shopper 2.12 the customer role's permissions cannot even be opened.
+        $this->withoutExceptionHandling();
+        $this->assertThrows(
+            fn () => Livewire::actingAs($manager)
+                ->test(TeamPermissions::class, ['role' => $userRole])
+                ->call('togglePermission', $dashPerm->id),
+            AuthorizationException::class,
+        );
+        $this->withExceptionHandling();
 
         $this->assertFalse($userRole->fresh()->hasPermissionTo('access_dashboard'));
 
         // 3) Non-admin cannot edit role details or create/generate permissions.
+        //    Shopper 2.12 refuses to open the customer role's page at all.
+        $this->withoutExceptionHandling();
+        $this->assertThrows(
+            fn () => Livewire::actingAs($manager)
+                ->test(TeamRoles::class, ['role' => $userRole])
+                ->set('data.name', 'user')
+                ->set('data.display_name', 'Tampered')
+                ->call('save'),
+            AuthorizationException::class,
+        );
+        $this->withExceptionHandling();
+
         Livewire::actingAs($manager)
-            ->test(TeamRoles::class, ['role' => $userRole])
-            ->set('data.name', 'user')
+            ->test(TeamRoles::class, ['role' => $financeRole])
             ->set('data.display_name', 'Tampered')
             ->call('save')
             ->assertForbidden();
 
+        $this->assertSame('Finance Ops', $financeRole->fresh()->display_name);
+
         $this->assertSame('User', $userRole->fresh()->display_name);
 
         Livewire::actingAs($manager)
-            ->test(TeamRoles::class, ['role' => $adminRole])
+            ->test(TeamRoles::class, ['role' => $financeRole])
             ->assertActionHidden('createPermission')
             ->assertActionHidden('generatePermissions');
+
+        // Since Shopper 2.12 a non-admin cannot open the administrator role either.
+        $this->withoutExceptionHandling();
+        $this->assertThrows(
+            fn () => Livewire::actingAs($manager)->test(TeamRoles::class, ['role' => $adminRole]),
+            AuthorizationException::class,
+        );
+        $this->withExceptionHandling();
 
         // 4) Non-admin cannot mint a staff account in a higher-privileged role they lack permissions for.
         Livewire::actingAs($manager)

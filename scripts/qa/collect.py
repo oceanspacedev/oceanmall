@@ -67,6 +67,22 @@ for folder in sorted(LANES.glob("*/docs/production-readiness/lanes/*")):
             row["source"] = str(worktree)
             defects.append(row)
 
+
+
+def owned(rows_):
+    """One row per id. After lanes merge each other a lane folder exists in several
+    worktrees: keep the copy from the worktree named after the lane."""
+    best = {}
+    for row in rows_:
+        key = (row["lane"], row["id"])
+        owner = Path(row["source"]).name.lower().startswith(row["lane"].lower() + "-")
+        if key not in best or (owner and not best[key][0]):
+            best[key] = (owner, row)
+    return [row for _, row in best.values()]
+
+
+scenarios, defects = owned(scenarios), owned(defects)
+
 write(OUT / "scenarios.tsv", ["lane", "id", "critical", "title", "roles", "status", "evidence", "notes", "source"], scenarios)
 write(OUT / "lane-defects.tsv", ["lane", "id", "severity", "status", "area", "title", "fix", "regression_test", "scenario", "source"], defects)
 

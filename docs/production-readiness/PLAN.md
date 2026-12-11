@@ -72,10 +72,16 @@ Riskiest unknown first. Each box closes only with a decision-trail row that carr
 
 ## Queue (work waiting for a provider)
 
-Provider state on 2026-12-11 at 13:20 WIB: Antigravity quota exhausted until about 15:05 WIB.
-Codex workspace out of credits until the operator refills it. Claude is the only provider running.
-Keep at most five Claude agents at once and start no new one for queued work while five run.
-When Gemini is back, run one Gemini agent at a time at `thought_level=high`.
+Recovery dispatch on 2026-12-11 after the operator explicitly authorized alternative models:
+Claude L4, L6, FIX-L2L3 and L7 round 3 are confirmed failed on quota and cancelled before replacement.
+L1 completed; its report is available and must not be restarted as a failed task.
+Four asynchronous replacements were accepted with status `starting` (execution and quota not yet verified):
+L4 = acpRegistry_devin/swe-2-1-medium; L6 = acpRegistry_devin/gpt-6-2-astra-medium;
+FIX-L2L3 = cursor/grok-4.7; L7 initially = cursor/gemini-4-neon. All request high reasoning.
+Update: Cursor rejected Gemini as not included in weekly usage. Its delegate was cancelled and replaced by cursor/grok-4.7 (L7 round 5, accepted as starting). No credits purchased. L7 and FIX-L2L3 now share a model family, so they cannot independently review each other's sensitive fixes.
+Each continues its exclusive existing lane worktree, preserves uncommitted work, and leaves hub integration to the parent.
+No replacement may start subagents. Cross-family review is still required for sensitive fixes; a different provider running the same model family is not independent review.
+Prior direct Codex and Antigravity quota failures are not assumed resolved. Completion wakes the parent; do not poll replacements.
 
 | # | Work | Needs | Notes |
 |---|---|---|---|

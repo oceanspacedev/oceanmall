@@ -290,9 +290,10 @@ final class FinanceReportService
 
         $unitsOut ??= self::unitsOutOfCancelled(collect([$order]))[$order->id] ?? [];
 
-        // Lines of one product share its units: each unit is booked once.
+        // Lines of one product share its units: each unit is booked once, to
+        // the lowest line id first (the ledger names the product, not the line).
         $cogs = 0;
-        foreach ($order->items as $item) {
+        foreach ($order->items->sortBy('id') as $item) {
             $key = $item->product_type.':'.$item->product_id;
             $units = min((int) $item->quantity, max(0, $unitsOut[$key] ?? 0));
             $unitsOut[$key] = ($unitsOut[$key] ?? 0) - $units;

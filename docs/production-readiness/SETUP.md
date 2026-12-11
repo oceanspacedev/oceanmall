@@ -29,7 +29,7 @@ QA_REDIS_DB=12 scripts/qa/from-zero.sh ../oceanmall-parity 8210 --profile parity
 ```
 
 The script creates a git worktree, then runs exactly the README steps: `composer install`,
-`.env` from `.env.example`, `key:generate`, `migrate`, `db:seed`, `npm ci`, `npm run build`. It ends by
+`.env` from `.env.example`, `key:generate`, `migrate`, `db:seed`, `npm ci`, `npm run build`, plus `storage:link`, which the README omits (defect D-009). It ends by
 starting the web server, the queue worker and the scheduler and fails unless the storefront
 answers 200. It takes 20 to 45 seconds with warm package caches.
 
@@ -46,6 +46,7 @@ php artisan key:generate
 touch database/database.sqlite
 php artisan migrate
 php artisan db:seed
+php artisan storage:link   # missing from the README: without it no product image is served (HTTP 403)
 npm ci
 npm run build
 scripts/qa/services.sh up     # web on the APP_URL port, queue:work, schedule:work

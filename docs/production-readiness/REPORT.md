@@ -1,6 +1,6 @@
 # OceanMall production readiness report
 
-Last updated 2026-12-11 13:15 WIB. Branch `qa/production-readiness`, based on `origin/staging` `de63c69`.
+Last updated 2026-12-11 13:45 WIB. Branch `qa/production-readiness`, based on `origin/staging` `de63c69`.
 
 ## Recommendation
 
@@ -20,10 +20,10 @@ commits (2,932 added lines) were never built or tested in CI. The fix is on this
 | 4. Komerce sandbox | connectivity VERIFIED, flows NOT TESTED yet | `evidence/komerce/` |
 | 5. Cross-module consistency | NOT TESTED yet | lane L6 builds the reconcile check |
 | 6. Money and stock accuracy | NOT TESTED yet | lanes L1, L2, L6 |
-| 7. No release blockers | 1 high defect found and fixed here, not yet on `staging` | [defects.tsv](defects.tsv) |
+| 7. No release blockers | 2 high defects found: CI red (fixed here, not yet on `staging`) and vulnerable dependencies (open) | [defects.tsv](defects.tsv) |
 | 8. Security boundaries | NOT TESTED yet | lane L5 queued |
 | 9. Failure and recovery | NOT TESTED yet | lanes L1, L2, L4 |
-| 10. Nothing regressed | PHPUnit 1438/1438 on SQLite; PostgreSQL run in progress | `evidence/baseline/` |
+| 10. Nothing regressed | PHPUnit 1438/1438 on SQLite, 1423/1438 on PostgreSQL; Playwright 23/24 | `evidence/baseline/` |
 | 11. Risks documented | in progress | this file |
 
 ## Local setup
@@ -56,9 +56,13 @@ Full list with evidence: [defects.tsv](defects.tsv).
 | Id | Severity | State | What |
 |---|---|---|---|
 | D-001 | high | fixed here (`86609c1`) | CI red on `staging`: ESLint fails, so build and PHPUnit never ran for two commits |
+| D-010 | high | open, lane L5 | Known vulnerabilities in locked dependencies: PHP 2 critical and 18 high, web npm 3 critical and 8 high, mobile npm 2 critical and 10 high. CI hides the PHP audit |
 | D-003 | medium | fixed here (`7ac5e1a`) | Test suite stalls 30 s per unfaked provider call on Macs with Herd or Valet |
+| D-009 | medium | fixed in the setup script, README open | README never runs `storage:link`, so no product image is served on a fresh environment |
+| D-011 | medium | open, lane L7 | 14 of 1438 tests do not pass on PostgreSQL, the production database. First read: test assumptions, not product faults |
 | D-005 | medium | open | `vue-tsc` fails with 3 type errors and CI does not run it |
-| D-002, D-004, D-006, D-007, D-008 | low | open | README clone URL, stale `composer.lock`, warehouse seeded without pin point, SQLite lock on the default dev setup, build rewrites tracked files |
+| D-004 | low | fixed here (`b72548e`) | `composer.lock` out of date with `composer.json` |
+| D-002, D-006, D-007, D-008, D-012 | low | open | README clone URL, warehouse seeded without pin point, SQLite lock on the default dev setup, build rewrites tracked files, a racy Playwright checkout test |
 
 ## Komerce sandbox validation
 
@@ -81,12 +85,13 @@ webhook URL is registered. Webhook handling is exercised with locally signed req
 | Suite | Result | Where |
 |---|---|---|
 | PHPUnit on SQLite | 1438 passed, 10,537 assertions, 123 s | `evidence/baseline/phpunit-after-hermetic-hosts.txt` |
-| PHPUnit on PostgreSQL 17 | running | `evidence/baseline/phpunit-postgresql.txt` |
+| PHPUnit on PostgreSQL 17 | 1423 passed, 4 failed, 10 errors, 1 skipped (D-011) | `evidence/baseline/phpunit-postgresql.txt` |
 | ESLint | clean after D-001 | `npm run lint:check` |
 | vue-tsc | 3 errors (D-005) | `npm run types:check` |
 | Mobile typecheck, format, colour tokens | pass | `cd mobile && npm run check` |
 | Mobile unit tests | 31 passed | `cd mobile && npm test` |
-| Playwright storefront suite (24 tests) | not run yet | `npm run test:e2e` |
+| Playwright storefront suite (24 tests) | 23 passed, 1 failed (D-012) | `evidence/baseline/playwright-storefront.txt` |
+| Dependency audits | PHP 166 advisories, web npm 27, mobile npm 25 (D-010) | `evidence/security/composer-audit.json` |
 
 ## Remaining risks and blockers
 

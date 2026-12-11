@@ -234,8 +234,9 @@ final class OrderFulfillment extends ShopperFulfillment
         $hasUnfulfilledProviderShipment = $providerShipments->contains(
             static fn (OrderShipment $shipment): bool => trim((string) ($shipment->awb ?: $shipment->tracking_number)) === '',
         );
-        $hasProviderRegisteredShipment = $providerShipments->contains(
-            static fn (OrderShipment $shipment): bool => filled($shipment->external_reference),
+        $hasPickupRequested = $providerShipments->contains(
+            static fn (OrderShipment $shipment): bool => trim((string) ($shipment->awb ?: $shipment->tracking_number)) === ''
+                && ShipmentMetadata::pickupRequested($shipment),
         );
 
         $presenter = resolve(OrderShipmentOpsPresenter::class);
@@ -256,7 +257,7 @@ final class OrderFulfillment extends ShopperFulfillment
             'isCodOrder' => OrderPaymentType::isCod($this->order),
             'providerAwbs' => $providerAwbs,
             'hasUnfulfilledProviderShipment' => $fulfiller !== null && $hasUnfulfilledProviderShipment,
-            'hasPickupRequested' => $fulfiller !== null && $hasUnfulfilledProviderShipment && $hasProviderRegisteredShipment,
+            'hasPickupRequested' => $hasPickupRequested,
             'allShipmentsCancelled' => $allShipmentsCancelled,
             'canPrintProviderLabel' => $fulfiller !== null && $allAwbs !== [] && $presenter->printableCount($shipmentCards) > 0,
             'printProviderLabelText' => ($providerAwbs !== [] && $fulfiller !== null)

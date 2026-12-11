@@ -220,6 +220,28 @@ final class ShopperShippingLabelRajaOngkirTest extends TestCase
             ->assertNoRedirect();
     }
 
+    public function test_shopper_fulfillment_does_not_report_a_pickup_when_only_the_order_was_registered(): void
+    {
+        $this->fakeDelivery();
+        $admin = $this->admin();
+        [$order, $shipment] = $this->paidOrderWithShipment();
+        $shipment->update([
+            'metadata' => [
+                'komerce' => [
+                    'order_no' => 'RO-REGISTERED',
+                    'order_id' => '31003',
+                    'fulfillment_error' => 'The pickup request failed.',
+                ],
+            ],
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(OrderFulfillment::class, ['order' => $order])
+            ->assertSee('The pickup request failed.', false)
+            ->assertSee('Terbitkan Resi Komerce', false)
+            ->assertDontSee('Pickup kurir sudah dijadwalkan', false);
+    }
+
     /**
      * @return array{0: Order, 1: OrderShipment}
      */

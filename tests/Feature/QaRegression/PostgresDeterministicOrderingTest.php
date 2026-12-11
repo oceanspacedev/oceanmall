@@ -28,6 +28,10 @@ use Tests\TestCase;
  * explicit ORDER BY return updated rows last. Allocation and shipment sync must
  * order by primary key so shipment sequence and split-item bindings stay
  * deterministic on PostgreSQL.
+ *
+ * Both tests also run on SQLite and pin the same id order there. Without ORDER BY,
+ * SQLite reads order shipments through the (order_id, inventory_id) index, so the
+ * id order changed SQLite's outcome too, deliberately.
  */
 final class PostgresDeterministicOrderingTest extends TestCase
 {
@@ -147,13 +151,10 @@ final class PostgresDeterministicOrderingTest extends TestCase
 
         resolve(SyncOrderShippingFromShipments::class)->handle($order->fresh());
 
-        $shipping1 = OrderShipping::query()
-            ->where('order_id', $order->id)
-            ->where('tracking_number', 'AWB-PG-1')
-            ->sole();
-
+        // The unbound item goes to the first parcel by id, AWB-PG-1 (delivered), on
+        // both databases. Before ORDER BY id, SQLite bound it to the returned parcel AWB-PG-2.
         $item = OrderItem::query()->where('order_id', $order->id)->sole();
-        $this->assertSame($shipping1->id, $item->order_shipping_id);
+        $this->assertSame('AWB-PG-1', OrderShipping::query()->find($item->order_shipping_id)?->tracking_number);
         $this->assertSame(FulfillmentStatus::Delivered, $item->fulfillment_status);
 
         $ensured = resolve(EnsureOrderShipments::class)->handle($order->fresh());

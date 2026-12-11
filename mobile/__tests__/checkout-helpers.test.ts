@@ -9,6 +9,7 @@ import {
   findPlacedOrderWith,
   isCodPaymentMethod,
   matchPlacedOrder,
+  orderRefused,
   paymentDisabledReason,
   paymentLimitNote,
   rateCodStatus,
@@ -16,7 +17,13 @@ import {
   resolveDestinationSearchError,
   resolveEmptyShippingHint,
 } from '@/lib/checkout-helpers';
-import type { OrderSummary, PaymentMethodOption, ShippingRate } from '@/lib/api';
+import {
+  ApiError,
+  type OrderSummary,
+  type PaymentMethodOption,
+  type ShippingRate,
+} from '@/lib/api';
+import { TimeoutError } from '@/lib/network';
 
 describe('checkout-helpers: empty shipping rates & hints', () => {
   it('prioritizes shipping_rates_hint over generic fallback across failure reasons', () => {
@@ -297,5 +304,15 @@ describe('checkout-helpers: COD timeout order recovery & misc', () => {
       resolveDestinationSearchError(new Error('boom'), (_err, fallback) => fallback ?? ''),
       'Pencarian kecamatan sedang gangguan. Coba lagi beberapa menit.'
     );
+  });
+});
+
+describe('checkout-helpers: refused order', () => {
+  it('reloads checkout only when the server refused the order', () => {
+    const changed = 'Harga di keranjangmu berubah. Total pesananmu sekarang Rp165.000.';
+    assert.equal(orderRefused(new ApiError(changed, 422, { message: changed })), true);
+    assert.equal(orderRefused(new ApiError('Checkout sedang diproses.', 409, {})), false);
+    assert.equal(orderRefused(new TimeoutError()), false);
+    assert.equal(orderRefused(null), false);
   });
 });

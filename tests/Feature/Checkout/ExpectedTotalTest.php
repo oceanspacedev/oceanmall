@@ -1,0 +1,260 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Checkout;
+
+use App\Models\Product;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Inertia\Testing\AssertableInertia as Assert;
+use Laravel\Sanctum\Sanctum;
+use Shopper\Core\Enum\DiscountApplyTo;
+use Shopper\Core\Enum\DiscountEligibility;
+use Shopper\Core\Enum\DiscountRequirement;
+use Shopper\Core\Enum\DiscountType;
+use Shopper\Core\Models\Carrier;
+use Shopper\Core\Models\CarrierOption;
+use Shopper\Core\Models\Country;
+use Shopper\Core\Models\Currency;
+use Shopper\Core\Models\Discount;
+use Shopper\Core\Models\Inventory;
+use Shopper\Core\Models\Order;
+use Shopper\Core\Models\PaymentMethod;
+use Shopper\Core\Models\Price;
+use Shopper\Core\Models\Setting;
+use Shopper\Core\Models\Zone;
+use Tests\TestCase;
+
+/**
+ * A-SF-01: place order charges the total the buyer confirmed, or refuses.
+ * Cart lines keep the price from the moment they were added and CreateOrder
+ * charges the live price: a price raised (or a promo ended) between the
+ * checkout page and the click was charged without the buyer seeing it.
+ */
+final class ExpectedTotalTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private CarrierOption $option;
+
+    private PaymentMethod $payment;
+
+    private Inventory $inventory;
+
+    private Currency $currency;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Http::preventStrayRequests();
+        Http::fake();
+
+        $manifest = public_path('build/manifest.json');
+        $this->withHeader('X-Inertia-Version', file_exists($manifest) ? hash_file('xxh128', $manifest) : '');
+
+        $this->currency = Currency::query()->where('code', 'IDR')->first()
+            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        $country = Country::factory()->create(['cca2' => 'ID']);
+
+        $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $this->currency->id]);
+        $zone->countries()->attach($country->id);
+
+        $carrier = Carrier::query()->create(['name' => 'Kurir Toko', 'slug' => 'manual', 'driver' => 'manual', 'is_enabled' => true]);
+        $zone->carriers()->attach($carrier->id);
+
+        $this->option = CarrierOption::query()->create([
+            'carrier_id' => $carrier->id,
+            'zone_id' => $zone->id,
+            'name' => 'Reguler',
+            'price' => 15000,
+            'is_enabled' => true,
+        ]);
+
+        $this->payment = PaymentMethod::factory()->create(['title' => 'Transfer Bank', 'slug' => 'bank-transfer', 'driver' => 'manual', 'is_enabled' => true]);
+        $zone->paymentMethods()->attach($this->payment->id);
+
+        $this->inventory = Inventory::factory()->create(['is_default' => true, 'country_id' => $country->id]);
+
+        Setting::query()->updateOrCreate(['key' => 'default_currency_id'], ['value' => $this->currency->id]);
+        Cache::flush();
+    }
+
+    public function test_web_refuses_a_raised_price_and_the_page_then_shows_the_new_total(): void
+    {
+        $product = $this->stockedProduct(100000);
+        $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
+        $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+
+        $this->assertSame(115000, $this->webShownTotal());
+
+        $this->setPrice($product, 150000);
+
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => 115000])
+            ->assertSessionHasErrors(['order' => 'Harga di keranjangmu berubah. Total pesananmu sekarang Rp165.000. Periksa lagi sebelum membuat pesanan.']);
+        $this->assertSame(0, Order::query()->count());
+
+        $this->assertSame(165000, $this->webShownTotal());
+
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => 165000])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(165000, (int) Order::query()->sole()->price_amount);
+    }
+
+    public function test_web_asks_for_the_courier_again_when_its_quote_changed_since_it_was_picked(): void
+    {
+        $product = $this->stockedProduct(100000);
+        $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
+        $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+
+        // The page would show the new quote while the order charges the picked 15.000.
+        $this->option->update(['price' => 20000]);
+
+        $this->get(route('shop.checkout.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('step', 2)->where('selectedDeliveryOption', null));
+    }
+
+    public function test_app_refuses_a_raised_price_and_checkout_then_shows_the_new_total(): void
+    {
+        $product = $this->stockedProduct(100000);
+        $this->appCheckout($product);
+
+        $this->assertSame(115000, $this->appShownTotal());
+
+        $this->setPrice($product, 150000);
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 115000])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Harga di keranjangmu berubah. Total pesananmu sekarang Rp165.000. Periksa lagi sebelum membuat pesanan.');
+        $this->assertSame(0, Order::query()->count());
+
+        $this->assertSame(165000, $this->appShownTotal());
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 165000])
+            ->assertCreated()
+            ->assertJsonPath('data.amount', 165000);
+    }
+
+    public function test_app_builds_that_send_no_expected_total_still_place_orders(): void
+    {
+        $product = $this->stockedProduct(100000);
+        $this->appCheckout($product);
+
+        $this->setPrice($product, 150000);
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id])
+            ->assertCreated()
+            ->assertJsonPath('data.amount', 165000);
+    }
+
+    public function test_a_promo_that_ended_before_the_click_is_reported_and_nothing_is_charged(): void
+    {
+        Discount::query()->create([
+            'code' => 'RAME10', 'is_active' => true, 'type' => DiscountType::Percentage, 'value' => 10,
+            'apply_to' => DiscountApplyTo::Order->value, 'min_required' => DiscountRequirement::None->value,
+            'eligibility' => DiscountEligibility::Everyone->value, 'usage_limit' => 10, 'total_use' => 0,
+            'start_at' => now()->subDay(), 'end_at' => now()->addDay(),
+        ]);
+        $product = $this->stockedProduct(100000);
+        $this->appCheckout($product, coupon: 'RAME10');
+
+        $this->assertSame(105000, $this->appShownTotal());
+
+        Discount::query()->where('code', 'RAME10')->update(['is_active' => false]);
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 105000])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Kode promo RAME10 sudah tidak berlaku. Total pesananmu sekarang Rp115.000. Periksa lagi sebelum membuat pesanan.');
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(115000, $this->appShownTotal());
+    }
+
+    private function webShownTotal(): int
+    {
+        $total = null;
+
+        $this->get(route('shop.checkout.index'))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) use (&$total): void {
+                $props = $page->toArray()['props'];
+                $delivery = collect($props['deliveryOptions'])
+                    ->first(fn (array $option): bool => (string) $option['service_code'] === (string) $props['selectedDeliveryOption']);
+                $total = (int) $props['cartContext']['total'] + (int) ($delivery['amount'] ?? 0);
+            });
+
+        return (int) $total;
+    }
+
+    private function appCheckout(Product $product, ?string $coupon = null): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        $this->postJson('/api/v1/cart/items', ['product_id' => $product->id, 'quantity' => 1])->assertOk();
+
+        if ($coupon !== null) {
+            $this->postJson('/api/v1/cart/coupon', ['code' => $coupon])->assertOk();
+        }
+
+        $this->postJson('/api/v1/checkout/shipping-address', $this->address())->assertOk();
+        $this->postJson('/api/v1/checkout/shipping-option', ['service_code' => (string) $this->option->id])->assertOk();
+    }
+
+    /** What the app shows as the order total: goods plus the picked courier. */
+    private function appShownTotal(): int
+    {
+        $data = $this->getJson('/api/v1/checkout')->assertOk()->json('data');
+
+        return (int) $data['cart']['totals']['total'] + (int) ($data['shipping_option']['amount'] ?? 0);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function address(): array
+    {
+        return [
+            'first_name' => 'Budi',
+            'last_name' => 'Santoso',
+            'street_address' => 'Jl. Merdeka 1',
+            'postal_code' => '45153',
+            'city' => 'Cirebon',
+            'state' => 'Jawa Barat',
+            'phone_number' => '081234567890',
+        ];
+    }
+
+    private function stockedProduct(int $amount): Product
+    {
+        $product = Product::factory()->standard()->create([
+            'published_at' => now()->subDay(),
+            'name' => 'Kabel Data',
+            'weight_value' => 0.5,
+            'weight_unit' => 'kg',
+        ]);
+        $product->mutateStock($this->inventory->id, 10);
+
+        Price::query()->create([
+            'priceable_type' => $product->getMorphClass(),
+            'priceable_id' => $product->id,
+            'amount' => $amount,
+            'currency_id' => $this->currency->id,
+        ]);
+
+        return $product;
+    }
+
+    private function setPrice(Product $product, int $amount): void
+    {
+        Price::query()
+            ->where('priceable_type', $product->getMorphClass())
+            ->where('priceable_id', $product->id)
+            ->update(['amount' => $amount]);
+    }
+}

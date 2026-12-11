@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Shop;
 
 use App\Actions\Cart\AddToCart;
+use App\Actions\Cart\RefreshCartLines;
 use App\CheckoutSession;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
@@ -29,6 +30,11 @@ final class CartController extends Controller
             ProductVariant::class => ['media', 'product.media'],
             Product::class => ['media'],
         ]);
+
+        $notices = $cart ? resolve(RefreshCartLines::class)->handle($cart) : [];
+        if ($notices !== []) {
+            Inertia::flash('toast', ['type' => 'info', 'message' => implode(' ', $notices)]);
+        }
 
         $context = $cart
             ? resolve(CartManager::class)->calculate($cart)

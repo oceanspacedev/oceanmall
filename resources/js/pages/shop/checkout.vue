@@ -783,7 +783,10 @@ function submitShipping(): void {
 }
 
 function placeOrder(): void {
-    paymentForm.post(checkout.placeOrder.url(), { preserveScroll: true });
+    // The server refuses the order when it would charge another total.
+    paymentForm
+        .transform((data) => ({ ...data, expected_total: total.value }))
+        .post(checkout.placeOrder.url(), { preserveScroll: true });
 }
 
 function lineImage(line: Cart['lines'][number]): string | null {

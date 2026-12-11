@@ -143,6 +143,14 @@ export function paymentDisabledReason(
   return null;
 }
 
+/**
+ * Place order was refused (a price or promo changed, stock sold out meanwhile): the checkout is
+ * loaded again, so the screen shows what an order would cost now next to the server's message.
+ */
+export function orderRefused(error: unknown): boolean {
+  return (error as { status?: unknown } | null)?.status === 422;
+}
+
 export function resolveEmptyShippingHint({
   addressPresent,
   searchEnabled,

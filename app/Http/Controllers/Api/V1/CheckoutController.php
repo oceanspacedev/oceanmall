@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Cart\RefreshCartLines;
 use App\Actions\Checkout\AttachCartShippingAddress;
 use App\Actions\Checkout\BuildShippingPackages;
 use App\Actions\Checkout\FetchDeliveryRates;
@@ -63,6 +64,7 @@ final class CheckoutController extends Controller
             ProductVariant::class => ['media', 'product.media'],
             Product::class => ['media'],
         ]);
+        resolve(RefreshCartLines::class)->handle($cart);
         $state = $this->checkoutState->get($user);
         $address = is_array($state['shipping_address'] ?? null) ? $state['shipping_address'] : null;
         $capabilities = resolve(ShippingCapabilities::class);
@@ -344,6 +346,8 @@ final class CheckoutController extends Controller
     {
         $data = $request->validate([
             'payment_method_id' => ['required', 'integer'],
+            // The total the app showed; builds released before it send none.
+            'expected_total' => ['nullable', 'integer', 'min:0'],
         ]);
 
         $user = $this->customer($request);
@@ -394,7 +398,7 @@ final class CheckoutController extends Controller
         }
 
         try {
-            $order = resolve(CreateOrder::class)->handle($checkout, $cart);
+            $order = resolve(CreateOrder::class)->handle($checkout, $cart, $data['expected_total'] ?? null);
         } catch (HttpExceptionInterface $e) {
             return response()->json([
                 'message' => $e->getMessage() !== '' ? $e->getMessage() : 'Gagal membuat pesanan.',

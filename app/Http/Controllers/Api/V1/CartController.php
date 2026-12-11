@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Cart\RefreshCartLines;
 use App\Http\Controllers\Controller;
 use App\Models\DiscountRedemption;
 use App\Models\Product;
@@ -252,6 +253,7 @@ final class CartController extends Controller
             ProductVariant::class => ['media', 'product.media'],
             Product::class => ['media'],
         ]);
+        resolve(RefreshCartLines::class)->handle($cart);
         $context = $cart->lines->isEmpty()
             ? null
             : resolve(CartManager::class)->calculate($cart);

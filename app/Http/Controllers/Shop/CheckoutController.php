@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Shop;
 
+use App\Actions\Cart\RefreshCartLines;
 use App\Actions\Checkout\AttachCartShippingAddress;
 use App\Actions\Checkout\BuildShippingPackages;
 use App\Actions\Checkout\FetchDeliveryRates;
@@ -89,6 +90,12 @@ final class CheckoutController extends Controller
             ProductVariant::class => ['media', 'product.media'],
             Product::class => ['media'],
         ]);
+
+        $notices = resolve(RefreshCartLines::class)->handle($cart);
+        if ($notices !== []) {
+            Inertia::flash('toast', ['type' => 'info', 'message' => implode(' ', $notices)]);
+        }
+
         $context = resolve(CartManager::class)->calculate($cart);
 
         $checkoutCartId = session()->get('checkout_cart_id');
@@ -160,8 +167,12 @@ final class CheckoutController extends Controller
             // customer picks the courier again.
             $plan = CheckoutSession::allocationPlan();
 
+            // A picked rate the couriers now quote at another price (or no
+            // longer quote) is picked again too: the page shows the quote,
+            // the order charges the picked rate.
             if ($shippingOption && $allocation !== null && $plan instanceof AllocationPlan
-                && ! resolve(SelectedShipmentRates::class)->coverPlan($plan, $checkout)) {
+                && (! resolve(SelectedShipmentRates::class)->coverPlan($plan, $checkout)
+                    || ! $this->pickedRatesStillQuoted($plan, $checkout, $deliveryOptionsByShipment))) {
                 session()->forget([CheckoutSession::SHIPPING_OPTION, CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT, ...self::CONFIRM_PAYMENT_KEYS]);
                 $checkout = session()->get(CheckoutSession::KEY, []);
                 $shippingOption = null;
@@ -633,6 +644,7 @@ final class CheckoutController extends Controller
     {
         $data = $request->validate([
             'payment_method_id' => ['required', 'integer'],
+            'expected_total' => ['nullable', 'integer', 'min:0'],
         ]);
 
         [$selectedMethod, $error] = $this->resolveSelectedMethod((int) $data['payment_method_id']);
@@ -676,7 +688,7 @@ final class CheckoutController extends Controller
         $order = null;
 
         try {
-            $order = resolve(CreateOrder::class)->handle();
+            $order = resolve(CreateOrder::class)->handle(null, null, $data['expected_total'] ?? null);
 
             // A notification that cannot be stored or mailed never stops the
             // checkout: the cart is still cleared and the payment initiated.
@@ -966,6 +978,28 @@ final class CheckoutController extends Controller
                 'return_url' => route('shop.checkout.confirm-return', ['driver' => $prepared['driver']]),
             ],
         ];
+    }
+
+    /**
+     * Every package's picked rate is still quoted, at the price it was picked at.
+     *
+     * @param  array<string, mixed>  $checkout
+     * @param  array<int|string, array<int, array<string, mixed>>>  $deliveryOptionsByShipment
+     */
+    private function pickedRatesStillQuoted(AllocationPlan $plan, array $checkout, array $deliveryOptionsByShipment): bool
+    {
+        $rates = resolve(SelectedShipmentRates::class);
+
+        foreach ($plan->shipments as $shipment) {
+            $picked = $rates->forShipment($shipment, $checkout, count($plan->shipments));
+            $quote = SelectedRate::pick($deliveryOptionsByShipment[$shipment->inventory_id] ?? [], SelectedRate::optionKeyOf($picked));
+
+            if ($quote === null || (int) ($quote['amount'] ?? 0) !== (int) ($picked['amount'] ?? $picked['price'] ?? 0)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

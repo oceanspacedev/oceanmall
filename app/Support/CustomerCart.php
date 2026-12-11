@@ -186,6 +186,9 @@ final class CustomerCart
 
     private function useExistingCustomerCart(User $user): void
     {
+        // The checkout in this session was made for the cart it held before.
+        session()->forget([CheckoutSession::KEY, ...CheckoutSession::CONFIRM_PAYMENT_KEYS, 'checkout_cart_id']);
+
         $existing = $this->findCustomer($user);
 
         if ($existing instanceof Cart) {

@@ -7,6 +7,7 @@ namespace Tests\Feature\Security;
 use App\Models\User;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
@@ -241,6 +242,25 @@ final class RevokedAccountLoginTest extends TestCase
             $this->assertSame(1, $lookups, $password.': Shopper looked the refused account up again');
         }
         $this->assertGuest();
+    }
+
+    /** A refused account's generic failure leaves the form as an unknown email's does. */
+    public function test_a_refused_accounts_generic_failure_leaves_the_same_form_state_as_an_unknown_email(): void
+    {
+        $anonymized = $this->revoke($this->customer(), 'anonymize');
+        $suspended = $this->revoke($this->customer(), 'suspend');
+        $state = static fn (string $email, string $password): array => Livewire::test(PanelLogin::class)
+            ->set('data.email', $email)
+            ->set('data.password', $password)
+            ->call('authenticate')
+            ->assertHasErrors(['data.email' => __('shopper::pages/auth.login.failed')])
+            ->instance()->all();
+        $form = static fn (array $all): array => Arr::except($all, ['data.email', 'data.password']);
+        $unknown = $form($state('nobody@example.com', 'password'));
+
+        $this->assertEquals($unknown, $form($state($anonymized->email, 'password')));
+        $this->assertEquals($unknown, $form($state($anonymized->email, 'wrong-password')));
+        $this->assertEquals($unknown, $form($state($suspended->email, 'wrong-password')));
     }
 
     private function customer(bool $twoFactor = false): User

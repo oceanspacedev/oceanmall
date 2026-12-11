@@ -172,9 +172,11 @@ Choices:
   pause message. The hook's check and hit are two cache calls, so under concurrency a sixth
   attempt can slip into one window.
 - **Concurrent revocation.** The ordinary form guarantee holds for an account already revoked when
-  the attempt starts. An account revoked between the hook and Shopper's sign-in is refused by the
-  late response; that cannot unspend a recovery code or undo the cart merge, and the guest-cart
-  check ends the session on its next storefront request.
+  the attempt starts. An account revoked between the hook and Shopper's sign-in may still get a
+  success redirect for that one request: Shopper loads the user before the password check and the
+  late response reuses that object. The next request reloads the identity through the active
+  provider and ends the session; nothing unspends a recovery code or undoes the cart merge. This
+  race needs the owner's sign-off.
 - **Reconcile precision.** One province zone in any country makes every order with a shipment
   ambiguous, unless its price is below its items. A discounted order stores checkout's own tax
   (`CreateOrder` keeps it) and could be checked strictly, but is not. Strict checks for future
@@ -195,3 +197,12 @@ Choices:
 - The two-counter and concurrent-revocation limits are documented above (review (a)3); they show
   a pause message or need a revocation landing inside one request, and are accepted residuals.
 - Full SQLite suite: 1635 passed, 0 failed.
+
+## Round 5 (integrator, after reviews/fix-fv-r4-w3.md)
+
+- A generic failure on a refused account no longer resets the two-step challenge, so the Livewire
+  form state equals Shopper's own wrong-password failure for an unknown email. Only a refusal that
+  states its reason (suspended, not staff) resets it.
+  `test_a_refused_accounts_generic_failure_leaves_the_same_form_state_as_an_unknown_email` failed
+  before (twoFactorData filled, twoFactorForm discovered) and passes after.
+- The concurrent-revocation note no longer promises same-request denial.

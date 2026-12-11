@@ -54,11 +54,19 @@ final class RefusePanelLoginEarly
         RateLimiter::hit($key);
         $refusal = $this->refusal($component);
 
-        if ($refusal !== null) {
-            $component->resetChallenge();
-            $component->addError('data.email', $refusal);
-            $returnEarly();
+        if ($refusal === null) {
+            return;
         }
+
+        // A generic failure touches the form exactly as Shopper's own wrong
+        // password does, so it cannot tell a refused account from an unknown
+        // email. Only a refusal that names its reason leaves the challenge.
+        if ($refusal !== __('shopper::pages/auth.login.failed')) {
+            $component->resetChallenge();
+        }
+
+        $component->addError('data.email', $refusal);
+        $returnEarly();
     }
 
     /**

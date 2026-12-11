@@ -7,6 +7,7 @@ namespace Tests\Feature\QaRegression;
 use App\Actions\CreateOrder;
 use App\Actions\Orders\CancelOrderWithProviders;
 use App\Actions\Orders\RecordOrderRefund;
+use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Actions\Warehouse\OverrideAllocation;
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
@@ -506,5 +507,115 @@ final class Fase3GovernanceFinanceTest extends TestCase
             ->test(OrderSummary::class, ['order' => $cancelled])
             ->assertViewHas('cogsTotal', 0)
             ->assertViewHas('grossProfit', 0);
+    }
+
+    public function test_cancelled_order_books_cost_of_goods_that_shipped_and_were_not_restocked(): void
+    {
+        $staff = User::factory()->create();
+        $manual = PaymentMethod::factory()->create(['slug' => 'bank-transfer', 'driver' => 'manual']);
+        $promo = Discount::factory()->create(['code' => 'HEMAT10']);
+        $inventory = Inventory::factory()->create(['is_default' => true]);
+        $product = Product::factory()->standard()->create(['published_at' => now()->subDay()]);
+        $product->mutateStock($inventory->id, 10);
+        $order = $this->paidOrderWithDiscount($manual, $promo);
+        $this->sellFromWarehouse($order, $product, $inventory, 60000, 'AWB-SHIPPED-1');
+
+        resolve(CancelOrderWithProviders::class)->handle($order, true, 'Pembeli batal saat dikirim', $staff);
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 111000, 'Full refund', $staff);
+
+        $this->assertSame(OrderStatus::Cancelled, $order->refresh()->status);
+        $this->assertSame(9, (int) $product->fresh()->stockInventory($inventory->id), 'the shipped unit is not put back');
+        $this->assertCostOfGoodsBooked($order, $staff, 60000);
+
+        // The courier cancels the booked parcel afterwards: the cancel gave no
+        // stock back, so the cost stays booked.
+        OrderShipment::query()->where('order_id', $order->id)->update(['status' => NormalizeShipmentStatus::CANCELLED]);
+        $this->assertCostOfGoodsBooked($order->refresh(), $staff, 60000);
+    }
+
+    public function test_cancelled_split_order_books_only_the_parcel_that_shipped(): void
+    {
+        $staff = User::factory()->create();
+        $manual = PaymentMethod::factory()->create(['slug' => 'bank-transfer', 'driver' => 'manual']);
+        $promo = Discount::factory()->create(['code' => 'HEMAT10']);
+        $gudangA = Inventory::factory()->create(['is_default' => true, 'name' => 'Gudang A']);
+        $gudangB = Inventory::factory()->create(['is_default' => false, 'name' => 'Gudang B']);
+        $shipped = Product::factory()->standard()->create(['published_at' => now()->subDay()]);
+        $waiting = Product::factory()->standard()->create(['published_at' => now()->subDay()]);
+        $shipped->mutateStock($gudangA->id, 10);
+        $waiting->mutateStock($gudangB->id, 10);
+        $order = $this->paidOrderWithDiscount($manual, $promo);
+        $this->sellFromWarehouse($order, $shipped, $gudangA, 60000, 'AWB-SPLIT-A');
+        $this->sellFromWarehouse($order, $waiting, $gudangB, 25000, null);
+
+        resolve(CancelOrderWithProviders::class)->handle($order, true, 'Stok gudang B rusak', $staff);
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 111000, 'Full refund', $staff);
+
+        $this->assertSame(9, (int) $shipped->fresh()->stockInventory($gudangA->id), 'parcel A left the warehouse');
+        $this->assertSame(10, (int) $waiting->fresh()->stockInventory($gudangB->id), 'parcel B was put back');
+        $this->assertCostOfGoodsBooked($order->refresh(), $staff, 60000);
+    }
+
+    private function paidOrderWithDiscount(PaymentMethod $method, Discount $promo): Order
+    {
+        return Order::factory()->create([
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Unfulfilled,
+            'payment_method_id' => $method->id,
+            'discount_id' => $promo->id,
+            'price_amount' => 111000,
+            'paid_at' => now(),
+            'currency_code' => 'IDR',
+        ]);
+    }
+
+    /**
+     * One unit sold from $inventory as checkout does: the item with its cost
+     * snapshot, the stock taken, and the parcel that carries it (shipped when
+     * it has an AWB).
+     */
+    private function sellFromWarehouse(Order $order, Product $product, Inventory $inventory, int $unitCost, ?string $awb): void
+    {
+        OrderItem::query()->create([
+            'order_id' => $order->id, 'name' => $product->name, 'sku' => 'SKU-'.$product->id, 'quantity' => 1,
+            'unit_price_amount' => 100000, 'unit_cost_amount' => $unitCost,
+            'product_type' => $product->getMorphClass(), 'product_id' => $product->id,
+        ]);
+        $product->decreaseStock($inventory->id, 1);
+        $shipment = OrderShipment::query()->create([
+            'order_id' => $order->id,
+            'inventory_id' => $inventory->id,
+            'driver' => 'manual',
+            'carrier_code' => 'manual',
+            'service_code' => 'Reguler',
+            'cost' => 11000,
+            'currency_code' => 'IDR',
+            'status' => $awb === null ? NormalizeShipmentStatus::PENDING : NormalizeShipmentStatus::IN_TRANSIT,
+            'awb' => $awb,
+            'tracking_number' => $awb,
+        ]);
+        $shipment->lines()->create([
+            'purchasable_type' => $product->getMorphClass(),
+            'purchasable_id' => $product->id,
+            'qty' => 1,
+        ]);
+    }
+
+    private function assertCostOfGoodsBooked(Order $order, User $staff, int $cogs): void
+    {
+        $reports = resolve(FinanceReportService::class);
+        $margin = $reports->profitAndMargin(now()->subDay(), now());
+        $this->assertSame(111000, $margin['summary']['gross'], 'the cancelled sale stays in the report');
+        $this->assertSame(111000, $margin['summary']['refunds'], 'the refund counts once');
+        $this->assertSame($cogs, $margin['summary']['cogs']);
+        $this->assertSame(-$cogs, $margin['summary']['gross_profit']);
+
+        $this->assertSame(-$cogs, $reports->promoRoi(now()->subDay(), now())['summary']['net_margin']);
+
+        Livewire::actingAs($staff)
+            ->test(OrderSummary::class, ['order' => $order])
+            ->assertViewHas('cogsTotal', $cogs)
+            ->assertViewHas('grossProfit', -$cogs);
     }
 }

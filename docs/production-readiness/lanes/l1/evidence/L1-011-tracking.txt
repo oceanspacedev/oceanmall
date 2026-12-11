@@ -1,0 +1,464 @@
+customer track: HTTP 302
+shipment after track: {
+  "id": 2,
+  "order_id": 52,
+  "inventory_id": 1,
+  "carrier_code": "jnt",
+  "carrier_name": "JNT",
+  "service_code": "jnt:EZ",
+  "service_name": "EZ",
+  "cost": 11000,
+  "currency_code": "IDR",
+  "status": "delivered",
+  "awb": "JO9001492707",
+  "tracking_number": "JO9001492707",
+  "metadata": {
+    "rate": {
+      "service_code": "jnt:EZ",
+      "service_name": "EZ",
+      "amount": 11000,
+      "currency": "IDR",
+      "carrier_code": "jnt",
+      "estimated_days": null,
+      "carrier_name": "J&T Express",
+      "driver": "komerce",
+      "carrier_id": 2,
+      "provider": "shipping_delivery",
+      "group": "reguler",
+      "shipping_name": "JNT",
+      "shipping_cost": 11000,
+      "shipping_cashback": 2750,
+      "shipping_cost_net": 8250,
+      "service_fee": 0,
+      "grandtotal": 376400,
+      "is_cod": true,
+      "id": "jnt:EZ",
+      "name": "EZ",
+      "price": 11000,
+      "option_key": "jnt:EZ"
+    },
+    "komerce": {
+      "order_id": "24833",
+      "order_no": "KOM03006202612111253",
+      "store_order_response": {
+        "meta": {
+          "message": "Success Create New Order",
+          "code": 201,
+          "status": "success"
+        },
+        "data": {
+          "order_id": 24833,
+          "order_no": "KOM03006202612111253"
+        }
+      },
+      "awb": "JO9001492707",
+      "tracking_number": "JO9001492707",
+      "pickup_response": {
+        "meta": {
+          "message": "Success Request Pickup",
+          "code": 201,
+          "status": "success"
+        },
+        "data": [
+          {
+            "status": "success",
+            "order_no": "KOM03006202612111253",
+            "awb": "JO9001492707"
+          }
+        ]
+      },
+      "label_response": {
+        "meta": {
+          "message": "Generate Print Label success",
+          "code": 200,
+          "status": "success"
+        },
+        "data": {
+          "path": "/storage/label-12-12-2026-17-07-01796968441.pdf",
+          "base_64": "<79528 chars>"
+        }
+      },
+      "label_url": "https://api-sandbox.collaborator.komerce.id/order/storage/label-12-12-2026-17-07-01796968441.pdf",
+      "detail": {
+        "order_no": "KOM03006202612111253",
+        "awb": "JO9001492707",
+        "order_status": "Dipacking",
+        "order_date": "11-12-2026",
+        "brand_name": "OceanMall",
+        "shipper_name": "OceanMall Cirebon",
+        "shipper_phone": "0216296612",
+        "shipper_destination_id": 17248,
+        "shipper_address": "Jl, Tuparev No, 109F, Kertawinangun, Kedawung, Cirebon, 45153",
+        "receiver_name": "Pembeli Satu",
+        "receiver_phone": "081234567890",
+        "receiver_destination_id": 17538,
+        "receiver_address": "Jl, Senopati No, 10, JAKARTA SELATAN, 12120",
+        "shipping": "JNT",
+        "shipping_type": "EZ",
+        "payment_method": "BANK TRANSFER",
+        "shipping_cost": 11000,
+        "shipping_cashback": 2750,
+        "service_fee": 0,
+        "additional_cost": 0,
+        "grand_total": 417000,
+        "cod_value": 0,
+        "notes": "",
+        "insurance_value": 0,
+        "origin_pin_point": "-6.7222,108.5508",
+        "destination_pin_point": "-6.236425,106.791492",
+        "booking_id": "",
+        "driver_name": "",
+        "driver_phone": "",
+        "cancelation_reason": "",
+        "live_tracking_url": "",
+        "commodity_code": "",
+        "order_details": [
+          {
+            "product_name": "Charger 20W + Cable 4 in 1",
+            "product_variant_name": "MINIMO-KABEL-DATA-4-02",
+            "product_weight": 100,
+            "product_height": 1,
+            "product_width": 1,
+            "product_length": 1,
+            "product_price": 198000,
+            "qty": 1,
+            "subtotal": 198000
+          },
+          {
+            "product_name": "Minimo Kabel Data 4 in 1 240W Crossbody Lanyard DSF04",
+            "product_variant_name": "MINIMO-DSF04",
+            "product_weight": 200,
+            "product_height": 1,
+            "product_width": 1,
+            "product_length": 1,
+            "product_price": 104000,
+            "qty": 2,
+            "subtotal": 208000
+          }
+        ]
+      },
+      "reconciled_at": "2026-12-11T12:59:01+07:00",
+      "tracking_status": "Dipacking",
+      "tracking_history": [
+        {
+          "description": "[PICKED_UP] Paket telah diserahkan oleh penjual ke kurir JNT. Sedang dalam perjalanan ke alamat tujuan.",
+          "datetime": "2026-12-11 12:58:30",
+          "location": "Pusat Drop Point JNT"
+        },
+        {
+          "description": "[DELIVERED] Paket telah sampai di alamat tujuan dan diterima oleh penerima.",
+          "datetime": "2026-12-11 12:58:30",
+          "location": "JAKARTA SELATAN"
+        }
+      ],
+      "tracked_at": "2026-12-11T12:58:30+07:00"
+    },
+    "pickup_requested_at": "2026-12-11T12:54:10+07:00",
+    "tracking_history": [
+      {
+        "description": "[PICKED_UP] Paket telah diserahkan oleh penjual ke kurir JNT. Sedang dalam perjalanan ke alamat tujuan.",
+        "datetime": "2026-12-11 12:58:30",
+        "location": "Pusat Drop Point JNT"
+      },
+      {
+        "description": "[DELIVERED] Paket telah sampai di alamat tujuan dan diterima oleh penerima.",
+        "datetime": "2026-12-11 12:58:30",
+        "location": "JAKARTA SELATAN"
+      }
+    ],
+    "last_tracking_status": "DELIVERED"
+  },
+  "created_at": "2026-12-11 12:41:12",
+  "updated_at": "2026-12-11 12:59:01",
+  "driver": "komerce",
+  "external_reference": "KOM03006202612111253",
+  "carrier_id": 2
+}
+delivery webhook replay: HTTP 503 {"status":"lookup_failed"}
+after courier simulator: {
+  "order": {
+    "id": 52,
+    "number": "ORD-20261211-000052",
+    "customer": "l1-va-1796967662621@mailinator.com",
+    "status": "completed",
+    "payment_status": "paid",
+    "shipping_status": "delivered",
+    "price_amount": 376400,
+    "tax_amount": 36210,
+    "discount_code": "OCEAN10",
+    "discount_id": 1,
+    "discount_value_at_apply": 10,
+    "payment_method_id": 3,
+    "invoice_number": "INV-202612-00001",
+    "paid_at": "2026-12-11 12:41:36",
+    "cancelled_at": null,
+    "gateway_fee": 0,
+    "net_settlement": 376400,
+    "actual_shipping_cost": null,
+    "created_at": "2026-12-11 12:41:12",
+    "metadata": {
+      "komerce": {
+        "provider": "payment_api",
+        "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
+        "payment_ref": "KPAY-8ed46e4b/KM/2026",
+        "payment_type": "bank_transfer",
+        "payment_instructions": {
+          "amount": 376400,
+          "provider": "payment_api",
+          "bank_code": "BCA",
+          "payment_id": "KPAY-8ed46e4b/KM/2026",
+          "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
+          "payment_url": "https://pay-sandbox.komerce.my.id/ae2849d3a342a0d0aaada3480786ab14",
+          "qris_string": null,
+          "payment_type": "bank_transfer",
+          "currency_code": "IDR",
+          "virtual_account_number": "1575350107885605"
+        }
+      },
+      "payment": {
+        "driver": "komerce",
+        "channel_code": "BCA",
+        "payment_type": "bank_transfer"
+      },
+      "shipping_address": {
+        "city": "JAKARTA SELATAN",
+        "state": "DKI JAKARTA",
+        "last_name": "Satu",
+        "pin_point": "-6.236425,106.791492",
+        "country_id": 104,
+        "first_name": "Pembeli",
+        "postal_code": "12120",
+        "phone_number": "081234567890",
+        "destination_id": "17538",
+        "street_address": "Jl. Senopati No. 10",
+        "destination_label": "GUNUNG, KEBAYORAN BARU, JAKARTA SELATAN, DKI JAKARTA, 12120",
+        "destination_driver": "rajaongkir"
+      }
+    }
+  },
+  "shipments": [
+    {
+      "id": 2,
+      "order_id": 52,
+      "inventory_id": 1,
+      "carrier_code": "jnt",
+      "carrier_name": "JNT",
+      "service_code": "jnt:EZ",
+      "service_name": "EZ",
+      "cost": 11000,
+      "currency_code": "IDR",
+      "status": "delivered",
+      "awb": "JO9001492707",
+      "tracking_number": "JO9001492707",
+      "metadata": {
+        "rate": {
+          "service_code": "jnt:EZ",
+          "service_name": "EZ",
+          "amount": 11000,
+          "currency": "IDR",
+          "carrier_code": "jnt",
+          "estimated_days": null,
+          "carrier_name": "J&T Express",
+          "driver": "komerce",
+          "carrier_id": 2,
+          "provider": "shipping_delivery",
+          "group": "reguler",
+          "shipping_name": "JNT",
+          "shipping_cost": 11000,
+          "shipping_cashback": 2750,
+          "shipping_cost_net": 8250,
+          "service_fee": 0,
+          "grandtotal": 376400,
+          "is_cod": true,
+          "id": "jnt:EZ",
+          "name": "EZ",
+          "price": 11000,
+          "option_key": "jnt:EZ"
+        },
+        "komerce": {
+          "order_id": "24833",
+          "order_no": "KOM03006202612111253",
+          "store_order_response": {
+            "meta": {
+              "message": "Success Create New Order",
+              "code": 201,
+              "status": "success"
+            },
+            "data": {
+              "order_id": 24833,
+              "order_no": "KOM03006202612111253"
+            }
+          },
+          "awb": "JO9001492707",
+          "tracking_number": "JO9001492707",
+          "pickup_response": {
+            "meta": {
+              "message": "Success Request Pickup",
+              "code": 201,
+              "status": "success"
+            },
+            "data": [
+              {
+                "status": "success",
+                "order_no": "KOM03006202612111253",
+                "awb": "JO9001492707"
+              }
+            ]
+          },
+          "label_response": {
+            "meta": {
+              "message": "Generate Print Label success",
+              "code": 200,
+              "status": "success"
+            },
+            "data": {
+              "path": "/storage/label-12-12-2026-17-07-01796968441.pdf",
+              "base_64": "<79528 chars>"
+            }
+          },
+          "label_url": "https://api-sandbox.collaborator.komerce.id/order/storage/label-12-12-2026-17-07-01796968441.pdf",
+          "detail": {
+            "order_no": "KOM03006202612111253",
+            "awb": "JO9001492707",
+            "order_status": "Dipacking",
+            "order_date": "11-12-2026",
+            "brand_name": "OceanMall",
+            "shipper_name": "OceanMall Cirebon",
+            "shipper_phone": "0216296612",
+            "shipper_destination_id": 17248,
+            "shipper_address": "Jl, Tuparev No, 109F, Kertawinangun, Kedawung, Cirebon, 45153",
+            "receiver_name": "Pembeli Satu",
+            "receiver_phone": "081234567890",
+            "receiver_destination_id": 17538,
+            "receiver_address": "Jl, Senopati No, 10, JAKARTA SELATAN, 12120",
+            "shipping": "JNT",
+            "shipping_type": "EZ",
+            "payment_method": "BANK TRANSFER",
+            "shipping_cost": 11000,
+            "shipping_cashback": 2750,
+            "service_fee": 0,
+            "additional_cost": 0,
+            "grand_total": 417000,
+            "cod_value": 0,
+            "notes": "",
+            "insurance_value": 0,
+            "origin_pin_point": "-6.7222,108.5508",
+            "destination_pin_point": "-6.236425,106.791492",
+            "booking_id": "",
+            "driver_name": "",
+            "driver_phone": "",
+            "cancelation_reason": "",
+            "live_tracking_url": "",
+            "commodity_code": "",
+            "order_details": [
+              {
+                "product_name": "Charger 20W + Cable 4 in 1",
+                "product_variant_name": "MINIMO-KABEL-DATA-4-02",
+                "product_weight": 100,
+                "product_height": 1,
+                "product_width": 1,
+                "product_length": 1,
+                "product_price": 198000,
+                "qty": 1,
+                "subtotal": 198000
+              },
+              {
+                "product_name": "Minimo Kabel Data 4 in 1 240W Crossbody Lanyard DSF04",
+                "product_variant_name": "MINIMO-DSF04",
+                "product_weight": 200,
+                "product_height": 1,
+                "product_width": 1,
+                "product_length": 1,
+                "product_price": 104000,
+                "qty": 2,
+                "subtotal": 208000
+              }
+            ]
+          },
+          "reconciled_at": "2026-12-11T13:01:21+07:00",
+          "tracking_status": "Dipacking",
+          "tracking_history": [
+            {
+              "description": "[PICKED_UP] Paket telah diserahkan oleh penjual ke kurir JNT. Sedang dalam perjalanan ke alamat tujuan.",
+              "datetime": "2026-12-11 12:58:30",
+              "location": "Pusat Drop Point JNT"
+            },
+            {
+              "description": "[DELIVERED] Paket telah sampai di alamat tujuan dan diterima oleh penerima.",
+              "datetime": "2026-12-11 12:58:30",
+              "location": "JAKARTA SELATAN"
+            }
+          ],
+          "tracked_at": "2026-12-11T12:58:30+07:00"
+        },
+        "pickup_requested_at": "2026-12-11T12:54:10+07:00",
+        "tracking_history": [
+          {
+            "description": "[PICKED_UP] Paket telah diserahkan oleh penjual ke kurir JNT. Sedang dalam perjalanan ke alamat tujuan.",
+            "datetime": "2026-12-11 12:58:30",
+            "location": "Pusat Drop Point JNT"
+          },
+          {
+            "description": "[DELIVERED] Paket telah sampai di alamat tujuan dan diterima oleh penerima.",
+            "datetime": "2026-12-11 12:58:30",
+            "location": "JAKARTA SELATAN"
+          }
+        ],
+        "last_tracking_status": "DELIVERED"
+      },
+      "created_at": "2026-12-11 12:41:12",
+      "updated_at": "2026-12-11 13:01:21",
+      "driver": "komerce",
+      "external_reference": "KOM03006202612111253",
+      "carrier_id": 2
+    }
+  ],
+  "notifications": [
+    {
+      "created_at": "2026-12-11 12:41:12",
+      "type": "OrderStatusNotification",
+      "title": "Menunggu pembayaran",
+      "kind": "awaiting_payment"
+    },
+    {
+      "created_at": "2026-12-11 12:41:36",
+      "type": "OrderStatusNotification",
+      "title": "Pembayaran diterima",
+      "kind": "paid"
+    },
+    {
+      "created_at": "2026-12-11 12:54:10",
+      "type": "OrderStatusNotification",
+      "title": "Pesanan dikirim",
+      "kind": "shipped"
+    },
+    {
+      "created_at": "2026-12-11 12:58:31",
+      "type": "OrderStatusNotification",
+      "title": "Pesanan sampai",
+      "kind": "delivered"
+    }
+  ],
+  "mail": [
+    {
+      "at": "2026-12-11 12:41:12",
+      "to": "l1-va-1796967662621@mailinator.com",
+      "subject": "Menunggu pembayaran =?utf-8?Q?=E2=80=94?= ORD-20261211-000052"
+    },
+    {
+      "at": "2026-12-11 12:41:37",
+      "to": "l1-va-1796967662621@mailinator.com",
+      "subject": "Pembayaran diterima =?utf-8?Q?=E2=80=94?= ORD-20261211-000052"
+    },
+    {
+      "at": "2026-12-11 12:54:11",
+      "to": "l1-va-1796967662621@mailinator.com",
+      "subject": "Pesanan dikirim =?utf-8?Q?=E2=80=94?= ORD-20261211-000052"
+    },
+    {
+      "at": "2026-12-11 12:58:31",
+      "to": "l1-va-1796967662621@mailinator.com",
+      "subject": "Pesanan sampai =?utf-8?Q?=E2=80=94?= ORD-20261211-000052"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+--- margin ---
+﻿Invoice,"No Order","Tanggal Bayar",Pelanggan,Bruto,Diskon,Ongkir,COGS,Refund,"Biaya Gateway","Net Revenue","Gross Profit","Margin %"
+INV-202612-00001,ORD-20261211-000052,"2026-12-11 12:41","Pembeli L1 va",376400,40600,11000,263900,0,0,376400,112500,29.9
+
+--- ppn ---
+﻿Invoice,"No Order","Tanggal Bayar",Pelanggan,DPP,"PPN 11%",Total
+INV-202612-00001,ORD-20261211-000052,"2026-12-11 12:41","Pembeli L1 va",339099,37301,376400
+
+--- promo ---
+﻿"Kode Promo","Pesanan Dibayar","Total Diskon","GMV Teratribusi","Margin Bersih"
+OCEAN10,1,40600,376400,112500
+
+--- settlement ---
+﻿Driver,"Metode Pembayaran",Pesanan,Bruto,"Biaya Gateway","Net Settlement"
+komerce,"BCA Virtual Account",1,376400,0,376400

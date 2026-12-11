@@ -1,0 +1,347 @@
+customer: l1-va-1796967662621@mailinator.com
+rate chosen: J&T Express - EZ
+checkout summary: {"Pajak":"Rp 36.210","Ongkir":"Rp 11.000","Diskon":"−Rp 40.600","Total termasuk pajak":"Rp 376.400"}
+hand-computed: subtotal 406000, OCEAN10 40600, shipping 11000, total 376400
+stock before: {"stock":{"MINIMO-DSF04":23,"MINIMO-KABEL-DATA-4-02":19},"coupon":{"code":"OCEAN10","total_use":1,"usage_limit":null}}
+stock after:  {"stock":{"MINIMO-DSF04":21,"MINIMO-KABEL-DATA-4-02":18},"coupon":{"code":"OCEAN10","total_use":2,"usage_limit":null}}
+--- cart page ---
+Keranjang (3)
+Kosongkan
+Minimo Kabel Data 4 in 1 240W Crossbody Lanyard DSF04
+
+Rp 104.000
+
+Rp 208.000
+
+Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition — Charger 20W + Cable 4 in 1
+
+Rp 198.000
+
+Rp 198.000
+
+Ringkasan
+Kode kupon
+OCEAN10
+Kupon diterapkan
+Hapus
+Subtotal termasuk pajak
+Rp 406.000
+Diskon
+−Rp 40.600
+Ongkir
+Di checkout
+Total
+Rp 365.400
+Bayar
+Lanjut belanja
+--- success page ---
+Selesaikan pembayaran
+
+Pesanan #ORD-20261211-000052 sudah dibuat. Bayar sekarang supaya langsung diproses.
+
+Belum dibayar
+
+TOTAL DIBAYAR
+
+Rp 376.400
+Belum dibayar
+
+Bayar sebelum 12 Des 2026, 12.41
+
+Cara bayar · Transfer VA BCA
+
+Nomor Virtual Account
+
+1575350107885605
+Salin
+1
+Buka m-banking / ATM BCA
+2
+Pilih Transfer → Virtual Account
+3
+Tempel nomor VA, konfirmasi nominal, lalu bayar
+Buka halaman bayar online
+
+Ref KPAY-8ed46e4b/KM/2026
+
+Sudah bayar? Cek status
+
+Status dicek otomatis tiap 15 detik. Atau ketuk tombol di atas setelah transfer/scan.
+
+Belum sempat bayar? Instruksi tersimpan di detail pesanan .
+
+Lihat pesanan
+Belanja lagi
+--- probe ---
+{
+  "order": {
+    "id": 52,
+    "number": "ORD-20261211-000052",
+    "customer": "l1-va-1796967662621@mailinator.com",
+    "status": "new",
+    "payment_status": "pending",
+    "shipping_status": "unfulfilled",
+    "price_amount": 376400,
+    "tax_amount": 36210,
+    "discount_code": "OCEAN10",
+    "discount_id": 1,
+    "discount_value_at_apply": 10,
+    "payment_method_id": 3,
+    "invoice_number": null,
+    "paid_at": null,
+    "cancelled_at": null,
+    "gateway_fee": 0,
+    "net_settlement": null,
+    "actual_shipping_cost": null,
+    "created_at": "2026-12-11 12:41:12",
+    "metadata": {
+      "komerce": {
+        "provider": "payment_api",
+        "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
+        "payment_ref": "KPAY-8ed46e4b/KM/2026",
+        "payment_type": "bank_transfer",
+        "payment_instructions": {
+          "amount": 376400,
+          "provider": "payment_api",
+          "bank_code": "BCA",
+          "payment_id": "KPAY-8ed46e4b/KM/2026",
+          "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
+          "payment_url": "https://pay-sandbox.komerce.my.id/ae2849d3a342a0d0aaada3480786ab14",
+          "qris_string": null,
+          "payment_type": "bank_transfer",
+          "currency_code": "IDR",
+          "virtual_account_number": "1575350107885605"
+        }
+      },
+      "payment": {
+        "driver": "komerce",
+        "channel_code": "BCA",
+        "payment_type": "bank_transfer"
+      },
+      "shipping_address": {
+        "city": "JAKARTA SELATAN",
+        "state": "DKI JAKARTA",
+        "last_name": "Satu",
+        "country_id": 104,
+        "first_name": "Pembeli",
+        "postal_code": "12120",
+        "phone_number": "081234567890",
+        "destination_id": "17538",
+        "street_address": "Jl. Senopati No. 10",
+        "destination_label": "GUNUNG, KEBAYORAN BARU, JAKARTA SELATAN, DKI JAKARTA, 12120",
+        "destination_driver": "rajaongkir"
+      }
+    }
+  },
+  "money_check": {
+    "items_subtotal": 406000,
+    "items_discount": 40600,
+    "items_tax": 40235,
+    "shipments_cost": 11000,
+    "expected_price_amount": 376400,
+    "price_amount": 376400,
+    "matches": true,
+    "all_integers": true
+  },
+  "items": [
+    {
+      "name": "Minimo Kabel Data 4 in 1 240W Crossbody Lanyard DSF04",
+      "sku": "MINIMO-DSF04",
+      "stockable": "product#4",
+      "quantity": 2,
+      "unit_price": 104000,
+      "line_total": 208000,
+      "discount_amount": 20800,
+      "tax_amount": 20613,
+      "fulfillment_status": "pending",
+      "stock_now": 21,
+      "stock_movements_since_order": [
+        {
+          "quantity": -2,
+          "event": "Dipesan untuk pesanan",
+          "reference_type": "order",
+          "reference_id": 52,
+          "inventory_id": 1,
+          "created_at": "2026-12-11 12:41:12"
+        }
+      ]
+    },
+    {
+      "name": "Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition / Charger 20W + Cable 4 in 1",
+      "sku": "MINIMO-KABEL-DATA-4-02",
+      "stockable": "variant#2",
+      "quantity": 1,
+      "unit_price": 198000,
+      "line_total": 198000,
+      "discount_amount": 19800,
+      "tax_amount": 19622,
+      "fulfillment_status": "pending",
+      "stock_now": 18,
+      "stock_movements_since_order": [
+        {
+          "quantity": -1,
+          "event": "Dipesan untuk pesanan",
+          "reference_type": "order",
+          "reference_id": 52,
+          "inventory_id": 1,
+          "created_at": "2026-12-11 12:41:12"
+        }
+      ]
+    }
+  ],
+  "payment_transactions": [
+    {
+      "id": 2,
+      "created_at": "2026-12-11 12:41:12",
+      "updated_at": "2026-12-11 12:41:12",
+      "driver": "komerce",
+      "type": "initiate",
+      "status": "pending",
+      "amount": 376400,
+      "currency_code": "IDR",
+      "reference": "KPAY-8ed46e4b/KM/2026",
+      "data": {
+        "amount": 376400,
+        "provider": "payment_api",
+        "bank_code": "BCA",
+        "payment_id": "KPAY-8ed46e4b/KM/2026",
+        "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
+        "payment_url": "https://pay-sandbox.komerce.my.id/ae2849d3a342a0d0aaada3480786ab14",
+        "qris_string": null,
+        "payment_type": "bank_transfer",
+        "raw_response": {
+          "data": {
+            "amount": 376400,
+            "status": "PENDING",
+            "bank_code": "BCA",
+            "bank_name": "Bank Central Asia",
+            "qr_string": "",
+            "va_number": "1575350107885605",
+            "created_at": "2026-12-11T12:41:12.506478153+07:00",
+            "expired_at": "2026-12-12T12:41:12.506477738+07:00",
+            "payment_id": "KPAY-8ed46e4b/KM/2026",
+            "external_id": "openapi-697d390f90147dfe330715c9296703d4ede329dc",
+            "payment_url": "https://pay-sandbox.komerce.my.id/ae2849d3a342a0d0aaada3480786ab14"
+          },
+          "meta": {
+            "code": 200,
+            "status": "success",
+            "message": "success create payment"
+          }
+        },
+        "currency_code": "IDR",
+        "virtual_account_number": "1575350107885605"
+      },
+      "notes": null,
+      "metadata": {
+        "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
+        "komerce_provider": "payment_api",
+        "komerce_response": {
+          "data": {
+            "amount": 376400,
+            "status": "PENDING",
+            "bank_code": "BCA",
+            "bank_name": "Bank Central Asia",
+            "qr_string": "",
+            "va_number": "1575350107885605",
+            "created_at": "2026-12-11T12:41:12.506478153+07:00",
+            "expired_at": "2026-12-12T12:41:12.506477738+07:00",
+            "payment_id": "KPAY-8ed46e4b/KM/2026",
+            "external_id": "openapi-697d390f90147dfe330715c9296703d4ede329dc",
+            "payment_url": "https://pay-sandbox.komerce.my.id/ae2849d3a342a0d0aaada3480786ab14"
+          },
+          "meta": {
+            "code": 200,
+            "status": "success",
+            "message": "success create payment"
+          }
+        },
+        "komerce_payment_ref": "KPAY-8ed46e4b/KM/2026",
+        "komerce_payment_type": "bank_transfer"
+      },
+      "order_id": 52,
+      "payment_method_id": 3
+    }
+  ],
+  "shipments": [
+    {
+      "id": 2,
+      "order_id": 52,
+      "inventory_id": 1,
+      "carrier_code": "jnt",
+      "carrier_name": "JNT",
+      "service_code": "jnt:EZ",
+      "service_name": "EZ",
+      "cost": 11000,
+      "currency_code": "IDR",
+      "status": "pending",
+      "awb": null,
+      "tracking_number": null,
+      "metadata": {
+        "rate": {
+          "service_code": "jnt:EZ",
+          "service_name": "EZ",
+          "amount": 11000,
+          "currency": "IDR",
+          "carrier_code": "jnt",
+          "estimated_days": null,
+          "carrier_name": "J&T Express",
+          "driver": "komerce",
+          "carrier_id": 2,
+          "provider": "shipping_delivery",
+          "group": "reguler",
+          "shipping_name": "JNT",
+          "shipping_cost": 11000,
+          "shipping_cashback": 2750,
+          "shipping_cost_net": 8250,
+          "service_fee": 0,
+          "grandtotal": 376400,
+          "is_cod": true,
+          "id": "jnt:EZ",
+          "name": "EZ",
+          "price": 11000,
+          "option_key": "jnt:EZ"
+        }
+      },
+      "created_at": "2026-12-11 12:41:12",
+      "updated_at": "2026-12-11 12:41:12",
+      "driver": "komerce",
+      "external_reference": null,
+      "carrier_id": 2
+    }
+  ],
+  "shopper_order_shipping": [],
+  "discount": {
+    "id": 1,
+    "code": "OCEAN10",
+    "type": "percentage",
+    "value": 10,
+    "usage_limit": null,
+    "total_use": 2
+  },
+  "released_discount_id": null,
+  "discount_redemptions": [
+    {
+      "discount_id": 1,
+      "released_at": null,
+      "created_at": "2026-12-11 12:41:12"
+    }
+  ],
+  "refunds": [],
+  "notes": [],
+  "customer_notifications": [
+    {
+      "created_at": "2026-12-11 12:41:12",
+      "type": "OrderStatusNotification",
+      "title": "Menunggu pembayaran",
+      "kind": "awaiting_payment"
+    }
+  ],
+  "mail": [
+    {
+      "at": "2026-12-11 12:41:12",
+      "to": "l1-va-1796967662621@mailinator.com",
+      "subject": "Menunggu pembayaran =?utf-8?Q?=E2=80=94?= ORD-20261211-000052"
+    }
+  ]
+}

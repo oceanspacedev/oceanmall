@@ -164,6 +164,32 @@ $result = match ($argv[1] ?? '') {
         ];
     })(),
     'user-id' => User::query()->where('email', $argv[2])->value('id'),
+    'delivered-purchase' => (static function (): array {
+        $customer = customer();
+        $product = product(175000, 10);
+        $order = Order::factory()->create([
+            'customer_id' => $customer['id'],
+            'status' => 'completed',
+            'payment_status' => 'paid',
+            'shipping_status' => 'delivered',
+            'price_amount' => 175000,
+        ]);
+        DB::table('sh_order_items')->insert([
+            'order_id' => $order->id,
+            'name' => $product['name'],
+            'sku' => 'FV-'.$product['id'],
+            'product_type' => (new Product)->getMorphClass(),
+            'product_id' => $product['id'],
+            'quantity' => 1,
+            'unit_price_amount' => 175000,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return ['customer' => $customer, 'product' => $product, 'order' => $order->number];
+    })(),
+    'review' => DB::table('sh_reviews')->where('reviewrateable_id', (int) $argv[2])->where('reviewrateable_type', (new Product)->getMorphClass())->orderByDesc('id')->first(['id', 'rating', 'title', 'approved', 'author_id']),
+    'review-reports' => DB::table('review_reports')->where('review_id', (int) $argv[2])->get(['id', 'user_id', 'reason']),
     'order' => order((string) $argv[2]),
     'discount' => Discount::query()->where('code', $argv[2])->firstOrFail(['id', 'code', 'type', 'value', 'total_use', 'is_active', 'start_at', 'end_at', 'apply_to', 'eligibility', 'min_required']),
     'discount-deactivate' => Discount::query()->where('code', $argv[2])->update(['is_active' => false]),

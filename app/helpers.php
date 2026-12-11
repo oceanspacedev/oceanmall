@@ -67,11 +67,17 @@ if (! function_exists('current_tax_label')) {
 if (! function_exists('total_tax_label')) {
     /**
      * What the checkout total says about tax. A computed tax is always inside
-     * it: inclusive prices hold it, exclusive prices get it added. Before one
-     * is computed (no address yet), the store's price convention holds.
+     * it: inclusive prices hold it, exclusive prices get it added. Before the
+     * cart has a tax destination (CalculateTax needs its shipping country),
+     * the store's price convention holds. After that a zero tax is the whole
+     * tax, so the total gets no qualifier.
      */
-    function total_tax_label(int $taxTotal): string
+    function total_tax_label(int $taxTotal, Cart $cart): string
     {
-        return $taxTotal > 0 ? 'termasuk pajak' : current_tax_label();
+        if ($taxTotal > 0) {
+            return 'termasuk pajak';
+        }
+
+        return $cart->shippingAddress()?->country?->cca2 ? '' : current_tax_label();
     }
 }

@@ -211,7 +211,7 @@ final class CheckoutController extends Controller
         return Inertia::render('shop/checkout', [
             'cart' => $cart,
             'cartContext' => $context,
-            'totalTaxLabel' => total_tax_label((int) $context->taxTotal),
+            'totalTaxLabel' => total_tax_label((int) $context->taxTotal, $cart),
             'savedAddresses' => $user
                 ? $persistAddress->mapSavedAddressesForCheckout($user)
                 : [],

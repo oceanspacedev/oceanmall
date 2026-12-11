@@ -25,8 +25,9 @@ use Tests\TestCase;
 /**
  * D-FV-001: the checkout total says whether tax is in it. A computed tax is
  * always in the total (inclusive prices hold it, exclusive prices get it
- * added); before an address is known the store's price convention holds; a
- * store without a tax zone says nothing about tax.
+ * added); before an address is known the store's price convention holds;
+ * once it is known, a zero tax gets no qualifier; a store without a tax zone
+ * says nothing about tax.
  */
 final class TotalTaxLabelTest extends TestCase
 {
@@ -34,26 +35,28 @@ final class TotalTaxLabelTest extends TestCase
 
     private const PRICE = 111000;
 
-    /** @return array<string, array{?bool, string, int, int, string}> */
+    /** @return array<string, array{?bool, int, string, int, int, string}> */
     public static function taxModes(): array
     {
-        // zone inclusive?, label before address, tax, total, label with address
+        // zone inclusive?, rate, label before address, tax, total, label with address
         return [
-            'PPN 11% inclusive' => [true, 'termasuk pajak', 11000, 111000, 'termasuk pajak'],
-            'PPN 11% exclusive' => [false, 'belum pajak', 12210, 123210, 'termasuk pajak'],
-            'no tax zone' => [null, '', 0, 111000, ''],
+            'PPN 11% inclusive' => [true, 11, 'termasuk pajak', 11000, 111000, 'termasuk pajak'],
+            'PPN 11% exclusive' => [false, 11, 'belum pajak', 12210, 123210, 'termasuk pajak'],
+            '0% exclusive' => [false, 0, 'belum pajak', 0, 111000, ''],
+            'no tax zone' => [null, 11, '', 0, 111000, ''],
         ];
     }
 
     #[DataProvider('taxModes')]
     public function test_the_total_label_matches_the_tax_inside_the_total(
         ?bool $inclusive,
+        int $rate,
         string $labelBeforeAddress,
         int $tax,
         int $total,
         string $labelWithAddress,
     ): void {
-        $this->shopInIndonesia($inclusive);
+        $this->shopInIndonesia($inclusive, $rate);
 
         $this->get(route('shop.checkout.index'))
             ->assertOk()
@@ -83,7 +86,7 @@ final class TotalTaxLabelTest extends TestCase
             );
     }
 
-    private function shopInIndonesia(?bool $taxInclusive): void
+    private function shopInIndonesia(?bool $taxInclusive, int $rate): void
     {
         Http::preventStrayRequests();
         Http::fake();
@@ -112,9 +115,9 @@ final class TotalTaxLabelTest extends TestCase
             $taxZone = TaxZone::query()->create(['country_id' => $country->id, 'is_tax_inclusive' => $taxInclusive]);
             TaxRate::query()->create([
                 'tax_zone_id' => $taxZone->id,
-                'name' => 'PPN 11%',
-                'code' => 'PPN11',
-                'rate' => 11,
+                'name' => "PPN {$rate}%",
+                'code' => "PPN{$rate}",
+                'rate' => $rate,
                 'is_default' => true,
                 'is_combinable' => false,
             ]);

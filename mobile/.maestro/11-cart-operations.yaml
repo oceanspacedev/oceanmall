@@ -1,0 +1,91 @@
+appId: id.oceanmall.app
+name: L4-008 Cart quantity, maximum, coupon and removal
+tags:
+  - launch-critical
+env:
+  PRODUCT_SLUG: minimo-kabel-data-4-in-1-240w-crossbody-lanyard-dsf04
+  PRODUCT_NAME: Minimo Kabel Data 4 in 1 240W Crossbody Lanyard DSF04
+---
+# Precondition: the signed-in customer cart is empty. Uses a simple product with enough stock
+# because MAX_LINE_QUANTITY (10) must be reachable independently of the low-stock variant fixture.
+- launchApp:
+    stopApp: false
+- openLink: 'oceanmall://product/${PRODUCT_SLUG}'
+- extendedWaitUntil:
+    visible: 'Beli sekarang'
+    timeout: 60000
+- tapOn:
+    text: '^\+ Keranjang$'
+    enabled: true
+- openLink: 'oceanmall://cart'
+- extendedWaitUntil:
+    visible: '${PRODUCT_NAME}'
+    timeout: 60000
+- assertVisible: 'Checkout (1)'
+- tapOn: 'Tambah jumlah'
+- extendedWaitUntil:
+    visible: 'Subtotal Rp208.000'
+    timeout: 30000
+- takeScreenshot: l4-008-cart-qty2
+- tapOn: 'Pakai kode promo'
+- tapOn: 'Masukkan kode promo'
+- inputText: OCEAN10
+- tapOn:
+    text: '^Pakai$'
+    enabled: true
+- extendedWaitUntil:
+    visible: 'Kode OCEAN10 dipakai'
+    timeout: 30000
+- assertVisible: 'Hemat Rp20.800'
+- takeScreenshot: l4-008-cart-coupon
+# Walk the line to the shared MAX_LINE_QUANTITY (10); each subtotal is a server response.
+- tapOn: 'Tambah jumlah'
+- extendedWaitUntil:
+    visible: 'Subtotal Rp312.000'
+    timeout: 30000
+- tapOn: 'Tambah jumlah'
+- extendedWaitUntil:
+    visible: 'Subtotal Rp416.000'
+    timeout: 30000
+- tapOn: 'Tambah jumlah'
+- extendedWaitUntil:
+    visible: 'Subtotal Rp520.000'
+    timeout: 30000
+- tapOn: 'Tambah jumlah'
+- extendedWaitUntil:
+    visible: 'Subtotal Rp624.000'
+    timeout: 30000
+- tapOn: 'Tambah jumlah'
+- extendedWaitUntil:
+    visible: 'Subtotal Rp728.000'
+    timeout: 30000
+- tapOn: 'Tambah jumlah'
+- extendedWaitUntil:
+    visible: 'Subtotal Rp832.000'
+    timeout: 30000
+- tapOn: 'Tambah jumlah'
+- extendedWaitUntil:
+    visible: 'Subtotal Rp936.000'
+    timeout: 30000
+- tapOn: 'Tambah jumlah'
+- extendedWaitUntil:
+    visible: 'Subtotal Rp1.040.000'
+    timeout: 30000
+# At ten the plus control is disabled; tapping it must not create quantity 11.
+- tapOn:
+    text: 'Tambah jumlah'
+    optional: true
+- assertVisible: 'Subtotal Rp1.040.000'
+- assertNotVisible: 'Subtotal Rp1.144.000'
+- takeScreenshot: l4-008-cart-max10
+- tapOn: 'Hapus ${PRODUCT_NAME} dari keranjang'
+- extendedWaitUntil:
+    visible: 'Hapus produk dari keranjang?'
+    timeout: 10000
+- takeScreenshot: l4-008-cart-remove-confirm
+- tapOn:
+    id: 'android:id/button1'
+- extendedWaitUntil:
+    visible: 'Wah, keranjangmu kosong'
+    timeout: 30000
+- takeScreenshot: l4-008-cart-empty-after-remove

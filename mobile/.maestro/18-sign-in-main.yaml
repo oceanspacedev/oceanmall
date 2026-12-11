@@ -1,0 +1,33 @@
+appId: id.oceanmall.app
+name: L4 helper sign in as the main customer
+tags:
+  - helper
+env:
+  EMAIL: l4qa.register1@gmail.com
+  PASSWORD: Oceanmall#2026x
+---
+- launchApp:
+    stopApp: false
+- openLink: 'oceanmall://'
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 180000
+- tapOn: 'Akun'
+- scrollUntilVisible:
+    element: 'Masuk'
+    direction: UP
+- tapOn: 'Masuk'
+- extendedWaitUntil:
+    visible: 'contoh@email.com'
+    timeout: 30000
+- tapOn: 'contoh@email.com'
+- inputText: ${EMAIL}
+- tapOn: 'Masukkan kata sandi'
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: 'Masuk'
+    enabled: true
+- extendedWaitUntil:
+    visible: '.*Buka profil'
+    timeout: 60000

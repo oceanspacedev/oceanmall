@@ -1,0 +1,26 @@
+appId: id.oceanmall.app
+name: L4-021 Place order attempt while offline
+tags:
+  - launch-critical
+---
+# Run with airplane mode on, on the prepared checkout. The strip and the in-flow error must appear;
+# the shell harness checks that no order was created while offline.
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: 'Tidak ada koneksi internet'
+    timeout: 45000
+- takeScreenshot: l4-021-offline-strip
+- scrollUntilVisible:
+    element: 'Buat pesanan'
+    centerElement: true
+- tapOn:
+    text: 'Buat pesanan'
+    enabled: true
+# The honest answer when the network drops mid-submit is the uncertain-state banner: the client
+# cannot know whether the server received the order, so it tells the customer to check Pesanan
+# saya before retrying rather than risking a duplicate.
+- extendedWaitUntil:
+    visible: 'Kami belum bisa memastikan pesananmu sudah dibuat'
+    timeout: 30000
+- takeScreenshot: l4-021-offline-place-error

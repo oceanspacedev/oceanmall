@@ -1,0 +1,18 @@
+appId: id.oceanmall.app
+name: L4-017 The Web-added cart line appears in the app
+tags:
+  - launch-critical
+env:
+  APP_PRODUCT: Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition
+  WEB_PRODUCT: RAPAtech Power ION GaN 45W AVS Charger
+---
+# Precondition: 06-add-cart left the app line and web-cart-add.readiness.ts added the Web line.
+- launchApp:
+    stopApp: false
+- openLink: 'oceanmall://cart'
+- extendedWaitUntil:
+    visible: '${APP_PRODUCT}'
+    timeout: 60000
+- assertVisible: '${WEB_PRODUCT}'
+- assertVisible: 'Checkout \(2\)'
+- takeScreenshot: l4-017-app-cart-shared-lines

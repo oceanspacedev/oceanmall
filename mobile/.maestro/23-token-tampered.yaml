@@ -1,0 +1,20 @@
+appId: id.oceanmall.app
+name: L4-024 A revoked or expired token turns the app guest with no half-signed-in screens
+tags:
+  - launch-critical
+---
+# Precondition: the app holds a token the server no longer accepts (the shell harness deleted
+# the row or aged it past 90 days). Any signed-in request then 401s and the app must sign out.
+- launchApp:
+    stopApp: true
+- openLink: 'oceanmall://'
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 180000
+- tapOn: 'Akun'
+- extendedWaitUntil:
+    visible: 'Masuk'
+    timeout: 60000
+- assertVisible: 'Daftar'
+- assertNotVisible: '.*Buka profil'
+- takeScreenshot: l4-024-guest-after-token-tampered

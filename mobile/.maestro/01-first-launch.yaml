@@ -1,0 +1,42 @@
+appId: id.oceanmall.app
+name: L4-003 First launch shows the intro once, then Home
+tags:
+  - launch-critical
+---
+# Precondition: `mobile/.maestro/prepare.sh --fresh` (new-install state), Metro and the backend running.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: 'Belanja Lebih Luas, Pilihan Tanpa Batas'
+    timeout: 300000
+- takeScreenshot: l4-003-intro-1
+- tapOn: 'Lanjut'
+- assertVisible: 'Ongkir Jelas, Paket Terlacak'
+# Android Back steps one page back inside the intro.
+- pressKey: back
+- assertVisible: 'Belanja Lebih Luas, Pilihan Tanpa Batas'
+- tapOn: 'Lanjut'
+- tapOn: 'Lanjut'
+- assertVisible: 'Bayar Mudah dan Aman'
+- takeScreenshot: l4-003-intro-3
+- tapOn: 'Mulai Belanja'
+- extendedWaitUntil:
+    visible: 'Beranda'
+    timeout: 60000
+- assertVisible: 'Cari produk'
+# The catalog comes from the backend: wait for a real rail, not the skeleton.
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 120000
+- takeScreenshot: l4-003-home
+# Relaunch: the intro must not come back.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: 'Beranda'
+    timeout: 300000
+- assertNotVisible: 'Lewati'
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 120000
+- takeScreenshot: l4-003-relaunch-home

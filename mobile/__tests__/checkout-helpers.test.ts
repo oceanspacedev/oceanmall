@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   PIN_POINT_REGEX,
+  destinationResultScrollTarget,
   allSelectedRatesSupportCod,
   etaLabel,
   findPlacedOrderWith,
@@ -286,6 +287,9 @@ describe('checkout-helpers: COD timeout order recovery & misc', () => {
     assert.equal(PIN_POINT_REGEX.test('-6.200000,106.816666'), true);
     assert.equal(PIN_POINT_REGEX.test(' -6.2 , 106.8 '), true);
     assert.equal(PIN_POINT_REGEX.test('jakarta'), false);
+    assert.equal(destinationResultScrollTarget(320), 256);
+    assert.equal(destinationResultScrollTarget(32), 0);
+    assert.equal(destinationResultScrollTarget(-10), 0);
     assert.equal(etaLabel('2-3'), 'Estimasi 2-3 hari');
     assert.equal(etaLabel('1-2 hari'), 'Estimasi 1-2 hari');
     assert.equal(etaLabel(null), 'Estimasi belum tersedia');

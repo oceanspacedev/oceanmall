@@ -1,0 +1,11 @@
+login user105 status 200
+login user id 105
+add product 4 status 200
+save shipping address status 200
+rates ['lion:REGPACK', 'jne:JNEFlat', 'jnt:EZ', 'spx:SPXSTD', 'sap:UDRREG']
+save shipping option status 200
+place COD order status 201
+placed order ORD-20261211-000067 payment_error False
+cancel order status 200
+cancel response {"data": {"id": 67, "number": "ORD-20261211-000067", "status": "cancelled", "payment_status": "voided", "shipping_status": "unfulfilled", "amount": 115000, "currency": "IDR", "created_at": "2026-12-11T17:07:18+07:00", "item_count": 1, "line_count": 1, "first_item": {"name": "Minimo Kabel Data 4 in 1 240W Crossbody Lanyard DSF04", "quantity": 1, "thumbnail": "http://127.0.0.1:8140/storage/34/minimo-kabel-data-4-in-1-240w-crossbody-lanyard-dsf04-1.jpg"}, "payment_method": "Bayar di tempat (COD)", 
+order ready for deletion retention check ORD-20261211-000067

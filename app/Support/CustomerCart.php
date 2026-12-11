@@ -111,14 +111,15 @@ final class CustomerCart
     public function mergeSessionCart(User $user, ?Cart $sessionCart): void
     {
         if (! $sessionCart instanceof Cart || $sessionCart->completed_at !== null) {
-            if (($existing = $this->findCustomer($user)) instanceof Cart) {
-                resolve(CartSessionManager::class)->use($existing);
-            }
+            $this->useExistingCustomerCart($user);
 
             return;
         }
 
         if ($sessionCart->customer_id !== null && (int) $sessionCart->customer_id !== (int) $user->id) {
+            resolve(CartSessionManager::class)->forget();
+            $this->useExistingCustomerCart($user);
+
             return;
         }
 
@@ -181,6 +182,15 @@ final class CustomerCart
         $token = trim($token);
 
         return Str::isUuid($token) ? $token : null;
+    }
+
+    private function useExistingCustomerCart(User $user): void
+    {
+        $existing = $this->findCustomer($user);
+
+        if ($existing instanceof Cart) {
+            resolve(CartSessionManager::class)->use($existing);
+        }
     }
 
     private function findCustomer(User $user): ?Cart

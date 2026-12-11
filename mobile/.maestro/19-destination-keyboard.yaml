@@ -1,0 +1,38 @@
+appId: id.oceanmall.app
+name: L4-009 destination results stay usable with the keyboard open
+tags:
+  - launch-critical
+---
+# Regression evidence for D-L4-004: while the keyboard is open, the kecamatan result list must
+# remain visible instead of being hidden behind the keyboard/sticky checkout bar.
+- launchApp:
+    stopApp: false
+- openLink: 'oceanmall://cart'
+- extendedWaitUntil:
+    visible: 'Checkout \([0-9]+\)'
+    timeout: 60000
+- tapOn:
+    text: 'Checkout \([0-9]+\)'
+    enabled: true
+- extendedWaitUntil:
+    visible: 'Pilih pengiriman'
+    timeout: 90000
+- tapOn: 'Ganti'
+- extendedWaitUntil:
+    visible: 'Alamat tersimpan'
+    timeout: 30000
+- tapOn: 'Tambah alamat baru'
+- scrollUntilVisible:
+    element: 'Contoh: Kebayoran Baru atau 12120'
+    centerElement: true
+- tapOn: 'Contoh: Kebayoran Baru atau 12120'
+# The first keystroke after the field focus is systematically swallowed while the keyboard opens
+# (observed twice: 'kebayoran' lands as 'ebayoran'), so type once, clear, and type again.
+- inputText: kebayoran baru
+- eraseText: 50
+- inputText: kebayoran baru
+- extendedWaitUntil:
+    visible: 'GUNUNG, KEBAYORAN BARU, JAKARTA SELATAN.*'
+    timeout: 30000
+- assertVisible: '(K|k)ebayoran baru'
+- takeScreenshot: l4-009-destination-results-keyboard-fixed

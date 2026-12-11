@@ -1,0 +1,21 @@
+appId: id.oceanmall.app
+name: L4-011 Payment instructions on an unpaid order
+tags:
+  - launch-critical
+env:
+  ORDER: ORD-20261211-000052
+---
+# Precondition: signed in as the owner of ORDER. ORDER stays unpaid so the panel and guide show.
+- launchApp:
+    stopApp: false
+- openLink: 'oceanmall://order/${ORDER}'
+- extendedWaitUntil:
+    visible: 'Instruksi pembayaran'
+    timeout: 60000
+- assertVisible: 'Nomor virtual account'
+- assertVisible: 'Cara bayar'
+- assertVisible: 'BRImo'
+- assertVisible: 'Masuk ke aplikasi BRImo.'
+- scrollUntilVisible:
+    element: 'Status pesanan diperbarui otomatis setelah kamu membayar.'
+- takeScreenshot: l4-011-payment-instructions

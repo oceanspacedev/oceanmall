@@ -9,9 +9,11 @@ declare(strict_types=1);
  *
  *   php scripts/qa/reconcile.php [--all] [--order=ORD-...]
  *
- * Prints one line per violation: CHECK subject: what is wrong [promise].
- * Exit 0 only when nothing is wrong, 1 otherwise. Every query runs in a
- * read-only transaction (PostgreSQL) that is rolled back.
+ * Prints one line per violation: CHECK subject: what is wrong [promise],
+ * then one AMBIGUOUS line per order whose total it could not check (the
+ * stored data does not tell whether its tax was inside the prices or added).
+ * Exit 1 when something is wrong, else 2 when an order is ambiguous, else 0.
+ * Every query runs in a read-only transaction (PostgreSQL) that is rolled back.
  *
  * By default it checks orders placed through checkout (they carry metadata);
  * the demo seeder writes orders straight into the table, with random statuses
@@ -45,8 +47,25 @@ foreach ($argv as $arg) {
 
 $t = static fn (string $name): string => shopper_table($name);
 $violations = [];
+$ambiguous = [];
 $flag = static function (string $check, string $subject, string $detail, string $promise) use (&$violations): void {
     $violations[] = sprintf('%s %s: %s [%s]', $check, $subject, $detail, $promise);
+};
+
+// The formula that computed a stored tax line (SystemTaxProvider::calculateTaxAmount()),
+// when only one of the two gives its amount.
+$taxLineMode = static function (object $item, object $line): ?string {
+    $gross = (int) $item->unit_price_amount * (int) $item->quantity;
+    $rate = (float) $line->rate / 100;
+    $added = (int) round($gross * $rate);
+    $inside = (int) round($gross - $gross / (1 + $rate));
+
+    return match (true) {
+        (int) $line->amount <= 0, $added === $inside => null,
+        (int) $line->amount === $added => 'exclusive',
+        (int) $line->amount === $inside => 'inclusive',
+        default => null,
+    };
 };
 
 const PAID = ['paid', 'partially_refunded', 'refunded'];
@@ -72,6 +91,7 @@ try {
     $items = DB::table($t('order_items'))->whereIn('order_id', $ids)->get(['id', 'order_id', 'quantity', 'unit_price_amount', 'discount_amount'])->groupBy('order_id');
     $taxLines = DB::table($t('order_tax_lines'))->where('taxable_type', (new OrderItem)->getMorphClass())
         ->whereIn('taxable_id', $items->flatten()->pluck('id')->all())->get(['taxable_id', 'rate', 'amount'])->groupBy('taxable_id');
+    $provinceTaxZones = DB::table($t('tax_zones'))->whereNotNull('province_code')->exists();
     $shipments = DB::table('order_shipments')->whereIn('order_id', $ids)->get(['order_id', 'id', 'cost', 'status', 'awb', 'tracking_number'])->groupBy('order_id');
     $refunds = DB::table($t('order_refunds'))->whereIn('order_id', $ids)->whereIn('status', ['refunded', 'partial_refund'])->get(['id', 'order_id', 'amount', 'currency', 'reference', 'payment_transaction_id', 'payment_dispute_id'])->groupBy('order_id');
     $codMethods = PaymentMethod::query()->get(['id', 'slug', 'metadata'])
@@ -125,28 +145,36 @@ try {
         }
 
         // price = items - item discounts + shipping, + the order's tax when it
-        // was added on top. An inclusive zone keeps the tax inside the prices,
+        // was added on top: an inclusive zone keeps the tax inside the prices,
         // an exclusive one adds it (vendor/shopper/cart/src/Pipelines/Calculate.php:13).
-        // The zone may have changed since: each item's stored tax line shows
-        // which of the two formulas computed it (SystemTaxProvider::calculateTaxAmount()).
+        // The order does not store which, and the zone may have changed since.
+        // Its items' tax lines tell when exactly one formula gives their
+        // amounts. Shopper computes those lines from the country's zone alone
+        // (CreateOrderTaxLinesAction), checkout also from a province's, so they
+        // tell nothing while a province zone exists. An order whose mode stays
+        // unknown is AMBIGUOUS, unless its price matches neither total.
         $orderShipments = $shipments->get($order->id, collect());
         if ($orderShipments->isNotEmpty()) {
             $orderItems = $items->get($order->id, collect());
-            $taxAdded = $orderItems->contains(static function ($item) use ($taxLines): bool {
-                $gross = (int) $item->unit_price_amount * (int) $item->quantity;
-
-                return $taxLines->get($item->id, collect())->contains(static fn ($line): bool => (int) $line->amount > 0
-                    && (int) $line->amount === (int) round($gross * (float) $line->rate / 100)
-                    && (int) $line->amount !== (int) round($gross - $gross / (1 + (float) $line->rate / 100)));
-            });
-            $tax = $taxAdded ? (int) $order->tax_amount : 0;
-            $expected = (int) $orderItems->sum(static fn ($i): int => (int) $i->unit_price_amount * (int) $i->quantity)
+            $tax = (int) $order->tax_amount;
+            $inside = (int) $orderItems->sum(static fn ($i): int => (int) $i->unit_price_amount * (int) $i->quantity)
                 - (int) $orderItems->sum('discount_amount')
-                + (int) $orderShipments->sum('cost')
-                + $tax;
-            if ($expected !== $price) {
-                $sum = $taxAdded ? "items - discounts + shipping + tax {$tax}" : 'items - discounts + shipping (tax inside the prices)';
-                $flag('ORDER_TOTAL', $subject, "price {$price} but {$sum} = {$expected}", 'app/Actions/CreateOrder.php:148');
+                + (int) $orderShipments->sum('cost');
+            $modes = $provinceTaxZones ? [] : $orderItems
+                ->flatMap(static fn ($item) => $taxLines->get($item->id, collect())->map(static fn ($line): ?string => $taxLineMode($item, $line)))
+                ->filter()->unique()->values()->all();
+            $mode = $tax === 0 ? 'untaxed' : (count($modes) === 1 ? $modes[0] : null);
+            $sums = [
+                'untaxed' => [$inside, 'items - discounts + shipping (no tax)'],
+                'inclusive' => [$inside, 'items - discounts + shipping (tax inside the prices)'],
+                'exclusive' => [$inside + $tax, "items - discounts + shipping + tax {$tax}"],
+            ];
+            if ($mode !== null && $sums[$mode][0] !== $price) {
+                $flag('ORDER_TOTAL', $subject, "price {$price} but {$sums[$mode][1]} = {$sums[$mode][0]}", 'app/Actions/CreateOrder.php:148');
+            } elseif ($mode === null && ! in_array($price, [$inside, $inside + $tax], true)) {
+                $flag('ORDER_TOTAL', $subject, "price {$price} is neither {$sums['inclusive'][1]} = {$inside} nor {$sums['exclusive'][1]} = ".($inside + $tax), 'app/Actions/CreateOrder.php:148');
+            } elseif ($mode === null) {
+                $ambiguous[] = "AMBIGUOUS {$subject}: price {$price} is {$sums['inclusive'][1]} = {$inside} or {$sums['exclusive'][1]} = ".($inside + $tax).', and the stored tax lines do not tell which';
             }
         }
 
@@ -248,10 +276,14 @@ try {
     DB::rollBack();
 }
 
-foreach ($violations as $line) {
+foreach ([...$violations, ...$ambiguous] as $line) {
     echo $line.PHP_EOL;
 }
 
-fwrite(STDERR, sprintf("reconcile: %d order(s) checked on %s, %d violation(s)\n", count($ids), DB::getDriverName(), count($violations)));
+fwrite(STDERR, sprintf("reconcile: %d order(s) checked on %s, %d violation(s), %d ambiguous\n", count($ids), DB::getDriverName(), count($violations), count($ambiguous)));
 
-exit($violations === [] ? 0 : 1);
+exit(match (true) {
+    $violations !== [] => 1,
+    $ambiguous !== [] => 2,
+    default => 0,
+});

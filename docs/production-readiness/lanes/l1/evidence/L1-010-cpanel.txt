@@ -1,6 +1,6 @@
-order detail (ORD-20261211-000052):
+order detail (ORD-20261211-000074):
 Pesanan
-ORD-20261211-000052
+ORD-20261211-000074
 Diproses
 Dibayar
 Dikirim
@@ -23,7 +23,7 @@ EKSPEDISI KURIR
 J&T Express
 EZ
 NOMOR RESI (AWB)
-JO9001492707
+JO9001540791
 STATUS PENGIRIMAN
 Resi terbit
 BIAYA ONGKOS KIRIM
@@ -42,7 +42,7 @@ Jl. Senopati No. 10, JAKARTA SELATAN, 12120
 
 BARANG & AKSI PENGIRIMAN
 ID Order Komerce
-KOM03006202612111253
+KOM35256202612111346
 Terdaftar
 Item dalam Paket (2):
 Minimo Kabel Data 4 in 1 240W Crossbody Lanyard DSF04
@@ -59,12 +59,12 @@ Uji status kurir untuk memeriksa auto-complete status pesanan.
 
 Gudang pengirim terkunci karena paket telah terdaftar atau nomor resi telah diterbitkan.
 
-Resi Komerce: JO9001492707
+Resi Komerce: JO9001540791
 
 Shopper hanya mencatat AWB resmi. Nomor resi tidak diketik manual.
 
 Cetak Stiker Komerce
-J&T Express (EZ) · Resi terbit · Ref: KOM03006202612111253
+J&T Express (EZ) · Resi terbit · Ref: KOM35256202612111346
 Lacak
 
 Ekspedisi ke
@@ -116,7 +116,7 @@ Rp 263.900
 Estimasi Laba Kotor
 Rp 112.500
 Invoice:
-INV-202612-00001
+INV-202612-00005
 Cetak Invoice
 Buku Besar Refund
 
@@ -138,7 +138,7 @@ Log otorisasi, capture, refund, dan percobaan pembayaran.
 1 result
 Waktu	Driver	Tipe	Status	Nominal	Referensi	Catatan
 
-11 Des 2026 12:41
+11 Des 2026 13:46
 	
 komerce
 	
@@ -148,7 +148,7 @@ success
 	
 Rp 376.400
 	
-KPAY-8ed46e4b/KM/2026
+KPAY-94a369e1/KM/2026
 	
 
 -
@@ -159,11 +159,11 @@ Pembeli L1 va
 
 Lihat
 
-Pelanggan sejak 17 menit yang lalu, telah membuat 1 pesanan
+Pelanggan sejak 26 detik yang lalu, telah membuat 1 pesanan
 
 INFORMASI KONTAK
 
-l1-va-1796967662621@mailinator.com
+l1-va-1796971603418@mailinator.com
 
 Tidak ada nomor telepon
 
@@ -183,5 +183,5 @@ Catatan internal
 Simpan Catatan
 
 Belum ada catatan internal.
-label: HTTP 200 application/pdf 59644 bytes
+label: HTTP 200 application/pdf 59615 bytes
 packing slip: HTTP 200

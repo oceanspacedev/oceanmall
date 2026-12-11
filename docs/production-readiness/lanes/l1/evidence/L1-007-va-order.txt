@@ -1,9 +1,9 @@
-customer: l1-va-1796967662621@mailinator.com
+customer: l1-va-1796971603418@mailinator.com
 rate chosen: J&T Express - EZ
 checkout summary: {"Pajak":"Rp 36.210","Ongkir":"Rp 11.000","Diskon":"−Rp 40.600","Total termasuk pajak":"Rp 376.400"}
 hand-computed: subtotal 406000, OCEAN10 40600, shipping 11000, total 376400
-stock before: {"stock":{"MINIMO-DSF04":23,"MINIMO-KABEL-DATA-4-02":19},"coupon":{"code":"OCEAN10","total_use":1,"usage_limit":null}}
-stock after:  {"stock":{"MINIMO-DSF04":21,"MINIMO-KABEL-DATA-4-02":18},"coupon":{"code":"OCEAN10","total_use":2,"usage_limit":null}}
+stock before: {"stock":{"MINIMO-DSF04":21,"MINIMO-KABEL-DATA-4-02":18},"coupon":{"code":"OCEAN10","total_use":2,"usage_limit":null}}
+stock after:  {"stock":{"MINIMO-DSF04":19,"MINIMO-KABEL-DATA-4-02":17},"coupon":{"code":"OCEAN10","total_use":3,"usage_limit":null}}
 --- cart page ---
 Keranjang (3)
 Kosongkan
@@ -37,7 +37,7 @@ Lanjut belanja
 --- success page ---
 Selesaikan pembayaran
 
-Pesanan #ORD-20261211-000052 sudah dibuat. Bayar sekarang supaya langsung diproses.
+Pesanan #ORD-20261211-000074 sudah dibuat. Bayar sekarang supaya langsung diproses.
 
 Belum dibayar
 
@@ -46,13 +46,13 @@ TOTAL DIBAYAR
 Rp 376.400
 Belum dibayar
 
-Bayar sebelum 12 Des 2026, 12.41
+Bayar sebelum 12 Des 2026, 13.46
 
 Cara bayar · Transfer VA BCA
 
 Nomor Virtual Account
 
-1575350107885605
+1575350105944824
 Salin
 1
 Buka m-banking / ATM BCA
@@ -62,7 +62,7 @@ Pilih Transfer → Virtual Account
 Tempel nomor VA, konfirmasi nominal, lalu bayar
 Buka halaman bayar online
 
-Ref KPAY-8ed46e4b/KM/2026
+Ref KPAY-94a369e1/KM/2026
 
 Sudah bayar? Cek status
 
@@ -75,9 +75,9 @@ Belanja lagi
 --- probe ---
 {
   "order": {
-    "id": 52,
-    "number": "ORD-20261211-000052",
-    "customer": "l1-va-1796967662621@mailinator.com",
+    "id": 74,
+    "number": "ORD-20261211-000074",
+    "customer": "l1-va-1796971603418@mailinator.com",
     "status": "new",
     "payment_status": "pending",
     "shipping_status": "unfulfilled",
@@ -93,24 +93,24 @@ Belanja lagi
     "gateway_fee": 0,
     "net_settlement": null,
     "actual_shipping_cost": null,
-    "created_at": "2026-12-11 12:41:12",
+    "created_at": "2026-12-11 13:46:51",
     "metadata": {
       "komerce": {
         "provider": "payment_api",
-        "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
-        "payment_ref": "KPAY-8ed46e4b/KM/2026",
+        "expiry_date": "2026-12-12T13:46:52.378485111+07:00",
+        "payment_ref": "KPAY-94a369e1/KM/2026",
         "payment_type": "bank_transfer",
         "payment_instructions": {
           "amount": 376400,
           "provider": "payment_api",
           "bank_code": "BCA",
-          "payment_id": "KPAY-8ed46e4b/KM/2026",
-          "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
-          "payment_url": "https://pay-sandbox.komerce.my.id/ae2849d3a342a0d0aaada3480786ab14",
+          "payment_id": "KPAY-94a369e1/KM/2026",
+          "expiry_date": "2026-12-12T13:46:52.378485111+07:00",
+          "payment_url": "https://pay-sandbox.komerce.my.id/dc09c7c7fecc250029b59288963f9746",
           "qris_string": null,
           "payment_type": "bank_transfer",
           "currency_code": "IDR",
-          "virtual_account_number": "1575350107885605"
+          "virtual_account_number": "1575350105944824"
         }
       },
       "payment": {
@@ -154,15 +154,15 @@ Belanja lagi
       "discount_amount": 20800,
       "tax_amount": 20613,
       "fulfillment_status": "pending",
-      "stock_now": 21,
+      "stock_now": 19,
       "stock_movements_since_order": [
         {
           "quantity": -2,
           "event": "Dipesan untuk pesanan",
           "reference_type": "order",
-          "reference_id": 52,
+          "reference_id": 74,
           "inventory_id": 1,
-          "created_at": "2026-12-11 12:41:12"
+          "created_at": "2026-12-11 13:46:51"
         }
       ]
     },
@@ -176,37 +176,37 @@ Belanja lagi
       "discount_amount": 19800,
       "tax_amount": 19622,
       "fulfillment_status": "pending",
-      "stock_now": 18,
+      "stock_now": 17,
       "stock_movements_since_order": [
         {
           "quantity": -1,
           "event": "Dipesan untuk pesanan",
           "reference_type": "order",
-          "reference_id": 52,
+          "reference_id": 74,
           "inventory_id": 1,
-          "created_at": "2026-12-11 12:41:12"
+          "created_at": "2026-12-11 13:46:51"
         }
       ]
     }
   ],
   "payment_transactions": [
     {
-      "id": 2,
-      "created_at": "2026-12-11 12:41:12",
-      "updated_at": "2026-12-11 12:41:12",
+      "id": 24,
+      "created_at": "2026-12-11 13:46:52",
+      "updated_at": "2026-12-11 13:46:52",
       "driver": "komerce",
       "type": "initiate",
       "status": "pending",
       "amount": 376400,
       "currency_code": "IDR",
-      "reference": "KPAY-8ed46e4b/KM/2026",
+      "reference": "KPAY-94a369e1/KM/2026",
       "data": {
         "amount": 376400,
         "provider": "payment_api",
         "bank_code": "BCA",
-        "payment_id": "KPAY-8ed46e4b/KM/2026",
-        "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
-        "payment_url": "https://pay-sandbox.komerce.my.id/ae2849d3a342a0d0aaada3480786ab14",
+        "payment_id": "KPAY-94a369e1/KM/2026",
+        "expiry_date": "2026-12-12T13:46:52.378485111+07:00",
+        "payment_url": "https://pay-sandbox.komerce.my.id/dc09c7c7fecc250029b59288963f9746",
         "qris_string": null,
         "payment_type": "bank_transfer",
         "raw_response": {
@@ -216,12 +216,12 @@ Belanja lagi
             "bank_code": "BCA",
             "bank_name": "Bank Central Asia",
             "qr_string": "",
-            "va_number": "1575350107885605",
-            "created_at": "2026-12-11T12:41:12.506478153+07:00",
-            "expired_at": "2026-12-12T12:41:12.506477738+07:00",
-            "payment_id": "KPAY-8ed46e4b/KM/2026",
-            "external_id": "openapi-697d390f90147dfe330715c9296703d4ede329dc",
-            "payment_url": "https://pay-sandbox.komerce.my.id/ae2849d3a342a0d0aaada3480786ab14"
+            "va_number": "1575350105944824",
+            "created_at": "2026-12-11T13:46:52.378486233+07:00",
+            "expired_at": "2026-12-12T13:46:52.378485111+07:00",
+            "payment_id": "KPAY-94a369e1/KM/2026",
+            "external_id": "openapi-10c73ce0a6e4f7997f4160b20f2725167efaeafe",
+            "payment_url": "https://pay-sandbox.komerce.my.id/dc09c7c7fecc250029b59288963f9746"
           },
           "meta": {
             "code": 200,
@@ -230,11 +230,11 @@ Belanja lagi
           }
         },
         "currency_code": "IDR",
-        "virtual_account_number": "1575350107885605"
+        "virtual_account_number": "1575350105944824"
       },
       "notes": null,
       "metadata": {
-        "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
+        "expiry_date": "2026-12-12T13:46:52.378485111+07:00",
         "komerce_provider": "payment_api",
         "komerce_response": {
           "data": {
@@ -243,12 +243,12 @@ Belanja lagi
             "bank_code": "BCA",
             "bank_name": "Bank Central Asia",
             "qr_string": "",
-            "va_number": "1575350107885605",
-            "created_at": "2026-12-11T12:41:12.506478153+07:00",
-            "expired_at": "2026-12-12T12:41:12.506477738+07:00",
-            "payment_id": "KPAY-8ed46e4b/KM/2026",
-            "external_id": "openapi-697d390f90147dfe330715c9296703d4ede329dc",
-            "payment_url": "https://pay-sandbox.komerce.my.id/ae2849d3a342a0d0aaada3480786ab14"
+            "va_number": "1575350105944824",
+            "created_at": "2026-12-11T13:46:52.378486233+07:00",
+            "expired_at": "2026-12-12T13:46:52.378485111+07:00",
+            "payment_id": "KPAY-94a369e1/KM/2026",
+            "external_id": "openapi-10c73ce0a6e4f7997f4160b20f2725167efaeafe",
+            "payment_url": "https://pay-sandbox.komerce.my.id/dc09c7c7fecc250029b59288963f9746"
           },
           "meta": {
             "code": 200,
@@ -256,17 +256,17 @@ Belanja lagi
             "message": "success create payment"
           }
         },
-        "komerce_payment_ref": "KPAY-8ed46e4b/KM/2026",
+        "komerce_payment_ref": "KPAY-94a369e1/KM/2026",
         "komerce_payment_type": "bank_transfer"
       },
-      "order_id": 52,
+      "order_id": 74,
       "payment_method_id": 3
     }
   ],
   "shipments": [
     {
-      "id": 2,
-      "order_id": 52,
+      "id": 24,
+      "order_id": 74,
       "inventory_id": 1,
       "carrier_code": "jnt",
       "carrier_name": "JNT",
@@ -295,16 +295,17 @@ Belanja lagi
           "shipping_cashback": 2750,
           "shipping_cost_net": 8250,
           "service_fee": 0,
-          "grandtotal": 376400,
+          "grandtotal": 417000,
           "is_cod": true,
           "id": "jnt:EZ",
           "name": "EZ",
           "price": 11000,
-          "option_key": "jnt:EZ"
+          "option_key": "jnt:EZ",
+          "inventory_id": 1
         }
       },
-      "created_at": "2026-12-11 12:41:12",
-      "updated_at": "2026-12-11 12:41:12",
+      "created_at": "2026-12-11 13:46:51",
+      "updated_at": "2026-12-11 13:46:51",
       "driver": "komerce",
       "external_reference": null,
       "carrier_id": 2
@@ -317,21 +318,21 @@ Belanja lagi
     "type": "percentage",
     "value": 10,
     "usage_limit": null,
-    "total_use": 2
+    "total_use": 3
   },
   "released_discount_id": null,
   "discount_redemptions": [
     {
       "discount_id": 1,
       "released_at": null,
-      "created_at": "2026-12-11 12:41:12"
+      "created_at": "2026-12-11 13:46:51"
     }
   ],
   "refunds": [],
   "notes": [],
   "customer_notifications": [
     {
-      "created_at": "2026-12-11 12:41:12",
+      "created_at": "2026-12-11 13:46:51",
       "type": "OrderStatusNotification",
       "title": "Menunggu pembayaran",
       "kind": "awaiting_payment"
@@ -339,9 +340,9 @@ Belanja lagi
   ],
   "mail": [
     {
-      "at": "2026-12-11 12:41:12",
-      "to": "l1-va-1796967662621@mailinator.com",
-      "subject": "Menunggu pembayaran =?utf-8?Q?=E2=80=94?= ORD-20261211-000052"
+      "at": "2026-12-11 13:46:51",
+      "to": "l1-va-1796971603418@mailinator.com",
+      "subject": "Menunggu pembayaran =?utf-8?Q?=E2=80=94?= ORD-20261211-000074"
     }
   ]
 }

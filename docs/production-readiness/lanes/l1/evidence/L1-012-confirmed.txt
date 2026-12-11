@@ -1,8 +1,8 @@
 {
   "order": {
-    "id": 52,
-    "number": "ORD-20261211-000052",
-    "customer": "l1-va-1796967662621@mailinator.com",
+    "id": 74,
+    "number": "ORD-20261211-000074",
+    "customer": "l1-va-1796971603418@mailinator.com",
     "status": "completed",
     "payment_status": "paid",
     "shipping_status": "delivered",
@@ -12,30 +12,30 @@
     "discount_id": 1,
     "discount_value_at_apply": 10,
     "payment_method_id": 3,
-    "invoice_number": "INV-202612-00001",
-    "paid_at": "2026-12-11 12:41:36",
+    "invoice_number": "INV-202612-00005",
+    "paid_at": "2026-12-11 13:46:53",
     "cancelled_at": null,
     "gateway_fee": 0,
     "net_settlement": 376400,
     "actual_shipping_cost": null,
-    "created_at": "2026-12-11 12:41:12",
+    "created_at": "2026-12-11 13:46:51",
     "metadata": {
       "komerce": {
         "provider": "payment_api",
-        "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
-        "payment_ref": "KPAY-8ed46e4b/KM/2026",
+        "expiry_date": "2026-12-12T13:46:52.378485111+07:00",
+        "payment_ref": "KPAY-94a369e1/KM/2026",
         "payment_type": "bank_transfer",
         "payment_instructions": {
           "amount": 376400,
           "provider": "payment_api",
           "bank_code": "BCA",
-          "payment_id": "KPAY-8ed46e4b/KM/2026",
-          "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
-          "payment_url": "https://pay-sandbox.komerce.my.id/ae2849d3a342a0d0aaada3480786ab14",
+          "payment_id": "KPAY-94a369e1/KM/2026",
+          "expiry_date": "2026-12-12T13:46:52.378485111+07:00",
+          "payment_url": "https://pay-sandbox.komerce.my.id/dc09c7c7fecc250029b59288963f9746",
           "qris_string": null,
           "payment_type": "bank_transfer",
           "currency_code": "IDR",
-          "virtual_account_number": "1575350107885605"
+          "virtual_account_number": "1575350105944824"
         }
       },
       "payment": {
@@ -61,25 +61,25 @@
   },
   "notifications": [
     {
-      "created_at": "2026-12-11 12:41:12",
+      "created_at": "2026-12-11 13:46:51",
       "type": "OrderStatusNotification",
       "title": "Menunggu pembayaran",
       "kind": "awaiting_payment"
     },
     {
-      "created_at": "2026-12-11 12:41:36",
+      "created_at": "2026-12-11 13:46:53",
       "type": "OrderStatusNotification",
       "title": "Pembayaran diterima",
       "kind": "paid"
     },
     {
-      "created_at": "2026-12-11 12:54:10",
+      "created_at": "2026-12-11 13:47:05",
       "type": "OrderStatusNotification",
       "title": "Pesanan dikirim",
       "kind": "shipped"
     },
     {
-      "created_at": "2026-12-11 12:58:31",
+      "created_at": "2026-12-11 13:47:27",
       "type": "OrderStatusNotification",
       "title": "Pesanan sampai",
       "kind": "delivered"
@@ -87,24 +87,24 @@
   ],
   "mail": [
     {
-      "at": "2026-12-11 12:41:12",
-      "to": "l1-va-1796967662621@mailinator.com",
-      "subject": "Menunggu pembayaran =?utf-8?Q?=E2=80=94?= ORD-20261211-000052"
+      "at": "2026-12-11 13:46:51",
+      "to": "l1-va-1796971603418@mailinator.com",
+      "subject": "Menunggu pembayaran =?utf-8?Q?=E2=80=94?= ORD-20261211-000074"
     },
     {
-      "at": "2026-12-11 12:41:37",
-      "to": "l1-va-1796967662621@mailinator.com",
-      "subject": "Pembayaran diterima =?utf-8?Q?=E2=80=94?= ORD-20261211-000052"
+      "at": "2026-12-11 13:46:54",
+      "to": "l1-va-1796971603418@mailinator.com",
+      "subject": "Pembayaran diterima =?utf-8?Q?=E2=80=94?= ORD-20261211-000074"
     },
     {
-      "at": "2026-12-11 12:54:11",
-      "to": "l1-va-1796967662621@mailinator.com",
-      "subject": "Pesanan dikirim =?utf-8?Q?=E2=80=94?= ORD-20261211-000052"
+      "at": "2026-12-11 13:47:05",
+      "to": "l1-va-1796971603418@mailinator.com",
+      "subject": "Pesanan dikirim =?utf-8?Q?=E2=80=94?= ORD-20261211-000074"
     },
     {
-      "at": "2026-12-11 12:58:31",
-      "to": "l1-va-1796967662621@mailinator.com",
-      "subject": "Pesanan sampai =?utf-8?Q?=E2=80=94?= ORD-20261211-000052"
+      "at": "2026-12-11 13:47:28",
+      "to": "l1-va-1796971603418@mailinator.com",
+      "subject": "Pesanan sampai =?utf-8?Q?=E2=80=94?= ORD-20261211-000074"
     }
   ]
 }

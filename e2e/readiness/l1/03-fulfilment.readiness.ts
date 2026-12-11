@@ -4,6 +4,7 @@ import {
     customerPassword,
     loginCpanel,
     loginCustomer,
+    php,
     probe,
     readState,
     saveEvidence,
@@ -150,14 +151,16 @@ test('L1-012/013 the customer confirms receipt and reviews a product', async ({ 
     await expect(admin.locator('main')).toContainText('Kabelnya kuat');
     await screenshot(admin, 'L1-013-cpanel-reviews');
 
-    // Staff approve it; the product page then shows it.
-    await admin.getByRole('button', { name: 'Lihat' }).first().click();
-    const approve = admin.getByRole('button', { name: 'Perbarui' });
-    await expect(approve).toBeVisible({ timeout: 15_000 });
+    // Staff approve every pending review; the product page then shows them.
+    const pending = admin.getByRole('row').filter({ hasText: 'Tertunda' });
 
-    if ((await admin.getByText('Tertunda').count()) > 0) {
+    while ((await pending.count()) > 0) {
+        await pending.first().getByRole('button', { name: 'Lihat' }).click();
+        const approve = admin.getByRole('button', { name: 'Perbarui' });
+        await expect(approve).toBeVisible({ timeout: 15_000 });
         await approve.click();
         await admin.waitForLoadState('networkidle');
+        await admin.goto('/cpanel/reviews');
     }
 
     await screenshot(admin, 'L1-013-cpanel-review-approved');
@@ -183,4 +186,22 @@ test('L1-014 finance sees the paid order with the same money', async ({ page }) 
     saveEvidence('L1-014-finance-exports.txt', exports.join('\n'));
     const ppn = exports[1].split('\n').find((line) => line.includes(number)) ?? '';
     expect(ppn).toContain('376400');
+
+    // L1-017: the same order's money in every place it lands.
+    const order = probe(number);
+    const cpanel = await orderDetail(page);
+    const invoice = (await page.request.get(`/cpanel/orders/${orderId}/invoice`).then((r) => r.text()))
+        .replace(/<[^>]+>/g, ' ').replace(/&nbsp;|\u00a0/g, ' ').replace(/\s+/g, ' ');
+    const pick = (text: string, label: string) => (new RegExp(`${label}[^R]*(-?Rp\\s?[\\d.]+)`).exec(text) ?? [])[1] ?? '(not shown)';
+    saveEvidence('L1-017-money.txt', [
+        `order ${number}: hand-computed 2 x 104.000 + 198.000 = 406.000, OCEAN10 40.600, shipping 11.000, total 376.400, PPN included (goods) 365.400 x 11/111 = 36.210`,
+        `order row:      price_amount ${order.order.price_amount}, tax_amount ${String(order.order.tax_amount)}, items ${order.money_check.items_subtotal}, discount ${order.money_check.items_discount}, shipments ${order.money_check.shipments_cost}`,
+        `cpanel detail:  subtotal ${pick(cpanel, 'Subtotal')}, discount ${pick(cpanel, 'Diskon')}, shipping ${pick(cpanel, 'Pengiriman')}, tax ${pick(cpanel, 'Pajak')}, total ${pick(cpanel, 'Total')}`,
+        `staff invoice:  ${(/Subtotal Produk.{0,200}/.exec(invoice) ?? ['(not found)'])[0]}`,
+        `finance margin: ${exports[0].split('\n').find((line) => line.includes(number)) ?? '(none)'}`,
+        `finance PPN:    ${ppn}`,
+        '--- Komerce Store Order money (payload the booking job builds) ---',
+        php('store-order-payload.php', number),
+        '--- storefront checkout and success page: see L1-007-va-order.txt ---',
+    ].join('\n'));
 });

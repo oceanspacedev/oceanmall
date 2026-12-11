@@ -222,6 +222,8 @@ export type Probe = {
     customer_notifications: Array<{ kind: string | null; title: string | null }>;
     mail: Array<{ subject: string; to: string }>;
     refunds: Array<Record<string, unknown>>;
+    shopper_order_shipping: Array<Record<string, unknown>>;
+    notes: Array<Record<string, unknown>>;
 };
 
 export const jakartaAddress = {

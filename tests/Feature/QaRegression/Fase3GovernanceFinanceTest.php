@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\QaRegression;
 
 use App\Actions\CreateOrder;
+use App\Actions\Orders\RecordOrderRefund;
 use App\Actions\Warehouse\OverrideAllocation;
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
@@ -351,5 +352,45 @@ final class Fase3GovernanceFinanceTest extends TestCase
             ->get(route('cpanel.reports.finance.export', ['tab' => 'ppn', 'format' => 'xlsx']));
         $xlsxResponse->assertOk();
         $this->assertStringContainsString('spreadsheetml.sheet', (string) $xlsxResponse->headers->get('Content-Type'));
+    }
+
+    public function test_refunded_orders_remain_in_finance_reports_and_do_not_reopen_cod_remittance(): void
+    {
+        $staff = User::factory()->create();
+        $cod = PaymentMethod::factory()->create([
+            'slug' => 'cod',
+            'driver' => 'manual',
+        ]);
+        $orders = Order::factory()->count(2)->create([
+            'status' => OrderStatus::Completed,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Delivered,
+            'payment_method_id' => $cod->id,
+            'price_amount' => 111000,
+            'paid_at' => now(),
+            'created_at' => now(),
+            'cod_remitted_at' => now(),
+            'net_settlement' => 111000,
+        ]);
+        $refunds = resolve(RecordOrderRefund::class);
+        $refunds->handle($orders[0], 11000, 'Partial refund', $staff);
+        $refunds->handle($orders[1], 111000, 'Full refund', $staff);
+
+        $reports = resolve(FinanceReportService::class);
+        $from = now()->subDay();
+        $to = now();
+        $margin = $reports->profitAndMargin($from, $to);
+        $this->assertSame(222000, $margin['summary']['gross']);
+        $this->assertSame(122000, $margin['summary']['refunds']);
+        $this->assertSame(100000, $margin['summary']['net_revenue']);
+
+        $ppn = $reports->ppnReport($from, $to);
+        $this->assertSame(90090, $ppn['summary']['dpp']);
+        $this->assertSame(9910, $ppn['summary']['ppn']);
+
+        $settlement = $reports->settlementAndCod($from, $to);
+        $this->assertSame(222000, $settlement['summary']['net_settlement']);
+        $this->assertSame(0, $settlement['summary']['cod_unremitted']);
+        $this->assertSame([false, false], array_column($settlement['cod_orders'], 'can_remit'));
     }
 }

@@ -245,7 +245,7 @@ final class FinanceReportService
                 continue;
             }
 
-            $canRemit = $order->payment_status !== PaymentStatus::Paid;
+            $canRemit = $order->payment_status === PaymentStatus::Pending;
             if ($canRemit) {
                 $summary['cod_unremitted'] += (int) $order->price_amount;
             }
@@ -280,7 +280,11 @@ final class FinanceReportService
 
         return Order::query()
             ->with(['items', 'customer', 'paymentMethod', 'shippingOption', 'shippingAddress'])
-            ->where('payment_status', PaymentStatus::Paid->value)
+            ->whereIn('payment_status', [
+                PaymentStatus::Paid->value,
+                PaymentStatus::PartiallyRefunded->value,
+                PaymentStatus::Refunded->value,
+            ])
             ->where('status', '!=', OrderStatus::Cancelled->value)
             ->where(static function ($query) use ($start, $end): void {
                 $query->whereBetween('paid_at', [$start, $end])

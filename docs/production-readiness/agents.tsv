@@ -49,3 +49,4 @@ FV	FIX-FV	w3	2026-12-12T00:44+0700	D-FV-001/002/003 + reconcile tax	candidate	qa
 FV	REVIEW-FIX-FV	w3	2026-12-12T01:06+0700	a7d31df..66166c3	candidate	qa/candidate		readiness-wave3-review-fix-fv		running	2h	Astra, cross-family (account access)
 FV	FIX-FV-R2	w3	2026-12-12T01:11+0700	review fix-fv-w3 findings	candidate	qa/candidate		readiness-wave3-fix-fv-r2		running	2h	claude-opus-5-5 xhigh; re-review by Astra after
 FV	REVIEW-FIX-FV-R2	w3	2026-12-12T01:31+0700	66166c3..0ebd820	candidate	qa/candidate		readiness-wave3-review-fix-fv-r2		running	2h	Astra re-review
+FV	FIX-FV-R3	w3	2026-12-12T01:38+0700	reviews/fix-fv-r2-w3.md	candidate	qa/candidate		readiness-wave3-fix-fv-r3		running	2h	claude-opus-5-5 xhigh

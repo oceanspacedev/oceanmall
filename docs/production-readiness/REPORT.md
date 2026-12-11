@@ -1,6 +1,6 @@
 # OceanMall production readiness report
 
-Last updated 2026-12-11 13:45 WIB. Branch `qa/production-readiness`, based on `origin/staging` `de63c69`.
+Last updated 2026-12-11 12:45 WIB. Branch `qa/production-readiness`, based on `origin/staging` `de63c69`.
 
 ## Recommendation
 
@@ -13,7 +13,7 @@ commits (2,932 added lines) were never built or tested in CI. The fix is on this
 
 | Criterion | State | Evidence |
 |---|---|---|
-| 1. Local setup reproducible | VERIFIED on six environments | [SETUP.md](SETUP.md), `scripts/qa/from-zero.sh` |
+| 1. Local setup reproducible | VERIFIED on nine environments | [SETUP.md](SETUP.md), `scripts/qa/from-zero.sh` |
 | 2. Web builds and runs | VERIFIED | `evidence/setup/07-npm-build.txt`, storefront and `/cpanel` answer 200 |
 | 2. Android builds and runs | NOT TESTED yet | lane L4 running |
 | 3. Launch-critical flows | NOT TESTED yet | lanes L1 to L4 running |
@@ -21,7 +21,7 @@ commits (2,932 added lines) were never built or tested in CI. The fix is on this
 | 5. Cross-module consistency | NOT TESTED yet | lane L6 builds the reconcile check |
 | 6. Money and stock accuracy | NOT TESTED yet | lanes L1, L2, L6 |
 | 7. No release blockers | 2 high defects found: CI red (fixed here, not yet on `staging`) and vulnerable dependencies (open) | [defects.tsv](defects.tsv) |
-| 8. Security boundaries | NOT TESTED yet | lane L5 queued |
+| 8. Security boundaries | NOT TESTED yet | lanes L5A and L5B running |
 | 9. Failure and recovery | NOT TESTED yet | lanes L1, L2, L4 |
 | 10. Nothing regressed | PHPUnit 1438/1438 on SQLite, 1423/1438 on PostgreSQL; Playwright 23/24 | `evidence/baseline/` |
 | 11. Risks documented | in progress | this file |
@@ -41,9 +41,10 @@ They merge into [`scenarios.tsv`](scenarios.tsv) as lanes report.
 | L2 | COD, manual transfer, returns, refunds, finance and exports | PostgreSQL + Redis | running |
 | L3 | Catalog, inventory, promotions, settings, roles and permissions | PostgreSQL + Redis | running |
 | L4 | Android app on an emulator, agreement with the Web app | SQLite | running |
-| L5 | Security, authorization, API contract | SQLite | queued |
+| L5A | Dependency advisories and upgrades | SQLite | running |
+| L5B | Authorization and access boundaries, API contract | SQLite | running |
 | L6 | Money, stock and concurrency; formal check of order state | PostgreSQL | running |
-| L7 | Octane, config cache, production seed, scheduler, queue | PostgreSQL + Redis | queued |
+| L7 | PostgreSQL test suite, Octane, config cache, production seed, scheduler, load smoke | PostgreSQL + Redis | running |
 
 ## Scenario results
 

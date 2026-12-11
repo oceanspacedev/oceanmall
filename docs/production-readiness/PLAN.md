@@ -63,7 +63,7 @@ Riskiest unknown first. Each box closes only with a decision-trail row that carr
   - [ ] L2 COD and manual transfer: COD rules and remittance, payment proof, returns, refunds, finance reconciliation.
   - [ ] L3 Catalog, inventory, promotions, admin operations, roles and permissions.
   - [ ] L4 Android customer journeys and Web/Android synchronisation.
-  - [ ] L5 Security and authorization, API contract.
+  - [ ] L5A Dependency advisories and upgrades. L5B Authorization and access boundaries, API contract.
   - [ ] L6 Data integrity: money, stock, concurrency. Includes the formal check of the order/payment state machine.
   - [ ] L7 Production parity: PostgreSQL, Octane, config cache, scheduler, queue, production seed.
 - [ ] **P6 Fix and retest.** One owner per defect, independent review, merge, rerun.
@@ -77,4 +77,5 @@ Riskiest unknown first. Each box closes only with a decision-trail row that carr
 | `KOMERCE_QRISLY_QRIS_ID` is empty | QRISLY stays off; QRIS goes through the Payment API | Verify the fallback; QRISLY itself is BLOCKED until a QRIS id exists |
 | The attached phone shows `unauthorized` in adb | It cannot be driven | An emulator is created from the installed Android 36 image |
 | T3 device hub is off for this environment | T3 device tools are unavailable | adb and Maestro are used directly |
-| Docker (OrbStack) is not running | No local PostgreSQL yet | L7 starts it, or installs PostgreSQL, before the parity run |
+| Docker (OrbStack) was not running | No local PostgreSQL | Started on 2026-12-11; PostgreSQL 17 runs in the container `oceanmall-qa-pg` |
+| The Codex provider refuses briefs that describe security testing | A Codex agent cannot run authorization tests | Authorization testing runs on Claude (lane L5B); Codex keeps dependency upgrades (lane L5A) |

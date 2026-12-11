@@ -10,6 +10,8 @@ declare(strict_types=1);
  * Prints one JSON value. Refuses to run outside the local candidate database.
  */
 
+use App\Models\AllocationOverrideLog;
+use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Contracts\Console\Kernel;
@@ -197,7 +199,11 @@ $result = match ($argv[1] ?? '') {
         ]);
         $user->assignRole((string) $argv[2]);
 
-        return ['id' => $user->id, 'email' => $user->email, 'password' => 'password', 'finance' => $user->can('finance.view_dashboard')];
+        if (isset($argv[3])) {
+            $user->givePermissionTo(explode(',', $argv[3]));
+        }
+
+        return ['id' => $user->id, 'email' => $user->email, 'password' => 'password', 'finance' => $user->can('finance.view_dashboard'), 'override' => $user->can('orders.override_allocation')];
     })(),
     'order' => order((string) $argv[2]),
     'discount' => Discount::query()->where('code', $argv[2])->firstOrFail(['id', 'code', 'type', 'value', 'total_use', 'is_active', 'start_at', 'end_at', 'apply_to', 'eligibility', 'min_required']),
@@ -215,6 +221,13 @@ $result = match ($argv[1] ?? '') {
     })(),
     'customer' => customer(),
     'product' => product((int) ($argv[2] ?? 200000), (int) ($argv[3] ?? 20)),
+    'inventories' => Inventory::query()->orderBy('id')->get(['id', 'name', 'is_default', 'priority']),
+    'stock' => Product::query()->findOrFail($argv[2])->stockInventory((int) $argv[3]),
+    'stock-add' => (static function () use ($argv): bool { Product::query()->findOrFail($argv[2])->mutateStock((int) $argv[3], (int) $argv[4]); return true; })(),
+    'shipments' => OrderShipment::query()->where('order_id', $argv[2])->with('lines')->orderBy('id')
+        ->get(['id', 'order_id', 'inventory_id', 'status', 'awb', 'tracking_number', 'cost', 'carrier_code', 'service_code']),
+    'shipment-set' => OrderShipment::query()->whereKey($argv[2])->update([$argv[3] => $argv[4] === 'null' ? null : $argv[4]]),
+    'override-logs' => AllocationOverrideLog::query()->with('actor:id,email')->where('order_id', $argv[2])->orderBy('id')->get(),
     'staff-2fa' => staffWithStoreSecret(),
     'delete-user' => deleteUser((string) $argv[2]),
     'user-exists' => User::query()->where('email', $argv[2])->exists(),

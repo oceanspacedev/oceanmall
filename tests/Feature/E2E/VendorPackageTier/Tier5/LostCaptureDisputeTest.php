@@ -135,6 +135,26 @@ final class LostCaptureDisputeTest extends VendorPackageTierTestCase
         return $order;
     }
 
+    public function test_callback_for_another_charge_is_retried_when_its_lookup_fails(): void
+    {
+        $available = false;
+        $this->applyTier('qrisly_only')
+            ->withRoute(KomerceHttpFakeBuilder::QRISLY_BASE.'/api/v1/qrisly/payment-status/9002', static function () use (&$available) {
+                return $available
+                    ? Http::response(['data' => ['history_id' => 9002, 'payment_status' => 'paid', 'final_amount' => 50001]])
+                    : Http::response([], 503);
+            })->apply();
+        $order = $this->qrOrderAfterPayAgain();
+        resolve(MarkOrderPaid::class)->handle($order, 'komerce', '9001', 50001, 999);
+        $callback = ['event' => 'payment.success', 'data' => ['history_id' => '9002']];
+
+        $this->postQrislyWebhook($callback)->assertStatus(503);
+        $this->assertSame(0, PaymentDispute::query()->where('order_id', $order->id)->count());
+        $available = true;
+        $this->postQrislyWebhook($callback)->assertOk();
+        $this->assertDoublePayment($order, '9002');
+    }
+
     private function assertCaptured(Order $order, string $reference): void
     {
         $this->assertDatabaseHas((new PaymentTransaction)->getTable(), [

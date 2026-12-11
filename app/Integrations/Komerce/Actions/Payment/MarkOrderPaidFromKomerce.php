@@ -73,10 +73,8 @@ final class MarkOrderPaidFromKomerce
         }
 
         if (MarkOrderPaid::holdsCapture($order)) {
-            $this->recordDoublePayment($order, $paymentId, $provider, $transaction, $verifyEvenIfUnentitled);
-
-            // Webhook retry for a paid order: OrderPaid already ran.
-            return 'already_processed';
+            return $this->recordDoublePayment($order, $paymentId, $provider, $transaction, $verifyEvenIfUnentitled)
+                ?? 'already_processed';
         }
 
         $retrieved = $this->retrieve($paymentId, $provider, $verifyEvenIfUnentitled);
@@ -115,7 +113,7 @@ final class MarkOrderPaidFromKomerce
                 $paymentId,
             )));
 
-            resolve(RecordPaymentDispute::class)->handle(
+            $dispute = resolve(RecordPaymentDispute::class)->handle(
                 order: $order,
                 driver: KomerceDriver::CODE,
                 type: PaymentDispute::TYPE_AMOUNT_MISMATCH,
@@ -126,6 +124,8 @@ final class MarkOrderPaidFromKomerce
                 reason: 'Nominal pembayaran Komerce tidak cocok dengan total tagihan.',
                 payload: $remotePayment,
             );
+
+            throw_if($dispute === null, RuntimeException::class, 'Could not record payment amount mismatch.');
 
             return 'amount_mismatch';
         }
@@ -160,7 +160,7 @@ final class MarkOrderPaidFromKomerce
         ?PaymentTransaction $transaction,
         bool $verifyEvenIfUnentitled,
         ?array $capturedPayment = null,
-    ): void {
+    ): ?string {
         $capturedHere = PaymentTransaction::query()
             ->where('order_id', $order->id)
             ->where('driver', KomerceDriver::CODE)
@@ -175,20 +175,24 @@ final class MarkOrderPaidFromKomerce
             ->exists();
 
         if ($capturedHere) {
-            return;
+            return null;
         }
 
         if ($capturedPayment === null) {
             $retrieved = $this->retrieve($paymentId, $provider, $verifyEvenIfUnentitled);
 
-            if (! $retrieved instanceof PaymentResult || $retrieved->status !== 'captured') {
-                return;
+            if (! $retrieved instanceof PaymentResult) {
+                return 'lookup_failed';
+            }
+
+            if ($retrieved->status !== 'captured') {
+                return $verifyEvenIfUnentitled ? 'not_paid' : null;
             }
 
             $capturedPayment = is_array($retrieved->data['raw_response'] ?? null) ? $retrieved->data['raw_response'] : [];
         }
 
-        resolve(RecordPaymentDispute::class)->handle(
+        $dispute = resolve(RecordPaymentDispute::class)->handle(
             order: $order,
             driver: KomerceDriver::CODE,
             type: PaymentDispute::TYPE_DOUBLE_PAYMENT,
@@ -199,6 +203,10 @@ final class MarkOrderPaidFromKomerce
             reason: 'Pembayaran Komerce kedua diterima untuk order yang sudah lunas.',
             payload: $capturedPayment,
         );
+
+        throw_if($dispute === null, RuntimeException::class, 'Could not record second payment.');
+
+        return null;
     }
 
     /**
@@ -216,13 +224,16 @@ final class MarkOrderPaidFromKomerce
         bool $verifyEvenIfUnentitled = false,
     ): string {
         if (in_array($order->payment_status, [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded, PaymentStatus::Refunded], true)) {
-            $this->recordDoublePayment($order, $paymentId, $provider, $transaction, $verifyEvenIfUnentitled);
-
-            return 'cancelled_order';
+            return $this->recordDoublePayment($order, $paymentId, $provider, $transaction, $verifyEvenIfUnentitled)
+                ?? 'cancelled_order';
         }
 
-        if ($this->retrieve($paymentId, $provider, $verifyEvenIfUnentitled)?->status !== 'captured') {
-            return 'cancelled_order';
+        $retrieved = $this->retrieve($paymentId, $provider, $verifyEvenIfUnentitled);
+        if (! $retrieved instanceof PaymentResult) {
+            return 'lookup_failed';
+        }
+        if ($retrieved->status !== 'captured') {
+            return $verifyEvenIfUnentitled ? 'not_paid' : 'cancelled_order';
         }
 
         $this->alertPaidAfterCancellation($order, $paymentId, $provider);
@@ -234,7 +245,7 @@ final class MarkOrderPaidFromKomerce
     {
         report(new KomercePaidAfterCancellation($order->number, $paymentId, $provider));
 
-        resolve(RecordPaymentDispute::class)->handle(
+        $dispute = resolve(RecordPaymentDispute::class)->handle(
             order: $order,
             driver: KomerceDriver::CODE,
             type: PaymentDispute::TYPE_PAID_AFTER_CANCELLATION,
@@ -244,6 +255,7 @@ final class MarkOrderPaidFromKomerce
             currencyCode: (string) $order->currency_code,
             reason: "Dana Komerce ({$provider}) masuk setelah pesanan dibatalkan.",
         );
+        throw_if($dispute === null, RuntimeException::class, 'Could not record late payment.');
     }
 
     private function retrieve(string $paymentId, string $provider, bool $verifyEvenIfUnentitled = false): ?PaymentResult

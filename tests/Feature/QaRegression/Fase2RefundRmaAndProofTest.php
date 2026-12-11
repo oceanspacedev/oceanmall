@@ -20,7 +20,6 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -29,6 +28,8 @@ use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
 use Shopper\Core\Models\PaymentMethod;
+use Shopper\Payment\Enum\TransactionType;
+use Shopper\Payment\Models\PaymentTransaction;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -208,7 +209,29 @@ final class Fase2RefundRmaAndProofTest extends TestCase
         $proof = OrderPaymentProof::query()->where('order_id', $order->id)->firstOrFail();
         $this->assertSame(OrderPaymentProof::STATUS_PENDING, $proof->status);
 
-        resolve(VerifyPaymentProof::class)->approve($proof, $staff, 250000, 'MUTASI-889');
+        $this->actingAs($customer)
+            ->post(route('account.orders.payment-proof.store', $order), [
+                'proof' => UploadedFile::fake()->image('bukti-ulang.jpg', 400, 400),
+                'transfer_amount' => 249999,
+            ])
+            ->assertRedirect();
+        $duplicate = OrderPaymentProof::query()->where('order_id', $order->id)->latest('id')->firstOrFail();
+
+        $verify = resolve(VerifyPaymentProof::class);
+        $verify->approve($proof, $staff, 250000, 'MUTASI-889');
+
+        $approvalError = '';
+        try {
+            $verify->approve($duplicate, $staff);
+        } catch (RuntimeException $exception) {
+            $approvalError = $exception->getMessage();
+        }
+
+        $this->assertStringContainsString('sudah lunas', $approvalError);
+        $this->assertSame(OrderPaymentProof::STATUS_PENDING, $duplicate->refresh()->status);
+        $this->assertNull($duplicate->payment_transaction_id);
+        $this->assertSame(1, PaymentTransaction::query()->where('order_id', $order->id)
+            ->where('type', TransactionType::Capture)->count());
 
         $order->refresh();
         $this->assertSame(PaymentStatus::Paid, $order->payment_status);

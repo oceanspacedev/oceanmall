@@ -14,8 +14,13 @@ class Dashboard extends Component
 {
     public function render(): View
     {
+        $user = auth()->user();
+        $canBrowseOrders = $user !== null
+            && ($user->isAdmin() || Gate::allows('browse_orders') || Gate::allows('read_orders'));
+
         return view('livewire.shopper.pages.dashboard', [
             'canViewFinance' => Gate::allows('finance-dashboard'),
+            'canBrowseOrders' => $canBrowseOrders,
         ])->title(__('shopper::pages/dashboard.menu'));
     }
 }

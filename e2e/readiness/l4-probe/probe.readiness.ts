@@ -9,11 +9,13 @@ test('probe web checkout', async ({ page }) => {
     await page.locator('#password').fill(process.env.PROBE_PASSWORD ?? 'password123');
     await page.getByRole('button', { name: /masuk/i }).click();
     await page.waitForURL((u) => !u.pathname.endsWith('/login'));
+
     if (process.env.PROBE_ADD) {
         await page.goto(process.env.PROBE_ADD);
         await page.locator('main').getByRole('button', { name: /tambah ke keranjang/i }).first().click();
         await page.waitForTimeout(2000);
     }
+
     for (const path of (process.env.PROBE_PATHS ?? '/cart,/checkout,/account/addresses').split(',')) {
         await page.goto(path);
         await page.waitForLoadState('networkidle');

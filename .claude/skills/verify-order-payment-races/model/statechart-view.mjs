@@ -2,6 +2,8 @@
 const payable = (v) => Object.values(v.remote ?? {}).includes("pending");
 
 const order = (v) => {
+  if (v.pay === "refunded") return v.status === "cancelled" ? "Cancelled and refunded" : "Fully refunded";
+  if (v.pay === "partially_refunded") return v.status === "cancelled" ? "Cancelled after partial refund" : "Partially refunded";
   if (v.status === "cancelled") return v.pay === "paid" ? "Cancelled after payment" : "Cancelled, payment voided";
   return v.pay === "paid" ? "Paid" : "Awaiting payment";
 };
@@ -26,6 +28,7 @@ const labels = {
   ExpiryStarts: "the expiry job picks the order",
   StaffStarts: "staff or the customer press cancel",
   StaffCancelsPaid: "staff cancel the paid order",
+  StaffRefunds: "staff record a refund",
   CancelTakesLock: "the cancel takes the payment lock",
   CancelReconciles: "the cancel asks Komerce about the payment",
   CancelReconcileLock: "the cancel finds the payment and settles the order",

@@ -23,7 +23,7 @@ Harm if broken is in brackets.
 | RefundedOrderNeverRepaid | A partially or fully refunded order is never marked paid again. [refund erased, OrderPaid twice] | `MarkOrderPaid.php:69`, `:133`, `:137` |
 | ExpiryNeverCancelsPaid | The expiry never cancels an order that was paid meanwhile. [paid order cancelled, stock resold] | `CancelOrderWithProviders.php:135` |
 | EveryCaptureAccounted | Every paid charge Komerce got a 200 for is the order's capture or a payment dispute. [money on no record, never refunded] | `MarkOrderPaidFromKomerce.php:75`, `:140`, `:205` |
-| NoChargeForClosedOrder | No new charge is opened for a cancelled or voided order. [customer pays a cancelled order] | `ResolveKomercePaymentInstructions.php:53` |
+| NoChargeForClosedOrder | No replacement charge is opened or persisted for a cancelled, voided or fully refunded order. [an extra payable charge] | `RetryKomercePayment.php:65`, `CreateKomercePayment.php:51` |
 | VoidedOrderHasNoPayableCharge | A voided order leaves no Payment API charge the customer can still pay. [same] | `CancelUnpaidKomerceOrder.php:60` |
 | StockReleasedOnce | Reserved stock goes back at most once. [phantom stock, oversell] | `ReleaseOrderShipmentStock.php:19` |
 | CancelledGoodsNeverShip | Once a cancel has played out, the courier never collects a cancelled order. [goods leave while stock is back on sale] | `CancelOrderWithProviders.php:37`, `ShipmentFulfillment.php:33` |
@@ -33,8 +33,8 @@ Harm if broken is in brackets.
 ## Run it
 
 ```sh
-python3 .claude/skills/verify-order-payment-races/scripts/check.py            # about 20 s
-python3 .claude/skills/verify-order-payment-races/scripts/check.py --mutants  # about 30 s
+python3 .claude/skills/verify-order-payment-races/scripts/check.py
+python3 .claude/skills/verify-order-payment-races/scripts/check.py --mutants
 ```
 
 Needs Java 11 or later and Python 3.8 or later. The first run downloads TLC 1.7.4 into
@@ -42,6 +42,9 @@ Needs Java 11 or later and Python 3.8 or later. The first run downloads TLC 1.7.
 jar never goes into git. Exit 0 means every rule holds (with `--mutants`, every broken variant was
 caught). Exit 1 means a rule broke, an anchor is missing, or a mutant was missed. Exit 2 means TLC
 or Java could not run. `--out DIR` keeps the generated specs, configs and TLC output.
+The default check currently exits **1** for QRISLY (D-L6-04); the full per-rule
+search on a failing provider takes longer than an all-green run. A green
+mutation run is a test of the checker, **not** a green product result.
 
 How it stays tied to the code: `scripts/anchors.tsv` lists, for each guard the model assumes
 (the row lock in MarkOrderPaid, the payment lock, the coupon checks, and so on), the code that
@@ -73,8 +76,9 @@ Yes if the diff touches a file below. The last column is where the model stands 
 | `app/Actions/Stock/ReleaseOrderShipmentStock.php` | `ApplyCancel` (stock part); CancelLocksOrder |
 | `app/Shipping/ShipmentFulfillment.php`, `app/Integrations/Komerce/Services/KomerceDeliveryFulfillment.php` `execute`, `app/Actions/Shipping/DispatchShipmentFulfillment.php` | `FulfilStarts` through `FulfilPickupPersists`; FulfilRechecksOrder |
 
-**Sync commit: `8b0da3d`.** At that commit the model was confirmed to describe every file above.
-When `git diff 8b0da3d -- <files above>` is not empty, read the change against the model before
+**Sync commit: `3bda2f1`.** This includes the callback changes in `45abe78` and `3bda2f1`;
+failed read-backs and dispute-storage failures remain outside the model.
+When `git diff 3bda2f1 -- <files above>` is not empty, read the change against the model before
 trusting a pass, and move this commit forward only after you have confirmed that the model still
 describes the code at the new commit.
 
@@ -112,13 +116,14 @@ the mutants, and move the sync commit.
   staff or customer cancel, one retry, one fulfilment, up to two staff refunds (partial, then
   full). Both cancellers are on; `Provider` is `payment_api` (VA and Payment API QRIS),
   `qrisly` (no remote cancel) and `manual` (bank transfer and proof).
-- Timing assumption `StrictTiming = FALSE`: a staff refund never lands in the microseconds
-  between pay again's last re-check and its create call (a refund follows a person reading the
-  paid order). `--mutants` runs the strict variant and shows the rule it breaks (D-L6-04).
+- The default check uses `StrictTiming = TRUE`: refunds may land during the
+  provider round trip as well as before or after it. Mutation controls isolate
+  removal of each guard by excluding that already-known failure, except the
+  final control which checks the finding on unchanged guards.
 - Each action is atomic. Database transactions under `lockForUpdate` are one step; every HTTP
   call to Komerce is its own step, which is where other processes interleave.
-- Komerce answers every call, never errors or times out, and its status reads are fresh. The
-  real `PaymentClient::getStatus` caches an answer for 3 seconds, which only narrows windows.
+- Komerce answers every call, never errors or times out, and its status reads
+  are fresh. Real cached, stale and failed responses are outside this proof.
 - A customer pays only a charge the app showed them. A VA cannot be paid after its expiry.
 - Cache locks never expire under a live holder (`OrderPaymentLock` lasts 120 s, the Komerce retry
   lock 15 s, the fulfilment lock 600 s).
@@ -147,6 +152,17 @@ reserves under the discount row lock), Komerce HTTP failures, worker crashes, an
 - D-L6-03, fixed in `8b0da3d`: with QRISLY, pay again opened a new QR for an order paid and
   refunded while it ran (NoChargeForClosedOrder). Replay:
   `scripts/qa/l6/scenarios/L6-10-qrisly-retry-vs-refund.sh`.
-- D-L6-04, open (needs the owner of `RecordOrderRefund`): under `StrictTiming` the same rule
-  still breaks when the refund lands between pay again's re-check and its create call. Closing
-  it needs `RecordOrderRefund` to hold `OrderPaymentLock`.
+- D-L6-04, open: the old QR can settle and the sale can be refunded during
+  replacement issuance. A new pending QR is saved on the refunded order;
+  display to the customer was **not** established by the replay. See
+  `scripts/qa/l6/scenarios/L6-11-qrisly-refund-during-create.sh`. A refund
+  lock alone does not establish that already-issued replacement QRs are safe.
+  The owner must decide when a still-payable QR may be replaced.
+- D-L6-06 and D-L6-07: an unverifiable secondary charge was acknowledged, and
+  a duplicate of an already-refunded capture could raise a false late-payment
+  dispute. Application regressions cover these: the model does not simulate
+  provider outages or distinguish the financial impact of dispute types.
+
+Read the results with pstack `/statechart` (also on a passing run to see the
+state transitions). Use `/maintain-formal-verification-skill` after upstream
+changes if this model has not been rechecked.

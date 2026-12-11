@@ -33,7 +33,7 @@ CONSTANTS
     RetryRechecksOrder,       \* RetryKomercePayment refuses, after closing the old charge, an order paid, refunded or closed meanwhile
     CancelHoldsPaymentLock,   \* staff / customer cancel and orders:expire-unpaid hold OrderPaymentLock and re-read the order
     LateCaptureIsDisputed,    \* MarkOrderPaidFromKomerce records a paid charge that is not the order's capture as a dispute
-    StrictTiming              \* FALSE: a staff refund never lands inside pay again's last check-to-create gap (see StaffRefunds)
+    StrictTiming              \* FALSE: a staff refund never lands inside pay again's create call (see StaffRefunds)
 
 ASSUME Provider \in {"payment_api", "qrisly", "manual"}
 ASSUME Cancellers \subseteq {"expiry", "staff"}
@@ -142,7 +142,8 @@ ApplyMarkPaid(c) ==
 \* MarkOrderPaidFromKomerce::handle after MarkOrderPaid answered: a paid
 \* charge that cannot settle this order becomes a dispute row.
 DisputesAfter(c, verdict) ==
-    IF verdict = "cancelled_order" THEN disputes \cup {c}
+    IF verdict = "cancelled_order" /\ ~MoneyTaken THEN disputes \cup {c}
+    ELSE IF verdict = "cancelled_order" /\ LateCaptureIsDisputed /\ txn[c] # "captured" THEN disputes \cup {c}
     ELSE IF verdict = "already_processed" /\ LateCaptureIsDisputed /\ txn[c] # "captured"
          THEN disputes \cup {c}
     ELSE disputes
@@ -517,15 +518,17 @@ RetryCreatesCharge ==
                    stockReleases, discountHeld, couponUse, couponReleases, parcel,
                    lockHolder, pcW, pcC, snap, prevR, pcF>>
 
-\* persistResult: the pending transaction and komerce.payment_ref.
+\* persistResult: the pending transaction and komerce.payment_ref; the
+\* customer is shown the charge from here on.
 RetryPersists ==
     /\ pcR = "persist"
     /\ txn' = [txn EXCEPT ![2] = "pending"]
     /\ ref' = 2
+    /\ ghost' = [ghost EXCEPT !.chargeForClosed = @ \/ Closed]
     /\ pcR' = "unlock"
     /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, remote, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel,
-                   lockHolder, pcW, pcC, snap, prevR, pcF, ghost>>
+                   lockHolder, pcW, pcC, snap, prevR, pcF>>
 
 RetryEnds ==
     /\ pcR = "unlock"
@@ -539,10 +542,11 @@ RetryEnds ==
 (* Staff record a refund: RecordOrderRefund::handle, one transaction under
    the order lock (lines 43-173). At most two: a partial one, then the rest. *)
 \* Timing assumption, not code: a refund follows a person reading the paid
-\* order, so unless StrictTiming it never lands in the microseconds between
-\* pay again's last re-check (RetryMarksFailed) and its create call.
+\* order, so unless StrictTiming it never lands between pay again's last
+\* re-check (RetryMarksFailed) and the moment it saves the new charge, which
+\* is one Komerce create call (D-L6-04, scripts/qa/l6/scenarios/L6-11).
 StaffRefunds(full) ==
-    /\ StrictTiming \/ pcR # "create"
+    /\ StrictTiming \/ pcR \notin {"create", "persist"}
     /\ refunds < 2
     /\ pay \in {"paid", "partially_refunded"}
     /\ refunds' = refunds + 1
@@ -707,7 +711,7 @@ EveryCaptureAccounted ==
     \A c \in acked : txn[c] = "captured" \/ c \in disputes
 
 \* ResolveKomercePaymentInstructions.php:53-60 (canRetry): no new charge is
-\* opened for a cancelled or voided order.
+\* opened for, or shown on, a cancelled, voided or refunded order.
 NoChargeForClosedOrder == ~ghost.chargeForClosed
 
 \* CancelUnpaidKomerceOrder.php:60, 93-128: the Payment API charge is

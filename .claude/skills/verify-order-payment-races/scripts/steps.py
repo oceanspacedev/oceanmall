@@ -16,6 +16,7 @@ ACTIONS = {
     "ExpiryStarts": "orders:expire-unpaid reads the order list (the order's charge has expired)",
     "StaffStarts": "staff or the customer press cancel (CancelOrderWithProviders reads the order)",
     "StaffCancelsPaid": "CancelOrderWithProviders cancels the paid order under the row lock",
+    "StaffRefunds": "staff record a refund under the order lock",
     "CancelTakesLock": "{a}: takes OrderPaymentLock and re-reads the order",
     "CancelReconciles": "{a}: CancelUnpaidKomerceOrder asks Komerce for the status of charge {snap}",
     "CancelReconcileLock": "{a}: its reconcile runs MarkOrderPaid for charge {snap}",

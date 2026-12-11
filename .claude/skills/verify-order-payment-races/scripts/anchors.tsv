@@ -21,5 +21,5 @@ CancelHoldsPaymentLock	app/Actions/Orders/CancelOrderWithProviders.php	\$lock = 
 CancelHoldsPaymentLock	app/Console/Commands/ExpireUnpaidOrders.php	\$lock = OrderPaymentLock::for\(\$order\);\s*if \(! \$lock->get\(\)\) \{.*?\$order->refresh\(\);.*?\$expiresAt = \$this->expiresAt\(\$driver, \$order\);
 CancelHoldsPaymentLock	app/Payment/OrderPaymentLock.php	Cache::lock\('order-payment:'\.\$order->getKey\(\)
 LateCaptureIsDisputed	app/Integrations/Komerce/Actions/Payment/MarkOrderPaidFromKomerce.php	if \(\$status === MarkOrderPaid::ALREADY_PROCESSED\) \{.*?\$this->recordDoublePayment\(
-LateCaptureIsDisputed	app/Integrations/Komerce/Actions/Payment/MarkOrderPaidFromKomerce.php	PaymentStatus::Refunded\], true\)\) \{\s*\$this->recordDoublePayment\(
+LateCaptureIsDisputed	app/Integrations/Komerce/Actions/Payment/MarkOrderPaidFromKomerce.php	PaymentStatus::Refunded\], true\)\) \{\s*return \$this->recordDoublePayment\(
 RetryRechecksOrder	app/Integrations/Komerce/Actions/Payment/RetryKomercePayment.php	\$order->refresh\(\);\s*if \(MarkOrderPaid::holdsCapture\(\$order\)\) \{\s*throw PaymentRetryRefused::alreadyPaid\(\);\s*\}.*?if \(MarkOrderPaid::isClosed\(\$order\)\) \{\s*throw PaymentRetryRefused::notEligible

@@ -60,7 +60,7 @@ SENTENCES = {
     "RefundedOrderNeverRepaid": "A partially or fully refunded order is never marked paid again.",
     "ExpiryNeverCancelsPaid": "The expiry never cancels an order that was paid meanwhile.",
     "EveryCaptureAccounted": "Every paid charge Komerce acknowledged is the order's capture or a payment dispute.",
-    "NoChargeForClosedOrder": "No new charge is opened for a cancelled or voided order.",
+    "NoChargeForClosedOrder": "No replacement charge is opened or published for a cancelled, voided or fully refunded order.",
     "VoidedOrderHasNoPayableCharge": "A voided order leaves no Payment API charge the customer can still pay.",
     "StockReleasedOnce": "Reserved stock goes back to the warehouse at most once.",
     "CancelledGoodsNeverShip": "Once a cancel has played out, the courier never collects a cancelled order.",
@@ -167,6 +167,8 @@ def check(jar: Path, out: Path, provider: str, guards: dict[str, bool], rules: l
         rule_output = run_tlc(jar, workdir, rule_config)
         (workdir / f"{rule}.out").write_text(rule_output)
         if "is violated" in rule_output:
+            if f"Invariant {rule} is violated" not in rule_output:
+                die(f"Unexpected invariant failure (not {rule}); see {workdir / (rule + '.out')}", 1)
             broken.append(rule)
             if not quiet:
                 print(f"  {provider}: BROKEN {rule}: {SENTENCES[rule]}")
@@ -218,7 +220,7 @@ def main() -> None:
     print("rules:")
     broken_any = False
     for provider in PROVIDERS:
-        broken_any |= bool(check(jar, out, provider, guards))
+        broken_any |= bool(check(jar, out, provider, {**guards, "StrictTiming": True}))
     print(f"TLC output: {out}")
     sys.exit(1 if broken_any or missing else 0)
 

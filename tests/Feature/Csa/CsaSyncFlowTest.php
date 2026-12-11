@@ -288,6 +288,41 @@ final class CsaSyncFlowTest extends TestCase
         Queue::assertPushed(CancelOrderInCsaJob::class, 1);
     }
 
+    public function test_a_running_queue_worker_syncs_each_order_with_the_settings_saved_before_its_job(): void
+    {
+        config()->set('csa.api_type', 'bso_x');
+        config()->set('csa.ppn_percent', 11);
+
+        $sentPpn = [];
+        Http::fake([
+            'https://csa-core.example.invalid/api/bso_x' => static function (Request $request) use (&$sentPpn) {
+                $sentPpn[] = (int) ($request->data()['soHeaderInfo']['npctppn'] ?? 0);
+
+                return Http::response([
+                    'result' => true,
+                    'onsuccess' => ['csiteid' => 'PUSAT', 'ccusid' => 'CUST-OM', 'ccusnam' => 'OCEANMALL', 'csonum' => 'SO-'.count($sentPpn)],
+                ], 200);
+            },
+        ]);
+
+        // One worker process handles both jobs, as `queue:work` does in production.
+        // --memory: the test process itself is past the worker's 128 MB default.
+        $runOneJob = fn () => $this->artisan('queue:work', ['connection' => 'database', '--max-jobs' => 1, '--stop-when-empty' => true, '--memory' => 2048])
+            ->assertSuccessful();
+
+        SyncOrderToCsaJob::dispatch($this->createPaidOrder()->id)->onConnection('database');
+        $runOneJob();
+
+        // Staff change the PPN on the cpanel page, served by another process.
+        $cpanel = new CsaSettings;
+        $cpanel->save(array_replace($cpanel->all(), ['ppn_percent' => 12]));
+
+        SyncOrderToCsaJob::dispatch($this->createPaidOrder()->id)->onConnection('database');
+        $runOneJob();
+
+        $this->assertSame([11, 12], $sentPpn);
+    }
+
     public function test_csa_sync_pending_command_and_order_detail_livewire_card_work(): void
     {
         $adminRole = Role::query()->firstOrCreate([

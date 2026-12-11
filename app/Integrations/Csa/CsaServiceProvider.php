@@ -32,7 +32,9 @@ final class CsaServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__.'/config/csa.php', 'csa');
 
-        $this->app->singleton(CsaSettings::class);
+        // Memoised per request / job: a long-lived queue or Octane worker
+        // must see what staff saved from another process.
+        $this->app->scoped(CsaSettings::class);
 
         $this->registerAddon();
     }

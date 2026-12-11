@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Cpanel;
 
+use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Http\Controllers\Controller;
+use App\Models\OrderShipment;
+use App\Shipping\ShipmentMetadata;
+use App\Support\OrderPaymentType;
 use App\Support\OrderShipmentOpsPresenter;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Shopper\Core\Models\Order;
@@ -21,33 +26,17 @@ final class WarehouseDocsController extends Controller
     {
         Gate::authorize('print-shipment-label');
 
-        $ids = $this->parseOrderIds($request);
-        $orders = Order::query()
-            ->with(['items', 'shippingAddress', 'customer'])
-            ->whereIn('id', $ids)
+        [$orders, $skipped] = Order::query()
+            ->with(['items', 'shippingAddress', 'customer', 'paymentMethod'])
+            ->whereIn('id', $this->parseOrderIds($request))
             ->orderBy('id')
-            ->get();
-
-        $aggregatedItems = [];
-        foreach ($orders as $order) {
-            foreach ($order->items as $item) {
-                $key = ($item->sku ?: $item->name).'|'.$item->product_type.'|'.$item->product_id;
-                if (! isset($aggregatedItems[$key])) {
-                    $aggregatedItems[$key] = [
-                        'name' => $item->name,
-                        'sku' => $item->sku ?: '-',
-                        'qty' => 0,
-                        'orders' => [],
-                    ];
-                }
-                $aggregatedItems[$key]['qty'] += (int) $item->quantity;
-                $aggregatedItems[$key]['orders'][] = $order->number;
-            }
-        }
+            ->get()
+            ->partition(static fn (Order $order): bool => OrderPaymentType::canFulfill($order));
 
         return view('shopper.shipping.pick-list', [
             'orders' => $orders,
-            'items' => array_values($aggregatedItems),
+            'skipped' => $skipped,
+            'warehouses' => $this->pickListByWarehouse($orders),
             'generatedAt' => now(),
         ]);
     }
@@ -127,6 +116,72 @@ final class WarehouseDocsController extends Controller
         return view('shopper.shipping.bulk-labels', [
             'labels' => $labels,
         ]);
+    }
+
+    /**
+     * Goods to pick, per warehouse holding the order's live parcels (not
+     * cancelled, not replaced by a reship). Goods no live parcel covers are
+     * listed under "Gudang belum ditentukan".
+     *
+     * @param  Collection<int, Order>  $orders
+     * @return list<array{name: string, items: list<array{name: string, sku: string, qty: int, orders: list<string>}>}>
+     */
+    private function pickListByWarehouse(Collection $orders): array
+    {
+        $shipmentsByOrder = OrderShipment::query()
+            ->with(['lines', 'inventory'])
+            ->whereIn('order_id', $orders->modelKeys())
+            ->orderBy('id')
+            ->get()
+            ->groupBy('order_id');
+
+        $picks = [];
+        $unassigned = [];
+
+        foreach ($orders as $order) {
+            $shipments = $shipmentsByOrder->get($order->id, collect());
+            $itemsByKey = $order->items->keyBy(static fn ($item): string => $item->product_type.':'.$item->product_id);
+            $unpicked = $itemsByKey->map(static fn ($item): int => (int) $item->quantity)->all();
+
+            foreach ($shipments as $shipment) {
+                if (strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
+                    || ShipmentMetadata::isSupersededByReship($shipment, $shipments)) {
+                    continue;
+                }
+
+                $warehouse = $shipment->inventory?->name ?? 'Gudang #'.$shipment->inventory_id;
+
+                foreach ($shipment->lines as $line) {
+                    $key = $line->purchasable_type.':'.$line->purchasable_id;
+
+                    if ($itemsByKey->has($key)) {
+                        $picks[] = [$warehouse, $itemsByKey->get($key), (int) $line->qty, (string) $order->number];
+                        $unpicked[$key] -= (int) $line->qty;
+                    }
+                }
+            }
+
+            foreach ($unpicked as $key => $qty) {
+                if ($qty > 0) {
+                    $unassigned[] = ['Gudang belum ditentukan', $itemsByKey->get($key), $qty, (string) $order->number];
+                }
+            }
+        }
+
+        $warehouses = [];
+
+        foreach ([...$picks, ...$unassigned] as [$warehouse, $item, $qty, $orderNumber]) {
+            $key = $item->product_type.':'.$item->product_id;
+            $warehouses[$warehouse][$key] ??= ['name' => (string) $item->name, 'sku' => $item->sku ?: '-', 'qty' => 0, 'orders' => []];
+            $warehouses[$warehouse][$key]['qty'] += $qty;
+            $warehouses[$warehouse][$key]['orders'][] = $orderNumber;
+        }
+
+        return array_map(
+            static fn (string $name, array $items): array => ['name' => $name, 'items' => array_values($items)],
+            array_keys($warehouses),
+            array_values($warehouses),
+        );
     }
 
     /**

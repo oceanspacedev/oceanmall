@@ -22,9 +22,11 @@ declare(strict_types=1);
  * sh_inventory_histories, so the checks are on those movements.
  */
 
+use App\Support\OrderPaymentType;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Product;
 use Shopper\Core\Models\ProductVariant;
 
@@ -50,23 +52,27 @@ const PAID = ['paid', 'partially_refunded', 'refunded'];
 
 DB::beginTransaction();
 if (DB::getDriverName() === 'pgsql') {
-    DB::statement('set transaction read only');
+    // A concurrent commit between the orders and ledger queries is not drift.
+    DB::statement('set transaction isolation level repeatable read, read only');
 }
 
 try {
     $orders = DB::table($t('orders'))
-        ->when(! $all, static fn ($q) => $q->whereNotNull('metadata'))
+        ->when(! $all && $only === null, static fn ($q) => $q->whereNotNull('metadata'))
         ->when($only !== null, static fn ($q) => $q->where('number', $only))
         ->orderBy('id')
         ->get(['id', 'number', 'status', 'payment_status', 'price_amount', 'discount_id', 'paid_at', 'invoice_number', 'metadata', 'payment_method_id']);
     $ids = $orders->pluck('id')->all();
+    if ($only !== null && $orders->isEmpty()) {
+        $flag('ORDER_NOT_FOUND', "order {$only}", 'requested order does not exist', '--order');
+    }
 
-    $txns = DB::table($t('payment_transactions'))->whereIn('order_id', $ids)->get(['order_id', 'type', 'status', 'amount', 'reference', 'driver', 'metadata'])->groupBy('order_id');
+    $txns = DB::table($t('payment_transactions'))->whereIn('order_id', $ids)->get(['id', 'order_id', 'type', 'status', 'amount', 'currency_code', 'reference', 'driver', 'metadata'])->groupBy('order_id');
     $items = DB::table($t('order_items'))->whereIn('order_id', $ids)->get(['order_id', 'quantity', 'unit_price_amount', 'discount_amount'])->groupBy('order_id');
     $shipments = DB::table('order_shipments')->whereIn('order_id', $ids)->get(['order_id', 'id', 'cost', 'status', 'awb', 'tracking_number'])->groupBy('order_id');
-    $refunds = DB::table($t('order_refunds'))->whereIn('order_id', $ids)->whereIn('status', ['refunded', 'partial_refund'])->get(['order_id', 'amount', 'payment_dispute_id'])->groupBy('order_id');
-    $codMethods = DB::table($t('payment_methods'))->get(['id', 'metadata'])
-        ->filter(static fn ($m): bool => (json_decode((string) $m->metadata, true)['payment_type'] ?? null) === 'cod')->pluck('id')->all();
+    $refunds = DB::table($t('order_refunds'))->whereIn('order_id', $ids)->whereIn('status', ['refunded', 'partial_refund'])->get(['id', 'order_id', 'amount', 'currency', 'reference', 'payment_transaction_id', 'payment_dispute_id'])->groupBy('order_id');
+    $codMethods = PaymentMethod::query()->get(['id', 'slug', 'metadata'])
+        ->filter(static fn (PaymentMethod $method): bool => OrderPaymentType::methodIsCod($method))->keyBy('id');
     $orderMorph = (new Order)->getMorphClass();
     $movements = DB::table($t('inventory_histories'))->where('reference_type', $orderMorph)->whereIn('reference_id', $ids)
         ->get(['reference_id', 'stockable_type', 'stockable_id', 'quantity', 'event'])->groupBy('reference_id');
@@ -129,11 +135,29 @@ try {
 
         // Refunds stay within what was paid and match the payment status.
         $orderRefunds = $refunds->get($order->id, collect());
+        $refundTxns = $orderTxns->where('type', 'refund')->where('status', 'success')->keyBy('id');
+        $linked = [];
+        foreach ($orderRefunds as $refund) {
+            $id = (int) $refund->payment_transaction_id;
+            $entry = $refundTxns->get($id);
+            if ($entry === null || isset($linked[$id]) || (int) $entry->amount !== (int) $refund->amount
+                || $entry->currency_code !== $refund->currency || $entry->reference !== $refund->reference) {
+                $flag('REFUND_LEDGER', $subject, "refund #{$refund->id} does not have its own matching successful refund transaction", 'app/Actions/Orders/RecordOrderRefund.php:106-145');
+            }
+            $linked[$id] = true;
+        }
+        foreach ($refundTxns as $id => $entry) {
+            if (! isset($linked[$id])) {
+                $flag('REFUND_LEDGER', $subject, "refund transaction #{$id} has no processed refund record", 'app/Actions/Orders/RecordOrderRefund.php:125-145');
+            }
+        }
         $refunded = (int) $orderRefunds->whereNull('payment_dispute_id')->sum('amount');
         $capturedTotal = (int) $captures->sum('amount');
         if ($refunded > min($price, $capturedTotal)) {
             $flag('REFUND_WITHIN_PAID', $subject, "refunded {$refunded} of an order of {$price}, captured {$capturedTotal}, payment {$order->payment_status}", 'app/Actions/Orders/RecordOrderRefund.php:62');
         }
+        // A provider (e.g. Stripe) may report a refund without creating a
+        // staff refund record. Only derive the status from recorded refunds.
         $statusFromRefunds = $refunded === 0 ? null : ($refunded >= $price ? 'refunded' : 'partially_refunded');
         if ($paid && $statusFromRefunds !== null && $order->payment_status !== $statusFromRefunds) {
             $flag('REFUND_STATUS', $subject, "refunded {$refunded} of {$price} but payment {$order->payment_status}", 'app/Actions/Orders/RecordOrderRefund.php:145');
@@ -142,7 +166,8 @@ try {
         // Goods leave only for a paid or cash-on-delivery order.
         $moved = $orderShipments->filter(static fn ($s): bool => trim((string) ($s->awb ?: $s->tracking_number)) !== ''
             || in_array(strtolower((string) $s->status), ['labeled', 'picked_up', 'in_transit', 'delivered'], true));
-        $cod = in_array((int) $order->payment_method_id, array_map('intval', $codMethods), true);
+        $cod = $codMethods->has($order->payment_method_id)
+            || strtolower(trim((string) data_get(json_decode((string) $order->metadata, true), 'payment.payment_type'))) === 'cod';
         if ($moved->isNotEmpty() && ! $paid && ! $cod) {
             $flag('SHIPPED_PAID_OR_COD', $subject, 'parcel '.$moved->pluck('id')->implode(', ')." moved with payment {$order->payment_status}", 'app/Support/OrderPaymentType.php:83, app/Shipping/ShipmentFulfillment.php:33');
         }

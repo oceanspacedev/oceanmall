@@ -10,9 +10,11 @@ set -euo pipefail
 . "$(dirname "$0")/env.sh"
 cd "$l6_root"
 
-scratch=oceanmall_l6_reconcile_scratch
+[[ "$L6_DB" =~ ^oceanmall_l6_[a-z0-9_]+$ ]] || { echo 'Expected an L6 probe database' >&2; exit 2; }
+scratch="oceanmall_l6_proof_$(date +%Y%m%d%H%M%S)_$$"
 psql() { docker exec -i oceanmall-qa-pg psql -U oceanmall -v ON_ERROR_STOP=1 -qAt "$@"; }
-psql -d postgres -c "drop database if exists $scratch" -c "create database $scratch template $L6_DB"
+psql -d "$L6_DB" -c "create database $scratch template $L6_DB"
+echo "== proof copy: $scratch (retained; no existing database is replaced)"
 reconcile() { DB_DATABASE=$scratch php scripts/qa/reconcile.php "$@" 2>&1; }
 
 echo "== baseline (the copy as it is)"
@@ -31,6 +33,7 @@ released=$(q "select reference_id from sh_inventory_histories where event='payme
 coupon=$(q "select id from sh_discounts where usage_limit is not null and total_use > 0 order by id desc limit 1")
 product=$(q "select stockable_id from sh_inventory_histories where stockable_type='product' group by stockable_id order by stockable_id desc limit 1")
 redemption=$(q "select id from discount_redemptions where released_at is null order by id desc limit 1")
+[ -n "$redemption" ] || { echo 'Missing open redemption fixture' >&2; exit 2; }
 echo "== rows to break: paid $paid $paid2 $paid3, unpaid $unpaid $unpaid2, released $released, coupon $coupon, product $product, redemption ${redemption:-none}"
 
 q "update sh_orders set price_amount = price_amount + 1000 where id = $paid"                                   # ORDER_TOTAL, CAPTURE_AMOUNT
@@ -45,18 +48,17 @@ q "insert into sh_inventory_histories (stockable_type, stockable_id, reference_t
 q "insert into sh_inventory_histories (stockable_type, stockable_id, reference_type, reference_id, quantity, old_quantity, event, inventory_id, created_at, updated_at) values ('product', $product, 'order', $paid, 1, 0, 'payment_expired', 1, now(), now())"  # RELEASE_ONLY_CANCELLED
 q "insert into sh_inventory_histories (stockable_type, stockable_id, quantity, old_quantity, event, inventory_id, created_at, updated_at) values ('product', $product, -1000, 0, 'proof', 1, now(), now())"  # STOCK_NOT_NEGATIVE
 q "update sh_discounts set total_use = usage_limit + 1 where id = $coupon"                                     # COUPON_USE, COUPON_LIMIT
-[ -n "$redemption" ] && q "update discount_redemptions set released_at = now() where id = $redemption"        # REDEMPTION
+q "update discount_redemptions set released_at = now() where id = $redemption"                                 # REDEMPTION
 
 echo "== after breaking one row per check"
 after=$(reconcile) || status=$?
 echo "$after"
 echo "exit code: ${status:-0}"
+[ "${status:-0}" = 1 ] || { echo 'Expected a reconciliation failure' >&2; exit 1; }
 
 missing=0
-for check in ORDER_TOTAL CAPTURE_AMOUNT PAID_ONE_CAPTURE PAID_INVOICED REFUND_STATUS REFUND_WITHIN_PAID SHIPPED_PAID_OR_COD CANCELLED_VOIDED OPEN_CHARGE UNPAID_NO_CAPTURE RELEASED_ONCE RELEASE_ONLY_CANCELLED STOCK_NOT_NEGATIVE COUPON_USE COUPON_LIMIT REDEMPTION; do
-    if [ "$check" = REDEMPTION ] && [ -z "$redemption" ]; then echo "skipped $check (no open redemption to break)"; continue; fi
+for check in ORDER_TOTAL CAPTURE_AMOUNT PAID_ONE_CAPTURE PAID_INVOICED REFUND_STATUS REFUND_WITHIN_PAID REFUND_LEDGER SHIPPED_PAID_OR_COD CANCELLED_VOIDED OPEN_CHARGE UNPAID_NO_CAPTURE RELEASED_ONCE RELEASE_ONLY_CANCELLED STOCK_NOT_NEGATIVE COUPON_USE COUPON_LIMIT REDEMPTION; do
     # Caught: a violation line of this check that the baseline did not have.
     if comm -13 <(sort <<<"$before") <(sort <<<"$after") | grep -q "^$check "; then echo "caught $check"; else echo "MISSED $check"; missing=1; fi
 done
-psql -d postgres -c "drop database $scratch"
 exit $missing

@@ -310,4 +310,68 @@ final class Fase2RefundRmaAndProofTest extends TestCase
             ->where('type', TransactionType::Capture)
             ->count());
     }
+
+    public function test_a_pending_proof_on_a_fully_refunded_open_order_is_refused_as_refunded_not_cancelled(): void
+    {
+        Storage::fake('local');
+        $this->configureShopperCpanel();
+        Role::query()->firstOrCreate(['name' => config('shopper.admin.roles.admin'), 'guard_name' => 'web']);
+
+        $customer = User::factory()->create(['email' => 'full-refund-customer@example.com']);
+        $staff = User::factory()->create(['email' => 'full-refund-staff@example.com']);
+        $staff->assignRole(config('shopper.admin.roles.admin'));
+        $manualMethod = PaymentMethod::factory()->create([
+            'title' => 'Transfer Bank BCA',
+            'slug' => 'bank-transfer-full-refund',
+            'driver' => 'manual',
+            'is_enabled' => true,
+            'metadata' => json_encode(['payment_type' => 'bank_transfer']),
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'payment_method_id' => $manualMethod->id,
+            'status' => OrderStatus::New,
+            'payment_status' => PaymentStatus::Pending,
+            'price_amount' => 250000,
+            'currency_code' => 'IDR',
+        ]);
+        foreach (['first.jpg', 'second.jpg'] as $name) {
+            $this->actingAs($customer)->post(route('account.orders.payment-proof.store', $order), [
+                'proof' => UploadedFile::fake()->image($name, 10, 10),
+                'transfer_amount' => 250000,
+            ])->assertRedirect();
+        }
+        [$first, $second] = OrderPaymentProof::query()->where('order_id', $order->id)->orderBy('id')->get()->all();
+
+        $verify = resolve(VerifyPaymentProof::class);
+        $verify->approve($first, $staff);
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 250000, 'Refund penuh', $staff);
+        $order->refresh();
+        $this->assertSame(PaymentStatus::Refunded, $order->payment_status);
+        $this->assertNotSame(OrderStatus::Cancelled, $order->status);
+
+        $approvalError = '';
+        try {
+            $verify->approve($second, $staff);
+        } catch (RuntimeException $exception) {
+            $approvalError = $exception->getMessage();
+        }
+
+        $this->assertStringContainsString('dikembalikan penuh', $approvalError);
+        $this->assertStringNotContainsString('dibatalkan', $approvalError);
+        $this->assertSame(OrderPaymentProof::STATUS_PENDING, $second->refresh()->status);
+        $this->assertSame(PaymentStatus::Refunded, $order->refresh()->payment_status);
+        $this->assertSame(1, PaymentTransaction::query()
+            ->where('order_id', $order->id)
+            ->where('type', TransactionType::Capture)
+            ->count());
+
+        $order->forceFill(['status' => OrderStatus::Cancelled])->save();
+        try {
+            $verify->approve($second, $staff);
+        } catch (RuntimeException $exception) {
+            $approvalError = $exception->getMessage();
+        }
+        $this->assertStringContainsString('sudah dibatalkan', $approvalError, 'a cancelled order keeps the cancelled message');
+    }
 }

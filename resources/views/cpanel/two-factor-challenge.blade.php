@@ -21,10 +21,27 @@
     <h1>Verifikasi dua langkah</h1>
     @if (! empty($qrCode))
         <div style="margin: 0 0 16px; text-align: center;">{!! $qrCode !!}</div>
-        <p>Pindai kode QR ini dengan aplikasi autentikator, lalu masukkan kode 6 digit untuk menyelesaikan aktivasi.</p>
-    @else
-        <p>Masukkan kode 6 digit dari aplikasi autentikator, atau salah satu kode pemulihan, untuk membuka panel toko.</p>
+        <p>Pindai kode QR ini dengan aplikasi autentikator, lalu masukkan kode 6 digit dari autentikator baru itu untuk menyelesaikan aktivasi.</p>
     @endif
+    @if (! empty($existingFactor))
+        <p>Masukkan kode 6 digit dari autentikator yang sudah aktif, atau salah satu kode pemulihannya, untuk membuka panel toko.</p>
+    @endif
+    @if (empty($qrCode) && empty($existingFactor))
+        <p>Pengaturan autentikator belum selesai di sesi ini. Kode dari percobaan yang belum dikonfirmasi tidak membuka panel.</p>
+    @endif
+    @if (! empty($canCancelOnProfile))
+        <p><a href="{{ route('shopper.profile') }}">Buka profil untuk membatalkan pengaturan</a></p>
+    @endif
+    @if (! empty($restartAttempt))
+    <form method="POST" action="{{ route('cpanel.two-factor.restart') }}">
+        @csrf
+        <input type="hidden" name="attempt" value="{{ $restartAttempt }}">
+        <label for="password">Masukkan kata sandi untuk memulai pengaturan baru.</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        @error('password') <div class="error">{{ $message }}</div> @enderror
+        <button type="submit">Mulai ulang pengaturan</button>
+    </form>
+    @else
     <form method="POST" action="{{ route('cpanel.two-factor.store') }}">
         @csrf
         <label for="code">Kode verifikasi</label>
@@ -34,6 +51,7 @@
         @enderror
         <button type="submit">Verifikasi</button>
     </form>
+    @endif
     <form method="POST" action="{{ route('shopper.logout') }}">
         @csrf
         <button type="submit" class="secondary">Keluar</button>

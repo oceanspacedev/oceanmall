@@ -171,14 +171,7 @@ final class AuthController extends Controller
                 }
             }
 
-            $recovery = collect($user->recoveryCodes())
-                ->first(static fn (mixed $candidate): bool => is_string($candidate) && hash_equals($candidate, $code));
-
-            if (is_string($recovery)) {
-                $user->replaceRecoveryCode($recovery);
-
-                return true;
-            }
+            return $user->consumeFortifyRecoveryCode($code);
         } catch (Throwable $e) {
             report($e);
         }

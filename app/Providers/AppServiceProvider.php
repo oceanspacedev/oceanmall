@@ -212,6 +212,9 @@ class AppServiceProvider extends ServiceProvider
         // Turning two-step verification on signs the mobile app out: a token
         // issued before it (possibly to someone else who knew the password)
         // must not outlive it. The owner signs in again with a code.
+        // This is Fortify's TwoFactorAuthenticationConfirmed. Promoting a
+        // /cpanel store secret does not dispatch it, and does not revoke
+        // other sessions or Sanctum tokens. That wider revocation is undecided.
         Event::listen(TwoFactorAuthenticationConfirmed::class, static function (TwoFactorAuthenticationConfirmed $event): void {
             $event->user->tokens()->delete();
         });

@@ -12,6 +12,7 @@ use App\Http\Controllers\Account\TrackShipmentController;
 use App\Http\Controllers\Auth\VerifyEmailLinkController;
 use App\Http\Controllers\Cpanel\OverrideAllocationController;
 use App\Http\Controllers\Cpanel\PrintShipmentLabelController;
+use App\Http\Controllers\Cpanel\StaffTwoFactorChallengeController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LegalPageController;
 use App\Http\Controllers\OrderInvoiceController;
@@ -186,11 +187,14 @@ Route::middleware(['auth', 'verified'])->prefix('account')->name('account.')->gr
 Route::middleware('auth')
     ->prefix(config('shopper.admin.prefix', 'cpanel'))
     ->group(function (): void {
-        Route::get('two-factor-challenge', [\App\Http\Controllers\Cpanel\StaffTwoFactorChallengeController::class, 'show'])
+        Route::get('two-factor-challenge', [StaffTwoFactorChallengeController::class, 'show'])
             ->name('cpanel.two-factor.show');
-        Route::post('two-factor-challenge', [\App\Http\Controllers\Cpanel\StaffTwoFactorChallengeController::class, 'store'])
+        Route::post('two-factor-challenge', [StaffTwoFactorChallengeController::class, 'store'])
             ->middleware('throttle:10,1')
             ->name('cpanel.two-factor.store');
+        Route::post('two-factor-restart', [StaffTwoFactorChallengeController::class, 'restart'])
+            ->middleware('throttle:5,1')
+            ->name('cpanel.two-factor.restart');
     });
 
 // Warehouse fulfillment under Shopper /cpanel only — staff ops, not customer-facing.

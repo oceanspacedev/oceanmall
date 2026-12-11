@@ -66,20 +66,28 @@ final class EnsureStaffHasTwoFactor
         }
 
         if (StaffTwoFactor::holds($user)) {
+            // Pending-only has nothing a previous user-id pass marker can prove.
+            // Check it before that marker, on this path as on the Livewire path.
+            if (StaffTwoFactor::pendingStoreOnly($user)) {
+                if ($request->routeIs('cpanel.two-factor.*', 'shopper.logout')
+                    || ($request->routeIs('shopper.profile') && StaffTwoFactor::enrolling($user))) {
+                    return $next($request);
+                }
+
+                return $this->twoFactorChallenge($request);
+            }
+
             if (StaffTwoFactor::passed($user) || $request->routeIs('cpanel.two-factor.*', 'shopper.logout')) {
                 return $next($request);
             }
 
-            // Thrown: Livewire ignores a returned response from persistent middleware.
-            if ($request->hasHeader('X-Livewire') || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
-                abort(Response::HTTP_FORBIDDEN, 'Two-factor verification required.');
+            // Replacement enrolment cleared the pass marker. This session can
+            // still open the profile to cancel; the rest of the panel stays shut.
+            if (StaffTwoFactor::enrolling($user) && $request->routeIs('shopper.profile')) {
+                return $next($request);
             }
 
-            if ($request->isMethod('GET')) {
-                $request->session()->put('url.intended', $request->fullUrl());
-            }
-
-            return redirect()->route('cpanel.two-factor.show');
+            return $this->twoFactorChallenge($request);
         }
 
         if (! (bool) config('shopper.auth.require_two_factor', false)) {
@@ -95,6 +103,22 @@ final class EnsureStaffHasTwoFactor
         }
 
         return redirect()->route('shopper.profile')->with('warning', self::MESSAGE);
+    }
+
+    /**
+     * Thrown: Livewire ignores a returned response from persistent middleware.
+     */
+    private function twoFactorChallenge(Request $request): Response
+    {
+        if ($request->hasHeader('X-Livewire') || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
+            abort(Response::HTTP_FORBIDDEN, 'Two-factor verification required.');
+        }
+
+        if ($request->isMethod('GET')) {
+            $request->session()->put('url.intended', $request->fullUrl());
+        }
+
+        return redirect()->route('cpanel.two-factor.show');
     }
 
     private function isCpanelRequest(Request $request): bool
@@ -119,6 +143,20 @@ final class EnsureStaffHasTwoFactor
 
         if ($components === []) {
             return true;
+        }
+
+        if (StaffTwoFactor::pendingStoreOnly($user)) {
+            return StaffTwoFactor::enrolling($user) && array_diff($components, self::SETUP_COMPONENTS) === [];
+        }
+
+        if (StaffTwoFactor::hasConfirmedFactor($user) && StaffTwoFactor::passed($user)) {
+            return true;
+        }
+
+        // Same setup boundary as a first enrolment: the session that started a
+        // replacement may cancel it, and may not open the rest of the panel.
+        if (StaffTwoFactor::holds($user) && StaffTwoFactor::enrolling($user)) {
+            return array_diff($components, self::SETUP_COMPONENTS) === [];
         }
 
         if (StaffTwoFactor::holds($user)) {

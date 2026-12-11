@@ -137,6 +137,17 @@ final class MidtransClient
                 throw new MidtransApiException('Midtrans Core API error: HTTP '.$response->status(), $response->status(), (string) $body['status_code']);
             }
 
+            // An answer about another attempt says nothing about this one.
+            $answeredFor = is_string($body['order_id'] ?? null) ? trim($body['order_id']) : '';
+
+            if ($answeredFor !== '' && $answeredFor !== $orderId) {
+                throw new MidtransApiException(
+                    "Midtrans answered {$action} of order_id {$orderId} with order_id {$answeredFor}.",
+                    $response->status(),
+                    (string) $body['status_code'],
+                );
+            }
+
             return $body;
         }
 

@@ -50,6 +50,9 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
 
     public string $proofRejectReason = '';
 
+    /** @var array<int, int|string|null> staff-entered refund per dispute whose amount the provider did not confirm */
+    public array $disputeRefundAmounts = [];
+
     public function mount(Order $order): void
     {
         $this->order = $order;
@@ -211,10 +214,20 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
             return;
         }
 
-        $amount = (int) ($dispute->amount ?? $this->order->price_amount);
+        $amount = $dispute->verifiedAmount();
+
+        if ($amount === null) {
+            $key = 'disputeRefundAmounts.'.$dispute->id;
+            $this->validate(
+                [$key => ['required', 'integer', 'min:1', 'max:'.RecordOrderRefund::MAX_AMOUNT]],
+                attributes: [$key => 'nominal refund'],
+            );
+            $amount = (int) $this->disputeRefundAmounts[$dispute->id];
+        }
+
         $refund = resolve(RecordOrderRefund::class)->handle(
             order: $this->order,
-            amount: max(1, $amount),
+            amount: $amount,
             reason: 'Penyelesaian sengketa '.$dispute->type.' (ref: '.$dispute->reference.')',
             actor: $actor,
             method: 'manual_bank_transfer',

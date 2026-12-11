@@ -22,7 +22,14 @@
                                 <span class="font-mono text-gray-500">({{ $dispute->reference }})</span>
                             </p>
                             <div class="flex flex-wrap items-center gap-2 text-gray-600 dark:text-gray-300">
-                                <span>Nominal: <strong>{{ shopper_money_format((int) ($dispute->amount ?? 0), (string) $dispute->currency_code) }}</strong></span>
+                                @if ($dispute->verifiedAmount() === null)
+                                    <strong>Nominal tidak diketahui</strong>
+                                    @if ($dispute->expected_amount !== null)
+                                        <span>· Nilai pesanan {{ shopper_money_format((int) $dispute->expected_amount, (string) $order->currency_code) }}</span>
+                                    @endif
+                                @else
+                                    <span>Nominal: <strong>{{ shopper_money_format($dispute->verifiedAmount(), (string) $dispute->currency_code) }}</strong></span>
+                                @endif
                                 <x-filament::badge size="sm" :color="$dispute->status === 'open' ? 'danger' : 'gray'">
                                     {{ $dispute->status }}
                                 </x-filament::badge>
@@ -34,6 +41,20 @@
 
                         @if ($dispute->status === 'open')
                             <div class="flex items-center gap-2">
+                                @if ($dispute->verifiedAmount() === null)
+                                    <div class="w-40">
+                                        <x-filament::input.wrapper :prefix="$order->currency_code" :valid="! $errors->has('disputeRefundAmounts.'.$dispute->id)">
+                                            <x-filament::input
+                                                type="number"
+                                                min="1"
+                                                step="1"
+                                                wire:model="disputeRefundAmounts.{{ $dispute->id }}"
+                                                placeholder="Nominal refund"
+                                                aria-label="Nominal refund sengketa"
+                                            />
+                                        </x-filament::input.wrapper>
+                                    </div>
+                                @endif
                                 <x-filament::button wire:click="resolveDisputeRefund({{ $dispute->id }})" size="xs" color="danger">
                                     Catat Refund Sengketa
                                 </x-filament::button>
@@ -41,6 +62,9 @@
                                     Tutup
                                 </x-filament::button>
                             </div>
+                            @error('disputeRefundAmounts.'.$dispute->id)
+                                <p class="w-full text-right text-danger-600 dark:text-danger-400">{{ $message }}</p>
+                            @enderror
                         @endif
                     </div>
                 @endforeach

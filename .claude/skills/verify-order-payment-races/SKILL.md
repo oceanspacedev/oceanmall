@@ -19,12 +19,12 @@ Harm if broken is in brackets.
 | Rule | Plain sentence | Code that promises it |
 |---|---|---|
 | OrderPaidFiresOnce | OrderPaid fires once per order. [double fulfilment, invoice, paid mail] | `app/Actions/Orders/MarkOrderPaid.php:28` |
-| CancelledOrderNeverPaid | A cancelled or voided order is never marked paid. [a cancelled order revived and shipped] | `MarkOrderPaid.php:65`, `MarkOrderPaidFromKomerce.php:205` |
+| CancelledOrderNeverPaid | A cancelled or voided order is never marked paid. [a cancelled order revived and shipped] | `MarkOrderPaid.php:65`, `MarkOrderPaidFromKomerce.php:133` |
 | RefundedOrderNeverRepaid | A partially or fully refunded order is never marked paid again. [refund erased, OrderPaid twice] | `MarkOrderPaid.php:69`, `:133`, `:137` |
-| ExpiryNeverCancelsPaid | The expiry never cancels an order that was paid meanwhile. [paid order cancelled, stock resold] | `CancelOrderWithProviders.php:135` |
+| ExpiryNeverCancelsPaid | The expiry never cancels an order that was paid meanwhile. [paid order cancelled, stock resold] | `CancelOrderWithProviders.php:153` |
 | ExpiryOnlyWhileAwaitingPayment | Only New + Pending can be cancelled by expiry at its final locked write, including after provider reconciliation. [refunded order cancelled, reservation released] | `ExpireUnpaidOrders`, `KomerceDriver`, `CancelUnpaidKomerceOrder`, `CancelOrderWithProviders::expireLocally` |
 | EveryCaptureAccounted | Every paid charge Komerce got a 200 for is the order's capture or a payment dispute. [money on no record, never refunded] | `MarkOrderPaidFromKomerce.php:75`, `:140`, `:205` |
-| NoChargeForClosedOrder | No replacement charge is opened or persisted for a cancelled, voided or fully refunded order. [an extra payable charge] | `RetryKomercePayment.php:65`, `CreateKomercePayment.php:51` |
+| NoChargeForClosedOrder | No replacement charge is opened or persisted for a cancelled, voided or fully refunded order. [an extra payable charge] | `RetryKomercePayment.php:65`, `CreateKomercePayment.php:46-55` |
 | VoidedOrderHasNoPayableCharge | A voided order leaves no Payment API charge the customer can still pay. [same] | `CancelUnpaidKomerceOrder.php:60` |
 | StockReleasedOnce | Reserved stock goes back at most once. [phantom stock, oversell] | `ReleaseOrderShipmentStock.php:19` |
 | CancelledGoodsNeverShip | Once a cancel has played out, the courier never collects a cancelled order. [goods leave while stock is back on sale] | `CancelOrderWithProviders.php:37`, `ShipmentFulfillment.php:33` |
@@ -46,6 +46,17 @@ or Java could not run. `--out DIR` keeps the generated specs, configs and TLC ou
 The default check currently exits **1** for QRISLY (D-L6-04); the full per-rule
 search on a failing provider takes longer than an all-green run. A green
 mutation run is a test of the checker, **not** a green product result.
+
+Last run, 2026-12-12, code at `5a3f206`, TLC 1.7.4 (pinned jar), Java 21, no
+database: all 15 anchors found. The default check exits 1 (14 min). Payment API
+holds all 12 rules (232,321 distinct states), manual holds all 12 (3,600), and
+QRISLY breaks only NoChargeForClosedOrder. Its 11 other rules hold (4,234,973
+distinct states). The counterexample is the 10-step D-L6-04 path that ends when
+the retry opens charge 2 at Komerce; the save is never reached.
+`--mutants` exits 0 with 18 of 18 caught. `retry-saves-charge-for-closed` breaks
+at the save (step 11, `ref=2` on a refunded order) with `StrictTiming = FALSE`.
+As a control, every guard on with `StrictTiming = FALSE` holds all 12 rules for
+all three providers (QRISLY 4,207,055 distinct states).
 
 How it stays tied to the code: `scripts/anchors.tsv` lists, for each guard the model assumes
 (the row lock in MarkOrderPaid, the payment lock, the coupon checks, and so on), the code that
@@ -72,12 +83,14 @@ Yes if the diff touches a file below. The last column is where the model stands 
 | `app/Console/Commands/ExpireUnpaidOrders.php` `handle` | `ExpiryStarts`, `CancelTakesLock`; CancelHoldsPaymentLock |
 | `app/Actions/Orders/RetryOrderPayment.php`, `app/Payment/OrderPaymentLock.php` | `RetryStarts`, `RetryEnds`, `lockHolder`; RetryHoldsPaymentLock |
 | `app/Integrations/Komerce/Actions/Payment/RetryKomercePayment.php` `handle`, `closePreviousCharge` | `RetryRetrievesPrev`, `RetryReconcileLock`, `RetryCancelsPrev`, `RetryMarksFailed`; RetryCancelsPreviousCharge, RetryRechecksOrder |
-| `app/Integrations/Komerce/Actions/Payment/CreateKomercePayment.php` | `RetryCreatesCharge`, `RetryPersists` |
+| `app/Integrations/Komerce/Actions/Payment/CreateKomercePayment.php` `handle` | `RetryCreatesCharge`, `RetryPersists`; RetryPersistRechecksOrder |
 | `app/Listeners/ReleaseDiscountOnOrderCancelled.php`, `CancelShipmentsOnOrderCancelled.php` | `OrderCancelledListeners`; CouponReleaseChecksPaid, CouponReleaseOnce |
 | `app/Actions/Stock/ReleaseOrderShipmentStock.php` | `ApplyCancel` (stock part); CancelLocksOrder |
 | `app/Shipping/ShipmentFulfillment.php`, `app/Integrations/Komerce/Services/KomerceDeliveryFulfillment.php` `execute`, `app/Actions/Shipping/DispatchShipmentFulfillment.php` | `FulfilStarts` through `FulfilPickupPersists`; FulfilRechecksOrder |
 
-**Sync commit: `13546dc`.** This includes the callback changes in `45abe78` and `3bda2f1`.
+**Sync commit: `5a3f206`.** This includes the callback changes in `45abe78` and `3bda2f1`,
+and the pay-again save re-check under the order row lock in `5a3f206` (`RetryPersists`,
+RetryPersistRechecksOrder).
 The model starts with a configured provider and an issued charge (or a manual
 proof); it does not model the scheduler's local-only grace/no-initiation
 branches changed in `8a0ec3b`. Failed read-backs and dispute-storage failures
@@ -96,7 +109,7 @@ only on a pending charge, not dispatch of a cancel request, stale reads,
 dispute type, or atomicity between a local snapshot and the provider. Neither
 the TLC pass nor the final row lock proves the absence of such requests.
 The command/ledger and two-session evidence for those boundaries is L6-17/18.
-When `git diff 13546dc -- <files above>` is not empty, read the change against the model before
+When `git diff 5a3f206 -- <files above>` is not empty, read the change against the model before
 trusting a pass, and move this commit forward only after you have confirmed that the model still
 describes the code at the new commit.
 
@@ -137,7 +150,10 @@ the mutants, and move the sync commit.
 - The default check uses `StrictTiming = TRUE`: refunds may land during the
   provider round trip as well as before or after it. Mutation controls isolate
   removal of each guard by excluding that already-known failure, except the
-  final control which checks the finding on unchanged guards.
+  final control which checks the finding on unchanged guards. The exclusion
+  covers only the create call (`pcR = "create"`). A refund after Komerce
+  answers is allowed in the controls too, because the save re-checks under
+  the row lock (RetryPersistRechecksOrder).
 - Each action is atomic. Database transactions under `lockForUpdate` are one step; every HTTP
   call to Komerce is its own step, which is where other processes interleave.
 - Komerce answers every call, never errors or times out, and its status reads
@@ -170,12 +186,17 @@ reserves under the discount row lock), Komerce HTTP failures, worker crashes, an
 - D-L6-03, fixed in `8b0da3d`: with QRISLY, pay again opened a new QR for an order paid and
   refunded while it ran (NoChargeForClosedOrder). Replay:
   `scripts/qa/l6/scenarios/L6-10-qrisly-retry-vs-refund.sh`.
-- D-L6-04, open: the old QR can settle and the sale can be refunded during
-  replacement issuance. A new pending QR is saved on the refunded order;
-  display to the customer was **not** established by the replay. See
-  `scripts/qa/l6/scenarios/L6-11-qrisly-refund-during-create.sh`. A refund
-  lock alone does not establish that already-issued replacement QRs are safe.
-  The owner must decide when a still-payable QR may be replaced.
+- D-L6-04, open: with QRISLY the old QR can settle and the sale can be
+  refunded while pay again waits for Komerce. Komerce is asked for a new QR
+  and opens it. `CreateKomercePayment.php:46-55` (since `5a3f206`) then locks
+  the order row, finds it paid or closed, and refuses to save that QR
+  (`PaymentRetryRefused`): no pending transaction or `payment_ref` is
+  written, so the customer is not shown it. The charge stays open at the
+  provider until it expires, because QRISLY has no cancel call.
+  NoChargeForClosedOrder still fails at `RetryCreatesCharge` for that opened
+  charge. `scripts/qa/l6/scenarios/L6-11-qrisly-refund-during-create.sh`
+  replayed the save before `5a3f206` and was not rerun after it. The owner
+  must decide when a still-payable QR may be replaced.
 - D-L6-06 and D-L6-07: an unverifiable secondary charge was acknowledged, and
   a duplicate of an already-refunded capture could raise a false late-payment
   dispute. Application regressions cover these: the model does not simulate

@@ -236,6 +236,20 @@ final class MidtransLifecycleTest extends TestCase
         $this->assertSame(PaymentStatus::Pending, $order->payment_status);
     }
 
+    public function test_expiry_never_acts_on_a_status_answered_for_another_order_id(): void
+    {
+        Exceptions::fake();
+        $order = $this->initiatedOrder(expiresAt: now()->subMinutes(5)->toIso8601String());
+        Http::fake([self::API.'*' => Http::response($this->statusBody('ORD-2026-0002', 'settlement'))]);
+
+        $this->artisan('orders:expire-unpaid')->assertSuccessful();
+
+        $this->assertSame(OrderStatus::New, $order->refresh()->status);
+        $this->assertSame(PaymentStatus::Pending, $order->payment_status);
+        $this->assertSame(0, PaymentTransaction::query()->where('order_id', $order->id)->where('type', TransactionType::Capture)->count());
+        Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST');
+    }
+
     public function test_staff_cancel_goes_through_midtrans_and_cancels_a_snap_page_without_transaction(): void
     {
         $order = $this->initiatedOrder();

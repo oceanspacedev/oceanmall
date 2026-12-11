@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Integrations\Csa\Support;
 
 use App\Integrations\Csa\Models\CsaSyncRecord;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\PaymentMethod;
@@ -23,8 +22,6 @@ use Throwable;
 final class CsaSettings
 {
     public const SETTING_KEY = 'csa_settings';
-
-    private const CACHE_KEY = 'csa:settings:v1';
 
     /** @var array<string, mixed>|null */
     private ?array $memo = null;
@@ -103,7 +100,6 @@ final class CsaSettings
     public function flush(): void
     {
         $this->memo = null;
-        Cache::forget(self::CACHE_KEY);
     }
 
     public function isEnabled(): bool
@@ -273,21 +269,13 @@ final class CsaSettings
     private function readStored(): array
     {
         try {
-            $cached = Cache::get(self::CACHE_KEY);
-            if (is_array($cached)) {
-                return $cached;
-            }
-
             if (! Schema::hasTable(shopper_table('settings'))) {
                 return [];
             }
 
             $setting = Setting::query()->where('key', self::SETTING_KEY)->first();
-            $value = is_array($setting?->value) ? $setting->value : [];
 
-            Cache::put(self::CACHE_KEY, $value, now()->addMinutes(10));
-
-            return $value;
+            return is_array($setting?->value) ? $setting->value : [];
         } catch (Throwable) {
             return [];
         }

@@ -1,6 +1,6 @@
 # Laporan kesiapan produksi OceanMall
 
-Diperbarui 2026-12-11 13:05 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
+Diperbarui 2026-12-11 13:20 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
 
 ## Rekomendasi
 
@@ -44,13 +44,27 @@ Hasilnya digabung ke [`scenarios.tsv`](scenarios.tsv) saat lane melapor.
 | Lane | Cakupan | Stack | Model | Status |
 |---|---|---|---|---|
 | L1 | Siklus prabayar: VA dan QRIS, booking kurir, tracking, terima barang, kedaluwarsa, batal, refund | PostgreSQL + Redis | Claude Opus 5.5 | berjalan |
-| L2 | COD, transfer manual, retur, refund, keuangan dan ekspor | PostgreSQL + Redis | Codex GPT-6.2 Sol | selesai, perbaikan sedang direview |
-| L3 | Katalog, inventori, promo, pengaturan, role dan permission | PostgreSQL + Redis | Gemini 4 Neon | berjalan |
+| L2 | COD, transfer manual, retur, refund, keuangan dan ekspor | PostgreSQL + Redis | Codex GPT-6.2 Sol | selesai. Review: 5 commit diterima, 2 perlu perubahan. Menunggu putaran perbaikan |
+| L3 | Katalog, inventori, promo, pengaturan, role dan permission | PostgreSQL + Redis | Gemini 4 Neon | terhenti (kuota). 13 PASS, 19 belum dites. Perbaikan aksesnya sedang direview |
 | L4 | Aplikasi Android di emulator, kesesuaian dengan Web | SQLite | Claude Opus 5.5 | berjalan |
-| L5A | Advisory dan upgrade dependency | SQLite | Codex GPT-6.2 Sol | berjalan |
+| L5A | Advisory dan upgrade dependency | SQLite | Codex GPT-6.2 Sol | selesai, sedang diverifikasi hub sebelum digabung |
 | L5B | Otorisasi dan batas akses, kontrak API | SQLite | Claude Opus 5.5 | berjalan |
 | L6 | Uang, stok, konkurensi, dan verifikasi formal state order | PostgreSQL | Claude Opus 5.5 | berjalan |
-| L7 | Test suite di PostgreSQL, Octane, config cache, seed produksi, scheduler, smoke beban | PostgreSQL + Redis | Gemini 4 Neon | berjalan |
+| L7 | Test suite di PostgreSQL, Octane, config cache, seed produksi, scheduler, smoke beban | PostgreSQL + Redis | Gemini 4 Neon | terhenti (kuota). 4 perbaikan ter-commit, belum direview |
+
+## Kondisi provider
+
+Per 13:20 WIB hanya Claude yang berjalan.
+
+| Provider | Kondisi | Dampak |
+|---|---|---|
+| Antigravity (Gemini) | kuota habis sekitar 13:05, pulih sekitar 15:05 WIB | L3 dan L7 terhenti di tengah jalan. Semua hasilnya sudah ter-commit |
+| Codex | kredit workspace habis sekitar 13:15, butuh isi ulang oleh pemilik workspace | pengganti L3 dan L7 gagal setelah beberapa menit. Pekerjaan setengah jadinya disimpan sebagai commit wip |
+| Claude | berjalan | menanggung L1, L4, L5B, L6, satu review, dan thread pengendali |
+
+Antrean pekerjaan yang menunggu provider ada di [PLAN.md](PLAN.md) bagian "Queue". Perbaikan
+buatan lane Claude yang menyentuh pembayaran dan akses tidak digabung sebelum direview model dari
+vendor lain, jadi itu menunggu Gemini atau Codex.
 
 ## Hasil skenario
 
@@ -82,7 +96,26 @@ Yang hub periksa ulang:
 - Tiap commit perbaikan hanya berisi perbaikan dan test-nya. Dua baris yang dihapus dari test lama diganti assertion yang lebih ketat.
 - Suite PHPUnit di worktree L2 awalnya gagal 8 dari 1440. Penyebabnya flag `SHIPPING_COMBINE_ZONE_OPTIONS=true` di `.env` lane yang bocor ke test, bukan kode L2. Dengan flag dinetralkan, 31 dari 31 test terkait lulus. Kebocoran itu dicatat sebagai D-014 dan sudah diperbaiki di hub.
 - Dua dari tiga spec browser yang diulang lulus. Spec lampiran bukti retur gagal saat diulang karena order-nya sudah punya permintaan retur. Bukti rekamannya sah, tapi spec itu belum bisa diulang dari environment bersih.
-- Perbaikan L2 sedang direview Claude Opus 5.5 (keluarga model lain dari pembuatnya). Belum ada yang digabung.
+- Review oleh Claude Opus 5.5 (keluarga model lain dari pembuatnya) selesai 13:14 WIB. Hasil lengkap ada di [reviews/l2-r1.md](reviews/l2-r1.md). Belum ada yang digabung.
+
+Putusan review:
+
+| Commit | Defect | Putusan |
+|---|---|---|
+| `f40a351` | D-L2-001 customer melampirkan bukti retur | diterima, butuh test sisi server |
+| `46eaa61` | D-L2-003 staf membuka bukti retur | diterima, butuh test sisi server |
+| `dabca60` | D-L2-004 COD di-booking sesuai nominal checkout | diterima |
+| `2ce1d63` | D-L2-007 pickup tampil terjadwal setelah diterima kurir | diterima |
+| `bbd9d47` | D-L2-008 order batal terbaca batal | diterima |
+| `147595d` | D-L2-002 penjualan yang direfund tetap di laporan | perlu perubahan |
+| `fee63ec` | D-L2-005 tidak ada persetujuan kedua setelah lunas | perlu perubahan |
+
+Dua keberatan reviewer, masing-masing dibuktikan dengan test yang gagal:
+
+- **Laporan keuangan.** Order lunas yang dibatalkan staf lalu direfund hilang dari semua laporan. Kalau filternya saja yang dibuang, refund terhitung dua kali karena tiket refund yang masih menunggu ikut dijumlah.
+- **Bukti transfer.** Setelah refund sebagian, bukti transfer yang masih pending bisa disetujui. Akibatnya tercatat pembayaran kedua, status kembali Lunas, dan refund tersembunyi. Lane L6 sudah menutup celah ini di `MarkOrderPaid` (commit `c2643ad` di branch-nya), dan itu juga menunggu review.
+
+Yang terlewat menurut reviewer: halaman antrean retur belum punya tautan bukti, dan order Komerce yang dibatalkan tetap berstatus pengiriman `shipped` kalau paketnya sudah di-booking tapi belum dapat AWB.
 
 ## Temuan sementara dari lane
 
@@ -182,12 +215,20 @@ Keputusan bisnis dari lane L2:
   jendela yang sudah lewat. Teks legal di `mobile/lib/legal-content.json` menyebut 2x24 jam setelah
   paket diterima. Dua hal perlu diputuskan: titik mulai (paket diterima kurir, konfirmasi
   customer, atau pengecualian staf yang tercatat) dan lamanya (7 hari atau 2x24 jam).
+- **Arti settlement dan kolom refund.** Ekspor settlement berisi Bruto, Biaya Gateway, dan Net
+  Settlement, tanpa refund. Perlu diputuskan apakah settlement berarti pencairan gateway sebelum
+  refund, atau refund harus tampil sebagai kolom.
+- **Periode refund.** Refund dicatat di periode penjualannya. Refund bulan Desember mengubah
+  laporan PPN November yang sudah diekspor. Perlu diputuskan apakah refund masuk periode penjualan
+  atau periode refund.
 - **Potongan pencairan COD.** Penjualan COD tercatat bruto Rp289.000. Booking di Komerce membawa
   ongkir, cashback, dan biaya layanan COD terpisah. Perlu diputuskan bagaimana kas bersih, biaya
   provider, dan potongan ongkir tampil di settlement, dan laporan mana yang dipakai tim keuangan
   untuk rekonsiliasi.
 
 Akses dan izin:
+
+- **Isi ulang kredit workspace Codex**, kalau Codex mau dipakai lagi. Tanpa itu pekerjaan berjalan dengan Claude sekarang dan Gemini setelah kuotanya pulih.
 
 
 - Keputusan apakah perbaikan CI (D-001, D-003, D-004) dibuka sebagai PR ke `staging` sekarang.

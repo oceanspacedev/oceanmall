@@ -1,0 +1,37 @@
+=================================================================
+SUSPECT 1: Shopper AdminSidebar / SidebarManager on --workers=1
+=================================================================
+Admin #1                           HTTP=200 url=http://127.0.0.1:8171/cpanel/dashboard | orders=2 customers=0 finance=1 csa=0 settings=0
+RestrictedStaff #2 (after Admin)   HTTP=200 url=http://127.0.0.1:8171/cpanel/dashboard | orders=2 customers=0 finance=0 csa=0 settings=0
+Admin #3 (after RestrictedStaff)   HTTP=200 url=http://127.0.0.1:8171/cpanel/dashboard | orders=4 customers=2 finance=3 csa=2 settings=0
+
+=================================================================
+SUSPECT 2: ShopperPanel Addons on Request #1 vs #2 (/cpanel/orders/1/detail)
+=================================================================
+OrderDetail #1     HTTP=200 | allocOverride=2 financeOps=1 orderNotes=2 payTx=1 komerceShip=1
+OrderDetail #2     HTTP=200 | allocOverride=2 financeOps=1 orderNotes=2 payTx=1 komerceShip=1
+
+=================================================================
+SUSPECT 3: CsaSettings singleton $memo staleness on --workers=1
+=================================================================
+CSA Req#1: HTTP=200 hasBefore=YES | CSA Req#2 (after DB+Redis update): HTTP=200 hasBefore(STALE)=NO hasAfter(FRESH)=YES
+
+=================================================================
+SUSPECT 4: Two Customers (A & B) Web Cart + API Cart on --workers=1
+=================================================================
+Product1=1 (item=variant:1), Product2=2 (item=variant:5)
+Web Add A: HTTP=405 | Cart A#1 has P1=NO has P2=NO
+Web Cart B#1 (before B adds): HTTP=200 has P1(LEAK?)=NO empty=NO
+Web Add B: HTTP=405 | Cart B#2 has P1(LEAK?)=NO has P2=NO
+Web Cart A#2 (after B adds): HTTP=200 has P1=NO has P2(LEAK?)=NO
+API /auth/me A=customer-a-l7@oceanmall.test | B=customer-b-l7@oceanmall.test | A#2=customer-a-l7@oceanmall.test
+
+=================================================================
+SUSPECT 5: ActiveProvider switch on --workers=1
+=================================================================
+Checkout Req#1 drivers=manual,komerce | Req#2 (active_payment_provider=none) drivers=manual
+
+=================================================================
+SUSPECT 6: KomerceCapabilities memoised read on --workers=1
+=================================================================
+Capabilities Req#1={"destination_search":true,"requires_destination":true,"requires_coordinates":true} | Req#2 (after Redis mutation)={"destination_search":false,"requires_destination":false,"requires_coordinates":false}

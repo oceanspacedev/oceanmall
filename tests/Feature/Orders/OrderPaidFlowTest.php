@@ -116,7 +116,10 @@ final class OrderPaidFlowTest extends TestCase
         $this->assertSame('handled', resolve(MarkOrderPaidFromKomerce::class)->handle('KOMPAY-EVT-1'));
 
         $this->assertSame([$order->id], $paid, 'Shopper OrderPaid fired once for the gateway payment.');
-        $this->assertSame(1, $user->notifications()->where('data->type', 'paid')->count());
+        $paidNotifications = $user->notifications()->get()->filter(
+            static fn ($notification): bool => ($notification->data['type'] ?? null) === 'paid',
+        );
+        $this->assertSame(1, $paidNotifications->count());
         Bus::assertDispatchedTimes(FulfillOrderShipment::class, 1);
         Bus::assertDispatched(FulfillOrderShipment::class, fn (FulfillOrderShipment $job): bool => $job->orderShipmentId === $shipment->id);
     }
@@ -173,7 +176,10 @@ final class OrderPaidFlowTest extends TestCase
             ->callAction('markPaid');
 
         $this->assertSame(PaymentStatus::Paid, $order->refresh()->payment_status);
-        $this->assertSame(1, $customer->notifications()->where('data->type', 'paid')->count());
+        $paidNotifications = $customer->notifications()->get()->filter(
+            static fn ($notification): bool => ($notification->data['type'] ?? null) === 'paid',
+        );
+        $this->assertSame(1, $paidNotifications->count());
         Bus::assertNotDispatched(FulfillOrderShipment::class);
         Http::assertNothingSent();
     }

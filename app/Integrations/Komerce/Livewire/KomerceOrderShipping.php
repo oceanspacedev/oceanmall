@@ -187,6 +187,7 @@ final class KomerceOrderShipping extends Component
 
         $allShipments = OrderShipment::query()
             ->where('order_id', $this->order->id)
+            ->orderBy('id')
             ->get();
 
         $shipments = $shipmentId !== null

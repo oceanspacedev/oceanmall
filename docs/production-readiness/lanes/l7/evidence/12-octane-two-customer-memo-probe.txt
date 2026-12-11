@@ -1,0 +1,32 @@
+# L7-007 / L7-009 two signed-in customers on one Octane worker (FrankenPHP 1.13.6 / PHP 8.5.13, --workers=1, port 8171)
+# Upgraded stack: Octane 2.27.0, Laravel 13.46.0, Shopper 2.12.4, PostgreSQL 17 + Redis.
+# Each line is one HTTP request; requests of A and B alternate on the same worker.
+# 'mutated:' lines are another process (scratch mutate.php) writing what the cpanel switch or a Komerce answer writes:
+#   payment-none / payment-clear: Setting active_payment_provider + Cache::forget (Settings > Payment methods action)
+#   delivery-rejected / delivery-ok: KomerceCapabilities::observe('shipping_delivery', 401 'Invalid API key' / 200)
+
+== 2026-12-11 13:43:40 octane on 8171, started with --workers=1
+== identity and cart (API, Sanctum tokens)
+A #1                               auth/me email=customer-a-l7@oceanmall.test
+B #2                               auth/me email=customer-b-l7@oceanmall.test
+A #3                               auth/me email=customer-a-l7@oceanmall.test
+A #4                               cart id=5 lines=['Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition']
+B #5                               cart id=10 lines=['Minimo Kabel Data 4 in 1 Series (Spiral / Lanyard / RGB Light)']
+A #6                               cart id=5 lines=['Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition']
+== ActiveProvider: staff switches payment provider to none between A and B
+A #7 (before switch)               payment drivers=komerce,manual   shipping_capabilities={"destination_search": true, "requires_destination": true, "requires_coordinates": true}
+mutated: payment-none
+B #8 (after switch=none)           payment drivers=manual           shipping_capabilities={"destination_search": true, "requires_destination": true, "requires_coordinates": true}
+A #9 (after switch=none)           payment drivers=manual           shipping_capabilities={"destination_search": true, "requires_destination": true, "requires_coordinates": true}
+mutated: payment-clear
+B #10 (switch cleared)             payment drivers=komerce,manual   shipping_capabilities={"destination_search": true, "requires_destination": true, "requires_coordinates": true}
+== KomerceCapabilities: another process learns Delivery is not entitled between A and B
+A #11 (Delivery entitled)          payment drivers=komerce,manual   shipping_capabilities={"destination_search": true, "requires_destination": true, "requires_coordinates": true}
+mutated: delivery-rejected
+B #12 (Delivery rejected)          payment drivers=komerce,manual   shipping_capabilities={"destination_search": true, "requires_destination": true, "requires_coordinates": false}
+mutated: delivery-ok
+A #13 (Delivery entitled again)    payment drivers=komerce,manual   shipping_capabilities={"destination_search": true, "requires_destination": true, "requires_coordinates": true}
+
+## Verdict
+Identity, cart, ActiveProvider (and through it OperatorSwitch::on) and KomerceCapabilities all follow the current request:
+no value from A's request or from before the switch reached B's request. No defect.

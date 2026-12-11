@@ -70,6 +70,7 @@ final class SyncOrderShippingFromShipments
     {
         $shipments = OrderShipment::query()
             ->where('order_id', $order->id)
+            ->orderBy('id')
             ->get();
 
         if ($shipments->isEmpty()) {

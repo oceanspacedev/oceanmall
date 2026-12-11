@@ -1,0 +1,29 @@
+# D-L7-004 FrankenPHP binary and its bundled PHP
+
+$ curl -s https://api.github.com/repos/php/frankenphp/releases/latest  (what octane:start downloads when no binary is present)
+v1.14.1 2026-12-03T11:51:26Z
+$ ./frankenphp -v   (v1.14.1 frankenphp-mac-arm64, downloaded to a scratch dir)
+FrankenPHP v1.14.1 PHP 8.6.0 Caddy v2.11.9
+$ ./frankenphp -v   (the binary in this worktree, pinned by the first agent after the crash)
+FrankenPHP v1.13.6 PHP 8.5.13 Caddy v2.11.9
+
+## Before the dependency upgrade (Laravel 13.23, Octane 2.18): worker boot dies on PHP 8.6
+See 03-octane-php86-crash.txt (first agent): ErrorException 'Class Illuminate\Session\CacheBasedSessionHandler implementing SessionHandlerInterface is missing the create_sid() method' at ApplicationFactory::warm(session.store).
+My attempt to rerun it on a pre-upgrade copy failed for an unrelated reason (the scratch vendor directory was cleaned), so this half rests on 03.
+
+## After the merge of qa/production-readiness (Laravel 13.46.0, Octane 2.27.0): same binary serves
+$ PATH=<scratch>/fp114:$PATH OCTANE_STATE_FILE=<scratch>/state.json php artisan octane:start --server=frankenphp --host=127.0.0.1 --port=8173 --admin-port=2193 --workers=1
+INFO Server running…. 
+Local: http://127.0.0.1:8173 
+Press Ctrl+C to stop the server
+WARN HTTP/2 skipped because it requires TLS. 
+WARN HTTP/3 skipped because it requires TLS. 
+200 GET /up .. 37.97 ms
+200 GET / .. 495.62 ms
+200 GET /cpanel/login .. 75.18 ms
+WARN exiting; byeee!! 👋. 
+GET /up => 200 | GET / => 200 | GET /cpanel/login => 200 (session started on the Redis cache-based handler)
+
+## Gap
+README 'Menjalankan Server' runs 'npm run start' (octane:start) with no binary in the release; Octane then downloads the latest FrankenPHP
+and so the PHP version production runs is whatever FrankenPHP shipped last, while CI tests PHP 8.4.

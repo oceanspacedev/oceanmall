@@ -1,0 +1,36 @@
+=== OCTANE VERSION & STATUS ===
+FrankenPHP v1.13.6 PHP 8.5.13 Caddy v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=
+
+ INFO Octane server is running. 
+
+=== SMOKE REQUESTS (x2 to prove persistent worker across requests) ===
+--- round 1 ---
+GET / => 200 (1.119541s)
+GET /shop => 200 (0.795848s)
+GET /cpanel/login => 200 (0.158702s)
+GET /api/v1/cart => 200 (0.010863s)
+--- round 2 ---
+GET / => 200 (0.573651s)
+GET /shop => 200 (1.101193s)
+GET /cpanel/login => 200 (0.022998s)
+GET /api/v1/cart => 200 (0.004773s)
+=== OCTANE LOG ===
+
+ INFO Server running…. 
+
+
+ Local: http://127.0.0.1:8171 
+
+ Press Ctrl+C to stop the server
+
+ WARN HTTP/2 skipped because it requires TLS. 
+
+ WARN HTTP/3 skipped because it requires TLS. 
+
+ 200 GET / .. 1119.02 ms
+ 200 GET /shop .. 795.30 ms
+ 200 GET /cpanel/login .. 158.11 ms
+ 200 GET /api/v1/cart .. 10.29 ms
+ 200 GET / .. 573.05 ms
+ 200 GET /shop .. 1099.56 ms
+ 200 GET /cpanel/login .. 22.43 ms

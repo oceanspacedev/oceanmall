@@ -102,7 +102,7 @@ final class StaffTwoFactorSetupComponentsTest extends TestCase
     {
         $this->admin->forceFill(['store_two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP')])->save();
 
-        $this->withSession(['cpanel.two_factor_passed' => (string) $this->admin->id, 'shopper.auth.user' => $this->admin->id])
+        $this->withSession(['cpanel.two_factor_passed' => (string) $this->admin->id])
             ->update('slide-over-panel', [[
                 'path' => '',
                 'method' => 'openPanel',

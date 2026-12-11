@@ -15,6 +15,10 @@ use Symfony\Component\HttpFoundation\Response;
  * updates. Storefront customers share the web guard, so an authenticated
  * shopper (or a demoted staff member on an open Livewire tab) is blocked here
  * with a real started session.
+ *
+ * Every Shopper route runs it, including the pages Shopper registers outside
+ * its configurable group (forbidden, initialize, sign-in), so the staff
+ * second factor is checked here too.
  */
 final class DispatchShopperForStaffOnly extends DispatchShopper
 {
@@ -33,6 +37,7 @@ final class DispatchShopperForStaffOnly extends DispatchShopper
             return redirect()->route('dashboard');
         }
 
-        return parent::handle($request, $next);
+        return resolve(EnsureStaffHasTwoFactor::class)
+            ->handle($request, fn (Request $request): mixed => parent::handle($request, $next));
     }
 }

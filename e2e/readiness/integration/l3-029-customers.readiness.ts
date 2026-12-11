@@ -102,10 +102,12 @@ test('L3-029 create, find, view and anonymize a customer; tokens and sessions di
         const loginAgain = await api.post('/api/v1/auth/login', { data: { email, password } });
         evidence(log, `old token GET /api/v1/auth/me -> ${meAfter.status()}; old web session GET /account/orders -> ${accountAfter.status()} ${accountAfter.headers().location ?? ''}; API login with the old email -> ${loginAgain.status()}`);
         expect(meAfter.status()).toBe(401);
-        // D-FV-002: with SESSION_DRIVER=redis (README production stack) the web session survives.
-        expect.soft(accountAfter.status(), 'the anonymized customer\'s web session must be signed out').toBe(302);
+        // D-FV-002: the session lives in Redis (README production stack) and still ends.
+        expect(accountAfter.status(), 'the anonymized customer\'s web session must be signed out').toBe(302);
         const pageAfter = await shop.request.get('/account/orders');
-        evidence(log, `old web session still signed in: ${!(await pageAfter.text()).includes('name="password"')} (session.driver=${fixture('config', 'session.driver')['session.driver']})`);
+        const landed = new URL(pageAfter.url()).pathname;
+        evidence(log, `old web session lands on ${landed} (session.driver=${fixture('config', 'session.driver')['session.driver']})`);
+        expect(landed).toBe('/login');
         expect(loginAgain.status()).toBe(422);
 
         await page.getByRole('searchbox', { name: 'Cari' }).fill(email);

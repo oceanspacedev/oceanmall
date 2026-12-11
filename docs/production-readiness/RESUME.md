@@ -51,17 +51,21 @@ A new controlling thread started all six tasks of `briefs/wave3.md` at 21:55 WIB
 `readiness-hourly-audit-v2`, bound to that thread; v1 is deleted. `delegate_task` works again.
 Next: read each report as it lands, save reviews under `reviews/`, apply verdicts (step 3 below).
 
+## Final state (2026-12-12)
+
+The run is complete. `REPORT.md` holds the verdict: CONDITIONAL GO for Web, NO-GO for the Android
+store build. Hub `qa/production-readiness` carries the accepted candidate (merges `0529994`,
+`b087871`); its code equals `qa/candidate`. Every fix touching checkout totals, payment state, stock,
+account access or provider switching was accepted by Grok 4.7 or Astra (`reviews/`). The skill
+`verify-order-payment-races` was copied to the operator's `.claude/skills/` (new folder; the
+operator checkout's `git status` fingerprint is unchanged because `.claude/` was already untracked).
+
 ## Next actions, in order
 
-1. Dispatch the five tasks in [`briefs/wave3.md`](briefs/wave3.md): the integrator and four
-   reviews. They touch disjoint worktrees and can run together.
-2. When L4 reports: verify, merge `qa/l4-android` into the candidate (its `351677c` and L1's
-   `b0335c5` fix the same cart-at-sign-in fault: keep one), get its fixes reviewed.
-3. Apply review verdicts on the lane branches, re-merge into `qa/candidate`, rerun both suites.
-4. Finish what is NOT TESTED: L3-017 to L3-019 and L3-025 to L3-032, L4, L1-032.
-5. Have a model from another vendor review the integrator's conflict resolutions.
-6. Fast-forward `qa/production-readiness` to the accepted candidate, final regression, final
-   `REPORT.md` with GO, CONDITIONAL GO or NO-GO, trail audit, cross-model review of the trail.
+1. Owner: the conditions and decisions in `REPORT.md` ("Syarat sebelum Web live").
+2. On the owner's word only: open a PR from `qa/production-readiness` to `staging`. Nothing is pushed.
+3. After any `shopper/framework` bump: rerun `RevokedAccountLoginTest` and `RevokedAccountSessionTest`
+   (the panel login hook reads Shopper's `authenticate` and `data`).
 
 ## Decisions taken at the pickup
 

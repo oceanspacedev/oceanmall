@@ -24,7 +24,8 @@
           "id"
         ],
         "CFBundleAllowMixedLocalizations": true,
-        "NSFaceIDUsageDescription": "OceanMall memakai Face ID untuk membuka data masuk yang tersimpan di perangkat ini."
+        "NSFaceIDUsageDescription": "OceanMall memakai Face ID untuk membuka data masuk yang tersimpan di perangkat ini.",
+        "NSPhotoLibraryAddUsageDescription": "OceanMall menyimpan gambar QRIS ke Foto saat kamu memilih Simpan Gambar."
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,
@@ -155,7 +156,8 @@
         }
       ],
       "expo-secure-store",
-      "expo-image"
+      "expo-image",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true

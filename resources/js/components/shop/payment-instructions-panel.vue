@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Clock3, Copy } from 'lucide-vue-next';
+import { Clock3, Copy, Download } from 'lucide-vue-next';
 import QRCode from 'qrcode';
 import { computed, onMounted, ref, watch } from 'vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -19,6 +19,7 @@ import {
     formatPaymentDeadline,
     parsePaymentDeadline,
 } from '@/lib/payment-deadline';
+import { qrisFileName, qrisMerchantName } from '@/lib/qris';
 
 // Neutral instructions payload of paymentAction kind 'instructions' / 'qr'
 // (shape documented on App\Payment\Contracts\ProvidesPaymentAction).
@@ -49,6 +50,9 @@ const qrError = ref(false);
 
 const isVa = computed(() => props.payment.payment_type === 'bank_transfer');
 const isQris = computed(() => props.payment.payment_type === 'qris');
+const merchantName = computed(() =>
+    qrisMerchantName(props.payment.qris_string),
+);
 
 const methodLabel = computed(() => {
     if (isVa.value) {
@@ -85,9 +89,10 @@ async function renderQr(value: string | null | undefined): Promise<void> {
     }
 
     try {
+        // Twice the shown size: sharp on dense screens and in the saved PNG.
         qrDataUrl.value = await QRCode.toDataURL(value, {
-            width: 220,
-            margin: 1,
+            width: 440,
+            margin: 2,
             errorCorrectionLevel: 'M',
         });
     } catch {
@@ -259,10 +264,20 @@ watch(
                     class="gap-0 rounded-md border-border bg-muted py-0 shadow-none"
                 >
                     <CardContent class="flex flex-col items-center gap-3 p-4">
+                        <p
+                            v-if="merchantName"
+                            class="text-center text-[13px] font-bold text-foreground"
+                        >
+                            {{ merchantName }}
+                        </p>
                         <img
                             v-if="qrDataUrl"
                             :src="qrDataUrl"
-                            alt="Kode QRIS"
+                            :alt="
+                                merchantName
+                                    ? `Kode QRIS ${merchantName}`
+                                    : 'Kode QRIS'
+                            "
                             class="size-[220px] rounded-md bg-white"
                             width="220"
                             height="220"
@@ -276,21 +291,51 @@ watch(
                         <p v-else class="text-[12px] text-muted-foreground">
                             Menyiapkan QR…
                         </p>
+                        <p class="text-lg font-bold text-[var(--om-navy)]">
+                            {{
+                                formatMoney(
+                                    payment.amount,
+                                    payment.currency_code,
+                                )
+                            }}
+                        </p>
                         <p
                             class="text-center text-[12px] text-muted-foreground"
                         >
                             Scan pakai GoPay, OVO, Dana, ShopeePay, atau
                             m-banking
                         </p>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            class="text-[12px] font-semibold text-[var(--om-navy)] hover:text-[var(--om-navy)]"
-                            @click="copy(payment.qris_string!)"
-                        >
-                            {{ copied ? 'Kode tersalin' : 'Salin kode QRIS' }}
-                        </Button>
+                        <div class="flex flex-wrap justify-center gap-2">
+                            <Button
+                                v-if="qrDataUrl"
+                                as-child
+                                variant="outline"
+                                size="sm"
+                                class="h-9 text-[12px] font-semibold text-[var(--om-navy)]"
+                            >
+                                <a
+                                    :href="qrDataUrl"
+                                    :download="qrisFileName(payment.payment_id)"
+                                >
+                                    <Download
+                                        class="size-3.5"
+                                        aria-hidden="true"
+                                    />
+                                    Simpan QRIS
+                                </a>
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                class="h-9 text-[12px] font-semibold text-[var(--om-navy)] hover:text-[var(--om-navy)]"
+                                @click="copy(payment.qris_string!)"
+                            >
+                                {{
+                                    copied ? 'Kode tersalin' : 'Salin kode QRIS'
+                                }}
+                            </Button>
+                        </div>
                     </CardContent>
                 </Card>
             </template>

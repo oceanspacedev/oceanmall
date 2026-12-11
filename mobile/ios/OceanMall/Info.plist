@@ -55,6 +55,8 @@
 	</dict>
 	<key>NSFaceIDUsageDescription</key>
 	<string>OceanMall memakai Face ID untuk membuka data masuk yang tersimpan di perangkat ini.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>OceanMall menyimpan gambar QRIS ke Foto saat kamu memilih Simpan Gambar.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).expo.index_route</string>

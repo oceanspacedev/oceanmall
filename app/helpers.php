@@ -53,9 +53,25 @@ if (! function_exists('current_tax_label')) {
                 ->whereNull('province_code')
                 ->first();
 
-            return $taxZone?->is_tax_inclusive
+            if (! $taxZone instanceof TaxZone) {
+                return '';
+            }
+
+            return $taxZone->is_tax_inclusive
                 ? 'termasuk pajak'
                 : 'belum pajak';
         });
+    }
+}
+
+if (! function_exists('total_tax_label')) {
+    /**
+     * What the checkout total says about tax. A computed tax is always inside
+     * it: inclusive prices hold it, exclusive prices get it added. Before one
+     * is computed (no address yet), the store's price convention holds.
+     */
+    function total_tax_label(int $taxTotal): string
+    {
+        return $taxTotal > 0 ? 'termasuk pajak' : current_tax_label();
     }
 }

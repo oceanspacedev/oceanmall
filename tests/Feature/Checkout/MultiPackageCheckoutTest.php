@@ -178,9 +178,9 @@ final class MultiPackageCheckoutTest extends TestCase
         {
             public function addAddress(Cart $cart): void {}
 
-            public function calculate(Cart $cart): array
+            public function calculate(Cart $cart): object
             {
-                return ['total' => 200000, 'taxTotal' => 0, 'discountTotal' => 0];
+                return (object) ['total' => 200000, 'taxTotal' => 0, 'discountTotal' => 0];
             }
         });
 
@@ -446,9 +446,9 @@ final class MultiPackageCheckoutTest extends TestCase
         {
             public function addAddress(Cart $cart): void {}
 
-            public function calculate(Cart $cart): array
+            public function calculate(Cart $cart): object
             {
-                return ['total' => 300000, 'taxTotal' => 0, 'discountTotal' => 0];
+                return (object) ['total' => 300000, 'taxTotal' => 0, 'discountTotal' => 0];
             }
         });
 
@@ -527,9 +527,9 @@ final class MultiPackageCheckoutTest extends TestCase
         {
             public function addAddress(Cart $cart): void {}
 
-            public function calculate(Cart $cart): array
+            public function calculate(Cart $cart): object
             {
-                return ['total' => 200000, 'taxTotal' => 0, 'discountTotal' => 0];
+                return (object) ['total' => 200000, 'taxTotal' => 0, 'discountTotal' => 0];
             }
         });
 

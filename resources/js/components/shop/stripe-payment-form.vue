@@ -11,10 +11,11 @@ const props = defineProps<{
     publishableKey: string;
     returnUrl: string;
     total?: number;
+    totalTaxLabel?: string;
 }>();
 
 const mount = ref<HTMLElement | null>(null);
-const { currency, taxLabel } = useShop();
+const { currency } = useShop();
 
 const { submitting, error, confirm } = useStripeElements(
     {
@@ -39,7 +40,7 @@ async function pay(): Promise<void> {
             <div class="flex items-center justify-between gap-4">
                 <div v-if="total !== undefined" class="flex flex-col">
                     <span class="text-xs text-muted-foreground"
-                        >Total {{ taxLabel }}</span
+                        >Total {{ totalTaxLabel }}</span
                     >
                     <span
                         class="text-lg font-semibold tracking-tight text-foreground"

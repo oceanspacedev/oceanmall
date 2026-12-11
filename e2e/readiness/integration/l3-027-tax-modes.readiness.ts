@@ -67,6 +67,7 @@ test('L3-027 PPN inclusive and exclusive on cart, addressed checkout and order',
         expect(webIn.props.cartContext.taxTotal).toBe(11000);
         expect(rupiah(webIn.summary['Pajak'])).toBe(11000);
         expect(rupiah(Object.entries(webIn.summary).find(([term]) => /^Total/.test(term))?.[1] ?? '')).toBe(price + shipping);
+        expect(Object.keys(webIn.summary).find((term) => /^Total/.test(term))).toBe('Total termasuk pajak');
 
         await addApiCart(api, product.id);
         const apiIn = (await openCheckout(api)).cart.totals;
@@ -86,6 +87,8 @@ test('L3-027 PPN inclusive and exclusive on cart, addressed checkout and order',
         expect(rupiah(webEx.summary['Pajak'])).toBe(12210);
         const webExShipping = rupiah(webEx.summary['Ongkir'] ?? '0');
         expect(rupiah(Object.entries(webEx.summary).find(([term]) => /^Total/.test(term))?.[1] ?? '')).toBe(123210 + webExShipping);
+        // D-FV-001: the total holds the added PPN, so it is not "belum pajak".
+        expect(Object.keys(webEx.summary).find((term) => /^Total/.test(term))).toBe('Total termasuk pajak');
 
         const apiEx = (await apiData(await api.get('/api/v1/checkout'))).cart.totals;
         evidence(log, `exclusive API checkout cart totals: ${JSON.stringify(apiEx)}`);

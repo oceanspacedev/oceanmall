@@ -205,9 +205,9 @@ final class KomerceCheckoutTest extends TestCase
         });
         $this->app->instance(CartManager::class, new class
         {
-            public function calculate(Cart $cart): array
+            public function calculate(Cart $cart): object
             {
-                return [
+                return (object) [
                     'total' => 100000,
                     'taxTotal' => 0,
                     'discountTotal' => 0,

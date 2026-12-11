@@ -1,10 +1,14 @@
 # L3 round 2: staff two-factor and order-file fixes (2026-12-11)
 
 Fixes the findings of review `l2l3-r2` (L3: `16dbb4d`, `1c6d642`, `bbf73ce`) and two findings
-from review `l5b-w3` checked against this branch. Guarantee restored: staff who hold a second
-factor (store secret or Fortify factor) must enter a code in this session before any /cpanel
-page or Livewire action, whichever sign-in page they used, and a password-only session cannot
-create, replace, confirm or read a factor.
+from review `l5b-w3` checked against this branch. This note first claimed: staff who hold a
+second factor must enter a code in this session before any /cpanel page or Livewire action,
+whichever sign-in page they used, and a password-only session cannot create, replace, confirm or
+read a factor. Review `l3-r3-w3` found no password-only way into a protected /cpanel page, but the
+claim was wider than the proof: with the production switches the storefront door signed staff out
+instead of asking for the code, a new store's first administrator was trapped, a replacement store
+secret opened /cpanel without a code from it, and a password-only session could delete an
+unconfirmed Fortify secret through Settings › Security. Round 3 below fixes those four.
 
 | Commit | Finding | Change | Regression test |
 |---|---|---|---|
@@ -34,7 +38,8 @@ storefront `/login` with the password, then `/cpanel/dashboard` 302 to the chall
 (Livewire) with the password, dashboard 302 to the challenge, store code, dashboard 200.
 `/cpanel/forbidden`, `/cpanel/initialize` and `/cpanel/login` 302 to the challenge before the code.
 The server's `SHOPPER_*` 2FA switch was off, so Shopper's own sign-in code step was not exercised
-by hand; PHPUnit covers it.
+by hand. PHPUnit covered it only at `/cpanel/login`; the storefront door with the switch on failed
+(review `l3-r3-w3`, case 1), and round 3 checked both doors by hand with the switches on.
 
 ## Open for the owner
 
@@ -43,8 +48,6 @@ by hand; PHPUnit covers it.
 - D-L3-009: should all sessions be signed out on deploy (sessions already marked passed stay valid)?
 - D-L3-009: if the session ends mid-setup, the QR is not shown again; signing out and back in with
   a recovery code shown on screen still finishes setup without a scan.
-- A store-secret holder signed in on the storefront who opens Settings > Security gets a plain 403
-  page from Fortify's routes until they pass the /cpanel challenge.
 - The proof queue (`browse_orders`) and approval (`orders.mark_paid`) do not imply `read_orders`,
   so a reviewer without it cannot open the proof they approve.
 
@@ -110,3 +113,51 @@ Fix shape: one owner. Shopper `Authenticate` checks identity only and the app st
 marker; for staff who must still set up a factor, `Dashboard` lets the profile page open before
 initialization and the owner keeps the wizard until the factor is set up; `/settings/security` is a
 factor page to the owner; starting enrolment ends `passed`.
+
+## Changes
+
+| Commit | Case | Change | Test (fails at `63787f2`) |
+|---|---|---|---|
+| `ec4f4b7` | 1 | Shopper's `Authenticate` is bound to `AuthenticateShopperIdentity` (identity only). `StaffTwoFactor` no longer copies Shopper's marker. | `StaffTwoFactorTest::test_with_the_production_switches_a_storefront_login_is_asked_for_the_cpanel_code` (line 189: 302 to `/cpanel/login`), `…_the_storefront_challenge_opens_cpanel_for_a_holder_of_both_secrets` (line 212: 302, signed out). `StaffTwoFactorFactorRoutesTest` line 73 asserted the sign-out and now asserts the code screen. |
+| `a5e4441` | 3 | `StaffTwoFactor::markEnrolment` ends `passed`. | `StaffTwoFactorEnrolmentConfirmTest::test_a_replacement_secret_needs_a_code_from_it_although_the_session_passed_the_old_one` (line 105: dashboard 200 without a code). |
+| `128934f` | 2 | Shopper's `Dashboard` is bound to `ShopperDashboardAfterTwoFactorSetup`: the profile page opens before initialization to staff who must set up a factor. The staff check no longer opens the wizard to them. `StaffTwoFactor::mustEnrol` holds the rule for both. | `StaffTwoFactorCpanelRoutesTest::test_the_first_administrator_of_a_new_store_sets_up_a_factor_then_the_store` (line 110: wizard page 200 to a staff member it refuses). It replaces the test that asserted profile → wizard. |
+| `10c808b` | 4 | `EnsureStaffHasTwoFactor` treats `security.edit` as a factor page: a holder who has not passed goes to the /cpanel code screen (`Inertia::location`, so an Inertia visit loads it whole) and back. | `StaffTwoFactorFactorRoutesTest::test_the_security_page_keeps_a_pending_setup_until_the_factor_is_passed` (line 154: the unconfirmed secret was deleted). `test_customers_keep_fortifys_cleanup_of_an_unfinished_setup` passes before and after. |
+
+Every new test was run against the app code of `63787f2` with the final test files: 8 tests, 6 fail
+as listed, 2 pass (the `/cpanel/login` door with the switches on, and the customer cleanup).
+
+## Checks
+
+- SQLite: 1496 tests, 1496 passed.
+- PostgreSQL 17 (`l3_fix_phpunit`): 1496 tests, 1481 passed, 4 failed, 10 errors, 1 skipped. The 14
+  are the known PostgreSQL-only failures (`data->>` on TEXT, varchar(32) order number, JSON key
+  order); their test files are unchanged and all 14 fail identically against the `63787f2` app code.
+  The `Iteration11…::test_bug_2` flake passed in this run.
+- By hand on :8130, this worktree served with `SHOPPER_REQUIRE_TWO_FACTOR=true` and
+  `SHOPPER_ENABLED_TWO_FACTOR=true`, throwaway administrator with a store secret (deleted
+  afterwards): at `63787f2` the storefront door ends at `/cpanel/login`, signed out. At the fixed
+  head: storefront `/login` → `/cpanel/dashboard` 302 to the code screen → code → dashboard 200;
+  `/cpanel/login` → Shopper's code step → no panel before the code → code → dashboard 200 with no
+  second code. Output and script: `evidence/r3-staff-2fa-doors.txt`.
+
+## What this proves, and what it does not
+
+Proven: each of the four cases, through the HTTP kernel and Livewire's update endpoint, on both
+databases; both sign-in doors by hand with the production switches. Every existing staff two-factor
+test still passes, including probes A, A2 and B, the sweep of every parameter-free /cpanel GET, the
+setup-components snapshots and `StaffOrderFilePermissionTest`.
+
+Not shown by hand: cases 2, 3 and 4 (PHPUnit only). "An administrator removes the factor" in case 3
+is an operator clearing the columns; the panel has no button for it. No independent review of the
+round-3 diff has run yet.
+
+Upgrade watch: `AuthenticateShopperIdentity` replaces `authenticate()` of Shopper's `Authenticate`
+and `ShopperDashboardAfterTwoFactorSetup` wraps Shopper's `Dashboard`; after bumping
+`shopper/framework`, compare both with the new vendor classes.
+
+## Open for the owner
+
+Unchanged from round 2: whether to reset existing store secrets, whether to sign out all sessions
+on deploy, the recovery code that can finish an interrupted setup at `/cpanel/login`, and whether
+proof approval needs `read_orders`. The round-2 item about a plain 403 on Settings › Security is
+closed: the page now leads to the code screen and back.

@@ -75,9 +75,10 @@ class General extends \Shopper\Livewire\Pages\Settings\General
 
         $state = $this->form->getState();
         $taxKeys = ['is_pkp', 'company_npwp', 'pkp_name', 'pkp_address', 'invoice_prefix'];
-        $baseState = array_diff_key($state, array_flip($taxKeys));
 
-        $this->saveSettings($baseState);
+        // Shopper's store() writes the raw form, including these keys. Write the
+        // cleaned tax values after it, or the prefix keeps characters this form strips.
+        parent::store();
 
         foreach ($taxKeys as $key) {
             $value = $state[$key] ?? null;
@@ -98,7 +99,5 @@ class General extends \Shopper\Livewire\Pages\Settings\General
             );
             Cache::forget("shopper-setting.{$key}");
         }
-
-        parent::store();
     }
 }

@@ -1,6 +1,6 @@
 # L6: ISSUES
 
-**14 PASS, 2 FAIL, 0 BLOCKED, 0 NOT TESTED.** Dua skenario kritis yang
+**16 PASS, 2 FAIL, 0 BLOCKED, 0 NOT TESTED.** Dua skenario kritis yang
 gagal adalah **L6-11** (QR pengganti pada pesanan yang sudah di-refund) dan
 **L6-14** (rekonsiliasi). Keduanya terkait D-L6-04. **L6 tidak memberikan
 persetujuan rilis tanpa syarat.** Ini bukan kesimpulan bahwa semua penjualan
@@ -28,9 +28,14 @@ VA atau QRIS melalui Payment API gagal.
   yang disengaja, termasuk refund yang tidak cocok dengan transaksi keuangan.
   SQLite lokal memiliki **nol** pesanan checkout yang masuk cakupan; hasil
   nol pelanggaran di sana bukan pembuktian finansial.
-- PHPUnit penuh setelah review: **1.465/1.465**, **10.657 asersi**;
-  kelompok regresi terarah: **113 tes, 628 asersi**. Lulusnya PHPUnit tidak
-  membatalkan temuan PostgreSQL dan TLC.
+- L6-17/18: pada kode awal, **17/31** kombinasi gagal di SQLite. Pada `13546dc`,
+  **31/31** lulus di SQLite dan PostgreSQL. Di PostgreSQL, 28 kombinasi menjalankan
+  settlement di proses PHP dan sesi database kedua ketika expiry menunggu
+  jawaban provider palsu; tiga lainnya menguji expiry normal. Lihat
+  `evidence/L6-17-matrix.tsv` untuk hasil setiap kombinasi.
+- PHPUnit penuh: **1.496/1.496**, **11.176 asersi**. Kelompok terarah:
+  **236/236**, **1.538 asersi**, termasuk retry callback, pembatalan staf,
+  dan pembersihan Stripe setelah refund penuh. Ini bukan persetujuan rilis.
 
 ## Verifikasi formal
 
@@ -42,7 +47,7 @@ Dengan waktu refund tidak dibatasi:
 
 | Jalur | Hasil |
 |---|---|
-| Komerce Payment API (VA/QRIS) | 12/12 aturan; 158.246 state berbeda |
+| Komerce Payment API (VA/QRIS) | 12/12 aturan; 232.321 state berbeda pada akhir pencarian |
 | Transfer manual | 12/12 aturan; 3.600 state berbeda (tidak ada expiry provider) |
 | QRISLY | 11/12; `NoChargeForClosedOrder` gagal. Pembayaran QR lama dan refund selesai saat QR baru masih diterbitkan |
 
@@ -52,7 +57,9 @@ Diagram `evidence/qrisly-chart.mmd` dan `evidence/qrisly-statechart.txt`
 menunjukkan jalur terpendek 10 langkah. Batas kedua pada alat gambar bukan
 batas pencarian per-aturan TLC. Model tidak membuktikan saldo bank, nominal
 refund, kelayakan setelah lease cache habis, kegagalan jaringan, atau
-integrasi QRISLY yang sesungguhnya.
+integrasi QRISLY yang sesungguhnya. Model memeriksa efek pada tagihan, bukan
+apakah HTTP POST terkirim. Xendit, Midtrans, pembacaan status kedaluwarsa
+dan jenis sengketa tidak dibuktikan TLC.
 
 ## Keputusan dan kepemilikan
 
@@ -66,10 +73,14 @@ solusi lengkap: tiga driver aktif masih melewati pemeriksaan terakhir.
 `85f6488` meneruskan pemeriksaan New + Pending sampai transaksi terkunci
 pada Komerce, Xendit dan Midtrans; pembatalan staf dan pembersihan Stripe
 setelah refund penuh tetap berlaku. `4edba56` memperkuat model, `4e06b27`
-memeriksa jalur refund Stripe. **Perbaikan baru belum disetujui reviewer
-independen.** Dari delapan temuan, tujuh telah ditangani di cabang;
-D-L6-04 tetap terbuka. L6-16 memakai fixture SQLite, bukan pengulangan
-konkuren PostgreSQL.
+memeriksa jalur refund Stripe. Review Grok berikutnya menerima kedua commit
+tersebut dan `0a65061`, tetapi belum menerima `85f6488`: stok dan kupon
+terlindungi, namun POST pembatalan dan sengketa palsu masih terjadi.
+Pada `13546dc`, expiry memeriksa ulang kelayakan sebelum POST; pembayaran
+terverifikasi dicocokkan dengan capture sukses untuk order, driver dan
+referensi yang sama. Temuan tambahan: saat capture **lain** menang, Xendit
+dan Midtrans dapat tidak mencatat kelebihan pembayaran. D-L6-09/10/11 kini
+memiliki regresi. **Perbaikan ini menunggu review independen; D-L6-04 tetap terbuka.**
 
 **Keputusan terbuka:** jangan mengaktifkan QRISLY sebelum pemilik menetapkan
 kapan QR yang masih bisa dibayar boleh diganti. QRISLY berbeda dari QRIS
@@ -79,5 +90,11 @@ pengiriman webhook asli, layar pelanggan, UI staf, bank, maupun hasil gabungan
 dengan perubahan L2/L3. Tidak ada push, deploy, perubahan konfigurasi
 operator, atau penulisan ke register hub.
 
+Tidak ada transaksi database yang ditahan selama HTTP pada jalur expiry.
+Pembayaran masih bisa terjadi sesudah pemeriksaan lokal terakhir atau saat
+POST dalam perjalanan. Untuk jaminan lebih kuat diperlukan bukti dari
+provider tentang operasi pembatalan bersyarat, atau kebijakan rekonsiliasi
+ketika hasilnya tidak pasti. Tidak ada klaim bahwa sistem terdistribusi ini atomik.
+
 Detail serah-terima: `review.md`, `commands.md`, `scenarios.tsv`,
-`questions.md`. Kode aplikasi akhir `85f6488` di `qa/l6-integrity`.
+`questions.md`. Kode aplikasi akhir `13546dc` di `qa/l6-integrity`.

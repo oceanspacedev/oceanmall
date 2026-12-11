@@ -31,7 +31,8 @@ FORMAL (4edba56):
   check enabled: raw TLC states 9 and 12 still have pay="refunded", then
   state 13 trips ExpiryOnlyWhileAwaitingPayment. 17/17 controls detected.
   The old QRISLY replacement-issuance finding is separate.
-  Strict run exited 1: Payment API 12/12 (158246 distinct states), manual
+  Strict run exited 1: Payment API 12/12 (232321 distinct states at completion;
+  158246 was an intermediate TLC progress count), manual
   12/12 (3600; no automated expiry actor runs on manual), QRISLY 11/12.
   QRISLY's full per-rule search of ExpiryOnlyWhileAwaitingPayment exhausted
   4347365 distinct states without a violation. NoChargeForClosedOrder

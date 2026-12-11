@@ -58,3 +58,36 @@ expiry invariant and guard-removal control. Test bounds and red/green results:
 full-refund cancellation through the Stripe webhook after a partial refund.
 The parent still owns different-family re-review of the new diffs and
 any integrated checks. Grok's prior review is not an approval of them.
+
+## R3 disposition
+
+Grok's second review accepted `4edba56`, `4e06b27` and `0a65061`, but
+rejected `85f6488` as a complete expiry fix. Its 11-case SQLite probe had
+observed provider POSTs and false disputes, although its local-state
+assertions passed. Astra migrated the observations into failing assertions
+and added controls for different captures, signed redelivery, and the
+second Midtrans read. The 31-case matrix found a separate failure: when
+another charge won, an `already_processed` verdict could hide extra money.
+See D-L6-09/10/11 and `evidence/L6-17-matrix.tsv`.
+
+`13546dc` preserves the locked final local write and rechecks eligibility
+after the provider read before expiry dispatch. No new row lock or SQL
+transaction spans HTTP. `OrderPaymentLock` still excludes retry, not
+incoming settlement/refund. A payment may commit after the last local
+read or while a provider handles the POST. DB locks alone cannot prevent
+a customer paying at the provider. No provider-side conditional operation
+or guarantee on ambiguous timeout responses was verified. Komerce's
+existing best-effort remote cancellation behavior is not proof of success.
+If stronger guarantees are required, decide provider-specific conditional
+close/reconciliation semantics before relying on them. No such change was
+assumed here.
+
+Xendit and Midtrans classify verified money by order, driver, reference,
+transaction type and success. A repeat is not a new dispute; another paid
+reference still needs a finance record; real late money after unpaid expiry
+is not allowed to revive the sale. Faked HTTP does not establish that a bank
+accepted or reversed any money. The PG barrier checks a specific schedule
+and no blocked worker in that schedule, not deadlock freedom in general.
+`6036d37` corrects model reporting/bounds, not the QRISLY rule. Parent owns
+independent different-family review; neither implementation nor test success
+changes L6-11/L6-14 from FAIL.

@@ -135,3 +135,86 @@ Appending `-Dtlc2.tool.fp.FPSet.impl=tlc2.tool.fp.OffHeapDiskFPSet` to
 `JAVA_TOOL_OPTIONS` (as in `check.py`) and using fresh output directory
 `eligibility-chart-payment-api-offheap` completed, exit 0: all rules hold,
 no diagram generated because the chart budget is 500 states.
+
+## Provider close and capture identity (L6-17/18)
+
+PHP 8.4.28, no live gateway. Run from this lane, not from the probe environment.
+The SQLite test uses a synchronous fake read, **not** two committed database sessions.
+
+```sh
+export APP_ENV=testing DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_URL=''
+php -d memory_limit=1G vendor/bin/phpunit --filter SettlementDuringExpiryTest
+nice -n 10 php -d memory_limit=1G vendor/bin/phpunit --filter 'SettlementDuringExpiryTest|ModuleBoundaryTest|CpanelCancelReleaseStockTest|ExpireUnpaid|PaymentRetryCancelRaceTest|LostCaptureDisputeTest|RefundedOrderStaysRefundedTest|CouponCheckoutLockOrderTest|RetryAfterRefundTest|KomerceCheckoutTest|Midtrans|Xendit|Stripe|PaymentOrderHardeningTest'
+nice -n 10 php -d memory_limit=1G vendor/bin/phpunit
+```
+
+For an exact red control with the **final tests**, preload the eight original
+application class files without reverting the checkout. The historical
+`MarkOrderPaid::handle` is unchanged; only a capture query was added.
+
+```sh
+snap=$(mktemp -d "$PWD/storage/logs/qa/l6/baseline.XXXXXX")
+git archive 0a65061 $(git diff --name-only 0a65061..13546dc -- app) | tar -xf - -C "$snap"
+{ printf '%s\n' '<?php' 'require getcwd()."/vendor/autoload.php";'
+  git diff --name-only 0a65061..13546dc -- app | awk '{printf "require __DIR__.\"/%s\";\n",$0}'
+} > "$snap/preload.php"
+php -d auto_prepend_file="$snap/preload.php" -d memory_limit=1G vendor/bin/phpunit --filter SettlementDuringExpiryTest
+```
+
+The original pre-fix run was 14 pass, 17 fail. The preloaded control also
+failed the same 17 datasets (457 assertions, exit 1); the fix passed all
+31 (519 assertions). See `evidence/L6-17-matrix.tsv`. The first full suite
+caught a test-packaging defect: the generic regression imported removable
+module test traits. The final fixture builds its own rows and calls
+`requireModules()` per driver; no module-boundary check was relaxed.
+Final focused run: 236/236, 1,538 assertions (15.6 s). Full SQLite suite:
+1,496/1,496, 11,176 assertions (135.9 s). Pint checked all 11 touched PHP
+files successfully. No migrations or dependencies changed.
+
+**PostgreSQL:** the same matrix, with one fresh database per case inside a
+new private PG 17 container, not the shared L6 DB. The parent runs the real
+command and pauses inside its mocked HTTP read; a separately bootstrapped PHP
+worker commits the actual actions, then exits before readback returns. The
+parent checks distinct `pg_backend_pid()`s and all ledger, stock, shipment,
+coupon, HTTP and dispute assertions. A 20-second timeout bounds the actor.
+This checks an actual overlapping schedule, not arbitrary concurrency.
+
+```sh
+# A new name per replay: never reuse or clean an existing service.
+c=l6-r3-isolated-$(date +%s)
+docker run -d --pull=never --name "$c" --tmpfs /var/lib/postgresql/data \
+  -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine
+export APP_ENV=testing DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_USERNAME=postgres DB_PASSWORD='' DB_URL=''
+export DB_PORT=$(docker port "$c" 5432 | cut -d: -f2)
+export CACHE_STORE=array QUEUE_CONNECTION=sync MAIL_MAILER=array SESSION_DRIVER=array
+# Once docker exec "$c" pg_isready -U postgres reports ready:
+php -r 'require "vendor/autoload.php"; foreach (Tests\Feature\Orders\SettlementDuringExpiryTest::interleavings() as $k=>$v) echo $k,PHP_EOL;' |
+ (set -e; i=0; while IFS= read -r dataset; do
+    i=$((i+1)); export DB_DATABASE=l6_r3_verified_$i
+    docker exec "$c" createdb -U postgres "$DB_DATABASE"
+    nice -n 10 php -d memory_limit=1G vendor/bin/phpunit scripts/qa/l6/PostgresSettlementDuringExpiryTest.php --filter "$dataset"
+  done)
+docker pause "$c"
+```
+
+For the six red PostgreSQL controls use the marked datasets in the matrix,
+fresh `l6_r3_red_$i` databases, and insert `-d auto_prepend_file="$snap/preload.php"`
+in the parent command. Each exited 1 on the named assertion. The worker
+only calls the unchanged real settlement/refund actions. Green: **31/31,
+733 assertions**, of which 28 exercised a separate settlement session (the
+three unpaid controls needed no worker). Test redelivery sends the signed
+callback twice after each PAID read and after each genuinely unpaid expiry.
+`l6-r3-isolated-20261211` was paused with its scratch DBs intact.
+
+Formal commands: same strict and mutant invocations as L6-16, using
+`--out storage/logs/qa/l6/tlc-r3` and `tlc-r3-controls` respectively.
+Statechart was run for `qrisly` and `payment_api` with the off-heap setting.
+The TLC model and rule semantics are unchanged; reports now use the
+zero-remaining-queue completion line rather than the first progress line.
+Strict exit 1: Payment API 12/12 (1,036,857 generated, 232,321 distinct,
+depth 36); manual 12/12 (3,600 distinct); QRISLY 11/12. Only
+`NoChargeForClosedOrder` failed. The QRISLY eligibility search completed at
+4,347,365 distinct states. Mutants exited 0; all 17 named violations were
+checked against the individual TLC outputs. Statechart exited 1 on the
+10-step QRISLY issuance trace and 0 for Payment API. No invariant was
+weakened and this is not an all-green formal result.

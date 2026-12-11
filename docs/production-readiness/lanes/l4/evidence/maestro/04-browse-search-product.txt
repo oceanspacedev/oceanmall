@@ -1,0 +1,38 @@
+# maestro test 04-browse-search-product  2026-12-11 13:26:25 WIB
+Running on oceanmall_l4
+ > Flow L4-007 Browse a category, search, open a product and switch variants
+Launch app "id.oceanmall.app" without stopping app... COMPLETED
+Open oceanmall://... COMPLETED
+Assert that "Promo hari ini" is visible... COMPLETED
+Tap on "Audio"... COMPLETED
+Assert that ".*Rp.*" is visible... COMPLETED
+Take screenshot l4-007-category-audio... COMPLETED
+Press Back key... COMPLETED
+Tap on "Cari"... COMPLETED
+Tap on (Optional) "Hapus kata kunci"... COMPLETED
+Tap on "Cari produk"... COMPLETED
+Input text m... COMPLETED
+Assert that "Ketik minimal 2 huruf untuk mencari" is visible... COMPLETED
+Input text inimo... COMPLETED
+Assert that ".*produk untuk.*" is visible... COMPLETED
+Assert that "Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition" is visible... COMPLETED
+Take screenshot l4-007-search-minimo... COMPLETED
+Tap on "Hapus kata kunci"... COMPLETED
+Tap on "Cari produk"... COMPLETED
+Input text zzqxwv... COMPLETED
+Assert that "Produk tidak ditemukan" is visible... COMPLETED
+Take screenshot l4-007-search-no-hit... COMPLETED
+Tap on "Hapus kata kunci"... COMPLETED
+Tap on "Cari produk"... COMPLETED
+Input text fragrance edition... COMPLETED
+Assert that "Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition" is visible... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition"... COMPLETED
+Assert that "Beli sekarang" is visible... COMPLETED
+Assert that ".*Rp89\.000.*" is visible... COMPLETED
+Take screenshot l4-007-product-default-variant... COMPLETED
+Scrolling DOWN until "Charger 20W \+ Cable 4 in 1" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Charger 20W \+ Cable 4 in 1"... COMPLETED
+Assert that ".*Rp198\.000.*" is visible... COMPLETED
+Take screenshot l4-007-product-variant-198k... COMPLETED
+exit=0

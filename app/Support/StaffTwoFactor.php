@@ -21,6 +21,12 @@ final class StaffTwoFactor
     public const SESSION_KEY = 'cpanel.two_factor_passed';
 
     /**
+     * Set when staff save a store secret and have not yet entered a code from
+     * it. The challenge may show that secret's QR for this session only.
+     */
+    public const ENROLMENT_KEY = 'cpanel.two_factor_enrolment';
+
+    /**
      * Shopper's key. Its login sets it after any sign-in, password-only included,
      * so it does not prove a second factor; but since Shopper 2.12 its
      * Authenticate middleware signs out a store-secret holder whose session
@@ -43,6 +49,23 @@ final class StaffTwoFactor
     {
         session()->put(self::SESSION_KEY, (string) $user->getKey());
         session()->put(self::SHOPPER_SESSION_KEY, $user->getAuthIdentifier());
+        session()->forget(self::ENROLMENT_KEY);
+    }
+
+    public static function markEnrolment(User $user): void
+    {
+        session()->put(self::ENROLMENT_KEY, (string) $user->getKey());
+    }
+
+    public static function enrolling(User $user): bool
+    {
+        return (string) session(self::ENROLMENT_KEY) === (string) $user->getKey();
+    }
+
+    /** Drop a passed factor and any in-progress enrolment, as on disable. */
+    public static function clear(): void
+    {
+        session()->forget([self::SESSION_KEY, self::SHOPPER_SESSION_KEY, self::ENROLMENT_KEY]);
     }
 
     /**

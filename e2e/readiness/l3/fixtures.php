@@ -152,6 +152,11 @@ $result = match ($argv[1] ?? '') {
         'created_at' => now(),
     ])->only(['id', 'number']),
     'csa' => CsaSyncRecord::query()->count(),
+    'staff-otp' => [
+        'code' => (new PragmaRX\Google2FA\Google2FA)->getCurrentOtp(decrypt(
+            (string) User::query()->where('email', $argv[2])->firstOrFail()->store_two_factor_secret,
+        )),
+    ],
     default => throw new InvalidArgumentException('Unknown fixture operation.'),
 };
 

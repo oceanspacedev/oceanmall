@@ -32,7 +32,11 @@ final class StaffTwoFactorChallengeController extends Controller
             return redirect()->route('shopper.dashboard');
         }
 
-        return view('cpanel.two-factor-challenge');
+        $qrCode = StaffTwoFactor::enrolling($user) && filled($user->store_two_factor_secret)
+            ? $user->getStoreAuthenticationQrCodeSvg()
+            : null;
+
+        return view('cpanel.two-factor-challenge', ['qrCode' => $qrCode]);
     }
 
     public function store(Request $request, StaffTwoFactor $twoFactor): RedirectResponse

@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+import { fixture } from './support';
+
 test.describe('L3 Staff 2FA Enforcement (requires SHOPPER_REQUIRE_TWO_FACTOR=true)', () => {
     test.skip(
         process.env.QA_REQUIRE_2FA !== '1',
@@ -36,8 +38,12 @@ test.describe('L3 Staff 2FA Enforcement (requires SHOPPER_REQUIRE_TWO_FACTOR=tru
             page.getByRole('button', { name: /nonaktifkan|disable/i }).first(),
         ).toBeVisible({ timeout: 20_000 });
 
-        // Now /cpanel/dashboard unlocks cleanly
+        // Saving the secret is not enough: the panel stays closed until a code from it is entered.
         await page.goto('/cpanel/dashboard');
+        await expect(page).toHaveURL(/\/cpanel\/two-factor-challenge/, { timeout: 15_000 });
+        await expect(page.locator('svg').first()).toBeVisible();
+        await page.locator('#code').fill(fixture('staff-otp', 'l3-bare-manager@oceanmall.test').code);
+        await page.getByRole('button', { name: 'Verifikasi' }).click();
         await expect(page).toHaveURL(/\/cpanel\/dashboard/, { timeout: 15_000 });
     });
 });

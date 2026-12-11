@@ -19,7 +19,12 @@
 <body>
 <main>
     <h1>Verifikasi dua langkah</h1>
-    <p>Masukkan kode 6 digit dari aplikasi autentikator, atau salah satu kode pemulihan, untuk membuka panel toko.</p>
+    @if (! empty($qrCode))
+        <div style="margin: 0 0 16px; text-align: center;">{!! $qrCode !!}</div>
+        <p>Pindai kode QR ini dengan aplikasi autentikator, lalu masukkan kode 6 digit untuk menyelesaikan aktivasi.</p>
+    @else
+        <p>Masukkan kode 6 digit dari aplikasi autentikator, atau salah satu kode pemulihan, untuk membuka panel toko.</p>
+    @endif
     <form method="POST" action="{{ route('cpanel.two-factor.store') }}">
         @csrf
         <label for="code">Kode verifikasi</label>

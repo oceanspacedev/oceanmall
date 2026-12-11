@@ -19,9 +19,10 @@ class TwoFactor extends \Shopper\Livewire\Components\Account\TwoFactor
     {
         parent::enableTwoFactorAuthentication($enable);
 
-        // Set up inside a session /cpanel already admitted: it counts as passed.
+        // The secret is saved before any code is entered. This session may see
+        // the QR on the challenge; it is not a passed second factor.
         if ($this->user instanceof User) {
-            StaffTwoFactor::markPassed($this->user);
+            StaffTwoFactor::markEnrolment($this->user);
         }
 
         Notification::make()
@@ -34,6 +35,7 @@ class TwoFactor extends \Shopper\Livewire\Components\Account\TwoFactor
     public function disableTwoFactorAuthentication(DisableTwoFactorAuthentication $disable): void
     {
         parent::disableTwoFactorAuthentication($disable);
+        StaffTwoFactor::clear();
 
         Notification::make()
             ->title('Autentikasi dua faktor (2FA) telah dinonaktifkan.')

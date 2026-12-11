@@ -25,8 +25,18 @@ start() {
         echo "$name already up ($(cat "$run/$name.pid"))"
         return
     fi
-    nohup "$@" >>"$run/$name.out" 2>&1 &
+    # A new session with stdin closed: the service must outlive the shell, terminal
+    # or agent runner that started it. perl execs the command, so $! stays its pid.
+    nohup perl -MPOSIX -e 'setsid(); exec @ARGV or die "exec: $!\n"' "$@" >>"$run/$name.out" 2>&1 </dev/null &
     echo $! >"$run/$name.pid"
+
+    # Return only once the service leads its own process group, or a runner that
+    # signals our group the moment we exit would still take it down.
+    for _ in $(seq 1 30); do
+        [ "$(ps -o pgid= -p "$!" 2>/dev/null | tr -d ' ')" = "$!" ] && break
+        sleep 0.1
+    done
+
     echo "$name started ($!)"
 }
 

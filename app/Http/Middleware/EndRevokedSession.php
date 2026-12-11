@@ -31,7 +31,8 @@ final class EndRevokedSession
     {
         $guard = Auth::guard('web');
 
-        if ($guard instanceof SessionGuard && $request->hasSession() && $this->namesRevokedAccount($request, $guard)) {
+        if ($guard instanceof SessionGuard && $request->hasSession()
+            && ($this->namesRevokedAccount($request, $guard) || $this->guestHoldsCustomerCart($request))) {
             $request->session()->invalidate();
             $request->session()->regenerateToken();
             Cookie::queue(Cookie::forget($guard->getRecallerName()));
@@ -48,17 +49,16 @@ final class EndRevokedSession
             return true;
         }
 
-        $named = $request->session()->has($guard->getName())
-            || $request->cookies->has($guard->getRecallerName())
-            || $this->holdsCustomerCart($request);
+        $named = $request->session()->has($guard->getName()) || $request->cookies->has($guard->getRecallerName());
 
         return $named && $guard->user() === null;
     }
 
-    private function holdsCustomerCart(Request $request): bool
+    /** Nobody is signed in, as the cart pages see it (`auth()`), yet the session holds a customer's cart. */
+    private function guestHoldsCustomerCart(Request $request): bool
     {
         $cart = $request->session()->get((string) config('shopper.cart.session.key', 'shopper_cart'));
 
-        return $cart !== null && Cart::query()->whereKey($cart)->whereNotNull('customer_id')->exists();
+        return $cart !== null && Auth::guest() && Cart::query()->whereKey($cart)->whereNotNull('customer_id')->exists();
     }
 }

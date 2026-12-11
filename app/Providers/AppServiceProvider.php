@@ -364,6 +364,8 @@ class AppServiceProvider extends ServiceProvider
         // Coupon codes are guessable; each payment attempt may create a provider payment.
         RateLimiter::for('coupon', $perMinuteAndDay(5, 30));
         RateLimiter::for('checkout-payment', static fn (Request $request): Limit => Limit::perMinute(10)->by($byUserOrIp($request)));
+        // Cancel, return, payment proof and confirm received, web and app together.
+        RateLimiter::for('order-action', static fn (Request $request): Limit => Limit::perMinute(10)->by($byUserOrIp($request)));
     }
 
     protected function configureAuthorization(): void

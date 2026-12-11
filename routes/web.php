@@ -151,15 +151,16 @@ Route::middleware(['auth', 'verified'])->prefix('account')->name('account.')->gr
         ->middleware('throttle:shipment-track')
         ->name('orders.shipments.track');
     Route::post('orders/{order}/confirm-received', ConfirmOrderReceivedController::class)
+        ->middleware('throttle:order-action')
         ->name('orders.confirm-received');
     Route::post('orders/{order}/cancel', [\App\Http\Controllers\Account\OrderActionController::class, 'cancel'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:order-action')
         ->name('orders.cancel');
     Route::post('orders/{order}/returns', [\App\Http\Controllers\Account\OrderActionController::class, 'storeReturn'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:order-action')
         ->name('orders.returns.store');
     Route::post('orders/{order}/payment-proof', [\App\Http\Controllers\Account\OrderActionController::class, 'uploadProof'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:order-action')
         ->name('orders.payment-proof.store');
     Route::get('orders/{order}/payment-proofs/{proof}', [\App\Http\Controllers\Account\OrderActionController::class, 'showProof'])
         ->name('orders.payment-proofs.show');

@@ -1,0 +1,8 @@
+ts	phase	decision	why	evidence	result
+2026-12-11T05:49:58Z	start	Started the L5A dependency lane at ee2e8d7	Use the baseline audit and browser run to identify regressions	evidence/checkout-smoke.txt	baseline captured
+2026-12-11T05:49:58Z	php	Resolved PHP updates with existing major versions fixed	The unrestricted solver would upgrade Roster and MCP to 1.x	evidence/composer-after.json	two dev findings remain
+2026-12-11T05:49:58Z	php	Republished Filament assets and kept all three Shopper patch files	Admin browsers need the matching package assets and checkout needs whole-rupiah prices	evidence/php-verification.txt	Shopper patches and COD order verified
+2026-12-11T05:49:58Z	browser	Set the seeded warehouse to the Cirebon test coordinates	Checkout logs showed Komerce Delivery refused quotes without an origin pin	evidence/checkout-smoke.txt	24 browser checks passed
+2026-12-11T05:49:58Z	javascript	Used targeted npm updates for the existing package majors	The automatic audit fix introduced minimatch 11, xcode 4 and nested Expo 58 packages	advisories.md	fixed every npm critical
+2026-12-11T05:49:58Z	ci	Kept the workflow while locked audits still report findings	A new full blocking step would fail on the recorded existing advisories	verification.md	operator decision recorded
+2026-12-11T05:55:13Z	verify	Ran the full test matrix after each of the three lock updates	Verification must exercise the installed dependencies and sandbox checkout	verification.md	all six checks passed at each checkpoint

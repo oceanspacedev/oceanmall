@@ -63,7 +63,7 @@ final class Scenario3DeliveryOnlyWebPurchaseTest extends VendorPackageTierTestCa
                 'verified_amount' => 112000,
                 'bank_reference' => 'MANUAL-DELIVERY-ONLY-1',
             ])
-            ->assertHasNoActionErrors();
+            ->assertHasNoErrors();
 
         $order->refresh();
         $this->assertSame(PaymentStatus::Paid, $order->payment_status);

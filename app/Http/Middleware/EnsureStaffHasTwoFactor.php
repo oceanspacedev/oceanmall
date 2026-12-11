@@ -12,8 +12,11 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Second factor for staff on every /cpanel request: Shopper's pages, the staff
- * routes in routes/web.php (web group) and Livewire updates (persistent: Livewire
- * runs it again with the path of the page each component lives on).
+ * routes in routes/web.php (web group) and Livewire updates of /cpanel
+ * components, decided on the update request itself, where every component's
+ * name and page are visible. (Livewire also runs this persistently with a fake
+ * request carrying the page's path and route, which cannot tell an update from
+ * a page view.)
  *
  * A staff member who holds a second factor must have passed it in this
  * session: the storefront /login and /cpanel/login share the `web` guard and
@@ -44,7 +47,9 @@ final class EnsureStaffHasTwoFactor
 
     public function handle(Request $request, Closure $next): Response
     {
-        if (! $this->isCpanelRequest($request)) {
+        $isLivewireUpdate = $this->isLivewireUpdate($request);
+
+        if (! $isLivewireUpdate && ! $this->isCpanelRequest($request)) {
             return $next($request);
         }
 
@@ -52,6 +57,12 @@ final class EnsureStaffHasTwoFactor
 
         if (! $user instanceof User || ! EnsureCpanelIsStaffOnly::userIsStaff($user)) {
             return $next($request);
+        }
+
+        if ($isLivewireUpdate) {
+            return $this->allowsLivewireUpdate($request, $user)
+                ? $next($request)
+                : response()->json(['message' => self::MESSAGE], Response::HTTP_FORBIDDEN);
         }
 
         if (StaffTwoFactor::holds($user)) {
@@ -75,12 +86,6 @@ final class EnsureStaffHasTwoFactor
             return $next($request);
         }
 
-        if ($this->isLivewireUpdate($request)) {
-            abort_unless($this->onlySetupComponents($request), Response::HTTP_FORBIDDEN, self::MESSAGE);
-
-            return $next($request);
-        }
-
         if ($request->routeIs('shopper.profile', 'shopper.logout', 'shopper.login')) {
             return $next($request);
         }
@@ -100,37 +105,56 @@ final class EnsureStaffHasTwoFactor
     }
 
     /**
-     * The Livewire update endpoint, seen here through the persistent pass (its
-     * path is the page's, its route the endpoint's). A header alone is not
-     * enough: anyone can send X-Livewire with a page request.
+     * The Livewire update endpoint itself. A header alone is not enough: anyone
+     * can send X-Livewire with a page request.
      */
     private function isLivewireUpdate(Request $request): bool
     {
         return $request->routeIs('livewire.*', 'default.livewire.update');
     }
 
-    /**
-     * Every component in the update is one of SETUP_COMPONENTS. Livewire checks
-     * each snapshot's checksum, memo.name included, before it runs anything.
-     */
-    private function onlySetupComponents(Request $request): bool
+    private function allowsLivewireUpdate(Request $request, User $user): bool
     {
-        $components = $request->input('components');
+        $components = $this->cpanelComponentNames($request);
 
-        if (! is_array($components) || $components === []) {
-            return false;
+        if ($components === []) {
+            return true;
         }
 
-        foreach ($components as $component) {
+        if (StaffTwoFactor::holds($user)) {
+            return StaffTwoFactor::passed($user);
+        }
+
+        if (! (bool) config('shopper.auth.require_two_factor', false)) {
+            return true;
+        }
+
+        return array_diff($components, self::SETUP_COMPONENTS) === [];
+    }
+
+    /**
+     * Names of the update's components that live on a /cpanel page. Livewire
+     * checks each snapshot's checksum, memo included, before it runs anything,
+     * and refuses a snapshot it cannot read.
+     *
+     * @return list<string>
+     */
+    private function cpanelComponentNames(Request $request): array
+    {
+        $prefix = trim((string) config('shopper.admin.prefix', 'cpanel'), '/');
+        $components = $request->input('components');
+        $names = [];
+
+        foreach (is_array($components) ? $components : [] as $component) {
             $snapshot = is_array($component) ? ($component['snapshot'] ?? null) : null;
             $snapshot = is_string($snapshot) ? json_decode($snapshot, true) : $snapshot;
-            $name = is_array($snapshot) ? data_get($snapshot, 'memo.name') : null;
+            $path = trim((string) data_get($snapshot, 'memo.path', ''), '/');
 
-            if (! is_string($name) || ! in_array($name, self::SETUP_COMPONENTS, true)) {
-                return false;
+            if ($path === $prefix || str_starts_with($path, $prefix.'/')) {
+                $names[] = (string) data_get($snapshot, 'memo.name', '');
             }
         }
 
-        return true;
+        return $names;
     }
 }

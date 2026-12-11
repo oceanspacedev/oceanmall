@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper\SlideOvers;
 
 use App\Models\User;
+use Filament\Forms\Components\Radio;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Hash;
@@ -49,6 +50,20 @@ class CreateTeamMember extends \Shopper\Livewire\SlideOvers\CreateTeamMember
             return;
         }
 
+        if (! $actor?->isAdmin()) {
+            $missingPermission = $role->permissions
+                ->contains(static fn ($permission): bool => ! $actor?->hasPermissionTo($permission->name));
+
+            if ($missingPermission) {
+                Notification::make()
+                    ->title('Anda tidak dapat menetapkan peran dengan izin yang lebih tinggi dari akun Anda.')
+                    ->danger()
+                    ->send();
+
+                return;
+            }
+        }
+
         $userModel = config('auth.providers.users.model');
         $user = $userModel::query()->create([
             'email' => $data['email'],
@@ -78,6 +93,24 @@ class CreateTeamMember extends \Shopper\Livewire\SlideOvers\CreateTeamMember
 
     public function form(Schema $schema): Schema
     {
-        return parent::form($schema);
+        $schema = parent::form($schema);
+
+        $roleField = $schema->getFlatFields()['role_id'] ?? null;
+
+        if ($roleField instanceof Radio) {
+            $roleField->options(
+                Role::query()
+                    ->where('name', '<>', config('shopper.admin.roles.user'))
+                    ->get(['id', 'name', 'display_name'])
+                    ->mapWithKeys(static fn (Role $role): array => [
+                        $role->id => filled($role->display_name)
+                            ? (string) $role->display_name
+                            : ucwords(str_replace(['_', '-'], ' ', (string) $role->name)),
+                    ])
+                    ->all()
+            );
+        }
+
+        return $schema;
     }
 }

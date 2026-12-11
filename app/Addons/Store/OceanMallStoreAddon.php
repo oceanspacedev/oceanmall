@@ -25,6 +25,7 @@ use App\Livewire\Shopper\Pages\OrderReturns;
 use App\Livewire\Shopper\Pages\PaymentDisputes;
 use App\Livewire\Shopper\Products;
 use App\Livewire\Shopper\Settings\TeamPermissions;
+use App\Livewire\Shopper\Settings\UsersRole;
 use App\Livewire\Shopper\SlideOvers\CreateShippingLabel;
 use App\Livewire\Shopper\SlideOvers\CreateTeamMember;
 use App\Livewire\Shopper\SlideOvers\ReviewDetail;
@@ -72,6 +73,7 @@ final class OceanMallStoreAddon extends BaseAddon
             'settings.locations.form' => InventoryForm::class,
             'slide-overs.create-team-member' => CreateTeamMember::class,
             'settings.team.permissions' => TeamPermissions::class,
+            'settings.team.users' => UsersRole::class,
             'account.two-factor' => TwoFactor::class,
             'products.form.inventory' => Products\Inventory::class,
             'products.variant-stock' => Products\VariantStock::class,

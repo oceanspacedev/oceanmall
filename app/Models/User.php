@@ -144,6 +144,22 @@ final class User extends Authenticatable implements HasStoreAuthentication, HasS
             ->implode('');
     }
 
+    /** @return Attribute<string, never> */
+    protected function rolesLabel(): Attribute
+    {
+        return Attribute::make(
+            get: function (): string {
+                $labels = $this->roles()
+                    ->get(['display_name', 'name'])
+                    ->map(static fn ($role): string => ucwords((string) ($role->display_name ?: $role->name)))
+                    ->filter(static fn (string $label): bool => $label !== '')
+                    ->all();
+
+                return $labels !== [] ? implode(', ', $labels) : 'N/A';
+            },
+        );
+    }
+
     /** @return Attribute<string, string> */
     protected function email(): Attribute
     {

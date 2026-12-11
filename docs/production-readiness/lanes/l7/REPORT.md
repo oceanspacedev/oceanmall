@@ -1,0 +1,16 @@
+# L7: paritas produksi
+
+**ISSUES — 17 skenario: 15 PASS, 1 FAIL, 1 BLOCKED, 0 NOT TESTED.** Dari 13 skenario kritis, 12 lulus. Yang belum lulus hanya **L7-012** (sinkronisasi terjadwal dengan Shipping Cost). **L7-014** gagal, nonkritis: petunjuk deploy/cache dan daftar scheduler di README belum lengkap (D-L7-011).
+
+| Skenario | Hasil putaran ini | Bukti |
+|---|---|---|
+| L7-005, storefront | `npm run test:e2e` terhadap Octane `:8171`: 24/24 lulus. Checkout dikonfirmasi sampai pemilihan tarif. Satu tes cpanel hijau meski melewati assertion detail; pesanan 53 diperiksa terpisah. | [Perintah, pemeriksaan dan batas](evidence/20-storefront.txt), [output penuh](evidence/20-storefront-output.txt) |
+| L7-006, pesanan 53 | PASS untuk pesanan yang sama. Bukti lama hanya sampai pembayaran simulasi. Worker Redis sekarang memproses job asli; sandbox menerima Store Order dan permintaan pickup J&T EZ, menerbitkan AWB dan label. AWB yang sama terlihat di akun pemilik dan cpanel. Ledger menunjukkan satu reservasi stok 18 menjadi 17, tidak berkurang lagi setelah booking. | [Sebelum worker](evidence/19-playwright-and-payment.txt), [worker, SQL dan kedua layar](evidence/22-order53-fulfilment-stock.txt) |
+| L7-012, pin gudang D-006 | Kegagalan seed asli tetap tercatat. Pin fixture setup sudah ada di DB L7; tidak ditulis ulang. Dengan Cost nonaktif khusus proses, sync Delivery sandbox berhasil: 17 kurir diperiksa, 6 aktif. Bukan perbaikan produk dan bukan uji gabungan. | [Kegagalan asli](evidence/05-scheduled-commands.txt), [bukti fixture dan sync](evidence/21-warehouse-sync.txt) |
+| D-L7-007, alert cpanel | **ACCEPT** untuk `3f0da7b`. Saat status pesanan dibayar, belum dikirim, dan lewat 24 jam, hitungan bertambah satu. Pesanan terkirim, dibatalkan, atau belum dibayar tidak menambah hitungan. | [Review diff, bukti merah/hijau](review.md), [probe independen PostgreSQL](evidence/23-alert-probe.php) |
+
+**Keputusan yang masih diperlukan.** Jangan memakai pin fixture sebagai koordinat gudang produksi. Operator perlu memastikan pin aktual dan menentukan apakah kombinasi Cost + Delivery perlu dibuktikan lewat akses Cost non-sandbox atau batas sandbox diterima. Keputusan ini tidak diperlukan untuk membuktikan booking pesanan 53. Status `shipped` di sini berasal dari label; tidak membuktikan pengambilan fisik, kedatangan, atau pembayaran oleh bank.
+
+**Untuk integrator.** Tidak ada perubahan kode produk atau assertion suite dalam putaran ini. D-L7-012 baru adalah kekurangan cakupan tes cpanel, bukan kegagalan fulfilment. Register [skenario](scenarios.tsv) dan [defect](defects.tsv) memuat hasil lain yang diwarisi; tidak diaudit ulang. Bukti 18 tetap bukti suite PHP penuh sebelumnya, bukan run penuh baru. Model L6 `verify-order-payment-races` dibaca untuk batas booking dan stok; tidak ada perubahan pada implementasi atau model uang/stok dan tidak ada klaim TLC baru.
+
+Grok menyiapkan commit dan bukti pendahulu; Devin/GPT melakukan verifikasi lanjutan serta review independen tanpa subagent. Worker satu kali sudah selesai, Octane `:8171` dihentikan, scheduler tidak dinyalakan. Tidak ada panggilan Shipping Cost produksi, pembayaran ulang, push, deploy, atau perubahan `.env`. Integrasi tetap di parent.

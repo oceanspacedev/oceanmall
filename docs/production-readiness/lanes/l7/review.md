@@ -29,3 +29,11 @@ The committed sidebar spec counted every `/cpanel/orders` link on the page, incl
 ## Octane suspects that were not leaks
 
 Evidence 12: two customers alternating on one worker kept their own identity, cart, payment-driver list and shipping capabilities across an ActiveProvider switch and a Komerce Delivery entitlement change. `CheckoutAllocationContext::set` is cleared in a `finally` in `CreateOrder`. `PaymentReturnUrl::remember` is cleared in a `finally` in `InitiateOrderPayment`. Neither was observed leaking. No code change.
+
+## Review independen 3f0da7b (Grok, ditinjau Devin/GPT): ACCEPT
+
+`git diff 3f0da7b^ 3f0da7b` hanya mengubah `OperationalAlerts::render` dan menambah `OperationalAlertsTest`. Shopper menyimpan `ShippingStatus::Unfulfilled` (`unfulfilled`), bukan `unshipped`. Filter `paid`, pengecualian `cancelled`, dan pengelompokan waktu pembayaran (fallback ke `created_at` hanya jika `paid_at` null) tidak berubah. Query ini menghitung **pesanan**, bukan paket, dan tidak mengubah status apa pun. Bukan alarm untuk sebagian paket yang belum dikirim.
+
+- Regresi sebelum fix yang tersimpan di `storage/logs/qa/l7-alerts-red.out`: diharapkan 1, aktual 0. Setelah fix, suite kedua DB lulus (bukti 18); reviewer menjalankan `DB_CONNECTION=sqlite DB_DATABASE=:memory: php -d memory_limit=1G vendor/bin/phpunit tests/Feature/Cpanel/OperationalAlertsTest.php`: 1 lulus, 2 assertion. Tes Grok sendiri tidak menguji pesanan dibatalkan atau belum dibayar.
+- Bukti independen PostgreSQL: `php docs/production-readiness/lanes/l7/evidence/23-alert-probe.php` memanggil `render()` aktual, membaca `overdueShipments` dari view. Tabel sementara per sesi, baseline kosong, rollback; tidak mengubah pesanan lane. Waktu dibekukan agar batas 24 jam tidak bergeser.
+- Ekspektasi/aktual kumulatif sesuai pada setiap insert: paid/unfulfilled 30 jam **1/1**; tambah shipped **1/1**; cancelled/paid **1/1**; pending/unfulfilled **1/1**; paid 2 jam pada pesanan lama **1/1**; paid tepat 24 jam **1/1**; paid tanpa `paid_at` dibuat 30 jam lalu **2/2**; fallback baru 2 jam **2/2**. Exit 0. Tidak ditemukan false positive untuk kasus yang diminta.

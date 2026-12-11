@@ -65,7 +65,7 @@ final class KomercePaymentProvider
         if ($paymentType === 'qris') {
             $amount = (int) ($order->price_amount ?? 0);
             $qrislyApplies = Komerce::qrislyEnabled()
-                && (! Komerce::paymentEnabled() || ($amount <= KomerceDriver::QRISLY_MAX_AMOUNT && ($amount <= 0 || $amount >= KomerceDriver::QRISLY_MIN_AMOUNT)));
+                && (! Komerce::paymentEnabled() || $amount <= 0 || $amount >= KomerceDriver::QRISLY_MIN_AMOUNT);
 
             if ($qrislyApplies) {
                 return 'qrisly';

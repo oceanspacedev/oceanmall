@@ -47,7 +47,8 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
 
     public const QRISLY_MIN_AMOUNT = 1000;
 
-    public const QRISLY_MAX_AMOUNT = 100_000_000;
+    /** Bank Indonesia caps one QRIS payment at Rp10.000.000, through QRISLY or the Payment API. */
+    public const QRIS_MAX_AMOUNT = 10_000_000;
 
     public const PAYMENT_API_MIN_AMOUNT = 10_000;
 
@@ -116,7 +117,7 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             return null;
         }
 
-        return Komerce::qrislyEnabled() ? $this->withQrislyCatalog($official) : $official;
+        return $this->withQrisCap(Komerce::qrislyEnabled() ? $this->withQrislyCatalog($official) : $official);
     }
 
     /**
@@ -134,14 +135,14 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             if (Komerce::qrislyEnabled()) {
                 return [
                     'min_amount' => self::QRISLY_MIN_AMOUNT,
-                    'max_amount' => self::QRISLY_MAX_AMOUNT,
+                    'max_amount' => self::QRIS_MAX_AMOUNT,
                 ];
             }
 
             if (Komerce::paymentEnabled()) {
                 return [
                     'min_amount' => self::PAYMENT_API_QRIS_MIN_AMOUNT,
-                    'max_amount' => null,
+                    'max_amount' => self::QRIS_MAX_AMOUNT,
                 ];
             }
 
@@ -283,7 +284,11 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
 
         $order = $this->resolveOrder($context);
 
-        if ($paymentType === 'qris' && Komerce::qrislyEnabled() && ($amount <= self::QRISLY_MAX_AMOUNT || ! Komerce::paymentEnabled())) {
+        if ($paymentType === 'qris' && $amount > self::QRIS_MAX_AMOUNT) {
+            throw new RuntimeException('QRIS supports a maximum amount of Rp10,000,000.');
+        }
+
+        if ($paymentType === 'qris' && Komerce::qrislyEnabled()) {
             try {
                 return $this->createViaQrisly($order, $amount, $currency);
             } catch (RequestException|KomerceNotConfiguredException|RuntimeException $e) {
@@ -599,10 +604,6 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             throw new RuntimeException('QRISLY requires a minimum amount of Rp1,000.');
         }
 
-        if ($amount > self::QRISLY_MAX_AMOUNT) {
-            throw new RuntimeException('QRISLY supports a maximum amount of Rp100,000,000.');
-        }
-
         $response = $this->qrisly->generateQris([
             'qris_id' => is_numeric($qrisId) ? (int) $qrisId : (string) $qrisId,
             'amount' => $amount,
@@ -865,7 +866,6 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             if ($type === 'qris') {
                 $hasQris = true;
                 $row['min_amount'] = self::QRISLY_MIN_AMOUNT;
-                $row['max_amount'] = self::QRISLY_MAX_AMOUNT;
             }
 
             $updated[] = $row;
@@ -889,8 +889,26 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             'display_name' => null,
             'logo_url' => null,
             'min_amount' => self::QRISLY_MIN_AMOUNT,
-            'max_amount' => self::QRISLY_MAX_AMOUNT,
+            'max_amount' => self::QRIS_MAX_AMOUNT,
         ];
+    }
+
+    /**
+     * The catalog's QRIS maximum, never above what Bank Indonesia allows.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function withQrisCap(array $rows): array
+    {
+        return array_map(static function (array $row): array {
+            if (strtolower(trim((string) ($row['payment_type'] ?? ''))) === 'qris') {
+                $max = (int) ($row['max_amount'] ?? 0);
+                $row['max_amount'] = $max > 0 ? min($max, self::QRIS_MAX_AMOUNT) : self::QRIS_MAX_AMOUNT;
+            }
+
+            return $row;
+        }, $rows);
     }
 
     private function shouldFallbackFromQrisly(Throwable $e): bool

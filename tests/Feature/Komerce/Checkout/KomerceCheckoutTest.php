@@ -1190,7 +1190,7 @@ final class KomerceCheckoutTest extends TestCase
             $this->assertNotContains('komerce-va-bri', $slugsWithQrisly);
             $this->assertSame(['komerce-qris', 'cod'], $slugsWithQrisly);
             $this->assertSame(1000, $methodsWithQrisly[0]['min_amount']);
-            $this->assertSame(100_000_000, $methodsWithQrisly[0]['max_amount']);
+            $this->assertSame(10_000_000, $methodsWithQrisly[0]['max_amount']);
 
             Cache::flush();
             resolve(KomerceCapabilities::class)->forget();

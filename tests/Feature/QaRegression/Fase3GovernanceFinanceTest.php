@@ -621,6 +621,34 @@ final class Fase3GovernanceFinanceTest extends TestCase
         $this->assertCostOfGoodsBooked($order->refresh(), $staff, 60000);
     }
 
+    public function test_lines_of_one_product_at_different_costs_book_the_same_cost_in_any_read_order(): void
+    {
+        $staff = User::factory()->create();
+        $manual = PaymentMethod::factory()->create(['slug' => 'bank-transfer', 'driver' => 'manual']);
+        $promo = Discount::factory()->create(['code' => 'HEMAT10']);
+        $inventory = Inventory::factory()->create(['is_default' => true]);
+        $product = Product::factory()->standard()->create(['published_at' => now()->subDay()]);
+        $product->mutateStock($inventory->id, 10);
+        $order = $this->paidOrderWithDiscount($manual, $promo);
+        $this->reserveAtCheckout($order, $product, $inventory, 60000, 1);
+        $this->reserveAtCheckout($order, $product, $inventory, 90000, 1);
+        $product->mutateStock($inventory->id, 1, reference: $order);
+
+        resolve(CancelOrderWithProviders::class)->handle($order, true, 'Stok habis', $staff);
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 111000, 'Full refund', $staff);
+
+        // The unit still out is booked to the lowest line id, whatever order the database returns.
+        $this->assertCostOfGoodsBooked($order->refresh(), $staff, 60000);
+        if (DB::getDriverName() === 'sqlite') {
+            DB::statement('PRAGMA reverse_unordered_selects = ON');
+            try {
+                $this->assertCostOfGoodsBooked($order->refresh(), $staff, 60000);
+            } finally {
+                DB::statement('PRAGMA reverse_unordered_selects = OFF');
+            }
+        }
+    }
+
     public function test_cancelled_order_books_no_cost_for_a_returned_unit_staff_restocked(): void
     {
         $staff = User::factory()->create();

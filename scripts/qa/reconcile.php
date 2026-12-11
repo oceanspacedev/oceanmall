@@ -11,7 +11,8 @@ declare(strict_types=1);
  *
  * Prints one line per violation: CHECK subject: what is wrong [promise],
  * then one AMBIGUOUS line per order whose total it could not check (the
- * stored data does not tell whether its tax was inside the prices or added).
+ * stored data does not tell how much tax checkout added, or whether it was
+ * inside the prices).
  * Exit 1 when something is wrong, else 2 when an order is ambiguous, else 0.
  * Every query runs in a read-only transaction (PostgreSQL) that is rolled back.
  *
@@ -144,15 +145,17 @@ try {
             $flag('PAID_INVOICED', $subject, 'paid without paid_at or invoice_number', 'app/Listeners/RecordOrderPaidFinancials.php:13');
         }
 
-        // price = items - item discounts + shipping, + the order's tax when it
-        // was added on top: an inclusive zone keeps the tax inside the prices,
-        // an exclusive one adds it (vendor/shopper/cart/src/Pipelines/Calculate.php:13).
-        // The order does not store which, and the zone may have changed since.
-        // Its items' tax lines tell when exactly one formula gives their
-        // amounts. Shopper computes those lines from the country's zone alone
-        // (CreateOrderTaxLinesAction), checkout also from a province's, so they
-        // tell nothing while a province zone exists. An order whose mode stays
-        // unknown is AMBIGUOUS, unless its price matches neither total.
+        // price = items - item discounts + shipping, + the tax when it was
+        // added on top: an inclusive zone keeps the tax inside the prices, an
+        // exclusive one adds it (vendor/shopper/cart/src/Pipelines/Calculate.php:13).
+        // The order stores neither the mode nor, while any province has its own
+        // tax zone, the tax checkout added: Shopper recomputes tax_amount and the
+        // tax lines from the country's zone alone (CreateOrderTaxLinesAction),
+        // checkout used the province's. Then only a price below the untaxed sum
+        // is provably wrong, since a tax is never negative. Otherwise the items'
+        // tax lines tell the mode when exactly one formula gives their amounts,
+        // and the zone may have changed since. An order whose total stays
+        // unknown is AMBIGUOUS, unless its price matches no possible total.
         $orderShipments = $shipments->get($order->id, collect());
         if ($orderShipments->isNotEmpty()) {
             $orderItems = $items->get($order->id, collect());
@@ -160,7 +163,7 @@ try {
             $inside = (int) $orderItems->sum(static fn ($i): int => (int) $i->unit_price_amount * (int) $i->quantity)
                 - (int) $orderItems->sum('discount_amount')
                 + (int) $orderShipments->sum('cost');
-            $modes = $provinceTaxZones ? [] : $orderItems
+            $modes = $orderItems
                 ->flatMap(static fn ($item) => $taxLines->get($item->id, collect())->map(static fn ($line): ?string => $taxLineMode($item, $line)))
                 ->filter()->unique()->values()->all();
             $mode = $tax === 0 ? 'untaxed' : (count($modes) === 1 ? $modes[0] : null);
@@ -169,7 +172,11 @@ try {
                 'inclusive' => [$inside, 'items - discounts + shipping (tax inside the prices)'],
                 'exclusive' => [$inside + $tax, "items - discounts + shipping + tax {$tax}"],
             ];
-            if ($mode !== null && $sums[$mode][0] !== $price) {
+            if ($provinceTaxZones && $price < $inside) {
+                $flag('ORDER_TOTAL', $subject, "price {$price} is below items - discounts + shipping = {$inside}", 'app/Actions/CreateOrder.php:148');
+            } elseif ($provinceTaxZones) {
+                $ambiguous[] = "AMBIGUOUS {$subject}: price {$price} is items - discounts + shipping = {$inside} plus a tax the order does not store, because checkout may have taxed it by a province zone";
+            } elseif ($mode !== null && $sums[$mode][0] !== $price) {
                 $flag('ORDER_TOTAL', $subject, "price {$price} but {$sums[$mode][1]} = {$sums[$mode][0]}", 'app/Actions/CreateOrder.php:148');
             } elseif ($mode === null && ! in_array($price, [$inside, $inside + $tax], true)) {
                 $flag('ORDER_TOTAL', $subject, "price {$price} is neither {$sums['inclusive'][1]} = {$inside} nor {$sums['exclusive'][1]} = ".($inside + $tax), 'app/Actions/CreateOrder.php:148');

@@ -44,6 +44,13 @@ and `app/Support/CustomerCart.php`: lane L4's `351677c` (D-L4-003) and lane L1's
 (D-L1-001) both make a web sign-in adopt the cart the customer left. Keep one mechanism, with both
 lanes' tests passing. The integrator in task 1 takes this together with the L2 conflict.
 
+## Wave 3 dispatched (21:55 WIB)
+
+A new controlling thread started all six tasks of `briefs/wave3.md` at 21:55 WIB (rows in
+`agents.tsv`, state `running`). Task 1 merges L2 and then L4. The hourly audit is now
+`readiness-hourly-audit-v2`, bound to that thread; v1 is deleted. `delegate_task` works again.
+Next: read each report as it lands, save reviews under `reviews/`, apply verdicts (step 3 below).
+
 ## Next actions, in order
 
 1. Dispatch the five tasks in [`briefs/wave3.md`](briefs/wave3.md): the integrator and four

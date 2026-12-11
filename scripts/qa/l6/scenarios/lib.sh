@@ -13,6 +13,11 @@ evidence_dir="$l6_root/docs/production-readiness/lanes/l6/evidence"
 mkdir -p "$evidence_dir"
 evidence="$evidence_dir/$scenario${L6_LABEL:+-$L6_LABEL}.txt"
 run_id="$(date +%H%M%S)$RANDOM"
+# Do not release another actor's gate or discard evidence from its run.
+if compgen -G "$L6_FAKE_DIR/gate.*" >/dev/null; then
+    echo 'A previous run still holds a fake-provider gate.' >&2
+    exit 1
+fi
 
 probe() { php "$l6_root/scripts/qa/l6/probe.php" "$@"; }
 gate() { rm -f "$L6_FAKE_DIR/arrived.$1.$2"; touch "$L6_FAKE_DIR/gate.$1.$2"; }
@@ -59,7 +64,12 @@ sql_arrived_or_done() {
 # The order row lock every money step takes (MarkOrderPaid, CancelOrderWithProviders, ...).
 order_lock_sql='/from "sh_orders" where "sh_orders"\."id" = \? .*for update/'
 bg() { local name=$1; shift; "$@" >"$L6_RUN/$scenario.$name.out" 2>&1 & echo $! >"$L6_RUN/$scenario.$name.pid"; }
-join() { wait "$(cat "$L6_RUN/$scenario.$1.pid")" || true; sed "s/^/    $1: /" "$L6_RUN/$scenario.$1.out" | tee -a "$evidence"; }
+join() {
+    local status=0
+    wait "$(cat "$L6_RUN/$scenario.$1.pid")" || status=$?
+    sed "s/^/    $1: /" "$L6_RUN/$scenario.$1.out" | tee -a "$evidence"
+    return "$status"
+}
 now_ms() { perl -MPOSIX=strftime -MTime::HiRes=gettimeofday -e '($s,$u)=gettimeofday; print strftime("%H:%M:%S",localtime $s).sprintf(".%03d",$u/1000)'; }
 step() { printf '%s  %s\n' "$(now_ms)" "$*" | tee -a "$evidence"; }
 pay() { curl -s -X POST "$L6_FAKE_URL/_l6/pay/$1"; echo; }
@@ -70,6 +80,6 @@ fake_calls_mark() { wc -l <"$L6_FAKE_DIR/calls.log" 2>/dev/null | tr -d ' ' || e
 {
     echo "# $scenario  $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "# commit $(git rev-parse --short HEAD)$(git diff --quiet -- app || echo ' + uncommitted app changes')"
-    echo "# database $L6_DB (PostgreSQL 17, container oceanmall-qa-pg), app $L6_URL, fake Komerce $L6_FAKE_URL"
+    echo "# database $L6_DB (PostgreSQL 17, container oceanmall-qa-pg), cache $L6_CACHE, app $L6_URL, fake Komerce $L6_FAKE_URL"
     echo
 } >"$evidence"

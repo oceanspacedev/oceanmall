@@ -23,10 +23,14 @@ gate status "$charge"
 bg webhook probe webhook "$charge"
 arrived status "$charge"
 step "a) the paid callback is reading the payment back (held); staff press cancel"
-probe staff-cancel "$order" | sed 's/^/    staff: /' | tee -a "$evidence"
+bg staff probe staff-cancel "$order"
+arrived status "$charge" 2
 release status "$charge"
+join staff
 join webhook
-probe state "$order" | sed 's/^/    a) /' | tee -a "$evidence"
+state=$(probe state "$order")
+printf '    a) %s\n' "$state" | tee -a "$evidence"
+python3 -c 'import json,sys; s=json.load(sys.stdin); sys.exit(not (s["payment_status"]=="paid" and s["status"]=="processing" and not s["stock_released_at"] and len([t for t in s["transactions"] if t["type"]=="capture" and t["status"]=="success"])==1))' <<<"$state"
 
 order=$(order_for b)
 charge=$(probe payment-id "$order")
@@ -39,4 +43,6 @@ release cancel "$charge"
 join staff
 step "b) Komerce calls back for the paid VA"
 probe webhook "$charge" | sed 's/^/    webhook: /' | tee -a "$evidence"
-probe state "$order" | sed 's/^/    b) /' | tee -a "$evidence"
+state=$(probe state "$order")
+printf '    b) %s\n' "$state" | tee -a "$evidence"
+python3 -c 'import json,sys; s=json.load(sys.stdin); sys.exit(not (s["payment_status"]=="voided" and s["status"]=="cancelled" and len([d for d in s["disputes"] if d["type"]=="paid_after_cancellation"])==1 and sum(m["quantity"] for m in s["stock_movements"])==0))' <<<"$state"

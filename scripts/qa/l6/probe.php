@@ -16,9 +16,9 @@ declare(strict_types=1);
  * Customer: login <email> | prepare <token> <product_id> <qty> [coupon]
  *           place <token> <payment_method_id> | checkout <token> <product_id> <qty> <payment_method_id> [coupon]
  *           retry <token> <order> | retry-direct <order> | cancel <token> <order>
- * Komerce:  webhook <payment_id> [PAID] | qr-webhook <history_id>
- * Staff:    staff-cancel <order> | refund <order> <amount>
- * Read:     state <order> | payment-id <order>
+ * Komerce:  webhook <payment_id> [PAID] | qr-webhook <history_id> | reconcile <order>
+ * Staff:    staff-cancel <order> | refund <order> <amount> | make-return <order> | restock <return_id>
+ * Read:     state <order> | payment-id <order> | stock <product_id> | coupon-use <code>
  *
  * Options: --wait-for=FILE starts the command only once FILE exists.
  * --pause-before-sql=REGEX holds this process before the first SQL
@@ -26,10 +26,13 @@ declare(strict_types=1);
  * writes <gate>.arrived when it gets there).
  */
 
+use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Actions\Orders\CancelOrderWithProviders;
 use App\Actions\Orders\RecordOrderRefund;
 use App\Actions\Orders\RetryOrderPayment;
+use App\Integrations\Komerce\Actions\Payment\SyncKomercePaymentStatus;
 use App\Integrations\Komerce\Support\KomerceCallbackSignature;
+use App\Models\OrderReturnRequest;
 use App\Models\User;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +47,17 @@ use Shopper\Core\Models\Product;
 require __DIR__.'/../../../vendor/autoload.php';
 $app = require __DIR__.'/../../../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
+
+if (! $app->environment('local')
+    || DB::getDriverName() !== 'pgsql'
+    || ! str_starts_with(DB::connection()->getDatabaseName(), 'oceanmall_l6_')
+    || DB::connection()->getConfig('host') !== '127.0.0.1'
+    || ! str_starts_with((string) getenv('L6_URL'), 'http://127.0.0.1:')
+    || config('komerce.payment_base_url') !== getenv('L6_FAKE_URL').'/user'
+    || config('komerce.qrisly_base_url') !== getenv('L6_FAKE_URL').'/user'
+    || parse_url((string) getenv('L6_FAKE_URL'), PHP_URL_HOST) !== '127.0.0.1') {
+    throw new RuntimeException('L6 probes require the lane PostgreSQL database and loopback provider.');
+}
 
 $args = array_values(array_filter(array_slice($argv, 1), static fn (string $a): bool => ! str_starts_with($a, '--')));
 $opts = [];
@@ -212,6 +226,10 @@ switch ($command) {
         $out(['http' => $response->status(), 'body' => $response->json()]);
         break;
 
+    case 'reconcile':
+        $out(['verdict' => resolve(SyncKomercePaymentStatus::class)->reconcile($order($args[1]))]);
+        break;
+
     case 'staff-cancel':
         // cpanel OrderDetail::cancelOrderAction() calls exactly this.
         $admin = User::query()->where('email', 'admin@oceanmall.test')->firstOrFail();
@@ -232,6 +250,38 @@ switch ($command) {
         } catch (Throwable $e) {
             $out(['error' => $e->getMessage()]);
         }
+        break;
+
+    case 'make-return':
+        // A customer return of every item of a paid order, approved by staff.
+        $target = $order($args[1]);
+        $return = OrderReturnRequest::query()->create([
+            'order_id' => $target->id, 'user_id' => $target->customer_id,
+            'status' => OrderReturnRequest::STATUS_APPROVED, 'reason' => 'L6 probe',
+            'items' => $target->items()->get()->map(static fn ($item): array => ['order_item_id' => $item->id, 'qty' => (int) $item->quantity])->all(),
+        ]);
+        $out((string) $return->id);
+        break;
+
+    case 'restock':
+        // cpanel OrderReturns "restock" calls ProcessReturnRequest::restock.
+        $admin = User::query()->where('email', 'admin@oceanmall.test')->firstOrFail();
+        try {
+            $return = resolve(ProcessReturnRequest::class)->restock(OrderReturnRequest::query()->findOrFail((int) $args[1]), $admin);
+            $out(['status' => $return->status]);
+        } catch (Throwable $e) {
+            $out(['error' => $e->getMessage()]);
+        }
+        break;
+
+    case 'stock':
+        $out((string) InventoryHistory::query()->where('stockable_type', (new Product)->getMorphClass())->where('stockable_id', (int) $args[1])->sum('quantity'));
+        break;
+
+    case 'coupon-use':
+        $discount = Discount::query()->where('code', $args[1])->firstOrFail();
+        $out(['total_use' => (int) $discount->total_use, 'usage_limit' => (int) $discount->usage_limit,
+            'orders_holding_it' => Order::query()->where('discount_id', $discount->id)->count()]);
         break;
 
     case 'expire-now':

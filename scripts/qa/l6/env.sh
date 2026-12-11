@@ -19,7 +19,17 @@ mkdir -p "$L6_FAKE_DIR"
 export APP_ENV=local APP_DEBUG=true APP_URL="$L6_URL"
 export DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_PORT=54329 DB_DATABASE="$L6_DB" \
     DB_USERNAME=oceanmall DB_PASSWORD=oceanmall_qa_local
-export CACHE_STORE=database SESSION_DRIVER=database QUEUE_CONNECTION=sync MAIL_MAILER=log
+# Cache (and so every Cache::lock) on Redis like production (README), in
+# Redis databases 14/15 that no other lane uses. L6_CACHE=database puts it in
+# PostgreSQL instead (see L6-05).
+export L6_CACHE="${L6_CACHE:-redis}"
+if [ "$L6_CACHE" = redis ]; then
+    export CACHE_STORE=redis REDIS_CLIENT=predis REDIS_HOST=127.0.0.1 REDIS_PORT=6379 \
+        REDIS_DB=14 REDIS_CACHE_DB=15 REDIS_PREFIX=l6- CACHE_PREFIX=l6-cache-
+else
+    export CACHE_STORE=database
+fi
+export SESSION_DRIVER=database QUEUE_CONNECTION=sync MAIL_MAILER=log
 export KOMERCE_ENABLED=true \
     KOMERCE_PAYMENT_BASE_URL="$L6_FAKE_URL/user" \
     KOMERCE_QRISLY_BASE_URL="$L6_FAKE_URL/user" \

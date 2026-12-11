@@ -69,43 +69,11 @@ final class MarkOrderPaidFromKomerce
         $provider ??= $this->resolveProvider($transaction, $order);
 
         if ($this->isTerminallyCancelled($order)) {
-            return $this->handleCancelledOrder($order, $paymentId, $provider, $verifyEvenIfUnentitled);
+            return $this->handleCancelledOrder($order, $paymentId, $provider, $transaction, $verifyEvenIfUnentitled);
         }
 
-        if ($order->payment_status === PaymentStatus::Paid) {
-            $alreadyCapturedHere = PaymentTransaction::query()
-                ->where('order_id', $order->id)
-                ->where('driver', KomerceDriver::CODE)
-                ->where('type', TransactionType::Capture)
-                ->where('status', TransactionStatus::Success)
-                ->where(static function ($q) use ($paymentId, $transaction): void {
-                    $q->where('reference', $paymentId);
-                    if ($transaction instanceof PaymentTransaction) {
-                        $q->orWhere('id', $transaction->id);
-                    }
-                })
-                ->exists();
-
-            if (! $alreadyCapturedHere) {
-                $retrieved = $this->retrieve($paymentId, $provider, $verifyEvenIfUnentitled);
-                if ($retrieved instanceof PaymentResult && $retrieved->status === 'captured') {
-                    $remotePayment = is_array($retrieved->data['raw_response'] ?? null)
-                        ? $retrieved->data['raw_response']
-                        : [];
-
-                    resolve(RecordPaymentDispute::class)->handle(
-                        order: $order,
-                        driver: KomerceDriver::CODE,
-                        type: PaymentDispute::TYPE_DOUBLE_PAYMENT,
-                        reference: $paymentId,
-                        amount: $this->remoteAmount($remotePayment, $provider),
-                        expectedAmount: (int) $order->price_amount,
-                        currencyCode: (string) $order->currency_code,
-                        reason: 'Pembayaran Komerce kedua diterima untuk order yang sudah lunas.',
-                        payload: $remotePayment,
-                    );
-                }
-            }
+        if (MarkOrderPaid::holdsCapture($order)) {
+            $this->recordDoublePayment($order, $paymentId, $provider, $transaction, $verifyEvenIfUnentitled);
 
             // Webhook retry for a paid order: OrderPaid already ran.
             return 'already_processed';
@@ -169,23 +137,87 @@ final class MarkOrderPaidFromKomerce
             return 'paid_after_cancel';
         }
 
-        // ALREADY_PROCESSED: paid meanwhile (e.g. QRIS and VA webhooks
-        // racing); whoever won fired OrderPaid.
+        if ($status === MarkOrderPaid::ALREADY_PROCESSED) {
+            // Paid meanwhile: a repeat of this payment's callback, or another
+            // payment of the order (both QRs of a "pay again") that won the lock.
+            $this->recordDoublePayment($order->refresh(), $paymentId, $provider, $transaction, $verifyEvenIfUnentitled, $remotePayment);
+        }
+
         return $status;
+    }
+
+    /**
+     * Komerce stops calling back once answered, so money it took for a
+     * payment that is not this order's capture (the order was paid through
+     * another one) is recorded as a double payment for a human to refund.
+     *
+     * @param  array<string, mixed>|null  $capturedPayment  the read-back, when it already said captured
+     */
+    private function recordDoublePayment(
+        Order $order,
+        string $paymentId,
+        string $provider,
+        ?PaymentTransaction $transaction,
+        bool $verifyEvenIfUnentitled,
+        ?array $capturedPayment = null,
+    ): void {
+        $capturedHere = PaymentTransaction::query()
+            ->where('order_id', $order->id)
+            ->where('driver', KomerceDriver::CODE)
+            ->where('type', TransactionType::Capture)
+            ->where('status', TransactionStatus::Success)
+            ->where(static function ($q) use ($paymentId, $transaction): void {
+                $q->where('reference', $paymentId);
+                if ($transaction instanceof PaymentTransaction) {
+                    $q->orWhere('id', $transaction->id);
+                }
+            })
+            ->exists();
+
+        if ($capturedHere) {
+            return;
+        }
+
+        if ($capturedPayment === null) {
+            $retrieved = $this->retrieve($paymentId, $provider, $verifyEvenIfUnentitled);
+
+            if (! $retrieved instanceof PaymentResult || $retrieved->status !== 'captured') {
+                return;
+            }
+
+            $capturedPayment = is_array($retrieved->data['raw_response'] ?? null) ? $retrieved->data['raw_response'] : [];
+        }
+
+        resolve(RecordPaymentDispute::class)->handle(
+            order: $order,
+            driver: KomerceDriver::CODE,
+            type: PaymentDispute::TYPE_DOUBLE_PAYMENT,
+            reference: $paymentId,
+            amount: $this->remoteAmount($capturedPayment, $provider),
+            expectedAmount: (int) $order->price_amount,
+            currencyCode: (string) $order->currency_code,
+            reason: 'Pembayaran Komerce kedua diterima untuk order yang sudah lunas.',
+            payload: $capturedPayment,
+        );
     }
 
     /**
      * A cancelled order is never revived, but money that still reaches Komerce
      * afterwards (late VA transfer, QRIS without a remote cancel) has to be
-     * refunded by a human — so verify it and raise a critical alert.
+     * refunded by a human — so verify it and raise a critical alert. An order
+     * that was paid before it was cancelled keeps its capture; any other
+     * payment of it is a double payment.
      */
     private function handleCancelledOrder(
         Order $order,
         string $paymentId,
         string $provider,
+        ?PaymentTransaction $transaction,
         bool $verifyEvenIfUnentitled = false,
     ): string {
-        if (in_array($order->payment_status, [PaymentStatus::Paid, PaymentStatus::Refunded], true)) {
+        if (in_array($order->payment_status, [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded, PaymentStatus::Refunded], true)) {
+            $this->recordDoublePayment($order, $paymentId, $provider, $transaction, $verifyEvenIfUnentitled);
+
             return 'cancelled_order';
         }
 

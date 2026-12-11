@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Livewire\Shopper;
 
+use App\Actions\Cpanel\DismissPaymentDispute;
 use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Actions\Cpanel\VerifyPaymentProof;
 use App\Actions\Orders\RecordOrderRefund;
-use App\Models\OrderNote;
 use App\Models\OrderPaymentProof;
 use App\Models\OrderReturnRequest;
 use App\Models\PaymentDispute;
@@ -253,21 +253,16 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
         $dispute = PaymentDispute::query()->where('order_id', $this->order->id)->findOrFail($disputeId);
-        $dispute->forceFill([
-            'status' => PaymentDispute::STATUS_DISMISSED,
-            'resolved_by' => $actor->id,
-            'resolved_at' => now(),
-            'resolution_notes' => 'Ditutup oleh staf.',
-        ])->save();
-
-        OrderNote::query()->create([
-            'order_id' => $this->order->id,
-            'user_id' => $actor->id,
-            'type' => OrderNote::TYPE_AUDIT,
-            'body' => sprintf('Sengketa #%d (%s) ditutup.', $dispute->id, $dispute->type),
-        ]);
+        $dismissed = resolve(DismissPaymentDispute::class)->handle($dispute, $actor, 'Ditutup oleh staf.');
 
         $this->dispatch('order.updated');
+
+        if (! $dismissed) {
+            Notification::make()->title('Sengketa sudah diselesaikan sebelumnya.')->warning()->send();
+
+            return;
+        }
+
         Notification::make()->title('Sengketa ditutup.')->success()->send();
     }
 

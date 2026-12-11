@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Shopper\Pages;
 
+use App\Actions\Cpanel\DismissPaymentDispute;
 use App\Actions\Orders\RecordOrderRefund;
 use App\Models\PaymentDispute;
 use App\Models\User;
@@ -178,33 +179,23 @@ final class PaymentDisputes extends Component implements HasActions, HasSchemas,
                         $actor = $this->actor();
                         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
-                        $record->forceFill([
-                            'status' => PaymentDispute::STATUS_DISMISSED,
-                            'resolved_by' => $actor->id,
-                            'resolved_at' => now(),
-                            'resolution_notes' => trim((string) ($data['notes'] ?? 'Ditutup oleh staf.')),
-                        ])->save();
+                        $dismissed = resolve(DismissPaymentDispute::class)->handle(
+                            $record,
+                            $actor,
+                            trim((string) ($data['notes'] ?? 'Ditutup oleh staf.')),
+                        );
+
+                        if (! $dismissed) {
+                            Notification::make()->title('Sengketa sudah diselesaikan sebelumnya.')->warning()->send();
+
+                            return;
+                        }
 
                         Notification::make()->title('Sengketa ditutup.')->success()->send();
                     }),
             ])
             ->emptyStateHeading('Tidak ada sengketa pembayaran')
             ->emptyStateDescription('Sengketa selisih nominal, pembayaran ganda, atau pembayaran setelah batal akan tampil di sini.');
-    }
-
-    public function dismiss(int $disputeId): void
-    {
-        $actor = $this->actor();
-        abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
-
-        PaymentDispute::query()->whereKey($disputeId)->update([
-            'status' => PaymentDispute::STATUS_DISMISSED,
-            'resolved_by' => $actor->id,
-            'resolved_at' => now(),
-            'resolution_notes' => 'Ditutup oleh staf.',
-        ]);
-
-        Notification::make()->title('Sengketa ditutup.')->success()->send();
     }
 
     public function render(): View

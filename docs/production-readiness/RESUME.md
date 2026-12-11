@@ -29,6 +29,14 @@ Written 2026-12-11 16:45 WIB by the root (Claude Fable 5.2), updated 16:50 WIB. 
 
 Total from `scripts/qa/collect.py`: 189 scenarios, 141 PASS, 9 FAIL, 6 BLOCKED, 33 NOT TESTED.
 
+## Candidate state (18:30 WIB)
+
+The hub merged the lanes that do not conflict, without an agent: `qa/candidate` now holds L1, L6,
+L3 (with L5B) and L7 at `2f4b690`, plus one lint fix. PHPUnit on the candidate: 1548 of 1548 on
+SQLite, 1547 passed and 1 skipped on PostgreSQL 17. Lint is clean. Details and what is not done
+are in `docs/production-readiness/integration/candidate.md` on that branch. Task 1 of
+`briefs/wave3.md` therefore starts at the L2 merge and its conflict.
+
 ## Next actions, in order
 
 1. Dispatch the five tasks in [`briefs/wave3.md`](briefs/wave3.md): the integrator and four

@@ -44,8 +44,10 @@ final class StaffTwoFactor
         session()->forget(self::ENROLMENT_KEY);
     }
 
+    /** A factor passed earlier in this session says nothing about the new secret. */
     public static function markEnrolment(User $user): void
     {
+        session()->forget(self::SESSION_KEY);
         session()->put(self::ENROLMENT_KEY, (string) $user->getKey());
     }
 

@@ -90,6 +90,29 @@ final class StaffTwoFactorEnrolmentConfirmTest extends TestCase
         $this->get(route('cpanel.two-factor.show'))->assertRedirect(route('shopper.dashboard'));
     }
 
+    /** An operator clears a lost factor; the session that passed the old one stays signed in. */
+    public function test_a_replacement_secret_needs_a_code_from_it_although_the_session_passed_the_old_one(): void
+    {
+        $this->enable();
+        $this->post(route('cpanel.two-factor.store'), ['code' => $this->code()])
+            ->assertRedirect(route('shopper.dashboard'));
+        $this->get(route('shopper.dashboard'))->assertOk();
+        $old = decrypt($this->admin->refresh()->store_two_factor_secret);
+
+        $this->admin->forceFill(['store_two_factor_secret' => null, 'store_two_factor_recovery_codes' => null])->save();
+        $this->enable();
+
+        $this->get(route('shopper.dashboard'))->assertRedirect(route('cpanel.two-factor.show'));
+        $this->get(route('cpanel.two-factor.show'))->assertOk()->assertSee('<svg', false);
+        $this->from(route('cpanel.two-factor.show'))
+            ->post(route('cpanel.two-factor.store'), ['code' => (new Google2FA)->getCurrentOtp($old)])
+            ->assertSessionHasErrors('code');
+
+        $this->post(route('cpanel.two-factor.store'), ['code' => $this->code()])
+            ->assertRedirect(route('shopper.dashboard'));
+        $this->get(route('shopper.dashboard'))->assertOk();
+    }
+
     /** The recovery codes are on screen after enabling: they prove nothing was scanned. */
     public function test_a_recovery_code_does_not_finish_enrolment(): void
     {

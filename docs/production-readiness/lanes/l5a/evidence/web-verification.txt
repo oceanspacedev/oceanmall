@@ -1,0 +1,14 @@
+npm ci exited 0
+lint 0
+build 0
+phpunit 0
+browser 0
+mobile-check 0
+mobile-test 0
+52:Time: 02:28.500, Memory: 266.50 MB
+54:OK (1438 tests, 10535 assertions)
+  ✓  15 [chromium] › e2e/cart-checkout.spec.ts:60:5 › TC-UI-CART — Cart & checkout (browser) › TC-UI-CHK-001 checkout address + rates happy path @smoke (3.3s)
+  24 passed (25.3s)
+# tests 31
+# pass 31
+# fail 0

@@ -43,6 +43,7 @@ sandbox API, database). A green unit test alone is not a PASS.
 - Fixes land as commits on `fix/*` branches, each with a regression test and a review by a model from another vendor, then merge into this branch. Nothing is pushed to `staging` and no PR merges without the operator.
 - No assertion is weakened and no validation bypassed to make a check pass.
 - An unclear business rule is escalated in `REPORT.md`, not invented.
+- The operator reads Bahasa Indonesia (asked on 2026-12-11). Every message to the operator, `REPORT.md` and `SETUP.md` are written in Indonesian. Files for agents (this plan, `LANE-GUIDE.md`, briefs, the TSV files, commit messages) stay in English.
 
 ## Rigor
 

@@ -1,0 +1,57 @@
+LOGIN customer: HTTP 200 -> 
+LOGIN bare_mgr: HTTP 200 -> 
+LOGIN scoped_mgr: HTTP 200 -> 
+LOGIN admin: HTTP 200 -> 
+
+ROUTE                                                guest        customer           bare_mgr     scoped_mgr   admin       
+------------------------------------------------------------------------------------------------------------------------
+/cpanel/dashboard                                    302->/cpanel/login 302->/dashboard    200          200          200         
+/cpanel/profile                                      302->/cpanel/login 302->/dashboard    200          200          200         
+/cpanel/products                                     302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 200          200         
+/cpanel/products/1/edit                              302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/products/attributes                          302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/products/tags                                302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/brands                                       302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/categories                                   302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/collections                                  302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/customers                                    302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/customers/create                             302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/discounts                                    302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/reviews                                      302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/orders                                       302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/orders/1/detail                              302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/orders/shipments                             302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/orders/abandoned-carts                       302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/orders/payment-proofs                        302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/orders/returns                               302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/orders/disputes                              302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/orders/allocation-logs                       302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/reports/finance                              302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/reports/finance/export?tab=margin&format=csv 302->/login  302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/orders/1/invoice                             302->/login  302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/orders/1/packing-slip                        302->/login  302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/orders/warehouse/pick-list                   302->/login  302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/orders/warehouse/bulk-labels                 302->/login  302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 422         
+/cpanel/integrations/csa                             302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/setting                                      302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 200          200         
+/cpanel/setting/general                              302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 200          200         
+/cpanel/setting/locations                            302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/setting/locations/create                     302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 302->/cpanel/forbidden 200         
+/cpanel/setting/payment-methods                      302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 200          200         
+/cpanel/setting/carriers                             302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 200          200         
+/cpanel/setting/zones                                302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 200          200         
+/cpanel/setting/taxes                                302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 200          200         
+/cpanel/setting/currencies                           302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 200          200         
+/cpanel/setting/legal                                302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 200          200         
+/cpanel/setting/analytics                            302->/cpanel/login 302->/dashboard    500          500          500         
+/cpanel/setting/team                                 302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 200          200         
+/cpanel/setting/team/roles/1                         302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 200          200         
+/cpanel/setting/team/roles/2                         302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 200          200         
+/cpanel/setting/team/roles/3                         302->/cpanel/login 302->/dashboard    302->/cpanel/forbidden 200          200         
+
+Customer JSON GET /cpanel/products: HTTP 403 body=<br />
+<b>Notice</b>:  file_put_contents(): Write of 71 bytes failed with errno=32 Broken pipe in <b>/Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l3-admin-catalog/server.php</b> on line <b>41</b><br />
+{"message":"Unauthorized"}
+POST override-allocation as customer: HTTP 403
+POST override-allocation as bare_mgr: HTTP 302
+POST override-allocation as scoped_mgr: HTTP 302

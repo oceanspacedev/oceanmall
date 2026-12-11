@@ -7,6 +7,8 @@ namespace App\Support;
 use App\Actions\GetCountriesByZone;
 use App\CheckoutSession;
 use App\Models\Channel;
+use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -15,7 +17,9 @@ use Shopper\Cart\CartManager;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
+use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Contracts\Priceable;
+use Shopper\Core\Enum\ProductType;
 use Shopper\Core\Models\Discount;
 use Throwable;
 
@@ -29,6 +33,41 @@ final class CustomerCart
 {
     /** Upper bound for one cart line, shared by add, update and guest-cart merge. */
     public const MAX_LINE_QUANTITY = 10;
+
+    public static function unavailableReason(CartLine $line): ?string
+    {
+        $purchasable = $line->purchasable;
+
+        if (! $purchasable instanceof Model) {
+            return 'Produk dalam keranjang sudah tidak tersedia.';
+        }
+
+        if (method_exists($purchasable, 'trashed') && $purchasable->trashed()) {
+            return 'Produk dalam keranjang sudah tidak tersedia.';
+        }
+
+        $product = $purchasable instanceof ProductVariant
+            ? $purchasable->product
+            : $purchasable;
+
+        if (! $product instanceof Product) {
+            return 'Produk dalam keranjang sudah tidak tersedia.';
+        }
+
+        if (method_exists($product, 'trashed') && $product->trashed()) {
+            return 'Produk dalam keranjang sudah tidak tersedia.';
+        }
+
+        if ($product->type === ProductType::External) {
+            return 'Produk eksternal tidak dapat dibeli melalui keranjang.';
+        }
+
+        if (! $product->isPublished()) {
+            return 'Produk dalam keranjang sudah tidak dipublikasikan.';
+        }
+
+        return null;
+    }
 
     public function current(User $user, ?string $guestToken = null): Cart
     {

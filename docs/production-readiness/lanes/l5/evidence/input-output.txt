@@ -1,0 +1,62 @@
+## L5-27 payment proof and return evidence uploads: type, size and path are enforced [passed 2026-12-11T06:17:00.678Z http://127.0.0.1:8150]
+fixtures run 131656m6wl: B=l5-b-131656m6wl@gmail.com order ORD-L5-131656m6wl-B (#138)
+L5-27 POST /api/v1/orders/ORD-L5-131656m6wl-B/payment-proof (PHP source named .png) -> 422 | {"message":"Proof harus berupa berkas berjenis: jpg, jpeg, png, webp, pdf.","errors":{"proof":["Proof harus berupa berkas berjenis: jpg, jpeg, png, webp, pdf."]
+L5-27 POST /api/v1/orders/ORD-L5-131656m6wl-B/payment-proof (SVG with script) -> 422 | {"message":"Proof harus berupa berkas berjenis: jpg, jpeg, png, webp, pdf.","errors":{"proof":["Proof harus berupa berkas berjenis: jpg, jpeg, png, webp, pdf."]
+L5-27 POST /api/v1/orders/ORD-L5-131656m6wl-B/payment-proof (HTML named .pdf) -> 422 | {"message":"Proof harus berupa berkas berjenis: jpg, jpeg, png, webp, pdf.","errors":{"proof":["Proof harus berupa berkas berjenis: jpg, jpeg, png, webp, pdf."]
+L5-27 POST /api/v1/orders/ORD-L5-131656m6wl-B/payment-proof (6 MB PNG) -> 413 | <br /> <b>Warning</b>: PHP Request Startup: POST Content-Length of 6291707 bytes exceeds the limit of 5242880 bytes in <b>Unknown</b> on line <b>0</b><br /> { "
+L5-27 POST /api/v1/orders/ORD-L5-131656m6wl-B/payment-proof (real PNG named l5.php) -> 422 | {"message":"Proof harus berupa berkas berjenis: jpg, jpeg, png, webp, pdf.","errors":{"proof":["Proof harus berupa berkas berjenis: jpg, jpeg, png, webp, pdf."]
+L5-27 POST /api/v1/orders/ORD-L5-131656m6wl-B/payment-proof (real PNG named ../../../public/l5-131656m6wl.png) -> 201 | {"data":{"id":138,"number":"ORD-L5-131656m6wl-B","status":"new","payment_status":"pending","shipping_status":"unfulfilled","amount":871700,"currency":"IDR","cre
+L5-27 stored at payment-proofs/138/ElCLozxQEiMY0l7bGVm7tC7O8EDOKLBvCPaP66KA.png; file in public/: no
+L5-27 GET /api/v1/orders/ORD-L5-131656m6wl-B/payment-proofs/93 -> 200 | PNG <binary>
+L5-27 served Content-Type=image/png Content-Disposition=inline; filename=l5-131656m6wl.png X-Content-Type-Options=nosniff
+L5-27 POST /api/v1/orders/ORD-L5-131656m6wl-B/returns (evidence: PHP named .jpg) -> 422 | {"message":"Evidence.0 harus berupa berkas berjenis: jpg, jpeg, png, webp, pdf.","errors":{"evidence.0":["Evidence.0 harus berupa berkas berjenis: jpg, jpeg, pn
+
+## L5-28 mass assignment: profile, address and registration keep protected fields [passed 2026-12-11T06:17:04.140Z http://127.0.0.1:8150]
+fixtures run 131656m6wl: B=l5-b-131656m6wl@gmail.com order ORD-L5-131656m6wl-B (#138)
+L5-28 PATCH /api/v1/auth/profile with protected fields -> 200 | {"data":{"id":402,"first_name":"Mass","last_name":"Assign","email":"l5-b-131656m6wl@gmail.com","phone_number":null,"email_verified_at":"2026-12-11T13:16:57+07:0
+L5-28 B protected fields equal before/after the API profile update: true; roles=user
+L5-28 PATCH /settings/profile with protected fields (web) -> 302 Location: http://127.0.0.1:8150/settings/profile | <!DOCTYPE html> <html> <head> <meta charset="UTF-8" /> <meta http-equiv="refresh" content="0;url='http://127.0.0.1:8150/settings/profile'" /> <title>Redirecting
+L5-28 POST /api/v1/addresses with user_id of A -> 201 | {"data":{"id":302,"first_name":"L5","last_name":"Addr","street_address":"Jl. L5","street_address_plus":null,"postal_code":"45111","city":"Cirebon","state":null,
+L5-28 address 302 stored for user 402 (B is 402, A is 401)
+L5-28 PATCH /api/v1/addresses/302 with user_id of A -> 200 | {"data":{"id":302,"first_name":"L5","last_name":"Addr","street_address":"Jl. L5","street_address_plus":null,"postal_code":"45111","city":"Cirebon","state":null,
+L5-28 POST /api/v1/auth/register with email_verified_at and an administrator role -> 201 | {"token":"<token>","token_type":"Bearer","data":{"id":408,"first_name":"L5","last_name":"Reg","email":"l5-reg-131656m6wl@gmail.com","phone_number":null,"email_v
+L5-28 registered account: unverified|user
+
+## L5-29 a customer never receives cost prices, internal notes or account secrets [passed 2026-12-11T06:17:05.056Z http://127.0.0.1:8150]
+fixtures run 131656m6wl: B=l5-b-131656m6wl@gmail.com order ORD-L5-131656m6wl-B (#138)
+L5-29 GET /shop/minimo-kabel-data-4-in-1-240w-spiral-fragrance-edition (storefront) -> 200 | <!DOCTYPE html> <html lang="id" class=""> <head> <meta charset="utf-8"> <meta name="viewport" content="width=device-width, initial-scale=1"> <script> (function(
+L5-29 GET /api/v1/catalog/products/minimo-kabel-data-4-in-1-240w-spiral-fragrance-edition -> 200 | {"data":{"id":1,"name":"Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition","slug":"minimo-kabel-data-4-in-1-240w-spiral-fragrance-edition","thumbnail":"htt
+L5-29 GET /api/v1/auth/me -> 200 | {"data":{"id":402,"first_name":"Mass","last_name":"Web","email":"l5-b-131656m6wl@gmail.com","phone_number":null,"email_verified_at":"2026-12-11T13:16:57+07:00"}
+L5-29 storefront product props: none of the private fields
+L5-29 api product: none of the private fields
+L5-29 api me: none of the private fields
+L5-29 storefront order props: none of the private fields
+L5-29 api order: none of the private fields
+
+## L5-30 redirects stay on this site [passed 2026-12-11T06:17:06.984Z http://127.0.0.1:8150]
+fixtures run 131656m6wl: B=l5-b-131656m6wl@gmail.com order ORD-L5-131656m6wl-B (#138)
+L5-30 POST /cart with Referer evil.example (same-session form post) -> 302 Location: https://evil.example/phish | <!DOCTYPE html> <html> <head> <meta charset="UTF-8" /> <meta http-equiv="refresh" content="0;url='https://evil.example/phish'" /> <title>Redirecting to https://
+L5-30 back() after a cross-site Referer goes to https://evil.example/phish. A cross-site form cannot carry this session's CSRF token, so another site cannot trigger it.
+L5-30 POST /cart from another site (no CSRF token) -> 419 | <!DOCTYPE html> <html lang="en"> <head> <meta charset="utf-8"> <meta name="viewport" content="width=device-width, initial-scale=1"> <title>Halaman Kadaluwarsa</
+L5-30 GET /login?redirect=https%3A%2F%2Fevil.example%2Fphish then POST /login -> 302 Location: http://127.0.0.1:8150/dashboard | <!DOCTYPE html> <html> <head> <meta charset="UTF-8" /> <meta http-equiv="refresh" content="0;url='http://127.0.0.1:8150/dashboard'" /> <title>Redirecting to htt
+L5-30 GET /login?intended=https%3A%2F%2Fevil.example%2Fphish then POST /login -> 302 Location: http://127.0.0.1:8150/dashboard | <!DOCTYPE html> <html> <head> <meta charset="UTF-8" /> <meta http-equiv="refresh" content="0;url='http://127.0.0.1:8150/dashboard'" /> <title>Redirecting to htt
+L5-30 GET /payment/return/mobile/ORD-L5-131656m6wl-B -> 200 | <!doctype html><html><head><meta charset="utf-8"><title>Kembali ke OceanMall</title><meta http-equiv="refresh" content="0;url=oceanmall://order/ORD-L5-131656m6w
+
+## L5-31 script in names, addresses, reviews and notes stays text on the storefront and in /cpanel [passed 2026-12-11T06:17:18.590Z http://127.0.0.1:8150]
+fixtures run 131656m6wl: B=l5-b-131656m6wl@gmail.com order ORD-L5-131656m6wl-B (#138)
+L5-31 PATCH /api/v1/auth/profile (script in names) -> 200 | {"data":{"id":402,"first_name":"<img src=x onerror=\"window.__l5xss=1\">\"><svg onload=\"window.__l5xss=1\">","last_name":"<img src=x onerror=\"window.__l5xss=2
+L5-31 POST /api/v1/addresses (script in street and city) -> 201 | {"data":{"id":303,"first_name":"<img src=x onerror=\"window.__l5xss=3\">\"><svg onload=\"window.__l5xss=3\">","last_name":"X","street_address":"<img src=x onerr
+L5-31 POST payment proof (script in sender name and notes) -> 201 | {"data":{"id":138,"number":"ORD-L5-131656m6wl-B","status":"new","payment_status":"pending","shipping_status":"unfulfilled","amount":871700,"currency":"IDR","cre
+L5-31 customer B /account/orders/138: no script ran
+L5-31 customer B /account/addresses: no script ran
+L5-31 customer B /settings/profile: no script ran
+L5-31 customer B /shop/minimo-kabel-data-4-in-1-240w-spiral-fragrance-edition: no script ran
+L5-31 customer B /checkout: no script ran
+L5-31 administrator /cpanel/customers/402/show: no script ran
+L5-31 administrator /cpanel/orders/138/detail: no script ran
+L5-31 administrator /cpanel/orders: no script ran
+L5-31 administrator /cpanel/orders/payment-proofs: no script ran
+L5-31 administrator /cpanel/orders/returns: no script ran
+L5-31 administrator /cpanel/reviews: no script ran
+L5-31 administrator /cpanel/orders/138/invoice: no script ran
+L5-31 administrator /cpanel/orders/138/packing-slip: no script ran

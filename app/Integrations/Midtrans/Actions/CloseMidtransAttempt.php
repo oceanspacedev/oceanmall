@@ -7,6 +7,7 @@ namespace App\Integrations\Midtrans\Actions;
 use App\Integrations\Midtrans\Exceptions\MidtransApiException;
 use App\Integrations\Midtrans\Services\MidtransClient;
 use App\Integrations\Midtrans\Support\MidtransTransactionStatus;
+use Closure;
 
 /**
  * Make one Midtrans attempt unpayable before the order is cancelled or a new
@@ -26,11 +27,15 @@ final readonly class CloseMidtransAttempt
 {
     public function __construct(private MidtransClient $client) {}
 
-    public function handle(string $midtransOrderId): MidtransTransactionStatus
+    public function handle(string $midtransOrderId, ?Closure $mayClose = null): MidtransTransactionStatus
     {
         $status = MidtransTransactionStatus::fromResponse($this->client->status($midtransOrderId));
 
         if (! in_array($status->state, [MidtransTransactionStatus::PENDING, MidtransTransactionStatus::UNKNOWN], true)) {
+            return $status;
+        }
+
+        if ($mayClose !== null && ! $mayClose()) {
             return $status;
         }
 

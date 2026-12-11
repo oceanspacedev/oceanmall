@@ -61,7 +61,9 @@ final readonly class ExpireMidtransOrder
 
         foreach ($this->openAttempts($order) as $transaction) {
             try {
-                $status = $this->close->handle((string) $transaction->reference);
+                $status = $this->close->handle((string) $transaction->reference, $onlyWhileAwaitingPayment
+                    ? fn (): bool => CancelOrderWithProviders::eligibleForExpiry($order->refresh())
+                    : null);
             } catch (Throwable $e) {
                 throw new RuntimeException("Midtrans attempt {$transaction->reference} of order {$order->number} could not be closed; not cancelling.", 0, $e);
             }

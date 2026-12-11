@@ -134,6 +134,18 @@ final class MarkOrderPaid
         return in_array($order->payment_status, [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded], true);
     }
 
+    /** A refund does not erase the successful capture or change its reference. */
+    public static function capturedReference(Order $order, string $driver, string $reference): bool
+    {
+        return PaymentTransaction::query()
+            ->where('order_id', $order->id)
+            ->where('driver', $driver)
+            ->where('reference', $reference)
+            ->where('type', TransactionType::Capture)
+            ->where('status', TransactionStatus::Success)
+            ->exists();
+    }
+
     public static function isClosed(Order $order): bool
     {
         return $order->status === OrderStatus::Cancelled

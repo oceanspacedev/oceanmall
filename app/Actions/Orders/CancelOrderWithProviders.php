@@ -90,6 +90,12 @@ final readonly class CancelOrderWithProviders
         return $this->cancel($order, false, $reason, null, onlyWhileAwaitingPayment: true);
     }
 
+    /** Snapshot only: recheck after provider reads, then again under the final row lock. */
+    public static function eligibleForExpiry(Order $order): bool
+    {
+        return $order->status === OrderStatus::New && $order->payment_status === PaymentStatus::Pending;
+    }
+
     private function cancel(Order $order, bool $throughPaymentProvider, string $reason, ?User $actor, bool $onlyWhileAwaitingPayment = false): Order
     {
         if (! $onlyWhileAwaitingPayment && $order->status === OrderStatus::Cancelled) {
@@ -139,7 +145,7 @@ final readonly class CancelOrderWithProviders
 
             // A capture does not take OrderPaymentLock. Recheck the scheduler's
             // eligibility under the row lock, not on its earlier candidate.
-            if ($onlyWhileAwaitingPayment && ($order->status !== OrderStatus::New || $order->payment_status !== PaymentStatus::Pending)) {
+            if ($onlyWhileAwaitingPayment && ! self::eligibleForExpiry($order)) {
                 return null;
             }
 

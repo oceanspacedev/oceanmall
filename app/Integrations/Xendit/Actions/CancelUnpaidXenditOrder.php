@@ -71,6 +71,10 @@ final readonly class CancelUnpaidXenditOrder
             }
 
             if ($verdict === ConfirmXenditInvoice::NOT_PAID) {
+                if ($onlyWhileAwaitingPayment && ! CancelOrderWithProviders::eligibleForExpiry($order->refresh())) {
+                    return $order;
+                }
+
                 $this->expireRemote($order, $invoiceId);
             }
         }

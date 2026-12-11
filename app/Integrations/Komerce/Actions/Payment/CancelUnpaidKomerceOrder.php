@@ -57,6 +57,10 @@ final readonly class CancelUnpaidKomerceOrder
             }
         }
 
+        if ($onlyWhileAwaitingPayment && ! CancelOrderWithProviders::eligibleForExpiry($order->refresh())) {
+            return $order;
+        }
+
         $this->cancelRemotePayment($order, $reason);
 
         $order->refresh();

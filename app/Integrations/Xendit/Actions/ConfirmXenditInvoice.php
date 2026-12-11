@@ -15,7 +15,6 @@ use App\Models\PaymentDispute;
 use RuntimeException;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
-use Shopper\Payment\Enum\TransactionStatus;
 use Shopper\Payment\Models\PaymentTransaction;
 use Throwable;
 
@@ -90,54 +89,10 @@ final readonly class ConfirmXenditInvoice
             return ['verdict' => self::NO_ORDER, 'order' => null];
         }
 
-        if (MarkOrderPaid::isClosed($order)) {
-            return ['verdict' => $this->closedOrder($order, $invoiceId), 'order' => $order];
-        }
-
-        if ($order->payment_status === PaymentStatus::Paid) {
-            $alreadyCapturedHere = PaymentTransaction::query()
-                ->where('order_id', $order->id)
-                ->where('driver', XenditDriver::CODE)
-                ->where('reference', $invoiceId)
-                ->where('status', TransactionStatus::Success)
-                ->exists();
-
-            if ($alreadyCapturedHere) {
-                return ['verdict' => self::ALREADY_PROCESSED, 'order' => $order];
-            }
-
-            try {
-                $invoice = $this->client->getInvoice($invoiceId);
-            } catch (Throwable $e) {
-                report($e);
-
-                return ['verdict' => self::LOOKUP_FAILED, 'order' => $order];
-            }
-
-            if (XenditOrderPayment::belongsTo($order, $invoice['external_id'] ?? null)
-                && XenditOrderPayment::isPaid($invoice)) {
-                report(new RuntimeException(sprintf(
-                    'Xendit invoice %s was paid for order %s, which is already paid through another invoice: refund one of them.',
-                    $invoiceId,
-                    $order->number,
-                )));
-
-                resolve(RecordPaymentDispute::class)->handle(
-                    order: $order,
-                    driver: XenditDriver::CODE,
-                    type: PaymentDispute::TYPE_DOUBLE_PAYMENT,
-                    reference: $invoiceId,
-                    amount: XenditOrderPayment::paidAmount($invoice),
-                    expectedAmount: (int) $order->price_amount,
-                    currencyCode: (string) $order->currency_code,
-                    reason: 'Invoice Xendit kedua dibayar untuk order yang sudah lunas.',
-                    payload: $invoice,
-                );
-
-                return ['verdict' => self::DUPLICATE_PAYMENT, 'order' => $order];
-            }
-
-            return ['verdict' => self::ALREADY_PROCESSED, 'order' => $order];
+        $closed = MarkOrderPaid::isClosed($order);
+        if (($closed || MarkOrderPaid::holdsCapture($order))
+            && MarkOrderPaid::capturedReference($order, XenditDriver::CODE, $invoiceId)) {
+            return ['verdict' => $closed ? self::CANCELLED_ORDER : self::ALREADY_PROCESSED, 'order' => $order];
         }
 
         try {
@@ -160,6 +115,13 @@ final readonly class ConfirmXenditInvoice
         }
 
         $status = XenditOrderPayment::status($invoice);
+        if ($closed || MarkOrderPaid::holdsCapture($order)) {
+            $verdict = XenditOrderPayment::isPaid($invoice)
+                ? $this->classifyVerifiedPayment($order, $invoiceId, $invoice)
+                : ($closed ? self::CANCELLED_ORDER : self::ALREADY_PROCESSED);
+
+            return ['verdict' => $verdict, 'order' => $order];
+        }
         $isCurrent = XenditOrderPayment::currentInvoiceId($order) === $invoiceId;
 
         if ($isCurrent) {
@@ -221,23 +183,9 @@ final readonly class ConfirmXenditInvoice
             $this->recordPayment($order, $invoice);
         }
 
-        if ($verdict === MarkOrderPaid::CANCELLED_ORDER) {
+        if (in_array($verdict, [MarkOrderPaid::CANCELLED_ORDER, MarkOrderPaid::ALREADY_PROCESSED], true)) {
             // Cancelled between the API read and the row lock, yet Xendit says paid.
-            report(new XenditPaidAfterCancellation((string) $order->number, $invoiceId));
-
-            resolve(RecordPaymentDispute::class)->handle(
-                order: $order,
-                driver: XenditDriver::CODE,
-                type: PaymentDispute::TYPE_PAID_AFTER_CANCELLATION,
-                reference: $invoiceId,
-                amount: XenditOrderPayment::paidAmount($invoice) ?? $invoiceAmount,
-                expectedAmount: $expected,
-                currencyCode: (string) $order->currency_code,
-                reason: 'Invoice Xendit dibayar setelah pesanan dibatalkan.',
-                payload: $invoice,
-            );
-
-            return ['verdict' => self::PAID_AFTER_CANCEL, 'order' => $order->refresh()];
+            $verdict = $this->classifyVerifiedPayment($order->refresh(), $invoiceId, $invoice);
         }
 
         return ['verdict' => $verdict, 'order' => $order->refresh()];
@@ -286,44 +234,8 @@ final readonly class ConfirmXenditInvoice
             return ['verdict' => self::NO_TRANSACTION, 'order' => null];
         }
 
-        if (MarkOrderPaid::isClosed($order)) {
-            report(new XenditPaidAfterCancellation((string) $order->number, $invoiceId));
-
-            resolve(RecordPaymentDispute::class)->handle(
-                order: $order,
-                driver: XenditDriver::CODE,
-                type: PaymentDispute::TYPE_PAID_AFTER_CANCELLATION,
-                reference: $invoiceId,
-                amount: XenditOrderPayment::paidAmount($invoice),
-                expectedAmount: (int) $order->price_amount,
-                currencyCode: (string) $order->currency_code,
-                reason: 'Invoice Xendit tidak tercatat dibayar setelah pesanan dibatalkan.',
-                payload: $invoice,
-            );
-
-            return ['verdict' => self::PAID_AFTER_CANCEL, 'order' => $order];
-        }
-
-        if ($order->payment_status === PaymentStatus::Paid) {
-            report(new RuntimeException(sprintf(
-                'Xendit invoice %s was paid for order %s, which is already paid through another invoice: refund one of them.',
-                $invoiceId,
-                $order->number,
-            )));
-
-            resolve(RecordPaymentDispute::class)->handle(
-                order: $order,
-                driver: XenditDriver::CODE,
-                type: PaymentDispute::TYPE_DOUBLE_PAYMENT,
-                reference: $invoiceId,
-                amount: XenditOrderPayment::paidAmount($invoice),
-                expectedAmount: (int) $order->price_amount,
-                currencyCode: (string) $order->currency_code,
-                reason: 'Invoice Xendit kedua dibayar untuk order yang sudah lunas.',
-                payload: $invoice,
-            );
-
-            return ['verdict' => self::DUPLICATE_PAYMENT, 'order' => $order];
+        if (MarkOrderPaid::isClosed($order) || MarkOrderPaid::holdsCapture($order)) {
+            return ['verdict' => $this->classifyVerifiedPayment($order, $invoiceId, $invoice), 'order' => $order];
         }
 
         $expected = (int) $order->price_amount;
@@ -356,10 +268,8 @@ final readonly class ConfirmXenditInvoice
             return ['verdict' => self::AMOUNT_MISMATCH, 'order' => $order];
         }
 
-        if ($verdict === MarkOrderPaid::CANCELLED_ORDER) {
-            report(new XenditPaidAfterCancellation((string) $order->number, $invoiceId));
-
-            return ['verdict' => self::PAID_AFTER_CANCEL, 'order' => $order->refresh()];
+        if (in_array($verdict, [MarkOrderPaid::CANCELLED_ORDER, MarkOrderPaid::ALREADY_PROCESSED], true)) {
+            $verdict = $this->classifyVerifiedPayment($order->refresh(), $invoiceId, $invoice);
         }
 
         if ($verdict === MarkOrderPaid::HANDLED) {
@@ -398,39 +308,31 @@ final readonly class ConfirmXenditInvoice
      * A cancelled order is never revived; money that still reached Xendit
      * (paid in the last seconds, expire call lost) is raised as critical.
      */
-    private function closedOrder(Order $order, string $invoiceId): string
+    private function classifyVerifiedPayment(Order $order, string $invoiceId, array $invoice): string
     {
-        if (in_array($order->payment_status, [PaymentStatus::Paid, PaymentStatus::Refunded], true)) {
-            return self::CANCELLED_ORDER;
+        if (MarkOrderPaid::capturedReference($order, XenditDriver::CODE, $invoiceId)) {
+            return MarkOrderPaid::isClosed($order) ? self::CANCELLED_ORDER : self::ALREADY_PROCESSED;
         }
 
-        try {
-            $invoice = $this->client->getInvoice($invoiceId);
-        } catch (Throwable $e) {
-            report($e);
+        $double = MarkOrderPaid::holdsCapture($order) || $order->payment_status === PaymentStatus::Refunded;
+        report($double
+            ? new RuntimeException("Xendit invoice {$invoiceId} was paid for order {$order->number}, which is already paid through another invoice: refund one of them.")
+            : new XenditPaidAfterCancellation((string) $order->number, $invoiceId));
 
-            return self::LOOKUP_FAILED;
-        }
-
-        if (! XenditOrderPayment::isPaid($invoice)) {
-            return self::CANCELLED_ORDER;
-        }
-
-        report(new XenditPaidAfterCancellation((string) $order->number, $invoiceId));
-
-        resolve(RecordPaymentDispute::class)->handle(
+        $dispute = resolve(RecordPaymentDispute::class)->handle(
             order: $order,
             driver: XenditDriver::CODE,
-            type: PaymentDispute::TYPE_PAID_AFTER_CANCELLATION,
+            type: $double ? PaymentDispute::TYPE_DOUBLE_PAYMENT : PaymentDispute::TYPE_PAID_AFTER_CANCELLATION,
             reference: $invoiceId,
             amount: XenditOrderPayment::paidAmount($invoice),
             expectedAmount: (int) $order->price_amount,
             currencyCode: (string) $order->currency_code,
-            reason: 'Invoice Xendit dibayar setelah pesanan dibatalkan.',
+            reason: $double ? 'Invoice Xendit kedua dibayar untuk order yang sudah lunas.' : 'Invoice Xendit dibayar setelah pesanan dibatalkan.',
             payload: $invoice,
         );
+        throw_if($dispute === null, RuntimeException::class, 'Could not record verified Xendit payment dispute.');
 
-        return self::PAID_AFTER_CANCEL;
+        return $double ? self::DUPLICATE_PAYMENT : self::PAID_AFTER_CANCEL;
     }
 
     /**

@@ -2,6 +2,7 @@
 no-row-lock-in-mark-paid	MarkPaidLocks	payment_api	OrderPaidFiresOnce	two deliveries of one paid callback both mark the order paid
 mark-paid-accepts-closed	MarkPaidRefusesClosed	payment_api	CancelledOrderNeverPaid	a callback revives a cancelled order as paid
 expiry-ignores-paid	AutoCancelRefusesPaid	payment_api	ExpiryNeverCancelsPaid	the expiry cancels an order paid while it ran
+expiry-skips-eligibility	ExpiryChecksEligibility	payment_api	ExpiryOnlyWhileAwaitingPayment	paid-only refusal misses refunds at final expiry
 no-row-lock-in-cancel	CancelLocksOrder,CancelHoldsPaymentLock	payment_api	StockReleasedOnce	two cancels both give the stock back
 coupon-release-ignores-paid	CouponReleaseChecksPaid	payment_api	PaidOrderKeepsCoupon	cancelling a paid order gives its coupon use back
 coupon-released-twice	CouponReleaseOnce	payment_api	CouponReleasedOnce	a repeated OrderCancelled gives the coupon use back again

@@ -24,6 +24,7 @@ CONSTANTS
     MarkPaidRefusesClosed,    \* MarkOrderPaid refuses a cancelled / voided / refunded order
     MarkPaidKeepsRefunds,     \* MarkOrderPaid treats a partially refunded order as paid (holdsCapture)
     AutoCancelRefusesPaid,    \* CancelOrderWithProviders: an automatic cancel never cancels an order paid meanwhile
+    ExpiryChecksEligibility,
     CancelLocksOrder,         \* CancelOrderWithProviders re-reads the order under lockForUpdate before it cancels
     CouponReleaseChecksPaid,  \* ReleaseDiscountOnOrderCancelled keeps a paid order's use
     CouponReleaseOnce,        \* ... and gives it back once (discount_id cleared)
@@ -78,6 +79,10 @@ HoldsCapture == pay = "paid" \/ (MarkPaidKeepsRefunds /\ pay = "partially_refund
 \* void rule, handleCancelledOrder).
 MoneyTaken == pay \in {"paid", "partially_refunded", "refunded"}
 
+AwaitingPayment == status = "new" /\ pay = "pending"
+
+PastStoredExpiry == remote[ref] \in {"expired", "paid"}
+
 Init ==
     /\ status = "new" /\ pay = "pending" /\ ref = 1
     /\ remote = [c \in Charges |-> IF c = 1 /\ Komerce THEN "pending" ELSE "none"]
@@ -96,6 +101,7 @@ Init ==
     /\ pcF = "idle"
     /\ pcP = [p \in Proofs |-> "idle"]
     /\ ghost = [paidWhileClosed |-> FALSE, autoCancelledPaid |-> FALSE,
+                expiryCancelledIneligible |-> FALSE,
                 chargeForClosed |-> FALSE, repaidAfterRefund |-> FALSE]
 
 -----------------------------------------------------------------------------
@@ -249,7 +255,7 @@ ExpiryStarts ==
     /\ Komerce
     /\ pcC["expiry"] = "idle"
     /\ status = "new" /\ pay = "pending"
-    /\ remote[ref] = "expired"
+    /\ PastStoredExpiry
     /\ snap' = [snap EXCEPT !["expiry"] = ref]
     /\ pcC' = [pcC EXCEPT !["expiry"] = IF CancelHoldsPaymentLock THEN "lock" ELSE "reconcile"]
     /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
@@ -295,7 +301,7 @@ CancelTakesLock(a) ==
                       CASE status = "cancelled" -> "unlock"
                         [] pay = "paid" /\ a = "staff" -> "paidcancel"
                         [] pay = "paid" -> "unlock"
-                        [] a = "expiry" /\ (pay # "pending" \/ status # "new" \/ remote[ref] # "expired") -> "unlock"
+                        [] a = "expiry" /\ (~AwaitingPayment \/ ~PastStoredExpiry) -> "unlock"
                         [] ~Komerce -> "local"
                         [] OTHER -> "reconcile"]
           ELSE /\ pcC' = [pcC EXCEPT ![a] = "done"]
@@ -384,10 +390,12 @@ CancelLocal(a) ==
     \* every Komerce cancel and the expiry. A manual-transfer staff cancel
     \* is throughPaymentProvider = true and keeps a paid order's payment.
     /\ IF (CancelLocksOrder /\ status = "cancelled") \/ (AutoCancelRefusesPaid /\ Komerce /\ pay = "paid")
+             \/ (a = "expiry" /\ CancelLocksOrder /\ ExpiryChecksEligibility /\ ~AwaitingPayment)
           THEN /\ pcC' = [pcC EXCEPT ![a] = "unlock"]
                /\ UNCHANGED <<status, pay, stockReleases, parcel, cancelEvents, ghost>>
           ELSE /\ ApplyCancel(TRUE)
-               /\ ghost' = [ghost EXCEPT !.autoCancelledPaid = @ \/ (Komerce /\ pay = "paid")]
+               /\ ghost' = [ghost EXCEPT !.autoCancelledPaid = @ \/ (Komerce /\ pay = "paid"),
+                                         !.expiryCancelledIneligible = @ \/ (a = "expiry" /\ ~AwaitingPayment)]
                /\ pcC' = [pcC EXCEPT ![a] = "failtxns"]
     /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, ref, remote, txn, disputes, acked, paidEvents, discountHeld, couponUse,
                    couponReleases, lockHolder, snap, pcR, prevR, pcF>>
@@ -704,6 +712,8 @@ CancelledOrderNeverPaid == ~ghost.paidWhileClosed
 \* CancelOrderWithProviders.php:108-111: an automatic expiry never cancels an
 \* order that was paid meanwhile.
 ExpiryNeverCancelsPaid == ~ghost.autoCancelledPaid
+
+ExpiryOnlyWhileAwaitingPayment == ~ghost.expiryCancelledIneligible
 
 \* MarkOrderPaidFromKomerce.php:75-108, 165-169, 182-199: money Komerce took
 \* is either this order's capture or a payment_disputes row a human refunds.

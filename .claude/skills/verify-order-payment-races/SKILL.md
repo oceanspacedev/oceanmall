@@ -10,7 +10,7 @@ once: a Komerce paid callback, a staff approval of a manual-transfer proof, the 
 `orders:expire-unpaid` job, a staff or customer cancel, a staff refund, the customer's "pay
 again", and the listeners and fulfilment that follow. This skill checks every order of their
 steps in a small model of one order, for the Komerce Payment API, QRISLY and manual transfer,
-against eleven rules the code promises.
+against twelve rules the code promises.
 
 ## The rules
 
@@ -22,6 +22,7 @@ Harm if broken is in brackets.
 | CancelledOrderNeverPaid | A cancelled or voided order is never marked paid. [a cancelled order revived and shipped] | `MarkOrderPaid.php:65`, `MarkOrderPaidFromKomerce.php:205` |
 | RefundedOrderNeverRepaid | A partially or fully refunded order is never marked paid again. [refund erased, OrderPaid twice] | `MarkOrderPaid.php:69`, `:133`, `:137` |
 | ExpiryNeverCancelsPaid | The expiry never cancels an order that was paid meanwhile. [paid order cancelled, stock resold] | `CancelOrderWithProviders.php:135` |
+| ExpiryOnlyWhileAwaitingPayment | Only New + Pending can be cancelled by expiry at its final locked write, including after provider reconciliation. [refunded order cancelled, reservation released] | `ExpireUnpaidOrders`, `KomerceDriver`, `CancelUnpaidKomerceOrder`, `CancelOrderWithProviders::expireLocally` |
 | EveryCaptureAccounted | Every paid charge Komerce got a 200 for is the order's capture or a payment dispute. [money on no record, never refunded] | `MarkOrderPaidFromKomerce.php:75`, `:140`, `:205` |
 | NoChargeForClosedOrder | No replacement charge is opened or persisted for a cancelled, voided or fully refunded order. [an extra payable charge] | `RetryKomercePayment.php:65`, `CreateKomercePayment.php:51` |
 | VoidedOrderHasNoPayableCharge | A voided order leaves no Payment API charge the customer can still pay. [same] | `CancelUnpaidKomerceOrder.php:60` |
@@ -76,12 +77,19 @@ Yes if the diff touches a file below. The last column is where the model stands 
 | `app/Actions/Stock/ReleaseOrderShipmentStock.php` | `ApplyCancel` (stock part); CancelLocksOrder |
 | `app/Shipping/ShipmentFulfillment.php`, `app/Integrations/Komerce/Services/KomerceDeliveryFulfillment.php` `execute`, `app/Actions/Shipping/DispatchShipmentFulfillment.php` | `FulfilStarts` through `FulfilPickupPersists`; FulfilRechecksOrder |
 
-**Sync commit: `8a0ec3b`.** This includes the callback changes in `45abe78` and `3bda2f1`.
+**Sync commit: `85f6488`.** This includes the callback changes in `45abe78` and `3bda2f1`.
 The model starts with a configured provider and an issued charge (or a manual
 proof); it does not model the scheduler's local-only grace/no-initiation
 branches changed in `8a0ec3b`. Failed read-backs and dispute-storage failures
 also remain outside the model.
-When `git diff 8a0ec3b -- <files above>` is not empty, read the change against the model before
+`PastStoredExpiry` admits a charge that settled remotely before the deadline
+but is still locally pending when the job runs. The model does not measure
+elapsed time. `ExpiryChecksEligibility` anchors the scheduler's explicit
+intent, its forwarding by Komerce, and the final locked write. Its mutant
+retains the older paid-only guard; a fully refunded order still witnesses
+the stronger invariant's failure without the new guard. Processing/Pending
+and New/Refunded are also checked independently in PHP fixtures.
+When `git diff 85f6488 -- <files above>` is not empty, read the change against the model before
 trusting a pass, and move this commit forward only after you have confirmed that the model still
 describes the code at the new commit.
 

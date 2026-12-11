@@ -1,3 +1,8 @@
+ExpiryChecksEligibility	app/Console/Commands/ExpireUnpaidOrders.php	\$driver->expireUnpaidOrder\(\$order, 'Payment expired', onlyWhileAwaitingPayment: true\)
+ExpiryChecksEligibility	app/Integrations/Komerce/Payment/KomerceDriver.php	resolve\(CancelUnpaidKomerceOrder::class\)->handle\(\$order, \$reason, \$onlyWhileAwaitingPayment\)
+ExpiryChecksEligibility	app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php	\$cancelled = \$onlyWhileAwaitingPayment\s*\? \$this->cancelWithProviders->expireLocally\(\$order, \$reason\)
+ExpiryChecksEligibility	app/Actions/Orders/CancelOrderWithProviders.php	return \$this->cancel\(\$order, false, \$reason, null, onlyWhileAwaitingPayment: true\)
+ExpiryChecksEligibility	app/Actions/Orders/CancelOrderWithProviders.php	lockForUpdate\(\)->findOrFail\(\$order->id\);.*?if \(\$onlyWhileAwaitingPayment && \(\$order->status !== OrderStatus::New \|\| \$order->payment_status !== PaymentStatus::Pending\)\) \{\s*return null;
 # guard	file	regex (Python re, DOTALL; every row of a guard must match for it to be on)
 MarkPaidLocks	app/Actions/Orders/MarkOrderPaid.php	DB::transaction\(.*?\$lockedOrder = Order::query\(\)->lockForUpdate\(\)->find\(\$order->id\);
 MarkPaidRefusesClosed	app/Actions/Orders/MarkOrderPaid.php	if \(self::isClosed\(\$lockedOrder\)\) \{\s*return self::CANCELLED_ORDER;

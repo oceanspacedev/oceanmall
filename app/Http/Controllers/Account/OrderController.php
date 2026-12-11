@@ -21,6 +21,7 @@ use App\Shipping\ShippingCapabilities;
 use App\Support\CarrierLogos;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\OrderPaymentType;
+use App\Support\OrderTotals;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -175,27 +176,6 @@ final class OrderController extends Controller
                 ];
             });
 
-        $grossSubtotal = (int) $order->items->sum(
-            static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity,
-        );
-        $discountTotal = (int) $order->items->sum(static fn ($item): int => (int) $item->discount_amount);
-        $liveShipments = $orderShipments->reject(
-            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
-                || ShipmentMetadata::isSupersededByReship($shipment, $orderShipments),
-        );
-        $activeCost = (int) $liveShipments->sum(
-            static fn (OrderShipment $shipment): int => ShipmentMetadata::effectiveCost($shipment, $orderShipments),
-        );
-        $shippingTotal = ($liveShipments->isNotEmpty() && $activeCost > 0)
-            ? $activeCost
-            : ($orderShipments->isNotEmpty()
-                ? (int) $orderShipments
-                    ->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $orderShipments))
-                    ->sum('cost')
-                : (int) ($order->shippingOption?->price ?? 0));
-        $taxTotal = (int) ($order->tax_amount ?? 0);
-        $taxInclusive = ($grossSubtotal - $discountTotal + $shippingTotal) === (int) $order->price_amount;
-
         $payments = resolve(PaymentActions::class);
         $proofs = OrderPaymentProof::query()
             ->where('order_id', $order->id)
@@ -258,14 +238,7 @@ final class OrderController extends Controller
             'paymentProofs' => $proofs,
             'returnRequests' => $returns,
             'refundedTotal' => $refundedTotal,
-            'summary' => [
-                'subtotal' => $grossSubtotal,
-                'discount' => $discountTotal,
-                'tax' => $taxTotal,
-                'tax_inclusive' => $taxInclusive,
-                'shipping' => $shippingTotal,
-                'total' => (int) $order->price_amount,
-            ],
+            'summary' => OrderTotals::of($order, $orderShipments),
         ]);
     }
 }

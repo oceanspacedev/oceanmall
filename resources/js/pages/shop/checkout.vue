@@ -386,7 +386,9 @@ function selectDestination(result: DestinationResult): void {
 
     for (const field of Object.keys(region) as RegionField[]) {
         const value = (region[field] ?? '').trim();
-        providedByDestination[field] = value !== '';
+        // Checkout takes a 5-digit postal code: any other value stays editable.
+        providedByDestination[field] =
+            field === 'postal_code' ? /^\d{5}$/.test(value) : value !== '';
 
         if (value !== '') {
             addressForm[field] = value;

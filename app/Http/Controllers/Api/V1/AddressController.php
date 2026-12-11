@@ -9,6 +9,7 @@ use App\Actions\GetCountriesByZone;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Shipping\AddressDestination;
+use App\Shipping\AddressRules;
 use App\Shipping\ShippingCapabilities;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -101,16 +102,17 @@ final class AddressController extends Controller
         $legacyOnly = AddressDestination::legacyOnly($request->all());
         $currentDriver = resolve(ShippingCapabilities::class)->destinationDriverCode();
         $request->merge(AddressDestination::fromRequest($request->all(), $currentDriver));
+        AddressRules::normalizePhone($request);
 
         $data = $request->validate([
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'street_address' => ['required', 'string', 'max:255'],
             'street_address_plus' => ['nullable', 'string', 'max:255'],
-            'postal_code' => ['required', 'string', 'max:20'],
             'city' => ['required', 'string', 'max:255'],
             'state' => ['nullable', 'string', 'max:255'],
-            'phone_number' => ['nullable', 'string', 'max:30'],
+            // Optional: app builds in the stores send partial updates without it.
+            ...AddressRules::rules(phoneRequired: false),
             'country_id' => ['required', 'integer', Rule::in($allowedCountries)],
             'type' => ['required', Rule::enum(AddressType::class)],
             ...AddressDestination::rules(),

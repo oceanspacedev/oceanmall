@@ -103,6 +103,7 @@ final class DestinationSearchTest extends TestCase
                 'street_address' => 'Jl. Merdeka 1',
                 'postal_code' => '10110',
                 'city' => 'Jakarta',
+                'phone_number' => '081234567890',
                 'rajaongkir_destination_id' => 17547,
             ])
             ->assertRedirect(route('shop.checkout.index'))

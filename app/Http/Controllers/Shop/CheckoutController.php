@@ -29,6 +29,7 @@ use App\Payment\Drivers\ConfirmFirstStripeDriver;
 use App\Payment\PaymentActions;
 use App\Payment\PaymentMethodCatalog;
 use App\Shipping\AddressDestination;
+use App\Shipping\AddressRules;
 use App\Shipping\SelectedRate;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
@@ -357,16 +358,16 @@ final class CheckoutController extends Controller
         // Neutral fields; legacy rajaongkir_* names are still accepted and
         // numeric ids from JSON/Inertia are coerced before string rules.
         $request->merge(AddressDestination::fromRequest($request->all(), $capabilities->destinationDriverCode()));
+        AddressRules::normalizePhone($request);
 
         $data = $request->validate([
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'street_address' => ['required', 'string', 'max:255'],
             'street_address_plus' => ['nullable', 'string', 'max:255'],
-            'postal_code' => ['required', 'string', 'max:20'],
             'city' => ['required', 'string', 'max:255'],
             'state' => ['nullable', 'string', 'max:255'],
-            'phone_number' => ['nullable', 'string', 'max:20'],
+            ...AddressRules::rules(),
             ...AddressDestination::rules($destinationRule),
         ]);
 

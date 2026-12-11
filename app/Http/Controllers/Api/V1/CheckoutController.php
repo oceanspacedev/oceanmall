@@ -27,6 +27,7 @@ use App\Models\User;
 use App\Payment\PaymentActions;
 use App\Payment\PaymentMethodCatalog;
 use App\Shipping\AddressDestination;
+use App\Shipping\AddressRules;
 use App\Shipping\SelectedRate;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
@@ -183,16 +184,16 @@ final class CheckoutController extends Controller
         // Neutral fields; app builds already in the stores send rajaongkir_*
         // holding an id of today's destination driver (see fromRequest()).
         $request->merge(AddressDestination::fromRequest($request->all(), $capabilities->destinationDriverCode()));
+        AddressRules::normalizePhone($request);
 
         $data = $this->validateWithLegacyErrorKeys($request, [
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'street_address' => ['required', 'string', 'max:255'],
             'street_address_plus' => ['nullable', 'string', 'max:255'],
-            'postal_code' => ['required', 'string', 'max:20'],
             'city' => ['required', 'string', 'max:255'],
             'state' => ['nullable', 'string', 'max:255'],
-            'phone_number' => ['required', 'string', 'max:20'],
+            ...AddressRules::rules(),
             ...AddressDestination::rules($destinationRule),
             'latitude' => ['nullable', 'numeric'],
             'longitude' => ['nullable', 'numeric'],

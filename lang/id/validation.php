@@ -159,6 +159,12 @@ return [
     'url' => 'Format :attribute tidak valid.',
     'uuid' => ':Attribute harus merupakan UUID yang valid.',
 
+    'custom' => [
+        'phone_number' => [
+            'regex' => 'Isi nomor telepon Indonesia yang aktif, contoh 081234567890.',
+        ],
+    ],
+
     /*
     | Customer-facing attribute names (address forms on checkout, account and API).
     | Lowercase on purpose: ":Attribute" capitalises the first letter.

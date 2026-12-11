@@ -83,7 +83,8 @@ class OrderSummary extends BaseOrderSummary
             ? (int) $this->order->net_settlement
             : max(0, $total - $gatewayFee);
         $cogsTotal = FinanceReportService::costOfGoods($this->order);
-        $grossProfit = max(0, $total - $refundedTotal) - $cogsTotal - $gatewayFee;
+        $itemRevenue = FinanceReportService::itemRevenue($total, (int) $shippingPrice, (int) $taxAmount, $refundedTotal);
+        $grossProfit = $itemRevenue - $cogsTotal;
 
         return view('livewire.shopper.order-summary', [
             'subtotal' => $grossItemsSubtotal,
@@ -101,6 +102,7 @@ class OrderSummary extends BaseOrderSummary
             'gatewayFee' => $gatewayFee,
             'netSettlement' => $netSettlement,
             'cogsTotal' => $cogsTotal,
+            'itemRevenue' => $itemRevenue,
             'grossProfit' => $grossProfit,
             'canViewFinance' => Gate::allows('finance-dashboard'),
         ]);

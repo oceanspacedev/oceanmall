@@ -510,12 +510,12 @@ final class Fase3GovernanceFinanceTest extends TestCase
         $this->assertSame(222000, $margin['summary']['gross']);
         $this->assertSame(111000, $margin['summary']['refunds']);
         $this->assertSame(60000, $margin['summary']['cogs'], 'only the open order sold goods');
-        $this->assertSame(51000, $margin['summary']['gross_profit']);
+        $this->assertSame(40000, $margin['summary']['gross_profit'], 'goods Rp100.000 at HPP Rp60.000; the rest is not profit');
         $rows = collect($margin['rows'])->keyBy('order_id');
         $this->assertSame(0, $rows[$cancelled->id]['cogs']);
         $this->assertSame(0, $rows[$cancelled->id]['gross_profit']);
 
-        $this->assertSame(51000, $reports->promoRoi(now()->subDay(), now())['summary']['net_margin']);
+        $this->assertSame(40000, $reports->promoRoi(now()->subDay(), now())['summary']['net_margin']);
 
         Livewire::actingAs($staff)
             ->test(OrderSummary::class, ['order' => $cancelled])

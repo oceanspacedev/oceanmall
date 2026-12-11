@@ -88,7 +88,7 @@ final class FinanceExportController extends Controller
                 ),
             ],
             default => [
-                ['Invoice', 'No Order', 'Tanggal Bayar', 'Pelanggan', 'Bruto', 'Diskon', 'Ongkir', 'COGS', 'Refund', 'Biaya Gateway', 'Net Revenue', 'Gross Profit', 'Margin %'],
+                ['Invoice', 'No Order', 'Tanggal Bayar', 'Pelanggan', 'Bruto', 'Diskon', 'Ongkir', 'PPN', 'COGS', 'Refund', 'Biaya Gateway', 'Net Revenue', 'Pendapatan Barang', 'Gross Profit', 'Margin %'],
                 array_map(
                     static fn (array $r): array => [
                         $r['invoice_number'],
@@ -98,10 +98,12 @@ final class FinanceExportController extends Controller
                         $r['gross'],
                         $r['discount'],
                         $r['shipping'],
+                        $r['ppn'],
                         $r['cogs'],
                         $r['refunds'],
                         $r['gateway_fee'],
                         $r['net_revenue'],
+                        $r['item_revenue'],
                         $r['gross_profit'],
                         $r['margin_pct'],
                     ],

@@ -103,6 +103,10 @@
                         <span class="font-medium om-tabular">{{ shopper_money_format($netSettlement, $order->currency_code) }}</span>
                     </div>
                     <div class="flex justify-between text-gray-600 dark:text-gray-300">
+                        <span>Pendapatan Barang (tanpa ongkir &amp; PPN)</span>
+                        <span class="font-medium om-tabular">{{ shopper_money_format($itemRevenue, $order->currency_code) }}</span>
+                    </div>
+                    <div class="flex justify-between text-gray-600 dark:text-gray-300">
                         <span>HPP (COGS Snapshot)</span>
                         <span class="font-medium om-tabular">{{ shopper_money_format($cogsTotal, $order->currency_code) }}</span>
                     </div>

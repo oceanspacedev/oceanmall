@@ -25,7 +25,7 @@ final class FinanceReportService
 {
     /**
      * @return array{
-     *   summary: array{orders: int, gross: int, discount: int, shipping: int, cogs: int, refunds: int, gateway_fee: int, net_revenue: int, gross_profit: int, margin_pct: float},
+     *   summary: array{orders: int, gross: int, discount: int, shipping: int, ppn: int, cogs: int, refunds: int, gateway_fee: int, net_revenue: int, item_revenue: int, gross_profit: int, margin_pct: float},
      *   rows: list<array<string, mixed>>
      * }
      */
@@ -41,10 +41,12 @@ final class FinanceReportService
             'gross' => 0,
             'discount' => 0,
             'shipping' => 0,
+            'ppn' => 0,
             'cogs' => 0,
             'refunds' => 0,
             'gateway_fee' => 0,
             'net_revenue' => 0,
+            'item_revenue' => 0,
             'gross_profit' => 0,
             'margin_pct' => 0.0,
         ];
@@ -54,23 +56,26 @@ final class FinanceReportService
         foreach ($orders as $order) {
             $gross = (int) $order->price_amount;
             $discount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
-            $itemsTotal = (int) $order->items->sum(static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity);
-            $shipping = (int) ($order->shippingOption?->price ?? ($shippingByOrder[$order->id] ?? max(0, $gross - $itemsTotal + $discount)));
+            $shipping = self::shippingCharged($order, $shippingByOrder);
+            $ppn = (int) ($order->tax_amount ?? 0);
             $cogs = self::costOfGoods($order, $unitsOut[$order->id] ?? []);
             $refunds = (int) ($refundsByOrder[$order->id] ?? 0);
             $gatewayFee = (int) ($order->gateway_fee ?? 0);
             $netRevenue = max(0, $gross - $refunds);
-            $grossProfit = $netRevenue - $cogs - $gatewayFee;
-            $marginPct = $netRevenue > 0 ? round(($grossProfit / $netRevenue) * 100, 1) : 0.0;
+            $itemRevenue = self::itemRevenue($gross, $shipping, $ppn, $refunds);
+            $grossProfit = $itemRevenue - $cogs;
+            $marginPct = $itemRevenue > 0 ? round(($grossProfit / $itemRevenue) * 100, 1) : 0.0;
 
             $summary['orders']++;
             $summary['gross'] += $gross;
             $summary['discount'] += $discount;
             $summary['shipping'] += $shipping;
+            $summary['ppn'] += $ppn;
             $summary['cogs'] += $cogs;
             $summary['refunds'] += $refunds;
             $summary['gateway_fee'] += $gatewayFee;
             $summary['net_revenue'] += $netRevenue;
+            $summary['item_revenue'] += $itemRevenue;
             $summary['gross_profit'] += $grossProfit;
 
             $rows[] = [
@@ -84,17 +89,19 @@ final class FinanceReportService
                 'gross' => $gross,
                 'discount' => $discount,
                 'shipping' => $shipping,
+                'ppn' => $ppn,
                 'cogs' => $cogs,
                 'refunds' => $refunds,
                 'gateway_fee' => $gatewayFee,
                 'net_revenue' => $netRevenue,
+                'item_revenue' => $itemRevenue,
                 'gross_profit' => $grossProfit,
                 'margin_pct' => $marginPct,
             ];
         }
 
-        $summary['margin_pct'] = $summary['net_revenue'] > 0
-            ? round(($summary['gross_profit'] / $summary['net_revenue']) * 100, 1)
+        $summary['margin_pct'] = $summary['item_revenue'] > 0
+            ? round(($summary['gross_profit'] / $summary['item_revenue']) * 100, 1)
             : 0.0;
 
         return ['summary' => $summary, 'rows' => $rows];
@@ -145,6 +152,7 @@ final class FinanceReportService
     {
         $orders = $this->paidOrdersInRange($from, $to)->filter(static fn (Order $o): bool => $o->discount_id !== null);
         $refundsByOrder = $this->refundsByOrder($orders->pluck('id')->all());
+        $shippingByOrder = $this->shippingByOrder($orders->pluck('id')->all());
         $unitsOut = self::unitsOutOfCancelled($orders);
         $discounts = Discount::query()
             ->whereIn('id', $orders->pluck('discount_id')->filter()->unique()->all())
@@ -160,7 +168,8 @@ final class FinanceReportService
             $netRevenue = max(0, (int) $order->price_amount - $refunds);
             $discount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
             $cogs = self::costOfGoods($order, $unitsOut[$order->id] ?? []);
-            $netMargin = $netRevenue - $cogs - (int) ($order->gateway_fee ?? 0);
+            $itemRevenue = self::itemRevenue((int) $order->price_amount, self::shippingCharged($order, $shippingByOrder), (int) ($order->tax_amount ?? 0), $refunds);
+            $netMargin = $itemRevenue - $cogs - (int) ($order->gateway_fee ?? 0);
 
             if (! isset($grouped[$code])) {
                 $grouped[$code] = [
@@ -332,6 +341,28 @@ final class FinanceReportService
             });
 
         return $unitsOut;
+    }
+
+    /**
+     * What the goods earned: the order total without the shipping fee, the
+     * PPN (inclusive prices hold it, exclusive prices add it) and refunds.
+     */
+    public static function itemRevenue(int $total, int $shipping, int $ppn, int $refunds): int
+    {
+        return max(0, $total - $shipping - $ppn - $refunds);
+    }
+
+    /**
+     * The shipping fee the buyer paid: the zone option's price, else the
+     * parcels' cost, else what the total holds beyond the goods.
+     *
+     * @param  array<int, int>  $shippingByOrder
+     */
+    private static function shippingCharged(Order $order, array $shippingByOrder): int
+    {
+        $itemsNet = (int) $order->items->sum(static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity - (int) ($item->discount_amount ?? 0));
+
+        return (int) ($order->shippingOption?->price ?? ($shippingByOrder[$order->id] ?? max(0, (int) $order->price_amount - $itemsNet)));
     }
 
     /**

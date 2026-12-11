@@ -8,6 +8,7 @@ use App\CheckoutSession;
 use App\Support\CustomerCheckoutState;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Testing\AssertableInertia as Assert;
+use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Models\Order;
 use Tests\Feature\E2E\VendorPackageTier\Support\VendorPackageTierTestCase;
@@ -86,6 +87,41 @@ final class GuestCartAdoptionAndVoidingTest extends VendorPackageTierTestCase
             ->assertOk()
             ->assertJsonCount(2, 'data.cart.lines')
             ->assertJsonPath('data.shipping_option', null);
+    }
+
+    public function test_web_login_without_a_guest_cart_adopts_the_customers_open_api_cart(): void
+    {
+        $this->applyTier('starter');
+        $product = $this->fixtures->createStockedProduct(100000, 10, 500);
+        $customer = $this->apiCustomerWithCart($product, 1);
+        $customerCart = Cart::query()
+            ->where('customer_id', $customer->id)
+            ->whereNull('completed_at')
+            ->latest('id')
+            ->firstOrFail();
+
+        Auth::forgetGuards();
+        Auth::shouldUse('web');
+        $this->flushSession();
+        $this->withSession(['zone_country_code' => 'ID']);
+
+        $this->post(route('login.store'), [
+            'email' => $customer->email,
+            'password' => 'password',
+        ])->assertRedirect();
+
+        $this->assertAuthenticatedAs($customer);
+        $this->assertSame(
+            $customerCart->id,
+            session()->get(config('shopper.cart.session.key', 'shopper_cart'))
+        );
+
+        $this->get(route('shop.cart'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('cart.id', $customerCart->id)
+                ->has('cart.lines', 1)
+            );
     }
 
     public function test_api_guest_cart_adoption_via_cart_token_and_mutations_void_quote_and_reject_stale_plan(): void

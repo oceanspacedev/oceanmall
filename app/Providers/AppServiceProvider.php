@@ -245,11 +245,7 @@ class AppServiceProvider extends ServiceProvider
             $cartKey = (string) config('shopper.cart.session.key', 'shopper_cart');
             $cartId = request()->session()->get($cartKey);
 
-            if (! $cartId) {
-                return;
-            }
-
-            $sessionCart = Cart::query()->find($cartId);
+            $sessionCart = $cartId ? Cart::query()->find($cartId) : null;
             resolve(CustomerCart::class)->mergeSessionCart($event->user, $sessionCart);
         });
     }

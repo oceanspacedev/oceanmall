@@ -10,6 +10,7 @@ use App\Models\OrderPaymentProof;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
 use Shopper\Payment\Enum\TransactionStatus;
@@ -45,6 +46,11 @@ final readonly class VerifyPaymentProof
             // before a second approval can write another capture and hide the refund.
             if ($order->payment_status === PaymentStatus::PartiallyRefunded) {
                 throw new RuntimeException('Pesanan sudah lunas. Bukti transfer tambahan tidak dapat disetujui.');
+            }
+
+            // MarkOrderPaid answers cancelled_order for a full refund too, but this order is still open.
+            if ($order->payment_status === PaymentStatus::Refunded && $order->status !== OrderStatus::Cancelled) {
+                throw new RuntimeException('Pembayaran pesanan sudah dikembalikan penuh sehingga bukti bayar tidak dapat disetujui.');
             }
 
             $confirmedAmount = $verifiedAmount ?? $proof->transfer_amount ?? (int) $order->price_amount;

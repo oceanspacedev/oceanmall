@@ -158,7 +158,7 @@ final class CheckoutController extends Controller
             // matches the picked rates (the cart now splits or merges, ships
             // from another warehouse, or a package's lines changed), the
             // customer picks the courier again.
-            $plan = session()->get(CheckoutSession::ALLOCATION_PLAN);
+            $plan = CheckoutSession::allocationPlan();
 
             if ($shippingOption && $allocation !== null && $plan instanceof AllocationPlan
                 && ! resolve(SelectedShipmentRates::class)->coverPlan($plan, $checkout)) {
@@ -417,7 +417,7 @@ final class CheckoutController extends Controller
             'service_code' => ['required'],
         ]);
 
-        $allocationPlan = session()->get(CheckoutSession::ALLOCATION_PLAN);
+        $allocationPlan = CheckoutSession::allocationPlan();
 
         // A cart split over several warehouses needs a rate per package
         // (the `rates` map): one service_code would leave the others unpaid.
@@ -483,7 +483,7 @@ final class CheckoutController extends Controller
         $buildPackages = resolve(BuildShippingPackages::class);
         $fetchRates = resolve(FetchDeliveryRates::class);
 
-        $allocationPlan = session()->get(CheckoutSession::ALLOCATION_PLAN);
+        $allocationPlan = CheckoutSession::allocationPlan();
 
         if (! $allocationPlan instanceof AllocationPlan) {
             try {
@@ -584,7 +584,7 @@ final class CheckoutController extends Controller
             return back()->withErrors(['shipping' => __('Please select a delivery option first.')]);
         }
 
-        $plan = session()->get(CheckoutSession::ALLOCATION_PLAN);
+        $plan = CheckoutSession::allocationPlan();
         if ($plan instanceof AllocationPlan && ! resolve(SelectedShipmentRates::class)->coverPlan($plan, is_array($checkout) ? $checkout : [])) {
             return back()->withErrors(['shipping' => __('Please select a delivery option for all packages.')]);
         }

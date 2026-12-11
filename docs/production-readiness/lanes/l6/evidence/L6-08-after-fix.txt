@@ -1,0 +1,18 @@
+# L6-08  2026-12-11T06:49:48Z
+# commit 80983cb
+# database oceanmall_l6_probe (PostgreSQL 17, container oceanmall-qa-pg), cache redis, app http://127.0.0.1:8168, fake Komerce http://127.0.0.1:8169
+
+13:49:51.859  setup: order ORD-20261211-000100 placed through the API with BCA VA, charge L6PAY-59-ca4fc3 (fake Komerce)
+13:49:52.153  1 ChargeExpires: the VA passes its expiry ({"ok":true,"status":"EXPIRED"}); expired at 2026-12-11 13:44:52
+13:49:52.170  2-4 ExpiryStarts, CancelReconciles, CancelRemote: orders:expire-unpaid reads the list, asks Komerce (EXPIRED) and calls cancel for L6PAY-59-ca4fc3 (held)
+13:49:56.197  5-6 RetryStarts: the customer's POST /orders/ORD-20261211-000100/retry-payment finished before reaching Komerce
+13:49:56.214  7 CancelRefresh, CancelLocal: the expiry's cancel call answers, the order is refreshed and cancelled under the row lock
+    expiry: Expired 1 order(s); skipped 17.
+    retry: {"http":422,"payment_id":null,"message":"Pembayaran pesanan ini tidak bisa diulang."}
+13:49:56.480  8-11: not reached, the retry was refused
+13:49:56.809  fake Komerce calls during the replay:
+    06:49:51.872	64235	expire	L6PAY-59-ca4fc3	EXPIRED
+    06:49:52.509	64234	status	L6PAY-59-ca4fc3	EXPIRED
+    06:49:56.219	64234	cancel	L6PAY-59-ca4fc3	400 EXPIRED
+13:49:56.833  final state:
+{"order":"ORD-20261211-000100","status":"cancelled","payment_status":"voided","price_amount":115000,"discount_id":null,"payment_ref":"L6PAY-59-ca4fc3","stock_released_at":"2026-12-11T13:49:56+07:00","transactions":[{"ref":"L6PAY-59-ca4fc3","type":"initiate","status":"failed","amount":115000}],"disputes":[],"stock_movements":[{"stockable_id":163,"quantity":-1,"event":"Dipesan untuk pesanan"},{"stockable_id":163,"quantity":1,"event":"payment_expired"}],"invoice_number":null,"notifications":["awaiting_payment","cancelled"]}

@@ -76,9 +76,12 @@ Yes if the diff touches a file below. The last column is where the model stands 
 | `app/Actions/Stock/ReleaseOrderShipmentStock.php` | `ApplyCancel` (stock part); CancelLocksOrder |
 | `app/Shipping/ShipmentFulfillment.php`, `app/Integrations/Komerce/Services/KomerceDeliveryFulfillment.php` `execute`, `app/Actions/Shipping/DispatchShipmentFulfillment.php` | `FulfilStarts` through `FulfilPickupPersists`; FulfilRechecksOrder |
 
-**Sync commit: `3bda2f1`.** This includes the callback changes in `45abe78` and `3bda2f1`;
-failed read-backs and dispute-storage failures remain outside the model.
-When `git diff 3bda2f1 -- <files above>` is not empty, read the change against the model before
+**Sync commit: `8a0ec3b`.** This includes the callback changes in `45abe78` and `3bda2f1`.
+The model starts with a configured provider and an issued charge (or a manual
+proof); it does not model the scheduler's local-only grace/no-initiation
+branches changed in `8a0ec3b`. Failed read-backs and dispute-storage failures
+also remain outside the model.
+When `git diff 8a0ec3b -- <files above>` is not empty, read the change against the model before
 trusting a pass, and move this commit forward only after you have confirmed that the model still
 describes the code at the new commit.
 

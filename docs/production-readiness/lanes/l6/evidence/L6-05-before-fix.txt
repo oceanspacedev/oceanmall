@@ -1,0 +1,10 @@
+# L6-05  2026-12-11T06:43:46Z
+# commit ec198fb
+# database oceanmall_l6_probe (PostgreSQL 17, container oceanmall-qa-pg), cache redis, app http://127.0.0.1:8168, fake Komerce http://127.0.0.1:8169
+
+13:43:56.080  coupon L6CPN13434623928 (usage_limit 2) is in four prepared carts; all four place-order requests fire together
+    a: {"http":422,"order":null,"message":"Gagal membuat pesanan. Coba lagi sebentar."}
+    b: {"http":422,"order":null,"message":"Gagal membuat pesanan. Coba lagi sebentar."}
+    c: {"http":422,"order":null,"message":"Gagal membuat pesanan. Coba lagi sebentar."}
+    d: {"http":201,"order":"ORD-20261211-000076","message":null}
+13:44:02.834  coupon after the race: {"total_use":1,"usage_limit":2,"orders_holding_it":1}

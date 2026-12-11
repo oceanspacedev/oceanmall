@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-12-11T05:12:40Z	frame	Use the isolated PostgreSQL and Redis lane with Playwright and local signed shipment callbacks	The databases and provider sandbox are part of the acceptance criteria	docs/production-readiness/lanes/l2/scenarios.tsv	18 scenarios recorded before execution

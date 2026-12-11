@@ -8,6 +8,7 @@ use App\Actions\Notify\NotifyOrderCustomer;
 use App\Actions\Shipping\MirrorManualShopperShipping;
 use App\Addons\Store\OceanMallStoreAddon;
 use App\Enums\OrderNotificationType;
+use App\Http\Middleware\AuthenticateShopperIdentity;
 use App\Http\Middleware\DispatchShopperForStaffOnly;
 use App\Http\Middleware\EnsureStaffHasTwoFactor;
 use App\Http\Responses\CpanelStaffLoginResponse;
@@ -72,6 +73,7 @@ use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
 use Shopper\Core\Models\OrderShipping;
 use Shopper\Core\Models\PaymentMethod;
+use Shopper\Http\Middleware\Authenticate as ShopperAuthenticate;
 use Shopper\Http\Middleware\Dashboard as ShopperDashboardMiddleware;
 use Shopper\Http\Middleware\DispatchShopper;
 use Shopper\Payment\Facades\Payment;
@@ -90,6 +92,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(ProviderQuotaRegistry::class);
         $this->app->bind(StockAllocator::class, AllocationPlanStockAllocator::class);
         $this->app->bind(DispatchShopper::class, DispatchShopperForStaffOnly::class);
+        $this->app->bind(ShopperAuthenticate::class, AuthenticateShopperIdentity::class);
 
         $this->registerShopperAddons();
 

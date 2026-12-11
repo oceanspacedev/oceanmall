@@ -172,6 +172,65 @@ final class StaffTwoFactorTest extends TestCase
         $this->get(route('shopper.dashboard'))->assertOk();
     }
 
+    /** Production turns on Shopper's own code step and the required staff factor. */
+    private function productionSwitches(): void
+    {
+        config()->set('shopper.auth.2fa_enabled', true);
+        config()->set('shopper.auth.require_two_factor', true);
+    }
+
+    public function test_with_the_production_switches_a_storefront_login_is_asked_for_the_cpanel_code(): void
+    {
+        $this->productionSwitches();
+        $admin = $this->adminWithCpanelSecret();
+
+        $this->post('/login', ['email' => $admin->email, 'password' => 'password'])->assertRedirect();
+
+        $this->get(route('shopper.dashboard'))->assertRedirect(route('cpanel.two-factor.show'));
+        $this->assertAuthenticatedAs($admin);
+        $this->get(route('cpanel.two-factor.show'))->assertOk()->assertSee('Verifikasi dua langkah');
+
+        $this->post(route('cpanel.two-factor.store'), ['code' => $this->code()])
+            ->assertRedirect(route('shopper.dashboard'));
+        $this->get(route('shopper.dashboard'))->assertOk();
+    }
+
+    public function test_with_the_production_switches_the_storefront_challenge_opens_cpanel_for_a_holder_of_both_secrets(): void
+    {
+        $this->productionSwitches();
+        $admin = $this->admin([
+            'store_two_factor_secret' => encrypt(self::SECRET),
+            'two_factor_secret' => Fortify::currentEncrypter()->encrypt(self::SECRET),
+            'two_factor_recovery_codes' => Fortify::currentEncrypter()->encrypt(json_encode(['storefront-recovery-one'])),
+            'two_factor_confirmed_at' => now(),
+        ]);
+
+        $this->post('/login', ['email' => $admin->email, 'password' => 'password'])
+            ->assertRedirect(route('two-factor.login'));
+        $this->post(route('two-factor.login.store'), ['code' => $this->code()])->assertRedirect();
+
+        $this->get(route('shopper.dashboard'))->assertOk();
+        $this->assertAuthenticatedAs($admin);
+    }
+
+    public function test_with_the_production_switches_the_cpanel_login_asks_its_code_once(): void
+    {
+        $this->productionSwitches();
+        $admin = $this->adminWithCpanelSecret();
+
+        Livewire::test(Login::class)
+            ->set('data.email', $admin->email)
+            ->set('data.password', 'password')
+            ->call('authenticate')
+            ->assertHasNoErrors()
+            ->set('twoFactorData.code', $this->code())
+            ->call('authenticate')
+            ->assertHasNoErrors();
+        $this->assertAuthenticatedAs($admin);
+
+        $this->get(route('shopper.dashboard'))->assertOk();
+    }
+
     public function test_a_session_marked_for_another_account_does_not_count(): void
     {
         $admin = $this->adminWithCpanelSecret();

@@ -89,7 +89,7 @@ final class StaffTwoFactorEnforcementTest extends TestCase
             ->get(route('cpanel.orders.invoice', $order))
             ->assertRedirect(route('cpanel.two-factor.show'));
 
-        $this->withSession([StaffTwoFactor::SESSION_KEY => (string) $admin->id, 'shopper.auth.user' => $admin->id])
+        $this->withSession([StaffTwoFactor::SESSION_KEY => (string) $admin->id])
             ->actingAs($admin->fresh())
             ->get(route('cpanel.orders.invoice', $order))
             ->assertOk();

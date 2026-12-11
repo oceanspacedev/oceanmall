@@ -27,14 +27,6 @@ final class StaffTwoFactor
      */
     public const ENROLMENT_KEY = 'cpanel.two_factor_enrolment';
 
-    /**
-     * Shopper's key. Its login sets it after any sign-in, password-only included,
-     * so it does not prove a second factor; but since Shopper 2.12 its
-     * Authenticate middleware signs out a store-secret holder whose session
-     * lacks it, so a factor passed here sets it too.
-     */
-    private const SHOPPER_SESSION_KEY = 'shopper.auth.user';
-
     public static function holds(User $user): bool
     {
         return filled($user->store_two_factor_secret)
@@ -49,7 +41,6 @@ final class StaffTwoFactor
     public static function markPassed(User $user): void
     {
         session()->put(self::SESSION_KEY, (string) $user->getKey());
-        session()->put(self::SHOPPER_SESSION_KEY, $user->getAuthIdentifier());
         session()->forget(self::ENROLMENT_KEY);
     }
 
@@ -67,7 +58,7 @@ final class StaffTwoFactor
     /** Drop a passed factor and any in-progress enrolment, as on disable. */
     public static function clear(): void
     {
-        session()->forget([self::SESSION_KEY, self::SHOPPER_SESSION_KEY, self::ENROLMENT_KEY]);
+        session()->forget([self::SESSION_KEY, self::ENROLMENT_KEY]);
     }
 
     /**

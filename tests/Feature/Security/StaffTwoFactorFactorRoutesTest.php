@@ -70,8 +70,8 @@ final class StaffTwoFactorFactorRoutesTest extends TestCase
         $this->assertNull($admin->refresh()->two_factor_secret);
         $this->post(route('two-factor.confirm'), ['code' => $this->otp()])->assertForbidden();
 
-        // Shopper signs out a store-secret holder whose session never passed its code.
-        $this->get(route('shopper.dashboard'))->assertRedirect(route('shopper.login'));
+        $this->get(route('shopper.dashboard'))->assertRedirect(route('cpanel.two-factor.show'));
+        $this->assertAuthenticatedAs($admin);
     }
 
     public function test_a_storefront_factor_holder_cannot_replace_or_read_it_before_passing(): void

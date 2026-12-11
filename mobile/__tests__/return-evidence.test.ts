@@ -31,7 +31,7 @@ describe('return evidence: picking photos', () => {
     );
 
     assert.deepEqual(photos, [
-      { uri: 'file:///a/IMG_0001.jpg', name: 'IMG_0001.jpg', type: 'image/jpeg', size: 1000 },
+      { uri: 'file:///a/IMG_0001.jpg', name: 'IMG_0001.jpg', type: 'image/jpeg' },
       { uri: 'file:///a/shot.PNG', name: 'retur-2.png', type: 'image/png' },
       { uri: 'content://media/42', name: 'retur-3.jpg', type: 'image/jpeg' },
     ]);

@@ -11,7 +11,7 @@ const EXTENSIONS: Record<string, string> = {
 };
 
 /** A photo as React Native's FormData uploads it. */
-export type EvidencePhoto = { uri: string; name: string; type: string; size?: number };
+export type EvidencePhoto = { uri: string; name: string; type: string };
 
 /** The fields of an expo-image-picker asset that matter here. */
 export type PickedImage = {
@@ -68,7 +68,6 @@ export function addEvidencePhotos(
       uri: image.uri,
       name: `${base || `retur-${photos.length + 1}`}.${extension}`,
       type,
-      ...(image.fileSize ? { size: image.fileSize } : {}),
     });
   }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\E2E\VendorPackageTier\Tier5;
 
 use App\Actions\Orders\MarkOrderPaid;
+use App\Actions\Orders\RecordOrderRefund;
 use App\Actions\Orders\RetryOrderPayment;
 use App\Payment\Exceptions\PaymentRetryRefused;
 use Illuminate\Http\Client\Request;
@@ -14,6 +15,7 @@ use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
 use Shopper\Payment\Enum\TransactionStatus;
+use Shopper\Payment\Models\PaymentTransaction;
 use Tests\Feature\E2E\VendorPackageTier\Support\KomerceHttpFakeBuilder;
 use Tests\Feature\E2E\VendorPackageTier\Support\VendorPackageTierTestCase;
 
@@ -62,6 +64,63 @@ final class RetryAfterRefundTest extends VendorPackageTierTestCase
 
         Http::assertNotSent(static fn (Request $request): bool => str_ends_with($request->url(), '/qrisly/generate-qris'));
         $this->assertSame($refunded, $order->refresh()->payment_status);
+    }
+
+    /**
+     * @return iterable<string, array{int|null, PaymentStatus}>
+     */
+    public static function settledDuringGenerate(): iterable
+    {
+        yield 'paid' => [null, PaymentStatus::Paid];
+        yield 'paid then partially refunded' => [20000, PaymentStatus::PartiallyRefunded];
+        yield 'paid then fully refunded' => [50000, PaymentStatus::Refunded];
+    }
+
+    #[DataProvider('settledDuringGenerate')]
+    public function test_pay_again_keeps_no_qr_generated_while_the_order_was_settled(?int $refund, PaymentStatus $settled): void
+    {
+        $orderId = null;
+        $admin = $this->fixtures->createAdmin();
+        $this->applyTier('qrisly_only')
+            ->withQrislyStatus(9001, 'unpaid', 50001)
+            ->withRoute(KomerceHttpFakeBuilder::QRISLY_BASE.'/api/v1/qrisly/generate-qris', static function () use (&$orderId, $refund, $admin) {
+                // The old QR read "unpaid" and passed the retry's recheck.
+                // While Komerce generates the new QR the customer pays the
+                // old one, its callback settles the order, and staff may
+                // refund it.
+                resolve(MarkOrderPaid::class)->handle(Order::query()->findOrFail($orderId), 'komerce', '9001', 50001, 999);
+
+                if ($refund !== null) {
+                    resolve(RecordOrderRefund::class)->handle(Order::query()->findOrFail($orderId), $refund, 'Refund', $admin);
+                }
+
+                return Http::response(['success' => true, 'data' => [
+                    'history_id' => 9002,
+                    'qris_string' => '000201010212QRISLY-9002',
+                    'final_amount' => 50001,
+                    'expiry_time' => '2026-12-31 23:00:00',
+                ]]);
+            })
+            ->apply();
+        $order = $this->qrOrder();
+        $orderId = $order->id;
+
+        $refused = false;
+
+        try {
+            resolve(RetryOrderPayment::class)->handle($order);
+        } catch (PaymentRetryRefused) {
+            $refused = true;
+        }
+
+        Http::assertSent(static fn (Request $request): bool => str_ends_with($request->url(), '/qrisly/generate-qris'));
+        $order->refresh();
+        $komerce = json_decode((string) $order->getRawOriginal('metadata'), true)['komerce'];
+        $this->assertSame($settled, $order->payment_status);
+        $this->assertSame('9001', $komerce['payment_ref'], 'The settled order now points at the QR generated meanwhile.');
+        $this->assertNotSame('9002', (string) data_get($komerce, 'payment_instructions.payment_id'));
+        $this->assertFalse(PaymentTransaction::query()->where('order_id', $order->id)->where('reference', '9002')->exists());
+        $this->assertTrue($refused, 'The customer was not refused.');
     }
 
     private function qrOrder(): Order

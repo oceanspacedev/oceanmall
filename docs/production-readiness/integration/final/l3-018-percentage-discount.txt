@@ -1,0 +1,20 @@
+# L3-018 run 2026-12-11T17:04:37.962Z: code FV15MXJ8KI16, product price 123457, 15% = 18518.55
+FV15MXJ8KI16 switched off
+# L3-018 run 2026-12-11T17:05:41.138Z: code FV15MXJ8LUS2, product price 123457, 15% = 18518.55
+created in /cpanel/discounts: {"id":2,"code":"FV15MXJ8LUS2","type":"percentage","value":15,"total_use":0,"is_active":true,"start_at":"2026-12-11T17:07:00.000000Z","end_at":null,"apply_to":"order","eligibility":"everyone","min_required":"none"}
+web cart: {"subtotal":123457,"discountTotal":18519,"total":104938}; web checkout: {"discountTotal":18519,"total":104938}
+API cart totals: {"subtotal":123457,"discount":18519,"tax":0,"tax_inclusive":true,"total":104938}
+API checkout cart totals: {"subtotal":123457,"discount":18519,"tax":10399,"tax_inclusive":true,"total":104938}
+order ORD-20261212-000077: {"price_amount":113938,"discount_id":2,"discount_code":"FV15MXJ8LUS2","discount_type":"percentage","discount_value_at_apply":15,"payment_status":"pending"}; total_use=1
+order total check: lines 123457 - discount 18519 + shipping 9000 = 113938, order price_amount 113938
+after unpaid cancel: {"status":"cancelled","discount_id":null,"released_discount_id":null}; total_use=0
+FV15MXJ8LUS2 switched off
+# L3-018 run 2026-12-11T17:09:19.968Z: code FV15MXJ8QJMO, product price 123457, 15% = 18518.55
+created in /cpanel/discounts: {"id":4,"code":"FV15MXJ8QJMO","type":"percentage","value":15,"total_use":0,"is_active":true,"start_at":"2026-12-11T17:11:00.000000Z","end_at":null,"apply_to":"order","eligibility":"everyone","min_required":"none"}
+web cart: {"subtotal":123457,"discountTotal":18519,"total":104938}; web checkout: {"discountTotal":18519,"total":104938}
+API cart totals: {"subtotal":123457,"discount":18519,"tax":0,"tax_inclusive":true,"total":104938}
+API checkout cart totals: {"subtotal":123457,"discount":18519,"tax":10399,"tax_inclusive":true,"total":104938}
+order ORD-20261212-000078: {"price_amount":113938,"discount_id":4,"discount_code":"FV15MXJ8QJMO","discount_type":"percentage","discount_value_at_apply":15,"payment_status":"pending"}; total_use=1
+order total check: lines 123457 - discount 18519 + shipping 9000 = 113938, order price_amount 113938
+after unpaid cancel: {"status":"cancelled","discount_id":null,"released_discount_id":4}; total_use=0
+FV15MXJ8QJMO switched off

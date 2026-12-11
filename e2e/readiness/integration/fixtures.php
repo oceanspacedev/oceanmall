@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PragmaRX\Google2FA\Google2FA;
 use Shopper\Core\Models\Currency;
+use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\Setting;
@@ -120,7 +121,7 @@ function order(string $number): array
         'discount_code' => $order->discount_code,
         'discount_type' => $order->discount_type,
         'discount_value_at_apply' => $order->discount_value_at_apply,
-        'metadata' => $order->metadata,
+        'metadata' => is_string($order->metadata) ? json_decode($order->metadata, true) : $order->metadata,
         'transactions' => DB::table('sh_payment_transactions')->where('order_id', $order->id)->orderBy('id')->get(['id', 'driver', 'type', 'status', 'amount', 'payment_method_id']),
     ];
 }
@@ -139,6 +140,8 @@ function csaState(): array
 
 $result = match ($argv[1] ?? '') {
     'order' => order((string) $argv[2]),
+    'discount' => Discount::query()->where('code', $argv[2])->firstOrFail(['id', 'code', 'type', 'value', 'total_use', 'is_active', 'start_at', 'end_at', 'apply_to', 'eligibility', 'min_required']),
+    'discount-deactivate' => Discount::query()->where('code', $argv[2])->update(['is_active' => false]),
     'csa-state' => csaState(),
     'legal-state' => (static fn (App\Support\LegalContent $legal): array => ['draft' => $legal->isDraft(), 'support_contact' => $legal->hasSupportContact(), 'publishable' => $legal->publishable()])(app(App\Support\LegalContent::class)),
     'legal-rows' => DB::table('sh_legals')->orderBy('id')->get(),

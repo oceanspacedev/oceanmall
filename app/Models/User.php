@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Notifications\EmailChangedNotice;
 use App\Notifications\QueuedVerifyEmail;
 use App\Support\CustomerCheckoutState;
 use Database\Factories\UserFactory;
@@ -16,6 +17,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Sanctum\HasApiTokens;
@@ -75,6 +77,12 @@ final class User extends Authenticatable implements HasStoreAuthentication, HasS
                 resolve(CustomerCheckoutState::class)->forget($user);
 
                 return;
+            }
+
+            $previousEmail = $user->getOriginal('email');
+
+            if ($user->wasChanged('email') && is_string($previousEmail) && $previousEmail !== '' && self::normalizeEmail($previousEmail) !== $user->email) {
+                Notification::route('mail', $previousEmail)->notify(new EmailChangedNotice((string) $user->email));
             }
 
             if (! $user->wasChanged('password')) {

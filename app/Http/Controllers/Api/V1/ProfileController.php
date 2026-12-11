@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 
@@ -27,8 +28,10 @@ final class ProfileController extends Controller
                 }
             }],
             'phone_number' => ['nullable', 'string', 'max:20'],
+            // The sign-in email moves the account: a token left on a lost phone must not hand it over.
+            ...($request->input('email') !== User::normalizeEmail((string) $user->email) ? ['current_password' => ['required', 'string', 'current_password:sanctum']] : []),
         ]);
-        $user->fill($data);
+        $user->fill(Arr::except($data, 'current_password'));
 
         $emailChanged = $user->isDirty('email');
         if ($emailChanged) {

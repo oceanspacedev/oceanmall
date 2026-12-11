@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support;
 
-use App\Actions\Stock\ReleaseOrderShipmentStock;
 use App\Models\OrderShipment;
-use App\Models\OrderShipmentLine;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -15,6 +13,7 @@ use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Discount;
+use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
 
@@ -35,7 +34,7 @@ final class FinanceReportService
         $orders = $this->paidOrdersInRange($from, $to);
         $refundsByOrder = $this->refundsByOrder($orders->pluck('id')->all());
         $shippingByOrder = $this->shippingByOrder($orders->pluck('id')->all());
-        $cancelledShipments = $this->shipmentsOfCancelled($orders);
+        $unitsOut = self::unitsOutOfCancelled($orders);
 
         $summary = [
             'orders' => 0,
@@ -57,7 +56,7 @@ final class FinanceReportService
             $discount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
             $itemsTotal = (int) $order->items->sum(static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity);
             $shipping = (int) ($order->shippingOption?->price ?? ($shippingByOrder[$order->id] ?? max(0, $gross - $itemsTotal + $discount)));
-            $cogs = self::costOfGoods($order, $cancelledShipments[$order->id] ?? collect());
+            $cogs = self::costOfGoods($order, $unitsOut[$order->id] ?? []);
             $refunds = (int) ($refundsByOrder[$order->id] ?? 0);
             $gatewayFee = (int) ($order->gateway_fee ?? 0);
             $netRevenue = max(0, $gross - $refunds);
@@ -146,7 +145,7 @@ final class FinanceReportService
     {
         $orders = $this->paidOrdersInRange($from, $to)->filter(static fn (Order $o): bool => $o->discount_id !== null);
         $refundsByOrder = $this->refundsByOrder($orders->pluck('id')->all());
-        $cancelledShipments = $this->shipmentsOfCancelled($orders);
+        $unitsOut = self::unitsOutOfCancelled($orders);
         $discounts = Discount::query()
             ->whereIn('id', $orders->pluck('discount_id')->filter()->unique()->all())
             ->pluck('code', 'id');
@@ -160,7 +159,7 @@ final class FinanceReportService
             $refunds = (int) ($refundsByOrder[$order->id] ?? 0);
             $netRevenue = max(0, (int) $order->price_amount - $refunds);
             $discount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
-            $cogs = self::costOfGoods($order, $cancelledShipments[$order->id] ?? collect());
+            $cogs = self::costOfGoods($order, $unitsOut[$order->id] ?? []);
             $netMargin = $netRevenue - $cogs - (int) ($order->gateway_fee ?? 0);
 
             if (! isset($grouped[$code])) {
@@ -276,35 +275,33 @@ final class FinanceReportService
 
     /**
      * Cost of the goods an order sold, from the items' cost snapshot. A
-     * cancelled order sold only the goods its cancel did not put back into
-     * stock (a parcel already shipped): its sale and refund stay in the
-     * reports, and so does the cost of those parcels' lines.
+     * cancelled order sold only the units that never came back into stock.
+     * Every stock movement of an order (checkout reservation, cancel release,
+     * return restock, allocation override) is a Shopper inventory history row
+     * that references the order, so their sum per product is that count.
      *
-     * @param  Collection<int, OrderShipment>|null  $shipments  the order's shipments with their lines, loaded when null
+     * @param  array<string, int>|null  $unitsOut  units out of stock per "type:id", loaded when null
      */
-    public static function costOfGoods(Order $order, ?Collection $shipments = null): int
+    public static function costOfGoods(Order $order, ?array $unitsOut = null): int
     {
         if ($order->status !== OrderStatus::Cancelled) {
             return (int) $order->items->sum(static fn ($item): int => (int) ($item->unit_cost_amount ?? 0) * (int) $item->quantity);
         }
 
-        $shipments ??= OrderShipment::query()->with('lines')->where('order_id', $order->id)->get();
-        $unitCosts = $order->items
-            ->mapWithKeys(static fn ($item): array => [$item->product_type.':'.$item->product_id => (int) ($item->unit_cost_amount ?? 0)]);
+        $unitsOut ??= self::unitsOutOfCancelled(collect([$order]))[$order->id] ?? [];
 
-        return (int) ReleaseOrderShipmentStock::unreleasedShipments($order, $shipments)
-            ->flatMap(static fn (OrderShipment $shipment) => $shipment->lines)
-            ->sum(static fn (OrderShipmentLine $line): int => (int) ($unitCosts[$line->purchasable_type.':'.$line->purchasable_id] ?? 0) * (int) $line->qty);
+        return (int) $order->items->sum(static fn ($item): int => (int) ($item->unit_cost_amount ?? 0)
+            * min((int) $item->quantity, max(0, $unitsOut[$item->product_type.':'.$item->product_id] ?? 0)));
     }
 
     /**
-     * The shipments, with their lines, of the cancelled orders in $orders: what
-     * costOfGoods() needs for them, in two queries for the whole report.
+     * Units each cancelled order in $orders still holds out of stock, per
+     * product, in one query for the whole report.
      *
      * @param  Collection<int, Order>  $orders
-     * @return array<int, Collection<int, OrderShipment>>
+     * @return array<int, array<string, int>>
      */
-    private function shipmentsOfCancelled(Collection $orders): array
+    private static function unitsOutOfCancelled(Collection $orders): array
     {
         $ids = $orders->filter(static fn (Order $order): bool => $order->status === OrderStatus::Cancelled)->pluck('id')->all();
 
@@ -312,7 +309,20 @@ final class FinanceReportService
             return [];
         }
 
-        return OrderShipment::query()->with('lines')->whereIn('order_id', $ids)->get()->groupBy('order_id')->all();
+        $unitsOut = [];
+
+        InventoryHistory::query()
+            ->selectRaw('reference_id, stockable_type, stockable_id, SUM(quantity) as quantity')
+            ->where('reference_type', (new Order)->getMorphClass())
+            ->whereIn('reference_id', $ids)
+            ->groupBy('reference_id', 'stockable_type', 'stockable_id')
+            ->toBase()
+            ->get()
+            ->each(static function (object $row) use (&$unitsOut): void {
+                $unitsOut[(int) $row->reference_id][$row->stockable_type.':'.$row->stockable_id] = -(int) $row->quantity;
+            });
+
+        return $unitsOut;
     }
 
     /**

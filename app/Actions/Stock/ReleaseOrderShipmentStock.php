@@ -110,31 +110,6 @@ final class ReleaseOrderShipmentStock
     }
 
     /**
-     * The shipments whose stock is still out of the warehouses after the
-     * releases recorded on the order: none once the whole order was given
-     * back, otherwise every shipment outside released_shipment_ids except an
-     * origin superseded by its reship (its replacement carries the goods).
-     *
-     * @param  Collection<int, OrderShipment>  $shipments  every shipment of the order
-     * @return Collection<int, OrderShipment>
-     */
-    public static function unreleasedShipments(Order $order, Collection $shipments): Collection
-    {
-        $metadata = self::metadata($order);
-
-        if (self::releasedWholeOrder($metadata)) {
-            return $shipments->take(0);
-        }
-
-        $releasedIds = self::releasedShipmentIds($metadata);
-
-        return $shipments->reject(
-            static fn (OrderShipment $shipment): bool => in_array((int) $shipment->id, $releasedIds, true)
-                || self::isSupersededInOrder($shipment, $shipments),
-        )->values();
-    }
-
-    /**
      * @param  array<string, mixed>  $metadata
      */
     private static function releasedWholeOrder(array $metadata): bool

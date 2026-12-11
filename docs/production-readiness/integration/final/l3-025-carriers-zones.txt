@@ -1,0 +1,9 @@
+# L3-025 run 2026-12-11T17:18:14.191Z
+active_shipping_provider before: {"active_shipping_provider":null}; | shipping | (empty: first configured, set SHIPPING_PROVIDER to choose) | komerce | - |
+quote 1 carriers: ["lion","jne","jnt","spx","sap"] (5 rates); footer: ["jnt","jne","ide","lion","sap","spx"]
+Lion Parcel switched off in /cpanel/setting/carriers: quote carriers ["jne","jnt","spx","sap"]; footer ["jnt","jne","ide","sap","spx"]
+Lion Parcel switched on again: quote carriers ["lion","jne","jnt","spx","sap"]; footer ["jnt","jne","ide","lion","sap","spx"]
+zone option added in /cpanel/setting/zones: {"id":4,"name":"FV Kurir Toko 1797009495298","price":12345,"carrier_id":1,"zone_id":1,"is_enabled":true}
+shipping provider switched to none: | shipping | none | none (Shopper manual) | komerce |
+manual-mode quote: [{"service_code":4,"service_name":"FV Kurir Toko 1797009495298","amount":12345,"currency":"IDR","carrier_code":"manual","estimated_days":null,"description":"Opsi uji akhir L3-025","carrier_name":"Kurir Toko / Pengiriman Lokal","carrier_logo":"http://127.0.0.1:8180/images/couriers/manual.svg?v=1796982047","driver":"manual","carrier_id":1},{"service_code":1,"service_name":"Reguler","amount":15000,"currency":"IDR","carrier_code":"manual","estimated_days":null,"description":"Pengiriman reguler 3-5 hari kerja (tarif flat cadangan).","carrier_name":"Kurir Toko / Pengiriman Lokal","carrier_logo":"http://127.0.0.1:8180/images/couriers/manual.svg?v=1796982047","driver":"manual","carrier_id":1}]; footer ["manual"]
+restored: active_shipping_provider [], | shipping | (empty: first configured, set SHIPPING_PROVIDER to choose) | komerce | - |; lion is_enabled=true; zone option deleted

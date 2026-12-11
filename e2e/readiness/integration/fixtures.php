@@ -139,6 +139,12 @@ function csaState(): array
 }
 
 $result = match ($argv[1] ?? '') {
+    'carrier' => DB::table('sh_carriers')->where('slug', $argv[2])->first(['id', 'name', 'slug', 'driver', 'is_enabled']),
+    'carrier-set' => DB::table('sh_carriers')->where('slug', $argv[2])->update(['is_enabled' => $argv[3] === 'true', 'updated_at' => now()]),
+    'carrier-options' => DB::table('sh_carrier_options')->orderBy('id')->get(['id', 'name', 'price', 'carrier_id', 'zone_id', 'is_enabled']),
+    'carrier-option-delete' => DB::table('sh_carrier_options')->where('name', $argv[2])->delete(),
+    'payment-method' => DB::table('sh_payment_methods')->where('slug', $argv[2])->first(['id', 'title', 'slug', 'driver', 'is_enabled']),
+    'payment-method-set' => DB::table('sh_payment_methods')->where('slug', $argv[2])->update(['is_enabled' => $argv[3] === 'true', 'updated_at' => now()]),
     'order' => order((string) $argv[2]),
     'discount' => Discount::query()->where('code', $argv[2])->firstOrFail(['id', 'code', 'type', 'value', 'total_use', 'is_active', 'start_at', 'end_at', 'apply_to', 'eligibility', 'min_required']),
     'discount-deactivate' => Discount::query()->where('code', $argv[2])->update(['is_active' => false]),

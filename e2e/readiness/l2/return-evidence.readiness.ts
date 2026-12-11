@@ -25,3 +25,20 @@ test('L2-010 customer attaches evidence to a partial return', async ({ page }) =
     expect(await response.body()).toEqual(receipt.buffer);
 });
 
+
+test('L2-010 staff opens the evidence on order detail', async ({ page }) => {
+    const orderId = process.env.QA_L2_TRANSFER_ORDER ?? '52';
+    await page.goto('/cpanel/login');
+    await page.waitForFunction(() => Reflect.has(window, 'Livewire'));
+    await page.getByRole('textbox', { name: /email/i }).fill('admin@oceanmall.test');
+    await page.locator('#form\\.password').fill('password123');
+    await page.getByRole('button', { name: 'Masuk', exact: true }).click();
+    await expect(page).toHaveURL(/\/cpanel\/dashboard/);
+    await page.goto(`/cpanel/orders/${orderId}/detail`);
+
+    const link = page.getByRole('link', { name: 'Bukti retur 1', exact: true });
+    await expect(link).toBeVisible();
+    const response = await page.request.get(await link.getAttribute('href') ?? '');
+    expect(response.headers()['content-type']).toBe('image/png');
+    expect(await response.body()).toEqual(receipt.buffer);
+});

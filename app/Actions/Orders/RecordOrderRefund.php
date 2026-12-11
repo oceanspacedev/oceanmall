@@ -122,7 +122,19 @@ final class RecordOrderRefund
                 ], static fn (mixed $v): bool => $v !== null),
             ]);
 
-            $refund = OrderRefund::query()->create([
+            // Cancelling a paid order in cpanel opens an awaiting refund ticket:
+            // the money recorded here is that refund, not a second one.
+            $ticket = $returnRequestId === null && $dispute === null
+                ? OrderRefund::query()
+                    ->where('order_id', $lockedOrder->id)
+                    ->where('status', OrderRefundStatus::Awaiting->value)
+                    ->whereNull('return_request_id')
+                    ->whereNull('payment_dispute_id')
+                    ->oldest('id')
+                    ->first()
+                : null;
+
+            $refund = ($ticket ?? new OrderRefund)->fill([
                 'order_id' => $lockedOrder->id,
                 'user_id' => $lockedOrder->customer_id,
                 'reason' => $cleanReason,
@@ -141,6 +153,7 @@ final class RecordOrderRefund
                 'processed_at' => now(),
                 'metadata' => json_encode(['refunded_by' => $actor->id], JSON_THROW_ON_ERROR),
             ]);
+            $refund->save();
 
             if ($dispute === null || in_array($lockedOrder->payment_status, [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded], true)) {
                 $newTotal = $alreadyRefunded + $amount;

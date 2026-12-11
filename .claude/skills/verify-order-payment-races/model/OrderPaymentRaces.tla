@@ -32,6 +32,7 @@ CONSTANTS
     RetryHoldsPaymentLock,    \* RetryOrderPayment holds OrderPaymentLock and re-reads the order
     RetryCancelsPreviousCharge, \* RetryKomercePayment cancels a pending Payment API charge before it opens the next
     RetryRechecksOrder,       \* RetryKomercePayment refuses, after closing the old charge, an order paid, refunded or closed meanwhile
+    RetryPersistRechecksOrder, \* CreateKomercePayment saves the new charge only for an order still open under its row lock
     CancelHoldsPaymentLock,   \* staff / customer cancel and orders:expire-unpaid hold OrderPaymentLock and re-read the order
     LateCaptureIsDisputed,    \* MarkOrderPaidFromKomerce records a paid charge that is not the order's capture as a dispute
     StrictTiming              \* FALSE: a staff refund never lands inside pay again's create call (see StaffRefunds)
@@ -519,7 +520,10 @@ RetryMarksFailed ==
                    stockReleases, discountHeld, couponUse, couponReleases, parcel,
                    lockHolder, pcW, pcC, snap, prevR, pcF, ghost>>
 
-\* CreateKomercePayment::handle -> initiatePayment: Komerce opens charge 2.
+\* CreateKomercePayment::handle -> initiatePayment (30-40): Komerce opens
+\* charge 2. No lock spans this call, so a charge opened for an order closed
+\* meanwhile breaks NoChargeForClosedOrder even when the save below refuses
+\* it: the charge exists at the provider (D-L6-04).
 RetryCreatesCharge ==
     /\ pcR = "create"
     /\ remote' = [remote EXCEPT ![2] = "pending"]
@@ -529,13 +533,18 @@ RetryCreatesCharge ==
                    stockReleases, discountHeld, couponUse, couponReleases, parcel,
                    lockHolder, pcW, pcC, snap, prevR, pcF>>
 
-\* persistResult: the pending transaction and komerce.payment_ref; the
-\* customer is shown the charge from here on.
+\* CreateKomercePayment::handle (46-57), one transaction under the order row
+\* lock: an order that holds a capture or was closed meanwhile is refused
+\* (PaymentRetryRefused) and nothing is saved. Otherwise persistResult saves
+\* the pending transaction and komerce.payment_ref; the customer is shown the
+\* charge from here on.
 RetryPersists ==
     /\ pcR = "persist"
-    /\ txn' = [txn EXCEPT ![2] = "pending"]
-    /\ ref' = 2
-    /\ ghost' = [ghost EXCEPT !.chargeForClosed = @ \/ Closed]
+    /\ IF RetryPersistRechecksOrder /\ (HoldsCapture \/ Closed)
+          THEN UNCHANGED <<txn, ref, ghost>>
+          ELSE /\ txn' = [txn EXCEPT ![2] = "pending"]
+               /\ ref' = 2
+               /\ ghost' = [ghost EXCEPT !.chargeForClosed = @ \/ Closed]
     /\ pcR' = "unlock"
     /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, remote, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel,
@@ -554,10 +563,11 @@ RetryEnds ==
    the order lock (lines 43-173). At most two: a partial one, then the rest. *)
 \* Timing assumption, not code: a refund follows a person reading the paid
 \* order, so unless StrictTiming it never lands between pay again's last
-\* re-check (RetryMarksFailed) and the moment it saves the new charge, which
-\* is one Komerce create call (D-L6-04, scripts/qa/l6/scenarios/L6-11).
+\* re-check (RetryMarksFailed) and Komerce opening the new charge, which is
+\* one create call (D-L6-04, scripts/qa/l6/scenarios/L6-11). A refund after
+\* that call is the save's to refuse (RetryPersists).
 StaffRefunds(full) ==
-    /\ StrictTiming \/ pcR \notin {"create", "persist"}
+    /\ StrictTiming \/ pcR # "create"
     /\ refunds < 2
     /\ pay \in {"paid", "partially_refunded"}
     /\ refunds' = refunds + 1

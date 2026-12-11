@@ -15,4 +15,5 @@ partial-refund-repaid	MarkPaidKeepsRefunds	manual	RefundedOrderNeverRepaid	a pro
 refund-repaid-twice-fired	MarkPaidKeepsRefunds	manual	OrderPaidFiresOnce	same case: OrderPaid fires a second time
 refunded-order-repaid	MarkPaidRefusesClosed	manual	RefundedOrderNeverRepaid	a proof approved after a full refund marks the order paid again
 retry-ignores-refund	RetryRechecksOrder	qrisly	NoChargeForClosedOrder	D-L6-03: pay again opens a QR for an order refunded while it ran
+retry-saves-charge-for-closed	RetryPersistRechecksOrder	qrisly	NoChargeForClosedOrder	D-L6-03 follow-up (5a3f206): a QR generated while the order was paid and refunded is saved and shown
 refund-inside-retry-gap	StrictTiming=TRUE	qrisly	NoChargeForClosedOrder	D-L6-04 (open): a refund inside pay again's check-to-create gap still gets a new QR

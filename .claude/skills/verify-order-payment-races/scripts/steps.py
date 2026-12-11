@@ -92,6 +92,8 @@ def explain(output: str) -> list[str]:
             c=c or "?", a={"expiry": "orders:expire-unpaid", "staff": "the cancel"}.get(actor.strip('"'), actor),
             snap=snap.group(1) if snap else "?", prev=prev_charge,
         )
+        if name == "RetryPersists" and prev.get("ref") == cur.get("ref"):
+            text = "the retry locks the order, finds it paid or closed and refuses to save charge 2 (PaymentRetryRefused)"
         if name == "CancelRemote" and prev.get("remote") == cur.get("remote"):
             text += " (nothing to cancel: QRISLY has no cancel call, or the charge is not pending)"
         changes = [f"{k}={cur[k]}" for k in SHOWN if k in cur and prev.get(k) != cur[k]]

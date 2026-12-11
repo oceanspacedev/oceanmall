@@ -67,6 +67,19 @@ final class CpanelOrderReadAuthzTest extends TestCase
             ->test(RecentOrders::class)
             ->assertForbidden();
 
+        // Staff who may list orders but not read them are refused the invoice,
+        // as they are the order page (Order\Detail::mount needs read_orders).
+        $browseOnly = User::factory()->create(['email' => 'inv-browse-only@example.com']);
+        $browseOnly->givePermissionTo(['access_dashboard', 'browse_orders']);
+
+        $this->actingAs($browseOnly)
+            ->get(route('shopper.orders.detail', $order))
+            ->assertRedirect(route('shopper.forbidden'));
+
+        $this->actingAs($browseOnly)
+            ->get(route('cpanel.orders.invoice', $order))
+            ->assertRedirect(route('shopper.forbidden'));
+
         // Staff with read_orders and admin can view both.
         $this->actingAs($orderStaff)
             ->get(route('cpanel.orders.invoice', $order))

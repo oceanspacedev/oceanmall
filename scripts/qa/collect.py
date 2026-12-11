@@ -45,6 +45,10 @@ for folder in sorted(LANES.glob("*/docs/production-readiness/lanes/*")):
     lane = folder.name.upper()
     worktree = folder.parents[3]
 
+    # A review checkout is a copy of a lane branch: counting it would double the lane.
+    if worktree.name.startswith("review-"):
+        continue
+
     if (folder / "scenarios.tsv").is_file():
         for row in rows(folder / "scenarios.tsv"):
             if not row.get("id"):

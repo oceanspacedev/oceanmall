@@ -332,7 +332,9 @@ final class KomerceDeliveryFulfillment
             'Order RajaOngkir destination id',
         );
 
-        $deliveryRate = $this->deliveryRate($shipment);
+        $paymentMethod = $this->paymentMethod($order);
+        $codValue = $paymentMethod === 'COD' ? $this->codValueForShipment($order, $shipment) : null;
+        $deliveryRate = $this->deliveryRate($shipment, $codValue);
         $orderDetails = $this->orderDetails($shipment, $order);
         if ($orderDetails === []) {
             throw new RuntimeException('Shipment must contain at least one order detail.');
@@ -390,7 +392,13 @@ final class KomerceDeliveryFulfillment
             data_get($shippingAddress, 'email'),
             $order->customer?->email,
         ]) ?? $shipperEmail;
-        $paymentMethod = $this->paymentMethod($order);
+        $additionalCost = $this->requiredNonNegativeInteger(
+            $deliveryRate['additional_cost'] ?? 0,
+            'Delivery rate additional_cost',
+        );
+        if ($codValue !== null) {
+            $orderDetails = $this->codOrderDetails($orderDetails, max(0, $codValue - $shippingCost - $additionalCost));
+        }
 
         $payload = [
             'order_date' => now('Asia/Jakarta')->format('Y-m-d'),
@@ -420,12 +428,10 @@ final class KomerceDeliveryFulfillment
             'shipping_cashback' => $shippingCashback,
             'payment_method' => $paymentMethod,
             'service_fee' => $paymentMethod === 'COD' ? $serviceFee : 0,
-            'additional_cost' => $this->requiredNonNegativeInteger(
-                $deliveryRate['additional_cost'] ?? 0,
-                'Delivery rate additional_cost',
-            ),
+            'additional_cost' => $additionalCost,
             'grand_total' => $this->requiredNonNegativeInteger(
-                $deliveryRate['grandtotal']
+                $codValue
+                    ?? $deliveryRate['grandtotal']
                     ?? $deliveryRate['grand_total']
                     ?? (array_sum(array_map(
                         static fn (array $detail): int => (int) ($detail['subtotal'] ?? 0),
@@ -433,12 +439,7 @@ final class KomerceDeliveryFulfillment
                     )) + $shippingCost),
                 'Delivery rate grandtotal',
             ),
-            'cod_value' => $this->requiredNonNegativeInteger(
-                $paymentMethod === 'COD'
-                    ? $this->codValueForShipment($order, $shipment, $deliveryRate)
-                    : 0,
-                'Delivery rate cod_value',
-            ),
+            'cod_value' => $codValue ?? 0,
             'insurance_value' => $this->requiredNonNegativeInteger(
                 $deliveryRate['insurance_value'] ?? 0,
                 'Delivery rate insurance_value',
@@ -514,20 +515,56 @@ final class KomerceDeliveryFulfillment
         return $recordedCost;
     }
 
-    /**
-     * @param  array<string, mixed>  $deliveryRate
-     */
-    private function codValueForShipment(Order $order, OrderShipment $shipment, array $deliveryRate): int
+    private function codValueForShipment(Order $order, OrderShipment $shipment): int
     {
         $allocated = resolve(OrderShipmentOpsPresenter::class)->allocateCodAmounts($order);
-        $prorated = $allocated[(int) $shipment->id] ?? max(0, (int) $order->price_amount);
-        $rateCodValue = $deliveryRate['cod_value'] ?? 0;
 
-        if (is_numeric($rateCodValue) && (int) $rateCodValue > 0) {
-            return min((int) $rateCodValue, $prorated);
+        return $allocated[(int) $shipment->id] ?? max(0, (int) $order->price_amount);
+    }
+
+    /**
+     * Komerce requires the COD total to match its item subtotals plus shipping.
+     *
+     * @param  list<array<string, mixed>>  $details
+     * @return list<array<string, mixed>>
+     */
+    private function codOrderDetails(array $details, int $goodsValue): array
+    {
+        $gross = array_sum(array_column($details, 'subtotal'));
+        if ($gross === $goodsValue) {
+            return $details;
         }
 
-        return $prorated;
+        $totalWeight = $gross ?: array_sum(array_column($details, 'qty'));
+        $pricedDetails = [];
+        $weight = 0;
+        $allocated = 0;
+
+        foreach ($details as $detail) {
+            $weight += $gross > 0 ? $detail['subtotal'] : $detail['qty'];
+            $cumulative = (int) round($goodsValue * ($weight / $totalWeight));
+            $subtotal = $cumulative - $allocated;
+            $allocated = $cumulative;
+            $unitPrice = intdiv($subtotal, $detail['qty']);
+            $extraUnits = $subtotal % $detail['qty'];
+            $regularUnits = $detail['qty'] - $extraUnits;
+
+            $pricedDetails[] = array_replace($detail, [
+                'product_price' => $unitPrice,
+                'qty' => $regularUnits,
+                'subtotal' => $unitPrice * $regularUnits,
+            ]);
+
+            if ($extraUnits > 0) {
+                $pricedDetails[] = array_replace($detail, [
+                    'product_price' => $unitPrice + 1,
+                    'qty' => $extraUnits,
+                    'subtotal' => ($unitPrice + 1) * $extraUnits,
+                ]);
+            }
+        }
+
+        return $pricedDetails;
     }
 
     /**
@@ -1032,25 +1069,25 @@ final class KomerceDeliveryFulfillment
     /**
      * @return array<string, mixed>
      */
-    private function deliveryRate(OrderShipment $shipment): array
+    private function deliveryRate(OrderShipment $shipment, ?int $codValue): array
     {
         $rate = data_get($this->decodeMetadata($shipment->metadata), 'rate');
-        $isCod = $this->paymentMethod($shipment->order) === 'COD';
-
         if (is_array($rate) && $this->isOfficialDeliveryTariff($rate)) {
             // Checkout quotes with is_cod=false (service_fee=0) before the customer
             // chooses a payment method. Komerce Store Order rejects COD orders whose
             // service_fee is 0 ("service fee is invalid"), so re-quote with is_cod=true.
-            if (! $isCod || (int) ($rate['service_fee'] ?? 0) > 0 || ($rate['cod_quoted'] ?? false) === true) {
+            $quotedTotal = (int) ($rate['grandtotal'] ?? $rate['grand_total'] ?? 0);
+            if ($codValue === null || ($quotedTotal === $codValue
+                && ((int) ($rate['service_fee'] ?? 0) > 0 || ($rate['cod_quoted'] ?? false) === true))) {
                 return $rate;
             }
 
-            $codRate = $this->rateFromDeliveryCalculate($shipment, $rate);
+            $codRate = $this->rateFromDeliveryCalculate($shipment, $rate, $codValue);
 
             return $codRate ?? $rate;
         }
 
-        $fromCalculate = $this->rateFromDeliveryCalculate($shipment, is_array($rate) ? $rate : []);
+        $fromCalculate = $this->rateFromDeliveryCalculate($shipment, is_array($rate) ? $rate : [], $codValue);
 
         if ($fromCalculate !== null) {
             return $fromCalculate;
@@ -1067,7 +1104,7 @@ final class KomerceDeliveryFulfillment
      * @param  array<string, mixed>  $costRate
      * @return array<string, mixed>|null
      */
-    private function rateFromDeliveryCalculate(OrderShipment $shipment, array $costRate): ?array
+    private function rateFromDeliveryCalculate(OrderShipment $shipment, array $costRate, ?int $codValue): ?array
     {
         $originPin = $this->originPinPoint($shipment);
         $destinationPin = $this->destinationPinPoint($shipment);
@@ -1087,7 +1124,9 @@ final class KomerceDeliveryFulfillment
         );
 
         $weightKilograms = $this->shipmentWeightKilograms($shipment);
-        $itemValue = $this->shipmentItemValue($shipment);
+        $itemValue = $codValue === null
+            ? $this->shipmentItemValue($shipment)
+            : max(1, $codValue - (int) $this->expectedCostForRateValidation($shipment, $shipment->order));
         $wantedName = RajaOngkirCourier::deliveryName(
             (string) ($costRate['carrier_code'] ?? $shipment->carrier_code ?? ''),
             is_string($costRate['shipping_name'] ?? null) ? (string) $costRate['shipping_name'] : (string) ($shipment->carrier_name ?? ''),
@@ -1097,7 +1136,7 @@ final class KomerceDeliveryFulfillment
             $wantedName,
         );
 
-        $isCod = $this->paymentMethod($shipment->order) === 'COD';
+        $isCod = $codValue !== null;
 
         $response = resolve(ShippingDeliveryClient::class)->calculate(
             $originId,

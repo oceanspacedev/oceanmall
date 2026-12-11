@@ -293,6 +293,15 @@ final class CodCompatibilityAndPaymentFilterTest extends VendorPackageTierTestCa
         $this->assertSame((int) $order->price_amount, array_sum($codValues));
         foreach ($storeRequests as $req) {
             $this->assertSame('COD', $req->data()['payment_method'] ?? null);
+            $payload = $req->data();
+            $this->assertSame($payload['cod_value'], $payload['grand_total']);
+            $this->assertSame(
+                $payload['grand_total'],
+                array_sum(array_column($payload['order_details'], 'subtotal')) + $payload['shipping_cost'],
+            );
+            foreach ($payload['order_details'] as $item) {
+                $this->assertSame($item['product_price'] * $item['qty'], $item['subtotal']);
+            }
         }
 
         // Cancelling one shipment reassigns full remaining payable COD amount to the single active parcel

@@ -8,9 +8,11 @@ use App\Models\User;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Laravel\Fortify\Features;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Shopper\Livewire\Pages\Auth\Login as PanelLogin;
 use Shopper\Livewire\Pages\Customers\Show;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -116,6 +118,87 @@ final class RevokedAccountLoginTest extends TestCase
         $this->assertGuest();
         Event::assertNotDispatched(Login::class);
         $this->assertSame(['recovery-code-1'], $customer->fresh()?->recoveryCodes(), 'the recovery code was spent');
+    }
+
+    /**
+     * Shopper's panel challenge spent the recovery code, and fired Login,
+     * before the panel refused the account suspended since the password step.
+     */
+    public function test_a_suspended_staff_member_spends_no_recovery_code_on_the_panel_challenge(): void
+    {
+        config()->set('shopper.auth.2fa_enabled', true);
+        $this->configureShopperCpanel();
+        $staff = User::factory()->create([
+            'store_two_factor_secret' => encrypt('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'),
+            'store_two_factor_recovery_codes' => encrypt(json_encode(['cpanel-recovery-one'])),
+        ]);
+        $staff->assignRole(config('shopper.admin.roles.admin'));
+
+        $login = Livewire::test(PanelLogin::class)
+            ->set('data.email', $staff->email)
+            ->set('data.password', 'password')
+            ->call('authenticate')
+            ->assertHasNoErrors();
+        $this->assertNotNull($login->get('challengedUserId'));
+
+        $staff->suspend();
+        Event::fake([Login::class]);
+
+        $login->set('useRecoveryCode', true)
+            ->set('twoFactorData.recovery_code', 'cpanel-recovery-one')
+            ->call('authenticate')
+            ->assertHasErrors(['data.email' => __('Your staff account has been suspended.')]);
+
+        $this->assertSame(['cpanel-recovery-one'], $staff->fresh()?->getStoreAuthenticationRecoveryCodes(), 'the recovery code was spent');
+        Event::assertNotDispatched(Login::class);
+        $this->assertGuest();
+    }
+
+    /** Anonymizing does not clear a suspension: the account still belongs to no one. */
+    public function test_an_anonymized_account_fails_like_a_wrong_password_even_while_suspended(): void
+    {
+        $customer = $this->revoke($this->customer(), 'anonymize');
+        $customer->suspend();
+
+        $this->post('/login', ['email' => $customer->email, 'password' => 'password'])
+            ->assertSessionHasErrors(['email' => __('auth.failed')]);
+        $this->assertGuest();
+
+        $this->postJson('/api/v1/auth/login', ['email' => $customer->email, 'password' => 'password'])
+            ->assertStatus(422)
+            ->assertExactJson(['message' => 'Email atau kata sandi salah.']);
+
+        Livewire::test(PanelLogin::class)
+            ->set('data.email', $customer->email)
+            ->set('data.password', 'password')
+            ->call('authenticate')
+            ->assertHasErrors(['data.email' => __('shopper::pages/auth.login.failed')]);
+        $this->assertGuest();
+    }
+
+    /**
+     * The panel answers an account it refuses before Shopper signs it in. That
+     * answer comes after the panel's attempt limit, as Shopper's own does, so
+     * it never tells a correct password apart once guessing is paused.
+     */
+    public function test_the_panel_tells_a_refused_account_apart_only_within_its_attempt_limit(): void
+    {
+        $customer = $this->revoke($this->customer(), 'suspend');
+        $login = Livewire::test(PanelLogin::class)->set('data.email', $customer->email);
+
+        foreach (range(1, 5) as $attempt) {
+            $login->set('data.password', 'wrong-'.$attempt)
+                ->call('authenticate')
+                ->assertHasErrors(['data.email' => __('shopper::pages/auth.login.failed')]);
+        }
+
+        $login->set('data.password', 'password')->call('authenticate');
+
+        $this->assertStringStartsWith(
+            Str::before(__('shopper::pages/auth.login.throttled'), ':seconds'),
+            (string) $login->errors()->first('data.email'),
+        );
+        $this->assertGuest();
     }
 
     private function customer(bool $twoFactor = false): User

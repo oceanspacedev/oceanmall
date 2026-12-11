@@ -6,8 +6,10 @@ namespace Tests\Feature\Security;
 
 use App\Models\Product;
 use App\Models\User;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -37,6 +39,8 @@ final class RevokedAccountSessionTest extends TestCase
     private const STREET = 'Jl. Kenanga 17';
 
     private ?string $sessionFiles = null;
+
+    private bool $panelConfigured = false;
 
     /** @return array<string, array{string}> */
     public static function sessionDrivers(): array
@@ -184,6 +188,87 @@ final class RevokedAccountSessionTest extends TestCase
         $this->browse($cookies, '/cart')->assertInertia(fn (Assert $page) => $page->where('cart', null));
     }
 
+    /** @return array<string, array{string}> */
+    public static function panelRefusals(): array
+    {
+        return [
+            'suspended customer' => ['suspend'],
+            'anonymized customer' => ['anonymize'],
+            'storefront customer' => ['none'],
+        ];
+    }
+
+    /**
+     * Shopper's /cpanel login signed the account in, which hands the session
+     * the customer's cart, and only then asked whether the panel takes the
+     * account. Its refusal signed out again and left the cart to the guest.
+     */
+    #[DataProvider('panelRefusals')]
+    public function test_a_panel_login_the_panel_refuses_leaves_no_cart_in_the_session(string $revocation): void
+    {
+        $this->useSessionDriver('database');
+        $this->configurePanel();
+        $customer = $this->customer();
+        $this->cartWithAddress($customer);
+
+        if ($revocation !== 'none') {
+            $this->revoke($customer, $revocation);
+        }
+
+        $logins = collect();
+        Event::listen(Login::class, static fn (Login $event) => $logins->push($event->user->getAuthIdentifier()));
+
+        [$response, $cookies] = $this->panelLogin((string) $customer->fresh()?->email);
+
+        $this->assertSame([match ($revocation) {
+            'suspend' => __('Your staff account has been suspended.'),
+            'anonymize' => __('shopper::pages/auth.login.failed'),
+            'none' => __('This account cannot access the store operations panel.'),
+        }], json_decode((string) $response->json('components.0.snapshot'), true)['memo']['errors']['data.email'] ?? null);
+        $this->assertSame([], $logins->all(), 'the refused panel login fired Login');
+
+        $this->browse($cookies, '/cart')
+            ->assertOk()
+            ->assertDontSee(self::STREET)
+            ->assertInertia(fn (Assert $page) => $page->where('cart', null));
+        $this->assertGuest();
+    }
+
+    /**
+     * A guest session still holding a customer's cart, such as one left by a
+     * refused panel login before that refusal moved ahead of the sign-in, shows
+     * no cart. A guest's own cart is unaffected.
+     */
+    public function test_a_guest_session_shows_only_a_guest_cart(): void
+    {
+        $customer = $this->customer();
+        $customerCart = $this->cartWithAddress($customer);
+        $guestCart = Cart::query()->create(['currency_code' => 'IDR']);
+        $cartKey = (string) config('shopper.cart.session.key', 'shopper_cart');
+
+        $this->withSession([$cartKey => $customerCart->id])
+            ->get('/cart')
+            ->assertOk()
+            ->assertDontSee(self::STREET)
+            ->assertInertia(fn (Assert $page) => $page->where('cart', null));
+
+        $this->startNewProcess();
+        $this->flushSession();
+
+        $this->withSession([$cartKey => $guestCart->id])
+            ->get('/cart')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('cart.id', $guestCart->id));
+    }
+
+    private function configurePanel(): void
+    {
+        if (! $this->panelConfigured) {
+            $this->configureShopperCpanel();
+            $this->panelConfigured = true;
+        }
+    }
+
     private function useSessionDriver(string $driver): void
     {
         if ($driver === 'file') {
@@ -219,12 +304,51 @@ final class RevokedAccountSessionTest extends TestCase
         ]));
         $response->assertRedirect();
 
+        $cookies = $this->cookiesOf($response);
+        $this->assertArrayHasKey((string) config('session.cookie'), $cookies);
+
+        return $cookies;
+    }
+
+    /**
+     * Submits the /cpanel login form the way a browser does: the page hands
+     * out the component, Livewire posts the typed credentials back.
+     *
+     * @return array{TestResponse, array<string, string>} the update response, and the cookies the browser keeps
+     */
+    private function panelLogin(string $email): array
+    {
+        $page = $this->browse([], route('shopper.login', absolute: false))->assertOk();
+        $cookies = $this->cookiesOf($page);
+
+        preg_match_all('/wire:snapshot="([^"]+)"/', (string) $page->getContent(), $matches);
+        $snapshot = collect($matches[1])
+            ->map(static fn (string $encoded): string => html_entity_decode($encoded, ENT_QUOTES))
+            ->first(static fn (string $snapshot): bool => data_get(json_decode($snapshot, true), 'memo.name') === 'shopper-auth.login');
+        $this->assertNotNull($snapshot, 'the /cpanel login page carries no login component');
+
+        $this->startNewProcess();
+        $this->defaultCookies = [];
+        $response = $this->withCookies($cookies)
+            ->withCredentials()
+            ->withHeaders(['X-Livewire' => 'true'])
+            ->postJson('/livewire/update', ['components' => [[
+                'snapshot' => $snapshot,
+                'updates' => ['data.email' => $email, 'data.password' => 'password'],
+                'calls' => [['path' => '', 'method' => 'authenticate', 'params' => []]],
+            ]]])
+            ->assertOk();
+
+        return [$response, [...$cookies, ...$this->cookiesOf($response)]];
+    }
+
+    /** @return array<string, string> */
+    private function cookiesOf(TestResponse $response): array
+    {
         $cookies = [];
         foreach ($response->headers->getCookies() as $cookie) {
             $cookies[$cookie->getName()] = (string) $response->getCookie($cookie->getName())?->getValue();
         }
-
-        $this->assertArrayHasKey((string) config('session.cookie'), $cookies);
 
         return $cookies;
     }
@@ -237,7 +361,7 @@ final class RevokedAccountSessionTest extends TestCase
             return;
         }
 
-        $this->configureShopperCpanel();
+        $this->configurePanel();
         $admin = User::factory()->create();
         $admin->assignRole(config('shopper.admin.roles.admin'));
         Livewire::actingAs($admin)

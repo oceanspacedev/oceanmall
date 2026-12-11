@@ -86,6 +86,31 @@ final class ReconcileOrderTotalTest extends TestCase
         $this->assertSame(2, $exit);
     }
 
+    /**
+     * Shopper stores the tax of the country's zone; checkout charged the
+     * province's when the address had one. Rp100.000 with 10% added by the
+     * country and 5% added by the province: checkout charged Rp105.000 and the
+     * order stores a tax of Rp10.000. Only a price below the untaxed sum is
+     * still provably wrong, because a tax is never negative.
+     */
+    public function test_the_stored_tax_is_not_the_charged_one_while_a_province_has_its_own_tax_zone(): void
+    {
+        TaxZone::query()->create([
+            'country_id' => Country::factory()->create()->id,
+            'province_code' => 'JK',
+            'is_tax_inclusive' => false,
+        ]);
+        $this->order('ORD-PROVINCE-ADDED', price: 105000, unit: 100000, rate: 10, lineTax: 10000, shipping: 0);
+        $this->order('ORD-PROVINCE-ONLY', price: 105000, unit: 100000, rate: null, lineTax: 0, shipping: 0);
+        $this->order('ORD-BELOW-ITEMS', price: 99000, unit: 100000, rate: 10, lineTax: 10000, shipping: 0);
+
+        [$exit, $lines] = $this->reconcile();
+
+        $this->assertSame(['ORD-BELOW-ITEMS'], $this->ordersIn($lines, 'ORDER_TOTAL'), implode("\n", $lines));
+        $this->assertSame(['ORD-PROVINCE-ADDED', 'ORD-PROVINCE-ONLY'], $this->ordersIn($lines, 'AMBIGUOUS'), implode("\n", $lines));
+        $this->assertSame(1, $exit);
+    }
+
     private function order(string $number, int $price, int $unit, ?float $rate, int $lineTax, int $shipping): void
     {
         $order = Order::factory()->create([

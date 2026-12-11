@@ -21,7 +21,6 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Contracts\SuccessfulPasswordResetLinkRequestResponse;
-use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Laravel\Fortify\Events\ValidTwoFactorAuthenticationCodeProvided;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
@@ -50,19 +49,17 @@ class FortifyServiceProvider extends ServiceProvider
     }
 
     /**
-     * A code passed on the storefront two-factor challenge, or a secret just
-     * confirmed in this session, also satisfies /cpanel (EnsureStaffHasTwoFactor).
+     * A code passed on the storefront two-factor challenge also satisfies
+     * /cpanel (EnsureStaffHasTwoFactor). Confirming a new factor does not: it
+     * proves the new secret, not the one the account already held.
      */
     private function configureStaffTwoFactor(): void
     {
-        $mark = static function (ValidTwoFactorAuthenticationCodeProvided|TwoFactorAuthenticationConfirmed $event): void {
+        Event::listen(ValidTwoFactorAuthenticationCodeProvided::class, static function (ValidTwoFactorAuthenticationCodeProvided $event): void {
             if ($event->user instanceof User) {
                 StaffTwoFactor::markPassed($event->user);
             }
-        };
-
-        Event::listen(ValidTwoFactorAuthenticationCodeProvided::class, $mark);
-        Event::listen(TwoFactorAuthenticationConfirmed::class, $mark);
+        });
     }
 
     /**

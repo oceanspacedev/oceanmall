@@ -20,7 +20,10 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * A staff member who holds a second factor must have passed it in this
  * session: the storefront /login and /cpanel/login share the `web` guard and
- * only one of them may have asked. Without one, it is required when
+ * only one of them may have asked. The same holds for Fortify's routes that
+ * create, replace, confirm or read a factor: they ask only for the password, so
+ * a session that has not passed could otherwise enrol a factor of its own and
+ * use it on the challenge. Without one, it is required when
  * `shopper.auth.require_two_factor` is on, and until then staff reach only the
  * profile page and their own account components, to set it up.
  */
@@ -45,17 +48,35 @@ final class EnsureStaffHasTwoFactor
         'sidebar',
     ];
 
+    /** Fortify's factor management routes (not its sign-in challenge). */
+    private const FACTOR_ROUTES = [
+        'two-factor.enable',
+        'two-factor.confirm',
+        'two-factor.disable',
+        'two-factor.qr-code',
+        'two-factor.secret-key',
+        'two-factor.recovery-codes',
+        'two-factor.regenerate-recovery-codes',
+    ];
+
     public function handle(Request $request, Closure $next): Response
     {
         $isLivewireUpdate = $this->isLivewireUpdate($request);
+        $managesFactor = $request->routeIs(self::FACTOR_ROUTES);
 
-        if (! $isLivewireUpdate && ! $this->isCpanelRequest($request)) {
+        if (! $isLivewireUpdate && ! $managesFactor && ! $this->isCpanelRequest($request)) {
             return $next($request);
         }
 
         $user = $request->user();
 
         if (! $user instanceof User || ! EnsureCpanelIsStaffOnly::userIsStaff($user)) {
+            return $next($request);
+        }
+
+        if ($managesFactor) {
+            abort_if(StaffTwoFactor::holds($user) && ! StaffTwoFactor::passed($user), Response::HTTP_FORBIDDEN, 'Two-factor verification required.');
+
             return $next($request);
         }
 

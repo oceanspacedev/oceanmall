@@ -70,6 +70,20 @@ Riskiest unknown first. Each box closes only with a decision-trail row that carr
 - [ ] **P6 Fix and retest.** One owner per defect, independent review, merge, rerun.
 - [ ] **P7 Close.** Full regression at the final commit, report, trail audit, cross-model review of the trail, recommendation.
 
+## Queue (work waiting for a provider)
+
+Provider state on 2026-12-11 at 13:20 WIB: Antigravity quota exhausted until about 15:05 WIB.
+Codex workspace out of credits until the operator refills it. Claude is the only provider running.
+Keep at most five Claude agents at once and start no new one for queued work while five run.
+When Gemini is back, run one Gemini agent at a time at `thought_level=high`.
+
+| # | Work | Needs | Notes |
+|---|---|---|---|
+| Q1 | Review by another vendor of fixes written by Claude lanes: L6 payment races, L5B sign-in and access, then L1 and L4 | Gemini or Codex | Payment state and account access fixes may not merge without it |
+| Q2 | L2 fix round: the two CHANGES NEEDED and the server tests in `reviews/l2-r1.md`, the return queue evidence link, the cancelled Komerce order that keeps `shipping_status=shipped`. Never edit `MarkOrderPaid.php`: lane L6 owns it | Gemini or Codex, then a re-review by the Claude reviewer thread REVIEW-L2 | Record the operator questions in `lanes/l2/questions.md` |
+| Q3 | L3 scenarios L3-014 to L3-032 | next free Claude slot, or Codex | Branch `qa/l3-admin-catalog`; unreviewed wip specs in `1f80add` |
+| Q4 | L7: review the four Gemini-written round-1 commits, finish the Octane state probe, production boot, load smoke | next free Claude slot, or Codex | Branch `qa/l7-parity`; wip in `56c620e`; Octane runs on 8171 |
+
 ## Known limits found while grounding
 
 | Limit | Effect | Handling |

@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Actions\Orders\CancelOrderWithProviders;
 use App\Payment\Contracts\ExpiresPayments;
+use App\Payment\OrderPaymentLock;
 use App\Payment\PaymentMethodCatalog;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Command;
@@ -71,9 +72,29 @@ final class ExpireUnpaidOrders extends Command
             $orders = self::pendingOrders($code)->orderBy('id')->limit($limit)->get();
 
             foreach ($orders as $order) {
-                $expiresAt = $this->expiresAt($driver, $order);
+                // A "pay again" or a cancel of this order is running: the
+                // next run sees what it did.
+                $lock = OrderPaymentLock::for($order);
+
+                if (! $lock->get()) {
+                    $skipped++;
+
+                    continue;
+                }
 
                 try {
+                    // The list was read before the lock: a retry may have
+                    // opened a new charge with its own expiry since.
+                    $order->refresh();
+
+                    if ($order->payment_status !== PaymentStatus::Pending || $order->status !== OrderStatus::New) {
+                        $skipped++;
+
+                        continue;
+                    }
+
+                    $expiresAt = $this->expiresAt($driver, $order);
+
                     if ($ready && $driver->canExpireUnpaidOrder($order)) {
                         if ($expiresAt === null || $expiresAt->gt($now)) {
                             $skipped++;
@@ -101,6 +122,8 @@ final class ExpireUnpaidOrders extends Command
                 } catch (Throwable $e) {
                     report($e);
                     $this->warn("Order #{$order->id}: {$e->getMessage()}");
+                } finally {
+                    $lock->release();
                 }
             }
 
@@ -118,6 +141,14 @@ final class ExpireUnpaidOrders extends Command
                     continue;
                 }
 
+                $lock = OrderPaymentLock::for($order);
+
+                if (! $lock->get()) {
+                    $skipped++;
+
+                    continue;
+                }
+
                 try {
                     // The list was read a moment ago: a "pay again" that
                     // went through since gave the order a payment.
@@ -127,11 +158,13 @@ final class ExpireUnpaidOrders extends Command
                         continue;
                     }
 
-                    $cancel->handle($order, throughPaymentProvider: false);
+                    $cancel->handle($order->refresh(), throughPaymentProvider: false);
                     $expired++;
                 } catch (Throwable $e) {
                     report($e);
                     $this->warn("Order #{$order->id}: {$e->getMessage()}");
+                } finally {
+                    $lock->release();
                 }
             }
         }

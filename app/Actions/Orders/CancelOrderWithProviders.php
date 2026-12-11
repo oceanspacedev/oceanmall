@@ -12,12 +12,14 @@ use App\Models\OrderNote;
 use App\Models\OrderShipment;
 use App\Models\User;
 use App\Payment\Contracts\ExpiresPayments;
+use App\Payment\OrderPaymentLock;
 use App\Payment\PaymentActions;
 use App\Shipping\Contracts\CancelsShipments;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShipmentStatus;
@@ -50,9 +52,15 @@ final readonly class CancelOrderWithProviders
     ) {}
 
     /**
+     * A cancel through the payment provider (staff, customer) holds the
+     * order's OrderPaymentLock, so "pay again" cannot open a new charge
+     * while it runs; orders:expire-unpaid holds it around its own calls.
+     *
      * @param  bool  $throughPaymentProvider  False cancels an unpaid order here
      *                                        without asking its payment driver (orders:expire-unpaid for
      *                                        a driver that is switched off or unconfigured)
+     *
+     * @throws RuntimeException when another payment change of the order is running
      */
     public function handle(
         Order $order,
@@ -60,6 +68,25 @@ final readonly class CancelOrderWithProviders
         string $reason = 'Cancelled by staff',
         ?User $actor = null,
     ): Order {
+        if (! $throughPaymentProvider) {
+            return $this->cancel($order, false, $reason, $actor);
+        }
+
+        $lock = OrderPaymentLock::for($order);
+
+        if (! $lock->get()) {
+            throw new RuntimeException("Another payment change of order {$order->number} is in progress; try again in a moment.");
+        }
+
+        try {
+            return $this->cancel($order->refresh(), true, $reason, $actor);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function cancel(Order $order, bool $throughPaymentProvider, string $reason, ?User $actor): Order
+    {
         if ($order->status === OrderStatus::Cancelled) {
             event(new OrderCancelled($order));
 

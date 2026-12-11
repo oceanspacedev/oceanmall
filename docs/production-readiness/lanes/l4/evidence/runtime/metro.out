@@ -110,3 +110,12 @@ Android Bundled 58ms node_modules/expo-router/entry.js (1 module)
  LOG  [native-intent] link oceanmall:// -> /
 Android Bundled 64ms node_modules/expo-router/entry.js (1 module)
  LOG  [native-intent] initial oceanmall:/// -> /
+Android Bundled 75ms node_modules/expo-router/entry.js (1 module)
+ LOG  [native-intent] initial oceanmall:/// -> /
+ LOG  [native-intent] link oceanmall:// -> /
+Android Bundled 65ms node_modules/expo-router/entry.js (1 module)
+ LOG  [native-intent] initial oceanmall:/// -> /
+ LOG  [native-intent] link oceanmall:// -> /
+Android Bundled 49ms node_modules/expo-router/entry.js (1 module)
+ LOG  [native-intent] initial oceanmall:/// -> /
+ LOG  [native-intent] link oceanmall:// -> /

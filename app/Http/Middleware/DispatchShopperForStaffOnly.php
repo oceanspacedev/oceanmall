@@ -23,8 +23,11 @@ final class DispatchShopperForStaffOnly extends DispatchShopper
         $user = $request->user();
 
         if ($user !== null && ! EnsureCpanelIsStaffOnly::userIsStaff($user)) {
+            // Thrown, not returned: Livewire runs persistent middleware on its
+            // update endpoint and ignores any answer that is not a redirect, so
+            // a returned 403 would let the component update go through.
             if (($request->expectsJson() && ! $request->header('X-Inertia')) || $request->hasHeader('X-Livewire')) {
-                return response()->json(['message' => 'Unauthorized'], Response::HTTP_FORBIDDEN);
+                abort(Response::HTTP_FORBIDDEN, 'Unauthorized');
             }
 
             return redirect()->route('dashboard');

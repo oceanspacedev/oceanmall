@@ -9,6 +9,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Psr\Http\Message\ResponseInterface;
@@ -96,7 +97,11 @@ final class KomerceCapabilities
      */
     public function requestsToday(string $product = 'shipping_cost'): int
     {
-        return (int) Cache::get($this->counterKey($product), 0);
+        try {
+            return (int) Cache::get($this->counterKey($product), 0);
+        } catch (QueryException) {
+            return 0;
+        }
     }
 
     /**
@@ -298,7 +303,15 @@ final class KomerceCapabilities
         // the Komerce::*Enabled() checks run many times per request
         // and the cache store is the database by default.
         if ($this->state === null) {
-            $state = Cache::get(self::CACHE_KEY);
+            try {
+                $state = Cache::get(self::CACHE_KEY);
+            } catch (QueryException) {
+                // Fresh database before migrations create the `cache` table
+                // (e.g. `php artisan migrate` with CACHE_STORE=database): do not
+                // memoise so later calls read the real table once migrated.
+                return [];
+            }
+
             $this->state = is_array($state) ? $state : [];
         }
 

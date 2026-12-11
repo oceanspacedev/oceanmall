@@ -46,11 +46,9 @@ final class DestinationCoordinateResolver
 
         $lat = $address['latitude'] ?? null;
         $lng = $address['longitude'] ?? null;
-        if (is_numeric($lat) && is_numeric($lng)) {
-            $candidate = $lat.','.$lng;
-            if ($this->isValidPinPoint($candidate)) {
-                return $candidate;
-            }
+        $candidate = self::formatPinPoint($lat, $lng);
+        if ($candidate !== null) {
+            return $candidate;
         }
 
         $geocoded = $this->geocodeCached($address);
@@ -66,6 +64,24 @@ final class DestinationCoordinateResolver
         return null;
     }
 
+    public static function formatPinPoint(mixed $lat, mixed $lng): ?string
+    {
+        if (! is_numeric($lat) || ! is_numeric($lng)) {
+            return null;
+        }
+
+        $latFloat = (float) $lat;
+        $lngFloat = (float) $lng;
+
+        if (! is_finite($latFloat) || ! is_finite($lngFloat)
+            || $latFloat < -90 || $latFloat > 90
+            || $lngFloat < -180 || $lngFloat > 180) {
+            return null;
+        }
+
+        return self::formatCoordinate($latFloat).','.self::formatCoordinate($lngFloat);
+    }
+
     public function isValidPinPoint(string $pin): bool
     {
         $parts = explode(',', trim($pin));
@@ -77,6 +93,15 @@ final class DestinationCoordinateResolver
         $lng = filter_var(trim($parts[1]), FILTER_VALIDATE_FLOAT);
 
         return $lat !== false && $lng !== false && $lat >= -90 && $lat <= 90 && $lng >= -180 && $lng <= 180;
+    }
+
+    private static function formatCoordinate(float $value): string
+    {
+        if ($value == 0.0) {
+            return '0';
+        }
+
+        return rtrim(rtrim(sprintf('%.7F', $value), '0'), '.');
     }
 
     /**

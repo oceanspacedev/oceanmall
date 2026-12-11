@@ -1151,14 +1151,11 @@ final class KomerceDeliveryFulfillment
     private function originPinPoint(OrderShipment $shipment): ?string
     {
         $inventory = $shipment->inventory;
-        $lat = $inventory?->getAttribute('latitude');
-        $lng = $inventory?->getAttribute('longitude');
 
-        if (! is_numeric($lat) || ! is_numeric($lng)) {
-            return null;
-        }
-
-        return $lat.','.$lng;
+        return DestinationCoordinateResolver::formatPinPoint(
+            $inventory?->getAttribute('latitude'),
+            $inventory?->getAttribute('longitude'),
+        );
     }
 
     private function destinationPinPoint(OrderShipment $shipment): ?string

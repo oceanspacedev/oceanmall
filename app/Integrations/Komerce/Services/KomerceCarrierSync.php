@@ -11,6 +11,7 @@ use App\Integrations\Komerce\Support\KomerceCapabilities;
 use App\Integrations\Komerce\Support\KomerceCourierAssets;
 use App\Integrations\Komerce\Support\RajaOngkirCouriers;
 use App\Shipping\CarrierSyncResult;
+use App\Shipping\DestinationCoordinateResolver;
 use App\Shipping\InventoryOrigins;
 use App\Support\EnabledCarriers;
 use RuntimeException;
@@ -286,7 +287,8 @@ final readonly class KomerceCarrierSync
             throw new RuntimeException('Komerce Delivery daily quota exhausted.');
         }
 
-        $originPin = trim((string) $inventory->latitude).','.trim((string) $inventory->longitude);
+        $originPin = DestinationCoordinateResolver::formatPinPoint($inventory->latitude, $inventory->longitude)
+            ?? (trim((string) $inventory->latitude).','.trim((string) $inventory->longitude));
 
         $response = $this->delivery->calculate(
             $originId,

@@ -3,6 +3,23 @@
 use Illuminate\Support\Str;
 use Pdo\Mysql;
 
+// MySQL/MariaDB reject named zones like "Asia/Jakarta" unless the server's
+// mysql.time_zone_name tables were populated. Convert named zones to a numeric
+// offset (e.g. "+07:00") so session timestamps match APP_TIMEZONE everywhere.
+$mysqlTimezone = (static function (): string {
+    $tz = trim((string) env('DB_TIMEZONE', env('APP_TIMEZONE', 'Asia/Jakarta')));
+
+    if (preg_match('/^[+-](?:[01]\d|2[0-3]):[0-5]\d$/', $tz) === 1) {
+        return $tz;
+    }
+
+    try {
+        return (new DateTimeImmutable('now', new DateTimeZone($tz !== '' ? $tz : 'Asia/Jakarta')))->format('P');
+    } catch (Throwable) {
+        return '+07:00';
+    }
+})();
+
 return [
 
     /*
@@ -62,6 +79,7 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
+            'timezone' => $mysqlTimezone,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
@@ -82,6 +100,7 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
+            'timezone' => $mysqlTimezone,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],

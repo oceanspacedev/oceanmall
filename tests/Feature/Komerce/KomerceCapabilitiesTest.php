@@ -8,8 +8,10 @@ use App\Actions\Checkout\FetchDeliveryRates;
 use App\Integrations\Komerce\Komerce;
 use App\Integrations\Komerce\Services\ShippingDeliveryClient;
 use App\Integrations\Komerce\Support\KomerceCapabilities;
+use App\Shipping\DestinationCoordinateResolver;
 use App\Shipping\ShippingQuoteContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -355,5 +357,45 @@ final class KomerceCapabilitiesTest extends TestCase
         $this->assertTrue($capabilities->entitled('payment'));
 
         CarbonImmutable::setTestNow();
+    }
+
+    public function test_state_and_requests_today_degrade_gracefully_when_database_cache_table_does_not_exist_yet(): void
+    {
+        $capabilities = new KomerceCapabilities;
+
+        Cache::shouldReceive('get')
+            ->once()
+            ->with('komerce:capabilities:v1')
+            ->andThrow(new QueryException('mysql', 'select * from `cache`', [], new \RuntimeException("Table 'cache' doesn't exist")));
+
+        $this->assertSame([], $capabilities->state());
+
+        // Must NOT memoise the failed read, so once the cache table exists it reads real state.
+        Cache::shouldReceive('get')
+            ->once()
+            ->with('komerce:capabilities:v1')
+            ->andReturn(['shipping_delivery' => ['entitled' => true]]);
+
+        $this->assertTrue($capabilities->entitled('shipping_delivery'));
+
+        Cache::shouldReceive('get')
+            ->once()
+            ->andThrow(new QueryException('mysql', 'select * from `cache`', [], new \RuntimeException("Table 'cache' doesn't exist")));
+
+        $this->assertSame(0, $capabilities->requestsToday('shipping_cost'));
+    }
+
+    public function test_coordinate_pin_point_normalizes_decimal_trailing_zeros_and_mysql_timezone_uses_numeric_offset(): void
+    {
+        // MySQL/PostgreSQL DECIMAL(11,5) columns return strings with trailing zeros ("-6.73200").
+        $this->assertSame('-6.732,108.5523', DestinationCoordinateResolver::formatPinPoint('-6.73200', '108.55230'));
+        $this->assertSame('-6.7366,108.5414', DestinationCoordinateResolver::formatPinPoint('-6.73660', '108.54140'));
+        $this->assertSame('0,106.8', DestinationCoordinateResolver::formatPinPoint('0.00000', '106.80000'));
+        $this->assertNull(DestinationCoordinateResolver::formatPinPoint('999', '108.5'));
+        $this->assertNull(DestinationCoordinateResolver::formatPinPoint(null, '108.5'));
+
+        // MySQL & MariaDB connections must use numeric offsets (+07:00), never named zones that fail without tz tables.
+        $this->assertMatchesRegularExpression('/^[+-](?:[01]\d|2[0-3]):[0-5]\d$/', (string) config('database.connections.mysql.timezone'));
+        $this->assertMatchesRegularExpression('/^[+-](?:[01]\d|2[0-3]):[0-5]\d$/', (string) config('database.connections.mariadb.timezone'));
     }
 }

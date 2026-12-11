@@ -764,7 +764,7 @@ final class KomerceShippingDriver extends Driver implements CancelsShipments, Fu
 
     private function pinPoint(mixed $lat, mixed $lng): ?string
     {
-        return is_numeric($lat) && is_numeric($lng) ? $lat.','.$lng : null;
+        return DestinationCoordinateResolver::formatPinPoint($lat, $lng);
     }
 
     /**

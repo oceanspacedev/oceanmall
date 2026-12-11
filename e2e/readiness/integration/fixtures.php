@@ -147,6 +147,23 @@ $result = match ($argv[1] ?? '') {
     'payment-method' => DB::table('sh_payment_methods')->where('slug', $argv[2])->first(['id', 'title', 'slug', 'driver', 'is_enabled']),
     'payment-method-set' => DB::table('sh_payment_methods')->where('slug', $argv[2])->update(['is_enabled' => $argv[3] === 'true', 'updated_at' => now()]),
     'tax-zone' => TaxZone::query()->whereNull('province_code')->whereRelation('country', 'cca2', 'ID')->firstOrFail(['id', 'is_tax_inclusive']),
+    'user-state' => (static function () use ($argv): ?array {
+        $user = User::query()->whereKey((int) $argv[2])->first();
+
+        return $user === null ? null : [
+            'id' => $user->id,
+            'email' => $user->email,
+            'first_name' => $user->first_name,
+            'last_name' => $user->last_name,
+            'phone_number' => $user->phone_number,
+            'roles' => $user->getRoleNames()->all(),
+            'addresses' => DB::table('sh_user_addresses')->where('user_id', $user->id)->count(),
+            'tokens' => $user->tokens()->count(),
+            'sessions' => DB::table('sessions')->where('user_id', $user->id)->count(),
+            'orders' => Order::query()->where('customer_id', $user->id)->count(),
+        ];
+    })(),
+    'user-id' => User::query()->where('email', $argv[2])->value('id'),
     'order' => order((string) $argv[2]),
     'discount' => Discount::query()->where('code', $argv[2])->firstOrFail(['id', 'code', 'type', 'value', 'total_use', 'is_active', 'start_at', 'end_at', 'apply_to', 'eligibility', 'min_required']),
     'discount-deactivate' => Discount::query()->where('code', $argv[2])->update(['is_active' => false]),

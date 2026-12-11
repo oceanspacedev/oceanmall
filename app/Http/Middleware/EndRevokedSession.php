@@ -9,6 +9,7 @@ use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cookie;
+use Shopper\Cart\Models\Cart;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -16,8 +17,10 @@ use Symfony\Component\HttpFoundation\Response;
  * (suspended, anonymized or deleted: the user provider returns nobody),
  * before anything reads the session. It still holds that account's cart,
  * checkout address and pending two-step login, and the cart pages trust the
- * session alone. The browser continues with a fresh guest session and loses
- * its remember-me cookie. Runs ahead of `auth` (bootstrap/app.php).
+ * session alone. A guest session that holds a customer's cart is ended too:
+ * a sign-out that kept the session left it there, as a refused /cpanel login
+ * did before RefusePanelLoginEarly. The browser continues with a fresh guest
+ * session and loses its remember-me cookie. Runs ahead of `auth` (bootstrap/app.php).
  */
 final class EndRevokedSession
 {
@@ -45,8 +48,17 @@ final class EndRevokedSession
             return true;
         }
 
-        $named = $request->session()->has($guard->getName()) || $request->cookies->has($guard->getRecallerName());
+        $named = $request->session()->has($guard->getName())
+            || $request->cookies->has($guard->getRecallerName())
+            || $this->holdsCustomerCart($request);
 
         return $named && $guard->user() === null;
+    }
+
+    private function holdsCustomerCart(Request $request): bool
+    {
+        $cart = $request->session()->get((string) config('shopper.cart.session.key', 'shopper_cart'));
+
+        return $cart !== null && Cart::query()->whereKey($cart)->whereNotNull('customer_id')->exists();
     }
 }

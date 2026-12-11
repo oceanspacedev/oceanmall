@@ -63,24 +63,30 @@ final class CpanelStaffLoginResponse implements LoginResponseContract
         }
     }
 
+    /**
+     * Why the panel turns this account away, or null when it signs in.
+     * RefusePanelLoginEarly asks before Shopper signs the account in; the
+     * check here backs it up. An anonymized account belongs to no one: it
+     * fails like a wrong password, even while also suspended.
+     */
+    public static function refusal(mixed $user): ?string
+    {
+        return match (true) {
+            $user instanceof User && $user->isAnonymized() => __('shopper::pages/auth.login.failed'),
+            $user instanceof User && $user->isSuspended() => __('Your staff account has been suspended.'),
+            ! EnsureCpanelIsStaffOnly::userIsStaff($user) => __('This account cannot access the store operations panel.'),
+            default => null,
+        };
+    }
+
     private static function ensureStaffAllowed(): void
     {
-        $user = Shopper::auth()->user();
+        $refusal = self::refusal(Shopper::auth()->user());
 
-        if ($user instanceof User && $user->isSuspended()) {
+        if ($refusal !== null) {
             Shopper::auth()->logout();
 
-            throw ValidationException::withMessages([
-                'data.email' => __('Your staff account has been suspended.'),
-            ]);
-        }
-
-        if (! EnsureCpanelIsStaffOnly::userIsStaff($user)) {
-            Shopper::auth()->logout();
-
-            throw ValidationException::withMessages([
-                'data.email' => __('This account cannot access the store operations panel.'),
-            ]);
+            throw ValidationException::withMessages(['data.email' => $refusal]);
         }
     }
 }

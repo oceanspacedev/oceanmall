@@ -84,19 +84,19 @@ final class AuthController extends Controller
         ]);
 
         $user = User::findByEmail($data['email']);
-        $passwordMatches = $user && Hash::check($data['password'], (string) $user->password);
 
-        if ($passwordMatches && $user->isSuspended()) {
-            return response()->json([
-                'message' => 'Akun ini telah dinonaktifkan sementara.',
-            ], 403);
-        }
-
-        // An anonymized account belongs to no one: it fails like a wrong password.
-        if (! $passwordMatches || $user->accessRevoked()) {
+        // An anonymized account belongs to no one: it fails like a wrong
+        // password, even while also suspended.
+        if (! $user || $user->isAnonymized() || ! Hash::check($data['password'], (string) $user->password)) {
             return response()->json([
                 'message' => 'Email atau kata sandi salah.',
             ], 422);
+        }
+
+        if ($user->isSuspended()) {
+            return response()->json([
+                'message' => 'Akun ini telah dinonaktifkan sementara.',
+            ], 403);
         }
 
         // An account protected by two-step verification on the website is

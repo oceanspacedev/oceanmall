@@ -234,6 +234,22 @@ final class RevokedAccountSessionTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_a_staff_member_still_signs_in_through_the_panel_form(): void
+    {
+        $this->useSessionDriver('database');
+        $this->configurePanel();
+        $admin = User::factory()->create();
+        $admin->assignRole(config('shopper.admin.roles.admin'));
+        $logins = collect();
+        Event::listen(Login::class, static fn (Login $event) => $logins->push($event->user->getAuthIdentifier()));
+
+        [$response, $cookies] = $this->panelLogin($admin->email);
+
+        $this->assertSame(route('shopper.dashboard'), $response->json('components.0.effects.redirect'));
+        $this->assertSame([$admin->id], $logins->all());
+        $this->browse($cookies, route('shopper.dashboard', absolute: false))->assertOk();
+    }
+
     /**
      * A guest session still holding a customer's cart, such as one left by a
      * refused panel login before that refusal moved ahead of the sign-in, shows

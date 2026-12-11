@@ -73,7 +73,9 @@ class FortifyServiceProvider extends ServiceProvider
             $email = User::normalizeEmail((string) $request->input(Fortify::username(), ''));
             $user = $email !== '' ? User::findByEmail($email) : null;
 
-            if (! $user instanceof User || ! Hash::check((string) $request->input('password', ''), (string) $user->password)) {
+            // An anonymized account belongs to no one: it fails like a wrong
+            // password, even while also suspended.
+            if (! $user instanceof User || $user->isAnonymized() || ! Hash::check((string) $request->input('password', ''), (string) $user->password)) {
                 return null;
             }
 
@@ -83,8 +85,7 @@ class FortifyServiceProvider extends ServiceProvider
                 ]);
             }
 
-            // An anonymized account belongs to no one: it fails like a wrong password.
-            return $user->accessRevoked() ? null : $user;
+            return $user;
         });
     }
 

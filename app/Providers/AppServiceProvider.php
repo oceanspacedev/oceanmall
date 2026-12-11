@@ -28,6 +28,7 @@ use App\Livewire\Shopper\Pages\Settings\General as ShopperGeneralSettingsPage;
 use App\Livewire\Shopper\Pages\Settings\PaymentMethods as ShopperPaymentMethodsPage;
 use App\Livewire\Shopper\Pages\Settings\TeamIndex as ShopperTeamIndexPage;
 use App\Livewire\Shopper\Pages\Settings\TeamRoles as ShopperTeamRolesPage;
+use App\Livewire\Shopper\RefusePanelLoginEarly;
 use App\Livewire\Shopper\SlideOvers\ReviewDetail;
 use App\Models\OrderNote;
 use App\Models\OrderPaymentProof;
@@ -424,6 +425,7 @@ class AppServiceProvider extends ServiceProvider
     protected function configureShopperStaffLogin(): void
     {
         $this->app->bind(ShopperLoginResponse::class, CpanelStaffLoginResponse::class);
+        Livewire::listen('call', new RefusePanelLoginEarly);
     }
 
     /**

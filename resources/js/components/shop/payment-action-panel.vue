@@ -8,6 +8,8 @@ import type { PaymentAction } from '@/types/shop';
 
 const props = defineProps<{
     action: PaymentAction;
+    /** Passed to the VA / QR panel, shown once its deadline has passed. */
+    expiredMessage?: string;
 }>();
 
 const instructions = computed<PaymentInstructions | null>(() =>
@@ -64,7 +66,11 @@ const methodNote = computed<string | null>(() => {
 </script>
 
 <template>
-    <PaymentInstructionsPanel v-if="instructions" :payment="instructions" />
+    <PaymentInstructionsPanel
+        v-if="instructions"
+        :payment="instructions"
+        :expired-message="expiredMessage"
+    />
 
     <Card
         v-else-if="redirectUrl"

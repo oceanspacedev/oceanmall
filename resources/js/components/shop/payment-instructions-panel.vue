@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Copy } from 'lucide-vue-next';
+import { Clock3, Copy } from 'lucide-vue-next';
 import QRCode from 'qrcode';
 import { computed, onMounted, ref, watch } from 'vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -12,7 +12,13 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { usePaymentCountdown } from '@/composables/usePaymentDeadline';
 import { formatMoney } from '@/lib/format';
+import {
+    expiredPaymentMessage,
+    formatPaymentDeadline,
+    parsePaymentDeadline,
+} from '@/lib/payment-deadline';
 
 // Neutral instructions payload of paymentAction kind 'instructions' / 'qr'
 // (shape documented on App\Payment\Contracts\ProvidesPaymentAction).
@@ -28,9 +34,14 @@ export type PaymentInstructions = {
     currency_code: string;
 };
 
-const props = defineProps<{
-    payment: PaymentInstructions;
-}>();
+const props = withDefaults(
+    defineProps<{
+        payment: PaymentInstructions;
+        /** Shown in place of the VA / QR once the deadline has passed. */
+        expiredMessage?: string;
+    }>(),
+    { expiredMessage: () => expiredPaymentMessage(true) },
+);
 
 const copied = ref(false);
 const qrDataUrl = ref<string | null>(null);
@@ -51,24 +62,18 @@ const methodLabel = computed(() => {
     return 'Pembayaran';
 });
 
+const deadline = computed(() =>
+    parsePaymentDeadline(props.payment.expiry_date),
+);
+const countdown = usePaymentCountdown(() => deadline.value);
+const expired = computed(() => countdown.value?.expired ?? false);
+
 const formattedExpiry = computed(() => {
-    if (!props.payment.expiry_date) {
-        return null;
+    if (deadline.value !== null) {
+        return formatPaymentDeadline(deadline.value);
     }
 
-    const date = new Date(props.payment.expiry_date);
-
-    if (Number.isNaN(date.getTime())) {
-        return String(props.payment.expiry_date);
-    }
-
-    return date.toLocaleString('id-ID', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    });
+    return props.payment.expiry_date ? String(props.payment.expiry_date) : null;
 });
 
 async function renderQr(value: string | null | undefined): Promise<void> {
@@ -129,16 +134,38 @@ watch(
                         {{ formatMoney(payment.amount, payment.currency_code) }}
                     </CardTitle>
                 </div>
-                <Badge variant="warning" class="shrink-0 rounded-md">
-                    Belum dibayar
+                <Badge
+                    :variant="expired ? 'destructive' : 'warning'"
+                    class="shrink-0 rounded-md"
+                >
+                    {{ expired ? 'Kedaluwarsa' : 'Belum dibayar' }}
                 </Badge>
             </div>
-            <p v-if="formattedExpiry" class="text-[12px] text-muted-foreground">
-                Bayar sebelum
-                <span class="font-semibold text-foreground">{{
-                    formattedExpiry
-                }}</span>
-            </p>
+            <div
+                v-if="formattedExpiry && !expired"
+                class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted-foreground"
+            >
+                <span>
+                    Bayar sebelum
+                    <span class="font-semibold text-foreground">{{
+                        formattedExpiry
+                    }}</span>
+                </span>
+                <span
+                    v-if="countdown"
+                    role="timer"
+                    :aria-label="`Sisa waktu pembayaran: ${countdown.spoken}`"
+                    class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 font-bold tabular-nums"
+                    :class="
+                        countdown.urgent
+                            ? 'bg-[var(--om-sale-soft)] text-[var(--om-sale)]'
+                            : 'bg-[var(--om-navy)]/10 text-[var(--om-navy)]'
+                    "
+                >
+                    <Clock3 class="size-3" aria-hidden="true" />
+                    {{ countdown.text }}
+                </span>
+            </div>
         </CardHeader>
 
         <CardContent class="flex flex-col gap-4 p-4">
@@ -146,7 +173,14 @@ watch(
                 Cara bayar · {{ methodLabel }}
             </p>
 
-            <template v-if="isVa && payment.virtual_account_number">
+            <Alert v-if="expired" variant="destructive" class="py-2">
+                <Clock3 class="size-4" aria-hidden="true" />
+                <AlertDescription class="text-[12px] text-current">
+                    {{ expiredMessage }}
+                </AlertDescription>
+            </Alert>
+
+            <template v-else-if="isVa && payment.virtual_account_number">
                 <div class="flex flex-col gap-1.5">
                     <p class="text-[11px] font-medium text-muted-foreground">
                         Nomor Virtual Account

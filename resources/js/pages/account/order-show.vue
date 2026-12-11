@@ -21,7 +21,15 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import {
+    usePaymentCountdown,
+    usePaymentStatusPolling,
+} from '@/composables/usePaymentDeadline';
 import { formatMoney } from '@/lib/format';
+import {
+    expiredPaymentMessage,
+    paymentActionDeadline,
+} from '@/lib/payment-deadline';
 import { dashboard } from '@/routes';
 import { orders as accountOrders } from '@/routes/account';
 import * as shop from '@/routes/shop';
@@ -157,6 +165,10 @@ const pendingPayment = computed<PaymentAction | null>(() =>
         ? props.paymentAction
         : null,
 );
+const paymentDeadline = computed(() =>
+    paymentActionDeadline(pendingPayment.value),
+);
+const paymentCountdown = usePaymentCountdown(() => paymentDeadline.value);
 const paymentNeedsRenewal = computed<boolean>(() => {
     const action = pendingPayment.value;
 
@@ -192,17 +204,7 @@ const paymentNeedsRenewal = computed<boolean>(() => {
         }
     }
 
-    const rawExpiry = data.expiry_date ?? data.expires_at;
-
-    if (typeof rawExpiry === 'string' && rawExpiry.trim() !== '') {
-        const expiresAt = Date.parse(rawExpiry);
-
-        if (!Number.isNaN(expiresAt) && expiresAt < Date.now()) {
-            return true;
-        }
-    }
-
-    return false;
+    return paymentCountdown.value?.expired ?? false;
 });
 const offlinePayment = computed<PaymentAction | null>(() =>
     props.order.status !== 'cancelled' &&
@@ -430,19 +432,31 @@ function retryPayment(): void {
     );
 }
 
-function syncPayment(): void {
+function syncPayment(silent = false): void {
+    if (checkingPayment.value) {
+        return;
+    }
+
     checkingPayment.value = true;
     router.post(
         `/account/orders/${props.order.id}/sync-payment`,
-        {},
+        { silent: silent ? 1 : 0 },
         {
             preserveScroll: true,
+            // An automatic check keeps the page (open forms, polling) as it is.
+            preserveState: silent,
             onFinish: () => {
                 checkingPayment.value = false;
             },
         },
     );
 }
+
+usePaymentStatusPolling(
+    () => syncPayment(true),
+    () => pendingPayment.value !== null && canCheckStatus.value,
+    () => paymentDeadline.value,
+);
 
 function cancelOrder(): void {
     cancellingOrder.value = true;
@@ -659,6 +673,7 @@ function submitReturn(): void {
             <PaymentActionPanel
                 v-if="pendingPayment"
                 :action="pendingPayment"
+                :expired-message="expiredPaymentMessage(Boolean(canRetryPayment))"
             />
             <p
                 v-else-if="canRetryPayment"
@@ -674,7 +689,7 @@ function submitReturn(): void {
                     size="xl"
                     class="flex-1"
                     :disabled="checkingPayment"
-                    @click="syncPayment"
+                    @click="syncPayment()"
                 >
                     {{
                         checkingPayment

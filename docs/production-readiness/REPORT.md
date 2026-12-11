@@ -47,7 +47,7 @@ Hasilnya digabung ke [`scenarios.tsv`](scenarios.tsv) saat lane melapor.
 | L2 | COD, transfer manual, retur, refund, keuangan dan ekspor | PostgreSQL + Redis | Codex GPT-6.2 Sol | selesai. Review: 5 commit diterima, 2 perlu perubahan. Menunggu putaran perbaikan |
 | L3 | Katalog, inventori, promo, pengaturan, role dan permission | PostgreSQL + Redis | Gemini 4 Neon | terhenti (kuota). 13 PASS, 19 belum dites. Perbaikan aksesnya sedang direview |
 | L4 | Aplikasi Android di emulator, kesesuaian dengan Web | SQLite | Claude Opus 5.5 | berjalan |
-| L5A | Advisory dan upgrade dependency | SQLite | Codex GPT-6.2 Sol | selesai, sedang diverifikasi hub sebelum digabung |
+| L5A | Advisory dan upgrade dependency | SQLite | Codex GPT-6.2 Sol | selesai dan sudah digabung ke hub |
 | L5B | Otorisasi dan batas akses, kontrak API | SQLite | Claude Opus 5.5 | berjalan |
 | L6 | Uang, stok, konkurensi, dan verifikasi formal state order | PostgreSQL | Claude Opus 5.5 | berjalan |
 | L7 | Test suite di PostgreSQL, Octane, config cache, seed produksi, scheduler, smoke beban | PostgreSQL + Redis | Gemini 4 Neon | terhenti (kuota). 4 perbaikan ter-commit, belum direview |
@@ -148,7 +148,7 @@ Daftar lengkap dengan bukti ada di [defects.tsv](defects.tsv).
 | Id | Severity | Status | Apa |
 |---|---|---|---|
 | D-001 | high | diperbaiki di sini (`86609c1`), belum di `staging` | CI merah di `staging`. ESLint gagal, jadi build dan PHPUnit tidak jalan untuk dua commit |
-| D-010 | high | terbuka, lane L5A | Dependency yang terkunci punya kerentanan yang sudah diketahui. PHP 2 critical dan 18 high, npm web 3 dan 8, npm mobile 2 dan 10. CI menyembunyikan audit PHP |
+| D-010 | high | sebagian besar diperbaiki di sini (`cf2b8d5`, `20a2663`, `cb63304`) | Dependency yang terkunci punya kerentanan yang sudah diketahui. Setelah upgrade: PHP 0 advisory di produksi (2 medium di alat development), npm web 14 moderate, npm mobile 6 high dan 11 moderate. Enam high di mobile ada di rantai Expo dan butuh keputusan pemilik. CI masih menyembunyikan audit PHP |
 | D-003 | medium | diperbaiki di sini (`7ac5e1a`) | Test suite macet 30 detik per panggilan provider yang tidak di-fake di Mac dengan Herd atau Valet |
 | D-009 | medium | diperbaiki di skrip setup, README masih terbuka | README tidak pernah menjalankan `storage:link`, jadi gambar produk tidak tampil di environment baru |
 | D-011 | medium | lane L7 sudah commit perbaikan, belum direview | 14 dari 1438 test tidak lulus di PostgreSQL, database produksi |
@@ -189,7 +189,10 @@ diberi label simulasi.
 | Mobile typecheck, format, token warna | lulus | `cd mobile && npm run check` |
 | Unit test mobile | 31 lulus | `cd mobile && npm test` |
 | Suite storefront Playwright (24 test) | 23 lulus, 1 gagal (D-012) | `evidence/baseline/playwright-storefront.txt` |
-| Audit dependency | PHP 166 advisory, npm web 27, npm mobile 25 (D-010) | `evidence/security/composer-audit.json` |
+| Audit dependency sebelum upgrade | PHP 166 advisory, npm web 27, npm mobile 25 (D-010) | `evidence/security/composer-audit.json` |
+| Audit dependency sesudah upgrade | PHP 0 di produksi, npm web 14 moderate, npm mobile 6 high dan 11 moderate | `lanes/l5a/evidence/` |
+| PHPUnit sesudah upgrade, SQLite | 1438 lulus | `evidence/l5a/phpunit-sqlite-after-upgrade.txt` |
+| PHPUnit sesudah upgrade, PostgreSQL 17 | 14 test yang sama dengan baseline tidak lulus, tidak ada kegagalan baru | `evidence/l5a/phpunit-postgresql-after-upgrade.txt` |
 
 ## Risiko dan blocker yang tersisa
 

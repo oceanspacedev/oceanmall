@@ -42,6 +42,27 @@ from zero by `scripts/qa/from-zero.sh`. Your brief gives its path and URL.
   `tests/Feature/E2E/`. Read `AGENTS.md` at the repository root first: it lists the business
   rules the team already wrote down.
 
+## Known sandbox behaviour
+
+Observed on this account in October 2026. Confirm before you rely on it, and report what changed.
+
+- After Store Order and Request Pickup, a Delivery order reads `Dipacking` with an empty `awb`.
+  After Cancel Order it reads `Batal`.
+- The sandbox does not issue an AWB by itself, and Print Label answers HTTP 500 `awb not found`
+  until one exists. Label printing and courier tracking may therefore only be reachable through a
+  signed webhook replay. If so, mark the real-provider part `BLOCKED` and say what the replay covered.
+- Pickup requests for JNE came back `failed` with no reason while J&T EZ succeeded on the same route.
+- Payment API: a virtual account is created `PENDING`, cancels once, and a second cancel answers
+  HTTP 400. A QRIS made through the Payment API also reads `PENDING`, but its cancel answered HTTP 404.
+- Delivery `tariff/api/v1/calculate` rejects `item_value <= 0`.
+
+## Owner decisions
+
+These are the owner's calls. Never change them; record a `needs-operator` defect or a question.
+
+- Sign-in and token policy. One device per account is intentional (`mobile/TESTING.md`).
+- Legal text, prices, fees, refund and return policy, and which providers the store sells through.
+
 ## Fences
 
 - Write only inside your own worktree. Never write to `/Users/apriansyahrs/Documents/Code/oceanmall`

@@ -32,6 +32,7 @@ use Throwable;
 final class OrderFulfillment extends ShopperFulfillment
 {
     #[On('order.updated')]
+    #[On('order.shipping.created')]
     public function refreshOrder(): void
     {
         $this->order->refresh();

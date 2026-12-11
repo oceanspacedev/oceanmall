@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper\Account;
 
 use Filament\Notifications\Notification;
+use Livewire\Attributes\On;
 use Shopper\Actions\Auth\DisableTwoFactorAuthentication;
 use Shopper\Actions\Auth\EnableTwoFactorAuthentication;
 use Shopper\Actions\Auth\GenerateNewRecoveryCodes;
 
 class TwoFactor extends \Shopper\Livewire\Components\Account\TwoFactor
 {
+    #[On('enableTwoFactorAuthentication')]
     public function enableTwoFactorAuthentication(EnableTwoFactorAuthentication $enable): void
     {
         parent::enableTwoFactorAuthentication($enable);
@@ -21,6 +23,7 @@ class TwoFactor extends \Shopper\Livewire\Components\Account\TwoFactor
             ->send();
     }
 
+    #[On('disableTwoFactorAuthentication')]
     public function disableTwoFactorAuthentication(DisableTwoFactorAuthentication $disable): void
     {
         parent::disableTwoFactorAuthentication($disable);
@@ -31,6 +34,7 @@ class TwoFactor extends \Shopper\Livewire\Components\Account\TwoFactor
             ->send();
     }
 
+    #[On('regenerateRecoveryCodes')]
     public function regenerateRecoveryCodes(GenerateNewRecoveryCodes $generate): void
     {
         parent::regenerateRecoveryCodes($generate);

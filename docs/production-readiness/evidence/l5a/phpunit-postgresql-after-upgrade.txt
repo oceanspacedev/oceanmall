@@ -1,0 +1,4 @@
+PostgreSQL 17 after the dependency upgrade (lane branch qa/l5a-deps at 5ca027d), compared with evidence/baseline/phpunit-postgresql.txt:
+after upgrade : tests 1438, passed 1423, failed 4, skipped 1, not passing 14
+baseline      : tests 1438, passed 1423, failed 4, skipped 1, not passing 14
+new failures after the upgrade: none

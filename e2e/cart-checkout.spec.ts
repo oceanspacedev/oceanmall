@@ -68,6 +68,7 @@ test.describe('TC-UI-CART — Cart & checkout (browser)', () => {
         }).first();
         await expect(addBtn).toBeEnabled({ timeout: 15_000 });
         await addBtn.click();
+        await expect(page.getByText('Produk ditambahkan ke keranjang.', { exact: true })).toBeVisible();
 
         await page.goto('/checkout');
         await expect(page).toHaveURL(/\/checkout/);
@@ -90,13 +91,20 @@ test.describe('TC-UI-CART — Cart & checkout (browser)', () => {
             return;
         }
 
-        const saved = page.locator('main').getByText(/jakarta|jalan|alamat/i).first();
+        for (const [selector, value] of [
+            ['#first_name', 'QA'],
+            ['#last_name', 'Customer'],
+            ['#street_address', 'Jl. Melawai Raya No. 1'],
+            ['#phone_number', '081234567890'],
+        ]) {
+            const input = page.locator(selector);
 
-        if (await saved.isVisible().catch(() => false)) {
-            await saved.click().catch(() => undefined);
+            if (!(await input.inputValue()).trim()) {
+                await input.fill(value);
+            }
         }
 
-        const dest = page.getByPlaceholder(/cari|kecamatan|destinasi|jakarta|kedawung/i).first();
+        const dest = page.getByRole('searchbox', { name: /kecamatan pengiriman/i });
 
         if (await dest.isVisible().catch(() => false)) {
             await dest.fill('Jakarta Selatan');
@@ -107,10 +115,6 @@ test.describe('TC-UI-CART — Cart & checkout (browser)', () => {
             await suggestion.click();
         } else {
             const defaults: Array<[string, string]> = [
-                ['#first_name', 'QA'],
-                ['#last_name', 'Customer'],
-                ['#street_address', 'Jl. Melawai Raya No. 1'],
-                ['#phone_number', '081234567890'],
                 ['#state', 'Jawa Barat'],
                 ['#city', 'Cirebon'],
                 ['#postal_code', '45153'],
@@ -129,26 +133,7 @@ test.describe('TC-UI-CART — Cart & checkout (browser)', () => {
             }
         }
 
-        const street = page.getByLabel(/alamat|jalan|street/i).first();
-
-        if (await street.isVisible().catch(() => false)) {
-            const val = await street.inputValue().catch(() => '');
-
-            if (!val) {
-await street.fill('Jl. Melawai Raya No. 1');
-}
-        }
-
-        // Picking a saved address auto-advances to the rates step, where the
-        // "Lanjut ke pembayaran" button stays disabled until a rate is chosen.
-        // Only submit the address form when its own button is enabled.
-        const continueBtn = page.locator('main').getByRole('button', {
-            name: /lanjut ke pengiriman|simpan|pakai alamat|kirim/i,
-        }).first();
-
-        if (await continueBtn.isEnabled().catch(() => false)) {
-            await continueBtn.click();
-        }
+        await page.getByRole('button', { name: 'Lanjut ke pengiriman', exact: true }).click();
 
         await expect(
             page.getByText(/pengiriman|kurir|ongkir|pembayaran|qris|transfer|metode pengiriman/i).first(),

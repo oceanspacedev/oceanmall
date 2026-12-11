@@ -78,6 +78,8 @@ php artisan key:generate --ansi
 step "migrate and seed"
 php artisan migrate --force
 php artisan db:seed --force
+# The README omits this step. Without it no seeded product image is served (HTTP 403).
+php artisan storage:link
 
 step "web assets"
 npm ci --no-audit --no-fund

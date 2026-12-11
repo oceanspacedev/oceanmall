@@ -52,5 +52,7 @@
         <env name="SHIPPING_DESTINATION_DRIVER" value=""/>
         <env name="PAYMENT_PROVIDER" value=""/>
         <env name="SHIPPING_PROVIDER" value=""/>
+        <env name="SHIPPING_FALLBACK_TO_ZONE_OPTIONS" value="false"/>
+        <env name="SHIPPING_COMBINE_ZONE_OPTIONS" value="false"/>
     </php>
 </phpunit>

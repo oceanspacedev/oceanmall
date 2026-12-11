@@ -72,7 +72,7 @@ final class Scenario1KeylessWebPurchaseTest extends VendorPackageTierTestCase
                 'verified_amount' => 115000,
                 'bank_reference' => 'BCA-MANUAL-E2E-1',
             ])
-            ->assertHasNoActionErrors();
+            ->assertHasNoErrors();
 
         $order->refresh();
         $this->assertSame(PaymentStatus::Paid, $order->payment_status);

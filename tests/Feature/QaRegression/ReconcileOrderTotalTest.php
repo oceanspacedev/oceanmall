@@ -34,6 +34,8 @@ final class ReconcileOrderTotalTest extends TestCase
         $this->database = storage_path('framework/testing/reconcile-'.bin2hex(random_bytes(6)).'.sqlite');
         File::ensureDirectoryExists(dirname($this->database));
         File::put($this->database, '');
+        // SQLite on every run, PostgreSQL ones included: the script reads this file.
+        config()->set('database.default', 'sqlite');
         config()->set('database.connections.sqlite.database', $this->database);
         DB::purge('sqlite');
         $this->artisan('migrate')->assertSuccessful();

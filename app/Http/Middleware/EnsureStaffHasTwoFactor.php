@@ -11,8 +11,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Requires confirmed 2FA for staff accessing /cpanel when enabled
- * (`shopper.auth.require_two_factor`). Livewire update endpoints and account /
- * logout routes remain reachable so staff can set up 2FA without a loop.
+ * (`shopper.auth.require_two_factor`). Account profile, logout, login, and
+ * Livewire updates originating from `/cpanel/profile` remain reachable so
+ * staff can enable 2FA without a redirect loop.
  */
 final class EnsureStaffHasTwoFactor
 {
@@ -22,7 +23,15 @@ final class EnsureStaffHasTwoFactor
             return $next($request);
         }
 
-        if (! $this->isCpanelRequest($request)) {
+        // Never leave staff locked out of the 2FA setup panel when 2FA is mandatory.
+        if (! (bool) config('shopper.auth.2fa_enabled', false)) {
+            config()->set('shopper.auth.2fa_enabled', true);
+        }
+
+        $isCpanel = $this->isCpanelRequest($request);
+        $isLivewireUpdate = $this->isLivewireUpdateRequest($request);
+
+        if (! $isCpanel && ! $isLivewireUpdate) {
             return $next($request);
         }
 
@@ -36,9 +45,24 @@ final class EnsureStaffHasTwoFactor
             return $next($request);
         }
 
-        if ($request->routeIs('shopper.profile', 'shopper.logout', 'shopper.login', 'livewire.*')
-            || $request->hasHeader('X-Livewire')) {
+        if ($isLivewireUpdate) {
+            if ($this->livewireUpdateTargetsProtectedCpanelPage($request)) {
+                return response()->json([
+                    'message' => 'Aktifkan autentikasi dua faktor (2FA) terlebih dahulu sebelum mengelola toko.',
+                ], Response::HTTP_FORBIDDEN);
+            }
+
             return $next($request);
+        }
+
+        if ($request->routeIs('shopper.profile', 'shopper.logout', 'shopper.login')) {
+            return $next($request);
+        }
+
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return response()->json([
+                'message' => 'Aktifkan autentikasi dua faktor (2FA) terlebih dahulu sebelum mengelola toko.',
+            ], Response::HTTP_FORBIDDEN);
         }
 
         return redirect()
@@ -50,6 +74,47 @@ final class EnsureStaffHasTwoFactor
     {
         $prefix = trim((string) config('shopper.admin.prefix', 'cpanel'), '/');
 
-        return $request->is($prefix, $prefix.'/*');
+        return $prefix !== '' && ($request->is($prefix) || $request->is($prefix.'/*'));
+    }
+
+    private function isLivewireUpdateRequest(Request $request): bool
+    {
+        return $request->routeIs('livewire.*', 'default.livewire.update');
+    }
+
+    private function livewireUpdateTargetsProtectedCpanelPage(Request $request): bool
+    {
+        $prefix = trim((string) config('shopper.admin.prefix', 'cpanel'), '/');
+
+        if ($prefix === '') {
+            return false;
+        }
+
+        $components = $request->input('components');
+
+        if (! is_array($components)) {
+            return false;
+        }
+
+        foreach ($components as $component) {
+            $snapshotRaw = is_array($component) ? ($component['snapshot'] ?? null) : null;
+            $snapshot = is_string($snapshotRaw) ? json_decode($snapshotRaw, true) : $snapshotRaw;
+
+            if (! is_array($snapshot)) {
+                continue;
+            }
+
+            $path = trim((string) data_get($snapshot, 'memo.path', ''), '/');
+
+            if ($path === '' || ($path !== $prefix && ! str_starts_with($path, $prefix.'/'))) {
+                continue;
+            }
+
+            if (! in_array($path, [$prefix.'/profile', $prefix.'/login', $prefix.'/logout'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Middleware\AuthenticateWebSession;
 use App\Http\Middleware\EnsureCpanelIsStaffOnly;
+use App\Http\Middleware\EnsureStaffHasTwoFactor;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\OptionalSanctumAuth;
@@ -46,6 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // Storefront customers share the web guard; block them from web-group
             // /cpanel/* routes after StartSession has loaded the session user.
             EnsureCpanelIsStaffOnly::class,
+            EnsureStaffHasTwoFactor::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,

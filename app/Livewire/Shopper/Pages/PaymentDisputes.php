@@ -78,7 +78,10 @@ final class PaymentDisputes extends Component implements HasActions, HasSchemas,
                     ->searchable(['driver', 'reference']),
                 TextColumn::make('amount')
                     ->label('Nominal')
-                    ->formatStateUsing(static fn (mixed $state, PaymentDispute $record): string => shopper_money_format((int) ($state ?? 0), (string) $record->currency_code))
+                    ->state(static fn (PaymentDispute $record): string => $record->verifiedAmount() === null
+                        ? 'Nominal tidak diketahui'
+                        : shopper_money_format($record->verifiedAmount(), (string) $record->currency_code))
+                    ->description(static fn (PaymentDispute $record): ?string => self::expectedAmountLabel($record))
                     ->alignRight(),
                 TextColumn::make('status')
                     ->label('Status')
@@ -109,7 +112,17 @@ final class PaymentDisputes extends Component implements HasActions, HasSchemas,
                         && $record->order instanceof Order
                         && ($this->actor()->isAdmin() || Gate::allows('orders-refund')))
                     ->modalHeading('Selesaikan Sengketa dengan Refund')
-                    ->schema([
+                    ->schema(static fn (PaymentDispute $record): array => [
+                        ...($record->verifiedAmount() === null ? [
+                            TextInput::make('amount')
+                                ->label('Nominal Refund')
+                                ->helperText(trim('Provider tidak mengonfirmasi nominal yang dibayar. '.self::expectedAmountLabel($record)))
+                                ->prefix((string) ($record->order?->currency_code ?: $record->currency_code))
+                                ->integer()
+                                ->required()
+                                ->minValue(1)
+                                ->maxValue(RecordOrderRefund::MAX_AMOUNT),
+                        ] : []),
                         TextInput::make('reference')
                             ->label('Referensi Transfer Refund')
                             ->default(static fn (PaymentDispute $record): string => 'dispute-'.$record->id)
@@ -129,7 +142,7 @@ final class PaymentDisputes extends Component implements HasActions, HasSchemas,
 
                         $refund = resolve(RecordOrderRefund::class)->handle(
                             order: $record->order,
-                            amount: max(1, (int) ($record->amount ?? $record->order->price_amount)),
+                            amount: $record->verifiedAmount() ?? (int) $data['amount'],
                             reason: 'Penyelesaian sengketa '.$record->type.' ('.$record->reference.')',
                             actor: $actor,
                             method: 'manual_bank_transfer',
@@ -179,36 +192,6 @@ final class PaymentDisputes extends Component implements HasActions, HasSchemas,
             ->emptyStateDescription('Sengketa selisih nominal, pembayaran ganda, atau pembayaran setelah batal akan tampil di sini.');
     }
 
-    public function resolveWithRefund(int $disputeId): void
-    {
-        $actor = $this->actor();
-        abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
-
-        $dispute = PaymentDispute::query()->with('order')->findOrFail($disputeId);
-
-        if ($dispute->order instanceof Order && $dispute->status === PaymentDispute::STATUS_OPEN) {
-            $refund = resolve(RecordOrderRefund::class)->handle(
-                order: $dispute->order,
-                amount: max(1, (int) ($dispute->amount ?? $dispute->order->price_amount)),
-                reason: 'Penyelesaian sengketa '.$dispute->type.' ('.$dispute->reference.')',
-                actor: $actor,
-                method: 'manual_bank_transfer',
-                reference: 'dispute-'.$dispute->id,
-                dispute: $dispute,
-            );
-
-            $dispute->forceFill([
-                'status' => PaymentDispute::STATUS_RESOLVED_REFUNDED,
-                'resolved_by' => $actor->id,
-                'resolved_at' => now(),
-                'order_refund_id' => $refund->id,
-                'resolution_notes' => 'Diselesaikan lewat Antrean Sengketa.',
-            ])->save();
-
-            Notification::make()->title('Sengketa diselesaikan & refund tercatat.')->success()->send();
-        }
-    }
-
     public function dismiss(int $disputeId): void
     {
         $actor = $this->actor();
@@ -244,6 +227,15 @@ final class PaymentDisputes extends Component implements HasActions, HasSchemas,
         return view('shopper.livewire.pages.payment-disputes', [
             'tabs' => $tabs,
         ])->title('Antrean Sengketa Pembayaran');
+    }
+
+    private static function expectedAmountLabel(PaymentDispute $record): ?string
+    {
+        if ($record->verifiedAmount() !== null || $record->expected_amount === null) {
+            return null;
+        }
+
+        return 'Nilai pesanan '.shopper_money_format((int) $record->expected_amount, (string) ($record->order?->currency_code ?: $record->currency_code));
     }
 
     private function actor(): User

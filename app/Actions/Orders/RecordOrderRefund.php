@@ -8,7 +8,6 @@ use App\Models\OrderNote;
 use App\Models\PaymentDispute;
 use App\Models\User;
 use App\Payment\Drivers\ConfirmFirstStripeDriver;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Core\Enum\OrderRefundStatus;
@@ -22,6 +21,9 @@ use Shopper\Payment\Models\PaymentTransaction;
 
 final class RecordOrderRefund
 {
+    /** order_refunds.amount is a 32-bit integer column. */
+    public const MAX_AMOUNT = 2_147_483_647;
+
     public function handle(
         Order $order,
         int $amount,

@@ -49,6 +49,15 @@ final class PaymentDispute extends Model
         return $this->belongsTo(OrderRefund::class, 'order_refund_id');
     }
 
+    /**
+     * What the provider confirmed was paid. Null when it did not say: a
+     * missing amount, 0, or the -1 a fractional gross_amount parses to.
+     */
+    public function verifiedAmount(): ?int
+    {
+        return $this->amount !== null && (int) $this->amount >= 1 ? (int) $this->amount : null;
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {

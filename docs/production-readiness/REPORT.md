@@ -1,6 +1,6 @@
 # Laporan kesiapan produksi OceanMall
 
-Diperbarui 2026-12-11 13:25 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
+Diperbarui 2026-12-11 13:30 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
 
 ## Rekomendasi
 
@@ -48,9 +48,9 @@ Hasilnya digabung ke [`scenarios.tsv`](scenarios.tsv) saat lane melapor.
 | L3 | Katalog, inventori, promo, pengaturan, role dan permission | PostgreSQL + Redis | Gemini 4 Neon | terhenti (kuota). 13 PASS, 19 belum dites. Review: 4 commit diterima, 3 perlu perubahan. Putaran perbaikan berjalan |
 | L4 | Aplikasi Android di emulator, kesesuaian dengan Web | SQLite | Claude Opus 5.5 | berjalan |
 | L5A | Advisory dan upgrade dependency | SQLite | Codex GPT-6.2 Sol | selesai dan sudah digabung ke hub |
-| L5B | Otorisasi dan batas akses, kontrak API | SQLite | Claude Opus 5.5 | berjalan |
+| L5B | Otorisasi dan batas akses, kontrak API | SQLite | Claude Opus 5.5 | selesai, menunggu review vendor lain |
 | L6 | Uang, stok, konkurensi, dan verifikasi formal state order | PostgreSQL | Claude Opus 5.5 | berjalan |
-| L7 | Test suite di PostgreSQL, Octane, config cache, seed produksi, scheduler, smoke beban | PostgreSQL + Redis | Gemini 4 Neon | terhenti (kuota). 4 perbaikan ter-commit, belum direview |
+| L7 | Test suite di PostgreSQL, Octane, config cache, seed produksi, scheduler, smoke beban | PostgreSQL + Redis | Gemini 4 Neon, lalu Claude Opus 5.5 | berjalan lagi sejak 13:28 (putaran 3) |
 
 ## Kondisi provider
 
@@ -68,17 +68,24 @@ vendor lain, jadi itu menunggu Gemini atau Codex.
 
 ## Hasil skenario
 
-Dikumpulkan dari semua lane dengan `scripts/qa/collect.py` pada 13:04 WIB. Daftar lengkap ada di
-[`scenarios.tsv`](scenarios.tsv). L1, L5B, dan L6 belum menulis daftar skenarionya.
+Dikumpulkan dari semua lane dengan `scripts/qa/collect.py` pada 13:26 WIB. Daftar lengkap ada di
+[`scenarios.tsv`](scenarios.tsv). L6 belum menulis daftar skenarionya.
 
 | Lane | PASS | FAIL | BLOCKED | NOT TESTED |
 |---|---|---|---|---|
+| L1 (berjalan) | 15 | 4 | 1 | 12 |
 | L2 (selesai) | 17 | 1 | 2 | 0 |
-| L3 | 13 | 0 | 0 | 19 |
-| L4 | 3 | 0 | 0 | 25 |
-| L5A | 3 | 0 | 0 | 0 |
-| L7 | 0 | 0 | 0 | 17 |
-| Total | 36 | 1 | 2 | 61 |
+| L3 (terhenti, 19 tersisa) | 13 | 0 | 0 | 19 |
+| L4 (berjalan) | 5 | 0 | 0 | 23 |
+| L5A (selesai) | 9 | 0 | 0 | 0 |
+| L5B (selesai) | 37 | 1 | 1 | 0 |
+| L7 (berjalan lagi) | 0 | 0 | 0 | 17 |
+| Total | 96 | 6 | 4 | 71 |
+
+L1 masih berjalan dan sudah mencatat empat FAIL di siklus prabayar: booking otomatis ke Komerce
+Delivery setelah order lunas, tampilan keuangan order lunas, kesamaan nominal antara storefront,
+order, admin, request ke Komerce dan keuangan, serta keranjang saat login. Lane itu sedang
+memperbaikinya, jadi angka ini belum final.
 
 Skenario kritis yang bukan PASS dan sudah punya putusan:
 
@@ -140,6 +147,32 @@ akan direview model dari keluarga lain sebelum digabung.
 | D-L3-007 | low | terbuka | Route `/cpanel/setting/analytics` yang tidak tertaut di UI menjawab HTTP 500 |
 
 Severity dalam kurung berarti lane belum mengisi tingkatnya. Hub menetapkannya saat review.
+
+### Lane L5B (otorisasi dan batas akses)
+
+Selesai 13:27 WIB di Claude Opus 5.5. 37 PASS, 1 FAIL, 1 BLOCKED, semuanya dengan request nyata
+ke environment-nya. Sembilan defect, tujuh diperbaiki. **Belum direview vendor lain dan belum
+digabung.**
+
+| Id | Severity | Status lane | Apa |
+|---|---|---|---|
+| D-L5-1 | critical | diperbaiki | Staf yang sudah punya 2FA bisa masuk `/cpanel` hanya dengan password, dengan login lewat halaman `/login` storefront. Berlaku juga di mode produksi |
+| D-L5-2 | high | diperbaiki | Customer, atau staf yang diturunkan saat tab masih terbuka, bisa memutar ulang snapshot Livewire `/cpanel` dan membaca nama dan e-mail customer lain |
+| D-L5-3 | medium | diperbaiki | Manager tanpa izin bisa membuka faktur staf order mana pun (sama dengan D-L3-003) |
+| D-L5-4 | medium | diperbaiki | Halaman order customer mengirim harga pokok per item dan angka settlement toko ke browser |
+| D-L5-5 | medium | diperbaiki | Cookie sesi dan XSRF tanpa flag Secure di https |
+| D-L5-6 | medium | diperbaiki | Tidak ada header anti-framing dan nosniff |
+| D-L5-7 | low | diperbaiki | Halaman lupa password memberi tahu apakah sebuah e-mail terdaftar |
+| D-L5-8 | medium | butuh operator | Contoh deploy di README memuat `DB_PASSWORD` sejak 2026-08-06. Sudah dihapus dari file, tetapi tetap ada di riwayat git |
+| D-L5-9 | low | terbuka | Halaman lupa password `/cpanel` (komponen vendor) masih mengungkap e-mail staf |
+
+Yang bertahan saat diuji: akses satu customer ke data customer lain di web dan API, keranjang,
+penyimpanan file privat, akses pengunjung dan customer ke semua halaman `/cpanel`, tanda tangan
+webhook, batas percobaan login, kode dua langkah API, pencabutan token, reset password,
+verifikasi e-mail, hapus akun, upload, dan payload script di 13 halaman.
+
+L3 dan L5B sama-sama mengubah kode 2FA staf dan izin faktur. Agen putaran perbaikan menyatukan
+keduanya di branch L3 supaya hasilnya satu desain.
 
 ### Review perbaikan L3 (akses staf, role, 2FA)
 
@@ -224,7 +257,9 @@ diberi label simulasi.
 | vue-tsc | 3 error (D-005) | `npm run types:check` |
 | Mobile typecheck, format, token warna | lulus | `cd mobile && npm run check` |
 | Unit test mobile | 31 lulus | `cd mobile && npm test` |
-| Suite storefront Playwright (24 test) | 23 lulus, 1 gagal (D-012) | `evidence/baseline/playwright-storefront.txt` |
+| Suite storefront Playwright (24 test), baseline | 23 lulus, 1 gagal (D-012) | `evidence/baseline/playwright-storefront.txt` |
+| Suite storefront Playwright sesudah upgrade dan pin point gudang diisi | 24 lulus | `evidence/l5a/hub-playwright-after-merge.txt` |
+| PHPUnit hub sesudah upgrade digabung | 1438 lulus | `evidence/l5a/hub-phpunit-sqlite-after-merge.txt` |
 | Audit dependency sebelum upgrade | PHP 166 advisory, npm web 27, npm mobile 25 (D-010) | `evidence/security/composer-audit.json` |
 | Audit dependency sesudah upgrade | PHP 0 di produksi, npm web 14 moderate, npm mobile 6 high dan 11 moderate | `lanes/l5a/evidence/` |
 | PHPUnit sesudah upgrade, SQLite | 1438 lulus | `evidence/l5a/phpunit-sqlite-after-upgrade.txt` |
@@ -264,6 +299,19 @@ Keputusan bisnis dari lane L2:
   ongkir, cashback, dan biaya layanan COD terpisah. Perlu diputuskan bagaimana kas bersih, biaya
   provider, dan potongan ongkir tampil di settlement, dan laporan mana yang dipakai tim keuangan
   untuk rekonsiliasi.
+
+Keputusan dari lane L5B:
+
+- **Password database di riwayat git.** Pastikan produksi memakai password yang berbeda dari
+  contoh di README, atau ganti password-nya.
+- **Jalur 2FA staf di produksi.** Pilihannya: staf mendaftar 2FA di `/cpanel`
+  (`SHOPPER_ENABLED_TWO_FACTOR=true`), atau di storefront lewat `/settings/security`. Sekarang
+  kewajiban 2FA aktif di produksi tetapi layar pendaftarannya di `/cpanel` tersembunyi secara bawaan.
+- **Token API mobile untuk akun staf.** Admin yang mendaftar 2FA di `/cpanel` mendapat token API
+  customer hanya dengan password. Token itu tidak menjangkau `/cpanel`. Pilihannya: minta kode
+  juga, tolak staf di API mobile, atau biarkan.
+- **HSTS dan Content-Security-Policy.** Belum ada. HSTS tempatnya di Nginx. CSP butuh daftar
+  domain pihak ketiga yang disepakati.
 
 Akses dan izin:
 

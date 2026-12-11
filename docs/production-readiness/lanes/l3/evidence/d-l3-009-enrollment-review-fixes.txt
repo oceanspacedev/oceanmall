@@ -1,0 +1,135 @@
+D-L3-009 enrollment review follow-up
+The first section is the historical pre-R2 report, not current verification.
+Current implementation, red/green evidence and handoff boundary follow it.
+Worktree: /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/l3-admin-catalog
+Branch: qa/l3-admin-catalog
+HEAD: d7c0680eff8b21b758aafa2e3c2a7cd356eea0a5 (unchanged, nothing committed)
+Review: Independent review of uncommitted L3 enrollment fix
+Verdict implemented against: CHANGES NEEDED. D-L3-009 stays open for parent independent review.
+
+The six findings, and what the working tree does now:
+
+1. Pending QR disclosure and promotion require the session that called beginEnrolment (cpanel.two_factor_enrolment). A fresh password session that already has a confirmed factor gets the ordinary challenge and cannot promote the pending secret. User::getStoreAuthenticationQrCodeUrl is the confirmed secret again. pendingStoreAuthenticationQrCodeSvg() returns null unless that session flag matches. The profile banner uses only that helper.
+
+2. enable, confirm, cancel, disable, recovery regeneration, and recovery consumption take StaffTwoFactor::locked(), which is lockForUpdate inside one transaction. Confirmed columns are not copied before that transaction and written back. Promotion is a conditional update on the pending ciphertext captured at verification. StaffTwoFactorRowLocked fires after the lock and before that write so a test can change the row; production has no listener.
+
+3. cancelPendingStoreEnrolment clears only the pending columns. disableTwoFactorAuthentication, when a confirmed store secret exists, removes that secret and its recovery codes and leaves the pending attempt. With no confirmed store secret, disable still clears a pending-only attempt, which is what the older Livewire disable dispatch covers. The reviewer's /tmp repro dispatched disable because cancel did not exist; preservation is now the cancel action.
+
+4. A store recovery code is accepted only when store_two_factor_secret is set. A Fortify recovery code is accepted only when two_factor_secret and two_factor_confirmed_at are both set. Each consume re-reads under the same user lock.
+
+5. pendingStoreOnly is tested before the user-id pass marker on ordinary /cpanel requests and on Livewire updates. The Livewire path already had that order; the HTTP path now matches. A second session that deletes the confirmed factor and stores a pending secret leaves the first session's pass marker unable to open the panel. Setup components stay reachable. Slide-overs stay refused. Replacement enrolment (confirmed factor still present) may open the profile and the account components to cancel, and not the rest of the panel.
+
+6. The profile shows Menunggu verifikasi with Batalkan pengaturan, and Konfirmasi kode only when this session may see the QR. The vendor enabled indicator follows the confirmed store secret only. Enable writes the pending columns itself and does not call Shopper's EnableTwoFactorAuthentication, so TwoFactorAuthenticationEnabled and the enabled success toast are not emitted there. The challenge controller emits that toast, and confirmPendingStoreSecret dispatches the event, only after the conditional update promotes the row.
+
+Passing the already-confirmed factor in the session that started enrolment keeps the enrolment flag while the pending secret remains, so that session can still promote. markPassed drops the flag once nothing is pending. A session that never started enrolment does not gain the flag by passing the old factor.
+
+Not changed, on purpose:
+- Pending values stay encrypt()/decrypt() ciphertext, hidden on User, not encrypted casts. The nullable migration is still additive.
+- Legacy rows that already have store_two_factor_secret are still treated as confirmed. The migration cannot tell those from a proved factor. No bulk clear.
+- Promotion regenerates the current session only. It does not revoke other sessions or Sanctum tokens. AppServiceProvider still listens only for Fortify's TwoFactorAuthenticationConfirmed. Both rollout choices are recorded in docs/production-readiness/lanes/l3/questions.md.
+- Vendor files were not edited. The profile view is resources/views/livewire/shopper/account/two-factor.blade.php and includes Shopper's card.
+- Scenarios 017-019, 025-032 were not run. D-L3-009 is still open in defects.tsv.
+
+Concurrency, exercised versus source:
+- Exercised on SQLite: StaffTwoFactorEnrollmentConcurrencyTest changes the locked row before the write. Enable leaves a recovery-code update made under the lock in place. Confirm does not copy a cleared or replaced pending ciphertext into store_two_factor_secret, and does not dispatch TwoFactorAuthenticationEnabled.
+- Not exercised: two PostgreSQL transactions. PHP has pdo_pgsql. psql is not on PATH. PDO to 127.0.0.1:5432 and localhost:5432 was connection refused. SQLite's grammar compiles lockForUpdate to an empty string, so the suite does not show one transaction waiting on another. The skipped test test_sqlite_does_not_stand_in_for_a_postgresql_row_lock_wait records that. The FOR UPDATE call is what would serialize those writes on PostgreSQL.
+
+Commands (PHPUnit  from qa/l3-admin-catalog, memory_limit=1G, --do-not-cache-result):
+
+Focused filter StaffTwoFactorEnrolmentConfirmTest|CpanelTwoFactorLivewireTest|StaffTwoFactorEnrollmentConcurrencyTest|StaffTwoFactorEnforcementTest|StaffTwoFactorSetupComponentsTest|StaffTwoFactorTest|TwoFactorChallengeTest
+30 passed, 1 skipped, 347 assertions.
+
+Full suite, load about 2.6 at start:
+1492 tests, 1491 passed, 1 skipped, 11054 assertions, 140s.
+git diff --check passed.
+No commit, push, deploy, or production call. Generated untracked JS under resources/js/actions and resources/js/routes was left untouched.
+
+2026-12-11 R2 follow-up: working tree only; D-L3-009 remains OPEN.
+
+The prior implementation was Grok's. R2 independently accepted findings 3/4/5
+and reopened 1/2/6. Astra implemented this follow-up without delegates. No
+subsequent independent review was performed; the parent owns that review.
+
+1. The session grant contains a digest of (user id, randomized encrypted pending
+   credential) and a 15-minute deadline, not the seed or the recovery set. It is
+   issued from the exact row returned by provisioning, never from a later read.
+   Both QR views, setup-only HTTP/Livewire and promotion check it. Cancellation
+   also matches the locked Livewire snapshot's displayed attempt on the locked
+   row, so an older tab cannot cancel a new setup even in the current session.
+   Neither an old user-id-only grant nor an elapsed grant confers authority.
+   If no confirmed factor exists, a password-checked, throttled restart can
+   create a different attempt; the existing QR cannot be reclaimed this way.
+   The restart form identifies the attempt it replaces. Submitting a superseded
+   restart form with the correct password still leaves the newer attempt alone.
+2. Promotion rechecks authority under the lock and pairs the verified secret
+   with the current locked row's recovery set. Shopper's final Login component
+   uses the user's HasStoreAuthenticationRecovery hook. The app overrides that
+   void hook and Fortify's equivalent, revalidates membership and the relevant
+   factor on the locked user, then invokes the private aliased vendor mutation.
+   Losing the race fails the login. The mobile API and panel verifier call the
+   same atomic consume methods. No vendor files or package patches changed.
+6. Confirmed users have a rendered Ganti autentikator action; the owner's
+   pending card links to Konfirmasi kode and password-confirmed cancel.
+   The GET still renders verification after the owner proves the existing
+   factor. Ordinary HTTP and signed Livewire updates both allow that passed
+   session; pending-only still cannot operate the rest of the panel.
+
+Verification: PHP 8.4.28, PostgreSQL 17.12, oceanmall-qa-pg on 127.0.0.1:54329.
+Only the new qa_l3_wait_20261211_r3_1555 scratch DB was created and migrated
+with `php artisan migrate --no-interaction`. No shared DB, operator environment
+or provider access was used. The scratch DB was not dropped.
+
+For RED, a private copy of the reviewer's pre-fix app ran the final tests;
+the reviewer's original files were not edited. For GREEN, the lane ran them.
+In both cases the PostgreSQL command (with DB_CONNECTION=pgsql, DB_HOST,
+DB_PORT, DB_DATABASE, test app key, and QA authentication in the environment):
+php -d memory_limit=1G vendor/bin/phpunit --do-not-cache-result tests/Feature/QaRegression/StaffTwoFactorPostgresWaitTest.php
+
+Each parent holds an uncommitted write on a committed synthetic user, starts a
+separate PHPUnit process on another connection, observes its named backend in
+pg_stat_activity with its own PID in pg_blocking_pids(waiter), then commits.
+Without that observation the case fails, even if the final values look right.
+The timeout is bounded and the child is joined or stopped. No timing-only pass.
+Database fixtures use randomized encrypted secrets. No code values logged here.
+
+  Case                                   pre-fix       fixed
+  pending cancellation / supersession    pass / pass   pass / pass
+  pending recovery-only rotation         stale set     current set promoted
+  API / Shopper / Fortify web consume    lost rotation all preserve rotation
+  API / Shopper / Fortify web replay     accepted      all denied
+  API / Shopper factor unconfirmed       accepted      both denied
+
+Final PostgreSQL RED: 2 passed, 9 failed, 34 assertions (6.285 s).
+Final PostgreSQL GREEN: 11 passed, no skips, 56 assertions (5.694 s).
+These are parent-suite counts; each child also asserts its own login result.
+
+SQLite navigation RED: --filter
+'test_superseded_and_expired|test_an_existing_factor_does_not_confirm|test_replacing_a_confirmed_store_secret'
+3 failures, 48 assertions: identical grants after B superseded A; non-setup
+signed Livewire update denied despite passed factor; rendered Replace absent.
+The reviewer's independent GET regression additionally observed 302 rather
+than verification. GREEN exercises the real profile HTML, password action,
+dispatched listener, signed snapshots, confirm GET/POST and cancel, including
+a stale snapshot with a still-valid newer grant. This is kernel/Livewire
+coverage; no interactive browser or screenshot is claimed.
+
+SQLite focused: php -d memory_limit=1G vendor/bin/phpunit --do-not-cache-result
+--filter 'StaffTwoFactor|CpanelTwoFactor|TwoFactorChallenge|SecurityHardening'
+42 passed, 11 PostgreSQL-only cases skipped, 571 assertions.
+Final full SQLite: `php -d memory_limit=1G vendor/bin/phpunit --do-not-cache-result`
+1,504 tests: 1,493 passed, 11 PostgreSQL-only skips, 11,166 assertions,
+146.540 s. All 11 skipped cases ran separately on PostgreSQL as documented.
+
+`git diff HEAD --check` passed. All touched PHP files passed Pint except
+routes/web.php: its fully_qualified_strict_types and ordered_imports findings
+also reproduce in the pre-fix copy. The enrollment route imports its controller
+and `php -l routes/web.php` passes. No unrelated route style churn.
+
+Scope: branch qa/l3-admin-catalog, base d7c0680eff8b21b758aafa2e3c2a7cd356eea0a5.
+Index empty, no commit/push/deploy. The original working tree (including its
+untracked migration, view, tests and other evidence) was preserved and updated
+in place. Review tracked working changes AND the untracked app support event,
+migration, account view, enrollment concurrency / PostgreSQL wait tests and
+this evidence. Exclude the pre-existing generated Csa, Illuminate/Foundation
+and shopper/integrations JS directories. No changes to the ten scenario
+dispositions or to the legacy reproof and account-wide revocation decisions.

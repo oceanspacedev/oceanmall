@@ -22,6 +22,12 @@
 - `bbf73ce` persists Grok's prefix fix and server regression. Parent settings save previously overwrote the normalized prefix. The rerun verified DB, reload and printed invoice. The parent still writes raw form state before the normalized tax settings; the two phases are not atomic. No concurrency guarantee is claimed. Earlier browser code did not back up legal name/default currency; original values from before that run are not known. The corrected spec backs them up for future runs.
 - `7072d4b` preserves the incoming harness changes and adds warehouse synchronization, exact actor check and fixture assertions. No production warehouse, stock, authorization, provider or payment logic changed in recovery. Previous coupon results are evidence of eligibility, not of abuse protection or admin creation: the lane-only fixture clears the coupon limiter between bursts.
 
+## Enrollment review follow-up (uncommitted, D-L3-009 still open)
+
+The re-review accepted findings 3/4/5 and reopened 1/2/6. The follow-up on top of `d7c0680` is uncommitted, not independently signed off. A 15-minute grant identifies the exact pending ciphertext; the profile, challenge, promotion and cancel enforce it. Passing an existing factor admits both HTTP and Livewire while preserving the owner's confirmation link. A lost first-time setup can be restarted with the current password, not recovered from its old QR. A replacement still needs a confirmed factor. Evidence and diff boundary: [d-l3-009-enrollment-review-fixes.txt](evidence/d-l3-009-enrollment-review-fixes.txt).
+
+Two independent PHP processes exercised 11 PostgreSQL 17.12 lock waits on an isolated scratch database. Confirmation promotes the recovery set from the locked row. Shopper login, the mobile API, Fortify web login and the panel now consume recovery codes under the same user-row lock. Legacy confirmed-column attempts and account-wide session/token revocation stay undecided in [questions.md](questions.md). No legacy rows were cleared. The ten unfinished scenarios in the table above were not rerun. Parent independent review is still required before D-L3-009 can close.
+
 ## Checks and provenance
 
 From `qa/l3-admin-catalog`, initial HEAD `1c6d6427f268896d9fabd25d9794d5aeebb694be`:

@@ -145,7 +145,10 @@ final class ReturnEvidenceAccessTest extends TestCase
             ->get($staffUrl)
             ->assertRedirect(route('shopper.forbidden'));
         $this->actingAs($this->staff('reader@example.com', 'read_orders'))->get($staffUrl)->assertOk();
-        $this->actingAs($this->staff('editor@example.com', 'edit_orders'))->get($staffUrl)->assertOk();
+        // Editing an order does not grant reading its files (the invoice rule, OrderFileController).
+        $this->actingAs($this->staff('editor@example.com', 'edit_orders'))
+            ->get($staffUrl)
+            ->assertRedirect(route('shopper.forbidden'));
 
         auth()->logout();
         $this->get($customerUrl)->assertRedirect(route('login'));
@@ -173,6 +176,12 @@ final class ReturnEvidenceAccessTest extends TestCase
             ->assertSee($second, false);
 
         $this->actingAs($this->staff('browse@example.com', 'browse_orders'))
+            ->get(route('shopper.orders.returns'))
+            ->assertOk()
+            ->assertSee('#RMA-'.$return->id)
+            ->assertDontSee('/evidence/', false);
+
+        $this->actingAs($this->staff('editor@example.com', 'browse_orders', 'edit_orders'))
             ->get(route('shopper.orders.returns'))
             ->assertOk()
             ->assertSee('#RMA-'.$return->id)

@@ -250,7 +250,7 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
     /** The rule of the evidence route and the order page (OrderFileController::showReturnEvidence). */
     private function canOpenEvidence(): bool
     {
-        return $this->actor()->isAdmin() || Gate::any(['read_orders', 'edit_orders']);
+        return $this->actor()->isAdmin() || Gate::allows('read_orders');
     }
 
     private function actor(): User

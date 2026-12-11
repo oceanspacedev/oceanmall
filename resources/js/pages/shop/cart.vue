@@ -82,6 +82,7 @@ function lineThumbnail(
     }
 
     const ownImage = purchasable.images?.[0]?.url;
+
     if (typeof ownImage === 'string' && ownImage) {
         return ownImage;
     }

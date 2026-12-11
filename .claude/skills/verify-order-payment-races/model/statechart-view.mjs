@@ -2,9 +2,18 @@
 const payable = (v) => Object.values(v.remote ?? {}).includes("pending");
 
 const order = (v) => {
-  if (v.pay === "refunded") return v.status === "cancelled" ? "Cancelled and refunded" : "Fully refunded";
-  if (v.pay === "partially_refunded") return v.status === "cancelled" ? "Cancelled after partial refund" : "Partially refunded";
-  if (v.status === "cancelled") return v.pay === "paid" ? "Cancelled after payment" : "Cancelled, payment voided";
+  if (v.pay === "refunded") {
+return v.status === "cancelled" ? "Cancelled and refunded" : "Fully refunded";
+}
+
+  if (v.pay === "partially_refunded") {
+return v.status === "cancelled" ? "Cancelled after partial refund" : "Partially refunded";
+}
+
+  if (v.status === "cancelled") {
+return v.pay === "paid" ? "Cancelled after payment" : "Cancelled, payment voided";
+}
+
   return v.pay === "paid" ? "Paid" : "Awaiting payment";
 };
 

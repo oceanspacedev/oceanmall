@@ -10,6 +10,7 @@ use App\Models\OrderPaymentProof;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
 use Shopper\Payment\Enum\TransactionStatus;
 use Shopper\Payment\Enum\TransactionType;
@@ -37,7 +38,15 @@ final readonly class VerifyPaymentProof
                 throw new RuntimeException('Bukti transfer sudah ditinjau.');
             }
 
-            $order = Order::query()->findOrFail($proof->order_id);
+            $order = Order::query()->lockForUpdate()->findOrFail($proof->order_id);
+
+            // A partial refund already has a capture. MarkOrderPaid treats only
+            // Paid as already processed (lane L6 owns that action), so refuse here
+            // before a second approval can write another capture and hide the refund.
+            if ($order->payment_status === PaymentStatus::PartiallyRefunded) {
+                throw new RuntimeException('Pesanan sudah lunas. Bukti transfer tambahan tidak dapat disetujui.');
+            }
+
             $confirmedAmount = $verifiedAmount ?? $proof->transfer_amount ?? (int) $order->price_amount;
             $ref = trim((string) $bankReference) !== ''
                 ? trim((string) $bankReference)

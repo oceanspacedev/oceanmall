@@ -1,0 +1,98 @@
+
+Running 2 tests using 1 worker
+
+  ✘  1 [chromium] › e2e/readiness/l7/purchase.readiness.ts:57:1 › L7-006 and L7-007 two customers on one worker keep their own cart and quote, one pays by VA (15.4s)
+  ✘  2 [chromium] › e2e/readiness/l7/sidebar.readiness.ts:23:1 › L7-008 each staff member gets their own sidebar on one worker (15.5s)
+
+
+  1) [chromium] › e2e/readiness/l7/purchase.readiness.ts:57:1 › L7-006 and L7-007 two customers on one worker keep their own cart and quote, one pays by VA 
+
+    Error: expect(page).not.toHaveURL(expected) failed
+
+    Expected pattern: not /\/login$/
+    Received string: "http://127.0.0.1:8180/login"
+    Timeout: 15000ms
+
+    Call log:
+      - Expect "not toHaveURL" with timeout 15000ms
+        4 × locator resolved to <html class="" lang="id">…</html>
+          - unexpected value "http://127.0.0.1:8180/login"
+        - locator resolved to <html lang="id" class="nprogress-busy">…</html>
+        29 × unexpected value "http://127.0.0.1:8180/login"
+           - locator resolved to <html class="" lang="id">…</html>
+        - unexpected value "http://127.0.0.1:8180/login"
+
+
+      22 |     await page.locator('#password').fill('password123');
+      23 |     await page.getByRole('button', { name: /^masuk$/i }).click();
+    > 24 |     await expect(page).not.toHaveURL(/\/login$/);
+         |                            ^
+      25 | }
+      26 |
+      27 | async function addItem(page: Page, product: string) {
+        at signIn (/Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/candidate/e2e/readiness/l7/purchase.readiness.ts:24:28)
+        at /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/candidate/e2e/readiness/l7/purchase.readiness.ts:62:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/readiness/l7-purchase.readiness.ts-L-dfcc8-rt-and-quote-one-pays-by-VA-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/readiness/l7-purchase.readiness.ts-L-dfcc8-rt-and-quote-one-pays-by-VA-chromium/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/readiness/l7-purchase.readiness.ts-L-dfcc8-rt-and-quote-one-pays-by-VA-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/readiness/l7-purchase.readiness.ts-L-dfcc8-rt-and-quote-one-pays-by-VA-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/readiness/l7-purchase.readiness.ts-L-dfcc8-rt-and-quote-one-pays-by-VA-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium] › e2e/readiness/l7/sidebar.readiness.ts:23:1 › L7-008 each staff member gets their own sidebar on one worker 
+
+    Error: expect(page).toHaveURL(expected) failed
+
+    Expected pattern: /\/cpanel\/dashboard/
+    Received string:  "http://127.0.0.1:8180/cpanel/login"
+    Timeout: 15000ms
+
+    Call log:
+      - Expect "toHaveURL" with timeout 15000ms
+        34 × locator resolved to <html lang="id" class="sh min-h-screen scroll-smooth antialiased">…</html>
+           - unexpected value "http://127.0.0.1:8180/cpanel/login"
+
+
+       9 |     await page.locator('#form\\.password').fill('password123');
+      10 |     await page.locator('#form\\.password').press('Enter');
+    > 11 |     await expect(page).toHaveURL(/\/cpanel\/dashboard/);
+         |                        ^
+      12 | }
+      13 |
+      14 | // The links of each sidebar <nav> (desktop and mobile), dashboard widgets left out.
+        at staffLogin (/Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/candidate/e2e/readiness/l7/sidebar.readiness.ts:11:24)
+        at /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/candidate/e2e/readiness/l7/sidebar.readiness.ts:27:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/readiness/l7-sidebar.readiness.ts-L7-e3bd3-r-own-sidebar-on-one-worker-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/readiness/l7-sidebar.readiness.ts-L7-e3bd3-r-own-sidebar-on-one-worker-chromium/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/readiness/l7-sidebar.readiness.ts-L7-e3bd3-r-own-sidebar-on-one-worker-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/readiness/l7-sidebar.readiness.ts-L7-e3bd3-r-own-sidebar-on-one-worker-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/readiness/l7-sidebar.readiness.ts-L7-e3bd3-r-own-sidebar-on-one-worker-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2 failed
+    [chromium] › e2e/readiness/l7/purchase.readiness.ts:57:1 › L7-006 and L7-007 two customers on one worker keep their own cart and quote, one pays by VA 
+    [chromium] › e2e/readiness/l7/sidebar.readiness.ts:23:1 › L7-008 each staff member gets their own sidebar on one worker 

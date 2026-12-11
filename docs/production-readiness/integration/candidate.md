@@ -36,6 +36,23 @@ reviewed by a model from another vendor than the one that writes it.
 | ESLint | `npm run lint:check` | clean after one formatting fix in the formal check's view module ([lint.txt](lint.txt)) |
 | Composer install, `npm ci`, `npm run build`, migrate | | all succeed, nothing to migrate |
 
+## Browser and data checks on the candidate (19:15 WIB, against :8180 on PostgreSQL)
+
+| Check | Result | Reading |
+|---|---|---|
+| Storefront suite, `npm run test:e2e` | 24 of 24 passed ([playwright-storefront.txt](playwright-storefront.txt)) | after setting the warehouse map pin point |
+| `php scripts/qa/reconcile.php` | 9 orders checked, 0 violations ([reconcile.txt](reconcile.txt)) | few orders so far: rerun after the sandbox orders |
+| Lane L5B access probes, `e2e/readiness/l5` | 30 passed, 7 skipped ([readiness-l5.txt](readiness-l5.txt)) | they build their own data; the 7 skipped are the production-mode probes |
+| Lane L5A spec `l5a/idr.readiness.ts` | failed: element not found | not triaged |
+| Lane L1 specs, `e2e/readiness/l1` | 15 passed, 4 failed ([readiness-l1.txt](readiness-l1.txt)) | L1-016 is the known BNI HTTP 500 in the sandbox; L1-015, L1-020 and the D-L1-008 label spec are not triaged |
+| Lane L3 specs, `e2e/readiness/l3` | 3 passed, 14 failed, 1 skipped ([readiness-l3.txt](readiness-l3.txt)) | ten fail with a JSON parse error from the spec's own fixture script, before the page is driven |
+| Lane L7 specs, `e2e/readiness/l7` | 2 failed ([readiness-l7.txt](readiness-l7.txt)) | written for the Octane server on another port |
+
+The lane specs of L1, L3 and L7 were written against their own lane's data and server. A failure
+here is not yet evidence of a fault in the merged code: each one needs triage, and each spec must
+be made to build its own data before it can serve as the final regression. Only the storefront
+suite and the L5B probes are portable today.
+
 ## Not done yet
 
 - The storefront browser suite and the lanes' readiness specs against :8180.

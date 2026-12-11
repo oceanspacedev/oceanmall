@@ -129,6 +129,12 @@ final class CartController extends Controller
             return $this->missingCart();
         }
 
+        $cartLine = $cart->lines()->with('purchasable')->findOrFail($line);
+        $unavailableReason = CustomerCart::unavailableReason($cartLine);
+        if ($unavailableReason !== null) {
+            return response()->json(['message' => $unavailableReason], 422);
+        }
+
         try {
             resolve(CartManager::class)->update($cart, $line, ['quantity' => (int) $data['quantity']]);
         } catch (InsufficientStockException) {

@@ -9,6 +9,7 @@ use App\CheckoutSession;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Support\CustomerCart;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -95,6 +96,17 @@ final class CartController extends Controller
 
         if (! $cart) {
             return back();
+        }
+
+        $cartLine = $cart->lines()->with('purchasable')->findOrFail($line);
+        $unavailableReason = CustomerCart::unavailableReason($cartLine);
+        if ($unavailableReason !== null) {
+            Inertia::flash('toast', [
+                'type' => 'error',
+                'message' => $unavailableReason,
+            ]);
+
+            return back()->withErrors(['cart' => $unavailableReason]);
         }
 
         try {

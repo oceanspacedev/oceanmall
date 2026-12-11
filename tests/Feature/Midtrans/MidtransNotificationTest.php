@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Midtrans;
 
+use App\Integrations\Midtrans\Exceptions\MidtransApiException;
 use App\Integrations\Midtrans\Exceptions\MidtransPaymentNeedsReview;
+use App\Models\PaymentDispute;
 use App\Payment\PaymentActions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Events\Orders\OrderPaid;
@@ -241,6 +244,79 @@ final class MidtransNotificationTest extends TestCase
 
         Event::assertDispatchedTimes(OrderPaid::class, 1);
         Exceptions::assertReported(MidtransPaymentNeedsReview::class);
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string, string, string, ?int}>
+     */
+    public static function unapplicableMoney(): iterable
+    {
+        yield 'paid after cancellation, more than the order total' => ['cancelled', '175000.00', 'IDR', PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, 175000];
+        yield 'second attempt paid in another currency' => ['paid', '12.00', 'USD', PaymentDispute::TYPE_DOUBLE_PAYMENT, 12];
+        yield 'paid after cancellation, gross_amount missing' => ['cancelled', null, 'IDR', PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, null];
+    }
+
+    #[DataProvider('unapplicableMoney')]
+    public function test_unapplicable_money_is_recorded_as_midtrans_verified_it(string $order, ?string $grossAmount, string $currency, string $type, ?int $amount): void
+    {
+        Exceptions::fake();
+        if ($order === 'cancelled') {
+            $order = $this->initiatedOrder(attributes: ['status' => OrderStatus::Cancelled, 'payment_status' => PaymentStatus::Voided]);
+        } else {
+            // Paid through a later attempt; the first one reports money too.
+            $order = $this->initiatedOrder(attributes: ['status' => OrderStatus::Processing, 'payment_status' => PaymentStatus::Paid]);
+            PaymentTransaction::query()->create([
+                'order_id' => $order->id, 'driver' => 'midtrans', 'type' => TransactionType::Capture,
+                'status' => TransactionStatus::Success, 'amount' => 150000, 'currency_code' => 'IDR', 'reference' => 'ORD-2026-0001~2',
+            ]);
+        }
+        $status = array_filter(
+            $this->statusBody('ORD-2026-0001', 'settlement', (string) $grossAmount, ['currency' => $currency]),
+            static fn (mixed $value, string $key): bool => $key !== 'gross_amount' || $grossAmount !== null,
+            ARRAY_FILTER_USE_BOTH,
+        );
+        Http::fake([self::API.'ORD-2026-0001/status' => Http::response($status)]);
+
+        $this->postNotification($this->statusBody('ORD-2026-0001', 'settlement'))
+            ->assertOk()
+            ->assertJson(['status' => 'needs_review']);
+
+        $dispute = PaymentDispute::query()->where('order_id', $order->id)->sole();
+        $this->assertSame([$type, 'ORD-2026-0001', $amount, 150000, $currency], [
+            $dispute->type, $dispute->reference, $dispute->amount, $dispute->expected_amount, $dispute->currency_code,
+        ]);
+        $this->assertSame($status, $dispute->provider_payload);
+        Exceptions::assertReported(MidtransPaymentNeedsReview::class);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function ordersAwaitingAnswers(): iterable
+    {
+        yield 'awaiting payment' => [[]];
+        yield 'cancelled' => [['status' => OrderStatus::Cancelled, 'payment_status' => PaymentStatus::Voided]];
+    }
+
+    #[DataProvider('ordersAwaitingAnswers')]
+    public function test_a_status_answer_for_another_order_id_is_a_failed_lookup(array $attributes): void
+    {
+        Exceptions::fake();
+        Event::fake([OrderPaid::class]);
+        $order = $this->initiatedOrder(attributes: $attributes);
+        Http::fake([self::API.'ORD-2026-0001/status' => Http::response($this->statusBody('ORD-2026-0002', 'settlement'))]);
+
+        $this->postNotification($this->statusBody('ORD-2026-0001', 'settlement'))
+            ->assertStatus(503)
+            ->assertJson(['status' => 'lookup_failed']);
+
+        $this->assertSame([$order->status, $order->payment_status], [$order->refresh()->status, $order->payment_status]);
+        $transaction = PaymentTransaction::query()->where('order_id', $order->id)->sole();
+        $this->assertSame([TransactionType::Initiate, TransactionStatus::Pending], [$transaction->type, $transaction->status]);
+        $this->assertSame(0, PaymentDispute::query()->count());
+        Event::assertNotDispatched(OrderPaid::class);
+        Exceptions::assertReported(MidtransApiException::class);
+        Exceptions::assertNotReported(MidtransPaymentNeedsReview::class);
     }
 
     public function test_a_retried_attempt_maps_back_to_its_order(): void

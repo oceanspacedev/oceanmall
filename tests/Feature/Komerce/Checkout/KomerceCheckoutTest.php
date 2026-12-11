@@ -14,6 +14,7 @@ use App\Integrations\Komerce\Exceptions\KomercePaidAfterCancellation;
 use App\Integrations\Komerce\Jobs\CreateRajaOngkirDeliveryForShipment;
 use App\Integrations\Komerce\Support\KomerceCapabilities;
 use App\Jobs\FulfillOrderShipment;
+use App\Models\PaymentDispute;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
@@ -1036,6 +1037,42 @@ final class KomerceCheckoutTest extends TestCase
             fn (KomercePaidAfterCancellation $e): bool => $e->orderNumber === 'ORD-PAID-AFTER-CANCEL'
                 && $e->paymentId === 'KOMPAY-PAID-AFTER-CANCEL',
         );
+    }
+
+    public function test_money_after_cancellation_without_a_verified_amount_is_recorded_as_unknown_not_the_order_total(): void
+    {
+        $this->komerceFakeConfig();
+        Bus::fake();
+        Exceptions::fake();
+
+        $order = Order::factory()->create([
+            'number' => 'ORD-PAID-AFTER-CANCEL-NO-AMOUNT',
+            'price_amount' => 100000,
+            'currency_code' => 'IDR',
+            'payment_status' => PaymentStatus::Voided,
+            'status' => OrderStatus::Cancelled,
+        ]);
+
+        PaymentTransaction::query()->create([
+            'order_id' => $order->id,
+            'driver' => 'komerce',
+            'type' => TransactionType::Initiate,
+            'status' => TransactionStatus::Failed,
+            'amount' => 100000,
+            'currency_code' => 'IDR',
+            'reference' => 'KOMPAY-NO-AMOUNT',
+        ]);
+
+        $answer = ['success' => true, 'data' => ['payment_id' => 'KOMPAY-NO-AMOUNT', 'status' => 'PAID']];
+        Http::fake([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-NO-AMOUNT' => Http::response($answer),
+        ]);
+
+        $this->assertSame('paid_after_cancel', resolve(MarkOrderPaidFromKomerce::class)->handle('KOMPAY-NO-AMOUNT'));
+
+        $dispute = PaymentDispute::query()->where('order_id', $order->id)->sole();
+        $this->assertSame([PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, null, 100000], [$dispute->type, $dispute->amount, $dispute->expected_amount]);
+        $this->assertSame($answer, $dispute->provider_payload);
     }
 
     public function test_401_and_403_payment_catalog_revocation_never_leaks_first_komerce_method(): void

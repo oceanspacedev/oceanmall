@@ -1,4 +1,4 @@
-# mutant	guards switched off	provider	rule it must break	what the broken code would do
+# mutant	guards switched off (or Name=TRUE)	provider	rule it must break	what the broken code would do
 no-row-lock-in-mark-paid	MarkPaidLocks	payment_api	OrderPaidFiresOnce	two deliveries of one paid callback both mark the order paid
 mark-paid-accepts-closed	MarkPaidRefusesClosed	payment_api	CancelledOrderNeverPaid	a callback revives a cancelled order as paid
 expiry-ignores-paid	AutoCancelRefusesPaid	payment_api	ExpiryNeverCancelsPaid	the expiry cancels an order paid while it ran
@@ -10,3 +10,8 @@ retry-keeps-old-va-open	RetryCancelsPreviousCharge	payment_api	VoidedOrderHasNoP
 cancel-without-payment-lock	CancelHoldsPaymentLock	payment_api	NoChargeForClosedOrder	D-L6-01: pay again opens a charge on an order cancelled meanwhile
 retry-without-payment-lock	RetryHoldsPaymentLock	payment_api	NoChargeForClosedOrder	D-L6-01 from the retry side
 lost-capture-not-disputed	LateCaptureIsDisputed	qrisly	EveryCaptureAccounted	D-L6-02: a second paid QR is answered 200 and recorded nowhere
+partial-refund-repaid	MarkPaidKeepsRefunds	manual	RefundedOrderNeverRepaid	a proof approved after a partial refund marks the order paid again (the L2 review case)
+refund-repaid-twice-fired	MarkPaidKeepsRefunds	manual	OrderPaidFiresOnce	same case: OrderPaid fires a second time
+refunded-order-repaid	MarkPaidRefusesClosed	manual	RefundedOrderNeverRepaid	a proof approved after a full refund marks the order paid again
+retry-ignores-refund	RetryRechecksOrder	qrisly	NoChargeForClosedOrder	D-L6-03: pay again opens a QR for an order refunded while it ran
+refund-inside-retry-gap	StrictTiming=TRUE	qrisly	NoChargeForClosedOrder	D-L6-04 (open): a refund inside pay again's check-to-create gap still gets a new QR

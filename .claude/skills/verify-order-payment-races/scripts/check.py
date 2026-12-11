@@ -7,9 +7,10 @@
 2. Reads anchors.tsv: each guard of the model is on only while its code is
    still there, so deleting a guard in the code switches it off in the model.
 3. Runs TLC on model/OrderPaymentRaces.tla for each provider (payment_api,
-   qrisly); a broken rule prints its shortest counterexample as steps.
-4. --mutants instead switches guards off one row of mutants.tsv at a time
-   and checks that the rule named there breaks: proof the rules can fail.
+   qrisly, manual); a broken rule prints its shortest counterexample as steps.
+4. --mutants instead applies one row of mutants.tsv at a time (a guard
+   switched off, or Name=TRUE) and checks that the rule named there breaks:
+   proof the rules can fail, and the open finding under StrictTiming.
 
 Exit 0: every rule holds (or, with --mutants, every mutant is caught).
 Exit 1: a rule broke, an anchor is missing, or a mutant was not caught.
@@ -38,11 +39,12 @@ TLC_VERSION = "1.7.4"
 TLC_URL = f"https://github.com/tlaplus/tlaplus/releases/download/v{TLC_VERSION}/tla2tools.jar"
 TLC_SHA256 = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
 
-PROVIDERS = ["payment_api", "qrisly"]
+PROVIDERS = ["payment_api", "qrisly", "manual"]
 CANCELLERS = '{"expiry", "staff"}'
 RULES = [
     "OrderPaidFiresOnce",
     "CancelledOrderNeverPaid",
+    "RefundedOrderNeverRepaid",
     "ExpiryNeverCancelsPaid",
     "EveryCaptureAccounted",
     "NoChargeForClosedOrder",
@@ -55,6 +57,7 @@ RULES = [
 SENTENCES = {
     "OrderPaidFiresOnce": "OrderPaid fires once per order (one fulfilment, one invoice, one paid mail).",
     "CancelledOrderNeverPaid": "A cancelled or voided order is never marked paid.",
+    "RefundedOrderNeverRepaid": "A partially or fully refunded order is never marked paid again.",
     "ExpiryNeverCancelsPaid": "The expiry never cancels an order that was paid meanwhile.",
     "EveryCaptureAccounted": "Every paid charge Komerce acknowledged is the order's capture or a payment dispute.",
     "NoChargeForClosedOrder": "No new charge is opened for a cancelled or voided order.",
@@ -112,6 +115,7 @@ def guards_from_code() -> tuple[dict[str, bool], list[str]]:
 
 
 def write_config(path: Path, provider: str, guards: dict[str, bool], rules: list[str]) -> None:
+    guards = {"StrictTiming": False, **guards}
     constants = "\n".join(f"    {name} = {'TRUE' if on else 'FALSE'}" for name, on in sorted(guards.items()))
     invariants = "\n".join(f"    {rule}" for rule in ["TypeOK", *rules])
     path.write_text(
@@ -199,10 +203,11 @@ def main() -> None:
 
     if args.mutants:
         failed = False
-        for name, switched_off, provider, rule, meaning in read_tsv("mutants.tsv"):
+        for name, overrides, provider, rule, meaning in read_tsv("mutants.tsv"):
             mutant = dict(guards)
-            for guard in switched_off.split(","):
-                mutant[guard] = False
+            for override in overrides.split(","):
+                setting, _, value = override.partition("=")
+                mutant[setting] = value == "TRUE"
             broken = check(jar, out / f"mutant-{name}", provider, mutant, rules=[rule], quiet=True)
             caught = rule in broken
             failed |= not caught

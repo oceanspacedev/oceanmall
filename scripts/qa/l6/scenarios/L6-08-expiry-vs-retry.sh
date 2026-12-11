@@ -34,8 +34,12 @@ release cancel "$charge1"
 step "7 CancelRefresh, CancelLocal: the expiry's cancel call answers, the order is refreshed and cancelled under the row lock"
 join expiry
 release status "$charge1"
-step "8-11 RetryRetrievesPrev, RetryMarksFailed, RetryCreatesCharge, RetryPersists: the retry continues"
 join retry
+if grep -q '"http":200' "$L6_RUN/$scenario.retry.out"; then
+    step "8-11 RetryRetrievesPrev, RetryMarksFailed, RetryCreatesCharge, RetryPersists: the retry went on and opened a new charge"
+else
+    step "8-11: not reached, the retry was refused"
+fi
 
 charge2=$(probe payment-id "$order")
 if [ "$charge2" != "$charge1" ]; then

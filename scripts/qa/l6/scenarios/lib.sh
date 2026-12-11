@@ -16,10 +16,18 @@ run_id="$(date +%H%M%S)$RANDOM"
 
 probe() { php "$l6_root/scripts/qa/l6/probe.php" "$@"; }
 gate() { rm -f "$L6_FAKE_DIR/arrived.$1.$2"; touch "$L6_FAKE_DIR/gate.$1.$2"; }
+# arrived <op> <id> [n]: wait until n calls (default 1) are held at that gate.
 arrived() {
-    for _ in $(seq 1 1500); do [ -f "$L6_FAKE_DIR/arrived.$1.$2" ] && return 0; sleep 0.02; done
-    echo "timeout waiting for $1 $2" >&2; return 1
+    local n=${3:-1}
+    for _ in $(seq 1 1500); do
+        [ -f "$L6_FAKE_DIR/arrived.$1.$2" ] && [ "$(wc -l <"$L6_FAKE_DIR/arrived.$1.$2" | tr -d ' ')" -ge "$n" ] && return 0
+        sleep 0.02
+    done
+    echo "timeout waiting for $n x $1 $2" >&2; return 1
 }
+# start_line: actors started with --wait-for="$(start_line)" all go when fire is called.
+start_line() { echo "$L6_RUN/$scenario.$run_id.start"; }
+fire() { sleep "${1:-1.5}"; touch "$(start_line)"; }
 release() { rm -f "$L6_FAKE_DIR/gate.$1.$2"; }
 # arrived_or_done <op> <id> <actor>: the actor is held at the gate, or it
 # finished without getting there (prints "held" or "finished").
@@ -38,6 +46,16 @@ sql_arrived() {
     echo "timeout waiting for sql gate $1" >&2; return 1
 }
 sql_release() { rm -f "$(sqlgate "$1")"; }
+# sql_arrived_or_done <actor>: held at its SQL gate, or finished without reaching it.
+sql_arrived_or_done() {
+    local pid; pid=$(cat "$L6_RUN/$scenario.$1.pid")
+    for _ in $(seq 1 1500); do
+        [ -f "$(sqlgate "$1").arrived" ] && { echo held; return 0; }
+        kill -0 "$pid" 2>/dev/null || { echo finished; return 0; }
+        sleep 0.02
+    done
+    echo "timeout waiting for sql gate $1" >&2; return 1
+}
 # The order row lock every money step takes (MarkOrderPaid, CancelOrderWithProviders, ...).
 order_lock_sql='/from "sh_orders" where "sh_orders"\."id" = \? .*for update/'
 bg() { local name=$1; shift; "$@" >"$L6_RUN/$scenario.$name.out" 2>&1 & echo $! >"$L6_RUN/$scenario.$name.pid"; }

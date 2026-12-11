@@ -13,8 +13,8 @@ declare(strict_types=1);
  * reads paid to every process that asks, like the real provider.
  *
  * Gates hold one call open, which is how a probe replays a model step order:
- * while <state dir>/gate.<op>.<id> exists, the next <op> call for <id> writes
- * arrived.<op>.<id> and waits; deleting the gate file lets it answer. <op> is
+ * while <state dir>/gate.<op>.<id> exists, every <op> call for <id> adds a line
+ * to arrived.<op>.<id> and waits; deleting the gate file lets them answer. <op> is
  * create | status | cancel | qr-create | qr-status.
  *
  * calls.log records each call (time, op, id, answer). Request headers, which
@@ -65,7 +65,7 @@ function l6_gate(string $dir, string $op, string $id): void
     if (! is_file($gate)) {
         return;
     }
-    touch("{$dir}/arrived.{$op}.{$id}");
+    file_put_contents("{$dir}/arrived.{$op}.{$id}", getmypid()."\n", FILE_APPEND | LOCK_EX);
     $until = microtime(true) + 120;
     while (is_file($gate) && microtime(true) < $until) {
         usleep(20_000);

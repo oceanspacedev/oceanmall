@@ -26,8 +26,11 @@ step "3-4, 7 RetryStarts, RetryRetrievesPrev, RetryMarksFailed: \"pay again\" re
 step "5 CustomerPays(1): the customer pays the old QR $charge1: $(pay "$charge1")"
 touch "$(sqlgate staff)"
 bg staff probe staff-cancel "$order" --pause-before-sql="$order_lock_sql" --gate="$(sqlgate staff)"
-sql_arrived staff
-step "2, 6 StaffStarts, CancelReconciles: staff cancel read the order, Komerce says QR $charge1 is paid; its MarkOrderPaid is about to lock the order (held)"
+if [ "$(sql_arrived_or_done staff)" = held ]; then
+    step "2, 6 StaffStarts, CancelReconciles: staff cancel read the order, Komerce says QR $charge1 is paid; its MarkOrderPaid is about to lock the order (held)"
+else
+    step "2, 6 StaffStarts: staff cancel finished without reaching the order lock"
+fi
 release qr-create any
 join retry
 charge2=$(probe payment-id "$order")
@@ -39,11 +42,18 @@ arrived qr-status "$charge2"
 step "11-13 WebhookArrives, WebhookRead, WebhookRetrieve: QRISLY calls back for $charge2; the order reads unpaid; its status read-back is in flight (held)"
 sql_release staff
 join staff
-step "14 CancelReconcileLock: staff cancel's reconcile captured QR $charge1 and marked the order paid (the cancel stops there)"
+if grep -q error "$L6_RUN/$scenario.staff.out"; then
+    step "14 CancelReconcileLock: not reached, the staff cancel was refused while \"pay again\" held the order's payment lock"
+else
+    step "14 CancelReconcileLock: staff cancel's reconcile captured QR $charge1 and marked the order paid (the cancel stops there)"
+fi
 release qr-status "$charge2"
 join webhook
 step "15 WebhookLock: the callback for $charge2 reached MarkOrderPaid after the order was paid"
 
+step "afterwards Komerce delivers the callback of each paid QR (again):"
+probe qr-webhook "$charge1" | sed 's/^/    webhook '"$charge1"': /' | tee -a "$evidence"
+probe qr-webhook "$charge2" | sed 's/^/    webhook '"$charge2"': /' | tee -a "$evidence"
 step "fake Komerce calls during the replay:"
 fake_calls_since "$mark" | sed 's/^/    /' | tee -a "$evidence"
 step "final state (charge $charge2 is paid at Komerce):"

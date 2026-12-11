@@ -1,7 +1,9 @@
 # guard	file	regex (Python re, DOTALL; every row of a guard must match for it to be on)
 MarkPaidLocks	app/Actions/Orders/MarkOrderPaid.php	DB::transaction\(.*?\$lockedOrder = Order::query\(\)->lockForUpdate\(\)->find\(\$order->id\);
 MarkPaidRefusesClosed	app/Actions/Orders/MarkOrderPaid.php	if \(self::isClosed\(\$lockedOrder\)\) \{\s*return self::CANCELLED_ORDER;
-MarkPaidRefusesClosed	app/Actions/Orders/MarkOrderPaid.php	function isClosed\(Order \$order\): bool\s*\{\s*return \$order->status === OrderStatus::Cancelled\s*\|\| in_array\(\$order->payment_status, \[\s*PaymentStatus::Voided,
+MarkPaidRefusesClosed	app/Actions/Orders/MarkOrderPaid.php	function isClosed\(Order \$order\): bool\s*\{\s*return \$order->status === OrderStatus::Cancelled\s*\|\| in_array\(\$order->payment_status, \[\s*PaymentStatus::Voided,\s*PaymentStatus::Refunded,
+MarkPaidKeepsRefunds	app/Actions/Orders/MarkOrderPaid.php	if \(self::holdsCapture\(\$lockedOrder\)\) \{\s*return self::ALREADY_PROCESSED;
+MarkPaidKeepsRefunds	app/Actions/Orders/MarkOrderPaid.php	function holdsCapture\(Order \$order\): bool\s*\{\s*return in_array\(\$order->payment_status, \[PaymentStatus::Paid, PaymentStatus::PartiallyRefunded\], true\);
 AutoCancelRefusesPaid	app/Actions/Orders/CancelOrderWithProviders.php	if \(! \$throughPaymentProvider && ! \$paid && \$order->payment_status === PaymentStatus::Paid\) \{\s*return null;
 CancelLocksOrder	app/Actions/Orders/CancelOrderWithProviders.php	\$order = Order::query\(\)->lockForUpdate\(\)->findOrFail\(\$order->id\);\s*if \(\$order->status === OrderStatus::Cancelled\) \{\s*return null;
 CancelLocksOrder	app/Actions/Stock/ReleaseOrderShipmentStock.php	\$released = data_get\(\$metadata, 'stock_released_at'\)
@@ -20,3 +22,4 @@ CancelHoldsPaymentLock	app/Console/Commands/ExpireUnpaidOrders.php	\$lock = Orde
 CancelHoldsPaymentLock	app/Payment/OrderPaymentLock.php	Cache::lock\('order-payment:'\.\$order->getKey\(\)
 LateCaptureIsDisputed	app/Integrations/Komerce/Actions/Payment/MarkOrderPaidFromKomerce.php	if \(\$status === MarkOrderPaid::ALREADY_PROCESSED\) \{.*?\$this->recordDoublePayment\(
 LateCaptureIsDisputed	app/Integrations/Komerce/Actions/Payment/MarkOrderPaidFromKomerce.php	PaymentStatus::Refunded\], true\)\) \{\s*\$this->recordDoublePayment\(
+RetryRechecksOrder	app/Integrations/Komerce/Actions/Payment/RetryKomercePayment.php	\$order->refresh\(\);\s*if \(MarkOrderPaid::holdsCapture\(\$order\)\) \{\s*throw PaymentRetryRefused::alreadyPaid\(\);\s*\}.*?if \(MarkOrderPaid::isClosed\(\$order\)\) \{\s*throw PaymentRetryRefused::notEligible

@@ -1,15 +1,16 @@
 ---
 name: verify-order-payment-races
-description: "Model-check OceanMall's order money state under concurrent processes (Komerce paid callbacks, orders:expire-unpaid, staff and customer cancel, pay again, coupon and stock release, fulfilment) with TLA+/TLC. Use before merging any change to MarkOrderPaid, MarkOrderPaidFromKomerce, CancelOrderWithProviders, CancelUnpaidKomerceOrder, ExpireUnpaidOrders, RetryOrderPayment, RetryKomercePayment, OrderPaymentLock, ReleaseDiscountOnOrderCancelled, ReleaseOrderShipmentStock, ShipmentFulfillment or KomerceDeliveryFulfillment, or when a payment, refund or stock bug looks like a race."
+description: "Model-check OceanMall's order money state under concurrent processes (Komerce paid callbacks, manual-transfer proof approvals, orders:expire-unpaid, staff and customer cancel, staff refunds, pay again, coupon and stock release, fulfilment) with TLA+/TLC. Use before merging any change to MarkOrderPaid, MarkOrderPaidFromKomerce, VerifyPaymentProof, RecordOrderRefund, CancelOrderWithProviders, CancelUnpaidKomerceOrder, ExpireUnpaidOrders, RetryOrderPayment, RetryKomercePayment, OrderPaymentLock, ReleaseDiscountOnOrderCancelled, ReleaseOrderShipmentStock, ShipmentFulfillment or KomerceDeliveryFulfillment, or when a payment, refund or stock bug looks like a race."
 ---
 
 # Verify order payment races
 
 Tests run one process at a time. Money goes wrong here when two processes touch one order at
-once: a Komerce paid callback, the 15-minute `orders:expire-unpaid` job, a staff or customer
-cancel, the customer's "pay again", and the listeners and fulfilment that follow. This skill
-checks every order of their steps in a small model of one order, for both Komerce payment
-products, against ten rules the code promises.
+once: a Komerce paid callback, a staff approval of a manual-transfer proof, the 15-minute
+`orders:expire-unpaid` job, a staff or customer cancel, a staff refund, the customer's "pay
+again", and the listeners and fulfilment that follow. This skill checks every order of their
+steps in a small model of one order, for the Komerce Payment API, QRISLY and manual transfer,
+against eleven rules the code promises.
 
 ## The rules
 
@@ -19,6 +20,7 @@ Harm if broken is in brackets.
 |---|---|---|
 | OrderPaidFiresOnce | OrderPaid fires once per order. [double fulfilment, invoice, paid mail] | `app/Actions/Orders/MarkOrderPaid.php:28` |
 | CancelledOrderNeverPaid | A cancelled or voided order is never marked paid. [a cancelled order revived and shipped] | `MarkOrderPaid.php:65`, `MarkOrderPaidFromKomerce.php:205` |
+| RefundedOrderNeverRepaid | A partially or fully refunded order is never marked paid again. [refund erased, OrderPaid twice] | `MarkOrderPaid.php:69`, `:133`, `:137` |
 | ExpiryNeverCancelsPaid | The expiry never cancels an order that was paid meanwhile. [paid order cancelled, stock resold] | `CancelOrderWithProviders.php:135` |
 | EveryCaptureAccounted | Every paid charge Komerce got a 200 for is the order's capture or a payment dispute. [money on no record, never refunded] | `MarkOrderPaidFromKomerce.php:75`, `:140`, `:205` |
 | NoChargeForClosedOrder | No new charge is opened for a cancelled or voided order. [customer pays a cancelled order] | `ResolveKomercePaymentInstructions.php:53` |
@@ -31,8 +33,8 @@ Harm if broken is in brackets.
 ## Run it
 
 ```sh
-python3 .claude/skills/verify-order-payment-races/scripts/check.py            # about 4 s
-python3 .claude/skills/verify-order-payment-races/scripts/check.py --mutants  # about 20 s
+python3 .claude/skills/verify-order-payment-races/scripts/check.py            # about 20 s
+python3 .claude/skills/verify-order-payment-races/scripts/check.py --mutants  # about 30 s
 ```
 
 Needs Java 11 or later and Python 3.8 or later. The first run downloads TLC 1.7.4 into
@@ -58,19 +60,21 @@ Yes if the diff touches a file below. The last column is where the model stands 
 |---|---|
 | `app/Actions/Orders/MarkOrderPaid.php` `handle`, `isClosed`, `holdsCapture` | `MarkPaidVerdict`, `ApplyMarkPaid`, `WebhookLock`, `CancelReconcileLock`, `RetryReconcileLock`; MarkPaidLocks, MarkPaidRefusesClosed |
 | `app/Integrations/Komerce/Actions/Payment/MarkOrderPaidFromKomerce.php` `handle`, `recordDoublePayment`, `handleCancelledOrder` | `WebhookRead`, `WebhookRetrieve`, `ReadDisputes`, `DisputesAfter`; LateCaptureIsDisputed |
+| `app/Actions/Cpanel/VerifyPaymentProof.php` `approve` | `ProofApprovalStarts`, `ProofApprovalLock` (only its MarkOrderPaid call; the proof row's status is not modeled) |
+| `app/Actions/Orders/RecordOrderRefund.php` `handle` | `StaffRefunds` |
 | `app/Integrations/Komerce/Http/Controllers/KomercePaymentWebhookController.php`, `KomerceQrislyWebhookController.php` | `WebhookArrives` (a 503 is not modeled: see bounds) |
 | `app/Actions/Orders/CancelOrderWithProviders.php` `handle`, `cancel` | `StaffStarts`, `CancelTakesLock`, `CancelLocal`, `ApplyCancel`, `StaffCancelsPaid`; AutoCancelRefusesPaid, CancelLocksOrder, CancelHoldsPaymentLock |
 | `app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php` `handle` | `CancelReconciles`, `CancelRemote`, `CancelRefresh`, `CancelFailsTxns` |
 | `app/Console/Commands/ExpireUnpaidOrders.php` `handle` | `ExpiryStarts`, `CancelTakesLock`; CancelHoldsPaymentLock |
 | `app/Actions/Orders/RetryOrderPayment.php`, `app/Payment/OrderPaymentLock.php` | `RetryStarts`, `RetryEnds`, `lockHolder`; RetryHoldsPaymentLock |
-| `app/Integrations/Komerce/Actions/Payment/RetryKomercePayment.php` `handle`, `closePreviousCharge` | `RetryRetrievesPrev`, `RetryReconcileLock`, `RetryCancelsPrev`, `RetryMarksFailed`; RetryCancelsPreviousCharge |
+| `app/Integrations/Komerce/Actions/Payment/RetryKomercePayment.php` `handle`, `closePreviousCharge` | `RetryRetrievesPrev`, `RetryReconcileLock`, `RetryCancelsPrev`, `RetryMarksFailed`; RetryCancelsPreviousCharge, RetryRechecksOrder |
 | `app/Integrations/Komerce/Actions/Payment/CreateKomercePayment.php` | `RetryCreatesCharge`, `RetryPersists` |
 | `app/Listeners/ReleaseDiscountOnOrderCancelled.php`, `CancelShipmentsOnOrderCancelled.php` | `OrderCancelledListeners`; CouponReleaseChecksPaid, CouponReleaseOnce |
 | `app/Actions/Stock/ReleaseOrderShipmentStock.php` | `ApplyCancel` (stock part); CancelLocksOrder |
 | `app/Shipping/ShipmentFulfillment.php`, `app/Integrations/Komerce/Services/KomerceDeliveryFulfillment.php` `execute`, `app/Actions/Shipping/DispatchShipmentFulfillment.php` | `FulfilStarts` through `FulfilPickupPersists`; FulfilRechecksOrder |
 
-**Sync commit: `c2643ad`.** At that commit the model was confirmed to describe every file above.
-When `git diff c2643ad -- <files above>` is not empty, read the change against the model before
+**Sync commit: `8b0da3d`.** At that commit the model was confirmed to describe every file above.
+When `git diff 8b0da3d -- <files above>` is not empty, read the change against the model before
 trusting a pass, and move this commit forward only after you have confirmed that the model still
 describes the code at the new commit.
 
@@ -103,10 +107,14 @@ the mutants, and move the sync commit.
 
 ## Bounds and assumptions
 
-- One order. Two Komerce charges (the checkout charge and one "pay again"). Each paid callback
-  can be delivered twice. One expiry run, one staff or customer cancel, one retry, one
-  fulfilment. Both cancellers are on; `Provider` is `payment_api` (VA and Payment API QRIS)
-  and `qrisly` (no remote cancel).
+- One order. Two Komerce charges (the checkout charge and one "pay again"), or for `manual`
+  two uploaded transfer proofs. Each paid callback can be delivered twice. One expiry run, one
+  staff or customer cancel, one retry, one fulfilment, up to two staff refunds (partial, then
+  full). Both cancellers are on; `Provider` is `payment_api` (VA and Payment API QRIS),
+  `qrisly` (no remote cancel) and `manual` (bank transfer and proof).
+- Timing assumption `StrictTiming = FALSE`: a staff refund never lands in the microseconds
+  between pay again's last re-check and its create call (a refund follows a person reading the
+  paid order). `--mutants` runs the strict variant and shows the rule it breaks (D-L6-04).
 - Each action is atomic. Database transactions under `lockForUpdate` are one step; every HTTP
   call to Komerce is its own step, which is where other processes interleave.
 - Komerce answers every call, never errors or times out, and its status reads are fresh. The
@@ -119,8 +127,8 @@ the mutants, and move the sync commit.
 
 ## What it does not cover
 
-Refunds and returns, COD and manual transfer, amount mismatches, partial refunds (the code now
-treats a partially refunded order as paid: `MarkOrderPaid::holdsCapture`), Xendit and Midtrans
+Returns, COD, refund amounts (a refund is a status change here), the proof row's own status
+(lane L2 owns `VerifyPaymentProof`), amount mismatches, Xendit and Midtrans
 (they share the generic lock and `MarkOrderPaid` but their own steps are not modeled), stock
 across two orders (checkout reserves under the product row lock, `LockingStockReserver`, and is
 probed in `scripts/qa/l6/scenarios/`), coupon limits across orders (`CreateOrderFromCartAction`
@@ -133,5 +141,12 @@ reserves under the discount row lock), Komerce HTTP failures, worker crashes, an
   had voided (NoChargeForClosedOrder, VoidedOrderHasNoPayableCharge). Replay:
   `scripts/qa/l6/scenarios/L6-08-expiry-vs-retry.sh`.
 - D-L6-02, fixed in `c2643ad`: with QRISLY, a second paid QR that lost the order lock was
-  answered 200 and recorded nowhere (EveryCaptureAccounted). Replay:
+  answered 200 and recorded nowhere (EveryCaptureAccounted); a partially refunded order was
+  marked paid again by a late capture (RefundedOrderNeverRepaid). Replay:
   `scripts/qa/l6/scenarios/L6-09-qrisly-lost-capture.sh`.
+- D-L6-03, fixed in `8b0da3d`: with QRISLY, pay again opened a new QR for an order paid and
+  refunded while it ran (NoChargeForClosedOrder). Replay:
+  `scripts/qa/l6/scenarios/L6-10-qrisly-retry-vs-refund.sh`.
+- D-L6-04, open (needs the owner of `RecordOrderRefund`): under `StrictTiming` the same rule
+  still breaks when the refund lands between pay again's re-check and its create call. Closing
+  it needs `RecordOrderRefund` to hold `OrderPaymentLock`.

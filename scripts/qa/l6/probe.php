@@ -15,18 +15,20 @@ declare(strict_types=1);
  *           expire-now <order>   (moves the stored payment expiry into the past: "time passes")
  * Customer: login <email> | prepare <token> <product_id> <qty> [coupon]
  *           place <token> <payment_method_id> | checkout <token> <product_id> <qty> <payment_method_id> [coupon]
- *           retry <token> <order> | cancel <token> <order>
+ *           retry <token> <order> | retry-direct <order> | cancel <token> <order>
  * Komerce:  webhook <payment_id> [PAID] | qr-webhook <history_id>
  * Staff:    staff-cancel <order> | refund <order> <amount>
  * Read:     state <order> | payment-id <order>
  *
- * Options: --pause-before-sql=REGEX holds this process before the first SQL
+ * Options: --wait-for=FILE starts the command only once FILE exists.
+ * --pause-before-sql=REGEX holds this process before the first SQL
  * statement matching REGEX until the file named by --gate is deleted (it
  * writes <gate>.arrived when it gets there).
  */
 
 use App\Actions\Orders\CancelOrderWithProviders;
 use App\Actions\Orders\RecordOrderRefund;
+use App\Actions\Orders\RetryOrderPayment;
 use App\Integrations\Komerce\Support\KomerceCallbackSignature;
 use App\Models\User;
 use Illuminate\Contracts\Console\Kernel;
@@ -67,6 +69,16 @@ if (isset($opts['pause-before-sql'], $opts['gate'])) {
             clearstatcache(true, $gate);
         }
     });
+}
+
+// --wait-for=<file>: bootstrapped and ready, start only once <file> exists,
+// so several actor processes hit the app at the same moment.
+if (isset($opts['wait-for'])) {
+    $until = microtime(true) + 120;
+    while (! is_file($opts['wait-for']) && microtime(true) < $until) {
+        usleep(5_000);
+        clearstatcache(true, $opts['wait-for']);
+    }
 }
 
 $base = rtrim((string) getenv('L6_URL'), '/');
@@ -169,6 +181,17 @@ switch ($command) {
     case 'retry':
         $response = $api($args[1])->post('/orders/'.$args[2].'/retry-payment');
         $out(['http' => $response->status(), 'payment_id' => $response->json('data.payment.payment_id') ?? $response->json('data.payment_action.data.payment_id'), 'message' => $response->json('message')]);
+        break;
+
+    case 'retry-direct':
+        // What POST /api/v1/orders/{number}/retry-payment runs, in this process
+        // so --pause-before-sql can hold it.
+        try {
+            $action = resolve(RetryOrderPayment::class)->handle($order($args[1]));
+            $out(['created' => data_get($action, 'data.payment_id')]);
+        } catch (Throwable $e) {
+            $out(['refused' => $e->getMessage()]);
+        }
         break;
 
     case 'cancel':

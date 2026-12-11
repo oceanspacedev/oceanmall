@@ -22,6 +22,7 @@ use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\Setting;
+use Shopper\Core\Models\TaxZone;
 
 require __DIR__.'/../../../vendor/autoload.php';
 $app = require __DIR__.'/../../../bootstrap/app.php';
@@ -145,6 +146,7 @@ $result = match ($argv[1] ?? '') {
     'carrier-option-delete' => DB::table('sh_carrier_options')->where('name', $argv[2])->delete(),
     'payment-method' => DB::table('sh_payment_methods')->where('slug', $argv[2])->first(['id', 'title', 'slug', 'driver', 'is_enabled']),
     'payment-method-set' => DB::table('sh_payment_methods')->where('slug', $argv[2])->update(['is_enabled' => $argv[3] === 'true', 'updated_at' => now()]),
+    'tax-zone' => TaxZone::query()->whereNull('province_code')->whereRelation('country', 'cca2', 'ID')->firstOrFail(['id', 'is_tax_inclusive']),
     'order' => order((string) $argv[2]),
     'discount' => Discount::query()->where('code', $argv[2])->firstOrFail(['id', 'code', 'type', 'value', 'total_use', 'is_active', 'start_at', 'end_at', 'apply_to', 'eligibility', 'min_required']),
     'discount-deactivate' => Discount::query()->where('code', $argv[2])->update(['is_active' => false]),

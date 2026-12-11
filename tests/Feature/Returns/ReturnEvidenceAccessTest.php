@@ -151,4 +151,31 @@ final class ReturnEvidenceAccessTest extends TestCase
         $this->get($customerUrl)->assertRedirect(route('login'));
         $this->get($staffUrl)->assertRedirect();
     }
+
+    public function test_return_queue_links_evidence_for_order_staff_only(): void
+    {
+        $this->actingAs($this->owner)
+            ->post(route('account.orders.returns.store', $this->order), $this->returnForm([
+                UploadedFile::fake()->image('a.png', 10, 10),
+                UploadedFile::fake()->image('b.png', 10, 10),
+            ]))
+            ->assertSessionHasNoErrors();
+        $return = OrderReturnRequest::query()->sole();
+        $params = ['order' => $this->order->id, 'returnRequest' => $return->id];
+        $first = route('shopper.orders.returns.evidence', [...$params, 'index' => 0]);
+        $second = route('shopper.orders.returns.evidence', [...$params, 'index' => 1]);
+
+        $this->actingAs($this->staff('reader@example.com', 'browse_orders', 'read_orders'))
+            ->get(route('shopper.orders.returns'))
+            ->assertOk()
+            ->assertSee('#RMA-'.$return->id)
+            ->assertSee($first, false)
+            ->assertSee($second, false);
+
+        $this->actingAs($this->staff('browse@example.com', 'browse_orders'))
+            ->get(route('shopper.orders.returns'))
+            ->assertOk()
+            ->assertSee('#RMA-'.$return->id)
+            ->assertDontSee('/evidence/', false);
+    }
 }

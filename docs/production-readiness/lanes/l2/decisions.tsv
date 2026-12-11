@@ -1,2 +1,11 @@
 ts	phase	decision	why	evidence	result
 2026-12-11T05:12:40Z	frame	Use the isolated PostgreSQL and Redis lane with Playwright and local signed shipment callbacks	The databases and provider sandbox are part of the acceptance criteria	docs/production-readiness/lanes/l2/scenarios.tsv	18 scenarios recorded before execution
+2026-12-11T05:49:38+00:00	environment	Offer the seeded manual carrier alongside Komerce for this lane	The order needed the real manual AWB path while the sandbox remained available	evidence/manual-awb.txt	Enabled SHIPPING_COMBINE_ZONE_OPTIONS for browser QA only
+2026-12-11T05:49:38+00:00	environment	Apply the hub service restart fix	Old PHP workers kept port 8120 and corrupted requests after restart	c2cdf91	Web queue and scheduler verified after recovery
+2026-12-11T05:49:38+00:00	COD	Cancel sandbox bookings whose pickup failed	The carrier rejected pickup but still held registered orders	evidence/cod-booking.txt	Provider cancellation and stock and coupon release observed
+2026-12-11T05:49:38+00:00	returns	Retest file upload and download in both roles	The form and the staff card both omitted links to the existing private file workflow	evidence/return-evidence.txt	Both exact-byte download assertions passed
+2026-12-11T05:49:38+00:00	finance	Reconcile captures and refunds against both export formats	A refunded order vanished from all shared reports	evidence/finance-after-fix.txt	Five paid orders reconciled after the fix
+2026-12-11T05:49:38+00:00	returns	Escalate the clock behind return eligibility	A note reset expiry and the owner controls the return policy	evidence/return-window.txt	Needs operator
+2026-12-11T05:53:09+00:00	account	Present the cancellation state on cancelled order cards	A retained shipping status put an in-transit headline beside the cancelled status	evidence/cancelled-order-label.txt	Customer order list passed after the rebuild
+2026-12-11T05:54:30+00:00	COD	Retry pickup using SPXSTD	A second courier could separate a J&T-specific restriction from the sandbox response	evidence/cod-booking.txt	The sandbox accepted booking and cancellation but failed pickup for SPXSTD too
+2026-12-11T05:55:15+00:00	verify	Run PHPUnit on the final code and built assets	Use the suite defaults without the browser-only manual carrier flag	evidence/checks.txt	1440 tests passed

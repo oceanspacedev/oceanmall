@@ -1,0 +1,4 @@
+Lane http://127.0.0.1:8120, database oceanmall_l2_cod_finance, Redis sessions and queue.
+  ✓  1 [chromium] › e2e/readiness/l2/commerce.readiness.ts:14:1 › L2-001 configure warehouse and manual transfer (3.7s)
+Warehouse 1 retained latitude -6.70755 and longitude 108.53307 after reload.
+The payment toggle and Indonesia zone both retained Transfer Bank Manual in cpanel.

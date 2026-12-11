@@ -1,0 +1,30 @@
+## L5-15 Komerce payment webhook: unsigned, wrong, mismatched and signed-but-unpaid callbacks change nothing [passed 2026-12-11T06:20:25.419Z http://127.0.0.1:8150]
+fixtures run 132021wmk3: order A ORD-L5-132021wmk3-A payment L5PAY-132021wmk3-A shipment #95
+L5-15 POST /webhooks/komerce/payment (no X-Callback-Api-Key) -> 401 | {"status":"invalid_secret"}
+L5-15 POST /webhooks/komerce/payment (wrong key) -> 401 | {"status":"invalid_secret"}
+L5-15 POST /webhooks/komerce/payment (signature of another body) -> 401 | {"status":"invalid_secret"}
+L5-15 POST /webhooks/komerce/payment (valid signature, first) -> 503 | {"status":"lookup_failed"}
+L5-15 POST /webhooks/komerce/payment (valid signature, replayed) -> 503 | {"status":"lookup_failed"}
+L5-15 POST /webhooks/komerce/payment (valid signature, unknown payment) -> 200 | {"status":"handled"}
+L5-15 order A state before new/pending, after new/pending
+
+## L5-16 QRISLY webhook (unsigned by contract): a PAID claim is verified with Komerce, never trusted [passed 2026-12-11T06:20:26.227Z http://127.0.0.1:8150]
+fixtures run 132021wmk3: order A ORD-L5-132021wmk3-A payment L5PAY-132021wmk3-A shipment #95
+L5-16 POST /webhooks/komerce/qrisly payment.success (first) -> 200 | {"status":"disabled","success":true,"message":"Webhook received successfully"}
+L5-16 POST /webhooks/komerce/qrisly payment.success (replayed) -> 200 | {"status":"disabled","success":true,"message":"Webhook received successfully"}
+L5-16 order A state before new/pending, after new/pending
+
+## L5-17 Delivery webhook (unsigned by contract): a claimed status is not applied and does not spend the Shipping Cost quota [passed 2026-12-11T06:20:28.472Z http://127.0.0.1:8150]
+fixtures run 132021wmk3: order A ORD-L5-132021wmk3-A payment L5PAY-132021wmk3-A shipment #95
+L5-17 POST /webhooks/komerce/delivery {cnote: A's AWB, status: Diterima} (first) -> 503 | {"status":"lookup_failed"}
+L5-17 POST /webhooks/komerce/delivery {cnote: A's AWB, status: Diterima} (second) -> 503 | {"status":"lookup_failed"}
+L5-17 shipment #95 status shipped -> shipped; Shipping Cost requests today 1 -> 1
+
+## L5-18 dormant providers (no key or switched off) acknowledge and process nothing [passed 2026-12-11T06:20:29.438Z http://127.0.0.1:8150]
+fixtures run 132021wmk3: order A ORD-L5-132021wmk3-A payment L5PAY-132021wmk3-A shipment #95
+L5-18 POST /webhooks/xendit/invoice (unsigned) -> 200 | {"status":"disabled"}
+L5-18 POST /webhooks/midtrans/notification (unsigned) -> 200 | {"status":"disabled"}
+L5-18 POST /webhooks/biteship (unsigned) -> 200 | {"status":"disabled"}
+L5-18 POST /webhooks/kiriminaja (unsigned) -> 200 | {"status":"disabled"}
+L5-18 POST /webhooks/stripe (unsigned) -> 404 | {"status":"disabled"}
+L5-18 order A state before new/pending, after new/pending

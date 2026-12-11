@@ -155,12 +155,12 @@ final class MidtransCheckoutTest extends TestCase
 
     public function test_a_configured_finish_url_wins(): void
     {
-        config()->set('midtrans.finish_url', 'https://shop.example.test/thanks');
+        config()->set('midtrans.finish_url', 'https://shop.example.invalid/thanks');
         Http::fake([self::SNAP_URL => Http::response(['token' => 't', 'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v4/redirection/t'], 201)]);
 
         resolve(InitiateOrderPayment::class)->handle($this->midtransOrder());
 
-        Http::assertSent(fn (Request $request): bool => $request->data()['callbacks']['finish'] === 'https://shop.example.test/thanks');
+        Http::assertSent(fn (Request $request): bool => $request->data()['callbacks']['finish'] === 'https://shop.example.invalid/thanks');
     }
 
     public function test_non_idr_orders_are_refused_without_calling_midtrans(): void

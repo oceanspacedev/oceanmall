@@ -44,12 +44,12 @@ final class WebCheckoutParityTest extends TestCase
 
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
         config()->set('komerce.enabled', true);
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         $user = User::factory()->create();
 
         Http::fake([
-            'https://shipping.example.test/api/v1/destination/domestic-destination*' => Http::sequence()
+            'https://shipping.example.invalid/api/v1/destination/domestic-destination*' => Http::sequence()
                 ->push(['meta' => ['code' => 500, 'message' => 'Internal server error']], 500)
                 ->push(['meta' => ['code' => 429, 'message' => 'Daily limit exceeded']], 429),
         ]);
@@ -75,7 +75,7 @@ final class WebCheckoutParityTest extends TestCase
 
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
         config()->set('komerce.enabled', true);
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         $currency = Currency::query()->where('code', 'IDR')->first()
             ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
@@ -139,7 +139,7 @@ final class WebCheckoutParityTest extends TestCase
         resolve(ShippingQuoteContext::class)->markFailure('rajaongkir', ShippingQuoteFailure::QUOTA, 'Stale quota');
 
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::sequence()
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::sequence()
                 ->push([
                     'meta' => ['code' => 200, 'message' => 'Success'],
                     'data' => [

@@ -58,7 +58,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
     private function fakeDelivery(): void
     {
         config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         config()->set('komerce.pickup_time', '10:00:00');
         config()->set('komerce.pickup_vehicle', 'Motor');
     }
@@ -159,16 +159,16 @@ final class KomerceOrderShippingOpsTest extends TestCase
         $this->assertTrue(resolve(OrderShipmentOpsPresenter::class)->canPrintLabel($shipment));
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/print-label*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => ['path' => '/storage/label/RO-READY-1.pdf'],
             ]),
-            'https://delivery.example.test/order/storage/label/*' => Http::response('%PDF-fake', 200),
+            'https://delivery.example.invalid/order/storage/label/*' => Http::response('%PDF-fake', 200),
         ]);
 
         $this->actingAs($admin)
             ->get(route('shopper.orders.fulfillment.print-label', $order))
-            ->assertRedirect('https://delivery.example.test/order/storage/label/RO-READY-1.pdf');
+            ->assertRedirect('https://delivery.example.invalid/order/storage/label/RO-READY-1.pdf');
     }
 
     public function test_starter_mode_badges_label_buttons_and_cancelled_guards(): void
@@ -286,8 +286,8 @@ final class KomerceOrderShippingOpsTest extends TestCase
     public function test_refresh_tracking_surfaces_single_partial_and_reconcile_failures_without_masking(): void
     {
         config()->set('komerce.shipping_cost_api_key', 'test-cost-key');
-        config()->set('komerce.shipping_cost_base_url', 'https://shipping.example.test');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.shipping_cost_base_url', 'https://shipping.example.invalid');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
         config()->set('komerce.shipping_delivery_api_key', '');
 
         $admin = $this->admin();
@@ -306,7 +306,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
         ]);
 
         Http::fake([
-            'https://shipping.example.test/*' => Http::response([
+            'https://shipping.example.invalid/*' => Http::response([
                 'meta' => ['code' => 429, 'status' => 'error', 'message' => 'Daily limit exceeded'],
             ], 429),
         ]);
@@ -325,8 +325,8 @@ final class KomerceOrderShippingOpsTest extends TestCase
     public function test_refresh_tracking_surfaces_partial_batch_failure_and_reconcile_failure_without_masking(): void
     {
         config()->set('komerce.shipping_cost_api_key', 'test-cost-key');
-        config()->set('komerce.shipping_cost_base_url', 'https://shipping.example.test');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.shipping_cost_base_url', 'https://shipping.example.invalid');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
         config()->set('komerce.shipping_delivery_api_key', '');
 
         $admin = $this->admin();
@@ -353,7 +353,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
         ]);
 
         Http::fake([
-            'https://shipping.example.test/*' => function (Request $request) {
+            'https://shipping.example.invalid/*' => function (Request $request) {
                 $awb = (string) ($request->data()['awb'] ?? ($request['awb'] ?? ''));
 
                 if (str_contains($request->url(), 'JNE-OK-1') || $awb === 'JNE-OK-1') {
@@ -391,8 +391,8 @@ final class KomerceOrderShippingOpsTest extends TestCase
         ]);
 
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/destination/search*' => Http::response(['data' => []]),
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response(['data' => []]),
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 500, 'status' => 'error', 'message' => 'Gateway error'],
             ], 500),
         ]);
@@ -423,8 +423,8 @@ final class KomerceOrderShippingOpsTest extends TestCase
     {
         $this->fakeDelivery();
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/destination/search*' => Http::response(['data' => []]),
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response(['data' => []]),
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['code' => 401, 'status' => 'error', 'message' => 'Invalid API Key'],
             ], 401),
         ]);
@@ -579,7 +579,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
     public function test_mark_paid_and_process_delivery_succeeds_cleanly_in_starter_plus_payment_mode(): void
     {
         config()->set('komerce.payment_api_key', 'test-payment-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid');
         config()->set('komerce.shipping_cost_api_key', 'test-cost-key');
         config()->set('komerce.shipping_delivery_api_key', '');
 
@@ -609,7 +609,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/*' => Http::response([
+            'https://payment.example.invalid/*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'payment_id' => 'KOMPAY-STARTER-1',
@@ -633,8 +633,8 @@ final class KomerceOrderShippingOpsTest extends TestCase
     public function test_refresh_tracking_excludes_cancelled_shipments_and_sanitizes_reconcile_401(): void
     {
         config()->set('komerce.shipping_cost_api_key', 'test-cost-key');
-        config()->set('komerce.shipping_cost_base_url', 'https://shipping.example.test');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.shipping_cost_base_url', 'https://shipping.example.invalid');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
         $this->fakeDelivery();
 
         $admin = $this->admin();
@@ -663,11 +663,11 @@ final class KomerceOrderShippingOpsTest extends TestCase
         ]);
 
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/destination/search*' => Http::response(['data' => []]),
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response(['data' => []]),
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 401, 'status' => 'error', 'message' => 'Invalid API Key'],
             ], 401),
-            'https://shipping.example.test/*' => Http::response([
+            'https://shipping.example.invalid/*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'delivered' => false,
@@ -910,8 +910,8 @@ final class KomerceOrderShippingOpsTest extends TestCase
     public function test_order_fulfillment_and_shipments_exclude_cancelled_and_awbless_shipments_from_tracking(): void
     {
         config()->set('komerce.shipping_cost_api_key', 'test-cost-key');
-        config()->set('komerce.shipping_cost_base_url', 'https://shipping.example.test');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.shipping_cost_base_url', 'https://shipping.example.invalid');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
         $this->fakeDelivery();
         Http::fake();
 
@@ -1131,7 +1131,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
     public function test_mark_paid_and_process_delivery_succeeds_in_komship_mode_when_order_paid_fulfills_synchronously(): void
     {
         config()->set('komerce.payment_api_key', 'test-payment-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         $this->fakeDelivery();
 
         $admin = $this->admin();
@@ -1241,7 +1241,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/*' => Http::response([
+            'https://payment.example.invalid/*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'payment_id' => 'KOMPAY-KOMSHIP-SYNC-1',
@@ -1249,11 +1249,11 @@ final class KomerceOrderShippingOpsTest extends TestCase
                     'amount' => 112000,
                 ],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['code' => 201, 'status' => 'success', 'message' => 'Success Create New Order'],
                 'data' => ['order_id' => 30001, 'order_no' => 'RO-KOMSHIP-SYNC-1'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['code' => 201, 'status' => 'success', 'message' => 'Success Request Pickup'],
                 'data' => [[
                     'status' => 'success',
@@ -1281,7 +1281,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
     public function test_mark_paid_and_process_delivery_surfaces_error_when_order_paid_fulfillment_leaves_shipment_without_awb(): void
     {
         config()->set('komerce.payment_api_key', 'test-payment-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         $this->fakeDelivery();
 
         $admin = $this->admin();
@@ -1392,7 +1392,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/*' => Http::response([
+            'https://payment.example.invalid/*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'payment_id' => 'KOMPAY-KOMSHIP-FAIL-1',
@@ -1400,10 +1400,10 @@ final class KomerceOrderShippingOpsTest extends TestCase
                     'amount' => 112000,
                 ],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 500, 'status' => 'error', 'message' => 'Internal Server Error'],
             ], 500),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['code' => 500, 'status' => 'error', 'message' => 'Pickup unavailable'],
             ], 500),
         ]);

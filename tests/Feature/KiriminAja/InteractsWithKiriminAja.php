@@ -25,7 +25,7 @@ use Shopper\Core\Models\Zone;
  */
 trait InteractsWithKiriminAja
 {
-    protected const BASE_URL = 'https://ka.example.test';
+    protected const BASE_URL = 'https://ka.example.invalid';
 
     protected const API_KEY = 'ka-test-key';
 
@@ -106,7 +106,7 @@ trait InteractsWithKiriminAja
                 'delivered' => $delivered,
                 'delivered_at' => $delivered ? '2026-11-20 16:00:00' : null,
                 'refunded' => false,
-                'images' => ['camera_img' => 'https://example.test/pod.jpeg'],
+                'images' => ['camera_img' => 'https://example.invalid/pod.jpeg'],
             ],
             'histories' => array_values(array_filter([
                 $delivered ? ['created_at' => '2026-11-20 16:00:00', 'status' => 'Delivered to BUDI', 'status_code' => 200] : null,

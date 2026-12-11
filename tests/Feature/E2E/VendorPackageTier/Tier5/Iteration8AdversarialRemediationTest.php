@@ -369,7 +369,7 @@ final class Iteration8AdversarialRemediationTest extends VendorPackageTierTestCa
             $this->assertSame(0, (int) $discount->fresh()->total_use);
 
             Http::assertSent(fn (Request $req): bool => str_contains($req->url(), '/api/v1/qrisly/payment-status/QR-EXP-'.$tier));
-            Http::assertNotSent(fn (Request $req): bool => str_contains($req->url(), 'payment.example.test'));
+            Http::assertNotSent(fn (Request $req): bool => str_contains($req->url(), 'payment.example.invalid'));
         }
     }
 
@@ -428,7 +428,7 @@ final class Iteration8AdversarialRemediationTest extends VendorPackageTierTestCa
             $this->assertSame(NormalizeShipmentStatus::CANCELLED, $apiShipment->fresh()->status);
             $this->assertSame(10, (int) $product->fresh()->stockInventory($this->fixtures->inventory->id));
             Http::assertSent(fn (Request $req): bool => str_contains($req->url(), '/api/v1/qrisly/payment-status/QR-P8-'.$tier));
-            Http::assertNotSent(fn (Request $req): bool => str_contains($req->url(), 'payment.example.test'));
+            Http::assertNotSent(fn (Request $req): bool => str_contains($req->url(), 'payment.example.invalid'));
 
             // 2. Direct CancelOrderWithProviders on pending QRISLY order
             ['order' => $staffOrder] = $this->fixtures->createOrderWithShipment(

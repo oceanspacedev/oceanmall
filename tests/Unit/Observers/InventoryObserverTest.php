@@ -88,9 +88,9 @@ final class InventoryObserverTest extends TestCase
         $this->requireModules('Komerce');
 
         config()->set('komerce.shipping_delivery_api_key', 'delivery-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/destination/search*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     [
@@ -140,7 +140,7 @@ final class InventoryObserverTest extends TestCase
 
         $this->enableCost();
         Http::fake([
-            'https://shipping.example.test/api/v1/destination/domestic-destination*' => Http::response(
+            'https://shipping.example.invalid/api/v1/destination/domestic-destination*' => Http::response(
                 ['meta' => ['code' => 429, 'message' => 'Daily request limit exceeded']],
                 429,
             ),
@@ -236,7 +236,7 @@ final class InventoryObserverTest extends TestCase
     private function enableCost(): void
     {
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
     }
 
     /**
@@ -245,7 +245,7 @@ final class InventoryObserverTest extends TestCase
     private function fakeDestinations(array $rows): void
     {
         Http::fake([
-            'https://shipping.example.test/api/v1/destination/domestic-destination*' => Http::response([
+            'https://shipping.example.invalid/api/v1/destination/domestic-destination*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => $rows,
             ]),

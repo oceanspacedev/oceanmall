@@ -45,7 +45,7 @@ final class MultiPackageCheckoutTest extends TestCase
     private function fakeRajaOngkirConfig(): void
     {
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
     }
 
     private function attachRajaOngkirCarriers(Zone $zone): void
@@ -64,7 +64,7 @@ final class MultiPackageCheckoutTest extends TestCase
     private function fakeDomesticCostResponse(string $originId, int $jneAmount, int $jntAmount): void
     {
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::sequence()
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::sequence()
                 ->push([
                     'meta' => ['code' => 200, 'message' => 'Success'],
                     'data' => [
@@ -369,7 +369,7 @@ final class MultiPackageCheckoutTest extends TestCase
         ]);
 
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200, 'message' => 'Success'],
                 'data' => [
                     [
@@ -454,7 +454,7 @@ final class MultiPackageCheckoutTest extends TestCase
 
         // Fake two sequential responses for the two shipment HTTP calls
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::sequence()
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::sequence()
                 ->push(['meta' => ['code' => 200], 'data' => [['name' => 'JNE', 'code' => 'jne', 'service' => 'REG', 'cost' => 15000, 'etd' => '2']]])
                 ->push(['meta' => ['code' => 200], 'data' => [['name' => 'JNE', 'code' => 'jne', 'service' => 'REG', 'cost' => 20000, 'etd' => '2']]]),
         ]);
@@ -534,7 +534,7 @@ final class MultiPackageCheckoutTest extends TestCase
         });
 
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200],
                 'data' => [['name' => 'JNE', 'code' => 'jne', 'service' => 'REG', 'cost' => 18000, 'etd' => '2']],
             ]),
@@ -609,7 +609,7 @@ final class MultiPackageCheckoutTest extends TestCase
         ]);
 
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200],
                 'data' => [['name' => 'JNE', 'code' => 'jne', 'service' => 'REG', 'cost' => 17000, 'etd' => '2']],
             ]),

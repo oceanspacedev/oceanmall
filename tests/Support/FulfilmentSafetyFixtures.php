@@ -68,7 +68,7 @@ trait FulfilmentSafetyFixtures
      */
     protected function connectionFailure(string $method, string $message, array $context = []): ConnectionException
     {
-        return new ConnectionException($message, 0, new ConnectException($message, new PsrRequest($method, 'https://delivery.example.test'), null, $context));
+        return new ConnectionException($message, 0, new ConnectException($message, new PsrRequest($method, 'https://delivery.example.invalid'), null, $context));
     }
 
     /**

@@ -45,8 +45,8 @@ final class ShopperOrderBridgeTest extends TestCase
     {
         config()->set('komerce.payment_api_key', 'test-payment-key');
         config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
     }
 
     public function test_shopper_mark_paid_does_not_force_paid_when_komerce_is_unpaid(): void
@@ -76,7 +76,7 @@ final class ShopperOrderBridgeTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/PAY-UNPAID-1' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/PAY-UNPAID-1' => Http::response([
                 'success' => true,
                 'data' => ['payment_id' => 'PAY-UNPAID-1', 'status' => 'PENDING', 'amount' => 10000],
             ]),
@@ -140,7 +140,7 @@ final class ShopperOrderBridgeTest extends TestCase
         ]);
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/cancel' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/cancel' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => ['order_no' => 'RO-BRIDGE-1'],
             ]),

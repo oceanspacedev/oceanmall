@@ -35,16 +35,16 @@ final class DriverScopedContextTest extends TestCase
         parent::setUp();
 
         config()->set('komerce.shipping_cost_api_key', 'test-cost-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
         config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         config()->set('komerce.couriers', ['jne']);
     }
 
     public function test_rajaongkir_calculate_rates_reads_the_neutral_quote_context_after_scoped_flush(): void
     {
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     ['name' => 'JNE', 'code' => 'jne', 'service' => 'REG', 'cost' => 18000, 'etd' => '2-3'],
@@ -98,7 +98,7 @@ final class DriverScopedContextTest extends TestCase
     public function test_rajaongkir_track_reads_tracking_context_after_scoped_flush(): void
     {
         Http::fake([
-            'https://shipping.example.test/api/v1/track/waybill*' => Http::response([
+            'https://shipping.example.invalid/api/v1/track/waybill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => ['delivery_status' => ['status' => 'ON PROCESS'], 'manifest' => []],
             ]),
@@ -123,7 +123,7 @@ final class DriverScopedContextTest extends TestCase
     public function test_komerce_track_reads_tracking_context_after_scoped_flush(): void
     {
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => ['airway_bill' => 'JNE123', 'last_status' => 'ON_PROCESS', 'history' => []],
             ]),
@@ -165,7 +165,7 @@ final class DriverScopedContextTest extends TestCase
         // Already labelled: the driver returns without calling Komerce.
         Shipping::driver('komerce')->fulfillShipment($shipment);
 
-        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), 'delivery.example.test'));
+        Http::assertNotSent(fn (ClientRequest $request): bool => str_contains($request->url(), 'delivery.example.invalid'));
         $this->assertSame('JNE-AFTER-FLUSH', $shipment->refresh()->awb);
     }
 

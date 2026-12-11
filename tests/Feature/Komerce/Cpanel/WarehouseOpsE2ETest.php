@@ -45,7 +45,7 @@ final class WarehouseOpsE2ETest extends TestCase
         config()->set('komerce.enabled', true);
         config()->set('komerce.shipping_delivery_api_key', 'test-komerce-key');
         config()->set('komerce.webhook_secret', 'webhook-secret');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         config()->set('komerce.pickup_time', '10:00:00');
         config()->set('komerce.pickup_vehicle', 'Motor');
         $this->registerKomerceAddon();
@@ -160,7 +160,7 @@ final class WarehouseOpsE2ETest extends TestCase
         [$order, $shipment] = $this->paidOrderPendingLabel();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => [
                     'message' => 'Success Create New Order',
                     'code' => 201,
@@ -168,7 +168,7 @@ final class WarehouseOpsE2ETest extends TestCase
                 ],
                 'data' => ['order_id' => 20001, 'order_no' => 'RO-WH-1'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => [
                     'message' => 'Success Request Pickup',
                     'code' => 201,
@@ -180,11 +180,11 @@ final class WarehouseOpsE2ETest extends TestCase
                     'awb' => 'JNE-WH-1',
                 ]],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/print-label*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => ['path' => '/storage/label/RO-WH-1.pdf'],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'order_no' => 'RO-WH-1',
@@ -192,7 +192,7 @@ final class WarehouseOpsE2ETest extends TestCase
                     'last_status' => 'DELIVERED',
                 ],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success', 'message' => 'Success Fetch Airway Bill History'],
                 'data' => [
                     'airway_bill' => 'JNE-WH-1',
@@ -228,7 +228,7 @@ final class WarehouseOpsE2ETest extends TestCase
 
         $this->actingAs($admin)
             ->get(route('shopper.orders.fulfillment.print-label', $order))
-            ->assertRedirect('https://delivery.example.test/order/storage/label/RO-WH-1.pdf');
+            ->assertRedirect('https://delivery.example.invalid/order/storage/label/RO-WH-1.pdf');
         $payload = [
             'order_no' => 'RO-WH-1',
             'cnote' => 'JNE-WH-1',

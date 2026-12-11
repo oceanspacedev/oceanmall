@@ -214,7 +214,7 @@ final class ShopperDriverAdminTest extends TestCase
     public function test_order_detail_cancel_action_surfaces_notification_when_provider_lookup_fails(): void
     {
         config()->set('komerce.payment_api_key', 'test-payment-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid');
 
         $admin = $this->admin();
         $method = PaymentMethod::query()->create([
@@ -241,7 +241,7 @@ final class ShopperDriverAdminTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/*' => Http::response([
+            'https://payment.example.invalid/*' => Http::response([
                 'meta' => ['code' => 500, 'status' => 'error', 'message' => 'Upstream timeout'],
             ], 500),
         ]);

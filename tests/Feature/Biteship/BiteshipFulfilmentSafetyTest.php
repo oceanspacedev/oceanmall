@@ -142,7 +142,7 @@ final class BiteshipFulfilmentSafetyTest extends TestCase
                 'waybill_id' => 'JNE-WB-001',
                 'company' => 'jne',
                 'type' => 'reg',
-                'link' => 'https://track.example.test/JNE-WB-001',
+                'link' => 'https://track.example.invalid/JNE-WB-001',
             ],
         ];
     }

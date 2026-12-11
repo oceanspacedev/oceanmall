@@ -22,10 +22,10 @@ final class DestinationSearchTest extends TestCase
 
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
         config()->set('komerce.enabled', true);
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         Http::fake([
-            'https://shipping.example.test/api/v1/destination/domestic-destination*' => Http::response([
+            'https://shipping.example.invalid/api/v1/destination/domestic-destination*' => Http::response([
                 'meta' => ['code' => 200],
                 'data' => [
                     [

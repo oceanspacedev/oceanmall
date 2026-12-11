@@ -24,8 +24,8 @@ final class SyncKomerceCarriersTest extends TestCase
         config()->set('komerce.enabled', true);
         config()->set('komerce.shipping_cost_api_key', 'cost-key');
         config()->set('komerce.shipping_delivery_api_key', 'delivery-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.test');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.invalid');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         config()->set('komerce.sync.destination_id', 17601);
 
         Http::preventStrayRequests();
@@ -107,7 +107,7 @@ final class SyncKomerceCarriersTest extends TestCase
 
     public function test_fails_cleanly_when_the_cost_api_is_down(): void
     {
-        $this->fakeProviders(['https://cost.example.test/api/v1/calculate/domestic-cost' => Http::response(['meta' => ['code' => 500, 'status' => 'error']], 500)]);
+        $this->fakeProviders(['https://cost.example.invalid/api/v1/calculate/domestic-cost' => Http::response(['meta' => ['code' => 500, 'status' => 'error']], 500)]);
         Carrier::query()->create(['slug' => 'jne', 'name' => 'JNE', 'driver' => 'rajaongkir', 'is_enabled' => true]);
 
         $this->artisan('komerce:sync-carriers')->assertFailed();
@@ -118,7 +118,7 @@ final class SyncKomerceCarriersTest extends TestCase
     public function test_fails_cleanly_when_the_provider_returns_an_error_envelope(): void
     {
         $this->fakeProviders([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response(['meta' => ['code' => 422, 'status' => 'error', 'message' => 'invalid pin point'], 'data' => null]),
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response(['meta' => ['code' => 422, 'status' => 'error', 'message' => 'invalid pin point'], 'data' => null]),
         ]);
         Carrier::query()->create(['slug' => 'jne', 'name' => 'JNE', 'driver' => 'rajaongkir', 'is_enabled' => true]);
 
@@ -163,7 +163,7 @@ final class SyncKomerceCarriersTest extends TestCase
     public function test_cold_cache_starter_degrades_to_cost_only_sync_on_first_delivery_401(): void
     {
         $this->fakeProviders([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response(
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response(
                 ['meta' => ['code' => 401, 'status' => 'failed', 'message' => 'Invalid API Key']],
                 401,
             ),
@@ -197,7 +197,7 @@ final class SyncKomerceCarriersTest extends TestCase
         resolve(InventoryOrigins::class)->put($inventory, 'komerce', '17248');
 
         $this->fakeProviders([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response([
                 'meta' => ['code' => 429, 'status' => 'error', 'message' => 'Daily limit exceeded'],
                 'data' => null,
             ], 200),
@@ -215,7 +215,7 @@ final class SyncKomerceCarriersTest extends TestCase
     {
         Http::fake(array_merge([
             // RajaOngkir Shipping Cost: what can be quoted.
-            'https://cost.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://cost.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     ['code' => 'jne', 'name' => 'JNE', 'service' => 'REG', 'cost' => 12000],
@@ -225,7 +225,7 @@ final class SyncKomerceCarriersTest extends TestCase
                 ],
             ]),
             // Komerce Delivery: what the account can ship (AWB).
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'calculate_reguler' => [

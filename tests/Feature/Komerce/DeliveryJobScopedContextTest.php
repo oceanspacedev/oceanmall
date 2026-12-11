@@ -29,7 +29,7 @@ final class DeliveryJobScopedContextTest extends TestCase
     public function test_two_delivery_jobs_in_one_worker_both_get_an_awb(): void
     {
         config()->set('komerce.shipping_delivery_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         config()->set('komerce.pickup_time', '10:00:00');
         config()->set('komerce.pickup_vehicle', 'Motor');
 
@@ -47,7 +47,7 @@ final class DeliveryJobScopedContextTest extends TestCase
 
         $stored = 0;
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/store' => function () use (&$stored) {
+            'https://delivery.example.invalid/order/api/v1/orders/store' => function () use (&$stored) {
                 $stored++;
 
                 return Http::response([
@@ -55,7 +55,7 @@ final class DeliveryJobScopedContextTest extends TestCase
                     'data' => ['order_id' => 9000 + $stored, 'order_no' => "RO-ORDER-{$stored}"],
                 ]);
             },
-            'https://delivery.example.test/order/api/v1/pickup/request' => fn (Request $request) => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => fn (Request $request) => Http::response([
                 'meta' => ['code' => 201, 'status' => 'success', 'message' => 'Success Request Pickup'],
                 'data' => [[
                     'status' => 'success',
@@ -63,9 +63,9 @@ final class DeliveryJobScopedContextTest extends TestCase
                     'awb' => 'AWB-'.data_get($request->data(), 'orders.0.order_no'),
                 ]],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/print-label*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
-                'data' => ['path' => 'https://delivery.example.test/storage/label/label.pdf'],
+                'data' => ['path' => 'https://delivery.example.invalid/storage/label/label.pdf'],
             ]),
         ]);
 

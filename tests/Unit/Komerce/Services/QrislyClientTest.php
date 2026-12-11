@@ -17,11 +17,11 @@ final class QrislyClientTest extends TestCase
     {
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
         config()->set('komerce.qrisly_unique_amount', true);
 
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
                 'success' => true,
                 'data' => [
                     'history_id' => 1778,
@@ -43,7 +43,7 @@ final class QrislyClientTest extends TestCase
 
         Http::assertSent(function (Request $request): bool {
             return $request->method() === 'POST'
-                && $request->url() === 'https://qrisly.example.test/user/api/v1/qrisly/generate-qris'
+                && $request->url() === 'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris'
                 && $request->hasHeader('x-api-key', 'qrisly-key')
                 && $request['qris_id'] === 18
                 && $request['amount'] === 1000
@@ -56,10 +56,10 @@ final class QrislyClientTest extends TestCase
     {
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/payment-status/1778' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/1778' => Http::response([
                 'data' => [
                     'history_id' => 1778,
                     'payment_status' => 'paid',
@@ -96,10 +96,10 @@ final class QrislyClientTest extends TestCase
     public function test_upload_qris_posts_multipart_to_official_endpoint(): void
     {
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/upload-qris' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/upload-qris' => Http::response([
                 'success' => true,
                 'data' => [
                     'qris_id' => '9d6c9f9e-8c33-4f42-8b1f-0e6a3e2e7d10',
@@ -126,7 +126,7 @@ final class QrislyClientTest extends TestCase
 
         Http::assertSent(function (Request $request): bool {
             return $request->method() === 'POST'
-                && $request->url() === 'https://qrisly.example.test/user/api/v1/qrisly/upload-qris'
+                && $request->url() === 'https://qrisly.example.invalid/user/api/v1/qrisly/upload-qris'
                 && $request->hasHeader('x-api-key', 'qrisly-key')
                 && $request->isMultipart()
                 && str_contains($request->body(), 'OceanMall Store');
@@ -137,10 +137,10 @@ final class QrislyClientTest extends TestCase
     {
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/payment-status/1778' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/1778' => Http::response([
                 'success' => false,
                 'meta' => ['code' => 500, 'status' => 'error', 'message' => 'QRISLY upstream failure'],
                 'data' => [],

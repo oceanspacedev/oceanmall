@@ -14,13 +14,13 @@ use Illuminate\Support\Facades\Http;
  */
 final class KomerceHttpFakeBuilder
 {
-    public const COST_BASE = 'https://cost.example.test';
+    public const COST_BASE = 'https://cost.example.invalid';
 
-    public const DELIVERY_BASE = 'https://delivery.example.test';
+    public const DELIVERY_BASE = 'https://delivery.example.invalid';
 
-    public const PAYMENT_BASE = 'https://payment.example.test/user';
+    public const PAYMENT_BASE = 'https://payment.example.invalid/user';
 
-    public const QRISLY_BASE = 'https://qrisly.example.test/user';
+    public const QRISLY_BASE = 'https://qrisly.example.invalid/user';
 
     /** @var array<string, mixed> */
     private array $routes = [];
@@ -473,7 +473,7 @@ final class KomerceHttpFakeBuilder
                 'payment_type' => 'va',
                 'display_name' => 'Bank Central Asia',
                 'bank_code' => 'BCA',
-                'logo_url' => 'https://example.test/bca.png',
+                'logo_url' => 'https://example.invalid/bca.png',
                 'min_amount' => 10000,
                 'max_amount' => 999999999,
             ],
@@ -481,7 +481,7 @@ final class KomerceHttpFakeBuilder
                 'payment_type' => 'qris',
                 'display_name' => 'QRIS',
                 'bank_code' => '',
-                'logo_url' => 'https://example.test/qris.png',
+                'logo_url' => 'https://example.invalid/qris.png',
                 'min_amount' => 1000,
                 'max_amount' => 10000000,
             ],

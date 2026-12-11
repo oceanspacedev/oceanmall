@@ -22,7 +22,7 @@ final class FooterCommercePropsTest extends TestCase
         Cache::flush();
         config()->set('komerce.enabled', true);
         config()->set('komerce.payment_api_key', 'payment-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         Http::preventStrayRequests();
         config()->set('komerce.shipping_cost_api_key', 'shipping-cost-key');
         config()->set('shopper.payment.drivers.stripe.enabled', false);
@@ -91,7 +91,7 @@ final class FooterCommercePropsTest extends TestCase
         $this->requireModules('Komerce');
 
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/methods' => Http::response($this->officialCatalog()),
+            'https://payment.example.invalid/user/api/v1/user/methods' => Http::response($this->officialCatalog()),
         ]);
         $this->seedKomerceMethods();
 
@@ -115,7 +115,7 @@ final class FooterCommercePropsTest extends TestCase
         $this->requireModules('Komerce');
 
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/methods' => Http::response(['meta' => ['code' => 500]], 500),
+            'https://payment.example.invalid/user/api/v1/user/methods' => Http::response(['meta' => ['code' => 500]], 500),
         ]);
         $this->seedKomerceMethods();
 

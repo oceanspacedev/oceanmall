@@ -59,8 +59,8 @@ final class QrislyCheckoutTest extends TestCase
         config()->set('komerce.payment_api_key', 'payment-key');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('komerce.webhook_secret', 'webhook-secret');
 
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'komerce', 'is_enabled' => true]);
@@ -74,7 +74,7 @@ final class QrislyCheckoutTest extends TestCase
         ]);
 
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
                 'success' => true,
                 'data' => [
                     'history_id' => 9001,
@@ -83,7 +83,7 @@ final class QrislyCheckoutTest extends TestCase
                     'expiry_time' => '2026-08-04 23:00:00',
                 ],
             ]),
-            'https://payment.example.test/user/*' => Http::response(['success' => false], 500),
+            'https://payment.example.invalid/user/*' => Http::response(['success' => false], 500),
         ]);
 
         $instructions = resolve(CreateKomercePayment::class)->handle($order, [
@@ -111,7 +111,7 @@ final class QrislyCheckoutTest extends TestCase
         config()->set('komerce.payment_api_key', 'payment-key');
         config()->set('komerce.qrisly_api_key', '');
         config()->set('komerce.qrisly_qris_id', '');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('komerce.webhook_secret', 'webhook-secret');
 
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'komerce', 'is_enabled' => true]);
@@ -133,7 +133,7 @@ final class QrislyCheckoutTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-QRIS-1',
@@ -162,7 +162,7 @@ final class QrislyCheckoutTest extends TestCase
         config()->set('komerce.payment_api_key', '');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
         $country = Country::factory()->create();
         $zone = Zone::factory()->create(['is_enabled' => true]);
@@ -296,10 +296,10 @@ final class QrislyCheckoutTest extends TestCase
     public function test_payment_plus_qrisly_overrides_higher_qris_bounds_and_handles_omitted_qris_and_transient_500(): void
     {
         config()->set('komerce.payment_api_key', 'payment-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
         $country = Country::factory()->create();
         $zone = Zone::factory()->create(['is_enabled' => true]);
@@ -323,11 +323,11 @@ final class QrislyCheckoutTest extends TestCase
 
         // Case A: /user/methods reports qris min_amount=10000 max_amount=10000000 -> aligned to 1000..100000000, preserving logo.
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/methods' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/methods' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
-                    ['payment_type' => 'va', 'bank_code' => 'BCA', 'display_name' => 'Bank Central Asia', 'logo_url' => 'https://example.test/bca.png', 'min_amount' => 10000],
-                    ['payment_type' => 'qris', 'bank_code' => '', 'display_name' => 'QRIS Official', 'logo_url' => 'https://example.test/qris.png', 'min_amount' => 10000, 'max_amount' => 10000000],
+                    ['payment_type' => 'va', 'bank_code' => 'BCA', 'display_name' => 'Bank Central Asia', 'logo_url' => 'https://example.invalid/bca.png', 'min_amount' => 10000],
+                    ['payment_type' => 'qris', 'bank_code' => '', 'display_name' => 'QRIS Official', 'logo_url' => 'https://example.invalid/qris.png', 'min_amount' => 10000, 'max_amount' => 10000000],
                 ],
             ]),
         ]);
@@ -335,14 +335,14 @@ final class QrislyCheckoutTest extends TestCase
         $methods = collect(resolve(FetchPaymentMethods::class)->handle($country->id))->keyBy('slug');
         $this->assertSame(1000, $methods['komerce-qris']['min_amount']);
         $this->assertSame(100_000_000, $methods['komerce-qris']['max_amount']);
-        $this->assertSame('https://example.test/qris.png', $methods['komerce-qris']['logo']);
+        $this->assertSame('https://example.invalid/qris.png', $methods['komerce-qris']['logo']);
         $this->assertSame(10000, $methods['komerce-va-bca']['min_amount']);
 
         // Case B: /user/methods omits QRIS -> komerce-qris is still offered with 1000..100000000 alongside BCA.
         Cache::flush();
         Http::swap(new Factory);
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/methods' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/methods' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     ['payment_type' => 'va', 'bank_code' => 'BCA', 'min_amount' => 10000],
@@ -360,7 +360,7 @@ final class QrislyCheckoutTest extends TestCase
         Cache::flush();
         Http::swap(new Factory);
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/methods' => Http::response(['message' => 'server error'], 500),
+            'https://payment.example.invalid/user/api/v1/user/methods' => Http::response(['message' => 'server error'], 500),
         ]);
 
         $methods500 = collect(resolve(FetchPaymentMethods::class)->handle($country->id))->keyBy('slug');
@@ -385,8 +385,8 @@ final class QrislyCheckoutTest extends TestCase
         config()->set('komerce.payment_api_key', 'payment-key');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('komerce.webhook_secret', 'webhook-secret');
 
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'komerce', 'is_enabled' => true]);
@@ -426,8 +426,8 @@ final class QrislyCheckoutTest extends TestCase
             ]);
 
             Http::fake([
-                'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response($scenario['body'], $scenario['status']),
-                'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+                'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response($scenario['body'], $scenario['status']),
+                'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                     'success' => true,
                     'data' => [
                         'payment_id' => 'KOMPAY-FALLBACK-'.$index,
@@ -465,8 +465,8 @@ final class QrislyCheckoutTest extends TestCase
         config()->set('komerce.payment_api_key', 'payment-key');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
 
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'komerce', 'is_enabled' => true]);
         $customer = User::factory()->create([
@@ -492,8 +492,8 @@ final class QrislyCheckoutTest extends TestCase
         ]);
 
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response(['meta' => ['message' => 'Unauthorized']], 401),
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response(['meta' => ['message' => 'Unauthorized']], 401),
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'meta' => ['message' => 'success create payment', 'code' => 200, 'status' => 'success'],
                 'data' => [
                     'payment_id' => 'KOMPAY-QRIS-5K-FB',
@@ -553,7 +553,7 @@ final class QrislyCheckoutTest extends TestCase
         config()->set('komerce.payment_api_key', '');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'komerce', 'is_enabled' => true]);
         $order = Order::factory()->create([
@@ -566,7 +566,7 @@ final class QrislyCheckoutTest extends TestCase
         ]);
 
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response(['message' => 'Unauthorized'], 401),
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response(['message' => 'Unauthorized'], 401),
         ]);
 
         try {
@@ -586,11 +586,11 @@ final class QrislyCheckoutTest extends TestCase
         resolve(KomerceCapabilities::class)->forget();
         Http::swap(new Factory);
         config()->set('komerce.payment_api_key', 'payment-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
 
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response(['message' => 'Server Error'], 500),
-            'https://payment.example.test/user/*' => Http::response(['success' => true], 200),
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response(['message' => 'Server Error'], 500),
+            'https://payment.example.invalid/user/*' => Http::response(['success' => true], 200),
         ]);
 
         try {
@@ -612,8 +612,8 @@ final class QrislyCheckoutTest extends TestCase
         config()->set('komerce.payment_api_key', 'payment-key');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('komerce.webhook_secret', 'webhook-secret');
 
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'komerce', 'is_enabled' => true]);
@@ -640,7 +640,7 @@ final class QrislyCheckoutTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-100M-1',
@@ -649,7 +649,7 @@ final class QrislyCheckoutTest extends TestCase
                     'amount' => 100_000_001,
                 ],
             ], 200),
-            'https://qrisly.example.test/user/*' => Http::response(['success' => false], 500),
+            'https://qrisly.example.invalid/user/*' => Http::response(['success' => false], 500),
         ]);
 
         $instructions = resolve(CreateKomercePayment::class)->handle($order, [

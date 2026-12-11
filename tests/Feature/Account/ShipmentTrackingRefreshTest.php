@@ -24,7 +24,7 @@ final class ShipmentTrackingRefreshTest extends TestCase
     private function fakeDeliveryConfig(): void
     {
         config()->set('komerce.shipping_delivery_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
     }
 
     /**
@@ -66,7 +66,7 @@ final class ShipmentTrackingRefreshTest extends TestCase
     private function fakeTrackingResponse(): void
     {
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'airway_bill' => 'JNE123456789',
@@ -126,7 +126,7 @@ final class ShipmentTrackingRefreshTest extends TestCase
         $this->fakeDeliveryConfig();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'airway_bill' => 'JNE123456789',

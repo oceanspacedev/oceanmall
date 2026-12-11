@@ -208,8 +208,8 @@ final class DisabledModeHygieneTest extends TestCase
 
         // Carrier metadata always wins.
         $this->assertSame(
-            'https://cdn.example.test/kurir.png',
-            $logos->forCarrier(new Carrier(['slug' => 'jne', 'metadata' => ['logo_url' => 'https://cdn.example.test/kurir.png']])),
+            'https://cdn.example.invalid/kurir.png',
+            $logos->forCarrier(new Carrier(['slug' => 'jne', 'metadata' => ['logo_url' => 'https://cdn.example.invalid/kurir.png']])),
         );
     }
 

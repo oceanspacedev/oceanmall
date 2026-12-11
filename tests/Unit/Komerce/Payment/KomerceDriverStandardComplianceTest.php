@@ -26,7 +26,7 @@ final class KomerceDriverStandardComplianceTest extends TestCase
     {
         config()->set('komerce.enabled', true);
         config()->set('komerce.payment_api_key', 'sandbox-payment-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('komerce.qrisly_api_key', '');
         config()->set('komerce.qrisly_qris_id', '');
         config()->set('komerce.webhook_secret', 'webhook-secret');
@@ -70,7 +70,7 @@ final class KomerceDriverStandardComplianceTest extends TestCase
         $order = $this->createOrderForAmount(25000, $longOrderNo, '+62 (812) 3456-7890');
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'meta' => ['message' => 'success create payment', 'code' => 200, 'status' => 'success'],
                 'data' => [
                     'payment_id' => 'KPAY-VA-1',
@@ -110,7 +110,7 @@ final class KomerceDriverStandardComplianceTest extends TestCase
         $order5k = $this->createOrderForAmount(5000);
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'meta' => ['message' => 'success create payment', 'code' => 200, 'status' => 'success'],
                 'data' => [
                     'payment_id' => 'KPAY-QRIS-5K',
@@ -168,7 +168,7 @@ final class KomerceDriverStandardComplianceTest extends TestCase
         $responses = [];
         foreach (array_keys($cases) as $rawStatus) {
             $paymentId = 'KPAY-ST-'.$rawStatus;
-            $responses['https://payment.example.test/user/api/v1/user/payment/status/'.$paymentId] = Http::response([
+            $responses['https://payment.example.invalid/user/api/v1/user/payment/status/'.$paymentId] = Http::response([
                 'meta' => ['message' => 'success get payment', 'code' => 200, 'status' => 'success'],
                 'data' => [
                     'payment_id' => $paymentId,
@@ -198,7 +198,7 @@ final class KomerceDriverStandardComplianceTest extends TestCase
         ])->save();
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'meta' => ['message' => 'success', 'code' => 200, 'status' => 'success'],
                 'data' => [
                     'payment_id' => 'KPAY-PHONE-FB',

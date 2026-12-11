@@ -160,7 +160,7 @@ final class PackageTierTransitionTest extends VendorPackageTierTestCase
         $product = $this->fixtures->createStockedProduct(100000, 10, 500);
 
         $this->artisan('shipping:sync-carriers')->assertSuccessful();
-        Http::assertNotSent(fn ($req): bool => str_contains($req->url(), 'cost.example.test'));
+        Http::assertNotSent(fn ($req): bool => str_contains($req->url(), 'cost.example.invalid'));
         $this->assertTrue((bool) Carrier::query()->where('slug', 'ide')->value('is_enabled'));
         $this->assertFalse((bool) Carrier::query()->where('slug', 'pos')->value('is_enabled'));
 

@@ -60,7 +60,7 @@ final class InventoryRajaOngkirOriginTest extends TestCase
     {
         config()->set('komerce.shipping_cost_api_key', '');
         config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         Http::fake(['*' => Http::response(['data' => []])]);
 
         $this->configureShopperCpanel();

@@ -63,7 +63,7 @@ final class KomerceCheckoutTest extends TestCase
     private function komerceFakeConfig(): void
     {
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('komerce.webhook_secret', 'webhook-secret');
         config()->set('shopper.payment.drivers.stripe.enabled', false);
     }
@@ -263,7 +263,7 @@ final class KomerceCheckoutTest extends TestCase
         });
 
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-VA-001',
@@ -339,7 +339,7 @@ final class KomerceCheckoutTest extends TestCase
         });
 
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-QRIS-001',
@@ -406,7 +406,7 @@ final class KomerceCheckoutTest extends TestCase
         });
 
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-E2E-001',
@@ -416,7 +416,7 @@ final class KomerceCheckoutTest extends TestCase
                     'amount' => 175000,
                 ],
             ]),
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-E2E-001' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-E2E-001' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-E2E-001',
@@ -528,7 +528,7 @@ final class KomerceCheckoutTest extends TestCase
             'status' => TransactionStatus::Pending,
         ]);
 
-        $status = 'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-RETRY-1';
+        $status = 'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-RETRY-1';
         $callback = ['payment_id' => 'KOMPAY-RETRY-1', 'order_id' => 'ORD-TEST-RETRY', 'status' => 'PAID', 'amount' => 175000];
 
         // The status API is down: the callback must come again.
@@ -608,7 +608,7 @@ final class KomerceCheckoutTest extends TestCase
     public function test_fetch_payment_methods_includes_stripe_when_enabled(): void
     {
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('shopper.payment.drivers.stripe.enabled', true);
         config()->set('shopper.stripe.secret_key', 'sk_test_oceanmall');
         // One gateway sells at a time; next to a keyed Komerce, Stripe has to
@@ -665,7 +665,7 @@ final class KomerceCheckoutTest extends TestCase
         config()->set('shopper.stripe.secret_key', 'sk_test_oceanmall');
         config()->set('shopper.payment.provider', 'stripe');
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         $this->fakeKomercePaymentHttp();
 
         $user = User::factory()->create();
@@ -711,7 +711,7 @@ final class KomerceCheckoutTest extends TestCase
         $this->makeOrderPayable($order);
 
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-ACTION-001',
@@ -786,7 +786,7 @@ final class KomerceCheckoutTest extends TestCase
         $this->makeOrderPayable($vaOrder);
 
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::sequence()
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::sequence()
                 ->push([
                     'meta' => ['message' => 'success create payment', 'code' => 200, 'status' => 'success'],
                     'data' => [
@@ -880,7 +880,7 @@ final class KomerceCheckoutTest extends TestCase
 
         // Komerce payment creation fails (e.g. gateway error)
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'meta' => ['status' => 'error', 'code' => 500, 'message' => 'Gateway unavailable.'],
                 'data' => ['payment_id' => ''],
             ], 200),
@@ -919,7 +919,7 @@ final class KomerceCheckoutTest extends TestCase
         $this->makeOrderPayable($order);
 
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'meta' => [
                     'status' => 'error',
                     'code' => 400,
@@ -979,7 +979,7 @@ final class KomerceCheckoutTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-LATE-PAID' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-LATE-PAID' => Http::response([
                 'success' => true,
                 'data' => ['payment_id' => 'KOMPAY-LATE-PAID', 'status' => 'EXPIRED', 'amount' => 100000],
             ]),
@@ -1019,7 +1019,7 @@ final class KomerceCheckoutTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-PAID-AFTER-CANCEL' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-PAID-AFTER-CANCEL' => Http::response([
                 'success' => true,
                 'data' => ['payment_id' => 'KOMPAY-PAID-AFTER-CANCEL', 'status' => 'PAID', 'amount' => 100000],
             ]),
@@ -1102,7 +1102,7 @@ final class KomerceCheckoutTest extends TestCase
 
             Http::swap(new Factory);
             Http::fake([
-                'https://payment.example.test/user/api/v1/user/methods' => Http::response($payload, $status),
+                'https://payment.example.invalid/user/api/v1/user/methods' => Http::response($payload, $status),
             ]);
 
             $methods = resolve(FetchPaymentMethods::class)->handle($country->id);
@@ -1145,7 +1145,7 @@ final class KomerceCheckoutTest extends TestCase
             resolve(KomerceCapabilities::class)->forget();
             config()->set('komerce.qrisly_api_key', 'qrisly-key');
             config()->set('komerce.qrisly_qris_id', '18');
-            config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+            config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
             $methodsWithQrisly = resolve(FetchPaymentMethods::class)->handle($country->id);
             $slugsWithQrisly = array_column($methodsWithQrisly, 'slug');

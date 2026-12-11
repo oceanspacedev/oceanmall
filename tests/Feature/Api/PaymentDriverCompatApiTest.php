@@ -247,13 +247,13 @@ final class PaymentDriverCompatApiTest extends TestCase
         $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->hosted->id])
             ->assertCreated()
             ->assertJsonPath('data.payment_action.kind', 'redirect')
-            ->assertJsonPath('data.payment_action.data.url', 'https://pay.example.test/session/1')
-            ->assertJsonPath('data.payment', ['payment_url' => 'https://pay.example.test/session/1']);
+            ->assertJsonPath('data.payment_action.data.url', 'https://pay.example.invalid/session/1')
+            ->assertJsonPath('data.payment', ['payment_url' => 'https://pay.example.invalid/session/1']);
     }
 
     public function test_legacy_instructions_shape_per_action_kind(): void
     {
-        $this->assertSame(['payment_url' => 'https://pay.example.test/x'], PaymentActions::legacyInstructions(['driver' => 'x', 'kind' => 'redirect', 'data' => ['url' => 'https://pay.example.test/x']]));
+        $this->assertSame(['payment_url' => 'https://pay.example.invalid/x'], PaymentActions::legacyInstructions(['driver' => 'x', 'kind' => 'redirect', 'data' => ['url' => 'https://pay.example.invalid/x']]));
         $this->assertNull(PaymentActions::legacyInstructions(['driver' => 'x', 'kind' => 'redirect', 'data' => []]));
         $this->assertSame(['va_number' => '1'], PaymentActions::legacyInstructions(['driver' => 'x', 'kind' => 'instructions', 'data' => ['va_number' => '1']]));
         $this->assertNull(PaymentActions::legacyInstructions(['driver' => 'x', 'kind' => 'client_secret', 'data' => ['client_secret' => 's']]));
@@ -378,7 +378,7 @@ final class HostedPayDriver extends Driver
 
     public function initiatePayment(int $amount, string $currency, array $context = []): PaymentResult
     {
-        return new PaymentResult(success: true, status: 'pending', reference: 'hp_1', redirectUrl: 'https://pay.example.test/session/1', amount: $amount);
+        return new PaymentResult(success: true, status: 'pending', reference: 'hp_1', redirectUrl: 'https://pay.example.invalid/session/1', amount: $amount);
     }
 
     public function handleWebhook(array $payload, array $headers = []): WebhookResult

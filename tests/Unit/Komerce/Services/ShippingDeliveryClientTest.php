@@ -18,13 +18,13 @@ final class ShippingDeliveryClientTest extends TestCase
         parent::setUp();
 
         config()->set('komerce.shipping_delivery_api_key', 'delivery-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
     }
 
     public function test_search_destinations_uses_documented_endpoint_and_delivery_key(): void
     {
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/destination/search*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response([
                 'meta' => ['code' => 200],
                 'data' => [
                     ['id' => 152, 'label' => 'Gambir, Jakarta Pusat'],
@@ -37,7 +37,7 @@ final class ShippingDeliveryClientTest extends TestCase
         $this->assertSame(152, $response['data'][0]['id']);
         Http::assertSent(function (Request $request): bool {
             return $request->method() === 'GET'
-                && str_starts_with($request->url(), 'https://delivery.example.test/tariff/api/v1/destination/search')
+                && str_starts_with($request->url(), 'https://delivery.example.invalid/tariff/api/v1/destination/search')
                 && $request->hasHeader('x-api-key', 'delivery-key')
                 && $request['keyword'] === 'Gambir';
         });
@@ -46,7 +46,7 @@ final class ShippingDeliveryClientTest extends TestCase
     public function test_calculate_uses_kilograms_and_all_documented_query_fields(): void
     {
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response([
                 'meta' => ['code' => 200],
                 'data' => ['calculate_reguler' => []],
             ]),
@@ -64,7 +64,7 @@ final class ShippingDeliveryClientTest extends TestCase
 
         Http::assertSent(function (Request $request): bool {
             return $request->method() === 'GET'
-                && str_starts_with($request->url(), 'https://delivery.example.test/tariff/api/v1/calculate')
+                && str_starts_with($request->url(), 'https://delivery.example.invalid/tariff/api/v1/calculate')
                 && $request['shipper_destination_id'] === 501
                 && $request['receiver_destination_id'] === 152
                 && $request['origin_pin_point'] === '-6.175392,106.827153'
@@ -78,7 +78,7 @@ final class ShippingDeliveryClientTest extends TestCase
     public function test_calculate_omits_optional_cod_when_not_selected(): void
     {
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response([
                 'meta' => ['code' => 200],
                 'data' => [],
             ]),
@@ -99,11 +99,11 @@ final class ShippingDeliveryClientTest extends TestCase
     public function test_detail_and_cancel_use_documented_order_contracts(): void
     {
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 200],
                 'data' => ['order_no' => 'RO-001'],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/cancel' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/cancel' => Http::response([
                 'meta' => ['code' => 200],
                 'data' => ['order_no' => 'RO-001'],
             ]),
@@ -115,12 +115,12 @@ final class ShippingDeliveryClientTest extends TestCase
 
         Http::assertSent(function (Request $request): bool {
             return $request->method() === 'GET'
-                && str_starts_with($request->url(), 'https://delivery.example.test/order/api/v1/orders/detail')
+                && str_starts_with($request->url(), 'https://delivery.example.invalid/order/api/v1/orders/detail')
                 && $request['order_no'] === 'RO-001';
         });
         Http::assertSent(function (Request $request): bool {
             return $request->method() === 'PUT'
-                && $request->url() === 'https://delivery.example.test/order/api/v1/orders/cancel'
+                && $request->url() === 'https://delivery.example.invalid/order/api/v1/orders/cancel'
                 && $request->hasHeader('Content-Type', 'application/json')
                 && $request->data() === ['order_no' => 'RO-001'];
         });

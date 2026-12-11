@@ -42,7 +42,7 @@ final class CsaSyncFlowTest extends TestCase
     {
         parent::setUp();
 
-        config()->set('csa.base_url', 'https://csa-core.example.test/api');
+        config()->set('csa.base_url', 'https://csa-core.example.invalid/api');
         config()->set('csa.secret_key', 'csa-secret-test-key');
         config()->set('csa.enabled', true);
         config()->set('csa.api_type', 'bjual_x');
@@ -70,7 +70,7 @@ final class CsaSyncFlowTest extends TestCase
         $captured = null;
 
         Http::fake([
-            'https://csa-core.example.test/api/bjual_x' => function (Request $request) use (&$captured) {
+            'https://csa-core.example.invalid/api/bjual_x' => function (Request $request) use (&$captured) {
                 $captured = $request;
 
                 return Http::response([
@@ -133,7 +133,7 @@ final class CsaSyncFlowTest extends TestCase
         $order = $this->createPaidOrder();
 
         Http::fake([
-            'https://csa-core.example.test/api/bjual_x' => Http::sequence()
+            'https://csa-core.example.invalid/api/bjual_x' => Http::sequence()
                 ->push([
                     'result' => true,
                     'onsuccess' => [
@@ -181,7 +181,7 @@ final class CsaSyncFlowTest extends TestCase
         $order = $this->createPaidOrder();
 
         Http::fake([
-            'https://csa-core.example.test/api/bso_x' => Http::sequence()
+            'https://csa-core.example.invalid/api/bso_x' => Http::sequence()
                 ->push([
                     'result' => true,
                     'onsuccess' => [
@@ -300,7 +300,7 @@ final class CsaSyncFlowTest extends TestCase
         $order = $this->createPaidOrder();
 
         Http::fake([
-            'https://csa-core.example.test/api/bjual_x' => Http::response([
+            'https://csa-core.example.invalid/api/bjual_x' => Http::response([
                 'result' => true,
                 'onsuccess' => [
                     'csiteid' => 'PUSAT',

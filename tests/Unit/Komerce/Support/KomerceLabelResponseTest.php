@@ -25,7 +25,7 @@ final class KomerceLabelResponseTest extends TestCase
         config()->set('komerce.rajaongkir.delivery_base_url', 'https://api-sandbox.collaborator.komerce.id');
 
         $url = KomerceLabelResponse::absoluteUrl([
-            'data' => ['path' => 'https://cdn.example.test/label.pdf'],
+            'data' => ['path' => 'https://cdn.example.invalid/label.pdf'],
         ]);
 
         $this->assertNull($url);

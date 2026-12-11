@@ -44,7 +44,7 @@ final class RajaOngkirRatesTest extends TestCase
     private function fakeRajaOngkirConfig(): void
     {
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
     }
 
     private function seedCountryZoneInventory(): array
@@ -92,7 +92,7 @@ final class RajaOngkirRatesTest extends TestCase
     private function fakeDomesticCostResponse(): void
     {
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => [
                     'code' => 200,
                     'message' => 'Success',
@@ -176,7 +176,7 @@ final class RajaOngkirRatesTest extends TestCase
 
         Http::assertSent(function (ClientRequest $request): bool {
             return $request->method() === 'POST'
-                && $request->url() === 'https://shipping.example.test/api/v1/calculate/domestic-cost'
+                && $request->url() === 'https://shipping.example.invalid/api/v1/calculate/domestic-cost'
                 && $request->hasHeader('key', 'test-komerce-key')
                 && (string) $request['origin'] === '501'
                 && (string) $request['destination'] === '114'
@@ -237,7 +237,7 @@ final class RajaOngkirRatesTest extends TestCase
 
         Http::assertSent(function (ClientRequest $request): bool {
             return $request->method() === 'POST'
-                && $request->url() === 'https://shipping.example.test/api/v1/calculate/domestic-cost'
+                && $request->url() === 'https://shipping.example.invalid/api/v1/calculate/domestic-cost'
                 && (string) $request['destination'] === '114'
                 && (int) $request['weight'] === 150;
         });
@@ -293,7 +293,7 @@ final class RajaOngkirRatesTest extends TestCase
 
         Http::assertSent(function (ClientRequest $request): bool {
             return $request->method() === 'POST'
-                && $request->url() === 'https://shipping.example.test/api/v1/calculate/domestic-cost'
+                && $request->url() === 'https://shipping.example.invalid/api/v1/calculate/domestic-cost'
                 && (int) $request['weight'] === 150000;
         });
     }
@@ -349,7 +349,7 @@ final class RajaOngkirRatesTest extends TestCase
 
         $this->fakeCartManager();
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::response(
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::response(
                 ['meta' => ['code' => 429, 'message' => 'Daily request limit exceeded']],
                 429,
             ),

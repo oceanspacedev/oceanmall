@@ -211,7 +211,7 @@ final class ProviderNeutralAddressApiTest extends TestCase
     private function enableCost(): void
     {
         config()->set('komerce.shipping_cost_api_key', 'test-cost-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
         Http::fake(['*' => Http::response(['meta' => ['code' => 200, 'status' => 'success'], 'data' => []])]);
     }
 

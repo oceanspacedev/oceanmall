@@ -29,7 +29,7 @@ final class RajaOngkirDriverTest extends TestCase
         parent::setUp();
 
         config()->set('komerce.shipping_cost_api_key', 'test-cost-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
         config()->set('komerce.couriers', ['jne', 'jnt']);
     }
 
@@ -49,7 +49,7 @@ final class RajaOngkirDriverTest extends TestCase
     public function test_calculate_rates_posts_official_cost_payload_and_maps_flat_v2_rows(): void
     {
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     [
@@ -96,7 +96,7 @@ final class RajaOngkirDriverTest extends TestCase
 
         Http::assertSent(function (ClientRequest $request): bool {
             return $request->method() === 'POST'
-                && $request->url() === 'https://shipping.example.test/api/v1/calculate/domestic-cost'
+                && $request->url() === 'https://shipping.example.invalid/api/v1/calculate/domestic-cost'
                 && $request->hasHeader('key', 'test-cost-key')
                 && (string) $request['origin'] === '501'
                 && (string) $request['destination'] === '114'
@@ -125,7 +125,7 @@ final class RajaOngkirDriverTest extends TestCase
     public function test_track_posts_official_cost_waybill_query(): void
     {
         Http::fake([
-            'https://shipping.example.test/api/v1/track/waybill*' => Http::response([
+            'https://shipping.example.invalid/api/v1/track/waybill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'delivered' => true,
@@ -156,7 +156,7 @@ final class RajaOngkirDriverTest extends TestCase
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
             return $request->method() === 'POST'
-                && str_starts_with($request->url(), 'https://shipping.example.test/api/v1/track/waybill')
+                && str_starts_with($request->url(), 'https://shipping.example.invalid/api/v1/track/waybill')
                 && $request->hasHeader('key', 'test-cost-key')
                 && ($query['awb'] ?? null) === 'JNE123'
                 && ($query['courier'] ?? null) === 'jne';
@@ -179,7 +179,7 @@ final class RajaOngkirDriverTest extends TestCase
     public function test_search_destinations_serves_warm_cache_and_throws_on_cold_miss_when_quota_exhausted(): void
     {
         Http::fake([
-            'https://shipping.example.test/api/v1/destination/domestic-destination*' => Http::response([
+            'https://shipping.example.invalid/api/v1/destination/domestic-destination*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [['id' => 17547, 'label' => 'MELAWAI, KEBAYORAN BARU', 'zip_code' => '12160']],
             ]),
@@ -227,7 +227,7 @@ final class RajaOngkirDriverTest extends TestCase
     public function test_http_200_error_envelope_is_not_cached_in_12h_rate_cache(): void
     {
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::sequence()
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::sequence()
                 ->push(['meta' => ['code' => 500, 'status' => 'error', 'message' => 'Upstream hiccup'], 'data' => []], 200)
                 ->push([
                     'meta' => ['code' => 200, 'status' => 'success'],
@@ -267,7 +267,7 @@ final class RajaOngkirDriverTest extends TestCase
     public function test_search_destinations_does_not_cache_http_200_quota_or_error_envelope(): void
     {
         Http::fake([
-            'https://shipping.example.test/api/v1/destination/domestic-destination*' => Http::sequence()
+            'https://shipping.example.invalid/api/v1/destination/domestic-destination*' => Http::sequence()
                 ->push(['meta' => ['code' => 429, 'status' => 'error', 'message' => 'Daily limit exceeded'], 'data' => []], 200)
                 ->push([
                     'meta' => ['code' => 200, 'status' => 'success'],
@@ -298,7 +298,7 @@ final class RajaOngkirDriverTest extends TestCase
     public function test_track_throws_and_records_quota_on_http_200_error_envelope(): void
     {
         Http::fake([
-            'https://shipping.example.test/api/v1/track/waybill*' => Http::response([
+            'https://shipping.example.invalid/api/v1/track/waybill*' => Http::response([
                 'meta' => ['code' => 429, 'status' => 'error', 'message' => 'Daily limit exceeded'],
                 'data' => null,
             ], 200),

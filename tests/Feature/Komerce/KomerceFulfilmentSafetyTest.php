@@ -38,7 +38,7 @@ final class KomerceFulfilmentSafetyTest extends TestCase
     use FulfilmentSafetyFixtures;
     use RefreshDatabase;
 
-    private const DELIVERY = 'https://delivery.example.test';
+    private const DELIVERY = 'https://delivery.example.invalid';
 
     private int $storeCalls = 0;
 
@@ -114,7 +114,7 @@ final class KomerceFulfilmentSafetyTest extends TestCase
 
         Http::fake([
             self::DELIVERY.'/order/api/v1/orders/store' => Http::sequence()
-                ->pushFailedConnection('cURL error 7: Failed to connect to delivery.example.test port 443: Connection refused')
+                ->pushFailedConnection('cURL error 7: Failed to connect to delivery.example.invalid port 443: Connection refused')
                 ->push($this->storeOk('RO-1')),
             self::DELIVERY.'/order/api/v1/pickup/request' => Http::response($this->pickupOk('RO-1', 'AWB-1')),
             self::DELIVERY.'/order/api/v1/orders/print-label*' => Http::response($this->labelOk()),

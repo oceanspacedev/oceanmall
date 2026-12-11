@@ -110,7 +110,7 @@ final class CpanelOrderDetailTest extends TestCase
         $this->requireModules('Komerce');
 
         config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         $this->registerKomerceAddon();
         $admin = $this->admin();
         $order = $this->orderWithShipment();
@@ -137,7 +137,7 @@ final class CpanelOrderDetailTest extends TestCase
         $this->requireModules('Komerce');
 
         config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         $this->registerKomerceAddon();
         $admin = $this->admin();
         $order = $this->orderWithShipment(['driver' => 'manual']);
@@ -154,7 +154,7 @@ final class CpanelOrderDetailTest extends TestCase
 
         // Production today: Shipping Cost only, no Shipping Delivery API.
         config()->set('komerce.shipping_cost_api_key', 'test-cost-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
         $this->registerKomerceAddon();
         $admin = $this->admin();
         $order = $this->orderWithShipment(['driver' => 'rajaongkir', 'awb' => 'JNE-MANUAL-1']);
@@ -325,7 +325,7 @@ final class CpanelOrderDetailTest extends TestCase
         $this->requireModules('Komerce');
 
         config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         $this->registerKomerceAddon();
         $admin = $this->admin();
 
@@ -545,7 +545,7 @@ final class CpanelOrderDetailTest extends TestCase
         $this->requireModules('Komerce');
 
         config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         $this->registerKomerceAddon();
         $admin = $this->admin();
 

@@ -40,7 +40,7 @@ final class ShopperRateFallbackTest extends TestCase
         parent::setUp();
 
         config()->set('komerce.shipping_cost_api_key', 'test-cost-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         $currency = Currency::query()->where('code', 'IDR')->first()
             ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
@@ -136,7 +136,7 @@ final class ShopperRateFallbackTest extends TestCase
     {
         config()->set('shopper.shipping.fallback_to_zone_options', true);
         Http::fake([
-            'https://shipping.example.test/*' => Http::response(['meta' => ['code' => 500, 'message' => 'boom']], 500),
+            'https://shipping.example.invalid/*' => Http::response(['meta' => ['code' => 500, 'message' => 'boom']], 500),
         ]);
         Inventory::factory()->create(['country_id' => $this->country->id, 'is_default' => true, 'rajaongkir_origin_id' => '501']);
 
@@ -150,7 +150,7 @@ final class ShopperRateFallbackTest extends TestCase
         $this->requireModules('Komerce');
 
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200, 'message' => 'Success'],
                 'data' => [[
                     'name' => 'Jalur Nugraha Ekakurir (JNE)',

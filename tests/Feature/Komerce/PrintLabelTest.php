@@ -30,7 +30,7 @@ final class PrintLabelTest extends TestCase
     private function fakeDeliveryConfig(): void
     {
         config()->set('komerce.shipping_delivery_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
     }
 
     private function admin(): User
@@ -82,22 +82,22 @@ final class PrintLabelTest extends TestCase
         $this->fakeDeliveryConfig();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/print-label*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
                 'meta' => ['code' => 200, 'message' => 'Generate Print Label Success', 'status' => 'success'],
-                'data' => ['path' => 'https://delivery.example.test/storage/label/RO-1.pdf'],
+                'data' => ['path' => 'https://delivery.example.invalid/storage/label/RO-1.pdf'],
             ]),
         ]);
 
         $response = resolve(ShippingDeliveryClient::class)->printLabel(['RO-1', 'RO-2'], 'page_5');
 
-        $this->assertSame('https://delivery.example.test/storage/label/RO-1.pdf', data_get($response, 'data.path'));
+        $this->assertSame('https://delivery.example.invalid/storage/label/RO-1.pdf', data_get($response, 'data.path'));
 
         Http::assertSent(function (Request $request): bool {
             $query = [];
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
             return $request->method() === 'POST'
-                && str_starts_with($request->url(), 'https://delivery.example.test/order/api/v1/orders/print-label')
+                && str_starts_with($request->url(), 'https://delivery.example.invalid/order/api/v1/orders/print-label')
                 && $request->hasHeader('x-api-key', 'test-komerce-key')
                 && ($query['order_no'] ?? null) === 'RO-1,RO-2'
                 && ($query['page'] ?? null) === 'page_5';
@@ -120,21 +120,21 @@ final class PrintLabelTest extends TestCase
         [$order] = $this->orderWithDeliveryOrder();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/print-label*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
-                'data' => ['path' => 'https://delivery.example.test/storage/label/RO-ORDER-777.pdf'],
+                'data' => ['path' => 'https://delivery.example.invalid/storage/label/RO-ORDER-777.pdf'],
             ]),
         ]);
 
         $this->actingAs($this->admin())
             ->get(route('shopper.orders.fulfillment.print-label', $order))
-            ->assertRedirect('https://delivery.example.test/storage/label/RO-ORDER-777.pdf');
+            ->assertRedirect('https://delivery.example.invalid/storage/label/RO-ORDER-777.pdf');
 
         Http::assertSent(function (Request $request): bool {
             $query = [];
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
-            return str_starts_with($request->url(), 'https://delivery.example.test/order/api/v1/orders/print-label')
+            return str_starts_with($request->url(), 'https://delivery.example.invalid/order/api/v1/orders/print-label')
                 && ($query['order_no'] ?? null) === 'RO-ORDER-777'
                 && ($query['page'] ?? null) === 'page_5';
         });
@@ -146,7 +146,7 @@ final class PrintLabelTest extends TestCase
         [$order] = $this->orderWithDeliveryOrder();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/print-label*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => ['path' => '/storage/label-relative.pdf'],
             ]),
@@ -154,7 +154,7 @@ final class PrintLabelTest extends TestCase
 
         $this->actingAs($this->admin())
             ->get(route('shopper.orders.fulfillment.print-label', $order))
-            ->assertRedirect('https://delivery.example.test/order/storage/label-relative.pdf');
+            ->assertRedirect('https://delivery.example.invalid/order/storage/label-relative.pdf');
     }
 
     public function test_admin_print_label_streams_base64_pdf_when_path_missing(): void
@@ -163,7 +163,7 @@ final class PrintLabelTest extends TestCase
         [$order] = $this->orderWithDeliveryOrder();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/print-label*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => ['base_64' => base64_encode('%PDF-fake-label')],
             ]),
@@ -194,7 +194,7 @@ final class PrintLabelTest extends TestCase
     {
         $this->fakeDeliveryConfig();
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/destination/search*' => Http::response(['data' => []]),
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response(['data' => []]),
         ]);
         [$order, $shipment] = $this->orderWithDeliveryOrder(komerceOrderNo: null);
         $shipment->update([
@@ -424,8 +424,8 @@ final class PrintLabelTest extends TestCase
     {
         $this->fakeDeliveryConfig();
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/destination/search*' => Http::response(['data' => []]),
-            'https://delivery.example.test/order/api/v1/orders/print-label*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response(['data' => []]),
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
                 'meta' => ['code' => 401, 'status' => 'error', 'message' => 'Invalid API Key'],
             ], 401),
         ]);
@@ -666,8 +666,8 @@ final class PrintLabelTest extends TestCase
     {
         $this->fakeDeliveryConfig();
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/destination/search*' => Http::response(['data' => []]),
-            'https://delivery.example.test/order/api/v1/orders/print-label*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response(['data' => []]),
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
                 'meta' => ['code' => 401, 'status' => 'error', 'message' => 'Invalid API Key'],
             ], 401),
         ]);

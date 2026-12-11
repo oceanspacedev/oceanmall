@@ -27,7 +27,7 @@ final class Scenario3DeliveryOnlyWebPurchaseTest extends VendorPackageTierTestCa
         $this->webSearchDestinations($customer, 'Gambir')
             ->assertOk()
             ->assertJsonPath('data.0.id', '17601');
-        Http::assertNotSent(fn ($req): bool => str_contains($req->url(), 'cost.example.test'));
+        Http::assertNotSent(fn ($req): bool => str_contains($req->url(), 'cost.example.invalid'));
 
         $this->webSaveShippingAddress($customer)->assertRedirect(route('shop.checkout.index'));
 
@@ -39,7 +39,7 @@ final class Scenario3DeliveryOnlyWebPurchaseTest extends VendorPackageTierTestCa
                 ->where('deliveryOptions.0.service_code', 'jne:JNEFlat')
                 ->where('shippingRatesHint', null)
             );
-        Http::assertNotSent(fn ($req): bool => str_contains($req->url(), 'cost.example.test'));
+        Http::assertNotSent(fn ($req): bool => str_contains($req->url(), 'cost.example.invalid'));
 
         $this->webPickShippingOption($customer, 'jne:JNEFlat')->assertRedirect(route('shop.checkout.index'));
 
@@ -79,7 +79,7 @@ final class Scenario3DeliveryOnlyWebPurchaseTest extends VendorPackageTierTestCa
 
         // 5. Cpanel print-label redirects to official Komerce Delivery PDF label
         $this->cpanelPrintLabel($admin, $order, $shipment->id)
-            ->assertRedirect('https://delivery.example.test/order/storage/label/RO-E2E-1.pdf');
+            ->assertRedirect('https://delivery.example.invalid/order/storage/label/RO-E2E-1.pdf');
 
         // 6. Web tracking queries Delivery history-airway-bill & customer confirms receipt
         $this->webTrackShipment($customer, $order, $shipment)

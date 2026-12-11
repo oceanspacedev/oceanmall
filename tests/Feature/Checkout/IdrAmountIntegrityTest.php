@@ -153,11 +153,11 @@ final class IdrAmountIntegrityTest extends TestCase
     private function chargeThroughKomerce(Order $order, int $expected): void
     {
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('komerce.webhook_secret', 'webhook-secret');
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-IDR-001',

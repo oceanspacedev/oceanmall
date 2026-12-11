@@ -48,8 +48,8 @@ final class ShippingDeliveryTest extends TestCase
     {
         config()->set('komerce.shipping_delivery_api_key', 'test-komerce-key');
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         config()->set('komerce.pickup_time', '10:00:00');
         config()->set('komerce.pickup_vehicle', 'Motor');
     }
@@ -60,14 +60,14 @@ final class ShippingDeliveryTest extends TestCase
     private function fakeDeliveryHttp(array $routes = []): void
     {
         Http::fake(array_merge([
-            'https://delivery.example.test/order/api/v1/orders/print-label*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
                 'meta' => [
                     'code' => 200,
                     'status' => 'success',
                     'message' => 'Generate Print Label Success',
                 ],
                 'data' => [
-                    'path' => 'https://delivery.example.test/storage/label/RO-ORDER-001.pdf',
+                    'path' => 'https://delivery.example.invalid/storage/label/RO-ORDER-001.pdf',
                 ],
             ]),
         ], $routes));
@@ -78,7 +78,7 @@ final class ShippingDeliveryTest extends TestCase
         $this->fakeDeliveryConfig();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => [
                     'message' => 'Success Create New Order',
                     'code' => 201,
@@ -86,7 +86,7 @@ final class ShippingDeliveryTest extends TestCase
                 ],
                 'data' => ['order_id' => 9999, 'order_no' => 'RO-ORDER-001'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => [
                     'message' => 'Success Request Pickup',
                     'code' => 201,
@@ -116,14 +116,14 @@ final class ShippingDeliveryTest extends TestCase
 
         Http::assertSent(function (Request $request): bool {
             return $request->method() === 'POST'
-                && $request->url() === 'https://delivery.example.test/order/api/v1/orders/store'
+                && $request->url() === 'https://delivery.example.invalid/order/api/v1/orders/store'
                 && $request->hasHeader('x-api-key', 'test-komerce-key')
                 && data_get($request->data(), 'order_date') === '2026-08-12';
         });
 
         Http::assertSent(function (Request $request): bool {
             return $request->method() === 'POST'
-                && $request->url() === 'https://delivery.example.test/order/api/v1/pickup/request'
+                && $request->url() === 'https://delivery.example.invalid/order/api/v1/pickup/request'
                 && $request->hasHeader('x-api-key', 'test-komerce-key')
                 && data_get($request->data(), 'orders.0.order_no') === 'RO-ORDER-001'
                 && data_get($request->data(), 'pickup_time') === '10:00:00';
@@ -135,7 +135,7 @@ final class ShippingDeliveryTest extends TestCase
         $this->fakeDeliveryConfig();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => ['last_status' => 'ON_PROCESS', 'history' => []],
             ]),
@@ -145,7 +145,7 @@ final class ShippingDeliveryTest extends TestCase
 
         Http::assertSent(function (Request $request): bool {
             return $request->method() === 'GET'
-                && str_starts_with($request->url(), 'https://delivery.example.test/order/api/v1/orders/history-airway-bill')
+                && str_starts_with($request->url(), 'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill')
                 && $request['shipping'] === 'JNE'
                 && $request['airway_bill'] === 'JNE123'
                 && ! array_key_exists('awb', $request->data());
@@ -159,7 +159,7 @@ final class ShippingDeliveryTest extends TestCase
         [$order, $shipment] = $this->createShipmentReadyForDelivery();
 
         $this->fakeDeliveryHttp([
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => [
                     'message' => 'Success Create New Order',
                     'code' => 201,
@@ -167,7 +167,7 @@ final class ShippingDeliveryTest extends TestCase
                 ],
                 'data' => ['order_id' => 9999, 'order_no' => 'RO-ORDER-001'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => [
                     'message' => 'Success Request Pickup',
                     'code' => 201,
@@ -191,7 +191,7 @@ final class ShippingDeliveryTest extends TestCase
         $this->assertSame('labeled', $shipment->status);
         $this->assertSame('RO-ORDER-001', data_get($shipment->metadata, 'komerce.order_no'));
         $this->assertSame(
-            'https://delivery.example.test/storage/label/RO-ORDER-001.pdf',
+            'https://delivery.example.invalid/storage/label/RO-ORDER-001.pdf',
             data_get($shipment->metadata, 'komerce.label_url'),
         );
 
@@ -207,7 +207,7 @@ final class ShippingDeliveryTest extends TestCase
             $payload = $request->data();
 
             return $request->method() === 'POST'
-                && $request->url() === 'https://delivery.example.test/order/api/v1/orders/store'
+                && $request->url() === 'https://delivery.example.invalid/order/api/v1/orders/store'
                 && data_get($payload, 'shipper_destination_id') === 501
                 && data_get($payload, 'receiver_destination_id') === 152
                 && data_get($payload, 'payment_method') === 'BANK TRANSFER'
@@ -232,7 +232,7 @@ final class ShippingDeliveryTest extends TestCase
             $payload = $request->data();
 
             return $request->method() === 'POST'
-                && $request->url() === 'https://delivery.example.test/order/api/v1/pickup/request'
+                && $request->url() === 'https://delivery.example.invalid/order/api/v1/pickup/request'
                 && data_get($payload, 'orders.0.order_no') === 'RO-ORDER-001'
                 && data_get($payload, 'pickup_vehicle') === 'Motor'
                 && data_get($payload, 'pickup_time') === '10:00'
@@ -248,7 +248,7 @@ final class ShippingDeliveryTest extends TestCase
         [, $shipment] = $this->createShipmentReadyForDelivery();
 
         $this->fakeDeliveryHttp([
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => [
                     'message' => 'Success Create New Order',
                     'code' => 201,
@@ -256,7 +256,7 @@ final class ShippingDeliveryTest extends TestCase
                 ],
                 'data' => ['order_id' => 10001, 'order_no' => 'RO-ORDER-BEFORE-PICKUP'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'success' => false,
             ], 500),
         ]);
@@ -302,15 +302,15 @@ final class ShippingDeliveryTest extends TestCase
         ]);
 
         $this->fakeDeliveryHttp([
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => ['order_no' => 'RO-ORDER-RETRY'],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['code' => 201, 'status' => 'success'],
                 'data' => ['order_id' => 99999, 'order_no' => 'RO-SHOULD-NOT-BE-USED'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => [
                     'message' => 'Success Request Pickup',
                     'code' => 201,
@@ -335,14 +335,14 @@ final class ShippingDeliveryTest extends TestCase
 
         Http::assertNotSent(function (Request $request): bool {
             return $request->method() === 'POST'
-                && $request->url() === 'https://delivery.example.test/order/api/v1/orders/store';
+                && $request->url() === 'https://delivery.example.invalid/order/api/v1/orders/store';
         });
 
         Http::assertSent(function (Request $request): bool {
             $payload = $request->data();
 
             return $request->method() === 'POST'
-                && $request->url() === 'https://delivery.example.test/order/api/v1/pickup/request'
+                && $request->url() === 'https://delivery.example.invalid/order/api/v1/pickup/request'
                 && data_get($payload, 'orders.0.order_no') === 'RO-ORDER-RETRY'
                 && data_get($payload, 'pickup_vehicle') === 'Motor'
                 && isset($payload['pickup_date'], $payload['pickup_time']);
@@ -356,7 +356,7 @@ final class ShippingDeliveryTest extends TestCase
         [, $shipment] = $this->createShipmentReadyForDelivery();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => [
                     'message' => 'Success Create New Order',
                     'code' => 201,
@@ -364,7 +364,7 @@ final class ShippingDeliveryTest extends TestCase
                 ],
                 'data' => ['order_id' => 10003, 'order_no' => 'RO-PICKUP-FAILED'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => [
                     'message' => 'Success Request Pickup',
                     'code' => 201,
@@ -439,7 +439,7 @@ final class ShippingDeliveryTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-1001' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-1001' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-1001',
@@ -467,11 +467,11 @@ final class ShippingDeliveryTest extends TestCase
     {
         $this->fakeDeliveryConfig();
         $this->fakeDeliveryHttp([
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['code' => 201, 'status' => 'success'],
                 'data' => ['order_id' => 9999, 'order_no' => 'RO-ORDER-001'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['code' => 201, 'status' => 'success'],
                 'data' => [['status' => 'success', 'order_no' => 'RO-ORDER-001', 'awb' => 'JNE123456789']],
             ]),
@@ -636,7 +636,7 @@ final class ShippingDeliveryTest extends TestCase
         ]);
 
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'calculate_reguler' => [],
@@ -662,7 +662,7 @@ final class ShippingDeliveryTest extends TestCase
 
         Http::assertNotSent(function (Request $request): bool {
             return $request->method() === 'POST'
-                && $request->url() === 'https://delivery.example.test/order/api/v1/orders/store';
+                && $request->url() === 'https://delivery.example.invalid/order/api/v1/orders/store';
         });
     }
 
@@ -692,7 +692,7 @@ final class ShippingDeliveryTest extends TestCase
         $order->forceFill(['metadata' => json_encode($meta, JSON_THROW_ON_ERROR)])->save();
 
         $this->fakeDeliveryHttp([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'calculate_reguler' => [[
@@ -707,11 +707,11 @@ final class ShippingDeliveryTest extends TestCase
                     'calculate_instant' => [],
                 ],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['message' => 'Success Create New Order', 'code' => 201, 'status' => 'success'],
                 'data' => ['order_id' => 8888, 'order_no' => 'RO-COST-001'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['message' => 'Success Request Pickup', 'code' => 201, 'status' => 'success'],
                 'data' => [[
                     'status' => 'success',
@@ -736,7 +736,7 @@ final class ShippingDeliveryTest extends TestCase
             $payload = $request->data();
 
             return $request->method() === 'POST'
-                && $request->url() === 'https://delivery.example.test/order/api/v1/orders/store'
+                && $request->url() === 'https://delivery.example.invalid/order/api/v1/orders/store'
                 && data_get($payload, 'shipping_cost') === 18000
                 && data_get($payload, 'shipping_cashback') === 4500;
         });
@@ -768,11 +768,11 @@ final class ShippingDeliveryTest extends TestCase
         ]);
 
         $this->fakeDeliveryHttp([
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['message' => 'Success Create New Order', 'code' => 201, 'status' => 'success'],
                 'data' => ['order_id' => 7777, 'order_no' => 'RO-MAP-001'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['message' => 'Success Request Pickup', 'code' => 201, 'status' => 'success'],
                 'data' => [[
                     'status' => 'success',
@@ -792,7 +792,7 @@ final class ShippingDeliveryTest extends TestCase
             $payload = $request->data();
 
             return $request->method() === 'POST'
-                && $request->url() === 'https://delivery.example.test/order/api/v1/orders/store'
+                && $request->url() === 'https://delivery.example.invalid/order/api/v1/orders/store'
                 && data_get($payload, 'shipping') === 'JNE'
                 && data_get($payload, 'shipping_type') === 'REG';
         });
@@ -848,7 +848,7 @@ final class ShippingDeliveryTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-NO-SHIP' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-NO-SHIP' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-NO-SHIP',
@@ -885,7 +885,7 @@ final class ShippingDeliveryTest extends TestCase
         ]);
 
         $this->fakeDeliveryHttp([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-1001' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-1001' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-1001',
@@ -893,11 +893,11 @@ final class ShippingDeliveryTest extends TestCase
                     'amount' => 100000,
                 ],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['message' => 'Success Create New Order', 'code' => 201, 'status' => 'success'],
                 'data' => ['order_id' => 41001, 'order_no' => 'RO-WEBHOOK-1'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['message' => 'Success Request Pickup', 'code' => 201, 'status' => 'success'],
                 'data' => [[
                     'status' => 'success',
@@ -939,11 +939,11 @@ final class ShippingDeliveryTest extends TestCase
         $shipment->order?->update(['payment_status' => PaymentStatus::Paid]);
 
         $this->fakeDeliveryHttp([
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['message' => 'Success Create New Order', 'code' => 201, 'status' => 'success'],
                 'data' => ['order_id' => 41002, 'order_no' => 'RO-CMD-1'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['message' => 'Success Request Pickup', 'code' => 201, 'status' => 'success'],
                 'data' => [[
                     'status' => 'success',
@@ -965,7 +965,7 @@ final class ShippingDeliveryTest extends TestCase
         [, $shipment] = $this->createShipmentReadyForDelivery();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['status' => 'error', 'code' => 500, 'message' => 'origin invalid'],
             ], 500),
         ]);
@@ -988,11 +988,11 @@ final class ShippingDeliveryTest extends TestCase
         [$order, $shipment] = $this->createShipmentReadyForDelivery();
 
         $this->fakeDeliveryHttp([
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['message' => 'Success Create New Order', 'code' => 201, 'status' => 'success'],
                 'data' => ['order_id' => 41003, 'order_no' => 'RO-COMMIT-1'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['message' => 'Success Request Pickup', 'code' => 201, 'status' => 'success'],
                 'data' => [[
                     'status' => 'success',
@@ -1022,14 +1022,14 @@ final class ShippingDeliveryTest extends TestCase
         [$order, $shipment] = $this->createShipmentReadyForDelivery();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['code' => 201, 'status' => 'success'],
                 'data' => [
                     'order_id' => 19688,
                     'order_no' => 'KOM-JNT-001',
                 ],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['message' => 'Success Request Pickup', 'code' => 201, 'status' => 'success'],
                 'data' => [[
                     'status' => 'success',
@@ -1037,7 +1037,7 @@ final class ShippingDeliveryTest extends TestCase
                     'awb' => '',
                 ]],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'order_no' => 'KOM-JNT-001',
@@ -1081,15 +1081,15 @@ final class ShippingDeliveryTest extends TestCase
         $order->update(['metadata' => $metadata]);
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['code' => 201, 'status' => 'success'],
                 'data' => ['order_id' => 19689, 'order_no' => 'KOM-DELONLY-1'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['code' => 201, 'status' => 'success'],
                 'data' => [['status' => 'success', 'order_no' => 'KOM-DELONLY-1', 'awb' => 'JNE-DELONLY-1']],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => ['order_no' => 'KOM-DELONLY-1', 'airway_bill' => 'JNE-DELONLY-1', 'last_status' => 'ON_PROCESS'],
             ]),
@@ -1159,7 +1159,7 @@ final class ShippingDeliveryTest extends TestCase
         $awb = 'AWB-REQUOTE-'.$expectedShipping;
 
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response([
                 'meta' => ['message' => 'Success Calculate Shipping', 'code' => 200, 'status' => 'success'],
                 'data' => [
                     'calculate_reguler' => [
@@ -1171,15 +1171,15 @@ final class ShippingDeliveryTest extends TestCase
                     'calculate_instant' => [],
                 ],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['message' => 'Success Create New Order', 'code' => 201, 'status' => 'success'],
                 'data' => ['order_id' => 9001, 'order_no' => $orderNo],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['message' => 'Success Request Pickup', 'code' => 201, 'status' => 'success'],
                 'data' => [['status' => 'success', 'order_no' => $orderNo, 'awb' => $awb]],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/print-label*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
                 'meta' => ['message' => 'Generate Print Label success', 'code' => 200, 'status' => 'success'],
                 'data' => ['path' => '/storage/label-requote.pdf'],
             ]),
@@ -1225,15 +1225,15 @@ final class ShippingDeliveryTest extends TestCase
         $shipment->forceFill(['metadata' => $shipmentMeta])->save();
 
         $this->fakeDeliveryHttp([
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['message' => 'Success Create New Order', 'code' => 201, 'status' => 'success'],
                 'data' => ['order_id' => 9801, 'order_no' => 'KOM-HEAVY-01'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['message' => 'Success Request Pickup', 'code' => 201, 'status' => 'success'],
                 'data' => [['status' => 'success', 'order_no' => 'KOM-HEAVY-01', 'awb' => 'AWB-HEAVY-01']],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/print-label*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
                 'meta' => ['message' => 'Generate Print Label success', 'code' => 200, 'status' => 'success'],
                 'data' => ['path' => '/storage/label-heavy.pdf'],
             ]),
@@ -1269,15 +1269,15 @@ final class ShippingDeliveryTest extends TestCase
         ])->save();
 
         $this->fakeDeliveryHttp([
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['message' => 'Success Create New Order', 'code' => 201, 'status' => 'success'],
                 'data' => ['order_id' => 9802, 'order_no' => 'KOM-MEDIUM-01'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['message' => 'Success Request Pickup', 'code' => 201, 'status' => 'success'],
                 'data' => [['status' => 'success', 'order_no' => 'KOM-MEDIUM-01', 'awb' => 'AWB-MEDIUM-01']],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/print-label*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
                 'meta' => ['message' => 'Generate Print Label success', 'code' => 200, 'status' => 'success'],
                 'data' => ['path' => '/storage/label-medium.pdf'],
             ]),
@@ -1342,7 +1342,7 @@ final class ShippingDeliveryTest extends TestCase
         ]);
 
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response([
                 'meta' => ['message' => 'Success Calculate Shipping', 'code' => 200, 'status' => 'success'],
                 'data' => [
                     'calculate_reguler' => [
@@ -1448,7 +1448,7 @@ final class ShippingDeliveryTest extends TestCase
         ])->save();
 
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response([
                 'meta' => ['message' => 'Success Calculate Shipping', 'code' => 200, 'status' => 'success'],
                 'data' => [
                     'calculate_reguler' => [
@@ -1466,15 +1466,15 @@ final class ShippingDeliveryTest extends TestCase
                     'calculate_instant' => [],
                 ],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['message' => 'Success Create New Order', 'code' => 201, 'status' => 'success'],
                 'data' => ['order_id' => 9901, 'order_no' => 'KOM-COD-SPX-1'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['message' => 'Success Request Pickup', 'code' => 201, 'status' => 'success'],
                 'data' => [['status' => 'success', 'order_no' => 'KOM-COD-SPX-1', 'awb' => 'SPX-COD-AWB-1']],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/print-label*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
                 'meta' => ['message' => 'Generate Print Label success', 'code' => 200, 'status' => 'success'],
                 'data' => ['path' => '/storage/label-cod.pdf'],
             ]),
@@ -1499,7 +1499,7 @@ final class ShippingDeliveryTest extends TestCase
     {
         $this->fakeDeliveryConfig();
         config()->set('komerce.shipping_cost_api_key', 'cost-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         Inventory::factory()->create([
             'name' => 'Gudang Cirebon',
@@ -1512,11 +1512,11 @@ final class ShippingDeliveryTest extends TestCase
         $deliveryCalculateCalls = 0;
 
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [['code' => 'jnt', 'service' => 'EZ', 'cost' => 11000]],
             ]),
-            'https://delivery.example.test/tariff/api/v1/calculate*' => function () use (&$deliveryCalculateCalls) {
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => function () use (&$deliveryCalculateCalls) {
                 $deliveryCalculateCalls++;
 
                 return Http::response([

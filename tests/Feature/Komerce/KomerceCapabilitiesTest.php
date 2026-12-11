@@ -33,18 +33,18 @@ final class KomerceCapabilitiesTest extends TestCase
         config()->set('komerce.shipping_cost_api_key', 'cost-key');
         config()->set('komerce.shipping_delivery_api_key', 'delivery-key');
         config()->set('komerce.payment_api_key', 'payment-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.test');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.invalid');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         Http::preventStrayRequests();
     }
 
     public function test_starter_account_is_detected_when_delivery_rejects_the_key(): void
     {
         Http::fake([
-            'https://cost.example.test/api/v1/destination/domestic-destination*' => Http::response(['meta' => ['code' => 200, 'status' => 'success'], 'data' => [['id' => 17601]]]),
-            'https://delivery.example.test/tariff/api/v1/destination/search*' => Http::response(['meta' => ['message' => 'Invalid API Key', 'code' => 401, 'status' => 'failed'], 'data' => []], 401),
-            'https://payment.example.test/user/api/v1/user/methods' => Http::response(['meta' => ['code' => 200, 'status' => 'success'], 'data' => []]),
+            'https://cost.example.invalid/api/v1/destination/domestic-destination*' => Http::response(['meta' => ['code' => 200, 'status' => 'success'], 'data' => [['id' => 17601]]]),
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response(['meta' => ['message' => 'Invalid API Key', 'code' => 401, 'status' => 'failed'], 'data' => []], 401),
+            'https://payment.example.invalid/user/api/v1/user/methods' => Http::response(['meta' => ['code' => 200, 'status' => 'success'], 'data' => []]),
         ]);
 
         $this->artisan('komerce:capabilities')->assertSuccessful();
@@ -67,9 +67,9 @@ final class KomerceCapabilitiesTest extends TestCase
     public function test_komship_account_is_detected_when_delivery_accepts_the_key(): void
     {
         Http::fake([
-            'https://cost.example.test/*' => Http::response(['meta' => ['code' => 200, 'status' => 'success'], 'data' => []]),
-            'https://delivery.example.test/*' => Http::response(['meta' => ['code' => 200, 'status' => 'success'], 'data' => []]),
-            'https://payment.example.test/*' => Http::response(['meta' => ['code' => 200, 'status' => 'success'], 'data' => []]),
+            'https://cost.example.invalid/*' => Http::response(['meta' => ['code' => 200, 'status' => 'success'], 'data' => []]),
+            'https://delivery.example.invalid/*' => Http::response(['meta' => ['code' => 200, 'status' => 'success'], 'data' => []]),
+            'https://payment.example.invalid/*' => Http::response(['meta' => ['code' => 200, 'status' => 'success'], 'data' => []]),
         ]);
 
         resolve(KomerceCapabilities::class)->probe();
@@ -82,7 +82,7 @@ final class KomerceCapabilitiesTest extends TestCase
     public function test_real_api_calls_are_observed_passively_so_a_rejected_product_switches_off(): void
     {
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/destination/search*' => Http::response(['meta' => ['message' => 'Invalid API Key', 'code' => 401, 'status' => 'failed'], 'data' => []], 401),
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response(['meta' => ['message' => 'Invalid API Key', 'code' => 401, 'status' => 'failed'], 'data' => []], 401),
         ]);
 
         $this->assertTrue(Komerce::shippingDeliveryEnabled());
@@ -232,11 +232,11 @@ final class KomerceCapabilitiesTest extends TestCase
     public function test_pre_probe_starter_with_unentitled_delivery_key_degrades_cleanly_on_checkout_and_sync(): void
     {
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response(
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response(
                 ['meta' => ['code' => 401, 'status' => 'failed', 'message' => 'Invalid API Key']],
                 401,
             ),
-            'https://cost.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://cost.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     ['code' => 'jne', 'name' => 'JNE', 'service' => 'REG', 'cost' => 15000, 'etd' => '2-3'],
@@ -334,15 +334,15 @@ final class KomerceCapabilitiesTest extends TestCase
         // probe() also detects HTTP 200 error envelopes.
         $capabilities->forget();
         Http::fake([
-            'https://cost.example.test/api/v1/destination/domestic-destination*' => Http::response([
+            'https://cost.example.invalid/api/v1/destination/domestic-destination*' => Http::response([
                 'meta' => ['code' => 429, 'status' => 'error', 'message' => 'Daily limit exceeded'],
                 'data' => [],
             ], 200),
-            'https://delivery.example.test/tariff/api/v1/destination/search*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response([
                 'meta' => ['code' => 401, 'status' => 'failed', 'message' => 'Invalid API Key'],
                 'data' => [],
             ], 200),
-            'https://payment.example.test/user/api/v1/user/methods' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/methods' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [],
             ], 200),

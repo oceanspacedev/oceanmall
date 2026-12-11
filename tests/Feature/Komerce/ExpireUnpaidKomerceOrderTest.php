@@ -31,14 +31,14 @@ final class ExpireUnpaidKomerceOrderTest extends TestCase
     {
         config()->set('komerce.payment_api_key', 'test-komerce-key');
         config()->set('komerce.enabled', true);
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/pay_expire_1' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/pay_expire_1' => Http::response([
                 'success' => true,
                 'data' => ['payment_id' => 'pay_expire_1', 'status' => 'PENDING', 'amount' => 10000],
             ]),
-            'https://payment.example.test/user/api/v1/user/payment/cancel' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/cancel' => Http::response([
                 'success' => true,
                 'data' => ['status' => 'CANCELLED'],
             ]),
@@ -105,7 +105,7 @@ final class ExpireUnpaidKomerceOrderTest extends TestCase
         $this->assertSame(PaymentStatus::Voided, $order->payment_status);
         $this->assertSame(5, $product->fresh()->stockInventory($inventory->id));
 
-        Http::assertSent(fn ($request): bool => $request->url() === 'https://payment.example.test/user/api/v1/user/payment/cancel'
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://payment.example.invalid/user/api/v1/user/payment/cancel'
             && $request['payment_id'] === 'pay_expire_1');
     }
 
@@ -116,7 +116,7 @@ final class ExpireUnpaidKomerceOrderTest extends TestCase
         $order = $this->expiredKomerceOrder('pay_paid_late');
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/pay_paid_late' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/pay_paid_late' => Http::response([
                 'success' => true,
                 'data' => ['payment_id' => 'pay_paid_late', 'status' => 'PAID', 'amount' => 10000],
             ]),
@@ -136,7 +136,7 @@ final class ExpireUnpaidKomerceOrderTest extends TestCase
         $order = $this->expiredKomerceOrder('pay_unreachable');
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/pay_unreachable' => Http::response(['message' => 'boom'], 500),
+            'https://payment.example.invalid/user/api/v1/user/payment/status/pay_unreachable' => Http::response(['message' => 'boom'], 500),
         ]);
 
         $this->artisan('komerce:expire-unpaid-orders')->assertSuccessful();
@@ -152,7 +152,7 @@ final class ExpireUnpaidKomerceOrderTest extends TestCase
     {
         config()->set('komerce.payment_api_key', 'test-komerce-key');
         config()->set('komerce.enabled', true);
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
 
         $order = Order::factory()->create([
             'customer_id' => User::factory()->create()->id,

@@ -31,7 +31,7 @@ final class KomerceShippingDriverTest extends TestCase
         parent::setUp();
 
         config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
     }
 
     public function test_shopper_registers_configured_komerce_shipping_driver(): void
@@ -51,7 +51,7 @@ final class KomerceShippingDriverTest extends TestCase
     public function test_track_requires_courier_context_and_calls_delivery_history_endpoint(): void
     {
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'airway_bill' => 'JNE123',
@@ -74,7 +74,7 @@ final class KomerceShippingDriverTest extends TestCase
 
         Http::assertSent(function (ClientRequest $request): bool {
             return $request->method() === 'GET'
-                && str_starts_with($request->url(), 'https://delivery.example.test/order/api/v1/orders/history-airway-bill')
+                && str_starts_with($request->url(), 'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill')
                 && $request['shipping'] === 'JNE'
                 && $request['airway_bill'] === 'JNE123';
         });
@@ -130,7 +130,7 @@ final class KomerceShippingDriverTest extends TestCase
     public function test_search_destinations_uses_delivery_endpoint_caches_results_and_normalizes_keys(): void
     {
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/destination/search*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     [
@@ -186,7 +186,7 @@ final class KomerceShippingDriverTest extends TestCase
     public function test_search_destinations_handles_404_as_empty_and_throws_when_unconfigured(): void
     {
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/destination/search*' => Http::response(['meta' => ['code' => 404]], 404),
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response(['meta' => ['code' => 404]], 404),
         ]);
 
         $driver = Shipping::driver('komerce');
@@ -201,7 +201,7 @@ final class KomerceShippingDriverTest extends TestCase
     public function test_resolve_origin_works_in_delivery_only_and_skips_in_komship_mode(): void
     {
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/destination/search*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     [
@@ -250,7 +250,7 @@ final class KomerceShippingDriverTest extends TestCase
     public function test_track_throws_and_records_quota_on_http_200_error_envelope(): void
     {
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 429, 'status' => 'error', 'message' => 'Daily limit exceeded'],
                 'data' => null,
             ], 200),

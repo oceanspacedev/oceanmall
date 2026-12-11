@@ -96,7 +96,7 @@ abstract class TestCase extends BaseTestCase
     protected function fakeKomercePaymentHttp(array $routes = []): void
     {
         Http::fake(array_merge([
-            'https://payment.example.test/user/api/v1/user/methods' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/methods' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     [
@@ -104,7 +104,7 @@ abstract class TestCase extends BaseTestCase
                         'bank_code' => 'BCA',
                         'min_amount' => 10000,
                         'max_amount' => 999999999,
-                        'logo_url' => 'https://example.test/bca.png',
+                        'logo_url' => 'https://example.invalid/bca.png',
                     ],
                     [
                         'payment_type' => 'qris',

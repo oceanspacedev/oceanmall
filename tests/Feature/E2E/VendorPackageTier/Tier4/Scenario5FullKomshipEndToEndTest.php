@@ -97,7 +97,7 @@ final class Scenario5FullKomshipEndToEndTest extends VendorPackageTierTestCase
             ->assertSee('Cetak Semua Stiker Resi', false);
 
         $this->cpanelPrintLabel($admin, $order, $shipment->id)
-            ->assertRedirect('https://delivery.example.test/order/storage/label/RO-E2E-1.pdf');
+            ->assertRedirect('https://delivery.example.invalid/order/storage/label/RO-E2E-1.pdf');
 
         // 6. Delivery PUT webhook updates tracking history & status -> API confirmReceived completes order
         $this->postDeliveryWebhook([

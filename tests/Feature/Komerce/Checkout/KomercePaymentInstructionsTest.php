@@ -42,7 +42,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         parent::setUp();
 
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('komerce.webhook_secret', 'webhook-secret');
         config()->set('shopper.payment.drivers.stripe.enabled', false);
     }
@@ -50,7 +50,7 @@ final class KomercePaymentInstructionsTest extends TestCase
     public function test_create_payment_persists_instructions_on_order_metadata(): void
     {
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-PERSIST-1',
@@ -222,19 +222,19 @@ final class KomercePaymentInstructionsTest extends TestCase
     public function test_customer_can_retry_komerce_payment_for_pending_order(): void
     {
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-RETRY-OLD' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-RETRY-OLD' => Http::response([
                 'data' => [
                     'payment_id' => 'KOMPAY-RETRY-OLD',
                     'status' => 'PENDING',
                 ],
             ], 200),
-            'https://payment.example.test/user/api/v1/user/payment/cancel' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/cancel' => Http::response([
                 'data' => [
                     'payment_id' => 'KOMPAY-RETRY-OLD',
                     'status' => 'CANCELED',
                 ],
             ], 200),
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-RETRY-2',
@@ -304,7 +304,7 @@ final class KomercePaymentInstructionsTest extends TestCase
     public function test_customer_can_sync_pending_komerce_payment_to_paid(): void
     {
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-SYNC-1' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-SYNC-1' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-SYNC-1',
@@ -372,7 +372,7 @@ final class KomercePaymentInstructionsTest extends TestCase
     public function test_silent_sync_does_not_flash_when_still_unpaid(): void
     {
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-SYNC-2' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-SYNC-2' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-SYNC-2',
@@ -551,7 +551,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         $this->assertTrue(resolve(ResolveKomercePaymentInstructions::class)->canRetry($order));
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-QRIS-NEW',
@@ -560,7 +560,7 @@ final class KomercePaymentInstructionsTest extends TestCase
                     'amount' => 50000,
                 ],
             ], 200),
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-QRIS-NEW' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-QRIS-NEW' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-QRIS-NEW',
@@ -622,11 +622,11 @@ final class KomercePaymentInstructionsTest extends TestCase
         ]);
         Http::swap(new Factory);
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-QRIS-EXP' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-QRIS-EXP' => Http::response([
                 'success' => true,
                 'data' => ['payment_id' => 'KOMPAY-QRIS-EXP', 'status' => 'UNPAID', 'amount' => 50000],
             ], 200),
-            'https://payment.example.test/user/api/v1/user/payment/cancel' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/cancel' => Http::response([
                 'success' => true,
                 'data' => ['payment_id' => 'KOMPAY-QRIS-EXP', 'status' => 'CANCELED'],
             ], 200),
@@ -640,7 +640,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         config()->set('komerce.payment_api_key', '');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
         $user = User::factory()->create();
         $qrisMethod = PaymentMethod::factory()->create([
@@ -708,7 +708,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         $this->assertTrue(resolve(ResolveKomercePaymentInstructions::class)->canRetry($qrisOrder));
 
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
                 'success' => true,
                 'data' => [
                     'history_id' => 9002,
@@ -717,7 +717,7 @@ final class KomercePaymentInstructionsTest extends TestCase
                     'expiry_time' => '2026-08-05T19:00:00+07:00',
                 ],
             ], 200),
-            'https://qrisly.example.test/user/api/v1/qrisly/payment-status/9002' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/9002' => Http::response([
                 'data' => [
                     'history_id' => 9002,
                     'payment_status' => 'paid',
@@ -731,7 +731,7 @@ final class KomercePaymentInstructionsTest extends TestCase
             ->assertRedirect(route('account.orders.show', $qrisOrder))
             ->assertSessionHas('success');
 
-        Http::assertNotSent(fn (Request $req): bool => str_contains($req->url(), 'payment.example.test'));
+        Http::assertNotSent(fn (Request $req): bool => str_contains($req->url(), 'payment.example.invalid'));
         $qrisOrder->refresh();
         $meta = json_decode((string) $qrisOrder->getAttribute('metadata'), true);
         $this->assertSame('qrisly', data_get($meta, 'komerce.provider'));
@@ -764,7 +764,7 @@ final class KomercePaymentInstructionsTest extends TestCase
 
         Http::swap(new Factory);
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
                 'success' => true,
                 'data' => ['history_id' => 9003, 'qris_string' => 'INIT-RETRY-QRISLY', 'final_amount' => 5001],
             ], 200),
@@ -805,7 +805,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         config()->set('komerce.payment_api_key', 'test-komerce-key');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
         $orderQrisly401 = Order::factory()->create([
             'customer_id' => $user->id,
@@ -838,8 +838,8 @@ final class KomercePaymentInstructionsTest extends TestCase
         ]);
 
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/payment-status/9010' => Http::response(['message' => 'Unauthorized'], 401),
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/9010' => Http::response(['message' => 'Unauthorized'], 401),
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => ['payment_id' => 'KOMPAY-MID-401', 'qris_string' => 'PAYAPI-QRIS', 'amount' => 30000],
             ], 200),
@@ -892,8 +892,8 @@ final class KomercePaymentInstructionsTest extends TestCase
 
         Http::swap(new Factory);
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-MID-OLD' => Http::response(['message' => 'Unauthorized'], 401),
-            'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-MID-OLD' => Http::response(['message' => 'Unauthorized'], 401),
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
                 'success' => true,
                 'data' => ['history_id' => 9020, 'qris_string' => 'QRISLY-MID-401', 'final_amount' => 30001],
             ], 200),
@@ -930,8 +930,8 @@ final class KomercePaymentInstructionsTest extends TestCase
         ]);
         Http::swap(new Factory);
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-MID-500' => Http::response(['message' => 'Down'], 500),
-            'https://qrisly.example.test/user/*' => Http::response(['success' => true], 200),
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-MID-500' => Http::response(['message' => 'Down'], 500),
+            'https://qrisly.example.invalid/user/*' => Http::response(['success' => true], 200),
         ]);
         $this->expectException(RuntimeException::class);
         resolve(RetryKomercePayment::class)->handle($orderPayApi500);
@@ -940,10 +940,10 @@ final class KomercePaymentInstructionsTest extends TestCase
     public function test_dual_enabled_qris_retry_over_100m_routes_to_payment_api_without_calling_qrisly(): void
     {
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
         $user = User::factory()->create([
             'first_name' => 'Raka',
@@ -995,7 +995,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         $this->assertTrue(resolve(ResolveKomercePaymentInstructions::class)->canRetry($order));
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-100M-OLD' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-100M-OLD' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-100M-OLD',
@@ -1003,7 +1003,7 @@ final class KomercePaymentInstructionsTest extends TestCase
                     'amount' => 100_000_001,
                 ],
             ], 200),
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-100M-NEW',
@@ -1012,7 +1012,7 @@ final class KomercePaymentInstructionsTest extends TestCase
                     'amount' => 100_000_001,
                 ],
             ], 200),
-            'https://qrisly.example.test/user/*' => Http::response(['success' => false], 500),
+            'https://qrisly.example.invalid/user/*' => Http::response(['success' => false], 500),
         ]);
 
         $result = resolve(RetryKomercePayment::class)->handle($order);
@@ -1041,7 +1041,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         config()->set('komerce.payment_api_key', '');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
         $user = User::factory()->create([
             'first_name' => 'Maya',
@@ -1087,7 +1087,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         ]);
 
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/payment-status/9050' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/9050' => Http::response([
                 'success' => true,
                 'data' => [
                     'history_id' => 9050,
@@ -1095,7 +1095,7 @@ final class KomercePaymentInstructionsTest extends TestCase
                     'final_amount' => 10_000,
                 ],
             ], 200),
-            'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
                 'success' => true,
                 'data' => [
                     'history_id' => 8888,
@@ -1145,7 +1145,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         config()->set('komerce.payment_api_key', '');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
         $user = User::factory()->create([
             'first_name' => 'Sinta',
@@ -1204,7 +1204,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         ]);
 
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/payment-status/9050' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/9050' => Http::response([
                 'success' => true,
                 'data' => [
                     'history_id' => 9050,
@@ -1212,7 +1212,7 @@ final class KomercePaymentInstructionsTest extends TestCase
                     'final_amount' => 10_000,
                 ],
             ], 200),
-            'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
                 'success' => true,
                 'data' => [
                     'history_id' => 9051,
@@ -1245,7 +1245,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         // A subsequent mismatch on the NEW reference (9051) still refuses retry cleanly.
         Http::swap(new Factory);
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/payment-status/9051' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/9051' => Http::response([
                 'success' => true,
                 'data' => [
                     'history_id' => 9051,
@@ -1253,7 +1253,7 @@ final class KomercePaymentInstructionsTest extends TestCase
                     'final_amount' => 20_000,
                 ],
             ], 200),
-            'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
                 'success' => true,
                 'data' => ['history_id' => 9052, 'qris_string' => 'SHOULD-NOT-RUN', 'final_amount' => 50_001],
             ], 200),
@@ -1317,7 +1317,7 @@ final class KomercePaymentInstructionsTest extends TestCase
 
         Http::swap(new Factory);
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/payment-status/9060' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/9060' => Http::response([
                 'success' => true,
                 'data' => [
                     'history_id' => 9060,
@@ -1325,7 +1325,7 @@ final class KomercePaymentInstructionsTest extends TestCase
                     'final_amount' => 10_000,
                 ],
             ], 200),
-            'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
                 'success' => true,
                 'data' => [
                     'history_id' => 9061,
@@ -1419,7 +1419,7 @@ final class KomercePaymentInstructionsTest extends TestCase
     public function test_payment_api_retry_succeeds_after_amount_mismatch_dispute_resolved_or_dismissed(): void
     {
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
 
         $user = User::factory()->create([
             'first_name' => 'Budi',
@@ -1483,7 +1483,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-9050' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-9050' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-9050',
@@ -1491,7 +1491,7 @@ final class KomercePaymentInstructionsTest extends TestCase
                     'amount' => 10_000,
                 ],
             ], 200),
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-9051',
@@ -1528,7 +1528,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         // Resolved dispute on KOMPAY-9050 does NOT whitelist the new reference KOMPAY-9051.
         Http::swap(new Factory);
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-9051' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-9051' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-9051',
@@ -1595,7 +1595,7 @@ final class KomercePaymentInstructionsTest extends TestCase
 
         Http::swap(new Factory);
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-9061',
@@ -1671,7 +1671,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         config()->set('komerce.payment_api_key', '');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
         $user = User::factory()->create([
             'first_name' => 'Lina',
@@ -1706,7 +1706,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         ]);
 
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/payment-status/9082' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/9082' => Http::response([
                 'success' => true,
                 'data' => [
                     'history_id' => 9082,
@@ -1714,7 +1714,7 @@ final class KomercePaymentInstructionsTest extends TestCase
                     'final_amount' => 10_000,
                 ],
             ], 200),
-            'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
                 'success' => true,
                 'data' => [
                     'history_id' => 9083,
@@ -1761,7 +1761,7 @@ final class KomercePaymentInstructionsTest extends TestCase
 
         Http::swap(new Factory);
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/payment-status/9084' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/9084' => Http::response([
                 'success' => true,
                 'data' => [
                     'history_id' => 9084,
@@ -1794,7 +1794,7 @@ final class KomercePaymentInstructionsTest extends TestCase
 
         Http::swap(new Factory);
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/payment-status/9085' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/9085' => Http::response([
                 'success' => true,
                 'data' => [
                     'history_id' => 9085,
@@ -1802,7 +1802,7 @@ final class KomercePaymentInstructionsTest extends TestCase
                     'final_amount' => 50_000,
                 ],
             ], 200),
-            'https://qrisly.example.test/user/api/v1/qrisly/generate-qris' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
                 'success' => true,
                 'data' => [
                     'history_id' => 9086,

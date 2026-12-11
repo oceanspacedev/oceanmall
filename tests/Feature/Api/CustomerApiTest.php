@@ -284,8 +284,8 @@ final class CustomerApiTest extends TestCase
 
         config()->set('komerce.payment_api_key', 'test-payment-key');
         config()->set('komerce.shipping_cost_api_key', 'test-cost-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('komerce.webhook_secret', 'webhook-secret');
 
         $country = Country::factory()->create(['cca2' => 'ID']);
@@ -304,7 +304,7 @@ final class CustomerApiTest extends TestCase
         $zone->paymentMethods()->attach($paymentMethod->id);
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/methods' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/methods' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [[
                     'payment_type' => 'va',
@@ -313,7 +313,7 @@ final class CustomerApiTest extends TestCase
                     'max_amount' => 999999999,
                 ]],
             ]),
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [[
                     'name' => 'J&T Express',
@@ -323,7 +323,7 @@ final class CustomerApiTest extends TestCase
                     'etd' => '1-2',
                 ]],
             ]),
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'payment_id' => 'KPAY-API-1',

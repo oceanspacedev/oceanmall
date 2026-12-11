@@ -240,7 +240,7 @@ final class CustomerApiRegressionTest extends TestCase
     public function test_password_reset_link_ignores_the_request_host(): void
     {
         Notification::fake();
-        config()->set('app.url', 'https://shop.example.test');
+        config()->set('app.url', 'https://shop.example.invalid');
         $user = User::factory()->create(['email' => 'reset@example.com']);
 
         $this->withHeader('Host', 'attacker.example')
@@ -250,7 +250,7 @@ final class CustomerApiRegressionTest extends TestCase
         Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use ($user): bool {
             $url = $notification->toMail($user)->actionUrl;
 
-            return str_starts_with($url, 'https://shop.example.test/reset-password/') && ! str_contains($url, 'attacker');
+            return str_starts_with($url, 'https://shop.example.invalid/reset-password/') && ! str_contains($url, 'attacker');
         });
     }
 
@@ -322,10 +322,10 @@ final class CustomerApiRegressionTest extends TestCase
     private function fakeDelivery(int $maxAmount = 999999999, bool $paymentFails = false): void
     {
         config()->set('komerce.payment_api_key', 'test-payment-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('komerce.webhook_secret', 'webhook-secret');
         config()->set('komerce.shipping_delivery_api_key', 'delivery-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
 
         $country = Country::factory()->create(['cca2' => 'ID']);
         $zone = Zone::factory()->create(['is_enabled' => true]);
@@ -340,18 +340,18 @@ final class CustomerApiRegressionTest extends TestCase
         $this->paymentMethodId = $method->id;
 
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response([
                 'meta' => ['code' => 200],
                 'data' => ['calculate_reguler' => [
                     ['shipping_name' => 'JNE', 'service_name' => 'REG', 'shipping_cost' => 12000, 'etd' => '1-2 day'],
                     ['shipping_name' => 'LION', 'service_name' => 'REGPACK', 'shipping_cost' => 9000, 'etd' => '2-3 day'],
                 ]],
             ]),
-            'https://payment.example.test/user/api/v1/user/methods' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/methods' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [['payment_type' => 'va', 'bank_code' => 'BCA', 'min_amount' => 10000, 'max_amount' => $maxAmount]],
             ]),
-            'https://payment.example.test/user/api/v1/user/payment/create' => $paymentFails
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => $paymentFails
                 ? Http::response(['meta' => ['code' => 500, 'message' => 'Gateway unavailable']], 500)
                 : Http::response(['meta' => ['code' => 200], 'data' => ['payment_id' => 'KPAY-1', 'va_number' => '1', 'status' => 'PENDING']]),
         ]);

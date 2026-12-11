@@ -31,7 +31,7 @@ final class RefreshShipmentTrackingFailureTest extends TestCase
         $this->requireModules('Komerce');
 
         config()->set('komerce.shipping_cost_api_key', 'cost-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.invalid');
 
         $customer = User::factory()->create();
         $order = Order::factory()->create([
@@ -65,7 +65,7 @@ final class RefreshShipmentTrackingFailureTest extends TestCase
         ]);
 
         Http::fake([
-            'https://cost.example.test/api/v1/track/waybill*' => Http::sequence()
+            'https://cost.example.invalid/api/v1/track/waybill*' => Http::sequence()
                 ->push(['meta' => ['code' => 500, 'status' => 'error', 'message' => 'Upstream error']], 500)
                 ->push(['meta' => ['code' => 500, 'status' => 'error', 'message' => 'Upstream error']], 500)
                 ->push([
@@ -122,7 +122,7 @@ final class RefreshShipmentTrackingFailureTest extends TestCase
 
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-13 15:00:00', 'Asia/Jakarta'));
         config()->set('komerce.shipping_cost_api_key', 'cost-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.invalid');
 
         $customer = User::factory()->create();
         $order = Order::factory()->create([
@@ -150,7 +150,7 @@ final class RefreshShipmentTrackingFailureTest extends TestCase
         ]);
 
         Http::fake([
-            'https://cost.example.test/api/v1/track/waybill*' => Http::response(
+            'https://cost.example.invalid/api/v1/track/waybill*' => Http::response(
                 ['meta' => ['code' => 429, 'status' => 'error', 'message' => 'Daily limit exceeded']],
                 429,
             ),
@@ -196,8 +196,8 @@ final class RefreshShipmentTrackingFailureTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-13 15:00:00', 'Asia/Jakarta'));
         config()->set('komerce.shipping_cost_api_key', 'cost-key');
         config()->set('komerce.shipping_delivery_api_key', 'delivery-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.test');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.invalid');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
 
         $customer = User::factory()->create();
         $order = Order::factory()->create([
@@ -237,11 +237,11 @@ final class RefreshShipmentTrackingFailureTest extends TestCase
         ]);
 
         Http::fake([
-            'https://cost.example.test/api/v1/track/waybill*' => Http::response([
+            'https://cost.example.invalid/api/v1/track/waybill*' => Http::response([
                 'meta' => ['code' => 429, 'status' => 'error', 'message' => 'Daily limit exceeded'],
                 'data' => null,
             ], 200),
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 429, 'status' => 'error', 'message' => 'Daily limit exceeded'],
                 'data' => null,
             ], 200),

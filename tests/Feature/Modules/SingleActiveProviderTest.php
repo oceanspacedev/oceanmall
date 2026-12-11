@@ -348,9 +348,9 @@ final class SingleActiveProviderTest extends TestCase
         $this->requireModules('Biteship', 'KiriminAja');
 
         config()->set('biteship.api_key', 'biteship_test.eyJhbGciOiJIUzI1NiJ9.test');
-        config()->set('biteship.base_url', 'https://biteship.example.test');
+        config()->set('biteship.base_url', 'https://biteship.example.invalid');
         config()->set('kiriminaja.api_key', 'ka-test-key');
-        config()->set('kiriminaja.base_url', 'https://ka.example.test');
+        config()->set('kiriminaja.base_url', 'https://ka.example.invalid');
         $this->assertTrue(Shipping::driver('biteship')->isConfigured());
         $this->assertTrue(Shipping::driver('kiriminaja')->isConfigured());
 
@@ -389,7 +389,7 @@ final class SingleActiveProviderTest extends TestCase
         config()->set('komerce.shipping_cost_api_key', 'cost-key');
         config()->set('komerce.shipping_delivery_api_key', 'delivery-key');
         config()->set('biteship.api_key', 'biteship_test.eyJhbGciOiJIUzI1NiJ9.test');
-        config()->set('biteship.base_url', 'https://biteship.example.test');
+        config()->set('biteship.base_url', 'https://biteship.example.invalid');
 
         $capabilities = resolve(ShippingCapabilities::class);
 

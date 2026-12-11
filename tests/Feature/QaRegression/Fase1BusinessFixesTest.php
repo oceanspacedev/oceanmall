@@ -637,10 +637,10 @@ final class Fase1BusinessFixesTest extends TestCase
 
         config()->set('komerce.payment_api_key', '');
         config()->set('komerce.qrisly_api_key', 'test-qrisly-key');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid');
 
         Http::fake([
-            'https://qrisly.example.test/*' => Http::response([
+            'https://qrisly.example.invalid/*' => Http::response([
                 'data' => ['status' => 'UNPAID'],
             ]),
         ]);

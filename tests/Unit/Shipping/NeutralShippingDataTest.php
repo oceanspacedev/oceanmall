@@ -57,7 +57,7 @@ final class NeutralShippingDataTest extends TestCase
             'estimated_days' => 1,
             'driver' => 'areaship',
             'description' => 'display only',
-            'carrier_logo' => 'https://cdn.example.test/logo.png',
+            'carrier_logo' => 'https://cdn.example.invalid/logo.png',
             // Details a new provider attached with ShippingQuoteContext::describe().
             'rate_id' => 'rt_123',
             'courier_type' => 'instant',

@@ -61,6 +61,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   attempt limit `api-two-factor:{id}`); `User::booted()` deletes Sanctum tokens whenever the password
   changes (the API change-password request keeps its own token); `AuthenticateSession` signs out other
   web sessions; confirming 2FA deletes tokens; tokens expire after `sanctum.expiration` (90 days).
+  A suspended or anonymized account resolves to no user in the `users` provider
+  (`App\Auth\ActiveAccountUserProvider`, driver `active-eloquent`), so its open web sessions and
+  remember-me cookies stop signing in on any session driver (production runs Redis).
   The customer's track endpoints go through `RefreshShipmentTracking::handleForCustomer()` (15 min
   cooldown per shipment, final statuses never re-asked) plus the `shipment-track` limiter; staff,
   webhooks and the schedule call `handle()`.

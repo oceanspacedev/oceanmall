@@ -51,13 +51,15 @@ final class User extends Authenticatable implements HasStoreAuthentication, HasS
 
     /**
      * A new password, suspension, or /cpanel anonymization revokes mobile tokens
-     * and active sessions so access cannot outlive account revocation.
+     * so access cannot outlive account revocation. Web sessions and remember-me
+     * cookies of a revoked account stop signing in through the user provider
+     * (App\Auth\ActiveAccountUserProvider), whatever stores them.
      */
     protected static function booted(): void
     {
         self::updated(static function (User $user): void {
-            $anonymized = $user->wasChanged('email') && Str::endsWith(strtolower((string) $user->email), '@anonymized.local');
-            $suspended = $user->wasChanged('suspended_at') && $user->suspended_at !== null;
+            $anonymized = $user->wasChanged('email') && $user->isAnonymized();
+            $suspended = $user->wasChanged('suspended_at') && $user->isSuspended();
 
             if ($anonymized || $suspended) {
                 $user->tokens()->delete();
@@ -89,6 +91,17 @@ final class User extends Authenticatable implements HasStoreAuthentication, HasS
     public function isSuspended(): bool
     {
         return $this->suspended_at !== null;
+    }
+
+    /** Anonymized in /cpanel: Shopper rewrites the address to *@anonymized.local. */
+    public function isAnonymized(): bool
+    {
+        return Str::endsWith(strtolower((string) $this->email), '@anonymized.local');
+    }
+
+    public function accessRevoked(): bool
+    {
+        return $this->isSuspended() || $this->isAnonymized();
     }
 
     public function suspend(): void

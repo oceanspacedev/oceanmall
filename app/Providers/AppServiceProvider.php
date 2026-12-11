@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Actions\Notify\NotifyOrderCustomer;
 use App\Actions\Shipping\MirrorManualShopperShipping;
 use App\Addons\Store\OceanMallStoreAddon;
+use App\Auth\ActiveAccountUserProvider;
 use App\Enums\OrderNotificationType;
 use App\Http\Middleware\AuthenticateShopperIdentity;
 use App\Http\Middleware\DispatchShopperForStaffOnly;
@@ -50,7 +51,9 @@ use Closure;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -280,6 +283,9 @@ class AppServiceProvider extends ServiceProvider
         DB::prohibitDestructiveCommands(
             app()->isProduction(),
         );
+
+        // config/auth.php: a suspended or anonymized account signs in nowhere.
+        Auth::provider('active-eloquent', static fn (Application $app, array $config): ActiveAccountUserProvider => new ActiveAccountUserProvider($app['hash'], $config['model']));
 
         // Customer reset links always point at APP_URL, never at the request Host.
         ResetPassword::createUrlUsing(static fn (object $notifiable, string $token): string => rtrim((string) config('app.url'), '/')

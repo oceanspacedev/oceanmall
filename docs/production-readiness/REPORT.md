@@ -1,6 +1,6 @@
 # Laporan kesiapan produksi OceanMall
 
-Diperbarui 2026-12-11 13:20 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
+Diperbarui 2026-12-11 13:05 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
 
 ## Rekomendasi
 
@@ -54,7 +54,7 @@ Hasilnya digabung ke [`scenarios.tsv`](scenarios.tsv) saat lane melapor.
 
 ## Hasil skenario
 
-Dikumpulkan dari semua lane dengan `scripts/qa/collect.py` pada 13:20 WIB. Daftar lengkap ada di
+Dikumpulkan dari semua lane dengan `scripts/qa/collect.py` pada 13:04 WIB. Daftar lengkap ada di
 [`scenarios.tsv`](scenarios.tsv). L1, L5B, dan L6 belum menulis daftar skenarionya.
 
 | Lane | PASS | FAIL | BLOCKED | NOT TESTED |
@@ -74,7 +74,7 @@ Skenario kritis yang bukan PASS dan sudah punya putusan:
 
 ### Lane L2 (COD, transfer manual, retur, refund, keuangan)
 
-Selesai 13:05 WIB. Delapan ekspor keuangan cocok untuk lima order: diterima Rp1.688.200,
+Selesai 12:55 WIB. Delapan ekspor keuangan cocok untuk lima order: diterima Rp1.688.200,
 direfund Rp583.000, bersih Rp1.105.200. Tujuh defect diperbaiki, satu menunggu keputusan pemilik.
 
 Yang hub periksa ulang:

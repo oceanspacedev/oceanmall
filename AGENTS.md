@@ -67,7 +67,12 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `EndRevokedSession` (web group, ahead of `auth` via the priority list) then invalidates such a
   session, including a pending two-factor challenge (`login.id`), and expires the remember-me cookie,
   so the old cookie no longer reaches the session cart. Web and API login refuse it (an anonymized
-  account fails like a wrong password), and Sanctum rejects a token whose owner is revoked.
+  account fails like a wrong password, even while also suspended), and Sanctum rejects a token whose
+  owner is revoked. It also ends a guest session that holds a customer's cart. Shopper's `/cpanel`
+  login signs in before it asks the app, so `App\Livewire\Shopper\RefusePanelLoginEarly` (a Livewire
+  `call` hook on its `authenticate`) answers first for an account `CpanelStaffLoginResponse::refusal()`
+  turns away: no `Login` (the cart merge), no recovery code spent. The hook also owns the panel's
+  attempt limit (`cpanel-login:{ip}`).
   The customer's track endpoints go through `RefreshShipmentTracking::handleForCustomer()` (15 min
   cooldown per shipment, final statuses never re-asked) plus the `shipment-track` limiter; staff,
   webhooks and the schedule call `handle()`.

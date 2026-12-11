@@ -86,11 +86,16 @@ only a pending `login.id` costs one lookup.
 
 ### Open after round 2
 
-- **Unsuspend (owner decision, narrowed).** A session or remember-me cookie presented while the
-  account is suspended or anonymized is ended for good. Its session is destroyed in the store, and
-  the browser is told to drop the cookie. Two things still sign in again after an unsuspend. One is
-  a session that was not used during the suspension (Redis or file, idle for less than
-  `SESSION_LIFETIME`). The other is a remember-me cookie that was not presented, or a copy kept
+- **Unsuspend (owner decision, narrowed; wording corrected in round 3).** A session or
+  remember-me cookie ends for good when a request that carries it reaches `EndRevokedSession`
+  while the account is suspended or anonymized. That is a storefront or `/livewire/update` request
+  that passes the CSRF check. A request refused with 419 before the middleware, and a request for
+  a `/cpanel` page, which runs Shopper's own stack, end nothing. With a server-side store
+  (database, Redis, file) the session is destroyed there, and the browser is told to drop the
+  cookie. With the `cookie` session driver the session lives in the browser, so a copy kept from
+  before still works after an unsuspend. Two things still sign in again after an unsuspend. One
+  is a session that reached no such request during the suspension (Redis or file, idle for less
+  than `SESSION_LIFETIME`). The other is a remember-me cookie that reached none, or a copy kept
   outside the browser, because `remember_token` is not cycled at suspension. Closing both needs a
   per-account session version and a remember-token cycle at revocation.
 - **A token from a login racing the revocation.** It is refused while the account is revoked and
@@ -104,5 +109,69 @@ only a pending `login.id` costs one lookup.
   order with tax but no tax lines stays ambiguous until order placement records the mode.
 - **/cpanel routes** use Shopper's own middleware stack, not the web group, so they do not run
   `EndRevokedSession`. The provider still refuses the account there. Its session ends on the next
-  web-group request (storefront or Livewire). The panel reads no storefront cart.
+  web-group request (storefront or Livewire). The panel pages read no storefront cart, but its
+  login did hand the session one through `Login`: round 3 found and fixed that.
 - D-L3-011 is still untouched.
+
+## Round 3: the second independent review
+
+**Goal:** fix what the re-review of `66166c3..0ebd820` (another model family, verdict CHANGES
+NEEDED) found, each with a regression test that fails before the fix. A refused `/cpanel` login
+still signed the account in first, and reconcile took the stored tax for the charged one under a
+province zone. Each finding was checked against the code first. All reproduced and none was
+rejected. The failing tests landed first (`b218e01`). Evidence is in
+[final-fixes/round-3/](final-fixes/round-3/).
+
+| Finding | Commit | Change | Regression test | Before → after |
+|---|---|---|---|---|
+| Panel login (high): Shopper's `/cpanel` login spent the recovery code and signed the account in, firing `Login`, which hands the session the customer's cart. Only then did `CpanelStaffLoginResponse` refuse it, and the refusal only signed out. | `6e42363`, `74d4f5d` | `App\Livewire\Shopper\RefusePanelLoginEarly`, a Livewire `call` hook on the final `Login::authenticate()`, no vendor patch. For a correct password of an account the panel refuses (anonymized, suspended, or not staff) it answers before Shopper runs. No `Login` fires, no code is spent, and nothing enters the session. It also keeps the panel's attempt limit, five a minute per IP, because Shopper keys its own counter by the closure name that PHP 8.4 puts in `debug_backtrace()`, which the hook cannot read. `CpanelStaffLoginResponse::refusal()` is the one predicate, and the response's own check stays as the backstop. `EndRevokedSession` also ends a session that holds a customer's cart while `auth()` sees no one signed in, which sessions left by the old refusal still do. | `RevokedAccountSessionTest`: the real `/cpanel` form posted through `/livewire/update`, then that cookie's `/cart`, for a suspended, an anonymized and a storefront customer. A guest session holding a customer's cart, against one holding a guest cart. A staff control through the same form. `RevokedAccountLoginTest`: a staff member suspended between password and code, and the attempt limit. | 5 of 6 failed (`round-3/d-fv-002-panel-before.txt`). `Login` fired, the guest `/cart` rendered the suspended customer's address `Jl. Kenanga 17`, the recovery code was replaced, and the anonymized customer got the staff-panel message. The limit test passed before. It caught the hook's first version, which answered a correct password past the limit. After: all pass, the staff control included. |
+| Dual flag (low): an anonymized account that is also suspended got the suspension message | `6e42363` | Web (`FortifyServiceProvider`), API (`AuthController::login`) and panel check anonymization together with the password, before suspension. Such an account fails like a wrong password. | `RevokedAccountLoginTest::test_an_anonymized_account_fails_like_a_wrong_password_even_while_suspended`, on web, API and panel | Before: the web said `Akun Anda telah dinonaktifkan sementara.` After: `auth.failed` on the web, 422 on the API, the panel's failure message. |
+| Reconcile (medium): under a province zone the stored tax is the country's, not the one charged | `2cb2c51` | While any province tax zone exists, `scripts/qa/reconcile.php` reports the order `AMBIGUOUS`. It still flags a price below items − discounts + shipping, since a tax is never negative. Strict checks without a province zone are unchanged. Order placement is unchanged. | `ReconcileOrderTotalTest::test_the_stored_tax_is_not_the_charged_one_while_a_province_has_its_own_tax_zone`: the reviewer's Rp 100.000 order (country 10% added, province 5% added, charged Rp 105.000), a province-only tax over a stored 0, and a price below the items | Before: all three `ORDER_TOTAL`, the first with the reviewer's line (`round-3/reconcile-before.txt`). After: both Rp 105.000 orders `AMBIGUOUS`, Rp 99.000 `ORDER_TOTAL`, exit 1. On `oceanmall_candidate`: 22 orders, 0 violations, 0 ambiguous, no province zone (`round-3/reconcile-candidate.txt`). |
+| Wording (low): "presented" | this commit | "Open after round 2" now says which requests end a session: a storefront or `/livewire/update` request that passes CSRF. A 419 refused before the middleware and a `/cpanel` page request end nothing, and the store-side destruction holds for server-side sessions, not for a kept copy of a `cookie`-driver session. The `/cpanel` bullet no longer says the panel touches no cart. | none | text only |
+
+Choices:
+
+- The hook turns away every account the panel refuses, not only revoked ones. A storefront
+  customer's correct password at `/cpanel` also fired `Login` and left their cart in the guest
+  session, and the same predicate covers it.
+- The `Login` cart listener does not skip revoked users. With the hook, no path fires `Login` for a
+  revoked account. A revocation that lands between the hook and the response still fires it, and
+  the session check ends what it leaves behind on the next storefront request.
+- The guest-cart check asks `Auth::guest()`, the identity the cart code reads. Its first version
+  asked the web guard, and the first full run failed 8 checkout tests that sign in through the
+  API's `Sanctum::actingAs()` and then use web routes (`round-3/phpunit-sqlite-first-run.txt`).
+  `74d4f5d` fixed that. The check costs one query, only for a guest whose session holds a cart.
+  `GET /` measured 27 → 27 queries for a guest without a cart, 29 → 30 with a guest cart, and
+  31 → 31 for a signed-in customer with their cart (`round-3/query-count.txt`, throwaway probe).
+
+### Verification (round 3)
+
+- PHPUnit on SQLite, the full suite at `74d4f5d`: 1632 passed, 0 failed
+  ([round-3/phpunit-sqlite.txt](final-fixes/round-3/phpunit-sqlite.txt)). The run at `2cb2c51`
+  failed 8, fixed by `74d4f5d` (see Choices).
+- PHPUnit on PostgreSQL 17, database `oceanmall_candidate_phpunit`, at `74d4f5d`: the three
+  round-3 test files, `CustomerCannotAccessCpanelTest`, `StaffTwoFactorTest` and
+  `CartUnpublishedProductTest`, 57 passed. The SQLite-only pragma test skips in the same setup
+  ([round-3/phpunit-postgresql-touched.txt](final-fixes/round-3/phpunit-postgresql-touched.txt)).
+- `scripts/qa/reconcile.php` against `oceanmall_candidate` (pgsql, read-only): 22 orders, 0
+  violations, 0 ambiguous, exit 0.
+- Pint passes on every touched file except `FortifyServiceProvider.php`, which fails at `0ebd820`
+  with the same pre-existing fixers.
+- No frontend file changed, so lint and build were not rerun.
+
+### Open after round 3
+
+- **The hook names Shopper's internals.** It matches `Login::authenticate()` and reads its `data`.
+  A Shopper release that renames either turns the early answer off without an error. The response
+  still refuses the account, but `Login`, the cart and the spent code come back. The panel tests in
+  `RevokedAccountSessionTest` and `RevokedAccountLoginTest` fail in that case, so check them after
+  bumping `shopper/framework`.
+- **Two counters.** Shopper's own limiter still runs behind the hook's `cpanel-login:{ip}`. The
+  hook counts every attempt, so it always pauses first.
+- **Reconcile precision.** One province zone in any country makes every order with a shipment
+  ambiguous, unless its price is below its items. A discounted order stores checkout's own tax
+  (`CreateOrder` keeps it) and could be checked strictly, but is not. Strict checks for future
+  orders need checkout's tax mode and amount stored with the order, which changes order placement:
+  an owner decision.
+- The round-2 owner decisions (unsuspend, the token race, `*@anonymized.local`) and D-L3-011 are
+  unchanged.

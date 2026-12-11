@@ -152,9 +152,9 @@ final class RevokedAccountSessionTest extends TestCase
     }
 
     /**
-     * A session presented while the account was suspended is gone for good.
-     * One that was not presented then signs in again after the unsuspend
-     * (an owner decision, final-fixes.md).
+     * A server-side session that reached a storefront request while the
+     * account was suspended is gone for good. One that reached none then signs
+     * in again after the unsuspend (an owner decision, final-fixes.md).
      */
     #[DataProvider('sessionDrivers')]
     public function test_a_session_ended_during_the_suspension_stays_ended_after_it(string $driver): void

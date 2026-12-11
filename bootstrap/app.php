@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Middleware\AuthenticateWebSession;
 use App\Http\Middleware\EndRevokedSession;
 use App\Http\Middleware\EnsureCpanelIsStaffOnly;
+use App\Http\Middleware\EnsureEmailIsVerified;
 use App\Http\Middleware\EnsureStaffHasTwoFactor;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -45,6 +46,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'auth.optional' => OptionalSanctumAuth::class,
+            'verified' => EnsureEmailIsVerified::class,
         ]);
 
         $middleware->web(append: [

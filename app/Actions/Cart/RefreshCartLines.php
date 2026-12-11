@@ -7,11 +7,13 @@ namespace App\Actions\Cart;
 use App\Models\ProductVariant;
 use App\Support\CustomerCart;
 use Shopper\Cart\Models\Cart;
+use Shopper\Cart\Models\CartLine;
 
 /**
- * A cart line keeps the price of the moment it was added, while an order is
- * charged the live price (CreateOrder). Run before the cart or checkout is
- * shown, so the buyer sees what an order would charge.
+ * Run before the cart or checkout is shown, so the buyer sees what an order
+ * would charge. A line whose product was deleted or unpublished is removed
+ * (CreateOrder refuses it). A line keeps the price of the moment it was
+ * added, while an order is charged the live price.
  */
 final class RefreshCartLines
 {
@@ -23,11 +25,15 @@ final class RefreshCartLines
         $cart->loadMissing('lines.purchasable');
         $notices = [];
 
-        foreach ($cart->lines as $line) {
-            if (CustomerCart::unavailableReason($line) !== null) {
-                continue;
-            }
+        [$gone, $lines] = $cart->lines->partition(static fn (CartLine $line): bool => CustomerCart::unavailableReason($line) !== null);
 
+        if ($gone->isNotEmpty()) {
+            $gone->each->delete();
+            $cart->setRelation('lines', $lines->values());
+            $notices[] = __('Produk yang sudah tidak tersedia dihapus dari keranjangmu.');
+        }
+
+        foreach ($cart->lines as $line) {
             $purchasable = $line->purchasable;
             $livePrice = (int) $purchasable->getPrice($cart->currency_code)?->amount;
 

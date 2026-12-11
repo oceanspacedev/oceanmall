@@ -96,6 +96,10 @@ final class CheckoutController extends Controller
             Inertia::flash('toast', ['type' => 'info', 'message' => implode(' ', $notices)]);
         }
 
+        if ($cart->lines->isEmpty()) {
+            return redirect()->route('shop.cart');
+        }
+
         $context = resolve(CartManager::class)->calculate($cart);
 
         $checkoutCartId = session()->get('checkout_cart_id');

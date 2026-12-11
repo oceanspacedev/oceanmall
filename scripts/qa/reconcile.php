@@ -1,0 +1,215 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Read-only consistency check of orders, payments, refunds, stock and
+ * coupons, against the database the app is configured for (.env, or the
+ * DB_* environment variables). Run it in any lane:
+ *
+ *   php scripts/qa/reconcile.php [--all] [--order=ORD-...]
+ *
+ * Prints one line per violation: CHECK subject: what is wrong [promise].
+ * Exit 0 only when nothing is wrong, 1 otherwise. Every query runs in a
+ * read-only transaction (PostgreSQL) that is rolled back.
+ *
+ * By default it checks orders placed through checkout (they carry metadata);
+ * the demo seeder writes orders straight into the table, with random statuses
+ * and no payments or stock movements. --all checks every order.
+ *
+ * Each check names the code that promises it. Stock has no stored counter:
+ * HasStock::getStock() defines stock on hand as the sum of the movements in
+ * sh_inventory_histories, so the checks are on those movements.
+ */
+
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\DB;
+use Shopper\Core\Models\Order;
+use Shopper\Core\Models\Product;
+use Shopper\Core\Models\ProductVariant;
+
+require __DIR__.'/../../vendor/autoload.php';
+$app = require __DIR__.'/../../bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+
+$all = in_array('--all', $argv, true);
+$only = null;
+foreach ($argv as $arg) {
+    if (str_starts_with($arg, '--order=')) {
+        $only = substr($arg, 8);
+    }
+}
+
+$t = static fn (string $name): string => shopper_table($name);
+$violations = [];
+$flag = static function (string $check, string $subject, string $detail, string $promise) use (&$violations): void {
+    $violations[] = sprintf('%s %s: %s [%s]', $check, $subject, $detail, $promise);
+};
+
+const PAID = ['paid', 'partially_refunded', 'refunded'];
+
+DB::beginTransaction();
+if (DB::getDriverName() === 'pgsql') {
+    DB::statement('set transaction read only');
+}
+
+try {
+    $orders = DB::table($t('orders'))
+        ->when(! $all, static fn ($q) => $q->whereNotNull('metadata'))
+        ->when($only !== null, static fn ($q) => $q->where('number', $only))
+        ->orderBy('id')
+        ->get(['id', 'number', 'status', 'payment_status', 'price_amount', 'discount_id', 'paid_at', 'invoice_number', 'metadata', 'payment_method_id']);
+    $ids = $orders->pluck('id')->all();
+
+    $txns = DB::table($t('payment_transactions'))->whereIn('order_id', $ids)->get(['order_id', 'type', 'status', 'amount', 'reference', 'driver', 'metadata'])->groupBy('order_id');
+    $items = DB::table($t('order_items'))->whereIn('order_id', $ids)->get(['order_id', 'quantity', 'unit_price_amount', 'discount_amount'])->groupBy('order_id');
+    $shipments = DB::table('order_shipments')->whereIn('order_id', $ids)->get(['order_id', 'id', 'cost', 'status', 'awb', 'tracking_number'])->groupBy('order_id');
+    $refunds = DB::table($t('order_refunds'))->whereIn('order_id', $ids)->whereIn('status', ['refunded', 'partial_refund'])->get(['order_id', 'amount', 'payment_dispute_id'])->groupBy('order_id');
+    $codMethods = DB::table($t('payment_methods'))->get(['id', 'metadata'])
+        ->filter(static fn ($m): bool => (json_decode((string) $m->metadata, true)['payment_type'] ?? null) === 'cod')->pluck('id')->all();
+    $orderMorph = (new Order)->getMorphClass();
+    $movements = DB::table($t('inventory_histories'))->where('reference_type', $orderMorph)->whereIn('reference_id', $ids)
+        ->get(['reference_id', 'stockable_type', 'stockable_id', 'quantity', 'event'])->groupBy('reference_id');
+
+    foreach ($orders as $order) {
+        $subject = "order {$order->number}";
+        $orderTxns = $txns->get($order->id, collect());
+        $captures = $orderTxns->where('type', 'capture')->where('status', 'success');
+        $price = (int) $order->price_amount;
+        $paid = in_array($order->payment_status, PAID, true);
+
+        // MarkOrderPaid is the only writer of payment_status = paid; it
+        // captures the payment's transaction, or records one, in the same
+        // transaction, and OrderPaid fires only on unpaid -> paid.
+        if ($paid && $captures->count() !== 1) {
+            $flag('PAID_ONE_CAPTURE', $subject, "payment {$order->payment_status} with {$captures->count()} successful captures", 'app/Actions/Orders/MarkOrderPaid.php:100');
+        }
+        if (! $paid && $captures->isNotEmpty()) {
+            $flag('UNPAID_NO_CAPTURE', $subject, "payment {$order->payment_status} but {$captures->count()} successful capture(s)", 'app/Actions/Orders/MarkOrderPaid.php:65');
+        }
+
+        // The captured amount matches the order (QRISLY adds a unique
+        // suffix of at most 999, MarkOrderPaidFromKomerce.php:103).
+        foreach ($captures as $capture) {
+            $qrisly = (json_decode((string) $capture->metadata, true)['komerce_provider'] ?? null) === 'qrisly';
+            $diff = (int) $capture->amount - $price;
+            if ($diff < 0 || $diff > ($qrisly ? 999 : 0)) {
+                $flag('CAPTURE_AMOUNT', $subject, "capture {$capture->reference} of {$capture->amount} for an order of {$price}", 'app/Actions/Orders/MarkOrderPaid.php:83');
+            }
+        }
+
+        // A charge stays open only while the order awaits payment: pay
+        // again fails the previous one and the cancel fails them all.
+        $open = $orderTxns->where('status', 'pending');
+        if ($open->isNotEmpty() && ($order->payment_status !== 'pending' || $order->status === 'cancelled')) {
+            $flag('OPEN_CHARGE', $subject, "payment {$order->payment_status}, status {$order->status}, open charge(s) ".$open->pluck('reference')->implode(', '), 'app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:206');
+        }
+
+        // A cancelled order that never took money has its payment voided.
+        if ($order->status === 'cancelled' && ! $paid && $order->payment_status !== 'voided') {
+            $flag('CANCELLED_VOIDED', $subject, "cancelled with payment {$order->payment_status}", 'app/Actions/Orders/CancelOrderWithProviders.php:150');
+        }
+
+        // Every paid order gets paid_at and an invoice number.
+        if ($paid && ($order->paid_at === null || trim((string) $order->invoice_number) === '')) {
+            $flag('PAID_INVOICED', $subject, 'paid without paid_at or invoice_number', 'app/Listeners/RecordOrderPaidFinancials.php:13');
+        }
+
+        // price = items - item discounts + shipping (prices include tax).
+        $orderShipments = $shipments->get($order->id, collect());
+        if ($orderShipments->isNotEmpty()) {
+            $orderItems = $items->get($order->id, collect());
+            $expected = (int) $orderItems->sum(static fn ($i): int => (int) $i->unit_price_amount * (int) $i->quantity)
+                - (int) $orderItems->sum('discount_amount')
+                + (int) $orderShipments->sum('cost');
+            if ($expected !== $price) {
+                $flag('ORDER_TOTAL', $subject, "price {$price} but items - discounts + shipping = {$expected}", 'app/Actions/CreateOrder.php:149');
+            }
+        }
+
+        // Refunds stay within what was paid and match the payment status.
+        $orderRefunds = $refunds->get($order->id, collect());
+        $refunded = (int) $orderRefunds->whereNull('payment_dispute_id')->sum('amount');
+        $capturedTotal = (int) $captures->sum('amount');
+        if ($refunded > min($price, $capturedTotal)) {
+            $flag('REFUND_WITHIN_PAID', $subject, "refunded {$refunded} of an order of {$price}, captured {$capturedTotal}, payment {$order->payment_status}", 'app/Actions/Orders/RecordOrderRefund.php:62');
+        }
+        $statusFromRefunds = $refunded === 0 ? null : ($refunded >= $price ? 'refunded' : 'partially_refunded');
+        if ($paid && $statusFromRefunds !== null && $order->payment_status !== $statusFromRefunds) {
+            $flag('REFUND_STATUS', $subject, "refunded {$refunded} of {$price} but payment {$order->payment_status}", 'app/Actions/Orders/RecordOrderRefund.php:145');
+        }
+
+        // Goods leave only for a paid or cash-on-delivery order.
+        $moved = $orderShipments->filter(static fn ($s): bool => trim((string) ($s->awb ?: $s->tracking_number)) !== ''
+            || in_array(strtolower((string) $s->status), ['labeled', 'picked_up', 'in_transit', 'delivered'], true));
+        $cod = in_array((int) $order->payment_method_id, array_map('intval', $codMethods), true);
+        if ($moved->isNotEmpty() && ! $paid && ! $cod) {
+            $flag('SHIPPED_PAID_OR_COD', $subject, 'parcel '.$moved->pluck('id')->implode(', ')." moved with payment {$order->payment_status}", 'app/Support/OrderPaymentType.php:83, app/Shipping/ShipmentFulfillment.php:33');
+        }
+
+        // Reserved stock goes back once, and only for a cancelled order.
+        $orderMovements = $movements->get($order->id, collect());
+        $released = $orderMovements->where('event', 'payment_expired');
+        if ($released->isNotEmpty() && $order->status !== 'cancelled') {
+            $flag('RELEASE_ONLY_CANCELLED', $subject, "stock released while the order is {$order->status}", 'app/Actions/Orders/CancelOrderWithProviders.php:37');
+        }
+        foreach ($orderMovements->groupBy(static fn ($m): string => $m->stockable_type.'#'.$m->stockable_id) as $stockable => $rows) {
+            $reserved = -(int) $rows->where('quantity', '<', 0)->sum('quantity');
+            $back = (int) $rows->where('event', 'payment_expired')->sum('quantity');
+            if ($back > $reserved) {
+                $flag('RELEASED_ONCE', $subject, "{$stockable}: reserved {$reserved}, released {$back}", 'app/Actions/Stock/ReleaseOrderShipmentStock.php:19');
+            }
+        }
+    }
+
+    // Stock never goes below zero in any warehouse (unless the product
+    // allows backorders): the allocator refuses a short line instead.
+    $backorder = [];
+    foreach (['products' => (new Product)->getMorphClass(), 'product_variants' => (new ProductVariant)->getMorphClass()] as $table => $morph) {
+        foreach (DB::table($t($table))->where('allow_backorder', true)->pluck('id') as $id) {
+            $backorder[$morph.'#'.$id] = true;
+        }
+    }
+    $lowest = DB::query()->fromSub(
+        DB::table($t('inventory_histories'))->selectRaw('stockable_type, stockable_id, inventory_id, sum(quantity) over (partition by stockable_type, stockable_id, inventory_id order by id) as running'),
+        'h',
+    )->selectRaw('stockable_type, stockable_id, inventory_id, min(running) as lowest')
+        ->groupBy('stockable_type', 'stockable_id', 'inventory_id')
+        ->havingRaw('min(running) < 0')
+        ->get();
+    foreach ($lowest as $row) {
+        if (! isset($backorder[$row->stockable_type.'#'.$row->stockable_id])) {
+            $flag('STOCK_NOT_NEGATIVE', "{$row->stockable_type} #{$row->stockable_id}", "fell to {$row->lowest} in inventory {$row->inventory_id}", 'app/Stock/AllocationPlanStockAllocator.php:26');
+        }
+    }
+
+    // A coupon's use count is the number of orders holding it, never above
+    // its limit; a redemption is open exactly while its order holds it.
+    $holding = DB::table($t('orders'))->whereNotNull('discount_id')->selectRaw('discount_id, count(*) as n')->groupBy('discount_id')->pluck('n', 'discount_id');
+    foreach (DB::table($t('discounts'))->get(['id', 'code', 'total_use', 'usage_limit']) as $discount) {
+        $n = (int) ($holding[$discount->id] ?? 0);
+        if ((int) $discount->total_use !== $n) {
+            $flag('COUPON_USE', "coupon {$discount->code}", "total_use {$discount->total_use} but {$n} order(s) hold it", 'vendor/shopper/cart/src/Actions/CreateOrderFromCartAction.php:146, app/Listeners/ReleaseDiscountOnOrderCancelled.php:70');
+        }
+        if ($discount->usage_limit !== null && (int) $discount->total_use > (int) $discount->usage_limit) {
+            $flag('COUPON_LIMIT', "coupon {$discount->code}", "total_use {$discount->total_use} above usage_limit {$discount->usage_limit}", 'vendor/shopper/cart/src/Actions/CreateOrderFromCartAction.php:146');
+        }
+    }
+    $orderDiscount = DB::table($t('orders'))->whereNotNull('discount_id')->pluck('discount_id', 'id');
+    foreach (DB::table('discount_redemptions')->get(['discount_id', 'order_id', 'released_at']) as $redemption) {
+        $held = (int) ($orderDiscount[$redemption->order_id] ?? 0) === (int) $redemption->discount_id;
+        if ($held === ($redemption->released_at !== null)) {
+            $flag('REDEMPTION', "order #{$redemption->order_id}", ($held ? 'holds' : 'does not hold')." discount {$redemption->discount_id} but its redemption is ".($redemption->released_at ? 'released' : 'open'), 'app/Listeners/ReleaseDiscountOnOrderCancelled.php:75');
+        }
+    }
+} finally {
+    DB::rollBack();
+}
+
+foreach ($violations as $line) {
+    echo $line.PHP_EOL;
+}
+
+fwrite(STDERR, sprintf("reconcile: %d order(s) checked on %s, %d violation(s)\n", count($ids), DB::getDriverName(), count($violations)));
+
+exit($violations === [] ? 0 : 1);

@@ -190,6 +190,15 @@ $result = match ($argv[1] ?? '') {
     })(),
     'review' => DB::table('sh_reviews')->where('reviewrateable_id', (int) $argv[2])->where('reviewrateable_type', (new Product)->getMorphClass())->orderByDesc('id')->first(['id', 'rating', 'title', 'approved', 'author_id']),
     'review-reports' => DB::table('review_reports')->where('review_id', (int) $argv[2])->get(['id', 'user_id', 'reason']),
+    'staff' => (static function () use ($argv): array {
+        $user = User::factory()->create([
+            'email' => 'fv-staff-'.Str::lower(Str::random(8)).'@example.com',
+            'email_verified_at' => now(),
+        ]);
+        $user->assignRole((string) $argv[2]);
+
+        return ['id' => $user->id, 'email' => $user->email, 'password' => 'password', 'finance' => $user->can('finance.view_dashboard')];
+    })(),
     'order' => order((string) $argv[2]),
     'discount' => Discount::query()->where('code', $argv[2])->firstOrFail(['id', 'code', 'type', 'value', 'total_use', 'is_active', 'start_at', 'end_at', 'apply_to', 'eligibility', 'min_required']),
     'discount-deactivate' => Discount::query()->where('code', $argv[2])->update(['is_active' => false]),

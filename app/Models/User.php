@@ -79,9 +79,9 @@ final class User extends Authenticatable implements HasStoreAuthentication, HasS
                 return;
             }
 
-            $previousEmail = $user->getOriginal('email');
+            $previousEmail = (string) $user->getOriginal('email');
 
-            if ($user->wasChanged('email') && is_string($previousEmail) && $previousEmail !== '' && self::normalizeEmail($previousEmail) !== $user->email) {
+            if ($user->wasChanged('email') && self::normalizeEmail($previousEmail) !== $user->email) {
                 Notification::route('mail', $previousEmail)->notify(new EmailChangedNotice((string) $user->email));
             }
 

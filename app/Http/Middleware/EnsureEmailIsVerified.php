@@ -7,7 +7,6 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Auth\Middleware\EnsureEmailIsVerified as BaseEnsureEmailIsVerified;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
-use Illuminate\Http\Request;
 
 /**
  * Laravel's `verified` middleware answers JSON with a fixed English message,
@@ -15,9 +14,6 @@ use Illuminate\Http\Request;
  */
 final class EnsureEmailIsVerified extends BaseEnsureEmailIsVerified
 {
-    /**
-     * @param  Request  $request
-     */
     public function handle($request, Closure $next, $redirectToRoute = null)
     {
         $user = $request->user();

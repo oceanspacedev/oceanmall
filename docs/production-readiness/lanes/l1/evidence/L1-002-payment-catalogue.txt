@@ -1,0 +1,25 @@
+catalogue (GET /api/v1/user/methods):
+  va    DANAMON    Bank Danamon                 min=10000 max=9999999999
+  va    SMBC       Bank SMBC Indonesia          min=10000 max=9999999999
+  va    BCA        Bank Central Asia            min=10000 max=9999999999
+  va    BSI        Bank Syariah Indonesia       min=10000 max=9999999999
+  va    BNC        Bank Neo Commerce            min=10000 max=9999999999
+  va    BNI        Bank Negara Indonesia        min=10000 max=9999999999
+  va    CIMB       CIMB Niaga                   min=10000 max=9999999999
+  va    MANDIRI    Bank Mandiri                 min=10000 max=9999999999
+  va    PERMATA    Bank Permata                 min=10000 max=9999999999
+  va    BRI        Bank Rakyat Indonesia        min=10000 max=9999999999
+  qris             QRIS                         min=1000 max=9999999
+store (sh_payment_methods, driver=komerce):
+  komerce-va-bca         enabled=1 channel=BCA      type=bank_transfer
+  komerce-va-bri         enabled=1 channel=BRI      type=bank_transfer
+  komerce-va-mandiri     enabled=1 channel=MANDIRI  type=bank_transfer
+  komerce-va-bni         enabled=1 channel=BNI      type=bank_transfer
+  komerce-va-permata     enabled=1 channel=PERMATA  type=bank_transfer
+  komerce-va-bsi         enabled=1 channel=BSI      type=bank_transfer
+  komerce-va-cimb        enabled=1 channel=CIMB     type=bank_transfer
+  komerce-va-danamon     enabled=1 channel=DANAMON  type=bank_transfer
+  komerce-va-bnc         enabled=1 channel=BNC      type=bank_transfer
+  komerce-va-smbc        enabled=1 channel=SMBC     type=bank_transfer
+  komerce-qris           enabled=1 channel=-        type=qris
+  komerce-va-qris        enabled=0 channel=BCA      type=bank_transfer

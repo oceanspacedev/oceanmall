@@ -1,4 +1,5 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,13 @@ export function php(script: string, ...args: string[]): string {
 /** Runs an artisan command in the worktree and returns its output. */
 export function artisan(...args: string[]): string {
     return execFileSync('php', ['artisan', ...args], { cwd: root, encoding: 'utf8', timeout: 300_000 });
+}
+
+/** Runs an artisan command that may exit non-zero on purpose; returns its exit code and output. */
+export function artisanResult(...args: string[]): { code: number; output: string } {
+    const run = spawnSync('php', ['artisan', ...args], { cwd: root, encoding: 'utf8', timeout: 300_000 });
+
+    return { code: run.status ?? -1, output: `${run.stdout}${run.stderr}` };
 }
 
 /** Saves text evidence under the lane evidence folder. */
@@ -215,3 +223,65 @@ export type Probe = {
     mail: Array<{ subject: string; to: string }>;
     refunds: Array<Record<string, unknown>>;
 };
+
+export const jakartaAddress = {
+    first: 'Pembeli',
+    last: 'Lane L1',
+    street: 'Jl. Senopati No. 10',
+    phone: '081234567890',
+    search: 'Kebayoran Baru',
+    pick: /^GUNUNG, KEBAYORAN BARU/,
+};
+
+/** Cart, optional coupon, checkout with the saved (or a new Jakarta) address, J&T EZ, then pays. */
+export async function placeOrder(
+    page: Page,
+    order: { items: Array<{ slug: string; variant?: string; quantity?: number }>; coupon?: string; method: string },
+): Promise<string> {
+    for (const item of order.items) {
+        await addToCart(page, item.slug, item);
+    }
+
+    if (order.coupon) {
+        await page.goto('/cart');
+        await page.getByLabel('Kode kupon').fill(order.coupon);
+        await page.getByRole('button', { name: 'Terapkan' }).click();
+        await expect(page.locator('main').getByText(order.coupon).first()).toBeVisible();
+    }
+
+    await page.goto('/checkout');
+    const rates = page.getByRole('heading', { name: /metode pengiriman/i });
+    const addressForm = page.getByRole('searchbox', { name: /kecamatan pengiriman/i });
+    await expect(rates.or(addressForm)).toBeVisible({ timeout: 60_000 });
+
+    if (await addressForm.isVisible()) {
+        await fillNewAddress(page, jakartaAddress);
+    }
+
+    await chooseRate(page, 'J&T Express - EZ');
+
+    return payWith(page, order.method);
+}
+
+/** Reads one key of the worktree .env without printing it. */
+function envValue(key: string): string {
+    const line = readFileSync(path.join(root, '.env'), 'utf8').split('\n').find((l) => l.startsWith(`${key}=`)) ?? '';
+
+    return line.slice(key.length + 1).trim().replace(/^"|"$/g, '');
+}
+
+/** A Komerce payment callback signed with the .env secret (HMAC-SHA256 of the raw body), or with `signature`. */
+export async function paymentWebhook(page: Page, body: Record<string, unknown>, signature?: string): Promise<{ status: number; text: string }> {
+    const raw = JSON.stringify(body);
+    const signed = signature ?? createHmac('sha256', envValue('KOMERCE_WEBHOOK_SECRET')).update(raw).digest('hex');
+    const response = await page.request.post('/webhooks/komerce/payment', {
+        data: raw,
+        headers: { 'Content-Type': 'application/json', 'X-Callback-Api-Key': signed },
+    });
+
+    return { status: response.status(), text: await response.text() };
+}
+
+export function stock(...args: string[]): { stock: Record<string, number>; coupon: { total_use: number } | null } {
+    return JSON.parse(php('stock.php', ...args)) as { stock: Record<string, number>; coupon: { total_use: number } | null };
+}

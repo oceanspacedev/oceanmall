@@ -1,0 +1,296 @@
+sync-payment: HTTP 302
+first payment:  {"komerce":{"provider":"payment_api","expiry_date":"2026-12-11T13:23:42.122512844+07:00","payment_ref":"KPAY-dafea5ce/KM/2026","payment_type":"qris","payment_instructions":{"amount":88900,"provider":"payment_api","bank_code":"","payment_id":"KPAY-dafea5ce/KM/2026","expiry_date":"2026-12-11T13:23:42.122512844+07:00","payment_url":"https://pay-sandbox.komerce.my.id/b1a8d6c2d6c88d47616bd81dba06771a","qris_string":"dummy-qr-openapi-d372a59781154bc63f46e9f111e6e0ec2b92d7c6","payment_type":"qris","currency_code":"IDR","virtual_account_number":null}},"payment":{"driver":"komerce","payment_type":"qris"},"shipping_address":{"city":"JAKARTA SELATAN","state":"DKI JAKARTA","last_name":"Lane L1","country_id":104,"first_name":"Pembeli","postal_code":"12120","phone_number":"081234567890","destination_id":"17538","street_address":"Jl. Senopati No. 10","destination_label":"GUNUNG, KEBAYORAN BARU, JAKARTA SELATAN, DKI JAKARTA, 12120","destination_driver":"rajaongkir"}}
+second payment: {"komerce":{"provider":"payment_api","expiry_date":"2026-12-11T13:28:47.930922003+07:00","payment_ref":"KPAY-0636deda/KM/2026","payment_type":"qris","payment_instructions":{"amount":88900,"provider":"payment_api","bank_code":"","payment_id":"KPAY-0636deda/KM/2026","expiry_date":"2026-12-11T13:28:47.930922003+07:00","payment_url":"https://pay-sandbox.komerce.my.id/7993a311a96e9d63a74a7afa65227e70","qris_string":"dummy-qr-openapi-c33aa0e87e6294492d9a35da37da900441fd4b56","payment_type":"qris","currency_code":"IDR","virtual_account_number":null}},"payment":{"driver":"komerce","payment_type":"qris"},"shipping_address":{"city":"JAKARTA SELATAN","state":"DKI JAKARTA","last_name":"Lane L1","country_id":104,"first_name":"Pembeli","postal_code":"12120","phone_number":"081234567890","destination_id":"17538","street_address":"Jl. Senopati No. 10","destination_label":"GUNUNG, KEBAYORAN BARU, JAKARTA SELATAN, DKI JAKARTA, 12120","destination_driver":"rajaongkir"}}
+transactions:   [
+  {
+    "id": 8,
+    "created_at": "2026-12-11 13:18:42",
+    "updated_at": "2026-12-11 13:23:47",
+    "driver": "komerce",
+    "type": "initiate",
+    "status": "failed",
+    "amount": 88900,
+    "currency_code": "IDR",
+    "reference": "KPAY-dafea5ce/KM/2026",
+    "data": {
+      "amount": 88900,
+      "provider": "payment_api",
+      "bank_code": "",
+      "payment_id": "KPAY-dafea5ce/KM/2026",
+      "expiry_date": "2026-12-11T13:23:42.122512844+07:00",
+      "payment_url": "https://pay-sandbox.komerce.my.id/b1a8d6c2d6c88d47616bd81dba06771a",
+      "qris_string": "dummy-qr-openapi-d372a59781154bc63f46e9f111e6e0ec2b92d7c6",
+      "payment_type": "qris",
+      "raw_response": {
+        "data": {
+          "amount": 88900,
+          "status": "PENDING",
+          "bank_code": "",
+          "bank_name": "",
+          "qr_string": "dummy-qr-openapi-d372a59781154bc63f46e9f111e6e0ec2b92d7c6",
+          "va_number": "",
+          "created_at": "2026-12-11T13:18:42.276548882+07:00",
+          "expired_at": "2026-12-11T13:23:42.122512844+07:00",
+          "payment_id": "KPAY-dafea5ce/KM/2026",
+          "external_id": "openapi-d372a59781154bc63f46e9f111e6e0ec2b92d7c6",
+          "payment_url": "https://pay-sandbox.komerce.my.id/b1a8d6c2d6c88d47616bd81dba06771a"
+        },
+        "meta": {
+          "code": 200,
+          "status": "success",
+          "message": "success create payment"
+        }
+      },
+      "currency_code": "IDR",
+      "virtual_account_number": null
+    },
+    "notes": null,
+    "metadata": {
+      "expiry_date": "2026-12-11T13:23:42.122512844+07:00",
+      "komerce_provider": "payment_api",
+      "komerce_response": {
+        "data": {
+          "amount": 88900,
+          "status": "PENDING",
+          "bank_code": "",
+          "bank_name": "",
+          "qr_string": "dummy-qr-openapi-d372a59781154bc63f46e9f111e6e0ec2b92d7c6",
+          "va_number": "",
+          "created_at": "2026-12-11T13:18:42.276548882+07:00",
+          "expired_at": "2026-12-11T13:23:42.122512844+07:00",
+          "payment_id": "KPAY-dafea5ce/KM/2026",
+          "external_id": "openapi-d372a59781154bc63f46e9f111e6e0ec2b92d7c6",
+          "payment_url": "https://pay-sandbox.komerce.my.id/b1a8d6c2d6c88d47616bd81dba06771a"
+        },
+        "meta": {
+          "code": 200,
+          "status": "success",
+          "message": "success create payment"
+        }
+      },
+      "komerce_payment_ref": "KPAY-dafea5ce/KM/2026",
+      "komerce_payment_type": "qris"
+    },
+    "order_id": 59,
+    "payment_method_id": 13
+  },
+  {
+    "id": 9,
+    "created_at": "2026-12-11 13:23:48",
+    "updated_at": "2026-12-11 13:23:48",
+    "driver": "komerce",
+    "type": "initiate",
+    "status": "pending",
+    "amount": 88900,
+    "currency_code": "IDR",
+    "reference": "KPAY-0636deda/KM/2026",
+    "data": null,
+    "notes": null,
+    "metadata": {
+      "expiry_date": "2026-12-11T13:28:47.930922003+07:00",
+      "komerce_provider": "payment_api",
+      "komerce_response": {
+        "data": {
+          "amount": 88900,
+          "status": "PENDING",
+          "bank_code": "",
+          "bank_name": "",
+          "qr_string": "dummy-qr-openapi-c33aa0e87e6294492d9a35da37da900441fd4b56",
+          "va_number": "",
+          "created_at": "2026-12-11T13:23:48.069762537+07:00",
+          "expired_at": "2026-12-11T13:28:47.930922003+07:00",
+          "payment_id": "KPAY-0636deda/KM/2026",
+          "external_id": "openapi-c33aa0e87e6294492d9a35da37da900441fd4b56",
+          "payment_url": "https://pay-sandbox.komerce.my.id/7993a311a96e9d63a74a7afa65227e70"
+        },
+        "meta": {
+          "code": 200,
+          "status": "success",
+          "message": "success create payment"
+        }
+      },
+      "komerce_payment_ref": "KPAY-0636deda/KM/2026",
+      "komerce_payment_type": "qris"
+    },
+    "order_id": 59,
+    "payment_method_id": 13
+  }
+]
+Result: handled
+Order ORD-20261211-000059: payment=paid, status=processing
+
+{
+  "order": {
+    "id": 59,
+    "number": "ORD-20261211-000059",
+    "customer": "l1-recovery-1796969387326@mailinator.com",
+    "status": "processing",
+    "payment_status": "paid",
+    "shipping_status": "unfulfilled",
+    "price_amount": 88900,
+    "tax_amount": 7720,
+    "discount_code": null,
+    "discount_id": null,
+    "discount_value_at_apply": null,
+    "payment_method_id": 13,
+    "invoice_number": "INV-202612-00004",
+    "paid_at": "2026-12-11 13:23:50",
+    "cancelled_at": null,
+    "gateway_fee": 0,
+    "net_settlement": 88900,
+    "actual_shipping_cost": null,
+    "created_at": "2026-12-11 13:18:41",
+    "metadata": {
+      "komerce": {
+        "provider": "payment_api",
+        "expiry_date": "2026-12-11T13:28:47.930922003+07:00",
+        "payment_ref": "KPAY-0636deda/KM/2026",
+        "payment_type": "qris",
+        "payment_instructions": {
+          "amount": 88900,
+          "provider": "payment_api",
+          "bank_code": "",
+          "payment_id": "KPAY-0636deda/KM/2026",
+          "expiry_date": "2026-12-11T13:28:47.930922003+07:00",
+          "payment_url": "https://pay-sandbox.komerce.my.id/7993a311a96e9d63a74a7afa65227e70",
+          "qris_string": "dummy-qr-openapi-c33aa0e87e6294492d9a35da37da900441fd4b56",
+          "payment_type": "qris",
+          "currency_code": "IDR",
+          "virtual_account_number": null
+        }
+      },
+      "payment": {
+        "driver": "komerce",
+        "payment_type": "qris"
+      },
+      "shipping_address": {
+        "city": "JAKARTA SELATAN",
+        "state": "DKI JAKARTA",
+        "last_name": "Lane L1",
+        "country_id": 104,
+        "first_name": "Pembeli",
+        "postal_code": "12120",
+        "phone_number": "081234567890",
+        "destination_id": "17538",
+        "street_address": "Jl. Senopati No. 10",
+        "destination_label": "GUNUNG, KEBAYORAN BARU, JAKARTA SELATAN, DKI JAKARTA, 12120",
+        "destination_driver": "rajaongkir"
+      }
+    }
+  },
+  "payment_transactions": [
+    {
+      "id": 8,
+      "created_at": "2026-12-11 13:18:42",
+      "updated_at": "2026-12-11 13:23:47",
+      "driver": "komerce",
+      "type": "initiate",
+      "status": "failed",
+      "amount": 88900,
+      "currency_code": "IDR",
+      "reference": "KPAY-dafea5ce/KM/2026",
+      "data": {
+        "amount": 88900,
+        "provider": "payment_api",
+        "bank_code": "",
+        "payment_id": "KPAY-dafea5ce/KM/2026",
+        "expiry_date": "2026-12-11T13:23:42.122512844+07:00",
+        "payment_url": "https://pay-sandbox.komerce.my.id/b1a8d6c2d6c88d47616bd81dba06771a",
+        "qris_string": "dummy-qr-openapi-d372a59781154bc63f46e9f111e6e0ec2b92d7c6",
+        "payment_type": "qris",
+        "raw_response": {
+          "data": {
+            "amount": 88900,
+            "status": "PENDING",
+            "bank_code": "",
+            "bank_name": "",
+            "qr_string": "dummy-qr-openapi-d372a59781154bc63f46e9f111e6e0ec2b92d7c6",
+            "va_number": "",
+            "created_at": "2026-12-11T13:18:42.276548882+07:00",
+            "expired_at": "2026-12-11T13:23:42.122512844+07:00",
+            "payment_id": "KPAY-dafea5ce/KM/2026",
+            "external_id": "openapi-d372a59781154bc63f46e9f111e6e0ec2b92d7c6",
+            "payment_url": "https://pay-sandbox.komerce.my.id/b1a8d6c2d6c88d47616bd81dba06771a"
+          },
+          "meta": {
+            "code": 200,
+            "status": "success",
+            "message": "success create payment"
+          }
+        },
+        "currency_code": "IDR",
+        "virtual_account_number": null
+      },
+      "notes": null,
+      "metadata": {
+        "expiry_date": "2026-12-11T13:23:42.122512844+07:00",
+        "komerce_provider": "payment_api",
+        "komerce_response": {
+          "data": {
+            "amount": 88900,
+            "status": "PENDING",
+            "bank_code": "",
+            "bank_name": "",
+            "qr_string": "dummy-qr-openapi-d372a59781154bc63f46e9f111e6e0ec2b92d7c6",
+            "va_number": "",
+            "created_at": "2026-12-11T13:18:42.276548882+07:00",
+            "expired_at": "2026-12-11T13:23:42.122512844+07:00",
+            "payment_id": "KPAY-dafea5ce/KM/2026",
+            "external_id": "openapi-d372a59781154bc63f46e9f111e6e0ec2b92d7c6",
+            "payment_url": "https://pay-sandbox.komerce.my.id/b1a8d6c2d6c88d47616bd81dba06771a"
+          },
+          "meta": {
+            "code": 200,
+            "status": "success",
+            "message": "success create payment"
+          }
+        },
+        "komerce_payment_ref": "KPAY-dafea5ce/KM/2026",
+        "komerce_payment_type": "qris"
+      },
+      "order_id": 59,
+      "payment_method_id": 13
+    },
+    {
+      "id": 9,
+      "created_at": "2026-12-11 13:23:48",
+      "updated_at": "2026-12-11 13:23:50",
+      "driver": "komerce",
+      "type": "capture",
+      "status": "success",
+      "amount": 88900,
+      "currency_code": "IDR",
+      "reference": "KPAY-0636deda/KM/2026",
+      "data": null,
+      "notes": null,
+      "metadata": {
+        "expiry_date": "2026-12-11T13:28:47.930922003+07:00",
+        "komerce_provider": "payment_api",
+        "komerce_response": {
+          "data": {
+            "amount": 88900,
+            "status": "PENDING",
+            "bank_code": "",
+            "bank_name": "",
+            "qr_string": "dummy-qr-openapi-c33aa0e87e6294492d9a35da37da900441fd4b56",
+            "va_number": "",
+            "created_at": "2026-12-11T13:23:48.069762537+07:00",
+            "expired_at": "2026-12-11T13:28:47.930922003+07:00",
+            "payment_id": "KPAY-0636deda/KM/2026",
+            "external_id": "openapi-c33aa0e87e6294492d9a35da37da900441fd4b56",
+            "payment_url": "https://pay-sandbox.komerce.my.id/7993a311a96e9d63a74a7afa65227e70"
+          },
+          "meta": {
+            "code": 200,
+            "status": "success",
+            "message": "success create payment"
+          }
+        },
+        "komerce_payment_ref": "KPAY-0636deda/KM/2026",
+        "komerce_payment_type": "qris"
+      },
+      "order_id": 59,
+      "payment_method_id": 13
+    }
+  ]
+}

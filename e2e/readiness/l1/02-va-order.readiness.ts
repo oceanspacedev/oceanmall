@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
     addToCart,
+    artisan,
     checkoutSummary,
     chooseRate,
     fillNewAddress,
@@ -8,11 +9,14 @@ import {
     php,
     probe,
     registerCustomer,
+    readState,
     rupiah,
     saveEvidence,
     screenshot,
     writeState,
 } from './helpers';
+
+test.describe.configure({ mode: 'serial' });
 
 const SIMPLE = { slug: 'minimo-kabel-data-4-in-1-240w-crossbody-lanyard-dsf04', sku: 'MINIMO-DSF04', price: 104_000 };
 const VARIANT = {
@@ -103,4 +107,29 @@ test('L1-004..007 a new customer orders a multi-item variant cart with OCEAN10 a
     expect(after.stock[VARIANT.sku]).toBe(before.stock[VARIANT.sku] - 1);
     expect(after.coupon.total_use).toBe(before.coupon.total_use + 1);
     expect(state.payment_transactions.length).toBeGreaterThan(0);
+});
+
+/**
+ * L1-008 payment received (simulate-payment: the real paid path, provider status stubbed PAID)
+ * and L1-009 the paid couponed order is booked with Komerce Delivery without any manual retry.
+ */
+test('L1-008/009 the payment is received and the couponed order is booked automatically', async () => {
+    test.setTimeout(180_000);
+    const number = readState().vaOrder;
+    const paid = artisan('komerce:simulate-payment', number);
+    await expect.poll(() => probe(number).shipments[0]?.awb ?? null, { timeout: 120_000, intervals: [3_000] }).toBeTruthy();
+    const booked = probe(number);
+    const komerce = (booked.shipments[0].metadata?.komerce ?? {}) as Record<string, unknown>;
+
+    saveEvidence('L1-009-automatic-booking.txt', [
+        `$ php artisan komerce:simulate-payment ${number}`,
+        paid,
+        JSON.stringify({ order: booked.order, shipments: booked.shipments, notifications: booked.customer_notifications, mail: booked.mail }, null, 2),
+    ].join('\n'));
+
+    expect(paid).toContain('payment=paid');
+    expect(booked.order.invoice_number).toBeTruthy();
+    expect(String(komerce.order_no)).toMatch(/^KOM/);
+    expect(komerce.fulfillment_error).toBeUndefined();
+    expect(booked.customer_notifications.map((n) => n.kind)).toEqual(expect.arrayContaining(['awaiting_payment', 'paid', 'shipped']));
 });

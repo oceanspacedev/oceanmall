@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Actions\Cpanel\VerifyPaymentProof;
+use App\Actions\Orders\RecordOrderRefund;
 use App\Integrations\Komerce\Services\ShippingDeliveryClient;
 use App\Models\OrderNote;
 use App\Models\OrderPaymentProof;
@@ -13,8 +15,12 @@ use App\Shipping\InventoryOrigins;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Inventory;
+use Shopper\Core\Models\PaymentMethod;
+use Shopper\Payment\Enum\TransactionType;
 use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
@@ -29,6 +35,59 @@ if (! $app->isLocal() || config('database.connections.pgsql.database') !== 'ocea
 }
 
 $mode = $argv[2] ?? '';
+if ($mode === 'seed-partial-refund-proof') {
+    $staff = User::query()->where('email', 'admin@oceanmall.test')->firstOrFail();
+    $customer = User::query()->where('email', 'customer@oceanmall.test')->firstOrFail();
+    $method = PaymentMethod::query()->where('driver', 'manual')->where('is_enabled', true)->firstOrFail();
+    $order = Order::factory()->create([
+        'customer_id' => $customer->id,
+        'payment_method_id' => $method->id,
+        'status' => OrderStatus::Processing,
+        'payment_status' => PaymentStatus::Pending,
+        'price_amount' => 250000,
+        'currency_code' => 'IDR',
+    ]);
+    $verify = resolve(VerifyPaymentProof::class);
+    $first = OrderPaymentProof::query()->create([
+        'order_id' => $order->id,
+        'user_id' => $staff->id,
+        'status' => OrderPaymentProof::STATUS_PENDING,
+        'transfer_amount' => 250000,
+        'sender_name' => 'Readiness',
+        'sender_bank' => 'BCA',
+        'disk' => 'local',
+        'path' => 'proofs/readiness-first.jpg',
+        'original_name' => 'readiness-first.jpg',
+        'mime_type' => 'image/jpeg',
+        'size' => 1200,
+    ]);
+    $second = OrderPaymentProof::query()->create([
+        'order_id' => $order->id,
+        'user_id' => $staff->id,
+        'status' => OrderPaymentProof::STATUS_PENDING,
+        'transfer_amount' => 250000,
+        'sender_name' => 'Readiness',
+        'sender_bank' => 'BCA',
+        'disk' => 'local',
+        'path' => 'proofs/readiness-second.jpg',
+        'original_name' => 'readiness-second.jpg',
+        'mime_type' => 'image/jpeg',
+        'size' => 1200,
+    ]);
+    $verify->approve($first, $staff, 250000, 'READINESS-1');
+    resolve(RecordOrderRefund::class)->handle($order->refresh(), 50000, 'Readiness partial refund', $staff);
+    $order->refresh();
+
+    echo json_encode([
+        'order_id' => $order->id,
+        'number' => $order->number,
+        'payment_status' => $order->payment_status->value,
+        'second_proof_id' => $second->id,
+        'captures' => PaymentTransaction::query()->where('order_id', $order->id)->where('type', TransactionType::Capture)->count(),
+    ], JSON_THROW_ON_ERROR).PHP_EOL;
+    exit;
+}
+
 if (in_array($mode, ['seed-split-stock', 'restore-split-stock'], true)) {
     $first = Inventory::query()->findOrFail(1);
     $second = Inventory::query()->where('code', 'l2-split')->first();

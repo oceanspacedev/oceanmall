@@ -1,0 +1,9 @@
+OPEN_CHARGE order ORD-20261211-000054: payment voided, status cancelled, open charge(s) L6PAY-5-b30ab4 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:206]
+OPEN_CHARGE order ORD-20261211-000055: payment voided, status cancelled, open charge(s) L6PAY-7-0b4da4 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:206]
+OPEN_CHARGE order ORD-20261211-000057: payment paid, status processing, open charge(s) 90011 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:206]
+OPEN_CHARGE order ORD-20261211-000059: payment voided, status cancelled, open charge(s) L6PAY-14-9bf45d [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:206]
+OPEN_CHARGE order ORD-20261211-000060: payment paid, status processing, open charge(s) 90016 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:206]
+OPEN_CHARGE order ORD-20261211-000065: payment voided, status cancelled, open charge(s) L6PAY-24-e865b7 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:206]
+OPEN_CHARGE order ORD-20261211-000070: payment refunded, status processing, open charge(s) 90030 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:206]
+OPEN_CHARGE order ORD-20261211-000109: payment refunded, status processing, open charge(s) 90070 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:206]
+reconcile: 58 order(s) checked on pgsql, 8 violation(s)

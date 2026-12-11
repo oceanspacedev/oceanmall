@@ -8,8 +8,10 @@ use App\Actions\Orders\GenerateInvoiceNumber;
 use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Http\Middleware\EnsureCpanelIsStaffOnly;
 use App\Models\OrderShipment;
+use App\Models\User;
 use App\Shipping\ShipmentMetadata;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -35,7 +37,15 @@ final class OrderInvoiceController extends Controller
 
     public function staff(Request $request, Order $order): View
     {
-        abort_unless(EnsureCpanelIsStaffOnly::userIsStaff($request->user()), 403);
+        $user = $request->user();
+
+        // The same order permission as the order page (Order\Detail::mount).
+        abort_unless(
+            $user instanceof User
+            && EnsureCpanelIsStaffOnly::userIsStaff($user)
+            && ($user->isAdmin() || Gate::allows('read_orders')),
+            403,
+        );
 
         return $this->renderInvoice($order, isStaff: true);
     }

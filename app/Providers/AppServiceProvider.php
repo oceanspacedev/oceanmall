@@ -7,9 +7,12 @@ namespace App\Providers;
 use App\Actions\Notify\NotifyOrderCustomer;
 use App\Actions\Shipping\MirrorManualShopperShipping;
 use App\Addons\Store\OceanMallStoreAddon;
+use App\Auth\ActiveAccountUserProvider;
 use App\Enums\OrderNotificationType;
+use App\Http\Middleware\AuthenticateShopperIdentity;
 use App\Http\Middleware\DispatchShopperForStaffOnly;
 use App\Http\Middleware\EnsureStaffHasTwoFactor;
+use App\Http\Middleware\ShopperDashboardAfterTwoFactorSetup;
 use App\Http\Responses\CpanelStaffLoginResponse;
 use App\Listeners\CancelShipmentsOnOrderCancelled;
 use App\Listeners\FulfillShipmentsOnOrderPaid;
@@ -25,6 +28,7 @@ use App\Livewire\Shopper\Pages\Settings\General as ShopperGeneralSettingsPage;
 use App\Livewire\Shopper\Pages\Settings\PaymentMethods as ShopperPaymentMethodsPage;
 use App\Livewire\Shopper\Pages\Settings\TeamIndex as ShopperTeamIndexPage;
 use App\Livewire\Shopper\Pages\Settings\TeamRoles as ShopperTeamRolesPage;
+use App\Livewire\Shopper\RefusePanelLoginEarly;
 use App\Livewire\Shopper\SlideOvers\ReviewDetail;
 use App\Models\OrderNote;
 use App\Models\OrderPaymentProof;
@@ -48,7 +52,9 @@ use Closure;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -57,6 +63,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 use Shopper\Cart\Models\Cart;
 use Shopper\Contracts\LoginResponse as ShopperLoginResponse;
@@ -72,6 +80,7 @@ use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
 use Shopper\Core\Models\OrderShipping;
 use Shopper\Core\Models\PaymentMethod;
+use Shopper\Http\Middleware\Authenticate as ShopperAuthenticate;
 use Shopper\Http\Middleware\Dashboard as ShopperDashboardMiddleware;
 use Shopper\Http\Middleware\DispatchShopper;
 use Shopper\Payment\Facades\Payment;
@@ -90,6 +99,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(ProviderQuotaRegistry::class);
         $this->app->bind(StockAllocator::class, AllocationPlanStockAllocator::class);
         $this->app->bind(DispatchShopper::class, DispatchShopperForStaffOnly::class);
+        $this->app->bind(ShopperAuthenticate::class, AuthenticateShopperIdentity::class);
+        $this->app->bind(ShopperDashboardMiddleware::class, ShopperDashboardAfterTwoFactorSetup::class);
 
         $this->registerShopperAddons();
 
@@ -242,14 +253,8 @@ class AppServiceProvider extends ServiceProvider
                 return;
             }
 
-            $cartKey = (string) config('shopper.cart.session.key', 'shopper_cart');
-            $cartId = request()->session()->get($cartKey);
-
-            if (! $cartId) {
-                return;
-            }
-
-            $sessionCart = Cart::query()->find($cartId);
+            $cartId = request()->session()->get((string) config('shopper.cart.session.key', 'shopper_cart'));
+            $sessionCart = $cartId ? Cart::query()->find($cartId) : null;
             resolve(CustomerCart::class)->mergeSessionCart($event->user, $sessionCart);
         });
     }
@@ -281,6 +286,13 @@ class AppServiceProvider extends ServiceProvider
         DB::prohibitDestructiveCommands(
             app()->isProduction(),
         );
+
+        // config/auth.php: a suspended or anonymized account signs in nowhere.
+        Auth::provider('active-eloquent', static fn (Application $app, array $config): ActiveAccountUserProvider => new ActiveAccountUserProvider($app['hash'], $config['model']));
+        // Sanctum loads a token's owner itself, past the provider: a token
+        // issued while the account was being revoked must not work either.
+        Sanctum::authenticateAccessTokensUsing(static fn (PersonalAccessToken $token, bool $isValid): bool => $isValid
+            && ! ($token->tokenable instanceof User && $token->tokenable->accessRevoked()));
 
         // Customer reset links always point at APP_URL, never at the request Host.
         ResetPassword::createUrlUsing(static fn (object $notifiable, string $token): string => rtrim((string) config('app.url'), '/')
@@ -413,6 +425,7 @@ class AppServiceProvider extends ServiceProvider
     protected function configureShopperStaffLogin(): void
     {
         $this->app->bind(ShopperLoginResponse::class, CpanelStaffLoginResponse::class);
+        Livewire::listen('call', new RefusePanelLoginEarly);
     }
 
     /**

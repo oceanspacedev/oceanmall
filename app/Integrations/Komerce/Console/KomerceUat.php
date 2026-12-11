@@ -232,7 +232,7 @@ final class KomerceUat extends Command
         $backupPackages = $this->installedBackupPackages();
         $backupDir = storage_path('app/backups');
         $hasBackupFiles = is_dir($backupDir) && count(glob($backupDir.'/*') ?: []) > 0;
-        $backupEnv = filled(env('BACKUP_DISK')) || filled(env('DB_BACKUP_PATH'));
+        $backupEnv = filled(config('komerce.uat.backup_disk')) || filled(config('komerce.uat.db_backup_path'));
 
         if (in_array($driver, ['sqlite', ''], true)) {
             $this->gate(
@@ -416,9 +416,9 @@ final class KomerceUat extends Command
                 ->count();
         }
 
-        $sentry = filled(env('SENTRY_LARAVEL_DSN')) || filled(config('sentry.dsn'));
+        $sentry = filled(config('komerce.uat.sentry_dsn')) || filled(config('sentry.dsn'));
         $horizon = class_exists('Laravel\\Horizon\\Horizon');
-        $nightwatch = filter_var(env('NIGHTWATCH_ENABLED'), FILTER_VALIDATE_BOOLEAN);
+        $nightwatch = (bool) config('komerce.uat.nightwatch_enabled', false) || (bool) config('nightwatch.enabled', false);
         $pulse = class_exists('Laravel\\Pulse\\Pulse') && (bool) config('pulse.enabled', false);
 
         if ($sentry && ($horizon || $pulse || $nightwatch)) {

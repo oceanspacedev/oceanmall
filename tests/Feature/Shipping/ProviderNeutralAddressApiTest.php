@@ -82,12 +82,14 @@ final class ProviderNeutralAddressApiTest extends TestCase
             ->assertJsonPath('data.saved_addresses.0.rajaongkir_destination_label', 'MELAWAI, KEBAYORAN BARU');
 
         $metadata = $this->metadataOf(Address::query()->where('user_id', $user->id)->firstOrFail());
-        $this->assertSame([
-            'destination_id' => '17547',
+        ksort($metadata);
+        $expected = [
             'destination_driver' => 'rajaongkir',
+            'destination_id' => '17547',
             'destination_label' => 'MELAWAI, KEBAYORAN BARU',
             'pin_point' => '-6.2380,106.7830',
-        ], $metadata);
+        ];
+        $this->assertSame($expected, $metadata);
     }
 
     public function test_neutral_destination_keys_are_accepted(): void

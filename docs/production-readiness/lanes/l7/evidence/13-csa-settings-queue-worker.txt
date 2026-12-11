@@ -1,0 +1,43 @@
+# D-L7-006 CSA settings in a long-lived queue worker (queue:work on Redis, PostgreSQL 17)
+# Job = queued closure that reads resolve(CsaSettings::class)->all()['ppn_percent'], the way SyncOrderToCsa / CsaPayloadBuilder read it.
+# 'staff saves' = CsaSettings::save() in a separate PHP process, which is what the /cpanel CSA page does in the web process.
+
+## Before the fix (CsaSettings bound as singleton): job 2 reads the stale memo (same instance id)
+== 2026-12-11 13:44:13 queue:work pid 34349 (one long-lived worker, Redis queue)
+$ staff saves CSA settings with ppn_percent=11
+mutated: csa-ppn
+$ dispatch job 1
+mutated: csa-job
+$ staff saves CSA settings with ppn_percent=12 (another process, as the cpanel page does)
+mutated: csa-ppn
+$ dispatch job 2
+mutated: csa-job
+$ stored value now:
+12
+$ worker log:
+local.INFO: l7-csa-probe {"label":"job-1","pid":34349,"instance":6167,"ppn_percent":11} 
+local.INFO: l7-csa-probe {"label":"job-2","pid":34349,"instance":6167,"ppn_percent":11} 
+
+## After d04dd94 (scoped binding), worker restarted
+== 2026-12-11 13:46:17 queue:work pid 63475 (one long-lived worker, Redis queue)
+$ staff saves CSA settings with ppn_percent=11
+mutated: csa-ppn
+$ dispatch job 1
+mutated: csa-job
+$ staff saves CSA settings with ppn_percent=12 (another process, as the cpanel page does)
+mutated: csa-ppn
+$ dispatch job 2
+mutated: csa-job
+$ stored value now:
+12
+$ worker log:
+local.INFO: l7-csa-probe {"label":"job-1","pid":63475,"instance":2599,"ppn_percent":11} 
+local.INFO: l7-csa-probe {"label":"job-2","pid":63475,"instance":2587,"ppn_percent":12} 
+
+## Regression test
+$ php -d memory_limit=1G vendor/bin/phpunit tests/Feature/Csa   (SQLite, fix reverted with git stash)
+failed: test_a_running_queue_worker_syncs_each_order_with_the_settings_saved_before_its_job  Failed asserting that two arrays are identical. [11, 11] vs expected [11, 12]
+$ same, fix applied: {"result":"passed","tests":12,"passed":12}
+$ same on PostgreSQL 17 (DB_* in process env, oceanmall_l7_phpunit): {"result":"passed","tests":12,"passed":12}
+
+Probe settings row deleted afterwards (the parity database had no csa_settings row before the probe).

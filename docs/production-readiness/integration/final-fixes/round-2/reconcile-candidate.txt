@@ -1,0 +1,30 @@
+# scripts/qa/reconcile.php (round 2) against oceanmall_candidate (pgsql, read-only), with one stderr line per order
+# from a throwaway instrumented copy: the tax mode its tax lines prove, and the mode the total is checked against.
+ORD-20261211-000061 tax=36210 lines=inclusive mode=inclusive price=376400
+ORD-20261211-000062 tax=7720 lines=inclusive mode=inclusive price=88900
+ORD-20261211-000063 tax=50811 lines=inclusive mode=inclusive price=523730
+ORD-20261211-000064 tax=36915 lines=inclusive mode=inclusive price=383510
+ORD-20261211-000065 tax=7720 lines=inclusive mode=inclusive price=88900
+ORD-20261211-000066 tax=41017 lines=inclusive mode=inclusive price=424900
+ORD-20261211-000067 tax=41017 lines=inclusive mode=inclusive price=424900
+ORD-20261211-000068 tax=48737 lines=inclusive mode=inclusive price=502800
+ORD-20261211-000069 tax=56457 lines=inclusive mode=inclusive price=580700
+ORD-20261211-000070 tax=18551 lines=inclusive mode=inclusive price=198200
+ORD-20261211-000071 tax=18551 lines=inclusive mode=inclusive price=198200
+ORD-20261211-000072 tax=18551 lines=inclusive mode=inclusive price=198200
+ORD-20261211-000073 tax=18551 lines=inclusive mode=inclusive price=198200
+ORD-20261212-000074 tax=12883 lines=inclusive mode=inclusive price=139000
+ORD-20261212-000075 tax=11892 lines=inclusive mode=inclusive price=129000
+ORD-20261212-000076 tax=11892 lines=inclusive mode=inclusive price=129000
+ORD-20261212-000077 tax=10399 lines=inclusive mode=inclusive price=113938
+ORD-20261212-000078 tax=10399 lines=inclusive mode=inclusive price=113938
+ORD-20261212-000079 tax=12210 lines=exclusive mode=exclusive price=132210
+ORD-20261212-000083 tax=29730 lines=inclusive mode=inclusive price=308900
+ORD-20261212-000084 tax=29730 lines=inclusive mode=inclusive price=308900
+ORD-20261212-000085 tax=12210 lines=exclusive mode=exclusive price=132210
+reconcile: 22 order(s) checked on pgsql, 0 violation(s), 0 ambiguous
+exit 0
+
+# the committed script itself:
+reconcile: 22 order(s) checked on pgsql, 0 violation(s), 0 ambiguous
+exit 0

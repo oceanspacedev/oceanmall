@@ -6,6 +6,7 @@ namespace Tests\Feature\Cpanel;
 
 use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Warehouse\OverrideAllocation;
+use App\Models\AllocationOverrideLog;
 use App\Models\OrderShipment;
 use App\Models\OrderShipmentLine;
 use App\Models\Product;
@@ -313,6 +314,48 @@ final class OverrideAllocationTest extends TestCase
                 ]],
             ])
             ->assertNoContent();
+    }
+
+    public function test_override_route_records_the_reason_in_the_audit_row(): void
+    {
+        $this->configureShopperCpanel();
+        $fixture = $this->shipmentFixture();
+        $this->app->instance(FetchDeliveryRates::class, $this->fakeRates([
+            $fixture['fromInventory']->id => [$this->rate('jne', 'REG', 11000)],
+            $fixture['toInventory']->id => [$this->rate('jnt', 'EZ', 15000)],
+        ]));
+        $admin = User::factory()->create();
+        Role::query()->firstOrCreate(['name' => config('shopper.admin.roles.admin'), 'guard_name' => 'web']);
+        $admin->assignRole(config('shopper.admin.roles.admin'));
+
+        $this->actingAs($admin)
+            ->postJson(route('shopper.orders.fulfillment.override-allocation', $fixture['order']), [
+                'moves' => [[
+                    'shipment_line_id' => $fixture['sourceLine']->id,
+                    'qty' => 1,
+                    'from_inventory_id' => $fixture['fromInventory']->id,
+                    'to_inventory_id' => $fixture['toInventory']->id,
+                ]],
+                'reason' => '  Gudang tujuan lebih dekat  ',
+            ])
+            ->assertNoContent();
+
+        $log = AllocationOverrideLog::query()->where('order_id', $fixture['order']->id)->sole();
+        $this->assertSame($admin->id, $log->user_id);
+        $this->assertSame('Gudang tujuan lebih dekat', $log->payload['reason'] ?? null);
+
+        $this->actingAs($admin)
+            ->postJson(route('shopper.orders.fulfillment.override-allocation', $fixture['order']), [
+                'moves' => [[
+                    'shipment_line_id' => $fixture['sourceLine']->id,
+                    'qty' => 1,
+                    'from_inventory_id' => $fixture['fromInventory']->id,
+                    'to_inventory_id' => $fixture['toInventory']->id,
+                ]],
+                'reason' => str_repeat('x', 256),
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('reason');
     }
 
     /**

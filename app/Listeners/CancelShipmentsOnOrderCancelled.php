@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Listeners;
 
 use App\Actions\Shipping\NormalizeShipmentStatus;
+use App\Actions\Shipping\SyncOrderShippingFromShipments;
 use App\Models\OrderShipment;
 use App\Shipping\Contracts\CancelsShipments;
 use App\Shipping\ShipmentMetadata;
@@ -17,10 +18,15 @@ use Throwable;
  * A cancelled order cancels the provider orders behind its warehouse
  * shipments, each through the configured driver that can (CancelsShipments).
  * Drivers make this idempotent; manual shipments have nothing to cancel.
+ * The order's shipping status is then derived again from its shipments, so a
+ * booked parcel that is cancelled no longer reads as shipped.
  */
 final readonly class CancelShipmentsOnOrderCancelled
 {
-    public function __construct(private ShippingCapabilities $capabilities) {}
+    public function __construct(
+        private ShippingCapabilities $capabilities,
+        private SyncOrderShippingFromShipments $syncOrderShipping,
+    ) {}
 
     public function handle(OrderCancelled $event): void
     {
@@ -32,7 +38,9 @@ final readonly class CancelShipmentsOnOrderCancelled
             return;
         }
 
-        foreach (OrderShipment::query()->where('order_id', $order->id)->get() as $shipment) {
+        $shipments = OrderShipment::query()->where('order_id', $order->id)->get();
+
+        foreach ($shipments as $shipment) {
             $driver = $this->capabilities->forShipmentSupporting($shipment, CancelsShipments::class);
 
             if ($driver === null) {
@@ -56,6 +64,10 @@ final readonly class CancelShipmentsOnOrderCancelled
             } catch (Throwable $e) {
                 report($e);
             }
+        }
+
+        if ($shipments->isNotEmpty()) {
+            $this->syncOrderShipping->handle($order);
         }
     }
 }

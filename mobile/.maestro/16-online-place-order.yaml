@@ -1,0 +1,23 @@
+appId: id.oceanmall.app
+name: L4-021/L4-028 Checkout continues after connectivity returns; a double tap places one order
+tags:
+  - launch-critical
+---
+# Run after connectivity is restored, still on the same prepared checkout.
+# The buy button is double-tapped on purpose (L4-028): the shell harness counts the orders
+# created by this run and exactly one is allowed.
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: 'Kembali online|Promo hari ini|Buat pesanan'
+    timeout: 45000
+- scrollUntilVisible:
+    element: 'Buat pesanan'
+    centerElement: true
+- doubleTapOn:
+    text: 'Buat pesanan'
+    enabled: true
+- extendedWaitUntil:
+    visible: 'Pesanan (berhasil )?dibuat!?'
+    timeout: 90000
+- takeScreenshot: l4-021-order-after-reconnect

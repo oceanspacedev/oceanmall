@@ -48,7 +48,8 @@ DB_HOST=127.0.0.1
 DB_PORT=5432
 DB_DATABASE=oceanmall
 DB_USERNAME=oceanmall
-DB_PASSWORD=oceanmall123
+# Password database produksi: isi di server, jangan ditulis di dokumentasi.
+DB_PASSWORD=
 
 SESSION_DRIVER=redis
 SESSION_LIFETIME=120

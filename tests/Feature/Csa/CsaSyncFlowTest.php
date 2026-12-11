@@ -15,8 +15,10 @@ use App\Integrations\Csa\Support\CsaSettings;
 use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use InvalidArgumentException;
@@ -286,6 +288,87 @@ final class CsaSyncFlowTest extends TestCase
 
         event(new OrderCancelled($order));
         Queue::assertPushed(CancelOrderInCsaJob::class, 1);
+    }
+
+    public function test_a_running_queue_worker_syncs_each_order_with_the_settings_saved_before_its_job(): void
+    {
+        config()->set('csa.api_type', 'bso_x');
+        config()->set('csa.ppn_percent', 11);
+
+        $sentPpn = [];
+        Http::fake([
+            'https://csa-core.example.invalid/api/bso_x' => static function (Request $request) use (&$sentPpn) {
+                $sentPpn[] = (int) ($request->data()['soHeaderInfo']['npctppn'] ?? 0);
+
+                return Http::response([
+                    'result' => true,
+                    'onsuccess' => ['csiteid' => 'PUSAT', 'ccusid' => 'CUST-OM', 'ccusnam' => 'OCEANMALL', 'csonum' => 'SO-'.count($sentPpn)],
+                ], 200);
+            },
+        ]);
+
+        // One worker process handles both jobs, as `queue:work` does in production.
+        // --memory: the test process itself is past the worker's 128 MB default.
+        $runOneJob = fn () => $this->artisan('queue:work', ['connection' => 'database', '--max-jobs' => 1, '--stop-when-empty' => true, '--memory' => 2048])
+            ->assertSuccessful();
+
+        SyncOrderToCsaJob::dispatch($this->createPaidOrder()->id)->onConnection('database');
+        $runOneJob();
+
+        // Staff change the PPN on the cpanel page, served by another process.
+        $cpanel = new CsaSettings;
+        $cpanel->save(array_replace($cpanel->all(), ['ppn_percent' => 12]));
+
+        SyncOrderToCsaJob::dispatch($this->createPaidOrder()->id)->onConnection('database');
+        $runOneJob();
+
+        $this->assertSame([11, 12], $sentPpn);
+    }
+
+    public function test_a_staff_save_that_lands_while_a_worker_reads_the_settings_reaches_the_next_job(): void
+    {
+        config()->set('csa.api_type', 'bso_x');
+        config()->set('csa.ppn_percent', 11);
+
+        $sentPpn = [];
+        Http::fake([
+            'https://csa-core.example.invalid/api/bso_x' => static function (Request $request) use (&$sentPpn) {
+                $sentPpn[] = (int) ($request->data()['soHeaderInfo']['npctppn'] ?? 0);
+
+                return Http::response([
+                    'result' => true,
+                    'onsuccess' => ['csiteid' => 'PUSAT', 'ccusid' => 'CUST-OM', 'ccusnam' => 'OCEANMALL', 'csonum' => 'SO-'.count($sentPpn)],
+                ], 200);
+            },
+        ]);
+
+        $first = $this->createPaidOrder();
+        $second = $this->createPaidOrder();
+
+        // Staff save PPN 12 from another process right after the first job read
+        // the settings row (PPN 11) and before that job is done with it.
+        $savedDuringRead = false;
+        DB::listen(static function (QueryExecuted $query) use (&$savedDuringRead): void {
+            if ($savedDuringRead || ! in_array(CsaSettings::SETTING_KEY, $query->bindings, true)) {
+                return;
+            }
+
+            $savedDuringRead = true;
+            $cpanel = new CsaSettings;
+            $cpanel->save(array_replace($cpanel->all(), ['ppn_percent' => 12]));
+        });
+
+        $runOneJob = fn () => $this->artisan('queue:work', ['connection' => 'database', '--max-jobs' => 1, '--stop-when-empty' => true, '--memory' => 2048])
+            ->assertSuccessful();
+
+        SyncOrderToCsaJob::dispatch($first->id)->onConnection('database');
+        $runOneJob();
+
+        SyncOrderToCsaJob::dispatch($second->id)->onConnection('database');
+        $runOneJob();
+
+        $this->assertTrue($savedDuringRead);
+        $this->assertSame([11, 12], $sentPpn);
     }
 
     public function test_csa_sync_pending_command_and_order_detail_livewire_card_work(): void

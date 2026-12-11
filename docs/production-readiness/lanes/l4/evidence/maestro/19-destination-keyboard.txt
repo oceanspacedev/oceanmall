@@ -1,0 +1,18 @@
+Running on oceanmall_l4
+ > Flow L4-009 destination results stay usable with the keyboard open
+Launch app "id.oceanmall.app" without stopping app... COMPLETED
+Open oceanmall://cart... COMPLETED
+Assert that "Checkout \([0-9]+\)" is visible... COMPLETED
+Tap on "Checkout \([0-9]+\)", enabled... COMPLETED
+Assert that "Pilih pengiriman" is visible... COMPLETED
+Tap on "Ganti"... COMPLETED
+Assert that "Alamat tersimpan" is visible... COMPLETED
+Tap on "Tambah alamat baru"... COMPLETED
+Scrolling DOWN until "Contoh: Kebayoran Baru atau 12120" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering enabled... COMPLETED
+Tap on "Contoh: Kebayoran Baru atau 12120"... COMPLETED
+Input text kebayoran baru... COMPLETED
+Erase 50 characters... COMPLETED
+Input text kebayoran baru... COMPLETED
+Assert that "GUNUNG, KEBAYORAN BARU, JAKARTA SELATAN.*" is visible... COMPLETED
+Assert that "(K|k)ebayoran baru" is visible... COMPLETED
+Take screenshot l4-009-destination-results-keyboard-fixed... COMPLETED

@@ -3,10 +3,14 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\AuthenticateWebSession;
+use App\Http\Middleware\EndRevokedSession;
 use App\Http\Middleware\EnsureCpanelIsStaffOnly;
+use App\Http\Middleware\EnsureStaffHasTwoFactor;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\OptionalSanctumAuth;
+use App\Http\Middleware\SecurityHeaders;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -29,23 +33,32 @@ return Application::configure(basePath: dirname(__DIR__))
         // Laravel skips this check in the local environment and in tests.
         $middleware->trustHosts();
 
+        $middleware->append(SecurityHeaders::class);
+
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
         $middleware->validateCsrfTokens(except: [
             'webhooks/*',
         ]);
 
+        $middleware->prependToPriorityList(AuthenticatesRequests::class, EndRevokedSession::class);
+
         $middleware->alias([
             'auth.optional' => OptionalSanctumAuth::class,
         ]);
 
         $middleware->web(append: [
+            // The session of a suspended, anonymized or deleted account ends
+            // before `auth`, the cart or Inertia read it (after CSRF).
+            EndRevokedSession::class,
             // A password change or reset signs out every other web session
             // (their stored password hash no longer matches).
             AuthenticateWebSession::class,
             // Storefront customers share the web guard; block them from web-group
             // /cpanel/* routes after StartSession has loaded the session user.
             EnsureCpanelIsStaffOnly::class,
+            // Staff routes in routes/web.php need the same second factor as Shopper's pages.
+            EnsureStaffHasTwoFactor::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,

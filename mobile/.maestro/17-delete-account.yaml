@@ -1,0 +1,91 @@
+appId: id.oceanmall.app
+name: L4-020 Delete an account in the app
+tags:
+  - launch-critical
+env:
+  EMAIL: l4qa.delete1@gmail.com
+  PASSWORD: Oceanmall#2026x
+---
+# Precondition: app signed out. Creates no orders for EMAIL; the account is disposable.
+- launchApp:
+    stopApp: false
+- openLink: 'oceanmall://'
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 180000
+- tapOn: 'Akun'
+- scrollUntilVisible:
+    element: 'Masuk'
+    direction: UP
+- tapOn: 'Masuk'
+- extendedWaitUntil:
+    visible: 'contoh@email.com'
+    timeout: 30000
+- tapOn: 'contoh@email.com'
+- inputText: ${EMAIL}
+- tapOn: 'Masukkan kata sandi'
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: 'Masuk'
+    enabled: true
+- extendedWaitUntil:
+    visible: '.*Buka profil'
+    timeout: 60000
+- scrollUntilVisible:
+    element: 'Profil & keamanan'
+- tapOn: 'Profil & keamanan'
+- extendedWaitUntil:
+    visible: 'Profil & keamanan'
+    timeout: 30000
+- scrollUntilVisible:
+    element: 'Hapus akun'
+- tapOn: 'Hapus akun'
+- extendedWaitUntil:
+    visible: 'Hapus akun?'
+    timeout: 10000
+- assertVisible: 'Riwayat pesanan tetap kami simpan sebagai catatan transaksi, tetapi tidak lagi terhubung ke akunmu\.'
+- takeScreenshot: l4-020-delete-sheet
+- tapOn: 'Kata sandi'
+- inputText: wrong-password-L4
+- hideKeyboard
+- tapOn:
+    text: 'Hapus akun saya'
+    enabled: true
+- extendedWaitUntil:
+    visible: 'Kata sandi salah.'
+    timeout: 30000
+- takeScreenshot: l4-020-delete-wrong-password
+- tapOn: '•+'
+- eraseText: 40
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: 'Hapus akun saya'
+    enabled: true
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 60000
+- takeScreenshot: l4-020-account-deleted-home
+- tapOn: 'Akun'
+- scrollUntilVisible:
+    element: 'Masuk'
+    direction: UP
+- assertVisible: 'Daftar'
+- takeScreenshot: l4-020-account-guest
+- tapOn: 'Masuk'
+- extendedWaitUntil:
+    visible: 'contoh@email.com'
+    timeout: 30000
+- tapOn: 'contoh@email.com'
+- inputText: ${EMAIL}
+- tapOn: 'Masukkan kata sandi'
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: 'Masuk'
+    enabled: true
+- extendedWaitUntil:
+    visible: 'Email atau kata sandi salah.'
+    timeout: 30000
+- takeScreenshot: l4-020-login-fails-after-delete

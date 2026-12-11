@@ -8,6 +8,7 @@ use App\CheckoutSession;
 use App\Support\CustomerCheckoutState;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Testing\AssertableInertia as Assert;
+use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Models\Order;
 use Tests\Feature\E2E\VendorPackageTier\Support\VendorPackageTierTestCase;
@@ -86,6 +87,80 @@ final class GuestCartAdoptionAndVoidingTest extends VendorPackageTierTestCase
             ->assertOk()
             ->assertJsonCount(2, 'data.cart.lines')
             ->assertJsonPath('data.shipping_option', null);
+    }
+
+    public function test_web_login_without_a_guest_cart_adopts_the_customers_open_api_cart(): void
+    {
+        $this->applyTier('starter');
+        $product = $this->fixtures->createStockedProduct(100000, 10, 500);
+        $customer = $this->apiCustomerWithCart($product, 1);
+        $customerCart = Cart::query()
+            ->where('customer_id', $customer->id)
+            ->whereNull('completed_at')
+            ->latest('id')
+            ->firstOrFail();
+
+        Auth::forgetGuards();
+        Auth::shouldUse('web');
+        $this->flushSession();
+        $this->withSession(['zone_country_code' => 'ID']);
+
+        $this->post(route('login.store'), [
+            'email' => $customer->email,
+            'password' => 'password',
+        ])->assertRedirect();
+
+        $this->assertAuthenticatedAs($customer);
+        $this->assertSame(
+            $customerCart->id,
+            session()->get(config('shopper.cart.session.key', 'shopper_cart'))
+        );
+
+        $this->get(route('shop.cart'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('cart.id', $customerCart->id)
+                ->has('cart.lines', 1)
+            );
+    }
+
+    public function test_web_sign_in_that_switches_carts_voids_the_previous_customers_checkout(): void
+    {
+        $this->applyTier('starter');
+        $product = $this->fixtures->createStockedProduct(100000, 10, 500);
+
+        ['user' => $previous] = $this->webCustomerWithCart($product, 1);
+        $this->webSaveShippingAddress($previous, ['street_address' => 'Jl. Milik Orang Lain 99'])
+            ->assertRedirect(route('shop.checkout.index'));
+        $this->webLoadCheckout($previous, 2)->assertOk();
+        $this->webPickShippingOption($previous, 'jne:REG')->assertRedirect(route('shop.checkout.index'));
+        $this->assertNotNull(CheckoutSession::allocationPlan());
+
+        // Another customer with the same product and quantity signs in on that session.
+        $customer = $this->fixtures->createVerifiedCustomer();
+        $customerCart = Cart::query()->create(['currency_code' => 'IDR', 'customer_id' => $customer->id]);
+        CartLine::query()->create([
+            'cart_id' => $customerCart->id,
+            'purchasable_type' => $product->getMorphClass(),
+            'purchasable_id' => $product->id,
+            'quantity' => 1,
+            'unit_price_amount' => 100000,
+        ]);
+
+        Auth::forgetGuards();
+        Auth::shouldUse('web');
+        $this->post(route('login.store'), [
+            'email' => $customer->email,
+            'password' => 'password',
+        ])->assertRedirect();
+
+        $this->assertAuthenticatedAs($customer);
+        $this->assertSame($customerCart->id, session()->get(config('shopper.cart.session.key', 'shopper_cart')));
+
+        $ordersBefore = Order::query()->count();
+        $this->webPlaceOrder($customer, $this->fixtures->paymentMethods['bca']->id)->assertRedirect();
+
+        $this->assertSame($ordersBefore, Order::query()->count(), 'an order was placed with the previous customer\'s checkout');
     }
 
     public function test_api_guest_cart_adoption_via_cart_token_and_mutations_void_quote_and_reject_stale_plan(): void

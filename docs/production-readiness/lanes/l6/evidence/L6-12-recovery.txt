@@ -1,0 +1,3 @@
+{"http":200,"body":{"success":true,"message":"Webhook received successfully"}}
+{"http":200,"body":{"success":true,"message":"Webhook received successfully"}}
+{"order":"ORD-20261211-000107","status":"processing","payment_status":"paid","price_amount":115000,"discount_id":null,"payment_ref":"90067","stock_released_at":null,"transactions":[{"ref":"90066","type":"initiate","status":"failed","amount":115000},{"ref":"90067","type":"capture","status":"success","amount":115000}],"disputes":[{"type":"double_payment","reference":"90066","amount":115001}],"stock_movements":[{"stockable_id":170,"quantity":-1,"event":"Dipesan untuk pesanan"}],"invoice_number":"INV-202612-00017","notifications":["awaiting_payment","paid"]}

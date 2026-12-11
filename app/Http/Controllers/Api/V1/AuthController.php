@@ -85,7 +85,9 @@ final class AuthController extends Controller
 
         $user = User::findByEmail($data['email']);
 
-        if (! $user || ! Hash::check($data['password'], (string) $user->password)) {
+        // An anonymized account belongs to no one: it fails like a wrong
+        // password, even while also suspended.
+        if (! $user || $user->isAnonymized() || ! Hash::check($data['password'], (string) $user->password)) {
             return response()->json([
                 'message' => 'Email atau kata sandi salah.',
             ], 422);

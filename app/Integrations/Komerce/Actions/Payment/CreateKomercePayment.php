@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Integrations\Komerce\Actions\Payment;
 
+use App\Actions\Orders\MarkOrderPaid;
 use App\Integrations\Komerce\Payment\KomerceDriver;
+use App\Payment\Exceptions\PaymentRetryRefused;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Core\Models\Order;
 use Shopper\Payment\DataTransferObjects\PaymentResult;
@@ -36,7 +39,23 @@ final class CreateKomercePayment
             ],
         );
 
-        return $this->persistResult($order, $result);
+        // Settlement and refunds take the order row lock, not the pay-again
+        // lock, so either can commit while Komerce creates the charge. Under
+        // that row lock a charge for an order paid, refunded or closed
+        // meanwhile is never saved or shown.
+        return DB::transaction(function () use ($order, $result): array {
+            $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+
+            if (MarkOrderPaid::holdsCapture($lockedOrder)) {
+                throw PaymentRetryRefused::alreadyPaid();
+            }
+
+            if (MarkOrderPaid::isClosed($lockedOrder)) {
+                throw PaymentRetryRefused::notEligible('The order was closed while its payment was being replaced.');
+            }
+
+            return $this->persistResult($lockedOrder, $result);
+        });
     }
 
     /**

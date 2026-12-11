@@ -1,0 +1,2 @@
+cancelled {"order_no":"KOM96942202612111317","cancelled_at":"2026-12-11T13:46:17+07:00"}
+{"order_status":"Batal","awb":"JO9001529802","meta":"Success get order detail"}

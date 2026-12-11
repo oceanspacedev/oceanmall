@@ -33,6 +33,20 @@ use Shopper\Core\Models\OrderRefund;
 
 final class OrderController extends Controller
 {
+    /** Staff-only columns of sh_orders: internal notes, provider data, settlement. */
+    private const STAFF_ORDER_FIELDS = ['metadata', 'notes', 'gateway_fee', 'net_settlement', 'actual_shipping_cost', 'cod_remitted_at', 'cod_remitted_by'];
+
+    /**
+     * Inertia serialises the model as-is: drop what only staff may see, such
+     * as the store's unit cost of each item and the settlement figures.
+     */
+    private static function forCustomer(Order $order): Order
+    {
+        $order->items->each->makeHidden(['unit_cost_amount']);
+
+        return $order->makeHidden(self::STAFF_ORDER_FIELDS);
+    }
+
     public function index(Request $request): Response
     {
         $tab = (string) $request->string('tab', 'all');
@@ -86,7 +100,7 @@ final class OrderController extends Controller
                     $item->setAttribute('product_slug', $presenter->purchasableSlug($item->product));
                 }
 
-                return $order->makeHidden(['metadata', 'notes']);
+                return self::forCustomer($order);
             });
 
         return Inertia::render('account/orders', [
@@ -212,6 +226,14 @@ final class OrderController extends Controller
                 'description' => $r->description,
                 'items' => $r->items,
                 'resolution_notes' => $r->resolution_notes,
+                'evidence_urls' => array_map(
+                    static fn (int $index): string => route('account.orders.returns.evidence', [
+                        'order' => $order->id,
+                        'returnRequest' => $r->id,
+                        'index' => $index,
+                    ]),
+                    array_keys(array_values((array) $r->evidence_paths)),
+                ),
                 'created_at' => optional($r->created_at)?->toIso8601String(),
             ])
             ->values()
@@ -222,7 +244,7 @@ final class OrderController extends Controller
             ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
             ->sum('amount');
 
-        $order->makeHidden(['metadata', 'notes']);
+        self::forCustomer($order);
 
         return Inertia::render('account/order-show', [
             'order' => $order,

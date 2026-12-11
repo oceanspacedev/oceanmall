@@ -7,6 +7,7 @@ namespace App\Livewire\Shopper;
 use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Models\OrderShipment;
 use App\Shipping\ShipmentMetadata;
+use App\Support\FinanceReportService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
@@ -81,7 +82,7 @@ class OrderSummary extends BaseOrderSummary
         $netSettlement = $this->order->net_settlement !== null
             ? (int) $this->order->net_settlement
             : max(0, $total - $gatewayFee);
-        $cogsTotal = (int) $this->order->items->sum(static fn ($item): int => (int) ($item->unit_cost_amount ?? 0) * (int) $item->quantity);
+        $cogsTotal = FinanceReportService::costOfGoods($this->order);
         $grossProfit = max(0, $total - $refundedTotal) - $cogsTotal - $gatewayFee;
 
         return view('livewire.shopper.order-summary', [

@@ -6,9 +6,12 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Http\Responses\PasswordResetLinkRequestedResponse;
 use App\Models\User;
+use App\Support\StaffTwoFactor;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -16,6 +19,9 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
+use Laravel\Fortify\Contracts\SuccessfulPasswordResetLinkRequestResponse;
+use Laravel\Fortify\Events\ValidTwoFactorAuthenticationCodeProvided;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
 
@@ -26,7 +32,9 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // The reset-link form answers alike whether or not the e-mail has an account.
+        $this->app->bind(SuccessfulPasswordResetLinkRequestResponse::class, PasswordResetLinkRequestedResponse::class);
+        $this->app->bind(FailedPasswordResetLinkRequestResponse::class, PasswordResetLinkRequestedResponse::class);
     }
 
     /**
@@ -37,6 +45,21 @@ class FortifyServiceProvider extends ServiceProvider
         $this->configureActions();
         $this->configureViews();
         $this->configureRateLimiting();
+        $this->configureStaffTwoFactor();
+    }
+
+    /**
+     * A code passed on the storefront two-factor challenge also satisfies
+     * /cpanel (EnsureStaffHasTwoFactor). Confirming a new factor does not: it
+     * proves the new secret, not the one the account already held.
+     */
+    private function configureStaffTwoFactor(): void
+    {
+        Event::listen(ValidTwoFactorAuthenticationCodeProvided::class, static function (ValidTwoFactorAuthenticationCodeProvided $event): void {
+            if ($event->user instanceof User) {
+                StaffTwoFactor::markPassed($event->user);
+            }
+        });
     }
 
     /**
@@ -50,7 +73,9 @@ class FortifyServiceProvider extends ServiceProvider
             $email = User::normalizeEmail((string) $request->input(Fortify::username(), ''));
             $user = $email !== '' ? User::findByEmail($email) : null;
 
-            if (! $user instanceof User || ! Hash::check((string) $request->input('password', ''), (string) $user->password)) {
+            // An anonymized account belongs to no one: it fails like a wrong
+            // password, even while also suspended.
+            if (! $user instanceof User || $user->isAnonymized() || ! Hash::check((string) $request->input('password', ''), (string) $user->password)) {
                 return null;
             }
 

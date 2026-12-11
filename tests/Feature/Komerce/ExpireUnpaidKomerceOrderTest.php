@@ -12,9 +12,11 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\Product;
@@ -45,11 +47,6 @@ final class ExpireUnpaidKomerceOrderTest extends TestCase
         ]);
 
         $customer = User::factory()->create();
-        $inventory = Inventory::factory()->create();
-        /** @var Product $product */
-        $product = Product::factory()->standard()->create();
-        $product->mutateStock($inventory->id, 5);
-
         $order = Order::factory()->create([
             'customer_id' => $customer->id,
             'status' => OrderStatus::New,
@@ -77,6 +74,26 @@ final class ExpireUnpaidKomerceOrderTest extends TestCase
             ],
         ]);
 
+        [$product, $inventory] = $this->reserveStock($order);
+
+        $this->artisan('komerce:expire-unpaid-orders')
+            ->assertSuccessful();
+
+        $order->refresh();
+        $this->assertSame(OrderStatus::Cancelled, $order->status);
+        $this->assertSame(PaymentStatus::Voided, $order->payment_status);
+        $this->assertSame(5, $product->fresh()->stockInventory($inventory->id));
+
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://payment.example.invalid/user/api/v1/user/payment/cancel'
+            && $request['payment_id'] === 'pay_expire_1');
+    }
+
+    private function reserveStock(Order $order): array
+    {
+        $inventory = Inventory::factory()->create();
+        /** @var Product $product */
+        $product = Product::factory()->standard()->create();
+        $product->mutateStock($inventory->id, 5);
         $shipment = OrderShipment::query()->create([
             'order_id' => $order->id,
             'inventory_id' => $inventory->id,
@@ -97,16 +114,7 @@ final class ExpireUnpaidKomerceOrderTest extends TestCase
         // Simulate stock already decreased at place-order
         $product->decreaseStock($inventory->id, 2);
 
-        $this->artisan('komerce:expire-unpaid-orders')
-            ->assertSuccessful();
-
-        $order->refresh();
-        $this->assertSame(OrderStatus::Cancelled, $order->status);
-        $this->assertSame(PaymentStatus::Voided, $order->payment_status);
-        $this->assertSame(5, $product->fresh()->stockInventory($inventory->id));
-
-        Http::assertSent(fn ($request): bool => $request->url() === 'https://payment.example.invalid/user/api/v1/user/payment/cancel'
-            && $request['payment_id'] === 'pay_expire_1');
+        return [$product, $inventory, $shipment];
     }
 
     public function test_expire_settles_an_order_paid_just_before_expiry_instead_of_cancelling(): void
@@ -146,6 +154,63 @@ final class ExpireUnpaidKomerceOrderTest extends TestCase
         $this->assertSame(PaymentStatus::Pending, $order->payment_status);
         Exceptions::assertReported(RuntimeException::class);
         Http::assertNotSent(fn ($request): bool => str_ends_with($request->url(), '/payment/cancel'));
+    }
+
+    public static function protectedStates(): array
+    {
+        return [
+            'full refund' => [OrderStatus::Processing, PaymentStatus::Refunded],
+            'partial refund' => [OrderStatus::Processing, PaymentStatus::PartiallyRefunded],
+            'processing but pending' => [OrderStatus::Processing, PaymentStatus::Pending],
+            'new but refunded' => [OrderStatus::New, PaymentStatus::Refunded],
+        ];
+    }
+
+    #[DataProvider('protectedStates')]
+    public function test_serviceable_expiry_uses_current_order_state(OrderStatus $status, PaymentStatus $payment): void
+    {
+        $order = $this->expiredKomerceOrder('state_fixture');
+        [$product, $inventory, $shipment] = $this->reserveStock($order);
+        $coupon = Discount::factory()->create(['total_use' => 1]);
+        $order->forceFill(['discount_id' => $coupon->id])->saveQuietly();
+        Http::preventStrayRequests();
+        Http::fake([
+            '*/payment/status/state_fixture' => function () use ($order, $status, $payment) {
+                $order->forceFill(['status' => $status, 'payment_status' => $payment])->saveQuietly();
+                if ($payment === PaymentStatus::Refunded) {
+                    $order->paymentTransactions()->update(['type' => TransactionType::Capture, 'status' => TransactionStatus::Success]);
+                }
+
+                return Http::response(['success' => true, 'data' => [
+                    'payment_id' => 'state_fixture',
+                    'status' => $payment === PaymentStatus::Refunded ? 'PAID' : 'PENDING',
+                    'amount' => 10000,
+                ]]);
+            },
+            '*/payment/cancel' => Http::response(['success' => true, 'data' => ['status' => 'CANCELLED']]),
+        ]);
+
+        $this->artisan('orders:expire-unpaid')->expectsOutputToContain('Expired 0 order(s); skipped 1.')->assertSuccessful();
+
+        $this->assertSame($status, $order->refresh()->status);
+        $this->assertSame($payment, $order->payment_status);
+        $this->assertNull($order->cancelled_at);
+        $this->assertSame(3, $product->fresh()->stockInventory($inventory->id));
+        $this->assertSame('pending', $shipment->fresh()->status);
+        $this->assertEquals($coupon->id, $order->discount_id);
+        $this->assertSame(1, (int) $coupon->fresh()->total_use);
+    }
+
+    public function test_serviceable_expiry_skips_preexisting_refund_before_readback(): void
+    {
+        $order = $this->expiredKomerceOrder('before_read');
+        $order->forceFill(['status' => OrderStatus::Processing, 'payment_status' => PaymentStatus::Refunded])->saveQuietly();
+        Http::fake();
+
+        $this->artisan('orders:expire-unpaid')->assertSuccessful();
+
+        $this->assertSame(OrderStatus::Processing, $order->refresh()->status);
+        Http::assertNothingSent();
     }
 
     private function expiredKomerceOrder(string $paymentRef): Order

@@ -7,6 +7,8 @@ namespace App\Support;
 use App\Actions\GetCountriesByZone;
 use App\CheckoutSession;
 use App\Models\Channel;
+use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -15,7 +17,9 @@ use Shopper\Cart\CartManager;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
+use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Contracts\Priceable;
+use Shopper\Core\Enum\ProductType;
 use Shopper\Core\Models\Discount;
 use Throwable;
 
@@ -29,6 +33,41 @@ final class CustomerCart
 {
     /** Upper bound for one cart line, shared by add, update and guest-cart merge. */
     public const MAX_LINE_QUANTITY = 10;
+
+    public static function unavailableReason(CartLine $line): ?string
+    {
+        $purchasable = $line->purchasable;
+
+        if (! $purchasable instanceof Model) {
+            return 'Produk dalam keranjang sudah tidak tersedia.';
+        }
+
+        if (method_exists($purchasable, 'trashed') && $purchasable->trashed()) {
+            return 'Produk dalam keranjang sudah tidak tersedia.';
+        }
+
+        $product = $purchasable instanceof ProductVariant
+            ? $purchasable->product
+            : $purchasable;
+
+        if (! $product instanceof Product) {
+            return 'Produk dalam keranjang sudah tidak tersedia.';
+        }
+
+        if (method_exists($product, 'trashed') && $product->trashed()) {
+            return 'Produk dalam keranjang sudah tidak tersedia.';
+        }
+
+        if ($product->type === ProductType::External) {
+            return 'Produk eksternal tidak dapat dibeli melalui keranjang.';
+        }
+
+        if (! $product->isPublished()) {
+            return 'Produk dalam keranjang sudah tidak dipublikasikan.';
+        }
+
+        return null;
+    }
 
     public function current(User $user, ?string $guestToken = null): Cart
     {
@@ -66,15 +105,21 @@ final class CustomerCart
     }
 
     /**
-     * Merge a web storefront session guest cart into the newly logged-in user's open cart.
+     * Merge a web storefront session guest cart into the newly logged-in user's
+     * open cart. Without a guest cart the session takes the user's open cart.
      */
     public function mergeSessionCart(User $user, ?Cart $sessionCart): void
     {
         if (! $sessionCart instanceof Cart || $sessionCart->completed_at !== null) {
+            $this->useExistingCustomerCart($user);
+
             return;
         }
 
         if ($sessionCart->customer_id !== null && (int) $sessionCart->customer_id !== (int) $user->id) {
+            resolve(CartSessionManager::class)->forget();
+            $this->useExistingCustomerCart($user);
+
             return;
         }
 
@@ -137,6 +182,18 @@ final class CustomerCart
         $token = trim($token);
 
         return Str::isUuid($token) ? $token : null;
+    }
+
+    private function useExistingCustomerCart(User $user): void
+    {
+        // The checkout in this session was made for the cart it held before.
+        session()->forget([CheckoutSession::KEY, ...CheckoutSession::CONFIRM_PAYMENT_KEYS, 'checkout_cart_id']);
+
+        $existing = $this->findCustomer($user);
+
+        if ($existing instanceof Cart) {
+            resolve(CartSessionManager::class)->use($existing);
+        }
     }
 
     private function findCustomer(User $user): ?Cart

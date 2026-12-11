@@ -42,6 +42,7 @@ import { useCart } from '@/lib/cart';
 import {
   PIN_POINT_REGEX,
   allSelectedRatesSupportCod,
+  destinationResultScrollTarget,
   etaLabel,
   paymentDisabledReason,
   rateCodStatus,
@@ -78,6 +79,7 @@ import {
   ScrollView,
   TextInput,
   View,
+  type HostInstance,
   type LayoutChangeEvent,
 } from 'react-native';
 
@@ -373,6 +375,27 @@ export default function CheckoutScreen() {
       clearTimeout(handle);
     };
   }, [destinationQuery, searchEnabled]);
+
+  // The kecamatan results open below the field. With the keyboard up they would sit under the
+  // keyboard and the sticky total bar, so bring the field to the top of the visible area.
+  useEffect(() => {
+    const input = destinationRef.current;
+    const scroll = scrollRef.current as unknown as {
+      getInnerViewRef?: () => HostInstance | null;
+    } | null;
+    const inner = scroll?.getInnerViewRef?.();
+    if (destinations.length === 0 || !destFocused || !input || !inner) {
+      return;
+    }
+    input.measureLayout(
+      inner,
+      (_x, y) =>
+        scrollRef.current?.scrollTo({ y: destinationResultScrollTarget(y), animated: true }),
+      () => {
+        // Not measurable (unmounted): leave the scroll position alone.
+      }
+    );
+  }, [destinations, destFocused]);
 
   function clearFieldError(field: AddressField) {
     setFieldErrors((current) => {

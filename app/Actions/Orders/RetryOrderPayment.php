@@ -6,6 +6,7 @@ namespace App\Actions\Orders;
 
 use App\Payment\Contracts\RetriesPayments;
 use App\Payment\Exceptions\PaymentRetryRefused;
+use App\Payment\OrderPaymentLock;
 use App\Payment\PaymentActions;
 use App\Payment\PaymentReturnUrl;
 use RuntimeException;
@@ -28,25 +29,37 @@ final readonly class RetryOrderPayment
      */
     public function handle(Order $order, array $extraContext = []): ?array
     {
-        if ($order->payment_status === PaymentStatus::Paid) {
-            throw PaymentRetryRefused::alreadyPaid();
+        $lock = OrderPaymentLock::for($order);
+
+        if (! $lock->get()) {
+            throw PaymentRetryRefused::notEligible('Permintaan pembayaran lain sedang diproses. Tunggu sebentar.');
         }
-
-        $driver = $this->payments->driver($order);
-
-        if (! $driver instanceof RetriesPayments || ! $this->payments->canRetry($order)) {
-            throw PaymentRetryRefused::notEligible();
-        }
-
-        PaymentReturnUrl::remember(
-            $order,
-            is_string($extraContext['return_url'] ?? null) ? $extraContext['return_url'] : null,
-        );
 
         try {
-            $driver->retryPayment($order);
+            $order->refresh();
+
+            if ($order->payment_status === PaymentStatus::Paid) {
+                throw PaymentRetryRefused::alreadyPaid();
+            }
+
+            $driver = $this->payments->driver($order);
+
+            if (! $driver instanceof RetriesPayments || ! $this->payments->canRetry($order)) {
+                throw PaymentRetryRefused::notEligible();
+            }
+
+            PaymentReturnUrl::remember(
+                $order,
+                is_string($extraContext['return_url'] ?? null) ? $extraContext['return_url'] : null,
+            );
+
+            try {
+                $driver->retryPayment($order);
+            } finally {
+                PaymentReturnUrl::forget($order);
+            }
         } finally {
-            PaymentReturnUrl::forget($order);
+            $lock->release();
         }
 
         return $this->payments->forOrder($order->refresh());

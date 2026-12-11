@@ -1,0 +1,5 @@
+# Queries for one GET / with and without EndRevokedSession, SQLite, throwaway probe (not committed), HEAD 74d4f5d
+# Session state is put in the session itself (login key, cart key), not through actingAs.
+guest, no cart                 without=27 with=27 (again 27)
+guest, guest cart              without=29 with=30 (again 30)
+signed-in customer, own cart   without=31 with=31 (again 31)

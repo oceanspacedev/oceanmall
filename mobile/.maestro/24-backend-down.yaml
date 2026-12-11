@@ -1,0 +1,18 @@
+appId: id.oceanmall.app
+name: L4-022 Backend down shows an Indonesian error with Coba lagi, app stays usable
+tags:
+  - launch-critical
+---
+# Run with the web server stopped. Catalog cannot load: the error banner shows Coba lagi and the
+# offline strip appears after the failed pings. The app must not crash or hang on a blank screen.
+- launchApp:
+    stopApp: true
+- openLink: 'oceanmall://'
+- extendedWaitUntil:
+    visible: 'Coba lagi'
+    timeout: 90000
+- takeScreenshot: l4-022-backend-down-coba-lagi
+- extendedWaitUntil:
+    visible: 'Tidak ada koneksi internet'
+    timeout: 60000
+- takeScreenshot: l4-022-backend-down-offline-strip

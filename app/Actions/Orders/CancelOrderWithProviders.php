@@ -12,12 +12,14 @@ use App\Models\OrderNote;
 use App\Models\OrderShipment;
 use App\Models\User;
 use App\Payment\Contracts\ExpiresPayments;
+use App\Payment\OrderPaymentLock;
 use App\Payment\PaymentActions;
 use App\Shipping\Contracts\CancelsShipments;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShipmentStatus;
@@ -50,9 +52,15 @@ final readonly class CancelOrderWithProviders
     ) {}
 
     /**
+     * A cancel through the payment provider (staff, customer) holds the
+     * order's OrderPaymentLock, so "pay again" cannot open a new charge
+     * while it runs; orders:expire-unpaid holds it around its own calls.
+     *
      * @param  bool  $throughPaymentProvider  False cancels an unpaid order here
      *                                        without asking its payment driver (orders:expire-unpaid for
      *                                        a driver that is switched off or unconfigured)
+     *
+     * @throws RuntimeException when another payment change of the order is running
      */
     public function handle(
         Order $order,
@@ -60,7 +68,37 @@ final readonly class CancelOrderWithProviders
         string $reason = 'Cancelled by staff',
         ?User $actor = null,
     ): Order {
-        if ($order->status === OrderStatus::Cancelled) {
+        if (! $throughPaymentProvider) {
+            return $this->cancel($order, false, $reason, $actor);
+        }
+
+        $lock = OrderPaymentLock::for($order);
+
+        if (! $lock->get()) {
+            throw new RuntimeException("Another payment change of order {$order->number} is in progress; try again in a moment.");
+        }
+
+        try {
+            return $this->cancel($order->refresh(), true, $reason, $actor);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function expireLocally(Order $order, string $reason = 'Payment expired'): Order
+    {
+        return $this->cancel($order, false, $reason, null, onlyWhileAwaitingPayment: true);
+    }
+
+    /** Snapshot only: recheck after provider reads, then again under the final row lock. */
+    public static function eligibleForExpiry(Order $order): bool
+    {
+        return $order->status === OrderStatus::New && $order->payment_status === PaymentStatus::Pending;
+    }
+
+    private function cancel(Order $order, bool $throughPaymentProvider, string $reason, ?User $actor, bool $onlyWhileAwaitingPayment = false): Order
+    {
+        if (! $onlyWhileAwaitingPayment && $order->status === OrderStatus::Cancelled) {
             event(new OrderCancelled($order));
 
             return $order;
@@ -72,7 +110,7 @@ final readonly class CancelOrderWithProviders
             $driver = $this->payments->driver($order);
 
             if ($driver instanceof ExpiresPayments && $this->payments->reconciler($order) !== null) {
-                $result = $driver->expireUnpaidOrder($order, $reason);
+                $result = $driver->expireUnpaidOrder($order, $reason, onlyWhileAwaitingPayment: false);
 
                 // Not every driver's own cancel closes the parcels no
                 // provider ships (manual / zone-option carriers).
@@ -98,10 +136,16 @@ final readonly class CancelOrderWithProviders
             }
         }
 
-        $cancelled = DB::transaction(function () use ($order, $paid, $throughPaymentProvider, $reason, $actor): ?Order {
+        $cancelled = DB::transaction(function () use ($order, $paid, $throughPaymentProvider, $reason, $actor, $onlyWhileAwaitingPayment): ?Order {
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
 
             if ($order->status === OrderStatus::Cancelled) {
+                return null;
+            }
+
+            // A capture does not take OrderPaymentLock. Recheck the scheduler's
+            // eligibility under the row lock, not on its earlier candidate.
+            if ($onlyWhileAwaitingPayment && ! self::eligibleForExpiry($order)) {
                 return null;
             }
 

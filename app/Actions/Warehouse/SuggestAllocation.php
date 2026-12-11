@@ -33,7 +33,7 @@ final readonly class SuggestAllocation
         $inventories = $this->eligibleInventories();
         $remainingStock = [];
 
-        foreach ($cart->lines as $line) {
+        foreach ($cart->lines->sortBy('id') as $line) {
             $purchasable = $line->purchasable;
 
             if (! $purchasable instanceof Model) {
@@ -136,7 +136,7 @@ final readonly class SuggestAllocation
             $query->whereIn('id', array_values(array_unique($ids)));
         }
 
-        return $query->get();
+        return $query->orderBy('id')->get();
     }
 
     /**

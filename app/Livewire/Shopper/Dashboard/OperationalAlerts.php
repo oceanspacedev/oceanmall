@@ -12,6 +12,7 @@ use Illuminate\Contracts\View\View;
 use Livewire\Component;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
 
 final class OperationalAlerts extends Component
@@ -24,7 +25,7 @@ final class OperationalAlerts extends Component
         $overdueShipments = Order::query()
             ->where('payment_status', PaymentStatus::Paid->value)
             ->where('status', '!=', OrderStatus::Cancelled->value)
-            ->where('shipping_status', 'unshipped')
+            ->where('shipping_status', ShippingStatus::Unfulfilled->value)
             ->where(static function ($q): void {
                 $cutoff = now()->subDay();
                 $q->where('paid_at', '<', $cutoff)

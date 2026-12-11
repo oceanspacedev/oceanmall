@@ -1,0 +1,18 @@
+appId: id.oceanmall.app
+name: L4-022 App recovers when the backend returns, without a restart
+tags:
+  - launch-critical
+---
+# Run right after the web server is started again, with the app still open on the error screen.
+- launchApp:
+    stopApp: false
+# Recovery is automatic: as soon as the backend answers the pings again the strip disappears and
+# the catalog reloads by itself. The retry tap only happens if the error banner is still up.
+- tapOn:
+    text: 'Coba lagi'
+    optional: true
+- extendedWaitUntil:
+    visible: 'Semua produk|Promo hari ini'
+    timeout: 90000
+- assertNotVisible: 'Tidak ada koneksi internet'
+- takeScreenshot: l4-022-recovered-after-backend-back

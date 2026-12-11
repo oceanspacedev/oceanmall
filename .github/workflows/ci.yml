@@ -81,6 +81,93 @@ jobs:
       - name: PHPUnit
         run: php -d memory_limit=1G vendor/bin/phpunit
 
+  web-pgsql:
+    name: Web PHPUnit (PostgreSQL 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: oceanmall_test
+          POSTGRES_USER: oceanmall
+          POSTGRES_PASSWORD: oceanmall_ci_password
+          TZ: Asia/Jakarta
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U oceanmall -d oceanmall_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pgsql, pdo_pgsql, sqlite3, pdo_sqlite, intl, gd, bcmath, zip, mbstring, exif
+          ini-values: memory_limit=1G
+          coverage: none
+          tools: composer:v2
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-php8.4-${{ hashFiles('composer.lock', 'patches/**') }}
+          restore-keys: composer-${{ runner.os }}-php8.4-
+
+      - name: Prepare environment
+        run: cp .env.example .env
+
+      - name: Install Composer dependencies
+        env:
+          COMPOSER_AUTH: ${{ secrets.COMPOSER_AUTH }}
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Generate app key and migrate (PostgreSQL 17)
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: oceanmall_test
+          DB_USERNAME: oceanmall
+          DB_PASSWORD: oceanmall_ci_password
+        run: |
+          php artisan key:generate --ansi
+          php artisan migrate --force --ansi
+
+      - name: Install npm dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build assets
+        run: npm run build
+
+      - name: PHPUnit (PostgreSQL 17)
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: oceanmall_test
+          DB_USERNAME: oceanmall
+          DB_PASSWORD: oceanmall_ci_password
+        run: php -d memory_limit=1G vendor/bin/phpunit
+
   mobile:
     name: Mobile (typecheck, format, colors, expo-doctor)
     runs-on: ubuntu-latest

@@ -1,0 +1,44 @@
+$ php artisan tinker (read-only): order, payment transactions and parcels of the two sandbox orders  (2026-12-11 23:54:34 WIB)
+{
+ "order": "ORD-20261211-000072",
+ "price_amount": 198200,
+ "tax_amount": 18551,
+ "payment_status": "paid",
+ "shipping_status": "shipped",
+ "net_settlement": 198200,
+ "transactions": [
+ {
+ "id": 33,
+ "driver": "komerce",
+ "type": "capture",
+ "status": "success",
+ "amount": 198200
+ }
+ ],
+ "parcels": [
+ {
+ "id": 4,
+ "shipped_at": "2026-12-11 23:54:01+07",
+ "tracking_number": "JO9001619561",
+ "status": "in_transit"
+ }
+ ]
+}
+{
+ "order": "ORD-20261211-000073",
+ "price_amount": 198200,
+ "tax_amount": 18551,
+ "payment_status": "pending",
+ "shipping_status": "shipped",
+ "net_settlement": null,
+ "transactions": [
+ {
+ "id": 34,
+ "driver": "manual",
+ "type": "initiate",
+ "status": "success",
+ "amount": 198200
+ }
+ ],
+ "parcels": []
+}

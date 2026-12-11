@@ -1,0 +1,14 @@
+D-L1-002 / D-L1-003 first run, ORD-20261211-000052 (BCA VA, OCEAN10), 2026-12-11.
+
+--- queue worker (storage/logs/qa/queue.out) ---
+ 2026-12-11 12:41:37 App\Jobs\FulfillOrderShipment .. RUNNING
+ 2026-12-11 12:41:39 App\Jobs\FulfillOrderShipment .. 1dt FAIL
+
+--- laravel.log: Store Order refused when the paid order was booked ---
+1002:[2026-12-11 12:41:39] local.ERROR: HTTP request returned status code 400:
+1003-{"meta":{"message":"grand_total not match with calculated price","code":400,"status":"failed"},"data":null}
+
+--- laravel.log: temporary instrumentation of FetchDeliveryRates (removed before the fix) ---
+[2026-12-11 12:43:48] local.DEBUG: L1DEBUG quote {"item_value":208000,"url":"checkout",} 
+[2026-12-11 12:43:49] local.DEBUG: L1DEBUG quote {"item_value":187200,"url":"checkout/shipping-option",} 
+[2026-12-11 12:43:50] local.DEBUG: L1DEBUG quote {"item_value":208000,"url":"checkout",} 

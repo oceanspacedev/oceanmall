@@ -13,6 +13,8 @@ use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
+use Shopper\Payment\Enum\TransactionStatus;
+use Shopper\Payment\Enum\TransactionType;
 use Shopper\Payment\Models\PaymentTransaction;
 
 final readonly class VerifyPaymentProof
@@ -26,41 +28,70 @@ final readonly class VerifyPaymentProof
         ?string $bankReference = null,
         ?string $notes = null,
     ): OrderPaymentProof {
-        $order = Order::query()->findOrFail($proof->order_id);
+        return DB::transaction(function () use ($proof, $actor, $verifiedAmount, $bankReference, $notes): OrderPaymentProof {
+            $proof = OrderPaymentProof::query()->lockForUpdate()->findOrFail($proof->id);
 
-        if ($order->status === OrderStatus::Cancelled || $order->payment_status === PaymentStatus::Voided) {
-            throw new RuntimeException('Pesanan sudah dibatalkan sehingga bukti bayar tidak dapat disetujui.');
-        }
+            if ($proof->status === OrderPaymentProof::STATUS_APPROVED) {
+                return $proof;
+            }
 
-        $confirmedAmount = $verifiedAmount ?? $proof->transfer_amount ?? (int) $order->price_amount;
-        $ref = trim((string) $bankReference) !== ''
-            ? trim((string) $bankReference)
-            : 'proof-'.$proof->id.'-'.$order->number;
+            if ($proof->status !== OrderPaymentProof::STATUS_PENDING) {
+                throw new RuntimeException('Bukti transfer sudah ditinjau.');
+            }
 
-        $outcome = $this->markOrderPaid->handle(
-            order: $order,
-            driver: 'manual',
-            reference: $ref,
-            confirmedAmount: $confirmedAmount,
-            transactionMetadata: array_filter([
-                'verified_by' => $actor->id,
-                'proof_id' => $proof->id,
-                'notes' => $notes,
-            ], static fn (mixed $v): bool => $v !== null && $v !== ''),
-        );
+            $order = Order::query()->lockForUpdate()->findOrFail($proof->order_id);
 
-        if ($outcome === MarkOrderPaid::AMOUNT_MISMATCH) {
-            throw new RuntimeException('Nominal transfer yang diverifikasi tidak cocok dengan total tagihan pesanan.');
-        }
+            // A partial refund already has a capture. MarkOrderPaid treats only
+            // Paid as already processed (lane L6 owns that action), so refuse here
+            // before a second approval can write another capture and hide the refund.
+            if ($order->payment_status === PaymentStatus::PartiallyRefunded) {
+                throw new RuntimeException('Pesanan sudah lunas. Bukti transfer tambahan tidak dapat disetujui.');
+            }
 
-        $tx = PaymentTransaction::query()
-            ->where('order_id', $order->id)
-            ->where('driver', 'manual')
-            ->where('reference', $ref)
-            ->latest('id')
-            ->first();
+            // MarkOrderPaid answers cancelled_order for a full refund too, but this order is still open.
+            if ($order->payment_status === PaymentStatus::Refunded && $order->status !== OrderStatus::Cancelled) {
+                throw new RuntimeException('Pembayaran pesanan sudah dikembalikan penuh sehingga bukti bayar tidak dapat disetujui.');
+            }
 
-        return DB::transaction(static function () use ($proof, $actor, $notes, $ref, $tx, $confirmedAmount, $order): OrderPaymentProof {
+            $confirmedAmount = $verifiedAmount ?? $proof->transfer_amount ?? (int) $order->price_amount;
+            $ref = trim((string) $bankReference) !== ''
+                ? trim((string) $bankReference)
+                : 'proof-'.$proof->id.'-'.$order->number;
+
+            $outcome = $this->markOrderPaid->handle(
+                order: $order,
+                driver: 'manual',
+                reference: $ref,
+                confirmedAmount: $confirmedAmount,
+                transactionMetadata: array_filter([
+                    'verified_by' => $actor->id,
+                    'proof_id' => $proof->id,
+                    'notes' => $notes,
+                ], static fn (mixed $v): bool => $v !== null && $v !== ''),
+            );
+
+            if ($outcome === MarkOrderPaid::AMOUNT_MISMATCH) {
+                throw new RuntimeException('Nominal transfer yang diverifikasi tidak cocok dengan total tagihan pesanan.');
+            }
+
+            if ($outcome === MarkOrderPaid::CANCELLED_ORDER || $outcome === MarkOrderPaid::NO_ORDER) {
+                throw new RuntimeException('Pesanan sudah dibatalkan sehingga bukti bayar tidak dapat disetujui.');
+            }
+
+            $tx = PaymentTransaction::query()
+                ->where('order_id', $order->id)
+                ->where('driver', 'manual')
+                ->where('reference', $ref)
+                ->where('type', TransactionType::Capture)
+                ->where('status', TransactionStatus::Success)
+                ->latest('id')
+                ->first();
+
+            if ($outcome === MarkOrderPaid::ALREADY_PROCESSED
+                && ((int) data_get($tx?->metadata, 'proof_id') !== (int) $proof->id || (int) $tx?->amount !== $confirmedAmount)) {
+                throw new RuntimeException('Pesanan sudah lunas. Bukti transfer tambahan tidak dapat disetujui.');
+            }
+
             $proof->forceFill([
                 'status' => OrderPaymentProof::STATUS_APPROVED,
                 'verified_by' => $actor->id,
@@ -89,23 +120,31 @@ final readonly class VerifyPaymentProof
 
     public function reject(OrderPaymentProof $proof, User $actor, string $reason): OrderPaymentProof
     {
-        $cleanReason = trim($reason) !== '' ? trim($reason) : 'Bukti transfer tidak valid / nominal tidak sesuai.';
+        return DB::transaction(static function () use ($proof, $actor, $reason): OrderPaymentProof {
+            $proof = OrderPaymentProof::query()->lockForUpdate()->findOrFail($proof->id);
 
-        $proof->forceFill([
-            'status' => OrderPaymentProof::STATUS_REJECTED,
-            'verified_by' => $actor->id,
-            'verified_at' => now(),
-            'verification_notes' => $cleanReason,
-        ])->save();
+            if ($proof->status !== OrderPaymentProof::STATUS_PENDING) {
+                return $proof;
+            }
 
-        OrderNote::query()->create([
-            'order_id' => $proof->order_id,
-            'user_id' => $actor->id,
-            'type' => OrderNote::TYPE_AUDIT,
-            'body' => sprintf('Bukti transfer #%d ditolak: %s', $proof->id, $cleanReason),
-            'metadata' => ['proof_id' => $proof->id, 'reason' => $cleanReason],
-        ]);
+            $cleanReason = trim($reason) !== '' ? trim($reason) : 'Bukti transfer tidak valid / nominal tidak sesuai.';
 
-        return $proof->refresh();
+            $proof->forceFill([
+                'status' => OrderPaymentProof::STATUS_REJECTED,
+                'verified_by' => $actor->id,
+                'verified_at' => now(),
+                'verification_notes' => $cleanReason,
+            ])->save();
+
+            OrderNote::query()->create([
+                'order_id' => $proof->order_id,
+                'user_id' => $actor->id,
+                'type' => OrderNote::TYPE_AUDIT,
+                'body' => sprintf('Bukti transfer #%d ditolak: %s', $proof->id, $cleanReason),
+                'metadata' => ['proof_id' => $proof->id, 'reason' => $cleanReason],
+            ]);
+
+            return $proof->refresh();
+        });
     }
 }

@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 [chromium] › e2e/readiness/l4/web-agreement.readiness.ts:181:5 › L4 Web agreement › L4-017/L4-018 the shared cart is visible on the Web and a Web order is placed (8.0s)
+
+  1 passed (9.2s)

@@ -1,0 +1,14 @@
+Running on oceanmall_l4
+ > Flow L4-017 Add a product to the signed-in cart in the app
+Launch app "id.oceanmall.app" without stopping app... COMPLETED
+Open oceanmall://... COMPLETED
+Assert that "Promo hari ini" is visible... COMPLETED
+Open oceanmall://product/${PRODUCT_SLUG}... COMPLETED
+Assert that "Beli sekarang" is visible... COMPLETED
+Scrolling DOWN until "${VARIANT}" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "${VARIANT}"... COMPLETED
+Tap on "\+ Keranjang"... COMPLETED
+Open oceanmall://cart... COMPLETED
+Assert that "${PRODUCT_NAME}" is visible... COMPLETED
+Assert that "Checkout \([0-9]+\)" is visible... COMPLETED
+Take screenshot l4-017-app-cart-line... COMPLETED

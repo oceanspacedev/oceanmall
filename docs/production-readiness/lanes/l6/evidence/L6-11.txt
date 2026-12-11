@@ -1,0 +1,19 @@
+# L6-11  2026-12-11T06:57:07Z
+# commit e5786c7
+# database oceanmall_l6_probe (PostgreSQL 17, container oceanmall-qa-pg), cache redis, app http://127.0.0.1:8168, fake Komerce http://127.0.0.1:8169
+
+13:57:10.612  setup: order ORD-20261211-000109 placed through the API with QRIS (QRISLY), QR 90069
+13:57:10.894  RetryMarksFailed, RetryCreatesCharge: "pay again" re-checked the order (open, unpaid) and is inside its QRISLY create call (held)
+13:57:10.914  CustomerPays(1): the customer pays the old QR: {"ok":true,"status":"PAID"}
+    webhook: {"http":200,"body":{"success":true,"message":"Webhook received successfully"}}
+13:57:11.307  StaffRefunds: staff record a full refund
+    refund: {"refund":6}
+    retry: {"created":null}
+13:57:11.638  RetryPersists: the retry saved the new QR
+13:57:11.649  fake Komerce calls during the replay:
+    06:57:10.848	83466	qr-status	90069	PENDING
+    06:57:10.904	83459	pay	90069	PAID
+    06:57:11.214	83459	qr-status	90069	PAID
+    06:57:11.588	83466	qr-create	90070	PENDING
+13:57:11.664  final state:
+{"order":"ORD-20261211-000109","status":"processing","payment_status":"refunded","price_amount":115000,"discount_id":null,"payment_ref":"90070","stock_released_at":null,"transactions":[{"ref":"90069","type":"capture","status":"success","amount":115000},{"ref":"refund-ORD-20261211-000109-1796972231","type":"refund","status":"success","amount":115000},{"ref":"90070","type":"initiate","status":"pending","amount":115000}],"disputes":[],"stock_movements":[{"stockable_id":172,"quantity":-1,"event":"Dipesan untuk pesanan"}],"invoice_number":"INV-202612-00019","notifications":["awaiting_payment","paid"]}

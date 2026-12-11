@@ -1,0 +1,13 @@
+# L3-029 rerun after 8658be8 on :8180 (PostgreSQL, SESSION_DRIVER=redis), npx playwright test -c e2e/readiness/playwright.config.ts integration/l3-029: 1 passed (7.9s)
+# L3-029 run 2026-12-11T18:04:34.872Z: fv-cust-1797012274872@example.com
+/cpanel/customers lists 134 customers
+created in /cpanel/customers/create: {"id":194,"email":"fv-cust-1797012274872@example.com","first_name":"Uji","last_name":"Akhir 1797012274872","phone_number":"081298765432","roles":["user"],"addresses":1,"tokens":0,"sessions":0,"orders":0}
+search "fv-cust-1797012274872@example.com" finds the row
+API login 200, Sanctum token issued; GET /api/v1/auth/me -> 200
+web login ok, GET /account/orders -> 200; state {"id":194,"email":"fv-cust-1797012274872@example.com","first_name":"Uji","last_name":"Akhir 1797012274872","phone_number":"081298765432","roles":["user"],"addresses":1,"tokens":1,"sessions":0,"orders":0}
+/cpanel/customers/194/show shows name, email and the address
+anonymize modal: Anonimkan pelanggan ini Tindakan ini akan menganonimkan semua data pribadi untuk pelanggan ini secara permanen (nama, email, telepon, alamat). Riwayat pesanan akan dipertahankan untuk keperluan akuntansi. Tindakan ini tidak dapat dibatalkan. Batal Ya, anonimkan
+after anonymize: {"id":194,"email":"anonymized_194_fcxnqysu@anonymized.local","first_name":"Dihapus","last_name":"Pelanggan","phone_number":null,"roles":["user"],"addresses":0,"tokens":0,"sessions":0,"orders":0}
+old token GET /api/v1/auth/me -> 401; old web session GET /account/orders -> 302 http://127.0.0.1:8180/login; API login with the old email -> 422
+old web session lands on /login (session.driver=redis)
+search "fv-cust-1797012274872@example.com" finds nothing after anonymize

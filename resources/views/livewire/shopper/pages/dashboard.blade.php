@@ -29,5 +29,7 @@
         </div>
     @endif
 
-    <livewire:oceanmall-dashboard.recent-orders />
+    @if ($canBrowseOrders)
+        <livewire:oceanmall-dashboard.recent-orders />
+    @endif
 </x-shopper::container>

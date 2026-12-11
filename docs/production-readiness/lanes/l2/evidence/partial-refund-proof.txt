@@ -1,0 +1,14 @@
+D-L2-011 proof approval after a partial refund.
+
+Regression, L2 worktree, 2026-12-11:
+php -d memory_limit=1G vendor/bin/phpunit --filter 'test_a_pending_proof_cannot_be_approved_after_a_partial_refund|test_manual_bank_transfer_proof_upload_and_staff_approval_marks_order_paid|test_staff_cancelled_then_refunded_paid_order_stays_in_reports|test_refund_ticket_awaiting_processing_is_not_counted_as_refunded'
+Result: 4 tests, 4 passed, 25 assertions.
+
+Real surface, http://127.0.0.1:8120, Chromium:
+QA_BASE_URL=http://127.0.0.1:8120 npx playwright test -c e2e/readiness/playwright.config.ts l2/partial-refund-proof.readiness.ts
+Result: 1 passed (3.5s).
+Staff opened /cpanel/orders/payment-proofs, approved the second pending proof of a partially refunded order, and the page showed "Pesanan sudah lunas. Bukti transfer tambahan tidak dapat disetujui." The proof stayed pending, payment_status stayed partially_refunded, and the order still had one capture.
+
+MarkOrderPaid.php was not modified. Lane L6 already treats PartiallyRefunded as holding a capture on its own branch (holdsCapture in c2643ad). This lane closes the proof-queue path only.
+
+Finance review items that stay with the operator: settlement export has no refund column, and refunds are reported in the sale's period. See questions.md. The cancelled-then-refunded margin case is covered by 7aeddd9.

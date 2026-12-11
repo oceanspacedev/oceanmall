@@ -13,6 +13,7 @@ use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Discount;
+use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
 
@@ -33,6 +34,7 @@ final class FinanceReportService
         $orders = $this->paidOrdersInRange($from, $to);
         $refundsByOrder = $this->refundsByOrder($orders->pluck('id')->all());
         $shippingByOrder = $this->shippingByOrder($orders->pluck('id')->all());
+        $unitsOut = self::unitsOutOfCancelled($orders);
 
         $summary = [
             'orders' => 0,
@@ -54,7 +56,7 @@ final class FinanceReportService
             $discount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
             $itemsTotal = (int) $order->items->sum(static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity);
             $shipping = (int) ($order->shippingOption?->price ?? ($shippingByOrder[$order->id] ?? max(0, $gross - $itemsTotal + $discount)));
-            $cogs = (int) $order->items->sum(static fn ($item): int => (int) ($item->unit_cost_amount ?? 0) * (int) $item->quantity);
+            $cogs = self::costOfGoods($order, $unitsOut[$order->id] ?? []);
             $refunds = (int) ($refundsByOrder[$order->id] ?? 0);
             $gatewayFee = (int) ($order->gateway_fee ?? 0);
             $netRevenue = max(0, $gross - $refunds);
@@ -143,6 +145,7 @@ final class FinanceReportService
     {
         $orders = $this->paidOrdersInRange($from, $to)->filter(static fn (Order $o): bool => $o->discount_id !== null);
         $refundsByOrder = $this->refundsByOrder($orders->pluck('id')->all());
+        $unitsOut = self::unitsOutOfCancelled($orders);
         $discounts = Discount::query()
             ->whereIn('id', $orders->pluck('discount_id')->filter()->unique()->all())
             ->pluck('code', 'id');
@@ -156,7 +159,7 @@ final class FinanceReportService
             $refunds = (int) ($refundsByOrder[$order->id] ?? 0);
             $netRevenue = max(0, (int) $order->price_amount - $refunds);
             $discount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
-            $cogs = (int) $order->items->sum(static fn ($item): int => (int) ($item->unit_cost_amount ?? 0) * (int) $item->quantity);
+            $cogs = self::costOfGoods($order, $unitsOut[$order->id] ?? []);
             $netMargin = $netRevenue - $cogs - (int) ($order->gateway_fee ?? 0);
 
             if (! isset($grouped[$code])) {
@@ -245,7 +248,7 @@ final class FinanceReportService
                 continue;
             }
 
-            $canRemit = $order->payment_status !== PaymentStatus::Paid;
+            $canRemit = $order->payment_status === PaymentStatus::Pending;
             if ($canRemit) {
                 $summary['cod_unremitted'] += (int) $order->price_amount;
             }
@@ -271,6 +274,67 @@ final class FinanceReportService
     }
 
     /**
+     * Cost of the goods an order sold, from the items' cost snapshot. A
+     * cancelled order sold only the units that never came back into stock.
+     * Every stock movement of an order (checkout reservation, cancel release,
+     * return restock, allocation override) is a Shopper inventory history row
+     * that references the order, so their sum per product is that count.
+     *
+     * @param  array<string, int>|null  $unitsOut  units out of stock per "type:id", loaded when null
+     */
+    public static function costOfGoods(Order $order, ?array $unitsOut = null): int
+    {
+        if ($order->status !== OrderStatus::Cancelled) {
+            return (int) $order->items->sum(static fn ($item): int => (int) ($item->unit_cost_amount ?? 0) * (int) $item->quantity);
+        }
+
+        $unitsOut ??= self::unitsOutOfCancelled(collect([$order]))[$order->id] ?? [];
+
+        // Lines of one product share its units: each unit is booked once, to
+        // the lowest line id first (the ledger names the product, not the line).
+        $cogs = 0;
+        foreach ($order->items->sortBy('id') as $item) {
+            $key = $item->product_type.':'.$item->product_id;
+            $units = min((int) $item->quantity, max(0, $unitsOut[$key] ?? 0));
+            $unitsOut[$key] = ($unitsOut[$key] ?? 0) - $units;
+            $cogs += (int) ($item->unit_cost_amount ?? 0) * $units;
+        }
+
+        return $cogs;
+    }
+
+    /**
+     * Units each cancelled order in $orders still holds out of stock, per
+     * product, in one query for the whole report.
+     *
+     * @param  Collection<int, Order>  $orders
+     * @return array<int, array<string, int>>
+     */
+    private static function unitsOutOfCancelled(Collection $orders): array
+    {
+        $ids = $orders->filter(static fn (Order $order): bool => $order->status === OrderStatus::Cancelled)->pluck('id')->all();
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $unitsOut = [];
+
+        InventoryHistory::query()
+            ->selectRaw('reference_id, stockable_type, stockable_id, SUM(quantity) as quantity')
+            ->where('reference_type', (new Order)->getMorphClass())
+            ->whereIn('reference_id', $ids)
+            ->groupBy('reference_id', 'stockable_type', 'stockable_id')
+            ->toBase()
+            ->get()
+            ->each(static function (object $row) use (&$unitsOut): void {
+                $unitsOut[(int) $row->reference_id][$row->stockable_type.':'.$row->stockable_id] = -(int) $row->quantity;
+            });
+
+        return $unitsOut;
+    }
+
+    /**
      * @return Collection<int, Order>
      */
     private function paidOrdersInRange(CarbonInterface $from, CarbonInterface $to): Collection
@@ -280,8 +344,11 @@ final class FinanceReportService
 
         return Order::query()
             ->with(['items', 'customer', 'paymentMethod', 'shippingOption', 'shippingAddress'])
-            ->where('payment_status', PaymentStatus::Paid->value)
-            ->where('status', '!=', OrderStatus::Cancelled->value)
+            ->whereIn('payment_status', [
+                PaymentStatus::Paid->value,
+                PaymentStatus::PartiallyRefunded->value,
+                PaymentStatus::Refunded->value,
+            ])
             ->where(static function ($query) use ($start, $end): void {
                 $query->whereBetween('paid_at', [$start, $end])
                     ->orWhere(static function ($fallback) use ($start, $end): void {
@@ -304,8 +371,9 @@ final class FinanceReportService
 
         return OrderRefund::query()
             ->whereIn('order_id', $orderIds)
-            ->where('status', '!=', OrderRefundStatus::Rejected->value)
-            ->where('status', '!=', OrderRefundStatus::Cancelled->value)
+            // Money actually returned, the rule RecordOrderRefund uses: a ticket
+            // still awaiting processing is not a refund yet.
+            ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
             ->selectRaw('order_id, SUM(amount) as total_refund')
             ->groupBy('order_id')
             ->pluck('total_refund', 'order_id')

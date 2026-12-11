@@ -1,0 +1,5 @@
+Order ORD-20261211-000051, the delivered and remitted COD scenario order, was aged eight days. The return button was absent before a first internal staff note. Saving that note and refreshing the customer detail made the return button visible again.
+    Locator:  getByRole('button', { name: 'Ajukan retur' })
+    Expected: 0
+    Received: 1
+  1 failed

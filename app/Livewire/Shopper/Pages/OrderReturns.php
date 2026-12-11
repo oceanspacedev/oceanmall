@@ -76,6 +76,22 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                         ->map(static fn (array $item): string => ($item['name'] ?? 'Item').' × '.($item['qty'] ?? 1))
                         ->implode(', '))
                     ->wrap(),
+                TextColumn::make('evidence')
+                    ->label('Bukti')
+                    ->visible(fn (): bool => $this->canOpenEvidence())
+                    ->state(static fn (OrderReturnRequest $record): string => collect(array_keys((array) $record->evidence_paths))
+                        ->map(static fn (int $index): string => sprintf(
+                            '<a href="%s" target="_blank" rel="noopener" class="text-primary-600 underline dark:text-primary-400">Bukti retur %d</a>',
+                            e(route('shopper.orders.returns.evidence', [
+                                'order' => $record->order_id,
+                                'returnRequest' => $record->id,
+                                'index' => $index,
+                            ])),
+                            $index + 1,
+                        ))
+                        ->implode('<br>'))
+                    ->html()
+                    ->placeholder('-'),
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
@@ -229,6 +245,12 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
         return view('shopper.livewire.pages.order-returns', [
             'tabs' => $tabs,
         ])->title('Daftar Retur & RMA');
+    }
+
+    /** The rule of the evidence route and the order page (OrderFileController::showReturnEvidence). */
+    private function canOpenEvidence(): bool
+    {
+        return $this->actor()->isAdmin() || Gate::allows('read_orders');
     }
 
     private function actor(): User

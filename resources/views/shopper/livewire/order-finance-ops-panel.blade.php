@@ -169,6 +169,23 @@
                                 <li>{{ $item['name'] ?? 'Item' }} × {{ $item['qty'] ?? 1 }}</li>
                             @endforeach
                         </ul>
+
+                        @if (filled($ret->evidence_paths) && (auth()->user()?->isAdmin() || \Illuminate\Support\Facades\Gate::any(['read_orders', 'edit_orders'])))
+                            <ul class="flex flex-wrap gap-2">
+                                @foreach (array_keys($ret->evidence_paths) as $index)
+                                    <li>
+                                        <a
+                                            href="{{ route('shopper.orders.returns.evidence', ['order' => $order->id, 'returnRequest' => $ret->id, 'index' => $index]) }}"
+                                            target="_blank"
+                                            rel="noopener"
+                                            class="text-primary-600 underline dark:text-primary-400"
+                                        >
+                                            Bukti retur {{ $index + 1 }}
+                                        </a>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
                     </div>
                 @endforeach
             </div>

@@ -88,6 +88,7 @@ type RegionField = 'state' | 'city' | 'postal_code';
 const props = defineProps<{
     cart: Cart;
     cartContext: CartContext;
+    totalTaxLabel: string;
     savedAddresses: SavedCheckoutAddress[];
     shippingAddress: ShippingAddressForm | null;
     deliveryOptions: DeliveryOption[];
@@ -116,7 +117,7 @@ const props = defineProps<{
     couponCode?: string | null;
 }>();
 
-const { currency, taxLabel } = useShop();
+const { currency } = useShop();
 
 const step = computed<1 | 2 | 3>(() => props.step);
 
@@ -1533,6 +1534,7 @@ const steps = [
                                     "
                                     :return-url="inPageAction.data.return_url"
                                     :total="total"
+                                    :total-tax-label="totalTaxLabel"
                                 />
                             </div>
 
@@ -1545,7 +1547,7 @@ const steps = [
                                         <div class="flex flex-col">
                                             <span
                                                 class="text-xs text-muted-foreground"
-                                                >Total {{ taxLabel }}</span
+                                                >Total {{ totalTaxLabel }}</span
                                             >
                                             <span
                                                 class="text-lg font-semibold text-foreground"
@@ -1747,7 +1749,7 @@ const steps = [
                                     <dt
                                         class="text-base font-semibold text-foreground"
                                     >
-                                        Total {{ taxLabel }}
+                                        Total {{ totalTaxLabel }}
                                     </dt>
                                     <dd
                                         class="text-base font-semibold text-foreground"

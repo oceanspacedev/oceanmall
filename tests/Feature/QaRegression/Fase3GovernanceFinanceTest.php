@@ -533,6 +533,24 @@ final class Fase3GovernanceFinanceTest extends TestCase
         $this->assertCostOfGoodsBooked($order->refresh(), $staff, 60000);
     }
 
+    public function test_cancelled_order_whose_parcel_never_shipped_books_no_cost_of_goods(): void
+    {
+        $staff = User::factory()->create();
+        $manual = PaymentMethod::factory()->create(['slug' => 'bank-transfer', 'driver' => 'manual']);
+        $promo = Discount::factory()->create(['code' => 'HEMAT10']);
+        $inventory = Inventory::factory()->create(['is_default' => true]);
+        $product = Product::factory()->standard()->create(['published_at' => now()->subDay()]);
+        $product->mutateStock($inventory->id, 10);
+        $order = $this->paidOrderWithDiscount($manual, $promo);
+        $this->sellFromWarehouse($order, $product, $inventory, 60000, null);
+
+        resolve(CancelOrderWithProviders::class)->handle($order, true, 'Stok habis', $staff);
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 111000, 'Full refund', $staff);
+
+        $this->assertSame(10, (int) $product->fresh()->stockInventory($inventory->id), 'the unit is put back');
+        $this->assertCostOfGoodsBooked($order->refresh(), $staff, 0);
+    }
+
     public function test_cancelled_split_order_books_only_the_parcel_that_shipped(): void
     {
         $staff = User::factory()->create();

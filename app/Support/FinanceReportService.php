@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Actions\Stock\ReleaseOrderShipmentStock;
 use App\Models\OrderShipment;
+use App\Models\OrderShipmentLine;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -33,6 +35,7 @@ final class FinanceReportService
         $orders = $this->paidOrdersInRange($from, $to);
         $refundsByOrder = $this->refundsByOrder($orders->pluck('id')->all());
         $shippingByOrder = $this->shippingByOrder($orders->pluck('id')->all());
+        $cancelledShipments = $this->shipmentsOfCancelled($orders);
 
         $summary = [
             'orders' => 0,
@@ -54,7 +57,7 @@ final class FinanceReportService
             $discount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
             $itemsTotal = (int) $order->items->sum(static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity);
             $shipping = (int) ($order->shippingOption?->price ?? ($shippingByOrder[$order->id] ?? max(0, $gross - $itemsTotal + $discount)));
-            $cogs = self::costOfGoods($order);
+            $cogs = self::costOfGoods($order, $cancelledShipments[$order->id] ?? collect());
             $refunds = (int) ($refundsByOrder[$order->id] ?? 0);
             $gatewayFee = (int) ($order->gateway_fee ?? 0);
             $netRevenue = max(0, $gross - $refunds);
@@ -143,6 +146,7 @@ final class FinanceReportService
     {
         $orders = $this->paidOrdersInRange($from, $to)->filter(static fn (Order $o): bool => $o->discount_id !== null);
         $refundsByOrder = $this->refundsByOrder($orders->pluck('id')->all());
+        $cancelledShipments = $this->shipmentsOfCancelled($orders);
         $discounts = Discount::query()
             ->whereIn('id', $orders->pluck('discount_id')->filter()->unique()->all())
             ->pluck('code', 'id');
@@ -156,7 +160,7 @@ final class FinanceReportService
             $refunds = (int) ($refundsByOrder[$order->id] ?? 0);
             $netRevenue = max(0, (int) $order->price_amount - $refunds);
             $discount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
-            $cogs = self::costOfGoods($order);
+            $cogs = self::costOfGoods($order, $cancelledShipments[$order->id] ?? collect());
             $netMargin = $netRevenue - $cogs - (int) ($order->gateway_fee ?? 0);
 
             if (! isset($grouped[$code])) {
@@ -271,16 +275,44 @@ final class FinanceReportService
     }
 
     /**
-     * Cost of the goods an order sold. A cancelled order sold none: cancelling
-     * puts its stock back, so its sale and refund stay in the reports but no COGS.
+     * Cost of the goods an order sold, from the items' cost snapshot. A
+     * cancelled order sold only the goods its cancel did not put back into
+     * stock (a parcel already shipped): its sale and refund stay in the
+     * reports, and so does the cost of those parcels' lines.
+     *
+     * @param  Collection<int, OrderShipment>|null  $shipments  the order's shipments with their lines, loaded when null
      */
-    public static function costOfGoods(Order $order): int
+    public static function costOfGoods(Order $order, ?Collection $shipments = null): int
     {
-        if ($order->status === OrderStatus::Cancelled) {
-            return 0;
+        if ($order->status !== OrderStatus::Cancelled) {
+            return (int) $order->items->sum(static fn ($item): int => (int) ($item->unit_cost_amount ?? 0) * (int) $item->quantity);
         }
 
-        return (int) $order->items->sum(static fn ($item): int => (int) ($item->unit_cost_amount ?? 0) * (int) $item->quantity);
+        $shipments ??= OrderShipment::query()->with('lines')->where('order_id', $order->id)->get();
+        $unitCosts = $order->items
+            ->mapWithKeys(static fn ($item): array => [$item->product_type.':'.$item->product_id => (int) ($item->unit_cost_amount ?? 0)]);
+
+        return (int) ReleaseOrderShipmentStock::unreleasedShipments($order, $shipments)
+            ->flatMap(static fn (OrderShipment $shipment) => $shipment->lines)
+            ->sum(static fn (OrderShipmentLine $line): int => (int) ($unitCosts[$line->purchasable_type.':'.$line->purchasable_id] ?? 0) * (int) $line->qty);
+    }
+
+    /**
+     * The shipments, with their lines, of the cancelled orders in $orders: what
+     * costOfGoods() needs for them, in two queries for the whole report.
+     *
+     * @param  Collection<int, Order>  $orders
+     * @return array<int, Collection<int, OrderShipment>>
+     */
+    private function shipmentsOfCancelled(Collection $orders): array
+    {
+        $ids = $orders->filter(static fn (Order $order): bool => $order->status === OrderStatus::Cancelled)->pluck('id')->all();
+
+        if ($ids === []) {
+            return [];
+        }
+
+        return OrderShipment::query()->with('lines')->whereIn('order_id', $ids)->get()->groupBy('order_id')->all();
     }
 
     /**

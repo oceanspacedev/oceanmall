@@ -23,17 +23,13 @@ final class ReleaseOrderShipmentStock
      */
     public function handle(Order $order, ?iterable $onlyShipments = null): void
     {
-        $metadata = $this->metadata($order);
+        $metadata = self::metadata($order);
 
-        // Legacy rows recorded the release under metadata.komerce.
-        $released = data_get($metadata, 'stock_released_at')
-            ?? data_get($metadata, 'komerce.stock_released_at');
-
-        if (is_string($released) && $released !== '') {
+        if (self::releasedWholeOrder($metadata)) {
             return;
         }
 
-        $releasedIds = array_map('intval', (array) ($metadata['released_shipment_ids'] ?? []));
+        $releasedIds = self::releasedShipmentIds($metadata);
 
         $allShipments = OrderShipment::query()
             ->where('order_id', $order->id)
@@ -114,9 +110,55 @@ final class ReleaseOrderShipmentStock
     }
 
     /**
+     * The shipments whose stock is still out of the warehouses after the
+     * releases recorded on the order: none once the whole order was given
+     * back, otherwise every shipment outside released_shipment_ids except an
+     * origin superseded by its reship (its replacement carries the goods).
+     *
+     * @param  Collection<int, OrderShipment>  $shipments  every shipment of the order
+     * @return Collection<int, OrderShipment>
+     */
+    public static function unreleasedShipments(Order $order, Collection $shipments): Collection
+    {
+        $metadata = self::metadata($order);
+
+        if (self::releasedWholeOrder($metadata)) {
+            return $shipments->take(0);
+        }
+
+        $releasedIds = self::releasedShipmentIds($metadata);
+
+        return $shipments->reject(
+            static fn (OrderShipment $shipment): bool => in_array((int) $shipment->id, $releasedIds, true)
+                || self::isSupersededInOrder($shipment, $shipments),
+        )->values();
+    }
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     */
+    private static function releasedWholeOrder(array $metadata): bool
+    {
+        // Legacy rows recorded the release under metadata.komerce.
+        $released = data_get($metadata, 'stock_released_at')
+            ?? data_get($metadata, 'komerce.stock_released_at');
+
+        return is_string($released) && $released !== '';
+    }
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     * @return list<int>
+     */
+    private static function releasedShipmentIds(array $metadata): array
+    {
+        return array_map('intval', array_values((array) ($metadata['released_shipment_ids'] ?? [])));
+    }
+
+    /**
      * @return array<string, mixed>
      */
-    private function metadata(Order $order): array
+    private static function metadata(Order $order): array
     {
         $metadata = $order->getAttribute('metadata');
 

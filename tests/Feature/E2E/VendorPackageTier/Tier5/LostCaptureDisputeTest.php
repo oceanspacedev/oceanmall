@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\E2E\VendorPackageTier\Tier5;
 
 use App\Actions\Orders\MarkOrderPaid;
+use App\Actions\Orders\RecordOrderRefund;
 use App\Models\PaymentDispute;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -85,6 +86,22 @@ final class LostCaptureDisputeTest extends VendorPackageTierTestCase
         $this->postQrislyWebhook(['event' => 'payment.success', 'data' => ['history_id' => '9002', 'status' => 'paid']])
             ->assertOk();
 
+        $this->assertSame(0, PaymentDispute::query()->where('order_id', $order->id)->count());
+    }
+
+    public function test_duplicate_of_a_charge_refunded_during_readback_is_not_a_late_payment(): void
+    {
+        $order = null;
+        $admin = $this->fixtures->createAdmin();
+        $this->fakeQrislyStatus(onFirstReadOfNewQr: static function () use (&$order, $admin): void {
+            resolve(MarkOrderPaid::class)->handle($order, 'komerce', '9002', 50001, 999);
+            resolve(RecordOrderRefund::class)->handle($order->refresh(), 50000, 'Paid in error', $admin);
+        });
+        $order = $this->qrOrderAfterPayAgain();
+
+        $this->postQrislyWebhook(['event' => 'payment.success', 'data' => ['history_id' => '9002']])->assertOk();
+
+        $this->assertSame(PaymentStatus::Refunded, $order->refresh()->payment_status);
         $this->assertSame(0, PaymentDispute::query()->where('order_id', $order->id)->count());
     }
 

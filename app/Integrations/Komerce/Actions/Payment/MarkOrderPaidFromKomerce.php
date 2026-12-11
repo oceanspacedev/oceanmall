@@ -131,10 +131,9 @@ final class MarkOrderPaidFromKomerce
         }
 
         if ($status === MarkOrderPaid::CANCELLED_ORDER) {
-            // Cancelled between the remote lookup and the row lock, yet Komerce says captured.
-            $this->alertPaidAfterCancellation($order->refresh(), $paymentId, $provider);
-
-            return 'paid_after_cancel';
+            // Closure includes a full refund. Classify the verified charge
+            // against the current capture, just as on a later redelivery.
+            return $this->handleCancelledOrder($order->refresh(), $paymentId, $provider, $transaction, $verifyEvenIfUnentitled, $remotePayment);
         }
 
         if ($status === MarkOrderPaid::ALREADY_PROCESSED) {
@@ -222,26 +221,30 @@ final class MarkOrderPaidFromKomerce
         string $provider,
         ?PaymentTransaction $transaction,
         bool $verifyEvenIfUnentitled = false,
+        ?array $capturedPayment = null,
     ): string {
         if (in_array($order->payment_status, [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded, PaymentStatus::Refunded], true)) {
-            return $this->recordDoublePayment($order, $paymentId, $provider, $transaction, $verifyEvenIfUnentitled)
+            return $this->recordDoublePayment($order, $paymentId, $provider, $transaction, $verifyEvenIfUnentitled, $capturedPayment)
                 ?? 'cancelled_order';
         }
 
-        $retrieved = $this->retrieve($paymentId, $provider, $verifyEvenIfUnentitled);
-        if (! $retrieved instanceof PaymentResult) {
-            return 'lookup_failed';
-        }
-        if ($retrieved->status !== 'captured') {
-            return $verifyEvenIfUnentitled ? 'not_paid' : 'cancelled_order';
+        if ($capturedPayment === null) {
+            $retrieved = $this->retrieve($paymentId, $provider, $verifyEvenIfUnentitled);
+            if (! $retrieved instanceof PaymentResult) {
+                return 'lookup_failed';
+            }
+            if ($retrieved->status !== 'captured') {
+                return $verifyEvenIfUnentitled ? 'not_paid' : 'cancelled_order';
+            }
+            $capturedPayment = (array) ($retrieved->data['raw_response'] ?? []);
         }
 
-        $this->alertPaidAfterCancellation($order, $paymentId, $provider);
+        $this->alertPaidAfterCancellation($order, $paymentId, $provider, $this->remoteAmount($capturedPayment, $provider));
 
         return 'paid_after_cancel';
     }
 
-    private function alertPaidAfterCancellation(Order $order, string $paymentId, string $provider): void
+    private function alertPaidAfterCancellation(Order $order, string $paymentId, string $provider, ?int $amount): void
     {
         report(new KomercePaidAfterCancellation($order->number, $paymentId, $provider));
 
@@ -250,7 +253,7 @@ final class MarkOrderPaidFromKomerce
             driver: KomerceDriver::CODE,
             type: PaymentDispute::TYPE_PAID_AFTER_CANCELLATION,
             reference: $paymentId,
-            amount: (int) $order->price_amount,
+            amount: $amount ?? (int) $order->price_amount,
             expectedAmount: (int) $order->price_amount,
             currencyCode: (string) $order->currency_code,
             reason: "Dana Komerce ({$provider}) masuk setelah pesanan dibatalkan.",

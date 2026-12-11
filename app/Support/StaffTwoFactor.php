@@ -33,6 +33,12 @@ final class StaffTwoFactor
             || (filled($user->two_factor_secret) && filled($user->two_factor_confirmed_at));
     }
 
+    /** Required two-factor with no factor yet: only the setup on /cpanel/profile is open. */
+    public static function mustEnrol(User $user): bool
+    {
+        return (bool) config('shopper.auth.require_two_factor', false) && ! self::holds($user);
+    }
+
     public static function passed(User $user): bool
     {
         return (string) session(self::SESSION_KEY) === (string) $user->getKey();

@@ -104,13 +104,14 @@ final class EnsureStaffHasTwoFactor
             return redirect()->route('cpanel.two-factor.show');
         }
 
-        if (! (bool) config('shopper.auth.require_two_factor', false)) {
+        if (! StaffTwoFactor::mustEnrol($user)) {
             return $next($request);
         }
 
-        // Shopper sends an unconfigured store to initialize and a refusal to
-        // forbidden; refusing those here would bounce between them and profile.
-        if ($request->routeIs('shopper.profile', 'shopper.logout', 'shopper.login', 'shopper.initialize', 'shopper.forbidden')) {
+        // Shopper sends a refusal to forbidden; refusing it here would bounce
+        // between it and profile. The profile page opens before the store is
+        // initialized (ShopperDashboardAfterTwoFactorSetup), so the wizard waits.
+        if ($request->routeIs('shopper.profile', 'shopper.logout', 'shopper.login', 'shopper.forbidden')) {
             return $next($request);
         }
 
@@ -149,11 +150,7 @@ final class EnsureStaffHasTwoFactor
             return StaffTwoFactor::passed($user);
         }
 
-        if (! (bool) config('shopper.auth.require_two_factor', false)) {
-            return true;
-        }
-
-        return array_diff($components, self::SETUP_COMPONENTS) === [];
+        return ! StaffTwoFactor::mustEnrol($user) || array_diff($components, self::SETUP_COMPONENTS) === [];
     }
 
     /**

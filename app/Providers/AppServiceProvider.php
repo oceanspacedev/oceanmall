@@ -11,6 +11,7 @@ use App\Enums\OrderNotificationType;
 use App\Http\Middleware\AuthenticateShopperIdentity;
 use App\Http\Middleware\DispatchShopperForStaffOnly;
 use App\Http\Middleware\EnsureStaffHasTwoFactor;
+use App\Http\Middleware\ShopperDashboardAfterTwoFactorSetup;
 use App\Http\Responses\CpanelStaffLoginResponse;
 use App\Listeners\CancelShipmentsOnOrderCancelled;
 use App\Listeners\FulfillShipmentsOnOrderPaid;
@@ -93,6 +94,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(StockAllocator::class, AllocationPlanStockAllocator::class);
         $this->app->bind(DispatchShopper::class, DispatchShopperForStaffOnly::class);
         $this->app->bind(ShopperAuthenticate::class, AuthenticateShopperIdentity::class);
+        $this->app->bind(ShopperDashboardMiddleware::class, ShopperDashboardAfterTwoFactorSetup::class);
 
         $this->registerShopperAddons();
 

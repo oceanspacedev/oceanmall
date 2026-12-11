@@ -45,8 +45,11 @@
 
         @vite(['resources/css/app.css', 'resources/js/app.ts', "resources/js/pages/{$page['component']}.vue"])
         <x-inertia::head>
-            <title>{{ config('app.name', 'OceanMall') }}</title>
+            <title>{{ isset($seo) ? $seo['title'].' - '.config('app.name', 'OceanMall') : config('app.name', 'OceanMall') }}</title>
         </x-inertia::head>
+        @isset($seo)
+            @include('partials.seo')
+        @endisset
     </head>
     <body class="font-sans antialiased">
         <x-inertia::app />

@@ -25,9 +25,12 @@ use App\Support\PaymentLogos;
 use App\Support\ProviderQuotaRegistry;
 use Database\Seeders\CarrierSeeder;
 use Database\Seeders\PaymentMethodSeeder;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Foundation\CachesRoutes;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Psr\Log\LogLevel;
@@ -99,6 +102,7 @@ final class KomerceServiceProvider extends ServiceProvider
         ], 'komerce-config');
 
         $this->registerDrivers();
+        $this->registerRateLimiters();
         $this->registerRoutes();
         $this->registerCommands();
         $this->registerSchedules();
@@ -126,6 +130,20 @@ final class KomerceServiceProvider extends ServiceProvider
 
         Shipping::extend(RajaOngkirDriver::CODE, static fn (): RajaOngkirDriver => resolve(RajaOngkirDriver::class));
         Shipping::extend(KomerceShippingDriver::CODE, static fn (): KomerceShippingDriver => resolve(KomerceShippingDriver::class));
+    }
+
+    /**
+     * Each webhook has its own budget: a burst of delivery updates never
+     * delays a paid callback, and the storefront's limits never count them.
+     */
+    private function registerRateLimiters(): void
+    {
+        foreach (['payment', 'delivery', 'qrisly'] as $webhook) {
+            RateLimiter::for(
+                'komerce-webhook-'.$webhook,
+                static fn (Request $request): Limit => Limit::perMinute((int) config('komerce.webhook_per_minute'))->by((string) $request->ip()),
+            );
+        }
     }
 
     /**

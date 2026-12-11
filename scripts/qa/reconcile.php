@@ -26,6 +26,7 @@ use App\Support\OrderPaymentType;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderItem;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Product;
 use Shopper\Core\Models\ProductVariant;
@@ -61,14 +62,16 @@ try {
         ->when(! $all && $only === null, static fn ($q) => $q->whereNotNull('metadata'))
         ->when($only !== null, static fn ($q) => $q->where('number', $only))
         ->orderBy('id')
-        ->get(['id', 'number', 'status', 'payment_status', 'price_amount', 'discount_id', 'paid_at', 'invoice_number', 'metadata', 'payment_method_id']);
+        ->get(['id', 'number', 'status', 'payment_status', 'price_amount', 'tax_amount', 'discount_id', 'paid_at', 'invoice_number', 'metadata', 'payment_method_id']);
     $ids = $orders->pluck('id')->all();
     if ($only !== null && $orders->isEmpty()) {
         $flag('ORDER_NOT_FOUND', "order {$only}", 'requested order does not exist', '--order');
     }
 
     $txns = DB::table($t('payment_transactions'))->whereIn('order_id', $ids)->get(['id', 'order_id', 'type', 'status', 'amount', 'currency_code', 'reference', 'driver', 'metadata'])->groupBy('order_id');
-    $items = DB::table($t('order_items'))->whereIn('order_id', $ids)->get(['order_id', 'quantity', 'unit_price_amount', 'discount_amount'])->groupBy('order_id');
+    $items = DB::table($t('order_items'))->whereIn('order_id', $ids)->get(['id', 'order_id', 'quantity', 'unit_price_amount', 'discount_amount'])->groupBy('order_id');
+    $taxLines = DB::table($t('order_tax_lines'))->where('taxable_type', (new OrderItem)->getMorphClass())
+        ->whereIn('taxable_id', $items->flatten()->pluck('id')->all())->get(['taxable_id', 'rate', 'amount'])->groupBy('taxable_id');
     $shipments = DB::table('order_shipments')->whereIn('order_id', $ids)->get(['order_id', 'id', 'cost', 'status', 'awb', 'tracking_number'])->groupBy('order_id');
     $refunds = DB::table($t('order_refunds'))->whereIn('order_id', $ids)->whereIn('status', ['refunded', 'partial_refund'])->get(['id', 'order_id', 'amount', 'currency', 'reference', 'payment_transaction_id', 'payment_dispute_id'])->groupBy('order_id');
     $codMethods = PaymentMethod::query()->get(['id', 'slug', 'metadata'])
@@ -121,15 +124,29 @@ try {
             $flag('PAID_INVOICED', $subject, 'paid without paid_at or invoice_number', 'app/Listeners/RecordOrderPaidFinancials.php:13');
         }
 
-        // price = items - item discounts + shipping (prices include tax).
+        // price = items - item discounts + shipping, + the order's tax when it
+        // was added on top. An inclusive zone keeps the tax inside the prices,
+        // an exclusive one adds it (vendor/shopper/cart/src/Pipelines/Calculate.php:13).
+        // The zone may have changed since: each item's stored tax line shows
+        // which of the two formulas computed it (SystemTaxProvider::calculateTaxAmount()).
         $orderShipments = $shipments->get($order->id, collect());
         if ($orderShipments->isNotEmpty()) {
             $orderItems = $items->get($order->id, collect());
+            $taxAdded = $orderItems->contains(static function ($item) use ($taxLines): bool {
+                $gross = (int) $item->unit_price_amount * (int) $item->quantity;
+
+                return $taxLines->get($item->id, collect())->contains(static fn ($line): bool => (int) $line->amount > 0
+                    && (int) $line->amount === (int) round($gross * (float) $line->rate / 100)
+                    && (int) $line->amount !== (int) round($gross - $gross / (1 + (float) $line->rate / 100)));
+            });
+            $tax = $taxAdded ? (int) $order->tax_amount : 0;
             $expected = (int) $orderItems->sum(static fn ($i): int => (int) $i->unit_price_amount * (int) $i->quantity)
                 - (int) $orderItems->sum('discount_amount')
-                + (int) $orderShipments->sum('cost');
+                + (int) $orderShipments->sum('cost')
+                + $tax;
             if ($expected !== $price) {
-                $flag('ORDER_TOTAL', $subject, "price {$price} but items - discounts + shipping = {$expected}", 'app/Actions/CreateOrder.php:149');
+                $sum = $taxAdded ? "items - discounts + shipping + tax {$tax}" : 'items - discounts + shipping (tax inside the prices)';
+                $flag('ORDER_TOTAL', $subject, "price {$price} but {$sum} = {$expected}", 'app/Actions/CreateOrder.php:148');
             }
         }
 

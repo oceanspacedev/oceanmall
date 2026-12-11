@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\StaffTwoFactor;
 use Closure;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -24,7 +25,9 @@ use Symfony\Component\HttpFoundation\Response;
  * only one of them may have asked. The same holds for Fortify's routes that
  * create, replace, confirm or read a factor: they ask only for the password, so
  * a session that has not passed could otherwise enrol a factor of its own and
- * use it on the challenge. Without one, it is required when
+ * use it on the challenge; the storefront security page sends it to the code
+ * screen, since Fortify's state check there deletes an unconfirmed secret.
+ * Without one, it is required when
  * `shopper.auth.require_two_factor` is on, and until then staff reach only the
  * profile page and their own account components, to set it up.
  */
@@ -64,8 +67,9 @@ final class EnsureStaffHasTwoFactor
     {
         $isLivewireUpdate = $this->isLivewireUpdate($request);
         $managesFactor = $request->routeIs(self::FACTOR_ROUTES);
+        $isFactorPage = $request->routeIs('security.edit');
 
-        if (! $isLivewireUpdate && ! $managesFactor && ! $this->isCpanelRequest($request)) {
+        if (! $isLivewireUpdate && ! $managesFactor && ! $isFactorPage && ! $this->isCpanelRequest($request)) {
             return $next($request);
         }
 
@@ -101,10 +105,10 @@ final class EnsureStaffHasTwoFactor
                 $request->session()->put('url.intended', $request->fullUrl());
             }
 
-            return redirect()->route('cpanel.two-factor.show');
+            return Inertia::location(route('cpanel.two-factor.show'));
         }
 
-        if (! StaffTwoFactor::mustEnrol($user)) {
+        if ($isFactorPage || ! StaffTwoFactor::mustEnrol($user)) {
             return $next($request);
         }
 

@@ -118,6 +118,63 @@ final class StaffTwoFactorFactorRoutesTest extends TestCase
         $this->get(route('shopper.dashboard'))->assertOk();
     }
 
+    /** A storefront factor set up in an earlier session and never confirmed. */
+    private function pendingStorefrontSecret(): array
+    {
+        return [
+            'two_factor_secret' => Fortify::currentEncrypter()->encrypt(self::SECRET),
+            'two_factor_recovery_codes' => Fortify::currentEncrypter()->encrypt(json_encode(['pending-recovery-one'])),
+            'two_factor_confirmed_at' => null,
+        ];
+    }
+
+    /**
+     * Fortify marks the start of a setup on the first visit to the security
+     * page and drops the unconfirmed secret on a visit in a later second.
+     */
+    private function openedTheSecurityPageAMinuteAgo(): void
+    {
+        $this->withSession(['two_factor_empty_at' => time() - 60, 'two_factor_confirming_at' => time() - 60]);
+    }
+
+    public function test_the_security_page_keeps_a_pending_setup_until_the_factor_is_passed(): void
+    {
+        $admin = $this->admin([
+            'store_two_factor_secret' => encrypt(self::SECRET),
+            'store_two_factor_recovery_codes' => encrypt(json_encode(['cpanel-recovery-one'])),
+            ...$this->pendingStorefrontSecret(),
+        ]);
+
+        $this->post('/login', ['email' => $admin->email, 'password' => 'password'])->assertRedirect();
+        $this->confirmPassword();
+        $this->openedTheSecurityPageAMinuteAgo();
+
+        $response = $this->get(route('security.edit'));
+
+        $this->assertNotNull($admin->refresh()->two_factor_secret);
+        $response->assertRedirect(route('cpanel.two-factor.show'));
+        $this->withHeader('X-Inertia', 'true')->get(route('security.edit'))
+            ->assertStatus(409)
+            ->assertHeader('X-Inertia-Location', route('cpanel.two-factor.show'));
+        $this->flushHeaders();
+
+        $this->post(route('cpanel.two-factor.store'), ['code' => $this->otp()])
+            ->assertRedirect(route('security.edit'));
+        $this->get(route('security.edit'))->assertOk();
+    }
+
+    public function test_customers_keep_fortifys_cleanup_of_an_unfinished_setup(): void
+    {
+        $customer = User::factory()->create($this->pendingStorefrontSecret());
+        $this->actingAs($customer);
+        $this->confirmPassword();
+        $this->openedTheSecurityPageAMinuteAgo();
+
+        $this->get(route('security.edit'))->assertOk();
+
+        $this->assertNull($customer->refresh()->two_factor_secret);
+    }
+
     public function test_customers_manage_their_own_factor_as_before(): void
     {
         $customer = User::factory()->create([

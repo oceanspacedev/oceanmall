@@ -85,7 +85,12 @@ final readonly class CancelOrderWithProviders
         }
     }
 
-    private function cancel(Order $order, bool $throughPaymentProvider, string $reason, ?User $actor): Order
+    public function expireLocally(Order $order): Order
+    {
+        return $this->cancel($order, false, 'Payment expired', null, onlyWhileAwaitingPayment: true);
+    }
+
+    private function cancel(Order $order, bool $throughPaymentProvider, string $reason, ?User $actor, bool $onlyWhileAwaitingPayment = false): Order
     {
         if ($order->status === OrderStatus::Cancelled) {
             event(new OrderCancelled($order));
@@ -125,10 +130,16 @@ final readonly class CancelOrderWithProviders
             }
         }
 
-        $cancelled = DB::transaction(function () use ($order, $paid, $throughPaymentProvider, $reason, $actor): ?Order {
+        $cancelled = DB::transaction(function () use ($order, $paid, $throughPaymentProvider, $reason, $actor, $onlyWhileAwaitingPayment): ?Order {
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
 
             if ($order->status === OrderStatus::Cancelled) {
+                return null;
+            }
+
+            // A capture does not take OrderPaymentLock. Recheck the scheduler's
+            // eligibility under the row lock, not on its earlier candidate.
+            if ($onlyWhileAwaitingPayment && ($order->status !== OrderStatus::New || $order->payment_status !== PaymentStatus::Pending)) {
                 return null;
             }
 

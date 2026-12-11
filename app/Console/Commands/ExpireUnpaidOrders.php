@@ -117,8 +117,11 @@ final class ExpireUnpaidOrders extends Command
                         continue;
                     }
 
-                    $cancel->handle($order, throughPaymentProvider: false);
-                    $expired++;
+                    if ($cancel->expireLocally($order)->status === OrderStatus::Cancelled) {
+                        $expired++;
+                    } else {
+                        $skipped++;
+                    }
                 } catch (Throwable $e) {
                     report($e);
                     $this->warn("Order #{$order->id}: {$e->getMessage()}");
@@ -158,8 +161,11 @@ final class ExpireUnpaidOrders extends Command
                         continue;
                     }
 
-                    $cancel->handle($order->refresh(), throughPaymentProvider: false);
-                    $expired++;
+                    if ($cancel->expireLocally($order)->status === OrderStatus::Cancelled) {
+                        $expired++;
+                    } else {
+                        $skipped++;
+                    }
                 } catch (Throwable $e) {
                     report($e);
                     $this->warn("Order #{$order->id}: {$e->getMessage()}");

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\QaRegression;
 
 use App\Actions\CreateOrder;
+use App\Actions\Orders\CancelOrderWithProviders;
 use App\Actions\Orders\RecordOrderRefund;
 use App\Actions\Warehouse\OverrideAllocation;
 use App\DTO\AllocationPlan;
@@ -27,6 +28,7 @@ use Illuminate\Support\Facades\Gate;
 use Laravel\Fortify\Fortify;
 use Livewire\Livewire;
 use Shopper\Cart\Models\Cart;
+use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
@@ -40,6 +42,7 @@ use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderAddress;
 use Shopper\Core\Models\OrderItem;
+use Shopper\Core\Models\OrderRefund;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Setting;
 use Shopper\Core\Models\Zone;
@@ -392,5 +395,69 @@ final class Fase3GovernanceFinanceTest extends TestCase
         $this->assertSame(222000, $settlement['summary']['net_settlement']);
         $this->assertSame(0, $settlement['summary']['cod_unremitted']);
         $this->assertSame([false, false], array_column($settlement['cod_orders'], 'can_remit'));
+    }
+
+    public function test_staff_cancelled_then_refunded_paid_order_stays_in_reports(): void
+    {
+        $staff = User::factory()->create();
+        $manual = PaymentMethod::factory()->create(['slug' => 'bank-transfer', 'driver' => 'manual']);
+        $order = Order::factory()->create([
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Unfulfilled,
+            'payment_method_id' => $manual->id,
+            'price_amount' => 111000,
+            'paid_at' => now(),
+            'currency_code' => 'IDR',
+        ]);
+
+        resolve(CancelOrderWithProviders::class)->handle($order, true, 'Stok habis', $staff);
+        // The ticket the cpanel cancel dialog opens for a paid order (OrderDetail::cancelOrderAction).
+        OrderRefund::query()->create([
+            'order_id' => $order->id,
+            'status' => OrderRefundStatus::Awaiting,
+            'amount' => 111000,
+            'currency' => 'IDR',
+            'reason' => 'Tiket refund otomatis pembatalan',
+        ]);
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 111000, 'Full refund', $staff);
+
+        $order->refresh();
+        $this->assertSame(OrderStatus::Cancelled, $order->status);
+        $this->assertSame(PaymentStatus::Refunded, $order->payment_status);
+
+        $margin = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now());
+        $this->assertSame(1, $margin['summary']['orders']);
+        $this->assertSame(111000, $margin['summary']['gross'], 'paid sale missing from margin report');
+        $this->assertSame(111000, $margin['summary']['refunds']);
+        $this->assertSame(0, $margin['summary']['net_revenue']);
+    }
+
+    public function test_refund_ticket_awaiting_processing_is_not_counted_as_refunded(): void
+    {
+        $manual = PaymentMethod::factory()->create(['slug' => 'bank-transfer', 'driver' => 'manual']);
+        $order = Order::factory()->create([
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Unfulfilled,
+            'payment_method_id' => $manual->id,
+            'price_amount' => 111000,
+            'paid_at' => now(),
+            'currency_code' => 'IDR',
+        ]);
+        foreach ([OrderRefundStatus::Awaiting, OrderRefundStatus::Pending, OrderRefundStatus::Treatment] as $status) {
+            OrderRefund::query()->create([
+                'order_id' => $order->id,
+                'status' => $status,
+                'amount' => 50000,
+                'currency' => 'IDR',
+                'reason' => 'Belum diproses',
+            ]);
+        }
+
+        $margin = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now());
+        $this->assertSame(111000, $margin['summary']['gross']);
+        $this->assertSame(0, $margin['summary']['refunds']);
+        $this->assertSame(111000, $margin['summary']['net_revenue']);
     }
 }

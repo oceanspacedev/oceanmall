@@ -76,6 +76,8 @@ final class CreateOrder
 
         try {
             return DB::transaction(function () use ($cart, $checkout): Order {
+                $this->lockCoupon($cart);
+
                 try {
                     $this->validateAndRefreshCartLines($cart);
                     $this->sanitizeCouponBeforeOrder($cart);
@@ -655,6 +657,25 @@ final class CreateOrder
         }
 
         $cart->refresh();
+    }
+
+    /**
+     * Orders that use the same coupon go one at a time, from before anything
+     * in their transaction references the discount. Writing a cart line
+     * adjustment takes a FOR KEY SHARE lock on the discount row, and
+     * reserving a use then locks it FOR UPDATE: two checkouts that both
+     * held the shared lock deadlocked on PostgreSQL.
+     */
+    private function lockCoupon(Cart $cart): void
+    {
+        if (blank($cart->coupon_code)) {
+            return;
+        }
+
+        Discount::query()
+            ->whereRaw('lower(code) = ?', [mb_strtolower(trim((string) $cart->coupon_code))])
+            ->lockForUpdate()
+            ->value('id');
     }
 
     private function sanitizeCouponBeforeOrder(Cart $cart): void

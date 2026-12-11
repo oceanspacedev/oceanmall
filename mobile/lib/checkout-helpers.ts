@@ -9,6 +9,10 @@ import { formatMoney, parseApiDate } from '@/lib/format';
 
 export const PIN_POINT_REGEX = /^\s*-?\d{1,2}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?\s*$/;
 
+export function destinationResultScrollTarget(y: number, topOffset = 64): number {
+  return Math.max(0, y - topOffset);
+}
+
 export function etaLabel(value?: string | number | null): string | null {
   if (value === null || value === undefined || value === '') {
     return 'Estimasi belum tersedia';

@@ -152,23 +152,27 @@ final class ProviderNeutralDataMigrationTest extends TestCase
         $migration->up();
 
         $addressMeta = json_decode((string) DB::table(shopper_table('user_addresses'))->where('id', $address->id)->value('metadata'), true);
+        ksort($addressMeta);
         // Copied, not moved: an instance of the previous release still reads the legacy keys.
-        $this->assertSame([
+        $expectedAddressMeta = [
+            'destination_driver' => 'rajaongkir',
+            'destination_id' => '17547',
+            'destination_label' => 'MELAWAI',
+            'note' => 'pagar hijau',
+            'pin_point' => '-6.24,106.80',
             'rajaongkir_destination_id' => '17547',
             'rajaongkir_destination_label' => 'MELAWAI',
             'rajaongkir_pin_point' => '-6.24,106.80',
-            'note' => 'pagar hijau',
-            'destination_id' => '17547',
-            'destination_label' => 'MELAWAI',
-            'pin_point' => '-6.24,106.80',
-            'destination_driver' => 'rajaongkir',
-        ], $addressMeta);
+        ];
+        $this->assertSame($expectedAddressMeta, $addressMeta);
 
         $orderMeta = json_decode((string) DB::table(shopper_table('orders'))->where('id', $order->id)->value('metadata'), true);
         $this->assertSame(['channel_code' => 'BCA'], $orderMeta['komerce']);
+        $shippingAddressMeta = $orderMeta['shipping_address'];
+        ksort($shippingAddressMeta);
         $this->assertSame(
-            ['city' => 'Jakarta', 'rajaongkir_destination_id' => '152', 'destination_id' => '152', 'destination_driver' => 'rajaongkir'],
-            $orderMeta['shipping_address'],
+            ['city' => 'Jakarta', 'destination_driver' => 'rajaongkir', 'destination_id' => '152', 'rajaongkir_destination_id' => '152'],
+            $shippingAddressMeta,
         );
 
         $migration->down();

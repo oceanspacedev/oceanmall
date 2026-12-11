@@ -66,8 +66,10 @@ final class KomerceDriverStandardComplianceTest extends TestCase
     public function test_create_va_uppercases_channel_normalizes_phone_and_caps_order_id_at_100_chars(): void
     {
         $this->configurePaymentApi();
-        $longOrderNo = 'ORD-'.str_repeat('X', 120);
-        $order = $this->createOrderForAmount(25000, $longOrderNo, '+62 (812) 3456-7890');
+        $order = $this->createOrderForAmount(25000, 'ORD-STD-LONG', '+62 (812) 3456-7890');
+        // sh_orders.number is varchar(32) in PostgreSQL; assign an overlong value
+        // in memory to exercise KomerceDriver's 100-character order_id cap.
+        $order->number = 'ORD-'.str_repeat('X', 120);
 
         Http::fake([
             'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([

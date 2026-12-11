@@ -39,9 +39,17 @@ final class KomerceUatCommandTest extends TestCase
             'inventory_rajaongkir_origins',
             'volume_monitoring_oncall',
         ], array_column($payload['json']['gates'], 'id'));
+        $connection = (string) config('database.default');
+        $driver = (string) config('database.connections.'.$connection.'.driver', $connection);
+        $expectedDbGateStatus = in_array($driver, ['sqlite', ''], true) ? 'FAIL' : 'PARTIAL';
+
         $this->assertContains($this->gate($payload, 'live_sandbox_pay_to_awb')['status'], ['FAIL', 'BLOCKED']);
         $this->assertSame('FAIL', $this->gate($payload, 'production_keys_and_webhook')['status']);
-        $this->assertSame('FAIL', $this->gate($payload, 'production_database_and_backup')['status']);
+        $dbGate = $this->gate($payload, 'production_database_and_backup');
+        $this->assertSame($expectedDbGateStatus, $dbGate['status']);
+        if ($expectedDbGateStatus === 'PARTIAL') {
+            $this->assertStringContainsString('backup', $dbGate['detail']);
+        }
         $this->assertSame('FAIL', $this->gate($payload, 'queue_worker_and_scheduler')['status']);
         $this->assertSame('FAIL', $this->gate($payload, 'volume_monitoring_oncall')['status']);
     }

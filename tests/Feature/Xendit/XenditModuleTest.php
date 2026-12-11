@@ -128,7 +128,8 @@ final class XenditModuleTest extends TestCase
         $this->assertSame(0, PaymentMethod::query()->where('driver', XenditDriver::CODE)->where('is_enabled', true)->count());
 
         $metadata = json_decode((string) PaymentMethod::query()->where('slug', 'xendit-va-bri')->value('metadata'), true);
-        $this->assertSame(['payment_type' => 'bank_transfer', 'channel_code' => 'BRI'], $metadata);
+        ksort($metadata);
+        $this->assertSame(['channel_code' => 'BRI', 'payment_type' => 'bank_transfer'], $metadata);
     }
 
     public function test_seeded_methods_are_enabled_with_a_key_except_cards_and_reseeding_keeps_staff_choice(): void

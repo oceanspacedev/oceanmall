@@ -31,7 +31,7 @@ final class EnsureOrderShipments
      */
     public function handle(Order $order): Collection
     {
-        $existing = OrderShipment::query()->where('order_id', $order->id)->get();
+        $existing = OrderShipment::query()->where('order_id', $order->id)->orderBy('id')->get();
 
         if ($existing->isNotEmpty()) {
             return $existing;

@@ -1,0 +1,4 @@
+== sign out so the login screen is reachable
+Running on oceanmall_l4
+ > Flow helper sign out
+Launch app "id.oceanmall.app" without stopping app...

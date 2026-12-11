@@ -119,3 +119,16 @@ Android Bundled 65ms node_modules/expo-router/entry.js (1 module)
 Android Bundled 49ms node_modules/expo-router/entry.js (1 module)
  LOG  [native-intent] initial oceanmall:/// -> /
  LOG  [native-intent] link oceanmall:// -> /
+ LOG  [native-intent] link oceanmall:// -> /
+ LOG  [native-intent] link oceanmall:// -> /
+ LOG  [native-intent] link oceanmall:// -> /
+ LOG  [native-intent] link oceanmall:// -> /
+ LOG  [native-intent] link oceanmall:// -> /
+ LOG  [native-intent] link oceanmall:// -> /
+ LOG  [native-intent] link oceanmall:// -> /
+ LOG  [native-intent] link oceanmall:// -> /
+Android Bundled 58ms node_modules/expo-router/entry.js (1 module)
+ LOG  [native-intent] initial oceanmall:/// -> /
+Android Bundled 46ms node_modules/expo-router/entry.js (1 module)
+ LOG  [native-intent] initial oceanmall://product/minimo-kabel-data-4-in-1-240w-crossbody-lanyard-dsf04 -> /product/minimo-kabel-data-4-in-1-240w-crossbody-lanyard-dsf04
+ LOG  [native-intent] link oceanmall:// -> /

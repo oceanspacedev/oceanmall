@@ -106,6 +106,7 @@ Payment details are entered on the payment provider's own pages only, never in t
 | Order history | Order list, tracking | Yes | Purchases > Purchase History | Financial info > Purchase history |
 | Account ID and guest cart token | Keep the session and the cart | Yes | Identifiers > User ID | Personal info > User IDs |
 | Product reviews (rating, title, text; shown publicly with the reviewer's name) | Product pages | Yes | User Content > Other User Content | App activity > Other user-generated content |
+| Return photos (optional, only the photos the customer attaches to a return request; seen by the customer and order staff) | Return / warranty claims | Yes | User Content > Photos or Videos | Photos and videos > Photos |
 
 Purpose for every row: **App functionality** only (not analytics, not advertising, not personalization).
 Collection is required for checkout and optional for browsing. Account deletion and the deletion URL that Play Data

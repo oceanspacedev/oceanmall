@@ -56,12 +56,21 @@ import {
   trimmedAwb,
 } from '@/lib/order-helpers';
 import { canReviewOrder, isCancelled, orderStage, orderSteps } from '@/lib/order-status';
+import {
+  addEvidencePhotos,
+  evidenceSkippedMessage,
+  RETURN_EVIDENCE_MAX_FILES,
+  RETURN_UPLOAD_TIMEOUT_MS,
+  type EvidencePhoto,
+} from '@/lib/return-evidence';
 import { getSecureItem, setSecureItem } from '@/lib/storage';
 import { COLORS } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { useRefresh } from '@/lib/use-refresh';
 import { ripple } from '@/lib/ripple';
 import { cn } from '@/lib/utils';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import {
   Link,
   Stack,
@@ -71,6 +80,7 @@ import {
   useRouter,
 } from 'expo-router';
 import {
+  Camera,
   Check,
   CircleAlert,
   CircleCheckBig,
@@ -78,12 +88,14 @@ import {
   CreditCard,
   FileText,
   Headset,
+  ImagePlus,
   MapPin,
   PackageOpen,
   Receipt,
   Star,
   Store,
   Truck,
+  X,
   XCircle,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -141,6 +153,7 @@ export default function OrderScreen() {
   const [returnReason, setReturnReason] = useState('Barang rusak / cacat');
   const [returnDescription, setReturnDescription] = useState('');
   const [returnQuantities, setReturnQuantities] = useState<Record<number, number>>({});
+  const [returnPhotos, setReturnPhotos] = useState<EvidencePhoto[]>([]);
   const [proofOpen, setProofOpen] = useState(false);
   const [proofBank, setProofBank] = useState('');
   const [proofSenderName, setProofSenderName] = useState('');
@@ -632,6 +645,58 @@ export default function OrderScreen() {
     });
   }
 
+  // Gallery photos come through the system picker (no photo-library permission is requested);
+  // the camera asks for its permission on first use.
+  async function addReturnPhotos(source: 'library' | 'camera') {
+    const remaining = RETURN_EVIDENCE_MAX_FILES - returnPhotos.length;
+    if (remaining <= 0) {
+      return;
+    }
+    const options: ImagePicker.ImagePickerOptions = {
+      mediaTypes: ['images'],
+      quality: 0.7,
+      // JPEG instead of the HEIC originals, which the return API refuses.
+      preferredAssetRepresentationMode:
+        ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+    };
+    try {
+      if (source === 'camera') {
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permission.granted) {
+          toast.show({
+            tone: 'error',
+            message: 'Izin kamera belum diberikan. Aktifkan di Pengaturan, atau pilih dari galeri.',
+            bottomOffset: BAR_OFFSET,
+          });
+          return;
+        }
+      }
+      const result =
+        source === 'camera'
+          ? await ImagePicker.launchCameraAsync(options)
+          : await ImagePicker.launchImageLibraryAsync({
+              ...options,
+              allowsMultipleSelection: true,
+              selectionLimit: remaining,
+            });
+      if (result.canceled) {
+        return;
+      }
+      const { photos, skipped } = addEvidencePhotos(returnPhotos, result.assets);
+      setReturnPhotos(photos);
+      const notice = evidenceSkippedMessage(skipped);
+      if (notice) {
+        toast.show({ tone: 'error', message: notice, bottomOffset: BAR_OFFSET });
+      }
+    } catch {
+      toast.show({
+        tone: 'error',
+        message: 'Foto belum bisa ditambahkan. Coba lagi, ya.',
+        bottomOffset: BAR_OFFSET,
+      });
+    }
+  }
+
   async function submitReturnRequest() {
     if (!order || busy) {
       return;
@@ -649,19 +714,34 @@ export default function OrderScreen() {
       setError('Pilih minimal 1 barang yang ingin diretur.');
       return;
     }
+    const form = new FormData();
+    form.append('reason', returnReason);
+    if (returnDescription.trim()) {
+      form.append('description', returnDescription.trim());
+    }
+    items.forEach((item, index) => {
+      form.append(`items[${index}][order_item_id]`, String(item.order_item_id));
+      form.append(`items[${index}][qty]`, String(item.qty));
+    });
+    for (const photo of returnPhotos) {
+      // React Native uploads { uri, name, type } as a file part.
+      form.append('evidence[]', {
+        uri: photo.uri,
+        name: photo.name,
+        type: photo.type,
+      } as unknown as Blob);
+    }
     const orderNumber = order.number;
     await run('return', async () => {
       const res = await api<{ data: OrderDetail }>(`/orders/${orderNumber}/returns`, {
         method: 'POST',
-        body: JSON.stringify({
-          reason: returnReason,
-          description: returnDescription.trim() || null,
-          items,
-        }),
+        body: form,
+        timeoutMs: returnPhotos.length > 0 ? RETURN_UPLOAD_TIMEOUT_MS : undefined,
       });
       applyOrder(res.data);
       setReturnOpen(false);
       setReturnDescription('');
+      setReturnPhotos([]);
       toast.show({
         tone: 'success',
         message: 'Pengajuan retur (RMA) terkirim.',
@@ -1237,6 +1317,62 @@ export default function OrderScreen() {
                           </View>
                         );
                       })}
+                    {Platform.OS !== 'web' ? (
+                      <View className="gap-2">
+                        <Text className="text-[12px] font-semibold">
+                          Foto bukti (opsional, maks {RETURN_EVIDENCE_MAX_FILES} foto, 5 MB per
+                          foto)
+                        </Text>
+                        {returnPhotos.length > 0 ? (
+                          <View className="flex-row flex-wrap gap-2">
+                            {returnPhotos.map((photo, index) => (
+                              <View key={photo.uri} className="relative">
+                                <Image
+                                  source={{ uri: photo.uri }}
+                                  contentFit="cover"
+                                  accessibilityLabel={`Foto bukti ${index + 1}`}
+                                  style={{ width: 64, height: 64, borderRadius: 4 }}
+                                />
+                                <Pressable
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Hapus foto bukti ${index + 1}`}
+                                  hitSlop={8}
+                                  onPress={() =>
+                                    setReturnPhotos((current) =>
+                                      current.filter((item) => item.uri !== photo.uri)
+                                    )
+                                  }
+                                  className="absolute -right-1.5 -top-1.5 h-6 w-6 items-center justify-center rounded-full bg-foreground">
+                                  <Icon as={X} size={12} className="text-white" />
+                                </Pressable>
+                              </View>
+                            ))}
+                          </View>
+                        ) : null}
+                        {returnPhotos.length < RETURN_EVIDENCE_MAX_FILES ? (
+                          <View className="flex-row flex-wrap gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={busy}
+                              onPress={() => void addReturnPhotos('camera')}
+                              className="min-h-10 rounded-sm border-om-navy">
+                              <Icon as={Camera} size={14} className="text-om-navy" />
+                              <Text className="text-[12px] font-bold text-om-navy">Ambil foto</Text>
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={busy}
+                              onPress={() => void addReturnPhotos('library')}
+                              className="min-h-10 rounded-sm border-om-navy">
+                              <Icon as={ImagePlus} size={14} className="text-om-navy" />
+                              <Text className="text-[12px] font-bold text-om-navy">Pilih foto</Text>
+                            </Button>
+                          </View>
+                        ) : null}
+                      </View>
+                    ) : null}
                     <View className="flex-row gap-2">
                       <Button
                         size="sm"

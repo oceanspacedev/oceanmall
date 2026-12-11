@@ -12,11 +12,22 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 use Spatie\Permission\Models\Role;
 
+/**
+ * Inviting a team member is for administrators only: a manager holding
+ * access_setting could otherwise mint staff accounts.
+ */
 class CreateTeamMember extends \Shopper\Livewire\SlideOvers\CreateTeamMember
 {
+    public function mount(): void
+    {
+        parent::mount();
+        $this->ensureAdministrator();
+    }
+
     public function store(): void
     {
         $this->authorize('access_setting');
+        $this->ensureAdministrator();
 
         $data = $this->form->getState();
         $data['email'] = User::normalizeEmail((string) ($data['email'] ?? ''));
@@ -37,31 +48,14 @@ class CreateTeamMember extends \Shopper\Livewire\SlideOvers\CreateTeamMember
 
         /** @var Role $role */
         $role = Role::findById((int) $data['role_id']);
-        $adminRoleName = (string) config('shopper.admin.roles.admin');
-        $userRoleName = (string) config('shopper.admin.roles.user');
-        $actor = shopper()->auth()->user();
 
-        if ($role->name === $userRoleName || ($role->name === $adminRoleName && ! $actor?->isAdmin())) {
+        if ($role->name === (string) config('shopper.admin.roles.user')) {
             Notification::make()
-                ->title('Hanya administrator utama yang dapat menetapkan peran ini.')
+                ->title('Peran pelanggan tidak dapat diberikan kepada anggota tim.')
                 ->danger()
                 ->send();
 
             return;
-        }
-
-        if (! $actor?->isAdmin()) {
-            $missingPermission = $role->permissions
-                ->contains(static fn ($permission): bool => ! $actor?->hasPermissionTo($permission->name));
-
-            if ($missingPermission) {
-                Notification::make()
-                    ->title('Anda tidak dapat menetapkan peran dengan izin yang lebih tinggi dari akun Anda.')
-                    ->danger()
-                    ->send();
-
-                return;
-            }
         }
 
         $userModel = config('auth.providers.users.model');
@@ -112,5 +106,10 @@ class CreateTeamMember extends \Shopper\Livewire\SlideOvers\CreateTeamMember
         }
 
         return $schema;
+    }
+
+    private function ensureAdministrator(): void
+    {
+        abort_unless((bool) shopper()->auth()->user()?->isAdmin(), 403);
     }
 }

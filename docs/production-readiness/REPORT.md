@@ -1,6 +1,6 @@
 # Laporan kesiapan produksi OceanMall
 
-Diperbarui 2026-12-11 13:20 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
+Diperbarui 2026-12-11 13:25 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
 
 ## Rekomendasi
 
@@ -45,7 +45,7 @@ Hasilnya digabung ke [`scenarios.tsv`](scenarios.tsv) saat lane melapor.
 |---|---|---|---|---|
 | L1 | Siklus prabayar: VA dan QRIS, booking kurir, tracking, terima barang, kedaluwarsa, batal, refund | PostgreSQL + Redis | Claude Opus 5.5 | berjalan |
 | L2 | COD, transfer manual, retur, refund, keuangan dan ekspor | PostgreSQL + Redis | Codex GPT-6.2 Sol | selesai. Review: 5 commit diterima, 2 perlu perubahan. Menunggu putaran perbaikan |
-| L3 | Katalog, inventori, promo, pengaturan, role dan permission | PostgreSQL + Redis | Gemini 4 Neon | terhenti (kuota). 13 PASS, 19 belum dites. Perbaikan aksesnya sedang direview |
+| L3 | Katalog, inventori, promo, pengaturan, role dan permission | PostgreSQL + Redis | Gemini 4 Neon | terhenti (kuota). 13 PASS, 19 belum dites. Review: 4 commit diterima, 3 perlu perubahan. Putaran perbaikan berjalan |
 | L4 | Aplikasi Android di emulator, kesesuaian dengan Web | SQLite | Claude Opus 5.5 | berjalan |
 | L5A | Advisory dan upgrade dependency | SQLite | Codex GPT-6.2 Sol | selesai dan sudah digabung ke hub |
 | L5B | Otorisasi dan batas akses, kontrak API | SQLite | Claude Opus 5.5 | berjalan |
@@ -140,6 +140,42 @@ akan direview model dari keluarga lain sebelum digabung.
 | D-L3-007 | low | terbuka | Route `/cpanel/setting/analytics` yang tidak tertaut di UI menjawab HTTP 500 |
 
 Severity dalam kurung berarti lane belum mengisi tingkatnya. Hub menetapkannya saat review.
+
+### Review perbaikan L3 (akses staf, role, 2FA)
+
+Direview Claude Opus 5.5 (keluarga model lain dari pembuatnya), selesai 13:20 WIB. Hasil lengkap
+ada di [reviews/l3-r1.md](reviews/l3-r1.md). Tiap perbaikan yang dicabut membuat test-nya gagal,
+dan tidak ada assertion yang dilemahkan.
+
+| Commit | Defect | Putusan |
+|---|---|---|
+| `1e4338e` | D-L3-001 halaman tim dan aksi khusus admin | diterima |
+| `6a802ef` | D-L3-005 login staf membalas pesan, bukan HTTP 500 | diterima |
+| `fd49f5c` | D-L3-006 listener Livewire dipulihkan | diterima |
+| `bfeed6e` | D-L3-008 keranjang menolak ubah jumlah produk yang tidak tersedia | diterima |
+| `99b09ed` | D-L3-002 role dan permission | perlu perubahan |
+| `068cae0` | D-L3-003 izin baca order di faktur | perlu perubahan |
+| `619a032` | D-L3-004 kewajiban 2FA di semua route | perlu perubahan, paling serius |
+
+Tiga celah yang masih terbuka menurut reviewer, masing-masing dibuktikan dengan test:
+
+- **2FA masih bisa dilewati.** Admin yang belum mendaftar 2FA diarahkan ke halaman profil. Dari
+  sana satu request Livewire bisa membuka panel "buat anggota tim" dan membuat akun staf baru.
+- **Manager masih bisa mengundang staf.** Manager yang hanya punya `access_setting` bisa
+  mengundang anggota baru ke role manager.
+- **Faktur pajak terbuka untuk izin yang salah.** Staf dengan `browse_orders` tanpa `read_orders`
+  ditolak di detail order tetapi bisa membuka faktur pajaknya.
+
+Dua hal lain dari review ini:
+
+- **2FA dianggap aktif sebelum kode dikonfirmasi.** Shopper menghitung 2FA aktif begitu secret
+  disimpan. Menekan "aktifkan" sudah memenuhi kewajiban walau QR tidak pernah dipindai. Ini
+  perilaku vendor dan sudah ada sebelumnya.
+- **Catatan deploy.** Setelah Shopper 2.12.4 dan kewajiban 2FA aktif di produksi, semua staf yang
+  sudah punya 2FA akan keluar otomatis satu kali setelah deploy.
+
+Putaran perbaikan untuk L2 dan L3 berjalan sejak 13:22 WIB di Claude Opus 5.5. Hasilnya tetap
+harus direview model dari vendor lain sebelum digabung.
 
 ## Defect dari hub
 

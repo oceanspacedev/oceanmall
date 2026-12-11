@@ -1,0 +1,33 @@
+APP_ENV=production on the L7 scratch PostgreSQL database. Fake indicator flags only.
+$ BACKUP_DISK=<fixture> SENTRY_LARAVEL_DSN=<fixture> NIGHTWATCH_ENABLED=true php artisan config:cache
+
+ INFO Configuration cached successfully. 
+
+$ php artisan route:cache
+
+ INFO Routes cached successfully. 
+
+$ php artisan event:cache
+
+ INFO Events cached successfully. 
+
+$ php artisan view:cache
+
+
+ INFO Blade templates cached successfully. 
+
+$ php artisan komerce:uat --json --skip-live-probe (indicator env variables absent)
+exit=1
+APP_ENV=production db_driver=pgsql state=111
+runtime_env BACKUP_DISK=absent
+runtime_env DB_BACKUP_PATH=absent
+runtime_env SENTRY_LARAVEL_DSN=absent
+runtime_env NIGHTWATCH_ENABLED=absent
+live_sandbox_pay_to_awb=BLOCKED
+production_keys_and_webhook=FAIL
+production_database_and_backup=PASS
+queue_worker_and_scheduler=PASS
+inventory_rajaongkir_origins=FAIL
+volume_monitoring_oncall=PARTIAL
+$ rg env\( app/Integrations/Komerce/Console/KomerceUat.php
+no matches

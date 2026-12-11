@@ -21,12 +21,14 @@ use Shopper\Livewire\SlideOvers\ShipmentAddEvent as ShopperShipmentAddEvent;
  */
 final class ShipmentAddEvent extends ShopperShipmentAddEvent
 {
+    use AuthorizesAsFulfilment;
+
     public function save(): void
     {
         $provider = $this->providerName();
 
         if ($provider !== null) {
-            $this->authorize('edit_orders');
+            $this->authorize('manage-order-fulfillment');
 
             Notification::make()
                 ->title("Status kirim hanya dari {$provider}.")

@@ -30,12 +30,14 @@ use Throwable;
  */
 final class CreateShippingLabel extends BaseCreateShippingLabel
 {
+    use AuthorizesAsFulfilment;
+
     #[Locked]
     public ?int $targetShipmentId = null;
 
     public function mount(): void
     {
-        $this->authorize('edit_orders');
+        $this->authorize('manage-order-fulfillment');
 
         $allShipments = OrderShipment::query()
             ->where('order_id', $this->order->id)
@@ -200,7 +202,7 @@ final class CreateShippingLabel extends BaseCreateShippingLabel
             return;
         }
 
-        $this->authorize('edit_orders');
+        $this->authorize('manage-order-fulfillment');
         $provider = $fulfiller->name();
 
         try {

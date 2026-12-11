@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use RuntimeException;
 use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
@@ -175,7 +176,15 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
         $returnRequest = OrderReturnRequest::query()->where('order_id', $this->order->id)->findOrFail($returnId);
-        resolve(ProcessReturnRequest::class)->approve($returnRequest, $actor);
+
+        try {
+            resolve(ProcessReturnRequest::class)->approve($returnRequest, $actor);
+        } catch (RuntimeException $e) {
+            $this->returnRefused($e);
+
+            return;
+        }
+
         $this->dispatch('order.updated');
         Notification::make()->title('Pengajuan retur disetujui.')->success()->send();
     }
@@ -187,7 +196,15 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
 
         $returnRequest = OrderReturnRequest::query()->where('order_id', $this->order->id)->findOrFail($returnId);
         $defaultInv = Inventory::query()->orderByDesc('is_default')->value('id');
-        resolve(ProcessReturnRequest::class)->restock($returnRequest, $actor, $defaultInv ? (int) $defaultInv : null);
+
+        try {
+            resolve(ProcessReturnRequest::class)->restock($returnRequest, $actor, $defaultInv ? (int) $defaultInv : null);
+        } catch (RuntimeException $e) {
+            $this->returnRefused($e);
+
+            return;
+        }
+
         $this->dispatch('order.updated');
         Notification::make()->title('Stok retur berhasil dikembalikan ke gudang.')->success()->send();
     }
@@ -198,7 +215,15 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
         $returnRequest = OrderReturnRequest::query()->where('order_id', $this->order->id)->findOrFail($returnId);
-        resolve(ProcessReturnRequest::class)->reject($returnRequest, $actor, 'Ditolak oleh tim CS.');
+
+        try {
+            resolve(ProcessReturnRequest::class)->reject($returnRequest, $actor, 'Ditolak oleh tim CS.');
+        } catch (RuntimeException $e) {
+            $this->returnRefused($e);
+
+            return;
+        }
+
         $this->dispatch('order.updated');
         Notification::make()->title('Pengajuan retur ditolak.')->warning()->send();
     }
@@ -278,6 +303,12 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
             'returns' => OrderReturnRequest::query()->where('order_id', $this->order->id)->latest('id')->get(),
             'refundedTotal' => $this->refundedTotal(),
         ]);
+    }
+
+    private function returnRefused(RuntimeException $e): void
+    {
+        $this->dispatch('order.updated');
+        Notification::make()->title('Gagal memproses retur.')->body($e->getMessage())->danger()->send();
     }
 
     private function refundedTotal(): int

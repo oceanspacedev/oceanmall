@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
+use RuntimeException;
 use Shopper\Core\Models\Inventory;
 
 #[Layout('shopper::components.layouts.app')]
@@ -132,11 +133,18 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                         $actor = $this->actor();
                         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
-                        resolve(ProcessReturnRequest::class)->approve(
-                            $record,
-                            $actor,
-                            filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null,
-                        );
+                        try {
+                            resolve(ProcessReturnRequest::class)->approve(
+                                $record,
+                                $actor,
+                                filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null,
+                            );
+                        } catch (RuntimeException $e) {
+                            self::notifyRefused($e);
+
+                            return;
+                        }
+
                         Notification::make()->title('Retur disetujui.')->success()->send();
                     }),
                 Action::make('restockReturn')
@@ -159,7 +167,15 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                         abort_unless($actor->isAdmin() || Gate::allows('manage-order-fulfillment'), 403);
 
                         $inventoryId = isset($data['inventory_id']) ? (int) $data['inventory_id'] : null;
-                        resolve(ProcessReturnRequest::class)->restock($record, $actor, $inventoryId);
+
+                        try {
+                            resolve(ProcessReturnRequest::class)->restock($record, $actor, $inventoryId);
+                        } catch (RuntimeException $e) {
+                            self::notifyRefused($e);
+
+                            return;
+                        }
+
                         Notification::make()->title('Stok retur dikembalikan.')->success()->send();
                     }),
                 Action::make('rejectReturn')
@@ -180,47 +196,23 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                         $actor = $this->actor();
                         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
-                        resolve(ProcessReturnRequest::class)->reject(
-                            $record,
-                            $actor,
-                            trim((string) ($data['notes'] ?? 'Ditolak oleh CS.')),
-                        );
+                        try {
+                            resolve(ProcessReturnRequest::class)->reject(
+                                $record,
+                                $actor,
+                                trim((string) ($data['notes'] ?? 'Ditolak oleh CS.')),
+                            );
+                        } catch (RuntimeException $e) {
+                            self::notifyRefused($e);
+
+                            return;
+                        }
+
                         Notification::make()->title('Retur ditolak.')->warning()->send();
                     }),
             ])
             ->emptyStateHeading('Belum ada pengajuan retur (RMA)')
             ->emptyStateDescription('Pengajuan retur barang dari pelanggan akan muncul di sini untuk ditinjau CS & gudang.');
-    }
-
-    public function approve(int $id): void
-    {
-        $actor = $this->actor();
-        abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
-
-        $row = OrderReturnRequest::query()->findOrFail($id);
-        resolve(ProcessReturnRequest::class)->approve($row, $actor);
-        Notification::make()->title('Retur disetujui.')->success()->send();
-    }
-
-    public function restock(int $id): void
-    {
-        $actor = $this->actor();
-        abort_unless($actor->isAdmin() || Gate::allows('manage-order-fulfillment'), 403);
-
-        $row = OrderReturnRequest::query()->findOrFail($id);
-        $defaultInv = Inventory::query()->orderByDesc('is_default')->value('id');
-        resolve(ProcessReturnRequest::class)->restock($row, $actor, $defaultInv ? (int) $defaultInv : null);
-        Notification::make()->title('Stok retur dikembalikan.')->success()->send();
-    }
-
-    public function reject(int $id): void
-    {
-        $actor = $this->actor();
-        abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
-
-        $row = OrderReturnRequest::query()->findOrFail($id);
-        resolve(ProcessReturnRequest::class)->reject($row, $actor, 'Ditolak oleh CS.');
-        Notification::make()->title('Retur ditolak.')->warning()->send();
     }
 
     public function render(): View
@@ -251,6 +243,11 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
     private function canOpenEvidence(): bool
     {
         return $this->actor()->isAdmin() || Gate::allows('read_orders');
+    }
+
+    private static function notifyRefused(RuntimeException $e): void
+    {
+        Notification::make()->title('Gagal memproses retur.')->body($e->getMessage())->danger()->send();
     }
 
     private function actor(): User

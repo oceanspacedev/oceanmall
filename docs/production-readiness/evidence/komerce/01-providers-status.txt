@@ -1,0 +1,7 @@
++----------+------------------------------------------------------------+---------------+--------------------+
+| Section | Setting | Sells through | Keyed, standing by |
++----------+------------------------------------------------------------+---------------+--------------------+
+| payment | (empty: first configured, set PAYMENT_PROVIDER to choose) | komerce | - |
+| shipping | (empty: first configured, set SHIPPING_PROVIDER to choose) | komerce | - |
++----------+------------------------------------------------------------+---------------+--------------------+
+Providers standing by take no new orders; they still finish the orders they already hold.

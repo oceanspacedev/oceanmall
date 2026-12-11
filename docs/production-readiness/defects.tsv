@@ -1,0 +1,3 @@
+id	severity	status	area	title	evidence	root_cause	fix	regression_test	found
+D-001	high	open	ci	CI is red on the staging head: ESLint fails, so the build and PHPUnit steps never ran for the last two commits	gh run 48708801688 (de63c69), gh run 48706121453 (ca85024)	resources/js/pages/shop/cart.vue:85 breaks @stylistic/padding-line-between-statements			2026-12-11
+D-002	low	open	docs	README clone URL points at github.com/kungfufafa/oceanmall, not the oceanspacedev repository	README.md "Setup Development (Lokal)"				2026-12-11

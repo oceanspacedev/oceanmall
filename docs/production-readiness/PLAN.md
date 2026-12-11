@@ -1,0 +1,78 @@
+# OceanMall production readiness: run plan
+
+This folder is the durable state of the readiness run. A new session resumes from here:
+read this file, then the last rows of `decisions.tsv`, then `scenarios.tsv` and `defects.tsv`.
+
+- Branch: `qa/production-readiness`, cut from `origin/staging` at `de63c69` on 2026-12-11.
+- Worktree: `/Users/apriansyahrs/Documents/Code/oceanmall-qa` (the operator's own checkout is never written to).
+- Live report: [`REPORT.md`](REPORT.md). Setup steps: [`SETUP.md`](SETUP.md).
+- Scenario matrix: [`scenarios.tsv`](scenarios.tsv). Defects: [`defects.tsv`](defects.tsv). Decision trail: [`decisions.tsv`](decisions.tsv).
+
+## Goal
+
+Prove that OceanMall can run as a real commerce business, from a customer's first visit through
+fulfilment, finance and after-sales, on the existing Web and Android apps, before production launch.
+No rebuild and no unneeded architecture change.
+
+## Done means (all true at one commit of this branch)
+
+| # | Criterion | Check that can fail |
+|---|---|---|
+| 1 | Local setup is reproducible | `scripts/qa/from-zero.sh` exits 0 in a fresh worktree and the storefront answers 200 |
+| 2 | Web and Android build and run | `npm run build` exits 0; the Android build exits 0; the app signs in on an emulator against the local backend |
+| 3 | Launch-critical flows verified | every `critical=yes` row in `scenarios.tsv` is PASS with an evidence path; no FAIL |
+| 4 | Komerce sandbox validated | every Komerce row is PASS on the real sandbox, or labelled mocked / production-only / blocked with the cause |
+| 5 | Data stays consistent | the reconcile check reports zero mismatches for orders, payments, stock and ledgers; Web and Android show the same orders |
+| 6 | Money and stock are right | totals, discounts, shipping, refunds and stock movements match hand-computed expectations in the scenarios |
+| 7 | No release blockers | no open `critical` or `high` row in `defects.tsv` |
+| 8 | Security boundaries hold | every authorization scenario is PASS |
+| 9 | Failure and recovery behave | every failure/recovery scenario is PASS |
+| 10 | Nothing regressed | PHPUnit, ESLint, vue-tsc, mobile check + tests and the Playwright suite are green at that commit |
+| 11 | Risks documented | `REPORT.md` has every section and ends with GO, CONDITIONAL GO or NO-GO |
+
+A scenario is PASS only with evidence produced by driving the real surface (browser, emulator,
+sandbox API, database). A green unit test alone is not a PASS.
+
+## Rules of the run
+
+- Sandbox only. Payment and Delivery calls go to `api-sandbox.collaborator.komerce.id`. No production transaction, no deploy.
+- Keys live only in the gitignored `.env`. They never enter git, logs, reports or agent briefs.
+- The operator's checkout at `/Users/apriansyahrs/Documents/Code/oceanmall` is read-only for this run. Its `.env`, database and uncommitted work stay as they are.
+- Fixes land as commits on `fix/*` branches, each with a regression test and a review by a model from another vendor, then merge into this branch. Nothing is pushed to `staging` and no PR merges without the operator.
+- No assertion is weakened and no validation bypassed to make a check pass.
+- An unclear business rule is escalated in `REPORT.md`, not invented.
+
+## Rigor
+
+High for money, stock, authorization and provider code: reproduction first, root cause named, regression test, cross-vendor review, affected scenarios rerun.
+Normal for presentation defects: fix, check on the real screen, rerun the scenario.
+
+## Phases
+
+Riskiest unknown first. Each box closes only with a decision-trail row that carries evidence.
+
+- [ ] **P0 Frame.** Plan, trail, report skeleton.
+- [ ] **P1 Environment from zero.** Install, configure, migrate, seed, build, serve, queue, scheduler. Baseline every automated suite. Fix the red CI on `staging`.
+- [ ] **P2 Komerce sandbox.** Probe each product with the real keys. Record which capabilities are entitled.
+- [ ] **P3 Android.** Emulator, build, launch, sign in against the local backend.
+- [ ] **P4 Business map.** Features, roles, rules and integrations read from the code into `inventory/`, then the scenario matrix.
+- [ ] **P5 Scenario lanes.** Each lane owns complete cross-role lifecycles on its own app instance and database.
+  - [ ] L1 Prepaid lifecycle: VA / QRIS, paid, fulfilment, tracking, received, review; expiry, cancel, refund.
+  - [ ] L2 COD and manual transfer: COD rules and remittance, payment proof, returns, refunds, finance reconciliation.
+  - [ ] L3 Catalog, inventory, promotions, admin operations, roles and permissions.
+  - [ ] L4 Android customer journeys and Web/Android synchronisation.
+  - [ ] L5 Security and authorization, API contract.
+  - [ ] L6 Data integrity: money, stock, concurrency. Includes the formal check of the order/payment state machine.
+  - [ ] L7 Production parity: PostgreSQL, Octane, config cache, scheduler, queue, production seed.
+- [ ] **P6 Fix and retest.** One owner per defect, independent review, merge, rerun.
+- [ ] **P7 Close.** Full regression at the final commit, report, trail audit, cross-model review of the trail, recommendation.
+
+## Known limits found while grounding
+
+| Limit | Effect | Handling |
+|---|---|---|
+| Komerce cannot call a laptop, and no tunnel tool is installed | Real webhook delivery cannot be observed locally | Webhook endpoints are exercised with locally signed replays and `komerce:simulate-payment`; real delivery is reported as NOT TESTED unless a tunnel URL is registered in Collaborator |
+| `KOMERCE_QRISLY_QRIS_ID` is empty | QRISLY stays off; QRIS goes through the Payment API | Verify the fallback; QRISLY itself is BLOCKED until a QRIS id exists |
+| The attached phone shows `unauthorized` in adb | It cannot be driven | An emulator is created from the installed Android 36 image |
+| T3 device hub is off for this environment | T3 device tools are unavailable | adb and Maestro are used directly |
+| Docker (OrbStack) is not running | No local PostgreSQL yet | L7 starts it, or installs PostgreSQL, before the parity run |

@@ -1,0 +1,62 @@
+appId: id.oceanmall.app
+name: L4-005 Sign out, wrong password, sign in with a mixed-case email
+tags:
+  - launch-critical
+env:
+  EMAIL: l4qa.register1@gmail.com
+  EMAIL_MIXED_CASE: L4QA.Register1@Gmail.com
+  PASSWORD: Oceanmall#2026x
+---
+# Precondition: signed in as EMAIL.
+# Reuse the running app: a cold start of the debug build takes minutes on a shared host.
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: 'Akun'
+    timeout: 120000
+- tapOn: 'Akun'
+- scrollUntilVisible:
+    element: 'Keluar'
+- tapOn: 'Keluar'
+- extendedWaitUntil:
+    visible: 'Keluar dari akun?'
+    timeout: 10000
+- takeScreenshot: l4-005-confirm-logout
+# Native Android alert: the positive button.
+- tapOn:
+    id: 'android:id/button1'
+- scrollUntilVisible:
+    element: 'Masuk'
+    direction: UP
+- assertVisible: 'Daftar'
+- takeScreenshot: l4-005-guest
+- tapOn: 'Masuk'
+- extendedWaitUntil:
+    visible: 'contoh@email.com'
+    timeout: 30000
+- tapOn: 'contoh@email.com'
+- inputText: ${EMAIL_MIXED_CASE}
+- tapOn: 'Masukkan kata sandi'
+- inputText: wrong-password-L4
+- hideKeyboard
+- tapOn:
+    text: 'Masuk'
+    enabled: true
+- extendedWaitUntil:
+    visible: 'Email atau kata sandi salah.'
+    timeout: 30000
+- takeScreenshot: l4-005-wrong-password
+# The password field shows bullets once it holds text.
+- tapOn: '•+'
+- eraseText: 40
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: 'Masuk'
+    enabled: true
+# Only a signed-in Akun tab has the profile header ("<name>, <email>. Buka profil").
+- extendedWaitUntil:
+    visible: '.*Buka profil'
+    timeout: 60000
+- assertNotVisible: 'Email atau kata sandi salah.'
+- takeScreenshot: l4-005-signed-in

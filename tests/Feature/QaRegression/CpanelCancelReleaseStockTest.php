@@ -446,7 +446,7 @@ final class ExpiringPayDriver extends Driver implements ExpiresPayments, Reconci
         return true;
     }
 
-    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired'): Order
+    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired', bool $onlyWhileAwaitingPayment = true): Order
     {
         $order->forceFill([
             'status' => OrderStatus::Cancelled,

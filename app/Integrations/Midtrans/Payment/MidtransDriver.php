@@ -270,9 +270,9 @@ final class MidtransDriver extends Driver implements ExpiresPayments, ProvidesPa
         return $this->isConfigured();
     }
 
-    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired'): Order
+    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired', bool $onlyWhileAwaitingPayment = true): Order
     {
-        return resolve(ExpireMidtransOrder::class)->handle($order, $reason);
+        return resolve(ExpireMidtransOrder::class)->handle($order, $reason, $onlyWhileAwaitingPayment);
     }
 
     /**

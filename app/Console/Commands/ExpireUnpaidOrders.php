@@ -102,11 +102,13 @@ final class ExpireUnpaidOrders extends Command
                             continue;
                         }
 
-                        $result = $driver->expireUnpaidOrder($order, 'Payment expired');
+                        $result = $driver->expireUnpaidOrder($order, 'Payment expired', onlyWhileAwaitingPayment: true);
                         if ($result->status === OrderStatus::Cancelled) {
                             $cancel->closeUnshippedLocalShipments($result);
+                            $expired++;
+                        } else {
+                            $skipped++;
                         }
-                        $expired++;
 
                         continue;
                     }

@@ -85,14 +85,14 @@ final readonly class CancelOrderWithProviders
         }
     }
 
-    public function expireLocally(Order $order): Order
+    public function expireLocally(Order $order, string $reason = 'Payment expired'): Order
     {
-        return $this->cancel($order, false, 'Payment expired', null, onlyWhileAwaitingPayment: true);
+        return $this->cancel($order, false, $reason, null, onlyWhileAwaitingPayment: true);
     }
 
     private function cancel(Order $order, bool $throughPaymentProvider, string $reason, ?User $actor, bool $onlyWhileAwaitingPayment = false): Order
     {
-        if ($order->status === OrderStatus::Cancelled) {
+        if (! $onlyWhileAwaitingPayment && $order->status === OrderStatus::Cancelled) {
             event(new OrderCancelled($order));
 
             return $order;
@@ -104,7 +104,7 @@ final readonly class CancelOrderWithProviders
             $driver = $this->payments->driver($order);
 
             if ($driver instanceof ExpiresPayments && $this->payments->reconciler($order) !== null) {
-                $result = $driver->expireUnpaidOrder($order, $reason);
+                $result = $driver->expireUnpaidOrder($order, $reason, onlyWhileAwaitingPayment: false);
 
                 // Not every driver's own cancel closes the parcels no
                 // provider ships (manual / zone-option carriers).

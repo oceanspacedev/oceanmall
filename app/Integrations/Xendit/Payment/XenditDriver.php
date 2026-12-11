@@ -253,9 +253,9 @@ final class XenditDriver extends Driver implements ExpiresPayments, ProvidesPaym
         return $this->isConfigured() && XenditOrderPayment::modeMatches($order);
     }
 
-    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired'): Order
+    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired', bool $onlyWhileAwaitingPayment = true): Order
     {
-        return resolve(CancelUnpaidXenditOrder::class)->handle($order, $reason);
+        return resolve(CancelUnpaidXenditOrder::class)->handle($order, $reason, $onlyWhileAwaitingPayment);
     }
 
     public function retrievePayment(string $reference): PaymentResult

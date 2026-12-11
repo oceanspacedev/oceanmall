@@ -32,7 +32,7 @@ final readonly class CancelUnpaidKomerceOrder
      * @throws RuntimeException when Komerce cannot confirm the payment is still unpaid;
      *                          the order is left untouched so the next run retries.
      */
-    public function handle(Order $order, string $reason = 'Payment expired'): Order
+    public function handle(Order $order, string $reason = 'Payment expired', bool $onlyWhileAwaitingPayment = true): Order
     {
         if ($order->payment_status === PaymentStatus::Paid) {
             return $order;
@@ -65,7 +65,9 @@ final readonly class CancelUnpaidKomerceOrder
             return $order;
         }
 
-        $cancelled = $this->cancelWithProviders->handle($order, throughPaymentProvider: false, reason: $reason);
+        $cancelled = $onlyWhileAwaitingPayment
+            ? $this->cancelWithProviders->expireLocally($order, $reason)
+            : $this->cancelWithProviders->handle($order, throughPaymentProvider: false, reason: $reason);
 
         if ($cancelled->status === OrderStatus::Cancelled) {
             PaymentTransaction::query()

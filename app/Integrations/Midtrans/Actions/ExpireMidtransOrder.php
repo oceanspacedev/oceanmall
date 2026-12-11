@@ -41,7 +41,7 @@ final readonly class ExpireMidtransOrder
         private CancelOrderWithProviders $cancel,
     ) {}
 
-    public function handle(Order $order, string $reason = 'Payment expired'): Order
+    public function handle(Order $order, string $reason = 'Payment expired', bool $onlyWhileAwaitingPayment = true): Order
     {
         $order->refresh();
 
@@ -73,7 +73,9 @@ final readonly class ExpireMidtransOrder
             }
         }
 
-        $cancelled = $this->cancel->handle($order, throughPaymentProvider: false);
+        $cancelled = $onlyWhileAwaitingPayment
+            ? $this->cancel->expireLocally($order, $reason)
+            : $this->cancel->handle($order, throughPaymentProvider: false);
 
         if ($cancelled->status === OrderStatus::Cancelled) {
             PaymentTransaction::query()

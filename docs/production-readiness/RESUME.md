@@ -1,6 +1,6 @@
 # Resume point
 
-Written 2026-12-11 16:55 WIB by the root (Claude Fable 5.2). Read this first, then `PLAN.md`,
+Written 2026-12-11 16:45 WIB by the root (Claude Fable 5.2), updated 16:50 WIB. Read this first, then `PLAN.md`,
 `agents.tsv`, the last rows of `decisions.tsv`, and `REPORT.md` (Indonesian, for the operator).
 
 ## What happened today
@@ -63,3 +63,9 @@ Total from `scripts/qa/collect.py`: 189 scenarios, 141 PASS, 9 FAIL, 6 BLOCKED, 
 From the resumed Claude session T3 answers `parent_not_active` ("The calling provider no longer
 owns an active thread run") to `delegate_task` and `task_status`. Reading threads works. Judge
 running agents by their side effects, and dispatch from a run that owns the thread.
+
+Checked again at 16:49 WIB in a new run started by the hourly audit: `delegate_task` and
+`schedule_task` are still refused. So the audit cannot act from the original thread, and it cannot
+pause itself. Its id is
+`scheduled-task:command:mcp:78a919a9-8d92-435c-926a-9f220c46cd1d:schedule-task:readiness-hourly-audit-v1`:
+delete it with `delete_scheduled_task` from the new controlling thread, after creating a new one there.

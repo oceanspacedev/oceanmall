@@ -226,6 +226,14 @@ final class OrderController extends Controller
                 'description' => $r->description,
                 'items' => $r->items,
                 'resolution_notes' => $r->resolution_notes,
+                'evidence_urls' => array_map(
+                    static fn (int $index): string => route('account.orders.returns.evidence', [
+                        'order' => $order->id,
+                        'returnRequest' => $r->id,
+                        'index' => $index,
+                    ]),
+                    array_keys(array_values((array) $r->evidence_paths)),
+                ),
                 'created_at' => optional($r->created_at)?->toIso8601String(),
             ])
             ->values()

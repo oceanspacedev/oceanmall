@@ -120,6 +120,7 @@ type ReturnRequestItem = {
     description?: string | null;
     items: Array<{ order_item_id: number; name?: string; qty: number }>;
     resolution_notes?: string | null;
+    evidence_urls: string[];
     created_at?: string | null;
 };
 
@@ -253,6 +254,7 @@ const proofError = ref<string | null>(null);
 const showReturnForm = ref(false);
 const returnReason = ref('Barang rusak / cacat');
 const returnDescription = ref('');
+const returnEvidence = ref<File[]>([]);
 const returnSubmitting = ref(false);
 const returnError = ref<string | null>(null);
 const returnQuantities = ref<Record<number, number>>(
@@ -503,15 +505,18 @@ function submitReturn(): void {
             reason: returnReason.value,
             description: returnDescription.value || null,
             items,
+            evidence: returnEvidence.value,
         },
         {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 showReturnForm.value = false;
+                returnEvidence.value = [];
                 returnDescription.value = '';
             },
             onError: (errors) => {
-                returnError.value = errors.return ?? errors.items ?? 'Gagal mengajukan retur.';
+                returnError.value = errors.return ?? Object.values(errors)[0] ?? 'Gagal mengajukan retur.';
             },
             onFinish: () => {
                 returnSubmitting.value = false;
@@ -806,6 +811,11 @@ function submitReturn(): void {
                 <div v-for="ret in returnRequests" :key="ret.id" class="rounded-md border border-border px-3 py-2 text-xs">
                     <p class="font-medium">RMA #{{ ret.id }} · {{ ret.reason }} ({{ ret.status }})</p>
                     <p v-if="ret.resolution_notes" class="text-muted-foreground">{{ ret.resolution_notes }}</p>
+                    <ul v-if="ret.evidence_urls.length" class="mt-1 flex flex-wrap gap-2">
+                        <li v-for="(url, index) in ret.evidence_urls" :key="url">
+                            <a :href="url" target="_blank" rel="noopener" class="underline text-primary">Bukti retur {{ index + 1 }}</a>
+                        </li>
+                    </ul>
                 </div>
             </div>
             <div v-if="showReturnForm && canRequestReturn" class="space-y-3 border-t border-border pt-3">
@@ -814,6 +824,20 @@ function submitReturn(): void {
                 <div v-for="item in order.items" :key="item.id" class="flex items-center justify-between gap-2 text-xs">
                     <span class="truncate">{{ item.name }} (Maks {{ item.quantity }})</span>
                     <input v-model.number="returnQuantities[item.id]" type="number" min="0" :max="item.quantity" class="w-20 rounded border border-border px-2 py-1 text-right" />
+                </div>
+                <div class="flex flex-col gap-1 text-sm">
+                    <label for="return_evidence">Bukti retur (opsional)</label>
+                    <input
+                        id="return_evidence"
+                        type="file"
+                        accept=".jpg,.jpeg,.png,.webp,.pdf"
+                        multiple
+                        aria-describedby="return_evidence_limit"
+                        @change="(event) => returnEvidence = Array.from((event.target as HTMLInputElement).files ?? [])"
+                    />
+                    <p id="return_evidence_limit" class="text-xs text-muted-foreground">
+                        Maksimal 5 berkas, 5 MB per berkas.
+                    </p>
                 </div>
                 <p v-if="returnError" class="text-sm text-destructive">{{ returnError }}</p>
                 <Button type="button" size="sm" :disabled="returnSubmitting" @click="submitReturn">

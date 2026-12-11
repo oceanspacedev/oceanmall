@@ -20,7 +20,6 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -29,6 +28,8 @@ use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
 use Shopper\Core\Models\PaymentMethod;
+use Shopper\Payment\Enum\TransactionType;
+use Shopper\Payment\Models\PaymentTransaction;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -208,12 +209,105 @@ final class Fase2RefundRmaAndProofTest extends TestCase
         $proof = OrderPaymentProof::query()->where('order_id', $order->id)->firstOrFail();
         $this->assertSame(OrderPaymentProof::STATUS_PENDING, $proof->status);
 
-        resolve(VerifyPaymentProof::class)->approve($proof, $staff, 250000, 'MUTASI-889');
+        $this->actingAs($customer)
+            ->post(route('account.orders.payment-proof.store', $order), [
+                'proof' => UploadedFile::fake()->image('bukti-ulang.jpg', 400, 400),
+                'transfer_amount' => 249999,
+            ])
+            ->assertRedirect();
+        $duplicate = OrderPaymentProof::query()->where('order_id', $order->id)->latest('id')->firstOrFail();
+
+        $verify = resolve(VerifyPaymentProof::class);
+        $verify->approve($proof, $staff, 250000, 'MUTASI-889');
+
+        $approvalError = '';
+        try {
+            $verify->approve($duplicate, $staff);
+        } catch (RuntimeException $exception) {
+            $approvalError = $exception->getMessage();
+        }
+
+        $this->assertStringContainsString('sudah lunas', $approvalError);
+        $this->assertSame(OrderPaymentProof::STATUS_PENDING, $duplicate->refresh()->status);
+        $this->assertNull($duplicate->payment_transaction_id);
+        $this->assertSame(1, PaymentTransaction::query()->where('order_id', $order->id)
+            ->where('type', TransactionType::Capture)->count());
 
         $order->refresh();
         $this->assertSame(PaymentStatus::Paid, $order->payment_status);
         $this->assertSame(OrderPaymentProof::STATUS_APPROVED, $proof->refresh()->status);
         $this->assertNotNull($order->invoice_number);
         $this->assertNotNull($order->paid_at);
+    }
+
+    public function test_a_pending_proof_cannot_be_approved_after_a_partial_refund(): void
+    {
+        $this->configureShopperCpanel();
+        Role::query()->firstOrCreate(['name' => config('shopper.admin.roles.admin'), 'guard_name' => 'web']);
+
+        $staff = User::factory()->create(['email' => 'proof-refund-staff@example.com']);
+        $staff->assignRole(config('shopper.admin.roles.admin'));
+        $manualMethod = PaymentMethod::factory()->create([
+            'title' => 'Transfer Bank BCA',
+            'slug' => 'bank-transfer-partial',
+            'driver' => 'manual',
+            'is_enabled' => true,
+        ]);
+        $order = Order::factory()->create([
+            'payment_method_id' => $manualMethod->id,
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Pending,
+            'price_amount' => 250000,
+            'currency_code' => 'IDR',
+        ]);
+
+        $verify = resolve(VerifyPaymentProof::class);
+        $first = OrderPaymentProof::query()->create([
+            'order_id' => $order->id,
+            'user_id' => $staff->id,
+            'status' => OrderPaymentProof::STATUS_PENDING,
+            'transfer_amount' => 250000,
+            'sender_name' => 'Budi',
+            'sender_bank' => 'BCA',
+            'disk' => 'local',
+            'path' => 'proofs/first.jpg',
+            'original_name' => 'first.jpg',
+            'mime_type' => 'image/jpeg',
+            'size' => 1200,
+        ]);
+        $second = OrderPaymentProof::query()->create([
+            'order_id' => $order->id,
+            'user_id' => $staff->id,
+            'status' => OrderPaymentProof::STATUS_PENDING,
+            'transfer_amount' => 250000,
+            'sender_name' => 'Budi',
+            'sender_bank' => 'BCA',
+            'disk' => 'local',
+            'path' => 'proofs/second.jpg',
+            'original_name' => 'second.jpg',
+            'mime_type' => 'image/jpeg',
+            'size' => 1200,
+        ]);
+
+        $verify->approve($first, $staff, 250000, 'MUTASI-1');
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 50000, 'Partial refund', $staff);
+
+        $order->refresh();
+        $this->assertSame(PaymentStatus::PartiallyRefunded, $order->payment_status);
+
+        $approvalError = '';
+        try {
+            $verify->approve($second, $staff, 250000, 'MUTASI-2');
+        } catch (RuntimeException $exception) {
+            $approvalError = $exception->getMessage();
+        }
+
+        $this->assertStringContainsString('sudah lunas', $approvalError);
+        $this->assertSame(OrderPaymentProof::STATUS_PENDING, $second->refresh()->status);
+        $this->assertSame(PaymentStatus::PartiallyRefunded, $order->refresh()->payment_status);
+        $this->assertSame(1, PaymentTransaction::query()
+            ->where('order_id', $order->id)
+            ->where('type', TransactionType::Capture)
+            ->count());
     }
 }

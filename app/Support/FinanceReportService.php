@@ -245,7 +245,7 @@ final class FinanceReportService
                 continue;
             }
 
-            $canRemit = $order->payment_status !== PaymentStatus::Paid;
+            $canRemit = $order->payment_status === PaymentStatus::Pending;
             if ($canRemit) {
                 $summary['cod_unremitted'] += (int) $order->price_amount;
             }
@@ -280,8 +280,11 @@ final class FinanceReportService
 
         return Order::query()
             ->with(['items', 'customer', 'paymentMethod', 'shippingOption', 'shippingAddress'])
-            ->where('payment_status', PaymentStatus::Paid->value)
-            ->where('status', '!=', OrderStatus::Cancelled->value)
+            ->whereIn('payment_status', [
+                PaymentStatus::Paid->value,
+                PaymentStatus::PartiallyRefunded->value,
+                PaymentStatus::Refunded->value,
+            ])
             ->where(static function ($query) use ($start, $end): void {
                 $query->whereBetween('paid_at', [$start, $end])
                     ->orWhere(static function ($fallback) use ($start, $end): void {
@@ -304,8 +307,9 @@ final class FinanceReportService
 
         return OrderRefund::query()
             ->whereIn('order_id', $orderIds)
-            ->where('status', '!=', OrderRefundStatus::Rejected->value)
-            ->where('status', '!=', OrderRefundStatus::Cancelled->value)
+            // Money actually returned, the rule RecordOrderRefund uses: a ticket
+            // still awaiting processing is not a refund yet.
+            ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
             ->selectRaw('order_id, SUM(amount) as total_refund')
             ->groupBy('order_id')
             ->pluck('total_refund', 'order_id')

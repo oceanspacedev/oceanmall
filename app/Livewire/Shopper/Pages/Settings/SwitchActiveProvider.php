@@ -87,13 +87,14 @@ final class SwitchActiveProvider
                 );
                 Cache::forget("shopper-setting.active_{$section}_provider");
 
+                /** @var User $actor */
                 $actor = Auth::user();
                 Log::notice('Active provider switched from cpanel.', [
                     'section' => $section,
                     'from' => $from,
                     'to' => $provider,
-                    'user_id' => $actor?->getAuthIdentifier(),
-                    'user_email' => $actor instanceof User ? $actor->email : null,
+                    'user_id' => $actor->id,
+                    'user_email' => $actor->email,
                 ]);
 
                 Notification::make()->title($copy['done'])->success()->send();

@@ -149,7 +149,7 @@ final class WarehouseDocsController extends Controller
                     continue;
                 }
 
-                $warehouse = $shipment->inventory?->name ?? 'Gudang #'.$shipment->inventory_id;
+                $warehouse = (string) $shipment->inventory->name;
 
                 foreach ($shipment->lines as $line) {
                     $key = $line->purchasable_type.':'.$line->purchasable_id;

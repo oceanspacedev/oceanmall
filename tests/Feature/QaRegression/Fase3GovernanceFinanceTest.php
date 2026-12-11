@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Support\ActiveProvider;
 use App\Support\FinanceReportService;
 use App\Support\OperatorSwitch;
+use App\Support\StaffTwoFactor;
 use Database\Seeders\GranularPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -110,7 +111,14 @@ final class Fase3GovernanceFinanceTest extends TestCase
             ->assertRedirect(route('shopper.profile'));
 
         $staff->forceFill(['store_two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP')])->save();
+
+        // Holding a second factor is not enough: it must be passed in this session.
         $this->actingAs($staff->fresh())
+            ->get(route('shopper.orders.index'))
+            ->assertRedirect(route('cpanel.two-factor.show'));
+
+        $this->withSession([StaffTwoFactor::SESSION_KEY => (string) $staff->id])
+            ->actingAs($staff->fresh())
             ->get(route('shopper.orders.index'))
             ->assertOk();
 

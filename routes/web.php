@@ -182,6 +182,17 @@ Route::middleware(['auth', 'verified'])->prefix('account')->name('account.')->gr
     Route::patch('addresses/{address}/default-billing', [AddressController::class, 'setDefaultBilling'])->name('addresses.default-billing');
 });
 
+// Second factor for a /cpanel staff session (EnsureStaffHasTwoFactor sends staff here).
+Route::middleware('auth')
+    ->prefix(config('shopper.admin.prefix', 'cpanel'))
+    ->group(function (): void {
+        Route::get('two-factor-challenge', [\App\Http\Controllers\Cpanel\StaffTwoFactorChallengeController::class, 'show'])
+            ->name('cpanel.two-factor.show');
+        Route::post('two-factor-challenge', [\App\Http\Controllers\Cpanel\StaffTwoFactorChallengeController::class, 'store'])
+            ->middleware('throttle:10,1')
+            ->name('cpanel.two-factor.store');
+    });
+
 // Warehouse fulfillment under Shopper /cpanel only — staff ops, not customer-facing.
 Route::middleware(['auth', 'verified'])
     ->prefix(config('shopper.admin.prefix', 'cpanel'))

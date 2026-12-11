@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\QaRegression;
 
 use App\Models\User;
+use App\Support\StaffTwoFactor;
 use Database\Seeders\GranularPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Shopper\Core\Enum\OrderStatus;
@@ -38,8 +39,10 @@ final class StaffTwoFactorEnforcementTest extends TestCase
             'shipping_status' => ShippingStatus::Unfulfilled,
         ]);
 
+        // What config/shopper/auth.php yields when 2FA is required: the setup
+        // panel (2fa_enabled) is always on with it.
         config()->set('shopper.auth.require_two_factor', true);
-        config()->set('shopper.auth.2fa_enabled', false);
+        config()->set('shopper.auth.2fa_enabled', true);
 
         // 1) Normal cpanel page redirects to profile.
         $this->actingAs($admin)
@@ -51,6 +54,7 @@ final class StaffTwoFactorEnforcementTest extends TestCase
             ->withHeader('X-Livewire', 'true')
             ->get(route('shopper.products.index'))
             ->assertRedirect(route('shopper.profile'));
+        $this->flushHeaders();
 
         // 3) Custom web-group /cpanel/* routes must ALSO enforce 2FA.
         $this->actingAs($admin)
@@ -77,10 +81,16 @@ final class StaffTwoFactorEnforcementTest extends TestCase
             ->assertOk()
             ->assertSee('shopper-account.two-factor');
 
-        // 5) Once 2FA is enabled, custom and standard cpanel routes work normally.
+        // 5) Once 2FA is enabled and its code passed in this session (D-L5-1),
+        //    custom and standard cpanel routes work normally.
         $admin->forceFill(['store_two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP')])->save();
 
         $this->actingAs($admin->fresh())
+            ->get(route('cpanel.orders.invoice', $order))
+            ->assertRedirect(route('cpanel.two-factor.show'));
+
+        $this->withSession([StaffTwoFactor::SESSION_KEY => (string) $admin->id, 'shopper.auth.user' => $admin->id])
+            ->actingAs($admin->fresh())
             ->get(route('cpanel.orders.invoice', $order))
             ->assertOk();
 

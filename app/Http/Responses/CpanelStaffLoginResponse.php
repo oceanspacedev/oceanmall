@@ -6,6 +6,7 @@ namespace App\Http\Responses;
 
 use App\Http\Middleware\EnsureCpanelIsStaffOnly;
 use App\Models\User;
+use App\Support\StaffTwoFactor;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Shopper\Contracts\LoginResponse as LoginResponseContract;
@@ -24,6 +25,7 @@ final class CpanelStaffLoginResponse implements LoginResponseContract
     {
         if (Shopper::auth()->user() !== null) {
             self::ensureStaffAllowed();
+            self::recordStoreCodeChallenge();
         }
     }
 
@@ -45,6 +47,20 @@ final class CpanelStaffLoginResponse implements LoginResponseContract
         }
 
         return redirect()->to(route('shopper.dashboard'));
+    }
+
+    /**
+     * Shopper's Login reaches this response for a store-secret holder only
+     * after its own code challenge (Login::shouldChallenge, the same condition),
+     * so /cpanel does not ask for a second code (EnsureStaffHasTwoFactor).
+     */
+    private static function recordStoreCodeChallenge(): void
+    {
+        $user = Shopper::auth()->user();
+
+        if ($user instanceof User && config('shopper.auth.2fa_enabled') && filled($user->store_two_factor_secret)) {
+            StaffTwoFactor::markPassed($user);
+        }
     }
 
     private static function ensureStaffAllowed(): void

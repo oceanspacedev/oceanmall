@@ -5,33 +5,46 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Support\StaffTwoFactor;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Requires confirmed 2FA for staff accessing /cpanel when enabled
- * (`shopper.auth.require_two_factor`). Account profile, logout, login, and
- * Livewire updates originating from `/cpanel/profile` remain reachable so
- * staff can enable 2FA without a redirect loop.
+ * Second factor for staff on every /cpanel request: Shopper's pages, the staff
+ * routes in routes/web.php (web group) and Livewire updates (persistent: Livewire
+ * runs it again with the path of the page each component lives on).
+ *
+ * A staff member who holds a second factor must have passed it in this
+ * session: the storefront /login and /cpanel/login share the `web` guard and
+ * only one of them may have asked. Without one, it is required when
+ * `shopper.auth.require_two_factor` is on, and until then staff reach only the
+ * profile page and their own account components, to set it up.
  */
 final class EnsureStaffHasTwoFactor
 {
+    private const MESSAGE = 'Aktifkan autentikasi dua faktor (2FA) terlebih dahulu sebelum mengelola toko.';
+
+    /**
+     * Livewire components a staff member without a second factor may update:
+     * the profile page's own account components and the panel chrome. Any other
+     * component, such as a slide-over opened from the profile page, is refused.
+     */
+    private const SETUP_COMPONENTS = [
+        'shopper-account-index',
+        'shopper-account.profile',
+        'shopper-account.password',
+        'shopper-account.two-factor',
+        'shopper-account.devices',
+        'shopper-account.dropdown',
+        'shopper-locale-switcher',
+        'notifications',
+        'sidebar',
+    ];
+
     public function handle(Request $request, Closure $next): Response
     {
-        if (! (bool) config('shopper.auth.require_two_factor', false)) {
-            return $next($request);
-        }
-
-        // Never leave staff locked out of the 2FA setup panel when 2FA is mandatory.
-        if (! (bool) config('shopper.auth.2fa_enabled', false)) {
-            config()->set('shopper.auth.2fa_enabled', true);
-        }
-
-        $isCpanel = $this->isCpanelRequest($request);
-        $isLivewireUpdate = $this->isLivewireUpdateRequest($request);
-
-        if (! $isCpanel && ! $isLivewireUpdate) {
+        if (! $this->isCpanelRequest($request)) {
             return $next($request);
         }
 
@@ -41,16 +54,29 @@ final class EnsureStaffHasTwoFactor
             return $next($request);
         }
 
-        if (filled($user->store_two_factor_secret) || filled($user->two_factor_confirmed_at)) {
+        if (StaffTwoFactor::holds($user)) {
+            if (StaffTwoFactor::passed($user) || $request->routeIs('cpanel.two-factor.*', 'shopper.logout')) {
+                return $next($request);
+            }
+
+            // Thrown: Livewire ignores a returned response from persistent middleware.
+            if ($request->hasHeader('X-Livewire') || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
+                abort(Response::HTTP_FORBIDDEN, 'Two-factor verification required.');
+            }
+
+            if ($request->isMethod('GET')) {
+                $request->session()->put('url.intended', $request->fullUrl());
+            }
+
+            return redirect()->route('cpanel.two-factor.show');
+        }
+
+        if (! (bool) config('shopper.auth.require_two_factor', false)) {
             return $next($request);
         }
 
-        if ($isLivewireUpdate) {
-            if ($this->livewireUpdateTargetsProtectedCpanelPage($request)) {
-                return response()->json([
-                    'message' => 'Aktifkan autentikasi dua faktor (2FA) terlebih dahulu sebelum mengelola toko.',
-                ], Response::HTTP_FORBIDDEN);
-            }
+        if ($this->isLivewireUpdate($request)) {
+            abort_unless($this->onlySetupComponents($request), Response::HTTP_FORBIDDEN, self::MESSAGE);
 
             return $next($request);
         }
@@ -60,61 +86,51 @@ final class EnsureStaffHasTwoFactor
         }
 
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
-            return response()->json([
-                'message' => 'Aktifkan autentikasi dua faktor (2FA) terlebih dahulu sebelum mengelola toko.',
-            ], Response::HTTP_FORBIDDEN);
+            return response()->json(['message' => self::MESSAGE], Response::HTTP_FORBIDDEN);
         }
 
-        return redirect()
-            ->route('shopper.profile')
-            ->with('warning', 'Aktifkan autentikasi dua faktor (2FA) terlebih dahulu sebelum mengelola toko.');
+        return redirect()->route('shopper.profile')->with('warning', self::MESSAGE);
     }
 
     private function isCpanelRequest(Request $request): bool
     {
         $prefix = trim((string) config('shopper.admin.prefix', 'cpanel'), '/');
 
-        return $prefix !== '' && ($request->is($prefix) || $request->is($prefix.'/*'));
+        return $request->is($prefix, $prefix.'/*');
     }
 
-    private function isLivewireUpdateRequest(Request $request): bool
+    /**
+     * The Livewire update endpoint, seen here through the persistent pass (its
+     * path is the page's, its route the endpoint's). A header alone is not
+     * enough: anyone can send X-Livewire with a page request.
+     */
+    private function isLivewireUpdate(Request $request): bool
     {
         return $request->routeIs('livewire.*', 'default.livewire.update');
     }
 
-    private function livewireUpdateTargetsProtectedCpanelPage(Request $request): bool
+    /**
+     * Every component in the update is one of SETUP_COMPONENTS. Livewire checks
+     * each snapshot's checksum, memo.name included, before it runs anything.
+     */
+    private function onlySetupComponents(Request $request): bool
     {
-        $prefix = trim((string) config('shopper.admin.prefix', 'cpanel'), '/');
-
-        if ($prefix === '') {
-            return false;
-        }
-
         $components = $request->input('components');
 
-        if (! is_array($components)) {
+        if (! is_array($components) || $components === []) {
             return false;
         }
 
         foreach ($components as $component) {
-            $snapshotRaw = is_array($component) ? ($component['snapshot'] ?? null) : null;
-            $snapshot = is_string($snapshotRaw) ? json_decode($snapshotRaw, true) : $snapshotRaw;
+            $snapshot = is_array($component) ? ($component['snapshot'] ?? null) : null;
+            $snapshot = is_string($snapshot) ? json_decode($snapshot, true) : $snapshot;
+            $name = is_array($snapshot) ? data_get($snapshot, 'memo.name') : null;
 
-            if (! is_array($snapshot)) {
-                continue;
-            }
-
-            $path = trim((string) data_get($snapshot, 'memo.path', ''), '/');
-
-            if ($path === '' || ($path !== $prefix && ! str_starts_with($path, $prefix.'/'))) {
-                continue;
-            }
-
-            if (! in_array($path, [$prefix.'/profile', $prefix.'/login', $prefix.'/logout'], true)) {
-                return true;
+            if (! is_string($name) || ! in_array($name, self::SETUP_COMPONENTS, true)) {
+                return false;
             }
         }
 
-        return false;
+        return true;
     }
 }

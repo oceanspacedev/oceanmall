@@ -39,10 +39,11 @@ final class OrderInvoiceController extends Controller
     {
         $user = $request->user();
 
+        // The same order permission as the order page (Order\Detail::mount).
         abort_unless(
             $user instanceof User
             && EnsureCpanelIsStaffOnly::userIsStaff($user)
-            && ($user->isAdmin() || Gate::allows('read_orders') || Gate::allows('browse_orders')),
+            && ($user->isAdmin() || Gate::allows('read_orders')),
             403,
         );
 

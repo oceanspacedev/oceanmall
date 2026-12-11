@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Livewire\Shopper\Account;
 
+use App\Models\User;
+use App\Support\StaffTwoFactor;
 use Filament\Notifications\Notification;
 use Livewire\Attributes\On;
 use Shopper\Actions\Auth\DisableTwoFactorAuthentication;
@@ -16,6 +18,11 @@ class TwoFactor extends \Shopper\Livewire\Components\Account\TwoFactor
     public function enableTwoFactorAuthentication(EnableTwoFactorAuthentication $enable): void
     {
         parent::enableTwoFactorAuthentication($enable);
+
+        // Set up inside a session /cpanel already admitted: it counts as passed.
+        if ($this->user instanceof User) {
+            StaffTwoFactor::markPassed($this->user);
+        }
 
         Notification::make()
             ->title('Autentikasi dua faktor (2FA) telah diaktifkan. Simpan kode pemulihan dengan aman.')

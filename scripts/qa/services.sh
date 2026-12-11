@@ -40,8 +40,45 @@ stop() {
     echo "$name stopped"
 }
 
+listening() { lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; }
+
+# `artisan serve` starts the PHP built-in server, which forks workers. Killing the
+# artisan process leaves them holding the port for a moment, and a server started
+# in that moment fails to bind or moves to the next port.
+stop_web() {
+    stop web
+    # Match on the arguments only: the binary may be php, php84 or a full path.
+    pkill -f -- "-S 127.0.0.1:$port " 2>/dev/null || true
+    pkill -f -- "artisan serve --host=127.0.0.1 --port=$port " 2>/dev/null || true
+
+    for _ in $(seq 1 20); do
+        listening || return 0
+        sleep 0.5
+    done
+
+    echo "port $port is still in use" >&2
+    return 1
+}
+
+start_web() {
+    if ! alive web && listening; then
+        echo "port $port is in use by another process" >&2
+        return 1
+    fi
+
+    PHP_CLI_SERVER_WORKERS=4 start web php artisan serve --host=127.0.0.1 --port="$port" --no-reload --tries=1
+
+    for _ in $(seq 1 30); do
+        listening && return 0
+        sleep 0.5
+    done
+
+    echo "web did not start listening on $port: see $run/web.out" >&2
+    return 1
+}
+
 up() {
-    PHP_CLI_SERVER_WORKERS=4 start web php artisan serve --host=127.0.0.1 --port="$port" --no-reload
+    start_web
     start queue php artisan queue:work --sleep=1
     start scheduler php artisan schedule:work
 }
@@ -49,7 +86,7 @@ up() {
 down() {
     stop scheduler
     stop queue
-    stop web
+    stop_web
 }
 
 status() {

@@ -1,6 +1,6 @@
 # Laporan kesiapan produksi OceanMall
 
-Diperbarui 2026-12-11 12:55 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
+Diperbarui 2026-12-11 13:05 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
 
 ## Rekomendasi
 
@@ -95,7 +95,7 @@ Daftar lengkap dengan bukti ada di [defects.tsv](defects.tsv).
 | D-011 | medium | lane L7 sudah commit perbaikan, belum direview | 14 dari 1438 test tidak lulus di PostgreSQL, database produksi |
 | D-005 | medium | terbuka | `vue-tsc` gagal dengan 3 error tipe dan tidak dijalankan CI |
 | D-004 | low | diperbaiki di sini (`b72548e`) | `composer.lock` tidak sinkron dengan `composer.json` |
-| D-002, D-006, D-007, D-008, D-012 | low | terbuka | URL clone di README, gudang hasil seed tanpa pin point, lock SQLite di setup dev bawaan, build menulis ulang file ter-track, test checkout Playwright yang balapan |
+| D-002, D-006, D-007, D-008, D-012, D-013 | low | terbuka | URL clone di README, gudang hasil seed tanpa pin point, lock SQLite di setup dev bawaan, build menulis ulang file ter-track, test checkout Playwright yang balapan, QRISLY tidak bisa diaktifkan dari aplikasi |
 
 ## Validasi sandbox Komerce
 
@@ -106,7 +106,8 @@ Diverifikasi ke sandbox asli pada 2026-12-11 (`evidence/komerce/`).
 | Shipping Cost (`rajaongkir.komerce.id`) | berhak, menjawab 200 |
 | Shipping Delivery (`api-sandbox.collaborator.komerce.id`) | berhak, menjawab 200 |
 | Payment API (sandbox) | berhak, katalog metode menjawab 200 |
-| QRISLY | belum dikonfigurasi. `KOMERCE_QRISLY_QRIS_ID` kosong, jadi QRIS lewat Payment API |
+| QRIS lewat Payment API | aktif dengan empat kunci yang ada. Tidak butuh konfigurasi tambahan |
+| QRISLY (produk terpisah) | tidak aktif. Komerce tidak menerbitkan QRIS id sebagai kunci. Menurut kontrak QRISLY, toko meng-upload gambar QRIS statis miliknya satu kali (`upload-qris`) dan Komerce membalas `qris_id`. Langkah itu belum dilakukan, jadi aplikasi otomatis memakai Payment API |
 | Paket yang disimpulkan aplikasi | komship |
 
 Lane L1 sudah membuat order VA di sandbox dan menandainya lunas lewat `komerce:simulate-payment`
@@ -140,7 +141,8 @@ Yang ditemukan sejauh ini. Empat yang pertama dilaporkan sendiri oleh `php artis
 - Belum pernah ada load test. README menyebut target 500 pengguna bersamaan.
 - `KOMERCE_WEBHOOK_SECRET` kosong di `.env` operator. Produksi membutuhkannya, plus URL webhook
   HTTPS publik yang didaftarkan di Collaborator.
-- QRISLY tidak bisa dites sampai ada QRIS id.
+- QRISLY tidak bisa dites sampai gambar QRIS statis toko di-upload. QRIS lewat Payment API tidak terpengaruh.
+- Tidak ada layar atau command di aplikasi yang menjalankan upload QRISLY itu (D-013). Mengaktifkan QRISLY berarti memanggil API secara manual lalu mengisi `.env`.
 - Shipping Cost tidak punya sandbox. Kuncinya punya kuota harian yang dipakai bersama semua pengujian.
 - Provider Codex menolak brief yang menggambarkan pengujian keamanan, jadi uji otorisasi dipindah ke Claude.
 
@@ -151,7 +153,7 @@ Yang ditemukan sejauh ini. Empat yang pertama dilaporkan sendiri oleh `php artis
 - Izinkan USB debugging di ponsel Android yang terpasang kalau ingin pengujian di perangkat asli.
   Sementara ini pengujian memakai emulator.
 - URL tunnel publik yang didaftarkan di Collaborator, kalau pengiriman webhook asli harus diamati.
-- QRIS id QRISLY, kalau QRISLY termasuk cakupan peluncuran.
+- Keputusan apakah QRISLY dipakai saat peluncuran. Kalau ya, kirim gambar QRIS statis toko (PNG atau JPG) untuk di-upload ke sandbox. Kalau tidak, tidak ada yang perlu dilakukan dan QRIS tetap jalan lewat Payment API.
 
 ## Checklist go-live
 

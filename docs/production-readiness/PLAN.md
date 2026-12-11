@@ -75,7 +75,7 @@ Riskiest unknown first. Each box closes only with a decision-trail row that carr
 | Limit | Effect | Handling |
 |---|---|---|
 | Komerce cannot call a laptop, and no tunnel tool is installed | Real webhook delivery cannot be observed locally | Webhook endpoints are exercised with locally signed replays and `komerce:simulate-payment`; real delivery is reported as NOT TESTED unless a tunnel URL is registered in Collaborator |
-| `KOMERCE_QRISLY_QRIS_ID` is empty | QRISLY stays off; QRIS goes through the Payment API | Verify the fallback; QRISLY itself is BLOCKED until a QRIS id exists |
+| QRISLY has never been set up | QRISLY stays off; QRIS goes through the Payment API, which needs nothing more | `qris_id` is not a Komerce-issued key: per docs/official-contracts/qrisly-v1.md it is returned when the store uploads its own static QRIS image once. Verify QRIS through the Payment API. QRISLY is out of scope unless the operator sends that image |
 | The attached phone shows `unauthorized` in adb | It cannot be driven | An emulator is created from the installed Android 36 image |
 | T3 device hub is off for this environment | T3 device tools are unavailable | adb and Maestro are used directly |
 | Docker (OrbStack) was not running | No local PostgreSQL | Started on 2026-12-11; PostgreSQL 17 runs in the container `oceanmall-qa-pg` |

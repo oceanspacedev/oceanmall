@@ -315,6 +315,21 @@ const SHIPMENT_STATUS_LABELS: Record<string, string> = {
     cancelled: 'Dibatalkan',
 };
 
+const PROOF_STATUS_LABELS: Record<string, string> = {
+    pending: 'Menunggu verifikasi',
+    approved: 'Disetujui',
+    rejected: 'Ditolak',
+};
+
+const RETURN_STATUS_LABELS: Record<string, string> = {
+    requested: 'Diajukan',
+    approved: 'Disetujui',
+    rejected: 'Ditolak',
+    received: 'Diterima toko',
+    restocked: 'Diterima toko',
+    refunded: 'Dana dikembalikan',
+};
+
 function formatShipmentStatus(value: string): string {
     return (
         SHIPMENT_STATUS_LABELS[value.toLowerCase()] ??
@@ -781,7 +796,7 @@ function submitReturn(): void {
                     class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs"
                 >
                     <div>
-                        <p class="font-medium">{{ proof.original_name }} · Status: {{ proof.status }}</p>
+                        <p class="font-medium">{{ proof.original_name }} · {{ PROOF_STATUS_LABELS[proof.status] ?? proof.status }}</p>
                         <p v-if="proof.verification_notes" class="text-muted-foreground">{{ proof.verification_notes }}</p>
                     </div>
                     <a :href="proof.file_url" target="_blank" class="underline text-primary">Lihat bukti</a>
@@ -809,7 +824,7 @@ function submitReturn(): void {
         <CardContent class="space-y-4 p-4 pt-2">
             <div v-if="returnRequests?.length" class="space-y-2">
                 <div v-for="ret in returnRequests" :key="ret.id" class="rounded-md border border-border px-3 py-2 text-xs">
-                    <p class="font-medium">RMA #{{ ret.id }} · {{ ret.reason }} ({{ ret.status }})</p>
+                    <p class="font-medium">RMA #{{ ret.id }} · {{ ret.reason }} ({{ RETURN_STATUS_LABELS[ret.status] ?? ret.status }})</p>
                     <p v-if="ret.resolution_notes" class="text-muted-foreground">{{ ret.resolution_notes }}</p>
                     <ul v-if="ret.evidence_urls.length" class="mt-1 flex flex-wrap gap-2">
                         <li v-for="(url, index) in ret.evidence_urls" :key="url">

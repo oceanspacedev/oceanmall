@@ -1255,6 +1255,47 @@ final class ShippingDeliveryTest extends TestCase
             && data_get($request->data(), 'pickup_time') === '10:00');
     }
 
+    /**
+     * D-L1-003. Komerce checks grand_total against the goods the order lines
+     * declare plus the shipping cost (sandbox, 2026-12-11: lines 406000 +
+     * shipping 11000 accepted only as 417000). A checkout quote made for
+     * another goods value (a coupon-discounted cart total) must not leak into
+     * Store Order: the order was refused and stayed unbooked on every retry.
+     */
+    public function test_store_order_grand_total_is_the_order_lines_plus_shipping_whatever_value_the_checkout_quoted(): void
+    {
+        $this->fakeDeliveryConfig();
+
+        [, $shipment] = $this->createShipmentReadyForDelivery();
+
+        // Quoted at checkout for the cart total after a 10% coupon (90000).
+        $metadata = is_array($shipment->metadata) ? $shipment->metadata : [];
+        $metadata['rate']['grandtotal'] = 108000;
+        $shipment->forceFill(['metadata' => $metadata])->save();
+
+        $this->fakeDeliveryHttp([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
+                'meta' => ['message' => 'Success Create New Order', 'code' => 201, 'status' => 'success'],
+                'data' => ['order_id' => 9802, 'order_no' => 'KOM-COUPON-01'],
+            ]),
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
+                'meta' => ['message' => 'Success Request Pickup', 'code' => 201, 'status' => 'success'],
+                'data' => [['status' => 'success', 'order_no' => 'KOM-COUPON-01', 'awb' => 'AWB-COUPON-01']],
+            ]),
+        ]);
+
+        resolve(CreateRajaOngkirDeliveryForShipment::class, [
+            'orderShipmentId' => $shipment->id,
+        ])->handle();
+
+        // Two units at 50000 plus 18000 shipping.
+        Http::assertSent(static fn (Request $request): bool => str_contains($request->url(), '/orders/store')
+            && (int) data_get($request->data(), 'order_details.0.subtotal') === 100000
+            && (int) data_get($request->data(), 'shipping_cost') === 18000
+            && (int) data_get($request->data(), 'grand_total') === 118000);
+        $this->assertSame('AWB-COUPON-01', $shipment->refresh()->awb);
+    }
+
     public function test_pickup_vehicle_upgrades_motor_to_mobil_for_weight_between_5kg_and_10kg(): void
     {
         $this->fakeDeliveryConfig();

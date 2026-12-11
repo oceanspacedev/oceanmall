@@ -66,11 +66,16 @@ final class CustomerCart
     }
 
     /**
-     * Merge a web storefront session guest cart into the newly logged-in user's open cart.
+     * Merge a web storefront session guest cart into the newly logged-in user's
+     * open cart. Without a guest cart the session takes the user's open cart.
      */
     public function mergeSessionCart(User $user, ?Cart $sessionCart): void
     {
         if (! $sessionCart instanceof Cart || $sessionCart->completed_at !== null) {
+            if (($existing = $this->findCustomer($user)) instanceof Cart) {
+                resolve(CartSessionManager::class)->use($existing);
+            }
+
             return;
         }
 

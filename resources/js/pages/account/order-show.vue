@@ -301,10 +301,25 @@ function formatDate(value: string): string {
     });
 }
 
+// Same customer wording as the app (mobile/lib/format.ts STATUS_LABELS).
+const SHIPMENT_STATUS_LABELS: Record<string, string> = {
+    pending: 'Menunggu',
+    labeled: 'Menunggu penjemputan',
+    picked_up: 'Dijemput kurir',
+    in_transit: 'Dalam perjalanan',
+    delivered: 'Tiba di tujuan',
+    delivery_failed: 'Pengiriman gagal',
+    returned: 'Dikembalikan',
+    cancelled: 'Dibatalkan',
+};
+
 function formatShipmentStatus(value: string): string {
-    return value
-        .replace(/[-_]/g, ' ')
-        .replace(/\b\w/g, (letter) => letter.toUpperCase());
+    return (
+        SHIPMENT_STATUS_LABELS[value.toLowerCase()] ??
+        value
+            .replace(/[-_]/g, ' ')
+            .replace(/\b\w/g, (letter) => letter.toUpperCase())
+    );
 }
 
 function shipmentCarrierService(shipment: Shipment): string | null {

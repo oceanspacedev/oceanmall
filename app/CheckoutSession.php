@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App;
 
+use App\DTO\AllocationPlan;
+
 final class CheckoutSession
 {
     public const string KEY = 'checkout';
@@ -30,4 +32,13 @@ final class CheckoutSession
      * @var list<string>
      */
     public const array CONFIRM_PAYMENT_KEYS = ['confirm_payment', 'stripe_payment', 'stripe_intent_id'];
+
+    /**
+     * The allocation plan the rates page stored. The session is JSON
+     * (config/session.php), so on any later request it is an array.
+     */
+    public static function allocationPlan(): ?AllocationPlan
+    {
+        return AllocationPlan::from(session()->get(self::ALLOCATION_PLAN));
+    }
 }

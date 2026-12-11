@@ -1,0 +1,347 @@
+{
+    "order": {
+        "id": 52,
+        "number": "ORD-20261211-000052",
+        "customer": "l1-va-1796967662621@mailinator.com",
+        "status": "processing",
+        "payment_status": "paid",
+        "shipping_status": "shipped",
+        "price_amount": 376400,
+        "tax_amount": 36210,
+        "discount_code": "OCEAN10",
+        "discount_id": 1,
+        "discount_value_at_apply": 10,
+        "payment_method_id": 3,
+        "invoice_number": "INV-202612-00001",
+        "paid_at": "2026-12-11 12:41:36",
+        "cancelled_at": null,
+        "gateway_fee": 0,
+        "net_settlement": 376400,
+        "actual_shipping_cost": null,
+        "created_at": "2026-12-11 12:41:12",
+        "metadata": {
+            "komerce": {
+                "provider": "payment_api",
+                "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
+                "payment_ref": "KPAY-8ed46e4b/KM/2026",
+                "payment_type": "bank_transfer",
+                "payment_instructions": {
+                    "amount": 376400,
+                    "provider": "payment_api",
+                    "bank_code": "BCA",
+                    "payment_id": "KPAY-8ed46e4b/KM/2026",
+                    "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
+                    "payment_url": "https://pay-sandbox.komerce.my.id/ae2849d3a342a0d0aaada3480786ab14",
+                    "qris_string": null,
+                    "payment_type": "bank_transfer",
+                    "currency_code": "IDR",
+                    "virtual_account_number": "1575350107885605"
+                }
+            },
+            "payment": {
+                "driver": "komerce",
+                "channel_code": "BCA",
+                "payment_type": "bank_transfer"
+            },
+            "shipping_address": {
+                "city": "JAKARTA SELATAN",
+                "state": "DKI JAKARTA",
+                "last_name": "Satu",
+                "pin_point": "-6.236425,106.791492",
+                "country_id": 104,
+                "first_name": "Pembeli",
+                "postal_code": "12120",
+                "phone_number": "081234567890",
+                "destination_id": "17538",
+                "street_address": "Jl. Senopati No. 10",
+                "destination_label": "GUNUNG, KEBAYORAN BARU, JAKARTA SELATAN, DKI JAKARTA, 12120",
+                "destination_driver": "rajaongkir"
+            }
+        }
+    },
+    "money_check": {
+        "items_subtotal": 406000,
+        "items_discount": 40600,
+        "items_tax": 40235,
+        "shipments_cost": 11000,
+        "expected_price_amount": 376400,
+        "price_amount": 376400,
+        "matches": true,
+        "all_integers": true
+    },
+    "items": [
+        {
+            "name": "Minimo Kabel Data 4 in 1 240W Crossbody Lanyard DSF04",
+            "sku": "MINIMO-DSF04",
+            "stockable": "product#4",
+            "quantity": 2,
+            "unit_price": 104000,
+            "line_total": 208000,
+            "discount_amount": 20800,
+            "tax_amount": 20613,
+            "fulfillment_status": "shipped",
+            "stock_now": 21,
+            "stock_movements_since_order": [
+                {
+                    "quantity": -2,
+                    "event": "Dipesan untuk pesanan",
+                    "reference_type": "order",
+                    "reference_id": 52,
+                    "inventory_id": 1,
+                    "created_at": "2026-12-11 12:41:12"
+                }
+            ]
+        },
+        {
+            "name": "Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition / Charger 20W + Cable 4 in 1",
+            "sku": "MINIMO-KABEL-DATA-4-02",
+            "stockable": "variant#2",
+            "quantity": 1,
+            "unit_price": 198000,
+            "line_total": 198000,
+            "discount_amount": 19800,
+            "tax_amount": 19622,
+            "fulfillment_status": "shipped",
+            "stock_now": 18,
+            "stock_movements_since_order": [
+                {
+                    "quantity": -1,
+                    "event": "Dipesan untuk pesanan",
+                    "reference_type": "order",
+                    "reference_id": 52,
+                    "inventory_id": 1,
+                    "created_at": "2026-12-11 12:41:12"
+                }
+            ]
+        }
+    ],
+    "payment_transactions": [
+        {
+            "id": 2,
+            "created_at": "2026-12-11 12:41:12",
+            "updated_at": "2026-12-11 12:41:36",
+            "driver": "komerce",
+            "type": "capture",
+            "status": "success",
+            "amount": 376400,
+            "currency_code": "IDR",
+            "reference": "KPAY-8ed46e4b/KM/2026",
+            "data": {
+                "amount": 376400,
+                "provider": "payment_api",
+                "bank_code": "BCA",
+                "payment_id": "KPAY-8ed46e4b/KM/2026",
+                "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
+                "payment_url": "https://pay-sandbox.komerce.my.id/ae2849d3a342a0d0aaada3480786ab14",
+                "qris_string": null,
+                "payment_type": "bank_transfer",
+                "raw_response": {
+                    "data": {
+                        "amount": 376400,
+                        "status": "PENDING",
+                        "bank_code": "BCA",
+                        "bank_name": "Bank Central Asia",
+                        "qr_string": "",
+                        "va_number": "1575350107885605",
+                        "created_at": "2026-12-11T12:41:12.506478153+07:00",
+                        "expired_at": "2026-12-12T12:41:12.506477738+07:00",
+                        "payment_id": "KPAY-8ed46e4b/KM/2026",
+                        "external_id": "openapi-697d390f90147dfe330715c9296703d4ede329dc",
+                        "payment_url": "https://pay-sandbox.komerce.my.id/ae2849d3a342a0d0aaada3480786ab14"
+                    },
+                    "meta": {
+                        "code": 200,
+                        "status": "success",
+                        "message": "success create payment"
+                    }
+                },
+                "currency_code": "IDR",
+                "virtual_account_number": "1575350107885605"
+            },
+            "notes": null,
+            "metadata": {
+                "expiry_date": "2026-12-12T12:41:12.506477738+07:00",
+                "komerce_provider": "payment_api",
+                "komerce_response": {
+                    "data": {
+                        "amount": 376400,
+                        "status": "PENDING",
+                        "bank_code": "BCA",
+                        "bank_name": "Bank Central Asia",
+                        "qr_string": "",
+                        "va_number": "1575350107885605",
+                        "created_at": "2026-12-11T12:41:12.506478153+07:00",
+                        "expired_at": "2026-12-12T12:41:12.506477738+07:00",
+                        "payment_id": "KPAY-8ed46e4b/KM/2026",
+                        "external_id": "openapi-697d390f90147dfe330715c9296703d4ede329dc",
+                        "payment_url": "https://pay-sandbox.komerce.my.id/ae2849d3a342a0d0aaada3480786ab14"
+                    },
+                    "meta": {
+                        "code": 200,
+                        "status": "success",
+                        "message": "success create payment"
+                    }
+                },
+                "komerce_payment_ref": "KPAY-8ed46e4b/KM/2026",
+                "komerce_payment_type": "bank_transfer"
+            },
+            "order_id": 52,
+            "payment_method_id": 3
+        }
+    ],
+    "shipments": [
+        {
+            "id": 2,
+            "order_id": 52,
+            "inventory_id": 1,
+            "carrier_code": "jnt",
+            "carrier_name": "JNT",
+            "service_code": "jnt:EZ",
+            "service_name": "EZ",
+            "cost": 11000,
+            "currency_code": "IDR",
+            "status": "labeled",
+            "awb": "JO9001492707",
+            "tracking_number": "JO9001492707",
+            "metadata": {
+                "rate": {
+                    "service_code": "jnt:EZ",
+                    "service_name": "EZ",
+                    "amount": 11000,
+                    "currency": "IDR",
+                    "carrier_code": "jnt",
+                    "estimated_days": null,
+                    "carrier_name": "J&T Express",
+                    "driver": "komerce",
+                    "carrier_id": 2,
+                    "provider": "shipping_delivery",
+                    "group": "reguler",
+                    "shipping_name": "JNT",
+                    "shipping_cost": 11000,
+                    "shipping_cashback": 2750,
+                    "shipping_cost_net": 8250,
+                    "service_fee": 0,
+                    "grandtotal": 376400,
+                    "is_cod": true,
+                    "id": "jnt:EZ",
+                    "name": "EZ",
+                    "price": 11000,
+                    "option_key": "jnt:EZ"
+                },
+                "komerce": {
+                    "order_id": "24833",
+                    "order_no": "KOM03006202612111253",
+                    "store_order_response": {
+                        "meta": {
+                            "message": "Success Create New Order",
+                            "code": 201,
+                            "status": "success"
+                        },
+                        "data": {
+                            "order_id": 24833,
+                            "order_no": "KOM03006202612111253"
+                        }
+                    },
+                    "awb": "JO9001492707",
+                    "tracking_number": "JO9001492707",
+                    "pickup_response": {
+                        "meta": {
+                            "message": "Success Request Pickup",
+                            "code": 201,
+                            "status": "success"
+                        },
+                        "data": [
+                            {
+                                "status": "success",
+                                "order_no": "KOM03006202612111253",
+                                "awb": "JO9001492707"
+                            }
+                        ]
+                    },
+                    "label_response": {
+                        "meta": {
+                            "message": "Generate Print Label success",
+                            "code": 200,
+                            "status": "success"
+                        },
+                        "data": {
+                            "path": "/storage/label-12-12-2026-17-07-01796968441.pdf",
+                            "base_64": "<79528 chars>"
+                        }
+                    },
+                    "label_url": "https://api-sandbox.collaborator.komerce.id/order/storage/label-12-12-2026-17-07-01796968441.pdf"
+                },
+                "pickup_requested_at": "2026-12-11T12:54:10+07:00"
+            },
+            "created_at": "2026-12-11 12:41:12",
+            "updated_at": "2026-12-11 12:54:10",
+            "driver": "komerce",
+            "external_reference": "KOM03006202612111253",
+            "carrier_id": 2
+        }
+    ],
+    "shopper_order_shipping": [
+        {
+            "status": "in_transit",
+            "tracking_number": "JO9001492707",
+            "shipped_at": "2026-12-11 12:54:10+07",
+            "received_at": null,
+            "carrier_id": 2
+        }
+    ],
+    "discount": {
+        "id": 1,
+        "code": "OCEAN10",
+        "type": "percentage",
+        "value": 10,
+        "usage_limit": null,
+        "total_use": 2
+    },
+    "released_discount_id": null,
+    "discount_redemptions": [
+        {
+            "discount_id": 1,
+            "released_at": null,
+            "created_at": "2026-12-11 12:41:12"
+        }
+    ],
+    "refunds": [],
+    "notes": [],
+    "customer_notifications": [
+        {
+            "created_at": "2026-12-11 12:41:12",
+            "type": "OrderStatusNotification",
+            "title": "Menunggu pembayaran",
+            "kind": "awaiting_payment"
+        },
+        {
+            "created_at": "2026-12-11 12:41:36",
+            "type": "OrderStatusNotification",
+            "title": "Pembayaran diterima",
+            "kind": "paid"
+        },
+        {
+            "created_at": "2026-12-11 12:54:10",
+            "type": "OrderStatusNotification",
+            "title": "Pesanan dikirim",
+            "kind": "shipped"
+        }
+    ],
+    "mail": [
+        {
+            "at": "2026-12-11 12:41:12",
+            "to": "l1-va-1796967662621@mailinator.com",
+            "subject": "Menunggu pembayaran =?utf-8?Q?=E2=80=94?= ORD-20261211-000052"
+        },
+        {
+            "at": "2026-12-11 12:41:37",
+            "to": "l1-va-1796967662621@mailinator.com",
+            "subject": "Pembayaran diterima =?utf-8?Q?=E2=80=94?= ORD-20261211-000052"
+        },
+        {
+            "at": "2026-12-11 12:54:11",
+            "to": "l1-va-1796967662621@mailinator.com",
+            "subject": "Pesanan dikirim =?utf-8?Q?=E2=80=94?= ORD-20261211-000052"
+        }
+    ]
+}

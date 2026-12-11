@@ -9,7 +9,6 @@ use App\Actions\Checkout\SelectedShipmentRates;
 use App\Actions\Warehouse\SuggestAllocation;
 use App\CheckoutSession;
 use App\DTO\AllocationPlan;
-use App\DTO\ShipmentDraft;
 use App\Models\DiscountRedemption;
 use App\Models\OrderShipment;
 use App\Models\Price;
@@ -394,54 +393,11 @@ final class CreateOrder
 
     private function resolveAllocationPlan(Cart $cart, mixed $checkout): AllocationPlan
     {
-        $storedPlan = data_get($checkout, 'allocation_plan')
-            ?? data_get($checkout, 'allocation');
-
-        if ($storedPlan instanceof AllocationPlan) {
-            return $storedPlan;
-        }
-
-        if (is_array($storedPlan)) {
-            return $this->allocationPlanFromArray($storedPlan);
-        }
-
-        return resolve(SuggestAllocation::class)->handle(
-            $cart,
-            (array) data_get($checkout, 'shipping_address', []),
-        );
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function allocationPlanFromArray(array $payload): AllocationPlan
-    {
-        $shipments = data_get($payload, 'shipments', $payload);
-
-        return new AllocationPlan(
-            collect($shipments)
-                ->map(fn (mixed $shipment): ShipmentDraft => $this->shipmentDraftFromArray((array) $shipment))
-                ->values()
-                ->all(),
-        );
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function shipmentDraftFromArray(array $payload): ShipmentDraft
-    {
-        return new ShipmentDraft(
-            (int) data_get($payload, 'inventory_id'),
-            collect(data_get($payload, 'lines', []))
-                ->map(static fn (mixed $line): array => [
-                    'purchasable_type' => (string) data_get($line, 'purchasable_type'),
-                    'purchasable_id' => (int) data_get($line, 'purchasable_id'),
-                    'qty' => (int) (data_get($line, 'qty') ?? data_get($line, 'quantity', 0)),
-                ])
-                ->values()
-                ->all(),
-        );
+        return AllocationPlan::from(data_get($checkout, 'allocation_plan') ?? data_get($checkout, 'allocation'))
+            ?? resolve(SuggestAllocation::class)->handle(
+                $cart,
+                (array) data_get($checkout, 'shipping_address', []),
+            );
     }
 
     private function storeShipments(Order $order, AllocationPlan $allocationPlan, mixed $checkout): ?int

@@ -424,15 +424,10 @@ final class KomerceDeliveryFulfillment
                 $deliveryRate['additional_cost'] ?? 0,
                 'Delivery rate additional_cost',
             ),
-            'grand_total' => $this->requiredNonNegativeInteger(
-                $deliveryRate['grandtotal']
-                    ?? $deliveryRate['grand_total']
-                    ?? (array_sum(array_map(
-                        static fn (array $detail): int => (int) ($detail['subtotal'] ?? 0),
-                        $orderDetails,
-                    )) + $shippingCost),
-                'Delivery rate grandtotal',
-            ),
+            // Komerce checks it against the goods these lines declare plus the
+            // shipping cost (its tariff answers item_value + shipping_cost), so it
+            // is never taken from a checkout quote made for another goods value.
+            'grand_total' => array_sum(array_column($orderDetails, 'subtotal')) + $shippingCost,
             'cod_value' => $this->requiredNonNegativeInteger(
                 $paymentMethod === 'COD'
                     ? $this->codValueForShipment($order, $shipment, $deliveryRate)

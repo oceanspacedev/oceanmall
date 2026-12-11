@@ -1,0 +1,3 @@
+inventory row after the cpanel save:
+{"id":1,"name":"OceanMall Cirebon","latitude":"-6.72220","longitude":"108.55080","postal_code":"45153"}
+

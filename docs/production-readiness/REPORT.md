@@ -1,6 +1,6 @@
 # Laporan kesiapan produksi OceanMall
 
-Diperbarui 2026-12-11 13:05 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
+Diperbarui 2026-12-11 13:20 WIB. Branch `qa/production-readiness`, berbasis `origin/staging` `de63c69`.
 
 ## Rekomendasi
 
@@ -44,7 +44,7 @@ Hasilnya digabung ke [`scenarios.tsv`](scenarios.tsv) saat lane melapor.
 | Lane | Cakupan | Stack | Model | Status |
 |---|---|---|---|---|
 | L1 | Siklus prabayar: VA dan QRIS, booking kurir, tracking, terima barang, kedaluwarsa, batal, refund | PostgreSQL + Redis | Claude Opus 5.5 | berjalan |
-| L2 | COD, transfer manual, retur, refund, keuangan dan ekspor | PostgreSQL + Redis | Codex GPT-6.2 Sol | berjalan |
+| L2 | COD, transfer manual, retur, refund, keuangan dan ekspor | PostgreSQL + Redis | Codex GPT-6.2 Sol | selesai, perbaikan sedang direview |
 | L3 | Katalog, inventori, promo, pengaturan, role dan permission | PostgreSQL + Redis | Gemini 4 Neon | berjalan |
 | L4 | Aplikasi Android di emulator, kesesuaian dengan Web | SQLite | Claude Opus 5.5 | berjalan |
 | L5A | Advisory dan upgrade dependency | SQLite | Codex GPT-6.2 Sol | berjalan |
@@ -54,9 +54,35 @@ Hasilnya digabung ke [`scenarios.tsv`](scenarios.tsv) saat lane melapor.
 
 ## Hasil skenario
 
-Per 12:50 WIB: L3 melaporkan 5 PASS (role, RBAC, 2FA staf) dari 32 skenario. Lane lain sudah
-menulis skenarionya (L2 20, L4 28, L7 17) dan sedang menjalankannya. Belum ada yang digabung ke
-hub.
+Dikumpulkan dari semua lane dengan `scripts/qa/collect.py` pada 13:20 WIB. Daftar lengkap ada di
+[`scenarios.tsv`](scenarios.tsv). L1, L5B, dan L6 belum menulis daftar skenarionya.
+
+| Lane | PASS | FAIL | BLOCKED | NOT TESTED |
+|---|---|---|---|---|
+| L2 (selesai) | 17 | 1 | 2 | 0 |
+| L3 | 13 | 0 | 0 | 19 |
+| L4 | 3 | 0 | 0 | 25 |
+| L5A | 3 | 0 | 0 | 0 |
+| L7 | 0 | 0 | 0 | 17 |
+| Total | 36 | 1 | 2 | 61 |
+
+Skenario kritis yang bukan PASS dan sudah punya putusan:
+
+- **L2-019 FAIL.** Jendela retur yang sudah lewat terbuka lagi setelah staf menyimpan catatan di order (D-L2-006). Butuh keputusan pemilik, lihat "Butuh operator".
+- **L2-003 BLOCKED.** Booking COD ke Komerce berhasil dengan nominal Rp261.100 setelah perbaikan D-L2-004. Permintaan pickup J&T EZ dan SPXSTD di sandbox dibalas `failed` tanpa AWB dan tanpa alasan.
+- **L2-005 BLOCKED.** Sandbox tidak mengeluarkan AWB, scan penolakan, atau scan retur ke pengirim. Setoran COD lulus dengan pengiriman yang disimulasikan lokal. Pencairan kurir yang asli belum terverifikasi.
+
+### Lane L2 (COD, transfer manual, retur, refund, keuangan)
+
+Selesai 13:05 WIB. Delapan ekspor keuangan cocok untuk lima order: diterima Rp1.688.200,
+direfund Rp583.000, bersih Rp1.105.200. Tujuh defect diperbaiki, satu menunggu keputusan pemilik.
+
+Yang hub periksa ulang:
+
+- Tiap commit perbaikan hanya berisi perbaikan dan test-nya. Dua baris yang dihapus dari test lama diganti assertion yang lebih ketat.
+- Suite PHPUnit di worktree L2 awalnya gagal 8 dari 1440. Penyebabnya flag `SHIPPING_COMBINE_ZONE_OPTIONS=true` di `.env` lane yang bocor ke test, bukan kode L2. Dengan flag dinetralkan, 31 dari 31 test terkait lulus. Kebocoran itu dicatat sebagai D-014 dan sudah diperbaiki di hub.
+- Dua dari tiga spec browser yang diulang lulus. Spec lampiran bukti retur gagal saat diulang karena order-nya sudah punya permintaan retur. Bukti rekamannya sah, tapi spec itu belum bisa diulang dari environment bersih.
+- Perbaikan L2 sedang direview Claude Opus 5.5 (keluarga model lain dari pembuatnya). Belum ada yang digabung.
 
 ## Temuan sementara dari lane
 
@@ -95,6 +121,7 @@ Daftar lengkap dengan bukti ada di [defects.tsv](defects.tsv).
 | D-011 | medium | lane L7 sudah commit perbaikan, belum direview | 14 dari 1438 test tidak lulus di PostgreSQL, database produksi |
 | D-005 | medium | terbuka | `vue-tsc` gagal dengan 3 error tipe dan tidak dijalankan CI |
 | D-004 | low | diperbaiki di sini (`b72548e`) | `composer.lock` tidak sinkron dengan `composer.json` |
+| D-014 | low | diperbaiki di sini (`fd8c115`) | Suite PHPUnit membaca dua flag pengiriman dari `.env` developer, sehingga 8 test bisa gagal tanpa perubahan kode |
 | D-002, D-006, D-007, D-008, D-012, D-013 | low | terbuka | URL clone di README, gudang hasil seed tanpa pin point, lock SQLite di setup dev bawaan, build menulis ulang file ter-track, test checkout Playwright yang balapan, QRISLY tidak bisa diaktifkan dari aplikasi |
 
 ## Validasi sandbox Komerce
@@ -147,6 +174,21 @@ Yang ditemukan sejauh ini. Empat yang pertama dilaporkan sendiri oleh `php artis
 - Provider Codex menolak brief yang menggambarkan pengujian keamanan, jadi uji otorisasi dipindah ke Claude.
 
 ## Butuh operator
+
+Keputusan bisnis dari lane L2:
+
+- **Jendela retur.** Kode menolak retur setelah 7 hari, dihitung dari perubahan terakhir pada
+  order (`app/Actions/Account/SubmitReturnRequest.php:58`). Akibatnya catatan staf membuka lagi
+  jendela yang sudah lewat. Teks legal di `mobile/lib/legal-content.json` menyebut 2x24 jam setelah
+  paket diterima. Dua hal perlu diputuskan: titik mulai (paket diterima kurir, konfirmasi
+  customer, atau pengecualian staf yang tercatat) dan lamanya (7 hari atau 2x24 jam).
+- **Potongan pencairan COD.** Penjualan COD tercatat bruto Rp289.000. Booking di Komerce membawa
+  ongkir, cashback, dan biaya layanan COD terpisah. Perlu diputuskan bagaimana kas bersih, biaya
+  provider, dan potongan ongkir tampil di settlement, dan laporan mana yang dipakai tim keuangan
+  untuk rekonsiliasi.
+
+Akses dan izin:
+
 
 - Keputusan apakah perbaikan CI (D-001, D-003, D-004) dibuka sebagai PR ke `staging` sekarang.
   Belum ada yang di-push.

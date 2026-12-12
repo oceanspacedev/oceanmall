@@ -17,8 +17,8 @@ use Shopper\Core\Models\Order;
  * a second order even when two confirmations run at once, so call this
  * inside the transaction that captures the payment, after locking the
  * order: a refused claim writes no capture and a failed capture keeps no
- * claim. COD remittance claims nothing: one courier remittance settles many
- * orders.
+ * claim. A claim outlives its order. COD remittance claims nothing: one
+ * courier remittance settles many orders.
  */
 final class ClaimBankTransfer
 {
@@ -68,7 +68,7 @@ final class ClaimBankTransfer
 
         if ($holder !== null) {
             throw new RuntimeException(sprintf(
-                'Referensi mutasi %s sudah melunasi pesanan #%s. Satu mutasi bank hanya untuk satu pesanan.',
+                'Referensi mutasi %s sudah melunasi pesanan %s. Satu mutasi bank hanya untuk satu pesanan.',
                 $reference,
                 $holder,
             ));
@@ -82,7 +82,7 @@ final class ClaimBankTransfer
 
         if ($holder !== null) {
             throw new RuntimeException(sprintf(
-                'File bukti transfer yang sama sudah melunasi pesanan #%s. Minta pelanggan mengunggah bukti transfer pesanan ini.',
+                'File bukti transfer yang sama sudah melunasi pesanan %s. Minta pelanggan mengunggah bukti transfer pesanan ini.',
                 $holder,
             ));
         }
@@ -113,7 +113,7 @@ final class ClaimBankTransfer
      * ON CONFLICT DO NOTHING waits for a concurrent claim of the same key to
      * commit or roll back, then skips or inserts.
      *
-     * @return string|null the number of another order that holds the claim
+     * @return string|null another order that holds the claim: "#<number>", or "yang sudah dihapus"
      */
     private function claim(string $kind, string $value, Order $order): ?string
     {
@@ -129,8 +129,14 @@ final class ClaimBankTransfer
             return null;
         }
 
-        $holder = (int) DB::table('payment_claims')->where('kind', $kind)->where('value', $value)->value('order_id');
+        $holder = DB::table('payment_claims')->where('kind', $kind)->where('value', $value)->value('order_id');
 
-        return $holder === (int) $order->id ? null : (string) Order::query()->whereKey($holder)->value('number');
+        if ($holder !== null && (int) $holder === (int) $order->id) {
+            return null;
+        }
+
+        $number = $holder === null ? null : Order::query()->whereKey($holder)->value('number');
+
+        return $number === null ? 'yang sudah dihapus' : '#'.$number;
     }
 }

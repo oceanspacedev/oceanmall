@@ -20,12 +20,13 @@ use Shopper\Payment\Models\PaymentTransaction;
  * Run with every web and queue worker of the previous release stopped
  * (README "Upgrading: klaim mutasi bank"): those confirm transfers without
  * claims. The backfill hashes proof files stored before uploads were hashed
- * and claims the references and files staff already confirmed. It never
- * stops on a historical row it cannot reconcile; it logs it for finance to
- * check against the bank statement: a capture whose order was deleted, an
- * approved proof whose file is gone, and a reference or file that settled
- * two orders (the earlier order keeps the claim). Running it again changes
- * nothing.
+ * and claims the references and files staff already confirmed, also the
+ * reference of a capture whose order was deleted: a claim outlives its
+ * order. It never stops on a historical row it cannot reconcile; it logs it
+ * for finance to check against the bank statement: a capture whose order
+ * was deleted, an approved proof whose file is gone, and a reference or file
+ * that settled two orders (the earlier capture keeps the claim). Running it
+ * again changes nothing.
  */
 return new class extends Migration
 {
@@ -36,7 +37,7 @@ return new class extends Migration
                 $table->id();
                 $table->string('kind', 20);
                 $table->char('value', 64);
-                $table->foreignId('order_id')->constrained(shopper_table('orders'))->cascadeOnDelete();
+                $table->foreignId('order_id')->nullable()->constrained(shopper_table('orders'))->nullOnDelete();
                 $table->timestamps();
                 $table->unique(['kind', 'value']);
             });
@@ -96,11 +97,9 @@ return new class extends Migration
 
                 if ($capture->order_id === null) {
                     $orphans[] = $capture->id;
-
-                    return;
                 }
 
-                $this->claim(ClaimBankTransfer::REFERENCE, ClaimBankTransfer::referenceClaim((string) $capture->reference), (int) $capture->order_id, $references);
+                $this->claim(ClaimBankTransfer::REFERENCE, ClaimBankTransfer::referenceClaim((string) $capture->reference), $capture->order_id, $references);
             });
 
         $files = [];
@@ -114,7 +113,7 @@ return new class extends Migration
             });
 
         if ($orphans !== []) {
-            Log::warning('payment_claims backfill: manual captures without an order were not claimed; check their transfers against the bank statement.', ['transaction_ids' => $orphans]);
+            Log::warning('payment_claims backfill: manual captures without an order claimed their reference; check their transfers against the bank statement.', ['transaction_ids' => $orphans]);
         }
 
         if ($references !== []) {
@@ -126,8 +125,8 @@ return new class extends Migration
         }
     }
 
-    /** @param  array<int, int>  $conflicts  order id => order that holds the claim */
-    private function claim(string $kind, string $value, int $orderId, array &$conflicts): void
+    /** @param  array<int, int|null>  $conflicts  order id => order that holds the claim, null for a capture without one */
+    private function claim(string $kind, string $value, ?int $orderId, array &$conflicts): void
     {
         $claimed = DB::table('payment_claims')->insertOrIgnore([
             'kind' => $kind,
@@ -137,14 +136,14 @@ return new class extends Migration
             'updated_at' => now(),
         ]);
 
-        if ($claimed === 1) {
+        if ($claimed === 1 || $orderId === null) {
             return;
         }
 
-        $holder = (int) DB::table('payment_claims')->where('kind', $kind)->where('value', $value)->value('order_id');
+        $holder = DB::table('payment_claims')->where('kind', $kind)->where('value', $value)->value('order_id');
 
-        if ($holder !== $orderId) {
-            $conflicts[$orderId] = $holder;
+        if ($holder === null || (int) $holder !== $orderId) {
+            $conflicts[$orderId] = $holder === null ? null : (int) $holder;
         }
     }
 };

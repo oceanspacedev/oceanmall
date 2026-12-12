@@ -239,7 +239,7 @@ Migration `2026_12_12_000200` membuat tabel `payment_claims` (satu mutasi bank d
 2. Pasang kode baru, lalu `php artisan migrate`.
 3. Jalankan HTTP worker dan queue worker baru, lalu `php artisan up`.
 
-Migration tidak berhenti karena data lama yang tidak bisa dicocokkan. Data itu dicatat di log (`payment_claims backfill:`) dan sisanya tetap diklaim: capture manual yang pesanannya sudah dihapus, bukti disetujui yang filenya hilang, dan referensi atau file yang melunasi lebih dari satu pesanan (pesanan pertama memegang klaimnya). Finance mencocokkan entri log itu dengan rekening koran: data lama yang hilang bukan bukti keunikan. Bila migrate gagal di tengah jalan (misalnya storage tidak terjangkau), jalankan ulang: hasilnya sama.
+Migration tidak berhenti karena data lama yang tidak bisa dicocokkan. Data itu dicatat di log (`payment_claims backfill:`) dan sisanya tetap diklaim: capture manual yang pesanannya sudah dihapus (referensinya tetap diklaim; klaim tidak ikut terhapus bersama pesanan), bukti disetujui yang filenya hilang, dan referensi atau file yang melunasi lebih dari satu pesanan (pesanan pertama memegang klaimnya). Finance mencocokkan entri log itu dengan rekening koran: data lama yang hilang bukan bukti keunikan. Bila migrate gagal di tengah jalan (misalnya storage tidak terjangkau), jalankan ulang: hasilnya sama.
 
 Pelunasan COD tidak diklaim, karena satu setoran kurir melunasi banyak pesanan. Yang menentukan adalah capture-nya sendiri (`metadata.cod_remittance` yang ditulis `RemitCodOrder`), bukan metode pembayaran pesanan saat ini, yang bisa diubah staf.
 

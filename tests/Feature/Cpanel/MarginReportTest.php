@@ -11,13 +11,17 @@ use App\Support\FinanceReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
+use Shopper\Core\Models\CarrierOption;
 use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
+use Shopper\Core\Models\OrderRefund;
+use Shopper\Core\Models\OrderTaxLine;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -37,6 +41,7 @@ final class MarginReportTest extends TestCase
     {
         return [
             'PPN added to the price' => [100000, true],
+            'PPN added to the price, no parcel rows' => [100000, false],
             'PPN inside the price' => [111000, true],
             'PPN inside the price, no parcel rows' => [111000, false],
         ];
@@ -83,13 +88,91 @@ final class MarginReportTest extends TestCase
             ->assertDontSee('Rp 66.000');
     }
 
-    private function paidOrder(int $unitPrice, bool $parcelRow): Order
+    /** @return array<string, array{int, int}> */
+    public static function courierPriceChanges(): array
+    {
+        return [
+            'zone rate raised after payment' => [15000, 25000],
+            'free shipping, zone rate set later' => [0, 15000],
+        ];
+    }
+
+    /**
+     * The freight is what the buyer paid at checkout, kept in the order's
+     * total; today's courier price does not move a past order's profit.
+     */
+    #[DataProvider('courierPriceChanges')]
+    public function test_gross_profit_keeps_the_freight_the_buyer_paid(int $freightPaid, int $rateToday): void
+    {
+        $option = CarrierOption::factory()->create(['price' => $freightPaid]);
+        $order = $this->paidOrder(100000, $freightPaid > 0, freight: $freightPaid);
+        $order->update(['shipping_option_id' => $option->id]);
+        $option->update(['price' => $rateToday]);
+
+        $row = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now())['rows'][0];
+
+        $this->assertSame([$freightPaid, 100000, 40000], [$row['shipping'], $row['item_revenue'], $row['gross_profit']]);
+        Livewire::actingAs($this->admin())
+            ->test(OrderSummary::class, ['order' => $order->fresh()])
+            ->assertViewHas('shippingPrice', $freightPaid)
+            ->assertViewHas('grossProfit', 40000);
+    }
+
+    /**
+     * A refund ticket still awaiting payout is not money returned yet: the
+     * order page counts refunds the way the report does.
+     */
+    public function test_order_summary_does_not_count_an_awaiting_refund_ticket(): void
+    {
+        $order = $this->paidOrder(100000, true);
+        OrderRefund::query()->create([
+            'order_id' => $order->id,
+            'amount' => 50000,
+            'currency' => 'IDR',
+            'status' => OrderRefundStatus::Awaiting,
+            'reason' => 'Pesanan dibatalkan setelah dibayar',
+        ]);
+
+        $this->assertSame(0, resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now())['rows'][0]['refunds']);
+        Livewire::actingAs($this->admin())
+            ->test(OrderSummary::class, ['order' => $order])
+            ->assertViewHas('refundedTotal', 0)
+            ->assertViewHas('itemRevenue', 100000)
+            ->assertViewHas('grossProfit', 40000);
+    }
+
+    /**
+     * An order holding PPN without tax lines does not say whether the PPN
+     * was inside the prices: the report takes the lowest profit (PPN inside)
+     * and says which orders it could not split.
+     */
+    public function test_an_order_whose_tax_lines_do_not_prove_the_ppn_mode_is_disclosed(): void
+    {
+        $order = $this->paidOrder(100000, false, taxLine: false);
+
+        $report = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now());
+
+        $this->assertSame(1, $report['summary']['unproven_orders']);
+        $this->assertFalse($report['rows'][0]['ppn_proven']);
+        $this->assertSame([26000, 89000, 29000], [$report['rows'][0]['shipping'], $report['rows'][0]['item_revenue'], $report['rows'][0]['gross_profit']]);
+        $admin = $this->admin();
+        $this->actingAs($admin)
+            ->get(route('shopper.reports.finance'))
+            ->assertOk()
+            ->assertSee('1 pesanan tidak menyimpan rincian PPN per barang');
+        Livewire::actingAs($admin)
+            ->test(OrderSummary::class, ['order' => $order])
+            ->assertViewHas('ppnProven', false)
+            ->assertSee('Rincian PPN tidak tersimpan');
+    }
+
+    private function paidOrder(int $unitPrice, bool $parcelRow, int $freight = 15000, bool $taxLine = true): Order
     {
         $order = Order::factory()->create([
             'number' => 'ORD-MRG-'.uniqid(),
             'customer_id' => User::factory()->create()->id,
             'currency_code' => 'IDR',
-            'price_amount' => 126000,
+            'price_amount' => $freight + 111000,
             'tax_amount' => 11000,
             'discount_id' => Discount::factory()->create()->id,
             'status' => OrderStatus::Processing,
@@ -97,7 +180,7 @@ final class MarginReportTest extends TestCase
             'shipping_status' => ShippingStatus::Unfulfilled,
             'paid_at' => now(),
         ]);
-        OrderItem::query()->create([
+        $item = OrderItem::query()->create([
             'order_id' => $order->id,
             'name' => 'Kemeja',
             'sku' => 'KMJ-01',
@@ -108,12 +191,24 @@ final class MarginReportTest extends TestCase
             'unit_cost_amount' => 60000,
         ]);
 
+        // PPN 11% as checkout stores it: Rp11.000 added to Rp100.000, or inside Rp111.000.
+        if ($taxLine) {
+            OrderTaxLine::query()->create([
+                'taxable_type' => $item->getMorphClass(),
+                'taxable_id' => $item->id,
+                'code' => 'PPN',
+                'name' => 'PPN',
+                'rate' => 11,
+                'amount' => 11000,
+            ]);
+        }
+
         if ($parcelRow) {
             OrderShipment::query()->create([
                 'order_id' => $order->id,
                 'inventory_id' => Inventory::factory()->create()->id,
                 'carrier_name' => 'JNE',
-                'cost' => 15000,
+                'cost' => $freight,
                 'status' => 'pending',
             ]);
         }

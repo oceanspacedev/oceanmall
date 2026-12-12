@@ -69,10 +69,10 @@ Route::prefix('v1')->group(function (): void {
             Route::post('orders/{number}/shipments/{shipment}/track', [OrderController::class, 'track'])
                 ->whereNumber('shipment')
                 ->middleware('throttle:shipment-track');
-            Route::post('orders/{number}/confirm-received', [OrderController::class, 'confirmReceived']);
-            Route::post('orders/{number}/cancel', [OrderController::class, 'cancel']);
-            Route::post('orders/{number}/returns', [OrderController::class, 'storeReturn']);
-            Route::post('orders/{number}/payment-proof', [OrderController::class, 'uploadProof']);
+            Route::post('orders/{number}/confirm-received', [OrderController::class, 'confirmReceived'])->middleware('throttle:order-action');
+            Route::post('orders/{number}/cancel', [OrderController::class, 'cancel'])->middleware('throttle:order-action');
+            Route::post('orders/{number}/returns', [OrderController::class, 'storeReturn'])->middleware('throttle:order-action');
+            Route::post('orders/{number}/payment-proof', [OrderController::class, 'uploadProof'])->middleware('throttle:order-action');
 
             Route::post('catalog/products/{slug}/reviews', [CatalogController::class, 'storeReview'])
                 ->middleware('throttle:mobile-review');

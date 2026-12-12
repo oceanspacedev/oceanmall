@@ -82,6 +82,7 @@ final class LaunchHardeningTest extends TestCase
             'first_name' => $user->first_name,
             'last_name' => $user->last_name,
             'email' => 'baru@example.com',
+            'current_password' => 'password',
         ])->assertOk();
         $this->assertNull($user->fresh()->email_verified_at);
         Notification::assertSentTo($user, VerifyEmail::class);

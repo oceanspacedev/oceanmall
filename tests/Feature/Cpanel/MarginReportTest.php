@@ -23,6 +23,7 @@ use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
+use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\CarrierOption;
 use Shopper\Core\Models\Country;
 use Shopper\Core\Models\Currency;
@@ -260,7 +261,11 @@ final class MarginReportTest extends TestCase
             $zone->rates()->updateOrCreate(['is_default' => true], ['rate' => 11, 'code' => 'PPN11', 'name' => 'PPN']);
         }
         $currency = Currency::query()->where('code', 'IDR')->first() ?? Currency::factory()->create(['code' => 'IDR']);
-        Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id])->countries()->attach($country->id);
+        $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
+        $zone->countries()->attach($country->id);
+        $carrier = Carrier::query()->create(['name' => 'Kurir Toko', 'slug' => 'manual', 'driver' => 'manual', 'is_enabled' => true]);
+        $zone->carriers()->attach($carrier->id);
+        $option = CarrierOption::query()->create(['carrier_id' => $carrier->id, 'zone_id' => $zone->id, 'name' => 'Reguler', 'price' => 15000, 'is_enabled' => true]);
         $warehouse = Inventory::factory()->create(['is_default' => true, 'country_id' => $country->id]);
         $product = Product::factory()->standard()->create(['published_at' => now()->subDay()]);
         $product->mutateStock($warehouse->id, 5);
@@ -272,8 +277,8 @@ final class MarginReportTest extends TestCase
 
         $this->actingAs($customer);
         $order = resolve(CreateOrder::class)->handle([
-            'shipping_address' => ['first_name' => 'Rina', 'last_name' => 'Pratiwi', 'street_address' => 'Jl. Sudirman 10', 'city' => 'Jakarta', 'state' => 'JK', 'postal_code' => '10110', 'country_id' => $country->id],
-            'shipping_option' => [['id' => null, 'name' => 'Reguler', 'price' => 15000, 'amount' => 15000, 'driver' => 'manual']],
+            'shipping_address' => ['first_name' => 'Rina', 'last_name' => 'Pratiwi', 'street_address' => 'Jl. Sudirman 10', 'city' => 'Jakarta', 'state' => 'JK', 'postal_code' => '10110', 'phone_number' => '081234567890', 'country_id' => $country->id],
+            'shipping_option' => [['id' => $option->id, 'name' => 'Reguler', 'price' => 15000, 'amount' => 15000, 'driver' => 'manual']],
             'allocation_plan' => new AllocationPlan([new ShipmentDraft($warehouse->id, [['purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 1]])]),
             'payment' => [['id' => $method->id, 'driver' => 'manual', 'title' => 'Transfer']],
         ], $cart);

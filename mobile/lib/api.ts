@@ -453,6 +453,8 @@ export type Cart = {
   id: number | null;
   currency: string;
   coupon_code?: string | null;
+  /** What the server changed while reading the cart (a new price, a promo taken off). Told once. */
+  notices?: string[];
   lines: {
     id: number;
     quantity: number;

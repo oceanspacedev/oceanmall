@@ -1,6 +1,7 @@
 import { ErrorBanner } from '@/components/error-banner';
 import { Field, FormScroll } from '@/components/field';
 import { LoginPrompt } from '@/components/login-prompt';
+import { PasswordField } from '@/components/password-field';
 import { Screen } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
@@ -14,7 +15,7 @@ import { useRef, useState } from 'react';
 import { Keyboard, TextInput, View } from 'react-native';
 
 type EditField = 'name' | 'email' | 'phone';
-type InputKey = 'firstName' | 'lastName' | 'email' | 'phone';
+type InputKey = 'firstName' | 'lastName' | 'email' | 'phone' | 'password';
 
 /** Server (Laravel) field names to the inputs on this screen. */
 const SERVER_FIELD: Record<string, InputKey> = {
@@ -22,6 +23,7 @@ const SERVER_FIELD: Record<string, InputKey> = {
   last_name: 'lastName',
   email: 'email',
   phone_number: 'phone',
+  current_password: 'password',
 };
 
 const COPY: Record<EditField, { title: string; hint: string }> = {
@@ -47,10 +49,12 @@ export default function ProfileEditScreen() {
   const field: EditField =
     params.field === 'email' || params.field === 'phone' ? params.field : 'name';
   const lastNameRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
   const [firstName, setFirstName] = useState(user?.first_name ?? '');
   const [lastName, setLastName] = useState(user?.last_name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [phone, setPhone] = useState(user?.phone_number ?? '');
+  const [password, setPassword] = useState('');
   const [touched, setTouched] = useState<Partial<Record<InputKey, boolean>>>({});
   const [serverErrors, setServerErrors] = useState<Partial<Record<InputKey, string | null>>>({});
   const [busy, setBusy] = useState(false);
@@ -81,7 +85,7 @@ export default function ProfileEditScreen() {
     field === 'name'
       ? firstName.trim() !== '' && lastName.trim() !== ''
       : field === 'email'
-        ? isEmail(email)
+        ? isEmail(email) && password !== ''
         : phoneError(phone) === null;
 
   const clientErrors: Record<InputKey, string | null> = {
@@ -89,6 +93,7 @@ export default function ProfileEditScreen() {
     lastName: required(lastName),
     email: emailError(email),
     phone: phoneError(phone),
+    password: required(password),
   };
   const fieldError = (key: InputKey): string | null =>
     serverErrors[key] ?? (touched[key] ? clientErrors[key] : null);
@@ -115,6 +120,8 @@ export default function ProfileEditScreen() {
           last_name: field === 'name' ? lastName.trim() : user.last_name,
           email: field === 'email' ? email.trim() : user.email,
           phone_number: field === 'phone' ? phone.trim() || null : (user.phone_number ?? null),
+          // A new email needs the password; the server refuses the change without it.
+          ...(field === 'email' ? { current_password: password } : {}),
         }),
       });
     } catch (e) {
@@ -184,21 +191,36 @@ export default function ProfileEditScreen() {
               />
             </>
           ) : field === 'email' ? (
-            <Field
-              label="Email"
-              value={email}
-              onChangeText={edit('email', setEmail)}
-              onBlur={() => touch('email')}
-              error={fieldError('email')}
-              autoFocus
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              autoComplete="email"
-              placeholder="contoh@email.com"
-              returnKeyType="done"
-              onSubmitEditing={() => void save()}
-            />
+            <>
+              <Field
+                label="Email"
+                value={email}
+                onChangeText={edit('email', setEmail)}
+                onBlur={() => touch('email')}
+                error={fieldError('email')}
+                autoFocus
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                autoComplete="email"
+                placeholder="contoh@email.com"
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => passwordRef.current?.focus()}
+              />
+              <PasswordField
+                ref={passwordRef}
+                label="Kata sandi saat ini"
+                value={password}
+                onChangeText={edit('password', setPassword)}
+                onBlur={() => touch('password')}
+                error={fieldError('password')}
+                autoComplete="current-password"
+                placeholder="Kata sandi akunmu"
+                returnKeyType="done"
+                onSubmitEditing={() => void save()}
+              />
+            </>
           ) : (
             <Field
               label="Nomor HP"

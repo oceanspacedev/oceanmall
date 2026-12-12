@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions;
 
+use App\Actions\Cart\RefreshCartLines;
 use App\Actions\Checkout\AttachCartShippingAddress;
 use App\Actions\Checkout\SelectedShipmentRates;
 use App\Actions\Warehouse\SuggestAllocation;
@@ -14,7 +15,9 @@ use App\Models\OrderShipment;
 use App\Models\Price;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Payment\PaymentMethodCatalog;
 use App\Shipping\AddressDestination;
+use App\Shipping\AddressRules;
 use App\Shipping\Contracts\NormalizesSelectedRates;
 use App\Shipping\ShippingCapabilities;
 use App\Support\CheckoutAllocationContext;
@@ -45,8 +48,9 @@ final class CreateOrder
 {
     /**
      * @param  array<string, mixed>|null  $checkout
+     * @param  int|null  $expectedTotal  The total the buyer confirmed; null from app builds that send none
      */
-    public function handle(?array $checkout = null, ?Cart $cart = null): Order
+    public function handle(?array $checkout = null, ?Cart $cart = null, ?int $expectedTotal = null): Order
     {
         $checkout ??= session()->get(CheckoutSession::KEY);
 
@@ -58,6 +62,12 @@ final class CreateOrder
             422,
             __('Checkout session is incomplete or expired.'),
         );
+
+        // The courier books the parcel with the receiver phone and postal
+        // code: a checkout saved before those rules asks for the address again.
+        $addressErrors = AddressRules::errors($checkout['shipping_address']);
+        abort_if($addressErrors !== [], 422, implode(' ', $addressErrors));
+        $checkout['shipping_address']['phone_number'] = AddressRules::phone($checkout['shipping_address']['phone_number']);
 
         $cart ??= cartSession();
 
@@ -75,12 +85,12 @@ final class CreateOrder
         abort_unless($lock->get(), 409, __('A checkout is already in progress.'));
 
         try {
-            return DB::transaction(function () use ($cart, $checkout): Order {
+            return DB::transaction(function () use ($cart, $checkout, $expectedTotal): Order {
                 $this->lockCoupon($cart);
 
                 try {
                     $this->validateAndRefreshCartLines($cart);
-                    $this->sanitizeCouponBeforeOrder($cart);
+                    $droppedCoupon = $this->sanitizeCouponBeforeOrder($cart, $expectedTotal !== null);
 
                     $allocationPlan = $this->resolveAllocationPlan($cart, $checkout);
 
@@ -104,6 +114,11 @@ final class CreateOrder
                         422,
                         __('Please select a delivery option for all packages.'),
                     );
+                    abort_unless(
+                        resolve(SelectedShipmentRates::class)->offeredInZone($allocationPlan, $checkout),
+                        422,
+                        __('Selected option is no longer available.'),
+                    );
 
                     // Shopper takes the order address and the tax from the
                     // cart's address row: make it the address the customer
@@ -112,6 +127,7 @@ final class CreateOrder
                     $cart->unsetRelation('addresses');
 
                     $cartContext = resolve(CartManager::class)->calculate($cart);
+                    $shippingPrice = $this->shippingTotal($allocationPlan, $checkout);
 
                     $context = resolve(CheckoutAllocationContext::class);
                     $context->set($allocationPlan);
@@ -120,6 +136,29 @@ final class CreateOrder
                         $order = resolve(CreateOrderFromCartAction::class)->execute($cart);
                     } finally {
                         $context->clear();
+                    }
+
+                    // Shopper prices the cart again when it writes the order and
+                    // reserves the cart's coupon whatever either pricing found:
+                    // a coupon that ended after it was checked is missing from
+                    // one figure or both. The order commits only a total and a
+                    // coupon both pricings agree on; otherwise the buyer is shown
+                    // the price without the lapsed coupon, as checkout shows next.
+                    $total = (int) $order->price_amount + $shippingPrice;
+                    $repriced = (int) $order->price_amount !== (int) $cartContext->total
+                        || ($order->discount_id !== null) !== ($cartContext->discountTotal > 0);
+
+                    if ($repriced) {
+                        $droppedCoupon ??= resolve(RefreshCartLines::class)->dropLapsedCoupon($cart);
+                        $total = (int) resolve(CartManager::class)->calculate($cart)->total + $shippingPrice;
+                    }
+
+                    if ($repriced || ($expectedTotal !== null && ($expectedTotal !== $total || $droppedCoupon !== null))) {
+                        abort(422, $this->totalChangedMessage($total, $droppedCoupon));
+                    }
+
+                    if ($message = PaymentMethodCatalog::amountOutOfRange((array) data_get($checkout, 'payment.0', []), $total)) {
+                        abort(422, $message);
                     }
                 } catch (InsufficientStockException) {
                     // The stock the plan counted on is gone (sold meanwhile or
@@ -132,8 +171,7 @@ final class CreateOrder
                     abort(422, __('The promo code in your cart has just run out. Remove it from your cart and try again.'));
                 }
 
-                $shipmentTotal = $this->storeShipments($order, $allocationPlan, $checkout);
-                $shippingPrice = $shipmentTotal ?? (int) data_get($checkout, 'shipping_option.0.price', 0);
+                $this->storeShipments($order, $allocationPlan, $checkout);
 
                 // Shopper's CreateOrderTaxLinesAction rewrites tax_amount from the
                 // country's tax zone and the pre-discount line subtotals; checkout
@@ -143,7 +181,7 @@ final class CreateOrder
                     'customer_id' => $order->customer_id ?? Auth::id() ?? $cart->customer_id,
                     'shipping_option_id' => $this->shippingOptionId($checkout),
                     'payment_method_id' => data_get($checkout, 'payment.0.id'),
-                    'price_amount' => $order->price_amount + $shippingPrice,
+                    'price_amount' => $total,
                     'tax_amount' => $cartContext->taxTotal,
                 ]);
 
@@ -414,10 +452,14 @@ final class CreateOrder
             );
     }
 
-    private function storeShipments(Order $order, AllocationPlan $allocationPlan, mixed $checkout): ?int
+    /**
+     * What the order charges for shipping: the rate picked for every package
+     * of the plan, or the single picked option for a plan without packages.
+     */
+    private function shippingTotal(AllocationPlan $allocationPlan, mixed $checkout): int
     {
         if ($allocationPlan->shipments === []) {
-            return null;
+            return (int) data_get($checkout, 'shipping_option.0.price', 0);
         }
 
         $shipmentCount = count($allocationPlan->shipments);
@@ -425,9 +467,29 @@ final class CreateOrder
         $total = 0;
 
         foreach ($allocationPlan->shipments as $shipmentDraft) {
+            $total += $this->rateCost($rates->forShipment($shipmentDraft, $checkout, $shipmentCount));
+        }
+
+        return $total;
+    }
+
+    private function totalChangedMessage(int $total, ?string $droppedCoupon): string
+    {
+        $replace = ['total' => 'Rp'.number_format($total, 0, ',', '.'), 'code' => $droppedCoupon];
+
+        return $droppedCoupon !== null
+            ? __('Kode promo :code sudah tidak berlaku. Total pesananmu sekarang :total. Periksa lagi sebelum membuat pesanan.', $replace)
+            : __('Harga di keranjangmu berubah. Total pesananmu sekarang :total. Periksa lagi sebelum membuat pesanan.', $replace);
+    }
+
+    private function storeShipments(Order $order, AllocationPlan $allocationPlan, mixed $checkout): void
+    {
+        $shipmentCount = count($allocationPlan->shipments);
+        $rates = resolve(SelectedShipmentRates::class);
+
+        foreach ($allocationPlan->shipments as $shipmentDraft) {
             $rate = $rates->forShipment($shipmentDraft, $checkout, $shipmentCount);
             $cost = $this->rateCost($rate);
-            $total += $cost;
             $rate = $this->normalizeRate($rate, $cost);
 
             $carrierCode = $this->rateString($rate, 'carrier_code');
@@ -464,8 +526,6 @@ final class CreateOrder
                 ]);
             }
         }
-
-        return $total;
     }
 
     /**
@@ -646,44 +706,35 @@ final class CreateOrder
             ->value('id');
     }
 
-    private function sanitizeCouponBeforeOrder(Cart $cart): void
+    /**
+     * A coupon that no longer gives a discount is taken off the cart. App
+     * builds that confirm no total are told a coupon that ran out (or that
+     * they already used) is gone instead of being charged the full price.
+     *
+     * @return string|null The coupon taken off the cart because it no longer applies
+     */
+    private function sanitizeCouponBeforeOrder(Cart $cart, bool $totalConfirmed): ?string
     {
-        $lineIds = $cart->lines()->select('id');
-
         if (blank($cart->coupon_code)) {
-            CartLineAdjustment::query()->whereIn('cart_line_id', $lineIds)->delete();
+            CartLineAdjustment::query()->whereIn('cart_line_id', $cart->lines()->select('id'))->delete();
 
-            return;
+            return null;
         }
 
         $discount = Discount::query()
             ->whereRaw('lower(code) = ?', [mb_strtolower(trim((string) $cart->coupon_code))])
             ->first();
 
-        if ($discount instanceof Discount) {
-            if ($discount->code !== $cart->coupon_code) {
-                $cart->forceFill(['coupon_code' => $discount->code])->save();
-                $cart->refresh();
-            }
-
-            $customerEmail = $cart->customer?->email ?? Auth::user()?->email;
-            if ($discount->usage_limit_per_user && is_string($customerEmail) && DiscountRedemption::hasActiveRedemption($discount->id, $customerEmail)) {
-                throw new DiscountLimitReachedException;
-            }
-        }
-
-        $preview = resolve(CartManager::class)->calculate($cart);
-
-        if ($preview->discountTotal > 0) {
-            return;
-        }
-
-        if ($discount instanceof Discount && $discount->hasReachedLimit()) {
+        if (! $totalConfirmed && RefreshCartLines::usedByCustomer($discount, $cart)) {
             throw new DiscountLimitReachedException;
         }
 
-        CartLineAdjustment::query()->whereIn('cart_line_id', $lineIds)->delete();
-        $cart->forceFill(['coupon_code' => null])->save();
-        $cart->refresh();
+        $code = resolve(RefreshCartLines::class)->dropLapsedCoupon($cart);
+
+        if ($code !== null && ! $totalConfirmed && $discount?->hasReachedLimit()) {
+            throw new DiscountLimitReachedException;
+        }
+
+        return $code;
     }
 }

@@ -31,7 +31,7 @@ final class Scenario4QrislyAndMixedPaymentTest extends VendorPackageTierTestCase
         $this->assertTrue($methods->has('komerce-qris'));
         $this->assertFalse($methods->has('komerce-va-bca'));
         $this->assertSame(1000, (int) data_get($methods->get('komerce-qris'), 'min_amount'));
-        $this->assertSame(100000000, (int) data_get($methods->get('komerce-qris'), 'max_amount'));
+        $this->assertSame(9999001, (int) data_get($methods->get('komerce-qris'), 'max_amount'));
 
         $this->apiSaveShippingAddress($qrislyOnlyUser, ['destination_id' => null, 'destination_label' => null])->assertOk();
         $this->apiPickShippingOption($qrislyOnlyUser, $this->fixtures->manualOption->id)->assertOk();

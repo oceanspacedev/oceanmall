@@ -116,14 +116,14 @@ final class StockAndSplitShippingTest extends TestCase
         // B buys the last unit in their own session.
         session()->flush();
         $this->webCheckoutUpToPayment($second, [$product]);
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])->assertSessionHasNoErrors();
         $this->assertSame(0, $product->fresh()->stockInventory($this->inventory->id));
 
         // A then clicks "Bayar" on the page they had open.
         session()->flush();
         session()->put($sessionA);
         $this->actingAs($first);
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id])
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors('order');
 
         $this->assertSame(1, Order::query()->count());
@@ -164,7 +164,7 @@ final class StockAndSplitShippingTest extends TestCase
         // Staff correct the stock down to 1 while the customer is on step 3.
         $product->mutateStock($this->inventory->id, -2);
 
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id])
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors('order');
 
         $this->assertSame(0, Order::query()->count());
@@ -239,7 +239,7 @@ final class StockAndSplitShippingTest extends TestCase
             ->assertSessionHasErrors('service_code');
         $this->assertNull(session()->get(CheckoutSession::SHIPPING_OPTION));
 
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id])
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors('order');
         $this->assertSame(0, Order::query()->count());
     }
@@ -256,7 +256,7 @@ final class StockAndSplitShippingTest extends TestCase
             $this->second->id => (string) $this->option->id,
         ]])->assertSessionHasNoErrors();
         $this->get(route('shop.checkout.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('step', 3));
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])->assertSessionHasNoErrors();
 
         $this->assertSame(330000, (int) Order::query()->latest('id')->firstOrFail()->price_amount);
         $this->assertSame(4, $first->fresh()->stockInventory($this->inventory->id));
@@ -279,7 +279,7 @@ final class StockAndSplitShippingTest extends TestCase
             ->where('step', 2));
         $this->assertNull(session()->get(CheckoutSession::SHIPPING_OPTION));
 
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id])
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors('order');
         $this->assertSame(0, Order::query()->count());
     }
@@ -382,7 +382,7 @@ final class StockAndSplitShippingTest extends TestCase
         $this->assertNull(session()->get(CheckoutSession::SHIPPING_OPTION));
         $this->assertNull(session()->get(CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT));
 
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id])
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors('order');
         $this->assertSame(0, Order::query()->count());
     }

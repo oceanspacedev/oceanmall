@@ -6,6 +6,7 @@ namespace App\Actions;
 
 use App\CheckoutSession;
 use App\DTO\CountryByZoneData;
+use App\Payment\ConfirmFirstAttempts;
 use Illuminate\Support\Facades\Cache;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Models\Cart;
@@ -114,7 +115,8 @@ final class ZoneSessionManager
 
         self::setSession($zone);
 
-        session()->forget([CheckoutSession::KEY, ...CheckoutSession::CONFIRM_PAYMENT_KEYS]);
+        ConfirmFirstAttempts::dropForm();
+        session()->forget(CheckoutSession::KEY);
 
         $cart = resolve(CartSessionManager::class)->current();
 

@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   PIN_POINT_REGEX,
+  cartNotice,
   destinationResultScrollTarget,
   allSelectedRatesSupportCod,
   etaLabel,
   findPlacedOrderWith,
   isCodPaymentMethod,
   matchPlacedOrder,
+  orderRefused,
   paymentDisabledReason,
   paymentLimitNote,
   rateCodStatus,
@@ -16,7 +18,13 @@ import {
   resolveDestinationSearchError,
   resolveEmptyShippingHint,
 } from '@/lib/checkout-helpers';
-import type { OrderSummary, PaymentMethodOption, ShippingRate } from '@/lib/api';
+import {
+  ApiError,
+  type OrderSummary,
+  type PaymentMethodOption,
+  type ShippingRate,
+} from '@/lib/api';
+import { TimeoutError } from '@/lib/network';
 
 describe('checkout-helpers: empty shipping rates & hints', () => {
   it('prioritizes shipping_rates_hint over generic fallback across failure reasons', () => {
@@ -297,5 +305,43 @@ describe('checkout-helpers: COD timeout order recovery & misc', () => {
       resolveDestinationSearchError(new Error('boom'), (_err, fallback) => fallback ?? ''),
       'Pencarian kecamatan sedang gangguan. Coba lagi beberapa menit.'
     );
+  });
+});
+
+describe('checkout-helpers: refused order', () => {
+  it('reloads checkout only when the server refused the order', () => {
+    const changed = 'Harga di keranjangmu berubah. Total pesananmu sekarang Rp165.000.';
+    assert.equal(orderRefused(new ApiError(changed, 422, { message: changed })), true);
+    assert.equal(orderRefused(new ApiError('Checkout sedang diproses.', 409, {})), false);
+    assert.equal(orderRefused(new TimeoutError()), false);
+    assert.equal(orderRefused(null), false);
+  });
+});
+
+describe('checkout-helpers: cart notices', () => {
+  const cart = {
+    id: 1,
+    currency: 'IDR',
+    lines: [],
+    totals: { subtotal: 0, discount: 0, tax: 0, total: 0 },
+  };
+
+  it('says what the server changed in the cart, in one message', () => {
+    assert.equal(
+      cartNotice({
+        ...cart,
+        notices: [
+          'Harga Kabel Data berubah menjadi Rp90.000.',
+          'Kode promo PROMOHILANG sudah tidak berlaku dan dilepas dari keranjangmu.',
+        ],
+      }),
+      'Harga Kabel Data berubah menjadi Rp90.000. Kode promo PROMOHILANG sudah tidak berlaku dan dilepas dari keranjangmu.'
+    );
+  });
+
+  it('says nothing when nothing changed or the API predates notices', () => {
+    assert.equal(cartNotice({ ...cart, notices: [] }), null);
+    assert.equal(cartNotice(cart), null);
+    assert.equal(cartNotice(null), null);
   });
 });

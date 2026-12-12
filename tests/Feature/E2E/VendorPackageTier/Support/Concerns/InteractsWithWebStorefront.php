@@ -118,6 +118,7 @@ trait InteractsWithWebStorefront
             ->from(route('shop.checkout.index', ['step' => 3]))
             ->post(route('shop.checkout.place-order'), [
                 'payment_method_id' => $paymentMethodId,
+                'expected_total' => $this->checkoutTotal(),
             ]);
     }
 

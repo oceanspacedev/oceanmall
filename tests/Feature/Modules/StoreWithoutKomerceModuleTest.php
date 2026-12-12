@@ -150,7 +150,7 @@ final class StoreWithoutKomerceModuleTest extends TestCase
                 ->where('paymentOptions.0.id', $cod->id));
 
         $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $option->id])->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $cod->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $cod->id, 'expected_total' => $this->checkoutTotal()])->assertSessionHasNoErrors();
 
         $order = Order::query()->sole();
         $this->assertSame(50000 + 15000, (int) $order->price_amount);

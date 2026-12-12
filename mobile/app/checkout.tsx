@@ -42,8 +42,10 @@ import { useCart } from '@/lib/cart';
 import {
   PIN_POINT_REGEX,
   allSelectedRatesSupportCod,
+  cartNotice,
   destinationResultScrollTarget,
   etaLabel,
+  orderRefused,
   paymentDisabledReason,
   rateCodStatus,
   resolveDestinationSearchError,
@@ -251,6 +253,11 @@ export default function CheckoutScreen() {
             timeoutMs: PROVIDER_TIMEOUT_MS,
           });
           applyCheckout(applied.data);
+          // The first read told what changed in the cart; this payload came after it.
+          const notice = cartNotice(res.data.cart);
+          if (notice) {
+            toast.show({ message: notice, bottomOffset: TOAST_OFFSET });
+          }
           return;
         } catch (e) {
           // Surface why the default saved address could not be used; fall back to manual selection.
@@ -713,7 +720,8 @@ export default function CheckoutScreen() {
         '/checkout/place-order',
         {
           method: 'POST',
-          body: JSON.stringify({ payment_method_id: selectedPayment }),
+          // The server refuses the order when it would charge another total.
+          body: JSON.stringify({ payment_method_id: selectedPayment, expected_total: payable }),
           timeoutMs: PROVIDER_TIMEOUT_MS,
         }
       );
@@ -743,6 +751,9 @@ export default function CheckoutScreen() {
           );
           return;
         }
+      }
+      if (orderRefused(e)) {
+        await load();
       }
       setOrderError(errorMessage(e, 'Gagal membuat pesanan'));
     } finally {

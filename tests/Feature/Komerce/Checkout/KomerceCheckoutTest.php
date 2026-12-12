@@ -282,6 +282,7 @@ final class KomerceCheckoutTest extends TestCase
             ->withSession($session)
             ->post(route('shop.checkout.place-order'), [
                 'payment_method_id' => $paymentMethod->id,
+                'expected_total' => $this->checkoutTotal(),
             ]);
 
         $response->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
@@ -362,6 +363,7 @@ final class KomerceCheckoutTest extends TestCase
             ->withSession($session)
             ->post(route('shop.checkout.place-order'), [
                 'payment_method_id' => $paymentMethod->id,
+                'expected_total' => $this->checkoutTotal(),
             ]);
 
         $response->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
@@ -430,7 +432,7 @@ final class KomerceCheckoutTest extends TestCase
         // Step 1: place order
         $this->actingAs($user)
             ->withSession(['checkout' => $this->makeCheckoutSession($country->id, $paymentMethod->id)])
-            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $paymentMethod->id])
+            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $paymentMethod->id, 'expected_total' => $this->checkoutTotal()])
             ->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
 
         $this->assertDatabaseHas(
@@ -496,7 +498,7 @@ final class KomerceCheckoutTest extends TestCase
         $this->actingAs($user)
             ->withSession(['checkout' => $session, config('shopper.cart.session.key', 'shopper_cart') => $cart->id])
             ->from(route('shop.checkout.index'))
-            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $paymentMethod->id])
+            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $paymentMethod->id, 'expected_total' => $this->checkoutTotal()])
             ->assertRedirect(route('shop.checkout.index'))
             ->assertSessionHasErrors('payment');
 
@@ -688,7 +690,7 @@ final class KomerceCheckoutTest extends TestCase
 
         $this->actingAs($user)
             ->withSession($session)
-            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $stripeMethod->id])
+            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $stripeMethod->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors('payment');
     }
 
@@ -893,6 +895,7 @@ final class KomerceCheckoutTest extends TestCase
             ->withSession($session)
             ->post(route('shop.checkout.place-order'), [
                 'payment_method_id' => $paymentMethod->id,
+                'expected_total' => $this->checkoutTotal(),
             ]);
 
         // Order exists — send customer to account order so they can retry payment.
@@ -1177,7 +1180,8 @@ final class KomerceCheckoutTest extends TestCase
                 ->assertJsonCount(1, 'data.payment_methods')
                 ->assertJsonPath('data.payment_methods.0.slug', 'cod');
 
-            // Case B: Payment API key set, QRISLY enabled -> VA #1 & #2 excluded, QRIS kept with 1k..100M bounds.
+            // Case B: Payment API key revoked, QRISLY enabled -> VA #1 & #2 excluded, QRIS kept through
+            // QRISLY with 1k..9,999,001 bounds (room for its unique code below the Rp10.000.000 cap).
             Cache::flush();
             resolve(KomerceCapabilities::class)->forget();
             config()->set('komerce.qrisly_api_key', 'qrisly-key');
@@ -1190,7 +1194,7 @@ final class KomerceCheckoutTest extends TestCase
             $this->assertNotContains('komerce-va-bri', $slugsWithQrisly);
             $this->assertSame(['komerce-qris', 'cod'], $slugsWithQrisly);
             $this->assertSame(1000, $methodsWithQrisly[0]['min_amount']);
-            $this->assertSame(100_000_000, $methodsWithQrisly[0]['max_amount']);
+            $this->assertSame(9_999_001, $methodsWithQrisly[0]['max_amount']);
 
             Cache::flush();
             resolve(KomerceCapabilities::class)->forget();

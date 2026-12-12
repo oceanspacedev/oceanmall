@@ -157,7 +157,7 @@ final class CustomerApiRegressionTest extends TestCase
 
         $payload = [
             'first_name' => 'Budi', 'last_name' => 'Santoso', 'street_address' => 'Jl. Melawai 1',
-            'postal_code' => '12220', 'city' => 'Jakarta Selatan', 'type' => 'shipping',
+            'postal_code' => '12220', 'city' => 'Jakarta Selatan', 'type' => 'shipping', 'phone_number' => '081234567890',
         ];
 
         $this->postJson('/api/v1/addresses', [...$payload, 'country_id' => $haiti->id])

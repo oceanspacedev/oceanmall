@@ -117,10 +117,25 @@ final class OrderPaymentType
         }
 
         foreach ($rates as $rate) {
-            foreach (['is_cod', 'kiriminaja_cod', 'available_for_cash_on_delivery'] as $flag) {
-                if (array_key_exists($flag, $rate) && $rate[$flag] === false) {
-                    return false;
-                }
+            if (! self::rateSupportsCod($rate)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether a shipping rate collects cash on delivery: only a real-time
+     * provider marking it non-COD says no.
+     *
+     * @param  array<string, mixed>  $rate
+     */
+    public static function rateSupportsCod(array $rate): bool
+    {
+        foreach (['is_cod', 'kiriminaja_cod', 'available_for_cash_on_delivery'] as $flag) {
+            if (array_key_exists($flag, $rate) && $rate[$flag] === false) {
+                return false;
             }
         }
 

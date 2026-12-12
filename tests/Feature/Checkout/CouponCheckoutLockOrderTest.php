@@ -85,7 +85,7 @@ final class CouponCheckoutLockOrderTest extends TestCase
                 'first_name' => 'Budi', 'last_name' => 'Santoso', 'street_address' => 'Jl. Merdeka 1',
                 'postal_code' => '10110', 'city' => 'Jakarta', 'country_id' => $country->id, 'phone_number' => '081234567890',
             ],
-            'shipping_option' => [['id' => 1, 'name' => 'Reguler', 'price' => 10000, 'driver' => 'manual']],
+            'shipping_option' => [['id' => 1, 'name' => 'Reguler', 'price' => 10000]],
             'allocation_plan' => new AllocationPlan([new ShipmentDraft($inventory->id, [[
                 'purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 1,
             ]])]),

@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Tests\Feature\Midtrans;
 
 use App\Actions\Checkout\InitiateOrderPayment;
+use App\Integrations\Midtrans\Database\MidtransPaymentMethodSeeder;
 use App\Payment\PaymentActions;
+use App\Payment\PaymentMethodCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\PaymentMethod;
 use Shopper\Payment\Enum\TransactionStatus;
 use Shopper\Payment\Enum\TransactionType;
 use Shopper\Payment\Models\PaymentTransaction;
@@ -78,6 +81,20 @@ final class MidtransCheckoutTest extends TestCase
         $this->assertTrue($driver->paymentExpiresAt($order)?->equalTo(Carbon::parse('2026-11-20 10:00:00', 'UTC')));
         $this->assertSame($action, resolve(PaymentActions::class)->forOrder($order), 'The order page shows the same pay link later.');
         $this->assertFalse(resolve(PaymentActions::class)->canRetry($order), 'An open Snap page is not replaced.');
+    }
+
+    public function test_only_the_qris_channel_stops_at_ten_million(): void
+    {
+        (new MidtransPaymentMethodSeeder)->run();
+        $catalog = resolve(PaymentMethodCatalog::class);
+
+        $maximums = PaymentMethod::query()->where('driver', 'midtrans')->get()
+            ->mapWithKeys(fn (PaymentMethod $method): array => [$method->slug => $catalog->amountBounds($method)['max_amount']])
+            ->filter()
+            ->all();
+
+        // Bank Indonesia's limit for one QRIS payment; the other Snap channels have none here.
+        $this->assertSame(['midtrans-qris' => 10_000_000], $maximums);
     }
 
     public function test_item_details_add_up_to_the_gross_amount(): void

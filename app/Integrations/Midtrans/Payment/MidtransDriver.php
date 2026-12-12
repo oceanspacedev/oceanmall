@@ -20,6 +20,7 @@ use App\Payment\Contracts\ProvidesPaymentAction;
 use App\Payment\Contracts\ReconcilesPayments;
 use App\Payment\Contracts\RetriesPayments;
 use App\Payment\PaymentActions;
+use App\Payment\PaymentMethodCatalog;
 use Carbon\CarbonInterface;
 use RuntimeException;
 use Shopper\Core\Models\Order;
@@ -80,6 +81,21 @@ final class MidtransDriver extends Driver implements ExpiresPayments, ProvidesPa
     public function supportsRefunds(): bool
     {
         return false;
+    }
+
+    /**
+     * Snap opened on the QRIS channel alone takes at most Bank Indonesia's
+     * QRIS limit (PaymentMethodCatalog::amountBounds).
+     *
+     * @param  array<string, mixed>  $methodMetadata
+     * @return array{min_amount: int|null, max_amount: int|null}
+     */
+    public function amountLimitsFor(array $methodMetadata): array
+    {
+        $channel = $methodMetadata['channel_code'] ?? null;
+        $qrisOnly = is_string($channel) && trim($channel) === 'other_qris';
+
+        return ['min_amount' => null, 'max_amount' => $qrisOnly ? PaymentMethodCatalog::QRIS_MAX_AMOUNT : null];
     }
 
     /**

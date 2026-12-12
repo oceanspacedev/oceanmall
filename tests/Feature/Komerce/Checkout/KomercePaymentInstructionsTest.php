@@ -937,7 +937,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         resolve(RetryKomercePayment::class)->handle($orderPayApi500);
     }
 
-    public function test_dual_enabled_qris_retry_over_100m_routes_to_payment_api_without_calling_qrisly(): void
+    public function test_qris_order_above_the_cap_is_not_retried_on_either_provider(): void
     {
         config()->set('komerce.payment_api_key', 'test-komerce-key');
         config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
@@ -948,7 +948,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         $user = User::factory()->create([
             'first_name' => 'Raka',
             'last_name' => 'Pratama',
-            'email' => 'raka-100m@example.com',
+            'email' => 'raka-10m@example.com',
             'phone_number' => '081234567890',
         ]);
         $qrisMethod = PaymentMethod::factory()->create([
@@ -963,14 +963,14 @@ final class KomercePaymentInstructionsTest extends TestCase
             'payment_method_id' => $qrisMethod->id,
             'payment_status' => PaymentStatus::Pending,
             'status' => OrderStatus::New,
-            'price_amount' => 100_000_001,
+            'price_amount' => 10_000_001,
             'currency_code' => 'IDR',
-            'number' => 'ORD-QRIS-100M-RETRY',
+            'number' => 'ORD-QRIS-10M-RETRY',
             'metadata' => json_encode([
                 'komerce' => [
                     'provider' => 'payment_api',
                     'payment_type' => 'qris',
-                    'payment_ref' => 'KOMPAY-100M-OLD',
+                    'payment_ref' => 'KOMPAY-10M-OLD',
                 ],
             ]),
         ]);
@@ -978,62 +978,30 @@ final class KomercePaymentInstructionsTest extends TestCase
             'order_id' => $order->id,
             'name' => 'Produk High Value',
             'quantity' => 1,
-            'unit_price_amount' => 100_000_001,
+            'unit_price_amount' => 10_000_001,
         ]);
         PaymentTransaction::query()->create([
             'order_id' => $order->id,
             'payment_method_id' => $qrisMethod->id,
             'driver' => 'komerce',
-            'reference' => 'KOMPAY-100M-OLD',
+            'reference' => 'KOMPAY-10M-OLD',
             'type' => TransactionType::Initiate,
-            'amount' => 100_000_001,
+            'amount' => 10_000_001,
             'currency_code' => 'IDR',
             'status' => TransactionStatus::Pending,
             'metadata' => ['komerce_provider' => 'payment_api'],
         ]);
 
-        $this->assertTrue(resolve(ResolveKomercePaymentInstructions::class)->canRetry($order));
+        Http::fake();
 
-        Http::fake([
-            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-100M-OLD' => Http::response([
-                'success' => true,
-                'data' => [
-                    'payment_id' => 'KOMPAY-100M-OLD',
-                    'status' => 'EXPIRED',
-                    'amount' => 100_000_001,
-                ],
-            ], 200),
-            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
-                'success' => true,
-                'data' => [
-                    'payment_id' => 'KOMPAY-100M-NEW',
-                    'qris_string' => 'PAYMENT-API-100M-QRIS',
-                    'expiry_date' => '2026-08-05T19:00:00+07:00',
-                    'amount' => 100_000_001,
-                ],
-            ], 200),
-            'https://qrisly.example.invalid/user/*' => Http::response(['success' => false], 500),
-        ]);
+        $this->assertFalse(resolve(ResolveKomercePaymentInstructions::class)->canRetry($order));
+        $this->expectException(PaymentRetryRefused::class);
 
-        $result = resolve(RetryKomercePayment::class)->handle($order);
-
-        $this->assertSame('payment_api', $result['provider']);
-        $this->assertSame('KOMPAY-100M-NEW', $result['payment_id']);
-        $this->assertSame('PAYMENT-API-100M-QRIS', $result['qris_string']);
-
-        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/qrisly/'));
-        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), '/payment/create'));
-
-        $this->assertDatabaseHas((new PaymentTransaction)->getTable(), [
-            'order_id' => $order->id,
-            'reference' => 'KOMPAY-100M-OLD',
-            'status' => TransactionStatus::Failed->value,
-        ]);
-        $this->assertDatabaseHas((new PaymentTransaction)->getTable(), [
-            'order_id' => $order->id,
-            'reference' => 'KOMPAY-100M-NEW',
-            'status' => TransactionStatus::Pending->value,
-        ]);
+        try {
+            resolve(RetryKomercePayment::class)->handle($order);
+        } finally {
+            Http::assertNothingSent();
+        }
     }
 
     public function test_qrisly_retry_refuses_on_amount_mismatch_without_creating_duplicate_charge(): void

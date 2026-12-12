@@ -155,7 +155,7 @@ final class CodCompatibilityAndPaymentFilterTest extends VendorPackageTierTestCa
         $this->assertTrue($komshipCatalog->has('komerce-va-bca'));
         $this->assertTrue($komshipCatalog->has('komerce-qris'));
         $this->assertSame(1000, (int) data_get($komshipCatalog->get('komerce-qris'), 'min_amount'));
-        $this->assertSame(100000000, (int) data_get($komshipCatalog->get('komerce-qris'), 'max_amount'));
+        $this->assertSame(10000000, (int) data_get($komshipCatalog->get('komerce-qris'), 'max_amount'));
 
         // Web checkout step 3 reflects identical QRIS bounds & COD option
         $this->webLoadCheckout($webUser, 3)

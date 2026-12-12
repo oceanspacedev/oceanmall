@@ -44,7 +44,7 @@ final class IndonesianCustomerCopyTest extends TestCase
 
         try {
             resolve(CreateOrder::class)->handle([
-                'shipping_address' => ['city' => 'Cirebon'],
+                'shipping_address' => ['city' => 'Cirebon', 'phone_number' => '081234567890', 'postal_code' => '45153'],
                 'shipping_option' => 1,
                 'payment' => ['method_id' => 1],
             ], $cart);

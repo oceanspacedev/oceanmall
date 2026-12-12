@@ -386,7 +386,9 @@ function selectDestination(result: DestinationResult): void {
 
     for (const field of Object.keys(region) as RegionField[]) {
         const value = (region[field] ?? '').trim();
-        providedByDestination[field] = value !== '';
+        // Checkout takes a 5-digit postal code: any other value stays editable.
+        providedByDestination[field] =
+            field === 'postal_code' ? /^\d{5}$/.test(value) : value !== '';
 
         if (value !== '') {
             addressForm[field] = value;
@@ -783,7 +785,10 @@ function submitShipping(): void {
 }
 
 function placeOrder(): void {
-    paymentForm.post(checkout.placeOrder.url(), { preserveScroll: true });
+    // The server refuses the order when it would charge another total.
+    paymentForm
+        .transform((data) => ({ ...data, expected_total: total.value }))
+        .post(checkout.placeOrder.url(), { preserveScroll: true });
 }
 
 function lineImage(line: Cart['lines'][number]): string | null {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Shop;
 
+use App\Actions\Cart\RefreshCartLines;
 use App\Actions\Checkout\AttachCartShippingAddress;
 use App\Actions\Checkout\BuildShippingPackages;
 use App\Actions\Checkout\FetchDeliveryRates;
@@ -18,16 +19,21 @@ use App\Actions\Warehouse\SuggestAllocation;
 use App\Actions\ZoneSessionManager;
 use App\CheckoutSession;
 use App\DTO\AllocationPlan;
+use App\DTO\CheckoutPurchase;
 use App\DTO\ShipmentDraft;
 use App\Enums\OrderNotificationType;
 use App\Http\Controllers\Controller;
+use App\Models\ConfirmFirstOutcome;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Payment\ConfirmFirstAttempt;
+use App\Payment\ConfirmFirstAttempts;
 use App\Payment\Contracts\ConfirmsBeforeOrder;
 use App\Payment\Drivers\ConfirmFirstStripeDriver;
 use App\Payment\PaymentActions;
 use App\Payment\PaymentMethodCatalog;
 use App\Shipping\AddressDestination;
+use App\Shipping\AddressRules;
 use App\Shipping\SelectedRate;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
@@ -51,7 +57,6 @@ use Shopper\Core\Events\Orders\OrderPaid;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Payment\Contracts\PaymentDriver;
-use Shopper\Payment\Models\PaymentTransaction;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
@@ -60,21 +65,6 @@ final class CheckoutController extends Controller
 {
     /** Session key holding the payment action of the order just placed. */
     public const PAYMENT_ACTION_SESSION = 'payment_action';
-
-    /**
-     * Session key of the payment prepared in an embedded form before the
-     * order exists (drivers implementing ConfirmsBeforeOrder):
-     * {driver, reference, data}.
-     */
-    public const CONFIRM_PAYMENT_SESSION = 'confirm_payment';
-
-    /**
-     * Session keys of a prepared confirm-first payment, including the ones
-     * written by releases before ConfirmsBeforeOrder.
-     *
-     * @var list<string>
-     */
-    public const CONFIRM_PAYMENT_KEYS = [self::CONFIRM_PAYMENT_SESSION, 'stripe_payment', 'stripe_intent_id'];
 
     public function index(Request $request): RedirectResponse|Response
     {
@@ -89,12 +79,23 @@ final class CheckoutController extends Controller
             ProductVariant::class => ['media', 'product.media'],
             Product::class => ['media'],
         ]);
+
+        $notices = resolve(RefreshCartLines::class)->handle($cart);
+        if ($notices !== []) {
+            Inertia::flash('toast', ['type' => 'info', 'message' => implode(' ', $notices)]);
+        }
+
+        if ($cart->lines->isEmpty()) {
+            return redirect()->route('shop.cart');
+        }
+
         $context = resolve(CartManager::class)->calculate($cart);
 
         $checkoutCartId = session()->get('checkout_cart_id');
 
         if ($checkoutCartId !== null && $checkoutCartId !== $cart->id) {
-            session()->forget([CheckoutSession::KEY, ...self::CONFIRM_PAYMENT_KEYS, 'checkout_cart_id']);
+            ConfirmFirstAttempts::dropForm();
+            session()->forget([CheckoutSession::KEY, 'checkout_cart_id']);
         }
 
         session()->put('checkout_cart_id', $cart->id);
@@ -132,11 +133,24 @@ final class CheckoutController extends Controller
             }
         }
 
+        // A checkout saved before the receiver rules: the buyer completes the
+        // address before anything is quoted or paid.
+        $addressErrors = is_array($shippingAddress) && $shippingAddress !== [] ? AddressRules::errors($shippingAddress) : [];
+
+        if ($addressErrors !== []) {
+            ConfirmFirstAttempts::dropForm();
+            session()->forget([CheckoutSession::SHIPPING_OPTION, CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT, CheckoutSession::PAYMENT]);
+            $checkout = session()->get(CheckoutSession::KEY, []);
+            $shippingOption = null;
+            $payment = null;
+            Inertia::flash('toast', ['type' => 'error', 'message' => implode(' ', [...$notices, ...$addressErrors])]);
+        }
+
         $deliveryOptions = [];
         $allocation = null;
         $deliveryOptionsByShipment = [];
 
-        if ($shippingAddress) {
+        if ($shippingAddress && $addressErrors === []) {
             resolve(ShippingQuoteContext::class)->restoreFailure(null);
 
             $packages = resolve(BuildShippingPackages::class)->handle();
@@ -160,9 +174,14 @@ final class CheckoutController extends Controller
             // customer picks the courier again.
             $plan = CheckoutSession::allocationPlan();
 
+            // A picked rate the couriers now quote at another price (or no
+            // longer quote) is picked again too: the page shows the quote,
+            // the order charges the picked rate.
+            $selectedRates = resolve(SelectedShipmentRates::class);
             if ($shippingOption && $allocation !== null && $plan instanceof AllocationPlan
-                && ! resolve(SelectedShipmentRates::class)->coverPlan($plan, $checkout)) {
-                session()->forget([CheckoutSession::SHIPPING_OPTION, CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT, ...self::CONFIRM_PAYMENT_KEYS]);
+                && (! $selectedRates->coverPlan($plan, $checkout) || ! $selectedRates->stillQuoted($plan, $checkout, $deliveryOptionsByShipment))) {
+                ConfirmFirstAttempts::dropForm();
+                session()->forget([CheckoutSession::SHIPPING_OPTION, CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT]);
                 $checkout = session()->get(CheckoutSession::KEY, []);
                 $shippingOption = null;
             }
@@ -175,6 +194,24 @@ final class CheckoutController extends Controller
         if ($countryId && is_array($shippingAddress) && ! data_get($shippingAddress, 'country_id')) {
             $shippingAddress['country_id'] = $countryId;
             session()->put(CheckoutSession::SHIPPING_ADDRESS, $shippingAddress);
+        }
+
+        // An embedded payment form prepared for another purchase (a price,
+        // coupon, courier or address changed since) leaves the page with its
+        // method: picking the method again prepares it for this purchase.
+        // Its payment stays open, so a return from another tab is settled.
+        $form = session()->get(ConfirmFirstAttempts::FORM);
+
+        if (is_array($form)) {
+            $live = CheckoutPurchase::of($cart, (array) session()->get(CheckoutSession::KEY, []), (int) $context->total);
+            ConfirmFirstAttempts::adoptLegacyForm($live);
+
+            if (! ConfirmFirstAttempts::find((string) ($form['driver'] ?? ''), (string) ($form['reference'] ?? ''))?->paysFor($live)) {
+                ConfirmFirstAttempts::dropForm();
+                session()->forget(CheckoutSession::PAYMENT);
+                $form = null;
+                $payment = null;
+            }
         }
 
         if ($countryId) {
@@ -191,14 +228,12 @@ final class CheckoutController extends Controller
 
         $maxStep = match (true) {
             (bool) $shippingOption => 3,
-            (bool) $shippingAddress => 2,
+            $shippingAddress && $addressErrors === [] => 2,
             default => 1,
         };
 
         $requestedStep = (int) $request->integer('step', $maxStep);
         $step = min(max($requestedStep, 1), $maxStep);
-
-        $prepared = session()->get(self::CONFIRM_PAYMENT_SESSION);
 
         $selectedByShipment = data_get($checkout, 'shipping_options_by_shipment', []);
 
@@ -235,7 +270,7 @@ final class CheckoutController extends Controller
             // Neutral payment action for a confirm-in-page method prepared
             // before the order exists (ConfirmsBeforeOrder): the page renders
             // the embedded form registered for `driver`.
-            'paymentAction' => $this->preparedPaymentAction($prepared),
+            'paymentAction' => $this->preparedPaymentAction($form),
             'shippingCapabilities' => resolve(ShippingCapabilities::class)->toInertia(),
             'shippingRatesHint' => $this->shippingRatesHint(
                 is_array($shippingAddress) ? $shippingAddress : null,
@@ -342,16 +377,16 @@ final class CheckoutController extends Controller
         // Neutral fields; legacy rajaongkir_* names are still accepted and
         // numeric ids from JSON/Inertia are coerced before string rules.
         $request->merge(AddressDestination::fromRequest($request->all(), $capabilities->destinationDriverCode()));
+        AddressRules::normalizePhone($request);
 
         $data = $request->validate([
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'street_address' => ['required', 'string', 'max:255'],
             'street_address_plus' => ['nullable', 'string', 'max:255'],
-            'postal_code' => ['required', 'string', 'max:20'],
             'city' => ['required', 'string', 'max:255'],
             'state' => ['nullable', 'string', 'max:255'],
-            'phone_number' => ['nullable', 'string', 'max:20'],
+            ...AddressRules::rules(),
             ...AddressDestination::rules($destinationRule),
         ]);
 
@@ -369,13 +404,17 @@ final class CheckoutController extends Controller
         // A delivery option is quoted for one destination: after the address
         // changes the customer picks it again (as the API checkout state
         // does), so the order is never charged the previous address's rate.
-        session()->forget([
-            CheckoutSession::SHIPPING_OPTION,
-            CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT,
-            CheckoutSession::ALLOCATION_PLAN,
-            CheckoutSession::PAYMENT,
-            ...self::CONFIRM_PAYMENT_KEYS,
-        ]);
+        // The same address saved again (a saved address tapped once more)
+        // keeps what was picked for it.
+        if (CheckoutPurchase::address((array) session()->get(CheckoutSession::SHIPPING_ADDRESS, [])) !== CheckoutPurchase::address($data)) {
+            ConfirmFirstAttempts::dropForm();
+            session()->forget([
+                CheckoutSession::SHIPPING_OPTION,
+                CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT,
+                CheckoutSession::ALLOCATION_PLAN,
+                CheckoutSession::PAYMENT,
+            ]);
+        }
 
         session()->put(CheckoutSession::SHIPPING_ADDRESS, $data);
 
@@ -448,7 +487,8 @@ final class CheckoutController extends Controller
         }
 
         // A payment prepared for the previous delivery price is void too.
-        session()->forget([CheckoutSession::SHIPPING_OPTION, CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT, ...self::CONFIRM_PAYMENT_KEYS]);
+        ConfirmFirstAttempts::dropForm();
+        session()->forget([CheckoutSession::SHIPPING_OPTION, CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT]);
         // Generic fields plus whatever details the quoting driver attached,
         // and the package it was quoted for (a re-plan of it voids the rate).
         session()->push(CheckoutSession::SHIPPING_OPTION, $singleShipment !== null
@@ -523,7 +563,8 @@ final class CheckoutController extends Controller
 
         session()->put(CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT, $selectedRates);
 
-        session()->forget([CheckoutSession::SHIPPING_OPTION, ...self::CONFIRM_PAYMENT_KEYS]);
+        ConfirmFirstAttempts::dropForm();
+        session()->forget(CheckoutSession::SHIPPING_OPTION);
         session()->push(CheckoutSession::SHIPPING_OPTION, [
             'id' => 'split-shipment',
             'name' => 'Split shipment',
@@ -567,7 +608,7 @@ final class CheckoutController extends Controller
         $driver = self::confirmFirstDriver($code);
 
         if ($driver === null) {
-            session()->forget(self::CONFIRM_PAYMENT_KEYS);
+            ConfirmFirstAttempts::dropForm();
 
             return redirect()->route('shop.checkout.index', ['step' => 3]);
         }
@@ -585,22 +626,28 @@ final class CheckoutController extends Controller
             return back()->withErrors(['shipping' => __('Please select a delivery option first.')]);
         }
 
+        if ($addressErrors = AddressRules::errors((array) data_get($checkout, 'shipping_address', []))) {
+            return redirect()->route('shop.checkout.index', ['step' => 1])->withErrors($addressErrors);
+        }
+
         $plan = CheckoutSession::allocationPlan();
         if ($plan instanceof AllocationPlan && ! resolve(SelectedShipmentRates::class)->coverPlan($plan, is_array($checkout) ? $checkout : [])) {
             return back()->withErrors(['shipping' => __('Please select a delivery option for all packages.')]);
         }
 
-        $context = resolve(CartManager::class)->calculate($cart);
-        $shippingPrice = (int) data_get($shippingOption, 'price', 0);
-        $amount = (int) $context->total + $shippingPrice;
-        $currency = (string) $cart->currency_code;
+        // What this payment pays for, its method included, is frozen into it.
+        $purchase = CheckoutPurchase::of($cart, is_array($checkout) ? $checkout : [], (int) resolve(CartManager::class)->calculate($cart)->total);
 
-        if ($message = PaymentMethodCatalog::amountOutOfRange($selectedMethod, $amount)) {
+        if ($message = PaymentMethodCatalog::amountOutOfRange($selectedMethod, $purchase->total)) {
             return back()->withErrors(['payment' => $message]);
         }
 
+        if (ConfirmFirstAttempts::full()) {
+            return back()->withErrors(['payment' => __('Ada :count pembayaran kartu yang belum selesai di sesi ini. Pilih metode pembayaran lain atau hubungi kami.', ['count' => ConfirmFirstAttempts::MAX_OPEN])]);
+        }
+
         try {
-            $prepared = $driver->prepareBeforeOrder($amount, $currency, [
+            $prepared = $driver->prepareBeforeOrder($purchase->total, $purchase->currency, [
                 'cart_id' => $cart->id,
                 'customer_id' => Auth::id() ?? 0,
             ]);
@@ -610,14 +657,7 @@ final class CheckoutController extends Controller
             return back()->withErrors(['payment' => __('Unable to prepare payment. Please try again.')]);
         }
 
-        session()->forget(self::CONFIRM_PAYMENT_KEYS);
-        session()->put(self::CONFIRM_PAYMENT_SESSION, [
-            'driver' => $code,
-            'reference' => $prepared['reference'],
-            'amount' => $amount,
-            'currency' => $currency,
-            'data' => $prepared['data'],
-        ]);
+        ConfirmFirstAttempts::add(ConfirmFirstAttempt::prepared($code, $prepared['reference'], $purchase), $prepared['data']);
 
         return redirect()->route('shop.checkout.index', ['step' => 3]);
     }
@@ -633,6 +673,8 @@ final class CheckoutController extends Controller
     {
         $data = $request->validate([
             'payment_method_id' => ['required', 'integer'],
+            // The total the page showed: the order is placed for that amount or not at all.
+            'expected_total' => ['required', 'integer', 'min:0'],
         ]);
 
         [$selectedMethod, $error] = $this->resolveSelectedMethod((int) $data['payment_method_id']);
@@ -676,7 +718,7 @@ final class CheckoutController extends Controller
         $order = null;
 
         try {
-            $order = resolve(CreateOrder::class)->handle();
+            $order = resolve(CreateOrder::class)->handle(null, null, (int) $data['expected_total']);
 
             // A notification that cannot be stored or mailed never stops the
             // checkout: the cart is still cleared and the payment initiated.
@@ -754,20 +796,20 @@ final class CheckoutController extends Controller
      */
     public function confirmReturn(Request $request, string $driver): RedirectResponse
     {
-        $prepared = session()->get(self::CONFIRM_PAYMENT_SESSION);
         $confirmer = self::confirmFirstDriver($driver, servicing: true);
         $reference = $confirmer?->returnReference($request);
 
-        if ($confirmer === null
-            || $reference === null
-            || ! is_array($prepared)
-            || ($prepared['driver'] ?? null) !== $driver
-            || ($prepared['reference'] ?? null) !== $reference) {
+        // Only a payment this session prepared, never a reference the request
+        // names alone.
+        ConfirmFirstAttempts::adoptLegacyForm($this->livePurchase());
+        $attempt = $reference !== null ? ConfirmFirstAttempts::find($driver, $reference) : null;
+
+        if ($confirmer === null || $attempt === null) {
             return redirect()->route('shop.checkout.index')
                 ->withErrors(['payment' => __('Invalid payment session.')]);
         }
 
-        $lock = Cache::lock('checkout.confirm-return.'.$driver.'.'.$reference, 15);
+        $lock = Cache::lock('checkout.confirm-return.'.$driver.'.'.$attempt->reference, 15);
 
         try {
             $lock->block(10);
@@ -777,7 +819,7 @@ final class CheckoutController extends Controller
         }
 
         try {
-            return $this->finalizeConfirmedPayment($confirmer, $driver, $reference, (string) $request->query('redirect_status', ''));
+            return $this->finalizeConfirmedPayment($confirmer, $attempt, (string) $request->query('redirect_status', ''));
         } finally {
             $lock->release();
         }
@@ -807,74 +849,46 @@ final class CheckoutController extends Controller
         return redirect()->route('shop.checkout.success', ['order' => $order->id]);
     }
 
-    private function finalizeConfirmedPayment(ConfirmsBeforeOrder $confirmer, string $driver, string $reference, string $redirectStatus): RedirectResponse
+    private function finalizeConfirmedPayment(ConfirmsBeforeOrder $confirmer, ConfirmFirstAttempt $attempt, string $redirectStatus): RedirectResponse
     {
-        $existingTransaction = PaymentTransaction::query()
-            ->where('reference', $reference)
-            ->where('driver', $driver)
-            ->first();
-
-        if ($existingTransaction) {
-            session()->forget([...self::CONFIRM_PAYMENT_KEYS, CheckoutSession::KEY, 'checkout_cart_id']);
-
-            return redirect()->route('shop.checkout.success', ['order' => $existingTransaction->order_id]);
+        // Read under the lock: a return that loaded this session before an
+        // earlier one saved it still finds the payment decided.
+        if ($outcome = ConfirmFirstOutcome::of($attempt)) {
+            return $this->decidedPayment($attempt, $outcome);
         }
 
-        $prepared = session()->get(self::CONFIRM_PAYMENT_SESSION);
-        $expectedAmount = is_numeric($prepared['amount'] ?? null) ? (int) $prepared['amount'] : null;
-        $expectedCurrency = is_string($prepared['currency'] ?? null) && trim($prepared['currency']) !== ''
-            ? strtoupper(trim($prepared['currency']))
-            : null;
-
-        $status = $confirmer->confirmedStatus($reference, $expectedAmount, $expectedCurrency);
+        $status = $confirmer->confirmedStatus($attempt->reference, $attempt->amount, $attempt->currency);
 
         if (! in_array($status, [PaymentStatus::Paid, PaymentStatus::Authorized, PaymentStatus::Pending], true)) {
-            session()->forget(self::CONFIRM_PAYMENT_KEYS);
+            // Not settled: the buyer may still complete it in its form.
+            if (data_get(session()->get(ConfirmFirstAttempts::FORM), 'reference') === $attempt->reference) {
+                ConfirmFirstAttempts::dropForm();
+            }
 
             return redirect()->route('shop.checkout.index', ['step' => 3])
                 ->withErrors(['payment' => __('Payment was not completed. Please try again.').' ('.($redirectStatus ?: 'unknown').')']);
         }
 
-        $cart = resolve(CartSessionManager::class)->current();
-        if ($cart && ! $cart->lines->isEmpty() && $expectedAmount !== null) {
-            $shippingPrice = (int) data_get(session()->get(CheckoutSession::KEY), 'shipping_option.0.price', 0);
-            $liveTotal = (int) resolve(CartManager::class)->calculate($cart)->total + $shippingPrice;
-
-            if ($liveTotal !== $expectedAmount || ($expectedCurrency !== null && strtoupper((string) $cart->currency_code) !== $expectedCurrency)) {
-                $reversed = $this->attemptPaymentReversal($confirmer, $reference, $status, $expectedAmount, $expectedCurrency);
-                session()->forget(self::CONFIRM_PAYMENT_KEYS);
-
-                report(new RuntimeException(sprintf(
-                    'Confirm-first payment %s (%s) refused: cart total changed from %d %s to %d %s (reversed: %s).',
-                    $reference,
-                    $driver,
-                    $expectedAmount,
-                    $expectedCurrency ?? 'IDR',
-                    $liveTotal,
-                    (string) $cart->currency_code,
-                    $reversed ? 'yes' : 'no',
-                )));
-
-                return redirect()->route('shop.checkout.index', ['step' => 3])
-                    ->withErrors(['payment' => __('Total keranjang berubah setelah pembayaran disiapkan. Silakan ulangi konfirmasi pembayaran.')]);
-            }
+        // The order is the purchase this payment was prepared for, and only
+        // while the session still holds that purchase: it never pays for
+        // other goods, another receiver, courier or method.
+        if (! $attempt->paysFor($this->livePurchase())) {
+            return $this->refuseConfirmedPayment($confirmer, $attempt, $status, __('Isi checkout berubah setelah pembayaran kartu ini disiapkan.'), 'payment');
         }
 
         try {
             // A paid confirmation fires Shopper's OrderPaid (listeners run
             // after commit: customer notification, provider shipments).
-            $order = DB::transaction(function () use ($confirmer, $reference, $status, $expectedAmount): Order {
-                $order = resolve(CreateOrder::class)->handle();
+            $order = DB::transaction(function () use ($confirmer, $attempt, $status): Order {
+                $order = resolve(CreateOrder::class)->handle($attempt->purchase?->checkout, null, $attempt->amount);
 
-                if ($expectedAmount !== null && (int) $order->price_amount !== $expectedAmount) {
-                    throw new RuntimeException(sprintf(
-                        'Order total %d no longer matches confirmed payment amount %d.',
-                        (int) $order->price_amount,
-                        $expectedAmount,
-                    ));
-                }
+                abort_unless($attempt->purchase?->linesMatch($order) === true, 422, __('Harga barang berubah setelah pembayaran kartu ini disiapkan.'));
 
-                $confirmer->attachOrder($order, $reference, $status);
+                // Refused by the unique key when another return decided the
+                // payment first: then no order is committed or attached.
+                ConfirmFirstOutcome::query()->create(['driver' => $attempt->driver, 'reference' => $attempt->reference, 'order_id' => $order->id]);
+
+                $confirmer->attachOrder($order, $attempt->reference, $status);
                 $order->update(['payment_status' => $status]);
 
                 if ($status === PaymentStatus::Paid) {
@@ -884,57 +898,135 @@ final class CheckoutController extends Controller
                 return $order;
             });
         } catch (Throwable $e) {
-            $reversed = $this->attemptPaymentReversal($confirmer, $reference, $status, $expectedAmount, $expectedCurrency);
-            session()->forget(self::CONFIRM_PAYMENT_KEYS);
+            if ($outcome = ConfirmFirstOutcome::of($attempt)) {
+                return $this->decidedPayment($attempt, $outcome);
+            }
 
-            report(new RuntimeException(sprintf(
-                'Order creation failed after confirmed %s payment %s (status=%s, amount=%s %s, auto_reversed=%s): %s',
-                $driver,
-                $reference,
-                $status->value,
-                $expectedAmount !== null ? (string) $expectedAmount : 'unknown',
-                $expectedCurrency ?? 'unknown',
-                $reversed ? 'yes' : 'no',
-                $e->getMessage(),
-            ), 0, $e));
+            $reason = $e instanceof HttpExceptionInterface && $e->getMessage() !== '' ? $e->getMessage() : __('Pesanan tidak dapat dibuat.');
 
-            return redirect()->route('shop.cart')->withErrors(['order' => __('Order creation failed after payment.')]);
+            return $this->refuseConfirmedPayment($confirmer, $attempt, $status, $reason, 'order', $e);
         }
 
-        session()->forget([...self::CONFIRM_PAYMENT_KEYS, CheckoutSession::KEY, 'checkout_cart_id']);
+        ConfirmFirstAttempts::settle($attempt->reference);
+        ConfirmFirstAttempts::dropForm();
+        session()->forget([CheckoutSession::KEY, 'checkout_cart_id']);
         resolve(CartSessionManager::class)->forget();
 
         return redirect()->route('shop.checkout.success', ['order' => $order->id]);
     }
 
-    private function attemptPaymentReversal(
-        ConfirmsBeforeOrder $confirmer,
-        string $reference,
-        PaymentStatus $status,
-        ?int $expectedAmount,
-        ?string $expectedCurrency,
-    ): bool {
+    /**
+     * The return of a payment an earlier return decided: its order, or what
+     * became of the money.
+     */
+    private function decidedPayment(ConfirmFirstAttempt $attempt, ConfirmFirstOutcome $outcome): RedirectResponse
+    {
+        ConfirmFirstAttempts::settle($attempt->reference);
+
+        if ($outcome->order_id !== null) {
+            session()->forget([CheckoutSession::KEY, 'checkout_cart_id']);
+
+            return redirect()->route('shop.checkout.success', ['order' => $outcome->order_id]);
+        }
+
+        return redirect()->route('shop.checkout.index', ['step' => 3])
+            ->withErrors(['payment' => $this->unusedPaymentMessage($attempt, $outcome->reversed_at !== null)]);
+    }
+
+    /**
+     * A confirmed payment that does not become an order. One still processing
+     * cannot be cancelled yet: it stays open, so the next return finds it
+     * settled at the provider. Otherwise the return that claims it reverses it
+     * once, and the buyer is told what happens to the money.
+     *
+     * @param  'payment'|'order'  $field  payment: back to the payment step; order: back to the cart
+     */
+    private function refuseConfirmedPayment(ConfirmsBeforeOrder $confirmer, ConfirmFirstAttempt $attempt, PaymentStatus $status, string $reason, string $field, ?Throwable $cause = null): RedirectResponse
+    {
+        $back = $field === 'order' ? redirect()->route('shop.cart') : redirect()->route('shop.checkout.index', ['step' => 3]);
+
+        if ($status === PaymentStatus::Pending) {
+            Log::warning('Confirm-first payment still processing did not become an order', ['driver' => $attempt->driver, 'reference' => $attempt->reference, 'amount' => $attempt->amount, 'reason' => $cause?->getMessage() ?? $reason]);
+
+            return $back->withErrors([$field => __(':reason Pembayaran :amount masih diproses bank, jadi belum bisa dibatalkan. Buka lagi halaman konfirmasi pembayaran beberapa menit lagi, atau hubungi kami.', [
+                'reason' => $reason,
+                'amount' => 'Rp'.number_format($attempt->amount, 0, ',', '.'),
+            ])]);
+        }
+
+        $claim = ConfirmFirstOutcome::query()->createOrFirst(['driver' => $attempt->driver, 'reference' => $attempt->reference]);
+
+        if (! $claim->wasRecentlyCreated) {
+            return $this->decidedPayment($attempt, $claim);
+        }
+
+        $reversed = $this->attemptPaymentReversal($confirmer, $attempt, $status);
+        ConfirmFirstAttempts::settle($attempt->reference);
+
+        if ($reversed) {
+            $claim->update(['reversed_at' => now()]);
+        }
+
+        report(new RuntimeException(sprintf(
+            'Confirmed %s payment %s (status=%s, amount=%d %s, auto_reversed=%s) did not become an order: %s',
+            $attempt->driver,
+            $attempt->reference,
+            $status->value,
+            $attempt->amount,
+            $attempt->currency,
+            $reversed ? 'yes' : 'no',
+            $cause?->getMessage() ?? $reason,
+        ), 0, $cause));
+
+        return $back->withErrors([$field => $this->unusedPaymentMessage($attempt, $reversed, $reason)]);
+    }
+
+    private function unusedPaymentMessage(ConfirmFirstAttempt $attempt, bool $reversed, string $reason = ''): string
+    {
+        $replace = ['reason' => $reason, 'amount' => 'Rp'.number_format($attempt->amount, 0, ',', '.')];
+
+        return trim($reversed
+            ? __(':reason Pembayaran :amount tidak dipakai untuk pesanan: sudah kami batalkan dan dananya kembali ke kartumu sesuai waktu proses bank. Periksa checkout lalu bayar lagi.', $replace)
+            : __(':reason Pembayaran :amount tidak dipakai untuk pesanan. Hubungi kami untuk pengembalian dananya.', $replace));
+    }
+
+    private function attemptPaymentReversal(ConfirmsBeforeOrder $confirmer, ConfirmFirstAttempt $attempt, PaymentStatus $status): bool
+    {
         if (! $confirmer instanceof PaymentDriver) {
             return false;
         }
 
         try {
             if ($status === PaymentStatus::Authorized) {
-                return $confirmer->cancelPayment($reference)->success;
+                return $confirmer->cancelPayment($attempt->reference)->success;
             }
 
-            if ($status === PaymentStatus::Paid && $confirmer->supportsRefunds() && $expectedAmount !== null && $expectedAmount > 0) {
-                $refundAmount = $confirmer instanceof ConfirmFirstStripeDriver && $expectedCurrency !== null
-                    ? ConfirmFirstStripeDriver::toStripeAmount($expectedAmount, $expectedCurrency)
-                    : $expectedAmount;
+            if ($status === PaymentStatus::Paid && $confirmer->supportsRefunds() && $attempt->amount > 0) {
+                $refundAmount = $confirmer instanceof ConfirmFirstStripeDriver
+                    ? ConfirmFirstStripeDriver::toStripeAmount($attempt->amount, $attempt->currency)
+                    : $attempt->amount;
 
-                return $confirmer->refundPayment($reference, $refundAmount, 'requested_by_customer')->success;
+                return $confirmer->refundPayment($attempt->reference, $refundAmount, 'requested_by_customer')->success;
             }
         } catch (Throwable $e) {
             report($e);
         }
 
         return false;
+    }
+
+    /**
+     * What the session's checkout buys now.
+     */
+    private function livePurchase(): ?CheckoutPurchase
+    {
+        $cart = resolve(CartSessionManager::class)->current();
+
+        if (! $cart || $cart->lines->isEmpty()) {
+            return null;
+        }
+
+        return CheckoutPurchase::of($cart, (array) session()->get(CheckoutSession::KEY, []), (int) resolve(CartManager::class)->calculate($cart)->total);
     }
 
     /**

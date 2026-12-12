@@ -187,7 +187,8 @@ final readonly class FetchDeliveryRates
 
     /**
      * Courier codes of the enabled carriers a driver owns (narrowed to the
-     * zone when it has a zone), and of the ones staff switched off.
+     * zone when it has a zone), and of the ones it must not quote: switched
+     * off by staff, or not delivering in the zone.
      *
      * @return array{0: list<string>, 1: list<string>}
      */
@@ -196,20 +197,12 @@ final readonly class FetchDeliveryRates
         $carriers = Carrier::query()->where('driver', $owner)->orderBy('id')->get();
         $zoneCarrierIds = $zone instanceof Zone ? $zone->carriers()->allRelatedIds()->all() : null;
 
-        $enabled = $carriers
-            ->filter(static fn (Carrier $carrier): bool => (bool) $carrier->is_enabled
-                && ($zoneCarrierIds === null || in_array($carrier->id, $zoneCarrierIds, false)))
-            ->map(static fn (Carrier $carrier): string => EnabledCarriers::courierCode($carrier))
-            ->values()
-            ->all();
+        [$offered, $withdrawn] = $carriers->partition(static fn (Carrier $carrier): bool => (bool) $carrier->is_enabled
+            && ($zoneCarrierIds === null || in_array($carrier->id, $zoneCarrierIds, false)));
+        $codes = static fn (Carrier $carrier): string => EnabledCarriers::courierCode($carrier);
+        $offeredCodes = $offered->map($codes)->values()->all();
 
-        $disabled = $carriers
-            ->reject(static fn (Carrier $carrier): bool => (bool) $carrier->is_enabled)
-            ->map(static fn (Carrier $carrier): string => EnabledCarriers::courierCode($carrier))
-            ->values()
-            ->all();
-
-        return [$enabled, $disabled];
+        return [$offeredCodes, array_values(array_diff($withdrawn->map($codes)->all(), $offeredCodes))];
     }
 
     /**
@@ -231,7 +224,7 @@ final readonly class FetchDeliveryRates
 
             $carrierCode = strtolower(trim($rate->carrierCode));
 
-            // Couriers switched off in cpanel stay hidden even when the provider offers them.
+            // Couriers switched off in cpanel, or outside the zone, stay hidden even when the provider offers them.
             if ($this->context->isExcluded($carrierCode)) {
                 continue;
             }

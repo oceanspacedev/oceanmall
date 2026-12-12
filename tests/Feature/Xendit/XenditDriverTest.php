@@ -6,6 +6,7 @@ namespace Tests\Feature\Xendit;
 
 use App\Actions\Checkout\FetchPaymentMethods;
 use App\Actions\Checkout\InitiateOrderPayment;
+use App\Integrations\Xendit\Database\XenditPaymentMethodSeeder;
 use App\Integrations\Xendit\Exceptions\XenditNotConfiguredException;
 use App\Integrations\Xendit\Payment\XenditDriver;
 use App\Integrations\Xendit\Services\XenditClient;
@@ -21,6 +22,7 @@ use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Country;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Zone;
 use Shopper\Payment\Enum\TransactionType;
 use Shopper\Payment\Facades\Payment;
@@ -50,6 +52,21 @@ final class XenditDriverTest extends TestCase
         config()->set('xendit.secret_key', 'xnd_production_abc');
         $this->assertTrue(Xendit::configured());
         $this->assertSame(Xendit::MODE_LIVE, Xendit::mode());
+    }
+
+    public function test_only_the_qris_channel_stops_at_ten_million(): void
+    {
+        $this->configureXendit();
+        (new XenditPaymentMethodSeeder)->run();
+        $catalog = resolve(PaymentMethodCatalog::class);
+
+        $maximums = PaymentMethod::query()->where('driver', 'xendit')->get()
+            ->mapWithKeys(fn (PaymentMethod $method): array => [$method->slug => $catalog->amountBounds($method)['max_amount']])
+            ->filter()
+            ->all();
+
+        // Bank Indonesia's limit for one QRIS payment; virtual accounts have none here.
+        $this->assertSame(['xendit-qris' => 10_000_000], $maximums);
     }
 
     public function test_a_development_key_is_refused_in_production_unless_allowed(): void

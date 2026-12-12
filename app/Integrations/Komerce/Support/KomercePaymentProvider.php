@@ -12,6 +12,12 @@ use Shopper\Payment\Models\PaymentTransaction;
 final class KomercePaymentProvider
 {
     /**
+     * Before charges were tagged with their provider, QRISLY took QRIS up to
+     * this amount: an untagged charge is classified by that routing.
+     */
+    private const int LEGACY_QRISLY_MAX_AMOUNT = 100_000_000;
+
+    /**
      * Resolve which Komerce sub-provider ('qrisly' or 'payment_api') owns an order's charge.
      *
      * @param  array<string, mixed>|null  $instructions
@@ -65,7 +71,7 @@ final class KomercePaymentProvider
         if ($paymentType === 'qris') {
             $amount = (int) ($order->price_amount ?? 0);
             $qrislyApplies = Komerce::qrislyEnabled()
-                && (! Komerce::paymentEnabled() || ($amount <= KomerceDriver::QRISLY_MAX_AMOUNT && ($amount <= 0 || $amount >= KomerceDriver::QRISLY_MIN_AMOUNT)));
+                && (! Komerce::paymentEnabled() || ($amount <= self::LEGACY_QRISLY_MAX_AMOUNT && ($amount <= 0 || $amount >= KomerceDriver::QRISLY_MIN_AMOUNT)));
 
             if ($qrislyApplies) {
                 return 'qrisly';

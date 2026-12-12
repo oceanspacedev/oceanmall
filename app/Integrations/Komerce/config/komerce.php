@@ -99,6 +99,9 @@ return [
 
     'webhook_secret' => env('KOMERCE_WEBHOOK_SECRET', ''),
 
+    // Callbacks accepted per minute and sender address, for each webhook on its own.
+    'webhook_per_minute' => (int) env('KOMERCE_WEBHOOK_PER_MINUTE', 600),
+
     'pickup_vehicle' => env('KOMERCE_PICKUP_VEHICLE', 'Motor'),
 
     'pickup_time' => env('KOMERCE_PICKUP_TIME', '10:00'),

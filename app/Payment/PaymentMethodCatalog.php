@@ -30,6 +30,9 @@ use Throwable;
  */
 final class PaymentMethodCatalog
 {
+    /** Bank Indonesia's limit for one QRIS payment, whoever issues the code. */
+    public const int QRIS_MAX_AMOUNT = 10_000_000;
+
     /** @var array<string, list<array<string, mixed>>|null> */
     private array $catalogs = [];
 
@@ -129,14 +132,33 @@ final class PaymentMethodCatalog
     }
 
     /**
-     * Effective minimum / maximum order amounts for a payment method,
-     * reading the live provider catalog first and falling back to optional
+     * Effective minimum / maximum order amounts for a payment method: the
+     * provider's (providerBounds), and at most QRIS_MAX_AMOUNT for a
+     * QRIS-only method (payment_type qris), whichever provider issues it.
+     * A hosted page opened on its QRIS channel alone is capped by its driver
+     * (amountLimitsFor); one offering several channels is not QRIS-only.
+     *
+     * @return array{min_amount: int|null, max_amount: int|null}
+     */
+    public function amountBounds(PaymentMethod $method): array
+    {
+        $bounds = $this->providerBounds($method);
+
+        if (strtolower(trim((string) (self::metadata($method)['payment_type'] ?? ''))) === 'qris') {
+            $bounds['max_amount'] = min($bounds['max_amount'] ?: self::QRIS_MAX_AMOUNT, self::QRIS_MAX_AMOUNT);
+        }
+
+        return $bounds;
+    }
+
+    /**
+     * The provider's limits: the live catalog first, falling back to optional
      * driver-declared limits (`amountLimitsFor`) when the catalog is
      * unavailable or omits a bound.
      *
      * @return array{min_amount: int|null, max_amount: int|null}
      */
-    public function amountBounds(PaymentMethod $method): array
+    private function providerBounds(PaymentMethod $method): array
     {
         $match = $this->entry($method);
         $entry = $match['entry'] ?? [];

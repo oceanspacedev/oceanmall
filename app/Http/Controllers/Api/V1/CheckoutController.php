@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Cart\RefreshCartLines;
 use App\Actions\Checkout\AttachCartShippingAddress;
 use App\Actions\Checkout\BuildShippingPackages;
 use App\Actions\Checkout\FetchDeliveryRates;
@@ -26,6 +27,7 @@ use App\Models\User;
 use App\Payment\PaymentActions;
 use App\Payment\PaymentMethodCatalog;
 use App\Shipping\AddressDestination;
+use App\Shipping\AddressRules;
 use App\Shipping\SelectedRate;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
@@ -63,6 +65,7 @@ final class CheckoutController extends Controller
             ProductVariant::class => ['media', 'product.media'],
             Product::class => ['media'],
         ]);
+        $notices = resolve(RefreshCartLines::class)->handle($cart);
         $state = $this->checkoutState->get($user);
         $address = is_array($state['shipping_address'] ?? null) ? $state['shipping_address'] : null;
         $capabilities = resolve(ShippingCapabilities::class);
@@ -91,8 +94,11 @@ final class CheckoutController extends Controller
         $hasSelectedShipping = is_array($state['shipping_option'][0] ?? null)
             || (is_array($state['shipping_options_by_shipment'] ?? null) && $state['shipping_options_by_shipment'] !== []);
 
+        // A courier whose price changed or that is no longer offered is
+        // picked again, as on web checkout: the order charges the picked rate.
+        $selectedRates = resolve(SelectedShipmentRates::class);
         if ($hasSelectedShipping && $quotePlan instanceof AllocationPlan
-            && ! resolve(SelectedShipmentRates::class)->coverPlan($quotePlan, $state)) {
+            && (! $selectedRates->coverPlan($quotePlan, $state) || ! $selectedRates->stillQuoted($quotePlan, $state, $ratesByShipment))) {
             unset($state['shipping_option'], $state['shipping_options_by_shipment'], $state['allocation_plan']);
             $this->checkoutState->put($user, $state);
         }
@@ -118,7 +124,7 @@ final class CheckoutController extends Controller
 
         return response()->json([
             'data' => [
-                'cart' => $this->presenter->cart($cart, $context),
+                'cart' => $this->presenter->cart($cart, $context, $notices),
                 // Neutral destination keys plus rajaongkir_* aliases for app
                 // builds released before the neutral keys existed. Like web
                 // checkout, a destination outside today's driver vocabulary
@@ -161,7 +167,8 @@ final class CheckoutController extends Controller
         $mapped = resolve(PersistUserShippingAddress::class)->toCheckoutShippingAddress($address);
         if ($mapped === null) {
             return response()->json([
-                'message' => 'Alamat belum punya kecamatan tujuan. Pilih kecamatan dulu.',
+                'message' => array_values(AddressRules::errors($address->only(['phone_number', 'postal_code'])))[0]
+                    ?? 'Alamat belum punya kecamatan tujuan. Pilih kecamatan dulu.',
             ], 422);
         }
 
@@ -181,16 +188,16 @@ final class CheckoutController extends Controller
         // Neutral fields; app builds already in the stores send rajaongkir_*
         // holding an id of today's destination driver (see fromRequest()).
         $request->merge(AddressDestination::fromRequest($request->all(), $capabilities->destinationDriverCode()));
+        AddressRules::normalizePhone($request);
 
         $data = $this->validateWithLegacyErrorKeys($request, [
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'street_address' => ['required', 'string', 'max:255'],
             'street_address_plus' => ['nullable', 'string', 'max:255'],
-            'postal_code' => ['required', 'string', 'max:20'],
             'city' => ['required', 'string', 'max:255'],
             'state' => ['nullable', 'string', 'max:255'],
-            'phone_number' => ['required', 'string', 'max:20'],
+            ...AddressRules::rules(),
             ...AddressDestination::rules($destinationRule),
             'latitude' => ['nullable', 'numeric'],
             'longitude' => ['nullable', 'numeric'],
@@ -344,6 +351,8 @@ final class CheckoutController extends Controller
     {
         $data = $request->validate([
             'payment_method_id' => ['required', 'integer'],
+            // The total the app showed; builds released before it leave the key out.
+            'expected_total' => ['sometimes', 'required', 'integer', 'min:0'],
         ]);
 
         $user = $this->customer($request);
@@ -394,7 +403,7 @@ final class CheckoutController extends Controller
         }
 
         try {
-            $order = resolve(CreateOrder::class)->handle($checkout, $cart);
+            $order = resolve(CreateOrder::class)->handle($checkout, $cart, isset($data['expected_total']) ? (int) $data['expected_total'] : null);
         } catch (HttpExceptionInterface $e) {
             return response()->json([
                 'message' => $e->getMessage() !== '' ? $e->getMessage() : 'Gagal membuat pesanan.',

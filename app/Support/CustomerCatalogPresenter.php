@@ -73,9 +73,10 @@ final class CustomerCatalogPresenter
     }
 
     /**
+     * @param  list<string>  $notices  What reading the cart changed (RefreshCartLines), told once
      * @return array<string, mixed>
      */
-    public function cart(Cart $cart, mixed $context): array
+    public function cart(Cart $cart, mixed $context, array $notices = []): array
     {
         $cart->loadMissing(['lines.purchasable.media']);
 
@@ -83,6 +84,7 @@ final class CustomerCatalogPresenter
             'id' => $cart->id,
             'currency' => $cart->currency_code,
             'coupon_code' => $cart->coupon_code,
+            'notices' => $notices,
             'lines' => $cart->lines->map(function (CartLine $line): array {
                 $purchasable = $line->purchasable;
 

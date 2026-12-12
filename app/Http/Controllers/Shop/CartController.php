@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Shop;
 
 use App\Actions\Cart\AddToCart;
+use App\Actions\Cart\RefreshCartLines;
 use App\CheckoutSession;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Payment\ConfirmFirstAttempts;
 use App\Support\CustomerCart;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +31,11 @@ final class CartController extends Controller
             ProductVariant::class => ['media', 'product.media'],
             Product::class => ['media'],
         ]);
+
+        $notices = $cart ? resolve(RefreshCartLines::class)->handle($cart) : [];
+        if ($notices !== []) {
+            Inertia::flash('toast', ['type' => 'info', 'message' => implode(' ', $notices)]);
+        }
 
         $context = $cart
             ? resolve(CartManager::class)->calculate($cart)
@@ -177,10 +184,7 @@ final class CartController extends Controller
 
     private function invalidateCheckoutSession(): void
     {
-        session()->forget([
-            CheckoutSession::KEY,
-            ...CheckoutController::CONFIRM_PAYMENT_KEYS,
-            'stripe_order_number',
-        ]);
+        ConfirmFirstAttempts::dropForm();
+        session()->forget([CheckoutSession::KEY, 'stripe_order_number']);
     }
 }

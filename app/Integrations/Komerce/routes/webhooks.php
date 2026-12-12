@@ -15,13 +15,13 @@ use Illuminate\Support\Facades\Route;
  | them stable. A product that is switched off answers 200 {status: disabled}.
  */
 Route::post('webhooks/komerce/payment', KomercePaymentWebhookController::class)
-    ->middleware(['throttle:60,1', AcknowledgeDisabledWebhook::class.':payment'])
+    ->middleware(['throttle:komerce-webhook-payment', AcknowledgeDisabledWebhook::class.':payment'])
     ->name('webhooks.komerce.payment');
 
 Route::match(['POST', 'PUT'], 'webhooks/komerce/delivery', KomerceDeliveryWebhookController::class)
-    ->middleware(['throttle:60,1', AcknowledgeDisabledWebhook::class.':shipping_delivery'])
+    ->middleware(['throttle:komerce-webhook-delivery', AcknowledgeDisabledWebhook::class.':shipping_delivery'])
     ->name('webhooks.komerce.delivery');
 
 Route::post('webhooks/komerce/qrisly', KomerceQrislyWebhookController::class)
-    ->middleware(['throttle:60,1', AcknowledgeDisabledWebhook::class.':qrisly'])
+    ->middleware(['throttle:komerce-webhook-qrisly', AcknowledgeDisabledWebhook::class.':qrisly'])
     ->name('webhooks.komerce.qrisly');

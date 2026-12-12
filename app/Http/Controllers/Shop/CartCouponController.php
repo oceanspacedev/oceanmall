@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Shop;
 
 use App\Http\Controllers\Controller;
 use App\Models\DiscountRedemption;
+use App\Payment\ConfirmFirstAttempts;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -65,7 +66,7 @@ final class CartCouponController extends Controller
             return back()->withErrors(['code' => 'Kupon tidak dapat digunakan untuk keranjang ini.']);
         }
 
-        session()->forget(CheckoutController::CONFIRM_PAYMENT_KEYS);
+        ConfirmFirstAttempts::dropForm();
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -82,7 +83,7 @@ final class CartCouponController extends Controller
         if ($cart) {
             resolve(CartManager::class)->removeCoupon($cart);
             CartLineAdjustment::query()->whereIn('cart_line_id', $cart->lines()->select('id'))->delete();
-            session()->forget(CheckoutController::CONFIRM_PAYMENT_KEYS);
+            ConfirmFirstAttempts::dropForm();
         }
 
         Inertia::flash('toast', [

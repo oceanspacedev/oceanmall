@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Cart;
+
+use App\Models\DiscountRedemption;
+use App\Models\ProductVariant;
+use App\Support\CustomerCart;
+use Illuminate\Support\Facades\Auth;
+use Shopper\Cart\CartManager;
+use Shopper\Cart\Models\Cart;
+use Shopper\Cart\Models\CartLine;
+use Shopper\Cart\Models\CartLineAdjustment;
+use Shopper\Core\Models\Discount;
+
+/**
+ * Run before the cart or checkout is shown, so the buyer sees what an order
+ * would charge. A line whose product was deleted or unpublished is removed
+ * (CreateOrder refuses it). A line keeps the price of the moment it was
+ * added, while an order is charged the live price. A coupon that no longer
+ * gives a discount is taken off.
+ */
+final class RefreshCartLines
+{
+    /**
+     * @return list<string> What changed, for the buyer
+     */
+    public function handle(Cart $cart): array
+    {
+        $cart->loadMissing('lines.purchasable');
+        $notices = [];
+
+        [$gone, $lines] = $cart->lines->partition(static fn (CartLine $line): bool => CustomerCart::unavailableReason($line) !== null);
+
+        if ($gone->isNotEmpty()) {
+            $gone->each->delete();
+            $cart->setRelation('lines', $lines->values());
+            $notices[] = __('Produk yang sudah tidak tersedia dihapus dari keranjangmu.');
+        }
+
+        foreach ($cart->lines as $line) {
+            $purchasable = $line->purchasable;
+            $livePrice = (int) $purchasable->getPrice($cart->currency_code)?->amount;
+
+            if ($livePrice <= 0 || $livePrice === (int) $line->unit_price_amount) {
+                continue;
+            }
+
+            $line->update(['unit_price_amount' => $livePrice]);
+
+            $name = $purchasable instanceof ProductVariant ? $purchasable->product->name : $purchasable->name;
+            $notices[] = __('Harga :product berubah menjadi :price.', [
+                'product' => $name,
+                'price' => 'Rp'.number_format($livePrice, 0, ',', '.'),
+            ]);
+        }
+
+        $coupon = $cart->lines->isEmpty() ? null : $this->dropLapsedCoupon($cart);
+
+        if ($coupon !== null) {
+            $notices[] = __('Kode promo :code sudah tidak berlaku dan dilepas dari keranjangmu.', ['code' => $coupon]);
+        }
+
+        return $notices;
+    }
+
+    /**
+     * Take a coupon that gives no discount any more (ended, switched off,
+     * run out, already used by this customer) off the cart, with the line
+     * adjustments it left: Shopper keeps those and taxes the lines as if
+     * they were still discounted. Nothing is redeemed or released here.
+     *
+     * @return string|null The coupon taken off
+     */
+    public function dropLapsedCoupon(Cart $cart): ?string
+    {
+        if (blank($cart->coupon_code)) {
+            return null;
+        }
+
+        $discount = Discount::query()
+            ->whereRaw('lower(code) = ?', [mb_strtolower(trim((string) $cart->coupon_code))])
+            ->first();
+
+        // Shopper looks the coupon up by its exact code.
+        if ($discount instanceof Discount && $discount->code !== $cart->coupon_code) {
+            $cart->forceFill(['coupon_code' => $discount->code])->save();
+        }
+
+        if (! self::usedByCustomer($discount, $cart) && resolve(CartManager::class)->calculate($cart)->discountTotal > 0) {
+            return null;
+        }
+
+        $code = (string) $cart->coupon_code;
+        CartLineAdjustment::query()->whereIn('cart_line_id', $cart->lines()->select('id'))->delete();
+        $cart->forceFill(['coupon_code' => null])->save();
+        $cart->lines->load('adjustments');
+
+        return $code;
+    }
+
+    /**
+     * The customer already redeemed this once-per-customer coupon on another order.
+     */
+    public static function usedByCustomer(?Discount $discount, Cart $cart): bool
+    {
+        $email = $cart->customer?->email ?? Auth::user()?->email;
+
+        return $discount instanceof Discount
+            && (bool) $discount->usage_limit_per_user
+            && is_string($email)
+            && DiscountRedemption::hasActiveRedemption($discount->id, $email);
+    }
+}

@@ -107,7 +107,7 @@ final class FinanceExportController extends Controller
                         $r['item_revenue'],
                         $r['gross_profit'],
                         $r['margin_pct'],
-                        $r['ppn_proven'] ? 'Terbukti' : 'Perkiraan: PPN dianggap di dalam harga',
+                        $r['ppn_proven'] ? 'Terbukti' : 'Perkiraan: PPN tercatat dianggap di dalam harga',
                     ],
                     $service->profitAndMargin($from, $to)['rows'],
                 ),

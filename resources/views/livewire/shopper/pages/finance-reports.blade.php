@@ -101,7 +101,7 @@
                 </p>
                 @if ($report['summary']['unproven_orders'] > 0)
                     <p class="mt-1 text-xs text-warning-600 dark:text-warning-400">
-                        {{ $report['summary']['unproven_orders'] }} pesanan memakai ongkir &amp; PPN perkiraan (bertanda *): rinciannya tidak terbukti dari data pesanan, labanya dihitung dengan angka terendah.
+                        {{ $report['summary']['unproven_orders'] }} pesanan memakai ongkir &amp; PPN perkiraan (bertanda *): rinciannya tidak terbukti dari data pesanan, labanya dihitung dengan PPN tercatat di dalam harga. PPN yang tidak tercatat belum dikurangkan.
                     </p>
                 @endif
             </x-shopper::card>
@@ -259,7 +259,7 @@
             </div>
             @if ($report['summary']['unproven_orders'] > 0)
                 <p class="px-4 py-3 text-xs text-warning-600 dark:text-warning-400">
-                    {{ $report['summary']['unproven_orders'] }} pesanan memakai margin perkiraan (bertanda *): rincian ongkir &amp; PPN-nya tidak terbukti, labanya dihitung dengan angka terendah.
+                    {{ $report['summary']['unproven_orders'] }} pesanan memakai margin perkiraan (bertanda *): rincian ongkir &amp; PPN-nya tidak terbukti, labanya dihitung dengan PPN tercatat di dalam harga. PPN yang tidak tercatat belum dikurangkan.
                 </p>
             @endif
         </x-shopper::card>

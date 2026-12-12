@@ -124,7 +124,7 @@
                     </div>
                     @unless ($ppnProven)
                         <p class="text-warning-600 dark:text-warning-400">
-                            Ongkir &amp; PPN perkiraan: rinciannya tidak terbukti dari data pesanan, laba dihitung dengan PPN di dalam harga, angka terendah.
+                            Ongkir &amp; PPN perkiraan: rinciannya tidak terbukti dari data pesanan, laba dihitung dengan PPN tercatat di dalam harga. PPN yang tidak tercatat belum dikurangkan.
                         </p>
                     @endunless
                 </div>

@@ -299,7 +299,7 @@ final class FinanceExportTest extends TestCase
         $this->assertStringNotContainsString('999000', $flat);
 
         match ($tab) {
-            'promo' => $this->assertSame(['HEMAT10', '1', '0', '100000', '100000', '0'], $dataRows[0]),
+            'promo' => $this->assertSame(['HEMAT10', '1', '0', '100000', '100000', '1'], $dataRows[0]),
             'settlement' => $this->assertSame(['komerce', 'BCA Virtual Account', '2', '150000', '0', '150000'], $dataRows[0]),
             default => null,
         };

@@ -15,11 +15,11 @@ use Shopper\Core\Models\Order;
  * when it was added on top (Shopper's Calculate pipeline), and records the
  * freight it charged and the PPN mode (CHECKOUT_TOTALS). Older orders do not,
  * and Shopper wrote their tax lines and tax amount from the country's tax
- * zone while checkout may have taxed by the province's: only the parcels'
- * recorded freight proves their split, by leaving the stored PPN on top of
- * it or nothing, or a total that holds nothing beyond the goods. Any other
- * split is an estimate: the PPN is taken as inside the prices, the lowest
- * profit, and $taxInclusive stays null so the caller can say so.
+ * zone while checkout may have taxed by the province's. The parcels'
+ * recorded freight proves their split only when it leaves the stored PPN on
+ * top of it; it proves nothing about PPN inside the prices. Any other split
+ * is an estimate: the stored PPN is taken as inside the prices, the lower of
+ * its two readings, and $taxInclusive stays null so the caller can say so.
  */
 final readonly class OrderTotalSplit
 {
@@ -61,26 +61,24 @@ final readonly class OrderTotalSplit
     }
 
     /**
-     * Whether the PPN sat inside the prices, when the freight checkout
-     * charged, or else the one the parcels recorded, leaves the stored PPN
-     * on top of it (added) or nothing (inside). A total with nothing beyond
-     * the goods held no freight.
+     * Whether the PPN sat inside the prices, as checkout recorded it when
+     * the freight it charged leaves the stored PPN on top (added) or nothing
+     * (inside). An older order proves only PPN added on top of its parcels'
+     * recorded freight.
      *
      * @param  int  $beyondGoods  the total minus the goods: freight, plus the PPN when added on top
      */
     private static function ppnMode(Order $order, int $beyondGoods, int $ppn, ?int $parcelFreight): ?bool
     {
         $checkout = self::checkoutTotals($order);
-        $freight = $checkout['shipping'] ?? $parcelFreight ?? ($beyondGoods === 0 ? 0 : null);
 
-        if ($freight === null) {
-            return null;
+        if ($checkout === []) {
+            return $parcelFreight !== null && $ppn > 0 && $beyondGoods - $parcelFreight === $ppn ? false : null;
         }
 
-        $onTop = $beyondGoods - $freight;
-        $inside = $checkout['tax_inclusive'] ?? ($onTop === 0 && $ppn > 0);
+        $inside = $checkout['tax_inclusive'];
 
-        return $onTop === ($inside ? 0 : $ppn) ? $inside : null;
+        return $beyondGoods - $checkout['shipping'] === ($inside ? 0 : $ppn) ? $inside : null;
     }
 
     /**

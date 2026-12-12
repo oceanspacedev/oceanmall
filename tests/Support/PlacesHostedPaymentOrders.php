@@ -82,6 +82,6 @@ trait PlacesHostedPaymentOrders
             ]);
         }
 
-        return $request->post(route('shop.checkout.place-order'), ['payment_method_id' => $order->payment_method_id, 'expected_total' => (int) $order->price_amount]);
+        return $request->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $order->payment_method_id, 'expected_total' => (int) $order->price_amount]);
     }
 }

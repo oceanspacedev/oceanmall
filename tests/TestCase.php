@@ -96,6 +96,17 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
+     * The checkout version a checkout page loaded now shows for the
+     * session's cart (CartCheckout::version()), which place order sends back.
+     */
+    protected function checkoutRevision(): string
+    {
+        $cart = resolve(CartSessionManager::class)->current();
+
+        return $cart === null ? '' : CartCheckout::of($cart)->version();
+    }
+
+    /**
      * The checkout stored for a cart (by default the session's, else the
      * only open one): address, picked delivery and plan.
      *

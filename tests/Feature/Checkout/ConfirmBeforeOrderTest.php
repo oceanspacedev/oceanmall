@@ -141,7 +141,7 @@ final class ConfirmBeforeOrderTest extends TestCase
                 ->where('paymentAction.data.return_url', route('shop.checkout.confirm-return', ['driver' => 'cardpay'])));
 
         // The order is never created before the provider confirms.
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->card->id, 'expected_total' => 65000])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->card->id, 'expected_total' => 65000])
             ->assertSessionHasErrors('payment');
         $this->assertSame(0, Order::query()->count());
 
@@ -230,7 +230,7 @@ final class ConfirmBeforeOrderTest extends TestCase
         $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
 
         // An older tab still showing Rp55.000 tries cash on delivery.
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $cod->id, 'expected_total' => 55000])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $cod->id, 'expected_total' => 55000])
             ->assertSessionHasErrors('order');
         $this->assertSame(0, Order::query()->count());
 

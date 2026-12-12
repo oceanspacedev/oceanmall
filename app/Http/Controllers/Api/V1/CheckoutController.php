@@ -65,7 +65,7 @@ final class CheckoutController extends Controller
         ]);
         $notices = resolve(RefreshCartLines::class)->handle($cart);
         $stored = CartCheckout::of($cart);
-        $state = $this->checkout($user, $stored);
+        $state = $stored->checkout();
         $address = is_array($state['shipping_address'] ?? null) ? $state['shipping_address'] : null;
         $capabilities = resolve(ShippingCapabilities::class);
         $destinationDriver = $capabilities->destinationDriverCode();
@@ -149,7 +149,11 @@ final class CheckoutController extends Controller
                 'shipping_rates_hint' => $ratesFeedback['hint'],
                 'shipping_rates_failure' => $ratesFeedback['failure'],
                 'payment_methods' => $methods,
-                'payment' => $state['payment'][0] ?? null,
+                // Picked for the checkout as shown here, not for an earlier one.
+                'payment' => $this->checkoutState->payment($user, $stored),
+                // The checkout this answer shows: place order sends it back,
+                // and orders nothing once web or another request changed it.
+                'checkout_revision' => $stored->version(),
                 'saved_addresses' => resolve(PersistUserShippingAddress::class)->mapSavedAddressesForCheckout($user, withLegacyKeys: true),
             ],
         ]);
@@ -339,6 +343,10 @@ final class CheckoutController extends Controller
             'payment_method_id' => ['required', 'integer'],
             // The total the app showed; builds released before it leave the key out.
             'expected_total' => ['sometimes', 'required', 'integer', 'min:0'],
+            // The checkout the app showed (checkout_revision of the checkout
+            // endpoint); builds released before it leave the key out and
+            // order the checkout stored now (AGENTS.md).
+            'checkout_revision' => ['nullable', 'string', 'max:64'],
         ]);
 
         $user = $this->customer($request);
@@ -348,9 +356,17 @@ final class CheckoutController extends Controller
         }
 
         // The checkout this submit orders: the cart's stored delivery, read
-        // once. CreateOrder refuses it if another request changed it since.
+        // once, and only while it is the one the app showed. CreateOrder
+        // refuses it if another request changed it since.
         $cart = $this->customerCart->current($user);
-        $checkout = CartCheckout::of($cart)->checkout();
+        $stored = CartCheckout::of($cart);
+        $confirmed = isset($data['checkout_revision']) ? (string) $data['checkout_revision'] : null;
+
+        if ($confirmed !== null && $stored->version() !== $confirmed) {
+            return response()->json(['message' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')], 422);
+        }
+
+        $checkout = $stored->checkout();
 
         $countryId = (int) (data_get($checkout, 'shipping_address.country_id')
             ?: $this->defaultCountry()?->countryId
@@ -368,7 +384,7 @@ final class CheckoutController extends Controller
             return response()->json(['message' => 'Metode pembayaran ini hanya tersedia di website.'], 422);
         }
 
-        $this->checkoutState->putPayment($user, $selected);
+        $this->checkoutState->putPayment($user, $selected, $stored);
         $checkout['payment'] = [$selected];
 
         if ($cart->lines->isEmpty()) {
@@ -397,6 +413,7 @@ final class CheckoutController extends Controller
                 $checkout,
                 $cart,
                 isset($data['expected_total']) ? (int) $data['expected_total'] : null,
+                confirmedVersion: $confirmed,
             );
         } catch (HttpExceptionInterface $e) {
             return response()->json([
@@ -680,19 +697,6 @@ final class CheckoutController extends Controller
 
             throw ValidationException::withMessages($errors);
         }
-    }
-
-    /**
-     * The app's checkout: the cart's stored delivery and the payment method
-     * the app picked.
-     *
-     * @return array<string, mixed>
-     */
-    private function checkout(User $user, CartCheckout $stored): array
-    {
-        $payment = $this->checkoutState->payment($user);
-
-        return [...$stored->checkout(), ...($payment !== null ? ['payment' => [$payment]] : [])];
     }
 
     /**

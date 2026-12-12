@@ -150,6 +150,23 @@ export function paymentDisabledReason(
 }
 
 /**
+ * What place order sends: the method, the total the screen shows, and the checkout it shows
+ * (`checkout_revision`), so the server refuses an order for a checkout the website or another
+ * device changed since. An API that predates the revision sends none, and none is sent back.
+ */
+export function placeOrderBody(
+  paymentMethodId: number,
+  expectedTotal: number,
+  checkoutRevision: string | null | undefined
+): { payment_method_id: number; expected_total: number; checkout_revision?: string } {
+  return {
+    payment_method_id: paymentMethodId,
+    expected_total: expectedTotal,
+    ...(checkoutRevision ? { checkout_revision: checkoutRevision } : {}),
+  };
+}
+
+/**
  * Place order was refused (a price or promo changed, stock sold out meanwhile): the checkout is
  * loaded again, so the screen shows what an order would cost now next to the server's message.
  */

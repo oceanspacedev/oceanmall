@@ -129,7 +129,7 @@ final class VendorShopperPatchesTest extends TestCase
         Exceptions::fake();
 
         $fullPrice = $this->checkoutTotal();
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $fullPrice])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $fullPrice])
             ->assertSessionHasErrors(['order' => 'Kode promo RACE sudah tidak berlaku. Total pesananmu sekarang Rp'.number_format($fullPrice, 0, ',', '.').'. Periksa lagi sebelum membuat pesanan.']);
 
         // No order, no extra use. The losing buyer is told the coupon is gone
@@ -428,7 +428,7 @@ final class VendorShopperPatchesTest extends TestCase
             }
         );
 
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasNoErrors();
 
         return [$shown, $this->latestOrder()];

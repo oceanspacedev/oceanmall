@@ -50,12 +50,22 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   (`whereUuid`). The pgsql connection sets the session time zone to the app's (`DB_TIMEZONE`).
 - **Checkout state is voided when what it was quoted for changes.** Where a cart's order ships lives in
   `cart_checkouts` (`App\Models\CartCheckout`, one row per cart, shared by web and app): the address,
-  the picked rates and the allocation plan. Only an address save writes the address; every other write
-  (a pick, a stale pick dropped, the default address applied) is a compare-and-set on `revision`, so a
-  page or session that read an older checkout changes nothing. The web session and the app cache
-  (`CustomerCheckoutState`) keep only the payment method. Saving another receiver (web and API),
-  changing the cart, and absorbing / adopting a guest cart forget the picked delivery option,
-  allocation plan and payment (the same receiver saved again keeps them).
+  the picked rates and the allocation plan. An address save and the default address checkout applies
+  lock the row (`lockForUpdate`), then write the cart's own address row (tax, order address) in the same
+  transaction, in that order; every other write (a pick, a stale pick dropped) is a compare-and-set on
+  `revision`, so a page or session that read an older checkout changes nothing. The web session and the
+  app cache (`CustomerCheckoutState`) keep only the payment method, bound to the `CartCheckout::version()`
+  (`cart_id:revision`) it was picked for: once the delivery changes on either surface it is not shown.
+  Saving another receiver (web and API), changing the cart (a coupon applied or removed included, web
+  and API), and absorbing / adopting a guest cart forget the picked delivery option, allocation plan
+  and payment (the same receiver saved again keeps them).
+  **Place order orders only the checkout the buyer confirmed.** The web page (`checkoutRevision` prop)
+  and the app (`checkout_revision` of `GET /api/v1/checkout`) send back the version they showed as
+  `checkout_revision`; a submit for another version is refused (422 "Checkout Anda berubah...")
+  before anything is reserved, and `CreateOrder` checks it again under the lock. Web always requires
+  it (a submit without it is refused). Old-app compatibility: an API submit WITHOUT `checkout_revision`
+  (app builds released before it) orders the checkout stored at the submit, as before, still guarded
+  by `expected_total` when sent and by the under-lock delivery check.
   `CreateOrder::planMatchesCart()` is the backstop: an order is refused (422 "Your cart
   changed...") unless the plan lists exactly the cart's products and quantities. Place order also
   refreshes unit prices, then asks the providers for every package (`FetchDeliveryRates::askForPlan()`,
@@ -68,8 +78,12 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   otherwise "Opsi pengiriman ... sudah tidak tersedia" or, for a price change, "Ongkos kirim ... berubah".
   The shipment stores the fresh quote row (`asQuoted()`: today's cashback / fees for Store Order).
   The order's address is written from the stored checkout, never from the request or the session. A
-  web session the store lost while a checkout request ran (signed out in another tab) is not stored
-  again: `KeepEndedSessionEnded` (checkout routes) answers with a new, empty session.
+  web session the store lost while a checkout request ran (signed out in another tab, expired) is not
+  stored again, and the answer carries no session or XSRF cookie, so the browser keeps the one it has
+  now (possibly a sign-in another tab made meanwhile): `KeepEndedSessionEnded` (checkout routes,
+  prioritised before `StartSession`) wraps the session handler in `App\Support\SessionLossGuard`,
+  which records whether StartSession's own load found the session and skips the final write once the
+  store no longer holds it. Residual window: a loss between that write-time re-read and the write.
   `NotifyOrderCustomer` is best effort and runs after commit: it never throws into its caller.
   A confirm-first card attempt (`App\Payment\ConfirmFirstAttempt`) freezes its `CheckoutPurchase`
   (lines, unit prices, coupon, address, rates, total, payment method) when prepared. Its return writes

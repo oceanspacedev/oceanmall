@@ -13,6 +13,7 @@ import {
   orderRefused,
   paymentDisabledReason,
   paymentLimitNote,
+  placeOrderBody,
   rateCodStatus,
   rateSupportsCod,
   resolveDestinationSearchError,
@@ -343,5 +344,26 @@ describe('checkout-helpers: cart notices', () => {
     assert.equal(cartNotice({ ...cart, notices: [] }), null);
     assert.equal(cartNotice(cart), null);
     assert.equal(cartNotice(null), null);
+  });
+});
+
+describe('checkout-helpers: place order body', () => {
+  it('sends back the checkout the screen shows', () => {
+    assert.deepEqual(placeOrderBody(7, 112000, '41:6'), {
+      payment_method_id: 7,
+      expected_total: 112000,
+      checkout_revision: '41:6',
+    });
+  });
+
+  it('sends no revision when the API predates it', () => {
+    assert.deepEqual(placeOrderBody(7, 112000, undefined), {
+      payment_method_id: 7,
+      expected_total: 112000,
+    });
+    assert.deepEqual(placeOrderBody(7, 112000, null), {
+      payment_method_id: 7,
+      expected_total: 112000,
+    });
   });
 });

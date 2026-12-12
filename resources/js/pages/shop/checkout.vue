@@ -110,6 +110,8 @@ const props = defineProps<{
         confirm_in_page?: boolean;
     }>;
     selectedPaymentMethod: number | null;
+    /** The checkout this page shows; place order sends it back. */
+    checkoutRevision: string;
     step: 1 | 2 | 3;
     paymentAction: PaymentAction | null;
     shippingCapabilities: ShippingCapabilities;
@@ -785,9 +787,14 @@ function submitShipping(): void {
 }
 
 function placeOrder(): void {
-    // The server refuses the order when it would charge another total.
+    // The server refuses the order when it would charge another total, or
+    // ship to a checkout another tab or the app changed since this page.
     paymentForm
-        .transform((data) => ({ ...data, expected_total: total.value }))
+        .transform((data) => ({
+            ...data,
+            expected_total: total.value,
+            checkout_revision: props.checkoutRevision,
+        }))
         .post(checkout.placeOrder.url(), { preserveScroll: true });
 }
 

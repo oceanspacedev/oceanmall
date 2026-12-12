@@ -253,7 +253,7 @@ final class QrislyCheckoutTest extends TestCase
             $this->actingAs($user)
                 ->withSession($webSession)
                 ->from(route('shop.checkout.index'))
-                ->post(route('shop.checkout.place-order'), ['payment_method_id' => $qris->id, 'expected_total' => $badAmount])
+                ->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $qris->id, 'expected_total' => $badAmount])
                 ->assertRedirect(route('shop.checkout.index'))
                 ->assertSessionHasErrors('payment');
 

@@ -143,7 +143,7 @@ final class SavedAddressCheckoutTest extends TestCase
         $this->get(route('shop.checkout.index'))->assertOk();
         $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])
             ->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasNoErrors();
 
         $this->assertOrderShipsTo(Order::query()->latest('id')->firstOrFail());

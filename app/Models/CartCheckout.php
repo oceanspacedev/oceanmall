@@ -18,10 +18,12 @@ use Shopper\Cart\Models\Cart;
  * ends last, so a page or submit that read it before another tab saved an
  * address would put the old address back. This row is written in place.
  *
- * Only an address save writes the address unconditionally. Every other
- * write applies only while the row is still at the revision its writer
- * read, and moves it on: a request that read an older checkout changes
- * nothing.
+ * An address save (and the default address checkout applies) holds the
+ * row while it compares and writes, then the cart's own address row, in
+ * that order. Every other write applies only while the row is still at the
+ * revision its writer read, and moves it on: a request that read an older
+ * checkout changes nothing. A confirmation screen sends back the version()
+ * it showed, so the order ships only what the buyer confirmed.
  *
  * @property int $cart_id
  * @property int $revision
@@ -58,6 +60,17 @@ final class CartCheckout extends Model
     }
 
     /**
+     * The checkout as a confirmation screen shows it: the cart and the
+     * revision of its checkout. Any write that changes what ships moves the
+     * revision on, so a screen that sends back another version showed a
+     * checkout that is no longer stored.
+     */
+    public function version(): string
+    {
+        return $this->cart_id.':'.(int) $this->revision;
+    }
+
+    /**
      * The address the buyer saved: the cart's order ships to it, and the
      * cart's own address row (which Shopper builds the order address and the
      * tax from) says the same. Another receiver voids the delivery picked
@@ -69,12 +82,13 @@ final class CartCheckout extends Model
     public static function saveAddress(Cart $cart, array $address): bool
     {
         return DB::transaction(static function () use ($cart, $address): bool {
-            $stored = self::query()->firstOrCreate(['cart_id' => $cart->id], ['revision' => 0]);
+            $stored = self::held($cart);
             $changed = CheckoutPurchase::address((array) $stored->shipping_address) !== CheckoutPurchase::address($address);
 
-            if ($changed || ! $stored->writeIfUnchanged(['shipping_address' => $address], nextRevision: false)) {
-                self::query()->whereKey($stored->getKey())->update(self::columns(['shipping_address' => $address, ...self::NO_DELIVERY], next: true));
-            }
+            self::query()->whereKey($stored->getKey())->update(self::columns(
+                $changed ? ['shipping_address' => $address, ...self::NO_DELIVERY] : ['shipping_address' => $address],
+                next: $changed,
+            ));
 
             resolve(AttachCartShippingAddress::class)->handle($cart, $address);
 
@@ -83,26 +97,27 @@ final class CartCheckout extends Model
     }
 
     /**
-     * Checkout applying the buyer's default address to a cart that has none:
-     * only while the cart still has the checkout this instance read.
+     * Checkout applying the buyer's default address to a cart whose checkout
+     * has none. This instance becomes the checkout as stored after it.
      *
      * @param  array<string, mixed>  $address
+     * @return bool Whether the default was applied
      */
     public function applyDefaultAddress(Cart $cart, array $address): bool
     {
-        if (! $this->exists) {
-            $created = self::query()->firstOrCreate(['cart_id' => $cart->id], ['revision' => 0]);
-            $this->setRawAttributes($created->getAttributes(), true);
+        return DB::transaction(function () use ($cart, $address): bool {
+            $stored = self::held($cart);
+            $applied = $stored->shipping_address === null && $stored->writeIfUnchanged(['shipping_address' => $address, ...self::NO_DELIVERY]);
+
+            if ($applied) {
+                resolve(AttachCartShippingAddress::class)->handle($cart, $address);
+            }
+
+            $this->setRawAttributes($stored->getAttributes(), true);
             $this->exists = true;
-        }
 
-        if ($this->shipping_address !== null || ! $this->writeIfUnchanged(['shipping_address' => $address, ...self::NO_DELIVERY])) {
-            return false;
-        }
-
-        resolve(AttachCartShippingAddress::class)->handle($cart, $address);
-
-        return true;
+            return $applied;
+        });
     }
 
     /**
@@ -127,7 +142,9 @@ final class CartCheckout extends Model
      */
     public function dropDelivery(): void
     {
-        $this->writeIfUnchanged(self::NO_DELIVERY);
+        if ($this->shipping_option !== null || $this->shipping_options_by_shipment !== null || $this->allocation_plan !== null) {
+            $this->writeIfUnchanged(self::NO_DELIVERY);
+        }
     }
 
     /**
@@ -179,16 +196,35 @@ final class CartCheckout extends Model
     }
 
     /**
+     * The cart's checkout row, created when missing, held until the
+     * transaction ends.
+     */
+    private static function held(Cart $cart): self
+    {
+        self::query()->firstOrCreate(['cart_id' => $cart->id], ['revision' => 0]);
+
+        return self::query()->where('cart_id', $cart->id)->lockForUpdate()->sole();
+    }
+
+    /**
+     * Writes $values and moves the revision on, only while the row is still
+     * at the revision this instance read. This instance then holds what it
+     * wrote, at the next revision, never a later write of another request.
+     *
      * @param  array<string, mixed>  $values
      */
-    private function writeIfUnchanged(array $values, bool $nextRevision = true): bool
+    private function writeIfUnchanged(array $values): bool
     {
         $written = self::query()
             ->whereKey($this->getKey())
             ->where('revision', $this->revision)
-            ->update(self::columns($values, next: $nextRevision));
+            ->update(self::columns($values, next: true)) === 1;
 
-        return $written === 1;
+        if ($written) {
+            $this->setRawAttributes([...$this->getAttributes(), ...self::columns($values, next: false), 'revision' => $this->revision + 1], true);
+        }
+
+        return $written;
     }
 
     /**

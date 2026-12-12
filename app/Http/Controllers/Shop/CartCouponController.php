@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Shop;
 
+use App\CheckoutSession;
 use App\Http\Controllers\Controller;
+use App\Models\CartCheckout;
 use App\Models\DiscountRedemption;
 use App\Payment\ConfirmFirstAttempts;
 use Illuminate\Http\RedirectResponse;
@@ -13,6 +15,7 @@ use Inertia\Inertia;
 use Shopper\Cart\CartManager;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Exceptions\InvalidDiscountException;
+use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLineAdjustment;
 use Shopper\Core\Enum\DiscountStatus;
 use Shopper\Core\Models\Discount;
@@ -66,7 +69,7 @@ final class CartCouponController extends Controller
             return back()->withErrors(['code' => 'Kupon tidak dapat digunakan untuk keranjang ini.']);
         }
 
-        ConfirmFirstAttempts::dropForm();
+        $this->forgetCheckout($cart);
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -83,7 +86,7 @@ final class CartCouponController extends Controller
         if ($cart) {
             resolve(CartManager::class)->removeCoupon($cart);
             CartLineAdjustment::query()->whereIn('cart_line_id', $cart->lines()->select('id'))->delete();
-            ConfirmFirstAttempts::dropForm();
+            $this->forgetCheckout($cart);
         }
 
         Inertia::flash('toast', [
@@ -92,5 +95,17 @@ final class CartCouponController extends Controller
         ]);
 
         return back();
+    }
+
+    /**
+     * The coupon changed what the cart costs: the delivery and payment
+     * picked for it are void, as in the app (AGENTS: a cart change). The
+     * address stays.
+     */
+    private function forgetCheckout(Cart $cart): void
+    {
+        ConfirmFirstAttempts::dropForm();
+        session()->forget(CheckoutSession::PAYMENT);
+        CartCheckout::forgetDelivery($cart);
     }
 }

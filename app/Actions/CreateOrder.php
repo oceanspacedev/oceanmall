@@ -56,8 +56,9 @@ final class CreateOrder
      * @param  array<string, mixed>  $checkout  What the buyer confirmed: the cart's checkout as this submit read it (as a card payment froze it), with the payment method
      * @param  int|null  $expectedTotal  The total the buyer confirmed; null from app builds that send none
      * @param  (Closure(): bool)|null  $sessionEnded  Whether the buyer's web session ended while the providers answered
+     * @param  string|null  $confirmedVersion  The CartCheckout::version() the buyer's confirmation screen showed; null from app builds that send none
      */
-    public function handle(array $checkout, Cart $cart, ?int $expectedTotal = null, ?Closure $sessionEnded = null): Order
+    public function handle(array $checkout, Cart $cart, ?int $expectedTotal = null, ?Closure $sessionEnded = null, ?string $confirmedVersion = null): Order
     {
         abort_unless(
             is_array(data_get($checkout, 'shipping_address'))
@@ -103,20 +104,24 @@ final class CreateOrder
         abort_unless($lock->get(), 409, __('A checkout is already in progress.'));
 
         try {
-            return DB::transaction(function () use ($cart, $checkout, $expectedTotal, $plannedForQuotes, $asked, $quotedFor, $sessionEnded): Order {
+            return DB::transaction(function () use ($cart, $checkout, $expectedTotal, $plannedForQuotes, $asked, $quotedFor, $sessionEnded, $confirmedVersion): Order {
                 $this->lockCoupon($cart);
 
                 try {
                     // The cart's checkout as stored now: another request (a
                     // second tab, the app) may have saved another address or
-                    // delivery option while the providers were asked, and the
-                    // order ships only to the checkout this submit was quoted
+                    // delivery option, before this submit or while the
+                    // providers were asked, and the order ships only to the
+                    // checkout the buyer confirmed and this submit was quoted
                     // for. Held until the order commits: an address saved
                     // meanwhile is written after it.
-                    $stored = CartCheckout::lockedFor($cart)->checkout();
+                    $locked = CartCheckout::lockedFor($cart);
+                    $stored = $locked->checkout();
 
                     abort_if(
-                        ($sessionEnded !== null && $sessionEnded()) || CheckoutPurchase::delivery($stored) !== $quotedFor,
+                        ($sessionEnded !== null && $sessionEnded())
+                        || ($confirmedVersion !== null && $locked->version() !== $confirmedVersion)
+                        || CheckoutPurchase::delivery($stored) !== $quotedFor,
                         422,
                         __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.'),
                     );

@@ -327,7 +327,7 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
         if ($channel === 'web') {
             $this->actingAs($buyer)
                 ->from(route('shop.checkout.index', ['step' => 3]))
-                ->post(route('shop.checkout.place-order'), ['payment_method_id' => 999999, 'expected_total' => 112000])
+                ->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => 999999, 'expected_total' => 112000])
                 ->assertSessionHasErrors('payment_method_id');
         } else {
             $this->apiAs($buyer)
@@ -740,7 +740,7 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
         if ($channel === 'web') {
             return $this->actingAs($buyer)
                 ->from(route('shop.checkout.index', ['step' => 3]))
-                ->post(route('shop.checkout.place-order'), ['payment_method_id' => $manual, 'expected_total' => $shownTotal]);
+                ->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $manual, 'expected_total' => $shownTotal]);
         }
 
         return $this->apiAs($buyer)->postJson('/api/v1/checkout/place-order', [

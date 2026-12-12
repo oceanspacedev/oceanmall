@@ -117,7 +117,6 @@ final class CheckoutController extends Controller
             if ($applied !== null) {
                 $applied['country_id'] ??= ZoneSessionManager::ensureSession()?->countryId;
                 $stored->applyDefaultAddress($cart, $applied);
-                $stored = CartCheckout::of($cart);
                 // The cart address drives the tax and the order address.
                 $cart->unsetRelation('addresses');
                 $context = resolve(CartManager::class)->calculate($cart);
@@ -171,8 +170,9 @@ final class CheckoutController extends Controller
                 && (! $selectedRates->coverPlan($plan, $checkout) || ! $selectedRates->stillQuoted($plan, $checkout, $deliveryOptionsByShipment))) {
                 ConfirmFirstAttempts::dropForm();
                 $stored->dropDelivery();
-                $checkout = Arr::except($checkout, ['shipping_option', 'shipping_options_by_shipment', 'allocation_plan']);
+                $checkout = Arr::except($checkout, ['shipping_option', 'shipping_options_by_shipment', 'allocation_plan', 'payment']);
                 $shippingOption = null;
+                $payment = null;
             }
         }
 
@@ -250,6 +250,9 @@ final class CheckoutController extends Controller
             )->all(),
             'paymentOptions' => $paymentOptions,
             'selectedPaymentMethod' => $payment['id'] ?? null,
+            // The checkout this page shows: place order sends it back, and
+            // orders nothing once another tab or the app changed it.
+            'checkoutRevision' => $stored->version(),
             'step' => $step,
             // Neutral payment action for a confirm-in-page method prepared
             // before the order exists (ConfirmsBeforeOrder): the page renders
@@ -571,8 +574,9 @@ final class CheckoutController extends Controller
             return $error;
         }
 
-        session()->forget(CheckoutSession::PAYMENT);
-        session()->push(CheckoutSession::PAYMENT, $selectedMethod);
+        if ($stored !== null) {
+            CheckoutSession::rememberPayment($selectedMethod, $stored);
+        }
 
         $code = (string) ($selectedMethod['driver'] ?? '');
         $driver = self::confirmFirstDriver($code);
@@ -643,12 +647,22 @@ final class CheckoutController extends Controller
             'payment_method_id' => ['required', 'integer'],
             // The total the page showed: the order is placed for that amount or not at all.
             'expected_total' => ['required', 'integer', 'min:0'],
+            // The checkout the page showed (CartCheckout::version()).
+            'checkout_revision' => ['nullable', 'string', 'max:64'],
         ]);
 
         // The checkout this submit orders: the cart's stored delivery, read
-        // once. CreateOrder refuses it if another request changed it since.
+        // once, and only while it is the one the page showed. CreateOrder
+        // refuses it if another request changed it since.
         $cart = cartSession();
-        $checkoutState = CheckoutSession::of($cart);
+        $stored = CartCheckout::of($cart);
+        $confirmed = (string) ($data['checkout_revision'] ?? '');
+
+        if ($stored->version() !== $confirmed) {
+            return back()->withErrors(['order' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+        }
+
+        $checkoutState = CheckoutSession::of($cart, $stored);
 
         [$selectedMethod, $error] = $this->resolveSelectedMethod((int) $data['payment_method_id'], $checkoutState['shipping_address'] ?? null);
 
@@ -683,13 +697,12 @@ final class CheckoutController extends Controller
             }
         }
 
-        session()->forget(CheckoutSession::PAYMENT);
-        session()->push(CheckoutSession::PAYMENT, $selectedMethod);
+        CheckoutSession::rememberPayment($selectedMethod, $stored);
 
         $order = null;
 
         try {
-            $order = resolve(CreateOrder::class)->handle([...$checkoutState, 'payment' => [$selectedMethod]], $cart, (int) $data['expected_total'], CheckoutSession::ended(...));
+            $order = resolve(CreateOrder::class)->handle([...$checkoutState, 'payment' => [$selectedMethod]], $cart, (int) $data['expected_total'], CheckoutSession::ended(...), $confirmed);
 
             // A notification that cannot be stored or mailed never stops the
             // checkout: the cart is still cleared and the payment initiated.

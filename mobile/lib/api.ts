@@ -712,6 +712,11 @@ export type CheckoutPayload = {
   shipping_rates_failure?: ShippingRatesFailure | null;
   payment_methods: PaymentMethodOption[];
   saved_addresses: SavedAddress[];
+  /**
+   * The checkout this answer shows; place order sends it back. Absent on API versions older
+   * than the shared web and app checkout.
+   */
+  checkout_revision?: string | null;
 };
 
 /**

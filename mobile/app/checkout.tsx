@@ -47,6 +47,7 @@ import {
   etaLabel,
   orderRefused,
   paymentDisabledReason,
+  placeOrderBody,
   rateCodStatus,
   resolveDestinationSearchError,
   resolveEmptyShippingHint,
@@ -720,8 +721,11 @@ export default function CheckoutScreen() {
         '/checkout/place-order',
         {
           method: 'POST',
-          // The server refuses the order when it would charge another total.
-          body: JSON.stringify({ payment_method_id: selectedPayment, expected_total: payable }),
+          // The server refuses the order when it would charge another total, or ship to a
+          // checkout the website or another device changed since this screen loaded it.
+          body: JSON.stringify(
+            placeOrderBody(selectedPayment, payable, checkout?.checkout_revision)
+          ),
           timeoutMs: PROVIDER_TIMEOUT_MS,
         }
       );

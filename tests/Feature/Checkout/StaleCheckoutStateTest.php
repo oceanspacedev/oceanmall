@@ -118,7 +118,7 @@ final class StaleCheckoutStateTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('step', 2));
 
         // An order cannot be placed until a rate for the new address is picked.
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()]);
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()]);
         $this->assertSame(0, Order::query()->count());
     }
 
@@ -137,7 +137,7 @@ final class StaleCheckoutStateTest extends TestCase
             'unit_price_amount' => 399000,
         ]);
 
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors(['order' => __('Your cart changed. Please select the delivery option again.')]);
 
         $this->assertSame(0, Order::query()->count(), 'Never an order at the old cart\'s shipping rate.');
@@ -151,18 +151,18 @@ final class StaleCheckoutStateTest extends TestCase
         $cart = $this->webCheckoutWithPickedOption(quantity: 2);
         $line = CartLine::query()->where('cart_id', $cart->id)->sole();
         $line->update(['quantity' => 5]);
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors($refused);
 
         // Quantity lowered.
         $line->update(['quantity' => 1]);
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors($refused);
 
         // Product replaced by another one.
         $other = $this->stockedProduct('Second Product');
         $line->update(['purchasable_id' => $other->id, 'quantity' => 2]);
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors($refused);
 
         $this->assertSame(0, Order::query()->count());
@@ -170,7 +170,7 @@ final class StaleCheckoutStateTest extends TestCase
         // Back to exactly what the plan was made for: the order goes through.
         $first = Product::query()->where('name', 'First Product')->sole();
         $line->update(['purchasable_id' => $first->id, 'quantity' => 2]);
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasNoErrors();
         $this->assertSame(2 * 399000 + 15000, (int) Order::query()->sole()->price_amount);
     }
@@ -248,7 +248,7 @@ final class StaleCheckoutStateTest extends TestCase
     public function test_order_notifications_are_sent_once_without_a_json_path_query(): void
     {
         $this->webCheckoutWithPickedOption();
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasNoErrors();
 
         $order = Order::query()->latest('id')->firstOrFail();
@@ -295,7 +295,7 @@ final class StaleCheckoutStateTest extends TestCase
             }
         });
 
-        $response = $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()]);
+        $response = $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()]);
         $order = Order::query()->latest('id')->firstOrFail();
 
         // The payment was still initiated and the customer lands on success.

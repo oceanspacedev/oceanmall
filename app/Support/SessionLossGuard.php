@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Support;
+
+use Illuminate\Session\ExistenceAwareInterface;
+use SessionHandlerInterface;
+
+/**
+ * The session handler of a checkout request (KeepEndedSessionEnded). It
+ * notes whether the store held the browser's session when StartSession
+ * loaded it, and does not write that session back once the store no longer
+ * holds it: a cache store (Redis) would store the sign-in again.
+ */
+final class SessionLossGuard implements ExistenceAwareInterface, SessionHandlerInterface
+{
+    /** Whether StartSession loaded the session through this handler yet. */
+    private bool $loadedOnce = false;
+
+    /** The session the store held when the request loaded it; null for one the request opened. */
+    private ?string $loaded = null;
+
+    /** Whether a write of a lost session was left out. */
+    private bool $withheld = false;
+
+    public function __construct(private readonly SessionHandlerInterface $handler) {}
+
+    /**
+     * Whether $id is the session this request loaded and the store no
+     * longer holds it: signed out in another tab, expired or evicted. A
+     * session the request opened or replaced itself never counts.
+     */
+    public function lost(string $id): bool
+    {
+        if ($this->loaded === null || $this->loaded !== $id) {
+            return false;
+        }
+
+        $data = $this->handler->read($id);
+
+        return ! is_string($data) || $data === '';
+    }
+
+    /**
+     * Whether this request left out the write of a lost session.
+     */
+    public function withheld(): bool
+    {
+        return $this->withheld;
+    }
+
+    public function read(string $id): string|false
+    {
+        $data = $this->handler->read($id);
+
+        if (! $this->loadedOnce) {
+            $this->loadedOnce = true;
+            $this->loaded = is_string($data) && $data !== '' ? $id : null;
+        }
+
+        return $data;
+    }
+
+    public function write(string $id, string $data): bool
+    {
+        if ($this->lost($id)) {
+            $this->withheld = true;
+
+            return true;
+        }
+
+        return $this->handler->write($id, $data);
+    }
+
+    public function open(string $path, string $name): bool
+    {
+        return $this->handler->open($path, $name);
+    }
+
+    public function close(): bool
+    {
+        return $this->handler->close();
+    }
+
+    public function destroy(string $id): bool
+    {
+        return $this->handler->destroy($id);
+    }
+
+    public function gc(int $max_lifetime): int|false
+    {
+        return $this->handler->gc($max_lifetime);
+    }
+
+    /**
+     * @param  bool  $value
+     */
+    public function setExists($value): SessionHandlerInterface
+    {
+        if ($this->handler instanceof ExistenceAwareInterface) {
+            $this->handler->setExists($value);
+        }
+
+        return $this;
+    }
+}

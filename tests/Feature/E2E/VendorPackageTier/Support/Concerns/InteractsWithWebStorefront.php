@@ -117,6 +117,7 @@ trait InteractsWithWebStorefront
         return $this->actingAs($customer)
             ->from(route('shop.checkout.index', ['step' => 3]))
             ->post(route('shop.checkout.place-order'), [
+                'checkout_revision' => $this->checkoutRevision(),
                 'payment_method_id' => $paymentMethodId,
                 'expected_total' => $this->checkoutTotal(),
             ]);

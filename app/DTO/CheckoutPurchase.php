@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\DTO;
 
+use App\Shipping\AddressDestination;
+use App\Shipping\ShippingCapabilities;
 use Illuminate\Support\Arr;
 use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
@@ -72,18 +74,23 @@ final readonly class CheckoutPurchase
     }
 
     /**
-     * The receiver as purchases compare it: blank fields left out, values
-     * trimmed, keys sorted, without the address-book row it was picked from.
-     * A saved address checkout applied by itself and the same address posted
-     * by the form are one receiver.
+     * The receiver as the buyer confirms it, which is how purchases compare
+     * it: blank fields left out, values trimmed, keys sorted, without the
+     * address-book row it was picked from. The destination counts as checkout
+     * shows it, in the vocabulary of today's destination driver, and without
+     * the driver code stamped on it: a provider family shares its ids, and an
+     * id no driver reads names no destination. A saved address checkout
+     * applied by itself and the same address posted by the form are one
+     * receiver.
      *
      * @param  array<string, mixed>  $address
      * @return array<string, mixed>
      */
     public static function address(array $address): array
     {
+        $shown = AddressDestination::forDriver($address, resolve(ShippingCapabilities::class)->destinationDriverFamilyCodes());
         $fields = array_filter(
-            array_map(static fn (mixed $value): mixed => is_scalar($value) ? trim((string) $value) : $value, Arr::except($address, 'saved_address_id')),
+            array_map(static fn (mixed $value): mixed => is_scalar($value) ? trim((string) $value) : $value, Arr::except($shown, ['saved_address_id', AddressDestination::DRIVER])),
             static fn (mixed $value): bool => $value !== null && $value !== '',
         );
         ksort($fields);

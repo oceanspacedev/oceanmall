@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use App\Actions\Orders\ClaimBankTransfer;
 use App\Models\OrderPaymentProof;
+use App\Support\OrderPaymentType;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Shopper\Core\Models\Order;
 use Shopper\Payment\Enum\TransactionStatus;
 use Shopper\Payment\Enum\TransactionType;
 use Shopper\Payment\Models\PaymentTransaction;
@@ -76,16 +78,22 @@ return new class extends Migration
     {
         $references = [];
 
-        // Staff confirmations (proof approval, mark-paid) record verified_by;
-        // COD remittances record cod_remittance and share one reference.
+        // Every manual capture is a transfer staff confirmed, verifier recorded
+        // or not: confirming checkout's own reference promoted its opening
+        // transaction, which carries none. A COD remittance is not one: one
+        // courier remittance settles many orders.
         PaymentTransaction::query()
+            ->with('order.paymentMethod')
             ->where('driver', 'manual')
             ->where('type', TransactionType::Capture)
             ->where('status', TransactionStatus::Success)
             ->whereNotNull('reference')
             ->lazyById()
             ->each(function (PaymentTransaction $capture) use (&$references): void {
-                if (data_get($capture->metadata, 'verified_by') !== null && data_get($capture->metadata, 'cod_remittance') === null) {
+                $codRemittance = data_get($capture->metadata, 'cod_remittance') !== null
+                    || ($capture->order instanceof Order && OrderPaymentType::isCod($capture->order));
+
+                if (! $codRemittance) {
                     $this->claim(ClaimBankTransfer::REFERENCE, ClaimBankTransfer::key((string) $capture->reference), (int) $capture->order_id, $references);
                 }
             });

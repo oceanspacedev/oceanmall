@@ -27,12 +27,14 @@ final class CheckoutSession
     /**
      * The checkout as the session store holds it now, not as this request
      * read it: another request of the same session (a second tab) may have
-     * saved an address or a delivery option since. Null when the store holds
-     * no saved session (a session never saved yet).
+     * saved an address or a delivery option since, or the session may be
+     * gone (expired, evicted, signed out), which leaves no checkout ([]).
+     * A session this request opened is saved nowhere yet, so no other
+     * request can have changed it: its checkout is this request's own.
      *
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>
      */
-    public static function saved(): ?array
+    public static function saved(): array
     {
         $store = session()->driver();
 
@@ -40,7 +42,33 @@ final class CheckoutSession
         // touching this request's copy of the session.
         $saved = (fn (): array => $this->readFromHandler())->call($store);
 
-        return $saved === [] ? null : (array) ($saved[self::KEY] ?? []);
+        if ($saved === [] && request()->cookies->get($store->getName()) !== $store->getId()) {
+            return (array) $store->get(self::KEY, []);
+        }
+
+        return (array) ($saved[self::KEY] ?? []);
+    }
+
+    /**
+     * For a request that read the checkout before a slow call and ends
+     * without an order: the session it saves holds the checkout as stored
+     * now, with $changes (what this request set itself) on top, never the
+     * address and picks it read over the ones another request saved
+     * meanwhile, nor a checkout that is gone.
+     *
+     * @param  array<string, mixed>  $changes  Checkout keys this request set
+     */
+    public static function keepSaved(array $changes = []): void
+    {
+        $saved = self::saved();
+
+        if ($saved === []) {
+            session()->forget(self::KEY);
+
+            return;
+        }
+
+        session()->put(self::KEY, [...$saved, ...$changes]);
     }
 
     /**

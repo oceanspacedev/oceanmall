@@ -160,6 +160,28 @@ final class SelectedShipmentRates
     }
 
     /**
+     * Each package's pick on the terms its quote carries now: the provider's
+     * own tariff row (cashback, fees, estimate), for picks offeredNow() found
+     * offered (same service, driver, carrier, COD terms and price).
+     *
+     * @param  array<int|string, array<int, array<string, mixed>>>  $quotesByShipment  FetchDeliveryRates::forPlan()
+     * @return array<int, array<string, mixed>> Keyed by inventory id
+     */
+    public function asQuoted(AllocationPlan $plan, mixed $checkout, array $quotesByShipment): array
+    {
+        $rates = [];
+
+        foreach ($plan->shipments as $shipmentDraft) {
+            $picked = $this->forShipment($shipmentDraft, $checkout, count($plan->shipments));
+            $quote = $this->quoteOf($picked, $shipmentDraft, $quotesByShipment);
+
+            $rates[$shipmentDraft->inventory_id] = $quote === null ? $picked : [...$picked, ...SelectedRate::fromQuote($quote)];
+        }
+
+        return $rates;
+    }
+
+    /**
      * Withdrawn when any package's pick is no longer quoted as picked (its
      * service, the driver and store carrier quoting it, its COD terms),
      * repriced when one is quoted at another price.
@@ -172,7 +194,7 @@ final class SelectedShipmentRates
 
         foreach ($plan->shipments as $shipmentDraft) {
             $picked = $this->forShipment($shipmentDraft, $checkout, count($plan->shipments));
-            $quote = SelectedRate::pick($quotesByShipment[$shipmentDraft->inventory_id] ?? [], SelectedRate::optionKeyOf($picked));
+            $quote = $this->quoteOf($picked, $shipmentDraft, $quotesByShipment);
 
             if ($quote === null
                 || ($quote['driver'] ?? null) !== ($picked['driver'] ?? null)
@@ -187,6 +209,18 @@ final class SelectedShipmentRates
         }
 
         return $status;
+    }
+
+    /**
+     * The row of the package's quotes the pick was made from.
+     *
+     * @param  array<string, mixed>  $picked
+     * @param  array<int|string, array<int, array<string, mixed>>>  $quotesByShipment
+     * @return array<string, mixed>|null
+     */
+    private function quoteOf(array $picked, ShipmentDraft $shipmentDraft, array $quotesByShipment): ?array
+    {
+        return SelectedRate::pick($quotesByShipment[$shipmentDraft->inventory_id] ?? [], SelectedRate::optionKeyOf($picked));
     }
 
     /**

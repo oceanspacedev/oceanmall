@@ -55,12 +55,16 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   changed...") unless the plan lists exactly the cart's products and quantities. Place order also
   refreshes unit prices, then asks the providers for every package (`FetchDeliveryRates::askForPlan()`,
   before the order lock; a fresh cached answer is reused). Under the lock it refuses (422) a checkout
-  whose saved address or picks changed meanwhile ("Checkout Anda berubah...": web re-reads the session
-  store, `CheckoutSession::saved()`; the app its `CustomerCheckoutState`) or whose goods were repriced
+  whose saved address or picks changed or vanished meanwhile ("Checkout Anda berubah...": web re-reads
+  the session store, `CheckoutSession::saved()`, where a gone session record is an empty checkout; the
+  app its `CustomerCheckoutState`) or whose goods were repriced
   meanwhile ("Harga di keranjangmu berubah..."), and sells a pick only when those answers, on the
   store's carrier / zone / zone-option terms read again (`FetchDeliveryRates::offer()`, no provider
   call), hold it with the same driver, carrier, COD terms and price (`SelectedShipmentRates::offeredNow()`):
   otherwise "Opsi pengiriman ... sudah tidak tersedia" or, for a price change, "Ongkos kirim ... berubah".
+  The shipment stores the fresh quote row (`asQuoted()`: today's cashback / fees for Store Order). A
+  refused web submit (any refusal, lock contention included) saves the session's checkout as stored
+  now, never the one it read (`CheckoutSession::keepSaved()`).
   `NotifyOrderCustomer` is best effort and runs after commit: it never throws into its caller.
   A confirm-first card attempt (`App\Payment\ConfirmFirstAttempt`) freezes its `CheckoutPurchase`
   (lines, unit prices, coupon, address, rates, total, payment method) when prepared. Its return writes

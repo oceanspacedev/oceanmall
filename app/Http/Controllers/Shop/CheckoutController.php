@@ -748,9 +748,7 @@ final class CheckoutController extends Controller
             // meanwhile, a package without a delivery option): show that
             // message instead of the generic error. Nothing was created.
             if ($order === null) {
-                return back()->withErrors([
-                    'order' => $e->getMessage() !== '' ? $e->getMessage() : __('An error occurred while placing your order. Please try again.'),
-                ]);
+                return $this->orderRefused($selectedMethod, $e->getMessage() !== '' ? $e->getMessage() : __('An error occurred while placing your order. Please try again.'));
             }
 
             report($e);
@@ -767,7 +765,7 @@ final class CheckoutController extends Controller
                     ->with('error', __('Your order was placed but payment setup failed. You can retry payment from this order page.'));
             }
 
-            return back()->withErrors(['order' => __('An error occurred while placing your order. Please try again.')]);
+            return $this->orderRefused($selectedMethod, __('An error occurred while placing your order. Please try again.'));
         }
 
         if (! $result->success) {
@@ -787,6 +785,21 @@ final class CheckoutController extends Controller
         session()->put(self::PAYMENT_ACTION_SESSION, $action);
 
         return redirect()->route('shop.checkout.success', ['order' => $order->id]);
+    }
+
+    /**
+     * No order was placed. This request read the checkout before the
+     * delivery quote: while the providers answered, another tab may have
+     * saved another address or courier, or the session may be gone. The
+     * session it saves keeps that, with the method just submitted.
+     *
+     * @param  array<string, mixed>  $selectedMethod
+     */
+    private function orderRefused(array $selectedMethod, string $message): RedirectResponse
+    {
+        CheckoutSession::keepSaved(['payment' => [$selectedMethod]]);
+
+        return back()->withErrors(['order' => $message]);
     }
 
     /**

@@ -360,7 +360,7 @@ final class FinanceReportService
         $end = $to->copy()->endOfDay();
 
         return Order::query()
-            ->with(['items.taxLines', 'customer', 'paymentMethod', 'shippingAddress'])
+            ->with(['items', 'customer', 'paymentMethod', 'shippingAddress'])
             ->whereIn('payment_status', [
                 PaymentStatus::Paid->value,
                 PaymentStatus::PartiallyRefunded->value,

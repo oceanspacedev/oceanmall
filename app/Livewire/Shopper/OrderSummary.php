@@ -24,7 +24,7 @@ class OrderSummary extends BaseOrderSummary
 
     public function render(): View
     {
-        $this->order->loadMissing(['shippingOption.carrier', 'paymentMethod', 'items.taxLines']);
+        $this->order->loadMissing(['shippingOption.carrier', 'paymentMethod', 'items']);
 
         $shippingOption = $this->order->shippingOption;
         $carrier = $shippingOption?->carrier;

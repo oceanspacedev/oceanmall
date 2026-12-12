@@ -42,7 +42,7 @@
 
             <div class="flex items-center justify-between text-gray-500 dark:text-gray-400">
                 <span class="flex items-center gap-2">
-                    {{ $shippingPrice === $chargedShipping ? __('shopper::words.shipping') : 'Biaya kirim paket' }}
+                    {{ $shippingPrice === $chargedShipping ? __('shopper::words.shipping').($ppnProven ? '' : ' (perkiraan)') : 'Biaya kirim paket' }}
                     @if ($carrierLogoUrl)
                         <img src="{{ $carrierLogoUrl }}" alt="" class="h-4 w-auto object-contain" />
                     @endif
@@ -64,8 +64,7 @@
             @if ($taxAmount > 0)
                 <div class="flex items-center justify-between text-gray-500 dark:text-gray-400">
                     <span>
-                        {{ \Illuminate\Support\Facades\Lang::has('shopper::words.tax') ? __('shopper::words.tax') : 'Pajak' }}
-                        {{ $isTaxInclusive ? '(Inklusif)' : '' }}
+                        {{ \Illuminate\Support\Facades\Lang::has('shopper::words.tax') ? __('shopper::words.tax') : 'Pajak' }}{{ $ppnProven ? ($isTaxInclusive ? ' (Inklusif)' : '') : ' (perkiraan)' }}
                     </span>
                     <span class="font-medium text-gray-900 dark:text-white om-tabular">
                         {{ shopper_money_format($taxAmount, $order->currency_code) }}
@@ -125,7 +124,7 @@
                     </div>
                     @unless ($ppnProven)
                         <p class="text-warning-600 dark:text-warning-400">
-                            Rincian PPN tidak tersimpan: laba dihitung dengan PPN di dalam harga, angka terendah.
+                            Ongkir &amp; PPN perkiraan: rinciannya tidak terbukti dari data pesanan, laba dihitung dengan PPN di dalam harga, angka terendah.
                         </p>
                     @endunless
                 </div>

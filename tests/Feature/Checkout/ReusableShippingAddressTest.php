@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Checkout;
 
-use App\CheckoutSession;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -185,7 +184,7 @@ final class ReusableShippingAddressTest extends TestCase
 
         $this->assertSame(
             '17549',
-            session(CheckoutSession::SHIPPING_ADDRESS.'.destination_id'),
+            data_get($this->cartCheckout(), 'shipping_address.destination_id'),
         );
     }
 
@@ -210,23 +209,24 @@ final class ReusableShippingAddressTest extends TestCase
             ], JSON_THROW_ON_ERROR),
         ]);
 
+        $this->storeCheckout($cart, [
+            'shipping_address' => [
+                'first_name' => 'Temp',
+                'last_name' => 'User',
+                'street_address' => 'Temp',
+                'postal_code' => '11111',
+                'city' => 'Jakarta',
+                'country_id' => $country->id,
+                'rajaongkir_destination_id' => '1',
+                'rajaongkir_destination_label' => 'TEMP',
+            ],
+        ]);
+
         // Put a session address so checkout does not auto-apply and stay on step 1 listing.
         $this->actingAs($user)
             ->withSession([
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
                 'zone_country_code' => 'ID',
-                CheckoutSession::KEY => [
-                    'shipping_address' => [
-                        'first_name' => 'Temp',
-                        'last_name' => 'User',
-                        'street_address' => 'Temp',
-                        'postal_code' => '11111',
-                        'city' => 'Jakarta',
-                        'country_id' => $country->id,
-                        'rajaongkir_destination_id' => '1',
-                        'rajaongkir_destination_label' => 'TEMP',
-                    ],
-                ],
             ])
             ->get(route('shop.checkout.index', ['step' => 1]), ['X-Inertia' => 'true'])
             ->assertOk()

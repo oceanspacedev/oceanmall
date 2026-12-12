@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature\Komerce\Checkout;
 
 use App\Actions\Checkout\FetchDeliveryRates;
-use App\CheckoutSession;
 use App\Models\User;
 use App\Shipping\ShippingQuoteContext;
 use App\Shipping\ShippingQuoteFailure;
@@ -147,21 +146,22 @@ final class RajaOngkirRatesTest extends TestCase
         $this->fakeCartManager();
         $this->fakeDomesticCostResponse();
 
+        $this->storeCheckout($cart, [
+            'shipping_address' => [
+                'first_name' => 'Budi',
+                'last_name' => 'Santoso',
+                'street_address' => 'Jl. Merdeka 1',
+                'postal_code' => '10110',
+                'city' => 'Jakarta',
+                'country_id' => $country->id,
+                'phone_number' => '081234567890',
+                'rajaongkir_destination_id' => '114',
+            ],
+        ]);
+
         $this->actingAs($user)
             ->withSession([
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
-                CheckoutSession::KEY => [
-                    'shipping_address' => [
-                        'first_name' => 'Budi',
-                        'last_name' => 'Santoso',
-                        'street_address' => 'Jl. Merdeka 1',
-                        'postal_code' => '10110',
-                        'city' => 'Jakarta',
-                        'country_id' => $country->id,
-                        'phone_number' => '081234567890',
-                        'rajaongkir_destination_id' => '114',
-                    ],
-                ],
             ])
             ->get(route('shop.checkout.index', ['step' => 2]), ['X-Inertia' => 'true'])
             ->assertOk()
@@ -228,8 +228,9 @@ final class RajaOngkirRatesTest extends TestCase
                 'phone_number' => '081234567890',
                 'rajaongkir_destination_id' => '114',
             ])
-            ->assertRedirect(route('shop.checkout.index'))
-            ->assertSessionHas(CheckoutSession::SHIPPING_ADDRESS.'.destination_id', '114');
+            ->assertRedirect(route('shop.checkout.index'));
+
+        $this->assertSame('114', data_get($this->cartCheckout($cart), 'shipping_address.destination_id'));
 
         $this->get(route('shop.checkout.index', ['step' => 2]), ['X-Inertia' => 'true'])
             ->assertOk()
@@ -271,21 +272,22 @@ final class RajaOngkirRatesTest extends TestCase
         $this->fakeCartManager();
         $this->fakeDomesticCostResponse();
 
+        $this->storeCheckout($cart, [
+            'shipping_address' => [
+                'first_name' => 'Budi',
+                'last_name' => 'Santoso',
+                'street_address' => 'Jl. Merdeka 1',
+                'postal_code' => '10110',
+                'city' => 'Jakarta',
+                'country_id' => $country->id,
+                'phone_number' => '081234567890',
+                'rajaongkir_destination_id' => '114',
+            ],
+        ]);
+
         $this->actingAs($user)
             ->withSession([
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
-                CheckoutSession::KEY => [
-                    'shipping_address' => [
-                        'first_name' => 'Budi',
-                        'last_name' => 'Santoso',
-                        'street_address' => 'Jl. Merdeka 1',
-                        'postal_code' => '10110',
-                        'city' => 'Jakarta',
-                        'country_id' => $country->id,
-                        'phone_number' => '081234567890',
-                        'rajaongkir_destination_id' => '114',
-                    ],
-                ],
             ])
             ->get(route('shop.checkout.index', ['step' => 2]), ['X-Inertia' => 'true'])
             ->assertOk()
@@ -355,22 +357,23 @@ final class RajaOngkirRatesTest extends TestCase
             ),
         ]);
 
+        $this->storeCheckout($cart, [
+            'shipping_address' => [
+                'first_name' => 'Budi',
+                'last_name' => 'Santoso',
+                'street_address' => 'Jl. Merdeka 1',
+                'postal_code' => '10110',
+                'city' => 'Jakarta',
+                'country_id' => $country->id,
+                'phone_number' => '081234567890',
+                'destination_id' => '114',
+                'destination_driver' => 'rajaongkir',
+            ],
+        ]);
+
         $response = $this->actingAs($user)
             ->withSession([
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
-                CheckoutSession::KEY => [
-                    'shipping_address' => [
-                        'first_name' => 'Budi',
-                        'last_name' => 'Santoso',
-                        'street_address' => 'Jl. Merdeka 1',
-                        'postal_code' => '10110',
-                        'city' => 'Jakarta',
-                        'country_id' => $country->id,
-                        'phone_number' => '081234567890',
-                        'destination_id' => '114',
-                        'destination_driver' => 'rajaongkir',
-                    ],
-                ],
             ])
             ->get(route('shop.checkout.index', ['step' => 2]), ['X-Inertia' => 'true'])
             ->assertOk();

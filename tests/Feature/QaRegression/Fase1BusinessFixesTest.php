@@ -9,7 +9,6 @@ use App\Actions\CreateOrder;
 use App\Actions\Orders\CancelOrderWithProviders;
 use App\Actions\Warehouse\OverrideAllocation;
 use App\Actions\ZoneSessionManager;
-use App\CheckoutSession;
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
 use App\Integrations\Komerce\Actions\Payment\CancelUnpaidKomerceOrder;
@@ -295,7 +294,7 @@ final class Fase1BusinessFixesTest extends TestCase
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
         $delivery = $this->pickedStoreOption($zone, $country->id, 10000);
 
-        $order = resolve(CreateOrder::class)->handle([
+        $order = resolve(CreateOrder::class)->handle($this->storeCheckout($apiCart->fresh(), [
             'shipping_address' => [
                 'first_name' => 'Budi',
                 'last_name' => 'Santoso',
@@ -314,7 +313,7 @@ final class Fase1BusinessFixesTest extends TestCase
                 ]]),
             ]),
             'payment' => [['id' => $paymentMethod->id, 'driver' => 'manual', 'title' => 'COD']],
-        ], $apiCart->fresh());
+        ]), $apiCart->fresh());
 
         $this->assertNull($order->discount_id);
         $this->assertSame(0, $minOrderDiscount->fresh()->total_use);
@@ -452,7 +451,7 @@ final class Fase1BusinessFixesTest extends TestCase
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
         $delivery = $this->pickedStoreOption($zone, $country->id, 10000);
 
-        $order = resolve(CreateOrder::class)->handle([
+        $order = resolve(CreateOrder::class)->handle($this->storeCheckout($cart->fresh(), [
             'shipping_address' => [
                 'first_name' => 'Budi',
                 'last_name' => 'Santoso',
@@ -471,7 +470,7 @@ final class Fase1BusinessFixesTest extends TestCase
                 ]]),
             ]),
             'payment' => [['id' => $paymentMethod->id, 'driver' => 'manual', 'title' => 'COD']],
-        ], $cart->fresh());
+        ]), $cart->fresh());
 
         $this->assertSame(135000, (int) $order->price_amount);
 
@@ -732,19 +731,22 @@ final class Fase1BusinessFixesTest extends TestCase
             'unit_price_amount' => 50000,
         ]);
 
+        $this->storeCheckout($cart, [
+            'shipping_address' => [
+                'first_name' => 'Budi',
+                'last_name' => 'Santoso',
+                'street_address' => 'Jl. Merdeka 1',
+                'postal_code' => '10110',
+                'city' => 'Jakarta',
+                'country_id' => $country->id,
+                'phone_number' => '081234567890',
+            ],
+        ]);
+
         $this->actingAs($user)
             ->withSession([
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
                 'zone_country_code' => 'ID',
-                CheckoutSession::SHIPPING_ADDRESS => [
-                    'first_name' => 'Budi',
-                    'last_name' => 'Santoso',
-                    'street_address' => 'Jl. Merdeka 1',
-                    'postal_code' => '10110',
-                    'city' => 'Jakarta',
-                    'country_id' => $country->id,
-                    'phone_number' => '081234567890',
-                ],
             ])
             ->get(route('shop.checkout.index'))
             ->assertOk()

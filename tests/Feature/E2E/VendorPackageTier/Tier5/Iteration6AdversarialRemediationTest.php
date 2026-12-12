@@ -11,7 +11,6 @@ use App\Livewire\Shopper\OrderFulfillment;
 use App\Livewire\Shopper\OrderSummary;
 use App\Livewire\Shopper\SlideOvers\CreateShippingLabel;
 use App\Models\OrderShipment;
-use App\Support\CustomerCheckoutState;
 use App\Support\OrderShipmentOpsPresenter;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
@@ -19,6 +18,7 @@ use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
+use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
@@ -585,7 +585,7 @@ final class Iteration6AdversarialRemediationTest extends VendorPackageTierTestCa
         $checkout = $this->getJson('/api/v1/checkout')->assertOk();
         $this->assertNull($checkout->json('data.shipping_option'));
         $this->assertSame([], $checkout->json('data.shipping_options_by_shipment'));
-        $this->assertNull(resolve(CustomerCheckoutState::class)->get($customer)['shipping_option'] ?? null);
+        $this->assertNull(data_get($this->cartCheckout(Cart::query()->where('customer_id', $customer->id)->whereNull('completed_at')->sole()), 'shipping_option'));
 
         // Place order refuses with 422 because shipping option was cleared.
         $this->postJson('/api/v1/checkout/place-order', [

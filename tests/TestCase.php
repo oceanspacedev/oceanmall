@@ -3,8 +3,9 @@
 namespace Tests;
 
 use App\Actions\Checkout\FetchDeliveryRates;
-use App\CheckoutSession;
+use App\DTO\AllocationPlan;
 use App\Integrations\Komerce\KomerceAddon;
+use App\Models\CartCheckout;
 use App\Shipping\SelectedRate;
 use Database\Seeders\GranularPermissionsSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Fortify\Features;
 use Shopper\Cart\CartManager;
 use Shopper\Cart\CartSessionManager;
+use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\CarrierOption;
 use Shopper\Core\Models\Setting;
@@ -81,11 +83,54 @@ abstract class TestCase extends BaseTestCase
     protected function checkoutTotal(): int
     {
         $cart = resolve(CartSessionManager::class)->current();
-        $shipping = (int) data_get(session()->get(CheckoutSession::KEY), 'shipping_option.0.price', 0);
 
-        return $cart === null || $cart->lines->isEmpty()
+        if ($cart === null) {
+            return 0;
+        }
+
+        $shipping = (int) data_get(CartCheckout::of($cart)->shipping_option, '0.price', 0);
+
+        return $cart->lines->isEmpty()
             ? $shipping
             : (int) resolve(CartManager::class)->calculate($cart)->total + $shipping;
+    }
+
+    /**
+     * The checkout stored for a cart (by default the session's, else the
+     * only open one): address, picked delivery and plan.
+     *
+     * @return array<string, mixed>
+     */
+    protected function cartCheckout(?Cart $cart = null): array
+    {
+        $cart ??= resolve(CartSessionManager::class)->current() ?? Cart::query()->whereNull('completed_at')->sole();
+
+        return CartCheckout::of($cart)->checkout();
+    }
+
+    /**
+     * Stores a checkout for the cart as checkout would: the address saved,
+     * then the delivery picked for it. Returns it with its payment, as place
+     * order hands it to CreateOrder.
+     *
+     * @param  array<string, mixed>  $checkout  shipping_address, shipping_option, shipping_options_by_shipment, allocation_plan, payment
+     * @return array<string, mixed>
+     */
+    protected function storeCheckout(Cart $cart, array $checkout): array
+    {
+        if (is_array($checkout['shipping_address'] ?? null)) {
+            CartCheckout::saveAddress($cart, $checkout['shipping_address']);
+        }
+
+        if (array_intersect_key($checkout, ['shipping_option' => true, 'shipping_options_by_shipment' => true, 'allocation_plan' => true]) !== []) {
+            $this->assertTrue(CartCheckout::of($cart)->pickDelivery(
+                $checkout['shipping_option'] ?? [],
+                $checkout['shipping_options_by_shipment'] ?? [],
+                AllocationPlan::from($checkout['allocation_plan'] ?? null),
+            ), 'The delivery is stored for the address.');
+        }
+
+        return [...CartCheckout::of($cart)->checkout(), ...array_intersect_key($checkout, ['payment' => true])];
     }
 
     /**

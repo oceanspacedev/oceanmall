@@ -15,8 +15,8 @@ final readonly class AllocationPlan
 
     /**
      * The plan as checkout state holds it: the object within the request that
-     * made it, its array form once the JSON session stored it (also a bare list
-     * of shipments). Anything else is no plan.
+     * made it, its array form once stored as JSON (also a bare list of
+     * shipments). Anything else is no plan.
      */
     public static function from(mixed $stored): ?self
     {

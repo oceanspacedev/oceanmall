@@ -4,79 +4,75 @@ declare(strict_types=1);
 
 namespace App;
 
-use App\DTO\AllocationPlan;
+use App\Models\CartCheckout;
+use Illuminate\Contracts\Session\Session;
+use Shopper\Cart\Models\Cart;
 
+/**
+ * The web checkout. Where the order ships and the delivery picked for it
+ * live in the cart's CartCheckout; the session keeps only the payment
+ * method the buyer picked, which every submit names again.
+ */
 final class CheckoutSession
 {
     public const string KEY = 'checkout';
 
-    public const string SHIPPING_ADDRESS = 'checkout.shipping_address';
-
-    public const string BILLING_ADDRESS = 'checkout.billing_address';
-
-    public const string SAME_AS_SHIPPING = 'checkout.same_as_shipping';
-
-    public const string SHIPPING_OPTION = 'checkout.shipping_option';
-
     public const string PAYMENT = 'checkout.payment';
 
-    public const string ALLOCATION_PLAN = 'checkout.allocation_plan';
-
-    public const string SHIPPING_OPTIONS_BY_SHIPMENT = 'checkout.shipping_options_by_shipment';
+    /** Request attribute: the id of the stored session the request started with. */
+    private const string STORED_AT_START = 'checkout.session_stored_at_start';
 
     /**
-     * The checkout as the session store holds it now, not as this request
-     * read it: another request of the same session (a second tab) may have
-     * saved an address or a delivery option since, or the session may be
-     * gone (expired, evicted, signed out), which leaves no checkout ([]).
-     * A session this request opened is saved nowhere yet, so no other
-     * request can have changed it: its checkout is this request's own.
+     * The checkout of the session's cart: its stored delivery, and the
+     * payment method this session picked.
      *
      * @return array<string, mixed>
      */
-    public static function saved(): array
+    public static function of(Cart $cart, ?CartCheckout $delivery = null): array
+    {
+        $payment = session()->get(self::PAYMENT);
+
+        return [
+            ...($delivery ?? CartCheckout::of($cart))->checkout(),
+            ...(is_array($payment) && $payment !== [] ? ['payment' => $payment] : []),
+        ];
+    }
+
+    /**
+     * Notes, as a checkout request starts, which session the store holds for
+     * it: none when the request opened one (no cookie, or one naming a
+     * session the store no longer has).
+     */
+    public static function noteStored(): void
     {
         $store = session()->driver();
+        $stored = request()->cookies->get($store->getName()) === $store->getId() && self::read($store) !== [];
 
-        // The store's own read (handler, serialization, encryption), without
-        // touching this request's copy of the session.
-        $saved = (fn (): array => $this->readFromHandler())->call($store);
-
-        if ($saved === [] && request()->cookies->get($store->getName()) !== $store->getId()) {
-            return (array) $store->get(self::KEY, []);
-        }
-
-        return (array) ($saved[self::KEY] ?? []);
+        request()->attributes->set(self::STORED_AT_START, $stored ? $store->getId() : null);
     }
 
     /**
-     * For a request that read the checkout before a slow call and ends
-     * without an order: the session it saves holds the checkout as stored
-     * now, with $changes (what this request set itself) on top, never the
-     * address and picks it read over the ones another request saved
-     * meanwhile, nor a checkout that is gone.
+     * Whether the store lost the session this request started with while
+     * the request ran: signed out in another tab, expired or evicted. A
+     * session the request opened or replaced itself never counts.
+     */
+    public static function ended(): bool
+    {
+        $store = session()->driver();
+        $startedWith = request()->attributes->get(self::STORED_AT_START);
+
+        return $startedWith !== null && $startedWith === $store->getId() && self::read($store) === [];
+    }
+
+    /**
+     * The session as the store holds it now, through the store's own read
+     * (handler, serialization, encryption), without touching this request's
+     * copy. A cookie session is the one the request brought.
      *
-     * @param  array<string, mixed>  $changes  Checkout keys this request set
+     * @return array<string, mixed>
      */
-    public static function keepSaved(array $changes = []): void
+    private static function read(Session $store): array
     {
-        $saved = self::saved();
-
-        if ($saved === []) {
-            session()->forget(self::KEY);
-
-            return;
-        }
-
-        session()->put(self::KEY, [...$saved, ...$changes]);
-    }
-
-    /**
-     * The allocation plan the rates page stored. The session is JSON
-     * (config/session.php), so on any later request it is an array.
-     */
-    public static function allocationPlan(): ?AllocationPlan
-    {
-        return AllocationPlan::from(session()->get(self::ALLOCATION_PLAN));
+        return (fn (): array => $this->readFromHandler())->call($store);
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Checkout;
 
 use App\CheckoutSession;
+use App\Models\CartCheckout;
 use App\Models\Product;
 use App\Models\User;
 use App\Payment\ConfirmFirstAttempts;
@@ -350,7 +351,8 @@ final class ConfirmBeforeOrderTest extends TestCase
         $this->checkoutUntilPayment();
 
         // A checkout saved before the receiver phone rule.
-        $this->withSession(['checkout.shipping_address.phone_number' => null]);
+        $stored = CartCheckout::query()->sole();
+        $stored->update(['shipping_address' => [...$stored->shipping_address, 'phone_number' => null]]);
 
         $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])
             ->assertRedirect(route('shop.checkout.index', ['step' => 1]))
@@ -389,10 +391,11 @@ final class ConfirmBeforeOrderTest extends TestCase
         $this->driver->refunds = true;
         $this->checkoutUntilPayment();
 
-        // A later visit: checkout applies the default saved address by itself.
+        // A cart with no checkout yet: checkout applies the default saved address by itself.
+        CartCheckout::query()->delete();
         session()->forget(CheckoutSession::KEY);
         $this->get(route('shop.checkout.index'))->assertOk();
-        $applied = (array) session(CheckoutSession::SHIPPING_ADDRESS);
+        $applied = (array) data_get($this->cartCheckout(), 'shipping_address');
         $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
         $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
 
@@ -423,11 +426,13 @@ final class ConfirmBeforeOrderTest extends TestCase
 
         if ($heldBy === 'address book') {
             User::query()->sole()->addresses()->sole()->update(['metadata' => json_encode($destination)]);
+            CartCheckout::query()->delete();
             session()->forget(CheckoutSession::KEY);
             $this->get(route('shop.checkout.index'))->assertOk();
             $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
         } else {
-            session()->put(CheckoutSession::SHIPPING_ADDRESS, [...session(CheckoutSession::SHIPPING_ADDRESS), ...$destination]);
+            $stored = CartCheckout::query()->sole();
+            $stored->update(['shipping_address' => [...$stored->shipping_address, ...$destination]]);
         }
 
         $this->get(route('shop.checkout.index'))->assertOk()->assertInertia(fn (Assert $page) => $page

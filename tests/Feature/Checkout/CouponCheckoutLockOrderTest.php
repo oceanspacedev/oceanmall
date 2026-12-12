@@ -71,6 +71,18 @@ final class CouponCheckoutLockOrderTest extends TestCase
         $method = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
         $delivery = $this->pickedStoreOption($zone, $country->id, 10000);
 
+        $checkout = $this->storeCheckout($cart, [
+            'shipping_address' => [
+                'first_name' => 'Budi', 'last_name' => 'Santoso', 'street_address' => 'Jl. Merdeka 1',
+                'postal_code' => '10110', 'city' => 'Jakarta', 'country_id' => $country->id, 'phone_number' => '081234567890',
+            ],
+            'shipping_option' => [$delivery],
+            'allocation_plan' => new AllocationPlan([new ShipmentDraft($inventory->id, [[
+                'purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 1,
+            ]])]),
+            'payment' => [['id' => $method->id, 'driver' => 'manual', 'title' => 'Transfer']],
+        ]);
+
         $statements = [];
         $recording = false;
         Event::listen(TransactionBeginning::class, static function () use (&$recording): void {
@@ -82,17 +94,7 @@ final class CouponCheckoutLockOrderTest extends TestCase
             }
         });
 
-        $order = resolve(CreateOrder::class)->handle([
-            'shipping_address' => [
-                'first_name' => 'Budi', 'last_name' => 'Santoso', 'street_address' => 'Jl. Merdeka 1',
-                'postal_code' => '10110', 'city' => 'Jakarta', 'country_id' => $country->id, 'phone_number' => '081234567890',
-            ],
-            'shipping_option' => [$delivery],
-            'allocation_plan' => new AllocationPlan([new ShipmentDraft($inventory->id, [[
-                'purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 1,
-            ]])]),
-            'payment' => [['id' => $method->id, 'driver' => 'manual', 'title' => 'Transfer']],
-        ], $cart);
+        $order = resolve(CreateOrder::class)->handle($checkout, $cart);
 
         $this->assertNotNull($order->discount_id, 'The coupon was applied.');
         $firstAdjustmentWrite = $this->firstIndex($statements, '/^(insert into|update|delete from) "sh_cart_line_adjustments"/');

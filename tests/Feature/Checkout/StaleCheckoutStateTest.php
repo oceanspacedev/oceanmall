@@ -94,7 +94,7 @@ final class StaleCheckoutStateTest extends TestCase
     public function test_web_changing_the_address_voids_the_picked_delivery_option(): void
     {
         $this->webCheckoutWithPickedOption();
-        $this->assertNotNull(session(CheckoutSession::SHIPPING_OPTION));
+        $this->assertNotNull(data_get($this->cartCheckout(), 'shipping_option'));
 
         // A payment method picked and a payment prepared for the old total.
         $this->withSession([
@@ -105,12 +105,12 @@ final class StaleCheckoutStateTest extends TestCase
             ->assertSessionHasNoErrors()
             ->assertRedirect(route('shop.checkout.index'));
 
-        $this->assertNull(session(CheckoutSession::SHIPPING_OPTION), 'The rate was quoted for the previous address.');
+        $this->assertNull(data_get($this->cartCheckout(), 'shipping_option'), 'The rate was quoted for the previous address.');
         $this->assertNull(session(CheckoutSession::PAYMENT));
         $this->assertNull(session('confirm_payment'), 'Prepared for the previous total.');
-        $this->assertNull(session(CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT));
-        $this->assertNull(session(CheckoutSession::ALLOCATION_PLAN));
-        $this->assertSame('Jayapura', session(CheckoutSession::SHIPPING_ADDRESS.'.city'));
+        $this->assertNull(data_get($this->cartCheckout(), 'shipping_options_by_shipment'));
+        $this->assertNull(data_get($this->cartCheckout(), 'allocation_plan'));
+        $this->assertSame('Jayapura', data_get($this->cartCheckout(), 'shipping_address.city'));
 
         // Back on the delivery step, not on payment.
         $this->get(route('shop.checkout.index'))

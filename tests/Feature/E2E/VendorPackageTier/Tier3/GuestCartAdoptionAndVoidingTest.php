@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\E2E\VendorPackageTier\Tier3;
 
-use App\CheckoutSession;
-use App\Support\CustomerCheckoutState;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Testing\AssertableInertia as Assert;
 use Shopper\Cart\Models\Cart;
@@ -28,7 +26,7 @@ final class GuestCartAdoptionAndVoidingTest extends VendorPackageTierTestCase
         $this->webPickShippingOption($webUser, 'jne:REG')->assertRedirect(route('shop.checkout.index'));
 
         $this->webAddToCart($productB, 1, $webUser)->assertRedirect();
-        $this->assertNull(session()->get(CheckoutSession::KEY));
+        $this->assertArrayNotHasKey('shipping_option', $this->cartCheckout($cart));
 
         $this->webLoadCheckout($webUser, 2)
             ->assertOk()
@@ -41,13 +39,13 @@ final class GuestCartAdoptionAndVoidingTest extends VendorPackageTierTestCase
         $this->webPickShippingOption($webUser, 'jne:REG')->assertRedirect(route('shop.checkout.index'));
         $lineB = CartLine::query()->where('cart_id', $cart->id)->where('purchasable_id', $productB->id)->firstOrFail();
         $this->webUpdateCartLine($lineB->id, 2, $webUser)->assertRedirect();
-        $this->assertNull(session()->get(CheckoutSession::KEY));
+        $this->assertArrayNotHasKey('shipping_option', $this->cartCheckout($cart));
 
         // Re-pick shipping, then remove line -> voids picked shipping
         $this->webLoadCheckout($webUser, 2)->assertOk();
         $this->webPickShippingOption($webUser, 'jne:REG')->assertRedirect(route('shop.checkout.index'));
         $this->webRemoveCartLine($lineB->id, $webUser)->assertRedirect();
-        $this->assertNull(session()->get(CheckoutSession::KEY));
+        $this->assertArrayNotHasKey('shipping_option', $this->cartCheckout($cart));
 
         // 2. Behind-the-scenes cart mutation leaves stale AllocationPlan -> CreateOrder refuses placement
         $this->webLoadCheckout($webUser, 2)->assertOk();
@@ -60,11 +58,12 @@ final class GuestCartAdoptionAndVoidingTest extends VendorPackageTierTestCase
             ->assertSessionHasErrors();
         $this->assertSame($ordersBefore, Order::query()->count());
 
-        // 3. Web Guest Login Cart Adoption: customer with saved CustomerCheckoutState quote logs in with guest cart
+        // 3. Web Guest Login Cart Adoption: customer with a picked quote on their cart logs in with a guest cart
         $returningCustomer = $this->apiCustomerWithCart($productA, 1);
         $this->apiSaveShippingAddress($returningCustomer)->assertOk();
         $this->apiPickShippingOption($returningCustomer, 'jne:REG')->assertOk();
-        $this->assertNotNull(data_get(resolve(CustomerCheckoutState::class)->get($returningCustomer), 'shipping_option.0'));
+        $returningCart = Cart::query()->where('customer_id', $returningCustomer->id)->whereNull('completed_at')->sole();
+        $this->assertNotNull(data_get($this->cartCheckout($returningCart), 'shipping_option.0'));
 
         // Switch to guest web browser session and add productB
         Auth::forgetGuards();
@@ -79,9 +78,10 @@ final class GuestCartAdoptionAndVoidingTest extends VendorPackageTierTestCase
         ])->assertRedirect();
 
         $this->assertAuthenticatedAs($returningCustomer);
-        $this->assertNull(data_get(resolve(CustomerCheckoutState::class)->get($returningCustomer), 'shipping_option'));
-        $this->assertNull(data_get(resolve(CustomerCheckoutState::class)->get($returningCustomer), 'allocation_plan'));
-        $this->assertNotNull(data_get(resolve(CustomerCheckoutState::class)->get($returningCustomer), 'shipping_address'));
+        $this->assertSame($returningCart->id, session()->get(config('shopper.cart.session.key', 'shopper_cart')));
+        $this->assertNull(data_get($this->cartCheckout($returningCart), 'shipping_option'));
+        $this->assertNull(data_get($this->cartCheckout($returningCart), 'allocation_plan'));
+        $this->assertNotNull(data_get($this->cartCheckout($returningCart), 'shipping_address'));
 
         $this->apiLoadCheckout($returningCustomer)
             ->assertOk()
@@ -129,12 +129,12 @@ final class GuestCartAdoptionAndVoidingTest extends VendorPackageTierTestCase
         $this->applyTier('starter');
         $product = $this->fixtures->createStockedProduct(100000, 10, 500);
 
-        ['user' => $previous] = $this->webCustomerWithCart($product, 1);
+        ['user' => $previous, 'cart' => $previousCart] = $this->webCustomerWithCart($product, 1);
         $this->webSaveShippingAddress($previous, ['street_address' => 'Jl. Milik Orang Lain 99'])
             ->assertRedirect(route('shop.checkout.index'));
         $this->webLoadCheckout($previous, 2)->assertOk();
         $this->webPickShippingOption($previous, 'jne:REG')->assertRedirect(route('shop.checkout.index'));
-        $this->assertNotNull(CheckoutSession::allocationPlan());
+        $this->assertArrayHasKey('allocation_plan', $this->cartCheckout($previousCart));
 
         // Another customer with the same product and quantity signs in on that session.
         $customer = $this->fixtures->createVerifiedCustomer();

@@ -323,7 +323,7 @@ final class Fase3GovernanceFinanceTest extends TestCase
         ];
 
         $this->actingAs($customer);
-        $order = resolve(CreateOrder::class)->handle($checkout, $cart);
+        $order = resolve(CreateOrder::class)->handle($this->storeCheckout($cart, $checkout), $cart);
 
         $item = $order->items()->firstOrFail();
         $this->assertSame(800000, (int) $item->unit_cost_amount);

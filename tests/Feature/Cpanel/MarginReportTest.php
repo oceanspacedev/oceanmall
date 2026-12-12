@@ -276,12 +276,12 @@ final class MarginReportTest extends TestCase
         $method = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
 
         $this->actingAs($customer);
-        $order = resolve(CreateOrder::class)->handle([
+        $order = resolve(CreateOrder::class)->handle($this->storeCheckout($cart, [
             'shipping_address' => ['first_name' => 'Rina', 'last_name' => 'Pratiwi', 'street_address' => 'Jl. Sudirman 10', 'city' => 'Jakarta', 'state' => 'JK', 'postal_code' => '10110', 'phone_number' => '081234567890', 'country_id' => $country->id],
             'shipping_option' => [['id' => $option->id, 'name' => 'Reguler', 'price' => 15000, 'amount' => 15000, 'driver' => 'manual', 'carrier_id' => $carrier->id]],
             'allocation_plan' => new AllocationPlan([new ShipmentDraft($warehouse->id, [['purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 1]])]),
             'payment' => [['id' => $method->id, 'driver' => 'manual', 'title' => 'Transfer']],
-        ], $cart);
+        ]), $cart);
         $order->update(['paid_at' => now(), 'payment_status' => PaymentStatus::Paid, 'status' => OrderStatus::Processing]);
 
         $this->assertSame([138210, 12210], [(int) $order->price_amount, (int) $order->fresh()->tax_amount]);

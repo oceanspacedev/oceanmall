@@ -6,7 +6,6 @@ namespace Tests\Feature\QaRegression;
 
 use App\Actions\Checkout\SelectedShipmentRates;
 use App\Actions\CreateOrder;
-use App\CheckoutSession;
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
 use App\Models\OrderShipment;
@@ -237,7 +236,7 @@ final class StockAndSplitShippingTest extends TestCase
         // Legacy single-option post (old tab / crafted request) on a split cart.
         $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])
             ->assertSessionHasErrors('service_code');
-        $this->assertNull(session()->get(CheckoutSession::SHIPPING_OPTION));
+        $this->assertNull(data_get($this->cartCheckout(), 'shipping_option'));
 
         $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors('order');
@@ -269,7 +268,7 @@ final class StockAndSplitShippingTest extends TestCase
         $second = $this->product(stock: 5, price: 200000, name: 'B');
         $second->mutateStock($this->second->id, 5);
         $this->webCheckoutUpToPayment(User::factory()->create(['email' => 'split-replan@example.com']), [$first, $second]);
-        $this->assertNotNull(session()->get(CheckoutSession::SHIPPING_OPTION));
+        $this->assertNotNull(data_get($this->cartCheckout(), 'shipping_option'));
 
         // B runs out in the default warehouse: the cart now ships in two packages.
         $second->mutateStock($this->inventory->id, -5);
@@ -277,7 +276,7 @@ final class StockAndSplitShippingTest extends TestCase
         $this->get(route('shop.checkout.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->has('allocation', 2)
             ->where('step', 2));
-        $this->assertNull(session()->get(CheckoutSession::SHIPPING_OPTION));
+        $this->assertNull(data_get($this->cartCheckout(), 'shipping_option'));
 
         $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors('order');
@@ -296,7 +295,7 @@ final class StockAndSplitShippingTest extends TestCase
         $this->get(route('shop.checkout.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('allocation.0.inventory_id', $this->second->id)
             ->where('step', 2));
-        $this->assertNull(session()->get(CheckoutSession::SHIPPING_OPTION));
+        $this->assertNull(data_get($this->cartCheckout(), 'shipping_option'));
     }
 
     public function test_create_order_refuses_a_split_plan_without_a_rate_for_every_package(): void
@@ -319,11 +318,11 @@ final class StockAndSplitShippingTest extends TestCase
         $this->actingAs($user);
 
         try {
-            resolve(CreateOrder::class)->handle([
+            resolve(CreateOrder::class)->handle($this->storeCheckout($cart, [
                 'shipping_address' => $this->address(['country_id' => $this->country->id]),
                 'shipping_option' => [['id' => (string) $this->option->id, 'price' => 15000, 'amount' => 15000, 'driver' => 'manual']],
                 'payment' => [['id' => $this->payment->id, 'driver' => 'manual']],
-            ], $cart);
+            ]), $cart);
             $this->fail('A split cart with a single rate was ordered.');
         } catch (HttpException $e) {
             $this->assertSame(422, $e->getStatusCode());
@@ -379,8 +378,8 @@ final class StockAndSplitShippingTest extends TestCase
         $this->get(route('shop.checkout.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->has('allocation', 1)
             ->where('step', 2));
-        $this->assertNull(session()->get(CheckoutSession::SHIPPING_OPTION));
-        $this->assertNull(session()->get(CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT));
+        $this->assertNull(data_get($this->cartCheckout(), 'shipping_option'));
+        $this->assertNull(data_get($this->cartCheckout(), 'shipping_options_by_shipment'));
 
         $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors('order');

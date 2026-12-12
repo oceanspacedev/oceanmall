@@ -8,6 +8,7 @@ use App\Actions\Cart\AddToCart;
 use App\Actions\Cart\RefreshCartLines;
 use App\CheckoutSession;
 use App\Http\Controllers\Controller;
+use App\Models\CartCheckout;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Payment\ConfirmFirstAttempts;
@@ -182,9 +183,17 @@ final class CartController extends Controller
         return back();
     }
 
+    /**
+     * The cart changed: the delivery and payment picked for its old contents
+     * are void. The address stays.
+     */
     private function invalidateCheckoutSession(): void
     {
         ConfirmFirstAttempts::dropForm();
         session()->forget([CheckoutSession::KEY, 'stripe_order_number']);
+
+        if ($cart = resolve(CartSessionManager::class)->current()) {
+            CartCheckout::forgetDelivery($cart);
+        }
     }
 }

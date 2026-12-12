@@ -6,6 +6,7 @@ namespace App\Support;
 
 use App\Actions\GetCountriesByZone;
 use App\CheckoutSession;
+use App\Models\CartCheckout;
 use App\Models\Channel;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -81,8 +82,8 @@ final class CustomerCart
             $this->absorb($guest, $existing);
             // The cart's contents changed: the courier quote, allocation and
             // payment picked for the old contents are stale (the checkout
-            // state outlives a logout).
-            resolve(CustomerCheckoutState::class)->forgetQuote($user);
+            // outlives a logout).
+            $this->forgetCheckout($user, $existing);
 
             return $existing->refresh();
         }
@@ -92,8 +93,8 @@ final class CustomerCart
                 'customer_id' => $user->id,
                 'metadata' => $this->withoutGuestToken($guest->metadata),
             ]);
-            // Any checkout state still cached was made for another cart.
-            resolve(CustomerCheckoutState::class)->forgetQuote($user);
+            // A payment still picked was picked for another cart.
+            $this->forgetCheckout($user, $guest);
 
             return $guest->refresh();
         }
@@ -140,8 +141,7 @@ final class CustomerCart
         if ($existing instanceof Cart && (int) $existing->id !== (int) $sessionCart->id) {
             $this->absorb($sessionCart, $existing);
             resolve(CartSessionManager::class)->use($existing->refresh());
-            resolve(CustomerCheckoutState::class)->forgetQuote($user);
-            session()->forget([CheckoutSession::SHIPPING_OPTION, CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT, CheckoutSession::ALLOCATION_PLAN, CheckoutSession::PAYMENT]);
+            $this->forgetCheckout($user, $existing);
 
             return;
         }
@@ -151,8 +151,21 @@ final class CustomerCart
                 'customer_id' => $user->id,
                 'metadata' => $this->withoutGuestToken($sessionCart->metadata),
             ])->save();
-            resolve(CustomerCheckoutState::class)->forgetQuote($user);
-            session()->forget([CheckoutSession::SHIPPING_OPTION, CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT, CheckoutSession::ALLOCATION_PLAN, CheckoutSession::PAYMENT]);
+            $this->forgetCheckout($user, $sessionCart);
+        }
+    }
+
+    /**
+     * The cart changed hands or contents: the delivery and payment picked
+     * for it are void (AGENTS: absorbing / adopting a guest cart).
+     */
+    private function forgetCheckout(User $user, Cart $cart): void
+    {
+        CartCheckout::forgetDelivery($cart);
+        resolve(CustomerCheckoutState::class)->forget($user);
+
+        if (request()->hasSession()) {
+            session()->forget(CheckoutSession::PAYMENT);
         }
     }
 

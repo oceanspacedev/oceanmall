@@ -48,23 +48,28 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   see `NotifyOrderCustomer::alreadySent()`), never use a select alias in HAVING (`havingRaw` with the
   aggregate), use `lower(col) like ?` for case-insensitive search, and constrain uuid route parameters
   (`whereUuid`). The pgsql connection sets the session time zone to the app's (`DB_TIMEZONE`).
-- **Checkout state is voided when what it was quoted for changes.** Saving the shipping address (web
-  and API), changing the cart, and absorbing / adopting a guest cart forget the picked delivery option,
-  allocation plan and payment (web checkout keeps them when the same address is saved again).
+- **Checkout state is voided when what it was quoted for changes.** Where a cart's order ships lives in
+  `cart_checkouts` (`App\Models\CartCheckout`, one row per cart, shared by web and app): the address,
+  the picked rates and the allocation plan. Only an address save writes the address; every other write
+  (a pick, a stale pick dropped, the default address applied) is a compare-and-set on `revision`, so a
+  page or session that read an older checkout changes nothing. The web session and the app cache
+  (`CustomerCheckoutState`) keep only the payment method. Saving another receiver (web and API),
+  changing the cart, and absorbing / adopting a guest cart forget the picked delivery option,
+  allocation plan and payment (the same receiver saved again keeps them).
   `CreateOrder::planMatchesCart()` is the backstop: an order is refused (422 "Your cart
   changed...") unless the plan lists exactly the cart's products and quantities. Place order also
   refreshes unit prices, then asks the providers for every package (`FetchDeliveryRates::askForPlan()`,
   before the order lock; a fresh cached answer is reused). Under the lock it refuses (422) a checkout
-  whose saved address or picks changed or vanished meanwhile ("Checkout Anda berubah...": web re-reads
-  the session store, `CheckoutSession::saved()`, where a gone session record is an empty checkout; the
-  app its `CustomerCheckoutState`) or whose goods were repriced
+  whose stored address or picks changed meanwhile, or whose web session ended meanwhile ("Checkout
+  Anda berubah...": `CartCheckout::lockedFor()`, `CheckoutSession::ended()`) or whose goods were repriced
   meanwhile ("Harga di keranjangmu berubah..."), and sells a pick only when those answers, on the
   store's carrier / zone / zone-option terms read again (`FetchDeliveryRates::offer()`, no provider
   call), hold it with the same driver, carrier, COD terms and price (`SelectedShipmentRates::offeredNow()`):
   otherwise "Opsi pengiriman ... sudah tidak tersedia" or, for a price change, "Ongkos kirim ... berubah".
-  The shipment stores the fresh quote row (`asQuoted()`: today's cashback / fees for Store Order). A
-  refused web submit (any refusal, lock contention included) saves the session's checkout as stored
-  now, never the one it read (`CheckoutSession::keepSaved()`).
+  The shipment stores the fresh quote row (`asQuoted()`: today's cashback / fees for Store Order).
+  The order's address is written from the stored checkout, never from the request or the session. A
+  web session the store lost while a checkout request ran (signed out in another tab) is not stored
+  again: `KeepEndedSessionEnded` (checkout routes) answers with a new, empty session.
   `NotifyOrderCustomer` is best effort and runs after commit: it never throws into its caller.
   A confirm-first card attempt (`App\Payment\ConfirmFirstAttempt`) freezes its `CheckoutPurchase`
   (lines, unit prices, coupon, address, rates, total, payment method) when prepared. Its return writes

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\E2E\VendorPackageTier\Tier5;
 
 use App\CheckoutSession;
+use App\Models\CartCheckout;
 use App\Models\OrderShipment;
 use App\Models\User;
 use Illuminate\Support\Facades\Event;
@@ -86,6 +87,7 @@ final class ProviderCourierCheckoutChangesTest extends VendorPackageTierTestCase
 
         // A later visit, Komerce Delivery now quotes: checkout applies the saved address by itself.
         [$card, $method] = $this->sellWithCard();
+        CartCheckout::query()->delete();
         session()->forget(CheckoutSession::KEY);
         $this->webLoadCheckout($buyer)->assertOk();
         $this->webPickShippingOption($buyer, 'jne:JNEFlat')->assertSessionHasNoErrors();
@@ -116,7 +118,7 @@ final class ProviderCourierCheckoutChangesTest extends VendorPackageTierTestCase
         $this->assertSame(0, OrderShipment::query()->count());
 
         $this->webLoadCheckout($buyer, 3)->assertOk();
-        $this->assertNull(session(CheckoutSession::SHIPPING_OPTION));
+        $this->assertNull(data_get($this->cartCheckout(), 'shipping_option'));
     }
 
     #[DataProvider('courierWithdrawals')]

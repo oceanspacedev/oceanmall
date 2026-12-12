@@ -9,9 +9,9 @@ use App\Actions\Checkout\AttachCartShippingAddress;
 use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Checkout\SelectedShipmentRates;
 use App\Actions\Warehouse\SuggestAllocation;
-use App\CheckoutSession;
 use App\DTO\AllocationPlan;
 use App\DTO\CheckoutPurchase;
+use App\Models\CartCheckout;
 use App\Models\DiscountRedemption;
 use App\Models\OrderShipment;
 use App\Models\Price;
@@ -53,18 +53,14 @@ use Throwable;
 final class CreateOrder
 {
     /**
-     * @param  array<string, mixed>|null  $checkout  The checkout state the order is written from; null: this session's
+     * @param  array<string, mixed>  $checkout  What the buyer confirmed: the cart's checkout as this submit read it (as a card payment froze it), with the payment method
      * @param  int|null  $expectedTotal  The total the buyer confirmed; null from app builds that send none
-     * @param  (Closure(): array<string, mixed>)|null  $savedCheckout  Re-reads the checkout where it is saved between requests; this session's store when $checkout is null
+     * @param  (Closure(): bool)|null  $sessionEnded  Whether the buyer's web session ended while the providers answered
      */
-    public function handle(?array $checkout = null, ?Cart $cart = null, ?int $expectedTotal = null, ?Closure $savedCheckout = null): Order
+    public function handle(array $checkout, Cart $cart, ?int $expectedTotal = null, ?Closure $sessionEnded = null): Order
     {
-        $savedCheckout ??= $checkout === null ? CheckoutSession::saved(...) : null;
-        $checkout ??= session()->get(CheckoutSession::KEY);
-
         abort_unless(
-            $checkout
-            && is_array(data_get($checkout, 'shipping_address'))
+            is_array(data_get($checkout, 'shipping_address'))
             && data_get($checkout, 'shipping_option')
             && data_get($checkout, 'payment'),
             422,
@@ -79,8 +75,6 @@ final class CreateOrder
         $addressErrors = AddressRules::errors($checkout['shipping_address']);
         abort_if($addressErrors !== [], 422, implode(' ', $addressErrors));
         $checkout['shipping_address']['phone_number'] = AddressRules::phone($checkout['shipping_address']['phone_number']);
-
-        $cart ??= cartSession();
 
         abort_if(
             Auth::check() && $cart->customer_id !== null && $cart->customer_id !== Auth::id(),
@@ -109,14 +103,23 @@ final class CreateOrder
         abort_unless($lock->get(), 409, __('A checkout is already in progress.'));
 
         try {
-            return DB::transaction(function () use ($cart, $checkout, $expectedTotal, $plannedForQuotes, $asked, $quotedFor, $savedCheckout): Order {
+            return DB::transaction(function () use ($cart, $checkout, $expectedTotal, $plannedForQuotes, $asked, $quotedFor, $sessionEnded): Order {
                 $this->lockCoupon($cart);
 
                 try {
-                    // Another request (a second tab, the app) saved another
-                    // address or delivery option while the providers were
-                    // asked: the order is never written from the one it replaced.
-                    $this->refuseSupersededCheckout($savedCheckout, $quotedFor);
+                    // The cart's checkout as stored now: another request (a
+                    // second tab, the app) may have saved another address or
+                    // delivery option while the providers were asked, and the
+                    // order ships only to the checkout this submit was quoted
+                    // for. Held until the order commits: an address saved
+                    // meanwhile is written after it.
+                    $stored = CartCheckout::lockedFor($cart)->checkout();
+
+                    abort_if(
+                        ($sessionEnded !== null && $sessionEnded()) || CheckoutPurchase::delivery($stored) !== $quotedFor,
+                        422,
+                        __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.'),
+                    );
 
                     $this->validateAndRefreshCartLines($cart);
                     $droppedCoupon = $this->sanitizeCouponBeforeOrder($cart, $expectedTotal !== null);
@@ -173,9 +176,8 @@ final class CreateOrder
                     $shipmentRates = $selectedRates->asQuoted($allocationPlan, $checkout, $quotes);
 
                     // Shopper takes the order address and the tax from the
-                    // cart's address row: make it the address the customer
-                    // confirmed (a saved address lives only in the checkout state).
-                    resolve(AttachCartShippingAddress::class)->handle($cart, (array) data_get($checkout, 'shipping_address'));
+                    // cart's address row: it says what the stored checkout says.
+                    resolve(AttachCartShippingAddress::class)->handle($cart, (array) $stored['shipping_address']);
                     $cart->unsetRelation('addresses');
 
                     $cartContext = resolve(CartManager::class)->calculate($cart);
@@ -453,22 +455,6 @@ final class CreateOrder
         $decoded = json_decode($metadata, true);
 
         return is_array($decoded) ? $decoded : [];
-    }
-
-    /**
-     * Refuses the order when the checkout saved now ships to another receiver
-     * or at other picked rates than the one this order was quoted for, or
-     * is gone. Only a caller without a saved checkout passes no reader.
-     *
-     * @param  (Closure(): array<string, mixed>)|null  $savedCheckout
-     */
-    private function refuseSupersededCheckout(?Closure $savedCheckout, string $quotedFor): void
-    {
-        abort_if(
-            $savedCheckout instanceof Closure && CheckoutPurchase::delivery($savedCheckout()) !== $quotedFor,
-            422,
-            __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.'),
-        );
     }
 
     /**

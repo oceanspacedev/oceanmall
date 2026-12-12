@@ -6,6 +6,7 @@ namespace App\Actions;
 
 use App\CheckoutSession;
 use App\DTO\CountryByZoneData;
+use App\Models\CartCheckout;
 use App\Payment\ConfirmFirstAttempts;
 use Illuminate\Support\Facades\Cache;
 use Shopper\Cart\CartSessionManager;
@@ -121,6 +122,8 @@ final class ZoneSessionManager
         $cart = resolve(CartSessionManager::class)->current();
 
         if ($cart) {
+            // An address in the previous country ships nowhere checkout quotes now.
+            CartCheckout::forget($cart);
             self::syncCartToZone($cart, $zone);
         }
 

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature\Checkout;
 
 use App\Actions\CreateOrder;
-use App\CheckoutSession;
 use App\Integrations\Komerce\Actions\Payment\CreateKomercePayment;
 use App\Models\OrderShipment;
 use App\Models\Product;
@@ -119,7 +118,7 @@ final class IdrAmountIntegrityTest extends TestCase
 
         $this->actingAs($user);
         session()->put(config('shopper.cart.session.key', 'shopper_cart'), $cart->id);
-        session()->put(CheckoutSession::KEY, [
+        $checkout = $this->storeCheckout($cart, [
             'shipping_address' => [
                 'first_name' => 'Budi',
                 'last_name' => 'Santoso',
@@ -139,7 +138,7 @@ final class IdrAmountIntegrityTest extends TestCase
             ]],
         ]);
 
-        $order = resolve(CreateOrder::class)->handle()->refresh();
+        $order = resolve(CreateOrder::class)->handle($checkout, $cart)->refresh();
         $shipment = OrderShipment::query()->where('order_id', $order->id)->sole();
 
         return [$order, $shipment];

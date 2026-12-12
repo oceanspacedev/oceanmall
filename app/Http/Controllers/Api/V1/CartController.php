@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Cart\RefreshCartLines;
 use App\Http\Controllers\Controller;
+use App\Models\CartCheckout;
 use App\Models\DiscountRedemption;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -114,7 +115,7 @@ final class CartController extends Controller
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        $this->forgetCheckout($request);
+        $this->forgetCheckout($request, $cart);
 
         return $this->cartResponse($cart->refresh());
     }
@@ -142,7 +143,7 @@ final class CartController extends Controller
             return response()->json(['message' => 'Stok tidak mencukupi.'], 422);
         }
 
-        $this->forgetCheckout($request);
+        $this->forgetCheckout($request, $cart);
 
         return $this->cartResponse($cart->refresh());
     }
@@ -160,7 +161,7 @@ final class CartController extends Controller
             $cart->forceFill(['coupon_code' => null])->save();
         }
 
-        $this->forgetCheckout($request);
+        $this->forgetCheckout($request, $cart);
 
         return $this->cartResponse($cart->refresh());
     }
@@ -175,7 +176,7 @@ final class CartController extends Controller
 
         resolve(CartManager::class)->clear($cart);
         $cart->forceFill(['coupon_code' => null])->save();
-        $this->forgetCheckout($request);
+        $this->forgetCheckout($request, $cart);
 
         return $this->cartResponse($cart->refresh());
     }
@@ -227,7 +228,7 @@ final class CartController extends Controller
             return response()->json(['message' => 'Kupon tidak dapat digunakan untuk keranjang ini.'], 422);
         }
 
-        $this->forgetCheckout($request);
+        $this->forgetCheckout($request, $cart);
 
         return $this->cartResponse($cart->refresh());
     }
@@ -241,7 +242,7 @@ final class CartController extends Controller
 
         resolve(CartManager::class)->removeCoupon($cart);
         CartLineAdjustment::query()->whereIn('cart_line_id', $cart->lines()->select('id'))->delete();
-        $this->forgetCheckout($request);
+        $this->forgetCheckout($request, $cart);
 
         return $this->cartResponse($cart->refresh());
     }
@@ -298,11 +299,16 @@ final class CartController extends Controller
         return $user instanceof User ? $user : null;
     }
 
-    private function forgetCheckout(Request $request): void
+    /**
+     * The cart changed: the delivery and payment picked for its old contents are void.
+     */
+    private function forgetCheckout(Request $request, Cart $cart): void
     {
+        CartCheckout::forgetDelivery($cart);
+
         $user = $this->actor($request);
         if ($user instanceof User) {
-            $this->checkoutState->forgetQuote($user);
+            $this->checkoutState->forget($user);
         }
     }
 

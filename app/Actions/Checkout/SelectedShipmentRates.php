@@ -13,7 +13,7 @@ use App\Support\OrderPaymentType;
 
 /**
  * The shipping rate the customer picked for each package (shipment) of an
- * allocation plan, read from a checkout session / app checkout state.
+ * allocation plan, read from the cart's stored checkout (CartCheckout).
  *
  * A rate picked per package (shipping_options_by_shipment, keyed by
  * inventory id) wins. The single shipping_option is a package's rate only

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Shipping;
 
-use App\CheckoutSession;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -46,7 +45,7 @@ final class ProviderNeutralWebCheckoutTest extends TestCase
             ->assertRedirect(route('shop.checkout.index'))
             ->assertSessionHasNoErrors();
 
-        $session = session(CheckoutSession::SHIPPING_ADDRESS);
+        $session = data_get($this->cartCheckout(), 'shipping_address');
         $this->assertNull($session['destination_id'] ?? null);
         $this->assertArrayNotHasKey('rajaongkir_destination_id', $session);
 
@@ -127,17 +126,18 @@ final class ProviderNeutralWebCheckoutTest extends TestCase
         Http::fake(['*' => Http::response(['meta' => ['code' => 200], 'data' => []])]);
         [$user, $country, $cart] = $this->customerWithCart();
 
+        // Stored by the release before the neutral keys.
+        $this->storeCheckout($cart, ['shipping_address' => [
+            ...$this->address(),
+            'country_id' => $country->id,
+            'rajaongkir_destination_id' => '17547',
+            'rajaongkir_destination_label' => 'MELAWAI',
+        ]]);
+
         $this->actingAs($user)
             ->withSession([
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
                 'zone_country_code' => 'ID',
-                // Written by the release before the neutral keys.
-                'checkout' => ['shipping_address' => [
-                    ...$this->address(),
-                    'country_id' => $country->id,
-                    'rajaongkir_destination_id' => '17547',
-                    'rajaongkir_destination_label' => 'MELAWAI',
-                ]],
             ])
             ->get(route('shop.checkout.index', ['step' => 1]), ['X-Inertia' => 'true'])
             ->assertOk()

@@ -180,7 +180,7 @@ final class CartCouponTest extends TestCase
             ]],
         ];
 
-        $order = resolve(CreateOrder::class)->handle($checkout, $cart);
+        $order = resolve(CreateOrder::class)->handle($this->storeCheckout($cart, $checkout), $cart);
 
         // Post-discount items = 178.000 - 17.800 = 160.200 -> inclusive 11% tax = 15.876 (NOT pre-discount 17.640).
         $this->assertSame(171_200, (int) $order->price_amount);

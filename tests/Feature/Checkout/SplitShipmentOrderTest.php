@@ -7,7 +7,6 @@ namespace Tests\Feature\Checkout;
 use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\CreateOrder;
 use App\Actions\Warehouse\SuggestAllocation;
-use App\CheckoutSession;
 use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Models\User;
@@ -92,7 +91,7 @@ final class SplitShipmentOrderTest extends TestCase
 
         $this->actingAs($user);
         session()->put(config('shopper.cart.session.key', 'shopper_cart'), $cart->id);
-        session()->put(CheckoutSession::KEY, [
+        $checkout = $this->storeCheckout($cart, [
             'shipping_address' => $address,
             'shipping_option' => [[
                 'id' => 'split-shipment',
@@ -110,7 +109,7 @@ final class SplitShipmentOrderTest extends TestCase
             ]],
         ]);
 
-        $order = resolve(CreateOrder::class)->handle();
+        $order = resolve(CreateOrder::class)->handle($checkout, $cart);
         $metadata = json_decode((string) DB::table($order->getTable())->where('id', $order->id)->value('metadata'), true);
 
         $shipments = OrderShipment::query()
@@ -191,7 +190,7 @@ final class SplitShipmentOrderTest extends TestCase
 
         $this->actingAs($user);
         session()->put(config('shopper.cart.session.key', 'shopper_cart'), $cart->id);
-        session()->put(CheckoutSession::KEY, [
+        $checkout = $this->storeCheckout($cart, [
             'shipping_address' => [
                 'first_name' => 'Budi',
                 'last_name' => 'Santoso',
@@ -234,7 +233,7 @@ final class SplitShipmentOrderTest extends TestCase
             ]],
         ]);
 
-        resolve(CreateOrder::class)->handle();
+        resolve(CreateOrder::class)->handle($checkout, $cart);
 
         // Each inventory must show a decrease matching its plan qty
         $this->assertSame(0, $product->stockInventory($defaultInventory->id), 'Default inventory stock should be 0 after reserving 3 from 3');

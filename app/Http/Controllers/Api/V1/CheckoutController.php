@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Cart\RefreshCartLines;
-use App\Actions\Checkout\AttachCartShippingAddress;
 use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Checkout\FetchPaymentMethods;
 use App\Actions\Checkout\InitiateOrderPayment;
@@ -20,6 +19,7 @@ use App\DTO\AllocationPlan;
 use App\DTO\CountryByZoneData;
 use App\Enums\OrderNotificationType;
 use App\Http\Controllers\Controller;
+use App\Models\CartCheckout;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
@@ -64,7 +64,8 @@ final class CheckoutController extends Controller
             Product::class => ['media'],
         ]);
         $notices = resolve(RefreshCartLines::class)->handle($cart);
-        $state = $this->checkoutState->get($user);
+        $stored = CartCheckout::of($cart);
+        $state = $this->checkout($user, $stored);
         $address = is_array($state['shipping_address'] ?? null) ? $state['shipping_address'] : null;
         $capabilities = resolve(ShippingCapabilities::class);
         $destinationDriver = $capabilities->destinationDriverCode();
@@ -98,7 +99,7 @@ final class CheckoutController extends Controller
         if ($hasSelectedShipping && $quotePlan instanceof AllocationPlan
             && (! $selectedRates->coverPlan($quotePlan, $state) || ! $selectedRates->stillQuoted($quotePlan, $state, $ratesByShipment))) {
             unset($state['shipping_option'], $state['shipping_options_by_shipment'], $state['allocation_plan']);
-            $this->checkoutState->put($user, $state);
+            $stored->dropDelivery();
         }
 
         $countryId = is_array($address) ? (int) ($address['country_id'] ?? 0) : 0;
@@ -170,8 +171,7 @@ final class CheckoutController extends Controller
             ], 422);
         }
 
-        $this->checkoutState->putShippingAddress($user, $mapped);
-        resolve(AttachCartShippingAddress::class)->handle($this->customerCart->current($user), $mapped);
+        $this->saveAddress($user, $mapped);
 
         return $this->show($request);
     }
@@ -217,7 +217,7 @@ final class CheckoutController extends Controller
 
         // Builds released before shipping_capabilities reusing an address (no
         // destination driver) send no province: keep the one of that region.
-        $current = $this->checkoutState->get($user)['shipping_address'] ?? null;
+        $current = CartCheckout::of($this->customerCart->current($user))->shipping_address;
         if (! $request->has('state') && is_array($current)
             && (string) ($current['postal_code'] ?? '') === (string) $data['postal_code']
             && (string) ($current['city'] ?? '') === (string) $data['city']) {
@@ -226,9 +226,7 @@ final class CheckoutController extends Controller
 
         $saved = resolve(PersistUserShippingAddress::class)->handle($user, $data);
         $data['saved_address_id'] = $saved->id;
-        $this->checkoutState->putShippingAddress($user, $data);
-
-        resolve(AttachCartShippingAddress::class)->handle($this->customerCart->current($user), $data);
+        $this->saveAddress($user, $data);
 
         return $this->show($request);
     }
@@ -236,20 +234,22 @@ final class CheckoutController extends Controller
     public function saveShippingOption(Request $request): JsonResponse
     {
         $user = $this->customer($request);
-        $state = $this->checkoutState->get($user);
-        $address = $state['shipping_address'] ?? null;
+        $cart = $this->customerCart->current($user);
+
+        // Quoted for the address the cart's checkout holds now, and stored
+        // only while it still holds that address.
+        $stored = CartCheckout::of($cart);
+        $address = $stored->shipping_address;
         if (! is_array($address)) {
             return response()->json(['message' => 'Alamat pengiriman belum diisi.'], 422);
         }
 
-        $cart = $this->customerCart->current($user);
         ['plan' => $plan, 'by_shipment' => $ratesByShipment, 'rates' => $rates] = $this->quoteCart($cart, $address);
 
         if (! $plan instanceof AllocationPlan) {
             return response()->json(['message' => 'Opsi pengiriman tidak tersedia.'], 422);
         }
 
-        $state = $this->checkoutState->get($user);
         $selectedRates = resolve(SelectedShipmentRates::class);
 
         if ($request->has('rates') && is_array($request->input('rates'))) {
@@ -278,26 +278,20 @@ final class CheckoutController extends Controller
 
             if (count($plan->shipments) === 1) {
                 $onlyRate = reset($selectedByShipment);
-                $state['shipping_option'] = [is_array($onlyRate) ? $onlyRate : []];
-                $state['shipping_options_by_shipment'] = [];
-            } else {
-                $state['shipping_options_by_shipment'] = $selectedByShipment;
-                $state['shipping_option'] = [[
-                    'id' => 'split-shipment',
-                    'name' => 'Split shipment',
-                    'price' => $totalPrice,
-                    'amount' => $totalPrice,
-                    'service_code' => 'split-shipment',
-                    'carrier_code' => 'multi',
-                    'currency' => 'IDR',
-                    'estimated_days' => null,
-                ]];
+
+                return $this->pickDelivery($request, $stored, [is_array($onlyRate) ? $onlyRate : []], [], $plan);
             }
 
-            $state['allocation_plan'] = $plan;
-            $this->checkoutState->put($user, $state);
-
-            return $this->show($request);
+            return $this->pickDelivery($request, $stored, [[
+                'id' => 'split-shipment',
+                'name' => 'Split shipment',
+                'price' => $totalPrice,
+                'amount' => $totalPrice,
+                'service_code' => 'split-shipment',
+                'carrier_code' => 'multi',
+                'currency' => 'IDR',
+                'estimated_days' => null,
+            ]], $selectedByShipment, $plan);
         }
 
         $data = $request->validate([
@@ -333,16 +327,10 @@ final class CheckoutController extends Controller
                 $selectedByShipment[$shipment->inventory_id] = $selectedRates->stamp(SelectedRate::fromQuote($row), $shipment);
             }
 
-            $state['shipping_option'] = [SelectedRate::fromQuote($selected)];
-        } else {
-            $state['shipping_option'] = [$selectedRates->stamp(SelectedRate::fromQuote($selected), $plan->shipments[0])];
+            return $this->pickDelivery($request, $stored, [SelectedRate::fromQuote($selected)], $selectedByShipment, $plan);
         }
 
-        $state['shipping_options_by_shipment'] = $selectedByShipment;
-        $state['allocation_plan'] = $plan;
-        $this->checkoutState->put($user, $state);
-
-        return $this->show($request);
+        return $this->pickDelivery($request, $stored, [$selectedRates->stamp(SelectedRate::fromQuote($selected), $plan->shipments[0])], [], $plan);
     }
 
     public function placeOrder(Request $request): JsonResponse
@@ -359,7 +347,12 @@ final class CheckoutController extends Controller
             return response()->json(['message' => 'Metode pembayaran tidak valid.'], 422);
         }
 
-        $countryId = (int) (data_get($this->checkoutState->get($user), 'shipping_address.country_id')
+        // The checkout this submit orders: the cart's stored delivery, read
+        // once. CreateOrder refuses it if another request changed it since.
+        $cart = $this->customerCart->current($user);
+        $checkout = CartCheckout::of($cart)->checkout();
+
+        $countryId = (int) (data_get($checkout, 'shipping_address.country_id')
             ?: $this->defaultCountry()?->countryId
             ?: 0);
         $options = $countryId > 0 ? resolve(FetchPaymentMethods::class)->handle($countryId) : [];
@@ -376,8 +369,7 @@ final class CheckoutController extends Controller
         }
 
         $this->checkoutState->putPayment($user, $selected);
-        $checkout = $this->checkoutState->get($user);
-        $cart = $this->customerCart->current($user);
+        $checkout['payment'] = [$selected];
 
         if ($cart->lines->isEmpty()) {
             return response()->json(['message' => 'Keranjang kosong.'], 422);
@@ -401,13 +393,10 @@ final class CheckoutController extends Controller
         }
 
         try {
-            // Re-read under the order lock: another request may save the
-            // address or courier while the couriers are being asked.
             $order = resolve(CreateOrder::class)->handle(
                 $checkout,
                 $cart,
                 isset($data['expected_total']) ? (int) $data['expected_total'] : null,
-                fn (): array => $this->checkoutState->get($user),
             );
         } catch (HttpExceptionInterface $e) {
             return response()->json([
@@ -691,6 +680,43 @@ final class CheckoutController extends Controller
 
             throw ValidationException::withMessages($errors);
         }
+    }
+
+    /**
+     * The app's checkout: the cart's stored delivery and the payment method
+     * the app picked.
+     *
+     * @return array<string, mixed>
+     */
+    private function checkout(User $user, CartCheckout $stored): array
+    {
+        $payment = $this->checkoutState->payment($user);
+
+        return [...$stored->checkout(), ...($payment !== null ? ['payment' => [$payment]] : [])];
+    }
+
+    /**
+     * @param  array<string, mixed>  $address
+     */
+    private function saveAddress(User $user, array $address): void
+    {
+        // Another receiver voids the delivery and payment picked for the previous one.
+        if (CartCheckout::saveAddress($this->customerCart->current($user), $address)) {
+            $this->checkoutState->forget($user);
+        }
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $shippingOption
+     * @param  array<int, array<string, mixed>>  $byShipment
+     */
+    private function pickDelivery(Request $request, CartCheckout $stored, array $shippingOption, array $byShipment, AllocationPlan $plan): JsonResponse
+    {
+        if (! $stored->pickDelivery($shippingOption, $byShipment, $plan)) {
+            return response()->json(['message' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')], 422);
+        }
+
+        return $this->show($request);
     }
 
     private function customer(Request $request): User

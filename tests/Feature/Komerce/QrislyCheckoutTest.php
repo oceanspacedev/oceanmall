@@ -6,6 +6,7 @@ namespace Tests\Feature\Komerce;
 
 use App\Actions\Checkout\FetchPaymentMethods;
 use App\Actions\CreateOrder;
+use App\CheckoutSession;
 use App\Integrations\Komerce\Actions\Payment\CreateKomercePayment;
 use App\Integrations\Komerce\Komerce;
 use App\Integrations\Komerce\Support\KomerceCapabilities;
@@ -13,7 +14,6 @@ use App\Integrations\Komerce\Support\KomercePaymentProvider;
 use App\Models\User;
 use App\Payment\PaymentMethodCatalog;
 use App\Support\CustomerCart;
-use App\Support\CustomerCheckoutState;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
@@ -233,21 +233,21 @@ final class QrislyCheckoutTest extends TestCase
                 'unit_price_amount' => $badAmount,
             ]);
 
+            $this->storeCheckout($cart, [
+                'shipping_address' => [
+                    'first_name' => 'Test',
+                    'last_name' => 'User',
+                    'street_address' => 'Jl. 1',
+                    'postal_code' => '10110',
+                    'city' => 'Jakarta',
+                    'country_id' => $country->id,
+                    'phone_number' => '081234567890',
+                ],
+                'shipping_option' => [['id' => 'FREE', 'name' => 'Free', 'price' => 0]],
+            ]);
             $webSession = [
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
-                'checkout' => [
-                    'shipping_address' => [
-                        'first_name' => 'Test',
-                        'last_name' => 'User',
-                        'street_address' => 'Jl. 1',
-                        'postal_code' => '10110',
-                        'city' => 'Jakarta',
-                        'country_id' => $country->id,
-                        'phone_number' => '081234567890',
-                    ],
-                    'shipping_option' => [['id' => 'FREE', 'name' => 'Free', 'price' => 0]],
-                    'payment' => [['id' => $qris->id, 'driver' => 'komerce', 'payment_type' => 'qris', 'title' => 'QRIS']],
-                ],
+                CheckoutSession::PAYMENT => [['id' => $qris->id, 'driver' => 'komerce', 'payment_type' => 'qris', 'title' => 'QRIS']],
             ];
 
             $this->actingAs($user)
@@ -270,21 +270,18 @@ final class QrislyCheckoutTest extends TestCase
                 'quantity' => 1,
                 'unit_price_amount' => $badAmount,
             ]);
-            resolve(CustomerCheckoutState::class)->putShippingAddress($user, [
-                'first_name' => 'Test',
-                'last_name' => 'User',
-                'street_address' => 'Jl. 1',
-                'postal_code' => '10110',
-                'city' => 'Jakarta',
-                'country_id' => $country->id,
-                'phone_number' => '081234567890',
+            $this->storeCheckout($apiCart, [
+                'shipping_address' => [
+                    'first_name' => 'Test',
+                    'last_name' => 'User',
+                    'street_address' => 'Jl. 1',
+                    'postal_code' => '10110',
+                    'city' => 'Jakarta',
+                    'country_id' => $country->id,
+                    'phone_number' => '081234567890',
+                ],
+                'shipping_option' => [['id' => 'FREE', 'name' => 'Free', 'price' => 0, 'amount' => 0]],
             ]);
-            resolve(CustomerCheckoutState::class)->putShippingOption($user, [[
-                'id' => 'FREE',
-                'name' => 'Free',
-                'price' => 0,
-                'amount' => 0,
-            ]]);
 
             $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $qris->id])
                 ->assertStatus(422)

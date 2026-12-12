@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\E2E\VendorPackageTier\Tier5;
 
-use App\Actions\Checkout\AttachCartShippingAddress;
 use App\Actions\Shipping\IssueOrderFulfillment;
+use App\Models\CartCheckout;
 use App\Models\OrderShipment;
 use App\Models\Price;
 use App\Models\Product;
 use App\Models\User;
-use App\Support\CustomerCheckoutState;
 use Closure;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Foundation\Application;
@@ -22,7 +21,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
-use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\AddressType;
@@ -246,9 +244,7 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
 
         // What the other request saved stays the checkout: the new street,
         // and no courier until one is picked for it.
-        $checkout = $channel === 'web' ? session()->get('checkout') : resolve(CustomerCheckoutState::class)->get($buyer);
-        $this->assertSame('Jl. Kebon Sirih No. 9', data_get($checkout, 'shipping_address.street_address'));
-        $this->assertNull(data_get($checkout, 'shipping_option'));
+        $this->assertSame(['Jl. Kebon Sirih No. 9', false], $this->shownCheckout($channel, $buyer));
         $this->assertSame('Jl. Kebon Sirih No. 9', Cart::query()->sole()->addresses()->where('type', AddressType::Shipping)->value('address_1'));
 
         // Picked again for it, the parcel goes to the new street.
@@ -307,9 +303,8 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
         $this->assertRefused($this->placeOrder('web', $buyer), 'web', $anotherSubmit ? 'Checkout sedang diproses.' : 'Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.');
         $this->otherSubmit?->release();
 
-        // The browser's session still holds the new street, with no courier.
-        $this->assertSame('Jl. Kebon Sirih No. 9', data_get($this->storedCheckout(), 'shipping_address.street_address'));
-        $this->assertNull(data_get($this->storedCheckout(), 'shipping_option'));
+        // The browser's checkout still holds the new street, with no courier.
+        $this->assertSame(['Jl. Kebon Sirih No. 9', false], $this->shownCheckout('web', $buyer));
 
         // Submitted again without a courier for it, nothing is ordered.
         $this->assertRefused($this->placeOrder('web', $buyer), 'web', 'Sesi checkout belum lengkap atau sudah kedaluwarsa.');
@@ -325,24 +320,33 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
      * address, leaves that address: retried with a method the store takes,
      * it orders nothing to the street the other tab replaced.
      */
-    public function test_a_submit_refused_for_its_method_after_another_tab_saved_an_address_keeps_that_address(): void
+    #[DataProvider('channels')]
+    public function test_a_submit_refused_for_its_method_after_another_tab_saved_an_address_keeps_that_address(string $channel): void
     {
-        $this->inBrowserSession();
+        if ($channel === 'web') {
+            $this->inBrowserSession();
+        }
         $this->quoteThroughDelivery();
-        $buyer = $this->buyerWhoPicked('web', 'jne:JNEFlat');
+        $buyer = $this->buyerWhoPicked($channel, 'jne:JNEFlat');
 
-        $this->whileListingMethods(fn () => $this->saveAddressElsewhere('web', $buyer, ['street_address' => 'Jl. Kebon Sirih No. 9', 'pin_point' => '-6.1862,106.8341']));
+        $this->whileListingMethods(fn () => $this->saveAddressElsewhere($channel, $buyer, ['street_address' => 'Jl. Kebon Sirih No. 9', 'pin_point' => '-6.1862,106.8341']));
 
-        $this->actingAs($buyer)
-            ->from(route('shop.checkout.index', ['step' => 3]))
-            ->post(route('shop.checkout.place-order'), ['payment_method_id' => 999999, 'expected_total' => 112000])
-            ->assertSessionHasErrors('payment_method_id');
+        if ($channel === 'web') {
+            $this->actingAs($buyer)
+                ->from(route('shop.checkout.index', ['step' => 3]))
+                ->post(route('shop.checkout.place-order'), ['payment_method_id' => 999999, 'expected_total' => 112000])
+                ->assertSessionHasErrors('payment_method_id');
+        } else {
+            $this->apiAs($buyer)
+                ->postJson('/api/v1/checkout/place-order', ['payment_method_id' => 999999, 'expected_total' => 112000])
+                ->assertUnprocessable();
+        }
 
         // No courier was picked for the new street.
-        $this->assertRefused($this->placeOrder('web', $buyer), 'web', 'Sesi checkout belum lengkap atau sudah kedaluwarsa.');
+        $this->assertRefused($this->placeOrder($channel, $buyer), $channel, $channel === 'web' ? 'Sesi checkout belum lengkap atau sudah kedaluwarsa.' : 'Pilih kurir pengiriman dulu.');
 
-        $this->pick('web', $buyer, 'jne:JNEFlat');
-        $this->placeOrderOk('web', $buyer);
+        $this->pick($channel, $buyer, 'jne:JNEFlat');
+        $this->placeOrderOk($channel, $buyer);
 
         $this->assertSame('Jl. Kebon Sirih No. 9', $this->orderedStreet());
     }
@@ -363,9 +367,7 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
         $this->webLoadCheckout($buyer, 3)->assertOk();
 
         $this->assertRefused($this->placeOrder('web', $buyer), 'web', 'Sesi checkout belum lengkap atau sudah kedaluwarsa.');
-        $this->webLoadCheckout($buyer)->assertInertia(
-            fn (Assert $page) => $page->where('shippingAddress.street_address', 'Jl. Kebon Sirih No. 9')->where('selectedDeliveryOption', null),
-        );
+        $this->assertSame(['Jl. Kebon Sirih No. 9', false], $this->shownCheckout('web', $buyer));
 
         $this->pick('web', $buyer, 'jne:JNEFlat');
         $this->placeOrderOk('web', $buyer);
@@ -388,9 +390,7 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
         $this->whileQuoting = fn () => $this->saveAddressElsewhere('app', $buyer, ['street_address' => 'Jl. Kebon Sirih No. 9', 'pin_point' => '-6.1862,106.8341']);
         $this->apiLoadCheckout($buyer)->assertOk();
 
-        $this->apiLoadCheckout($buyer)
-            ->assertJsonPath('data.shipping_address.street_address', 'Jl. Kebon Sirih No. 9')
-            ->assertJsonPath('data.shipping_option', null);
+        $this->assertSame(['Jl. Kebon Sirih No. 9', false], $this->shownCheckout('app', $buyer));
 
         $this->pick('app', $buyer, 'jne:JNEFlat');
         $this->placeOrderOk('app', $buyer);
@@ -432,7 +432,6 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
         $this->withSession([Auth::guard('web')->getName() => $buyer->id]);
         $this->webLoadCheckout($buyer, 3)->assertOk();
         $this->travel(11)->minutes();
-        $this->assertSame('Jl. Merdeka No. 1', data_get($this->storedSession($this->browserSession), 'checkout.shipping_address.street_address'));
         $this->assertTrue($this->signsIn($this->storedSession($this->browserSession)));
 
         $endSession = fn () => $this->endStoredSession($this->browserSession);
@@ -641,16 +640,14 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
             return;
         }
 
+        $cart = Cart::query()->sole();
         $tab = clone app('session.store');
-        $address = [...(array) $tab->get('checkout.shipping_address'), ...$changes];
 
-        if ($changes !== []) {
-            $tab->forget(['checkout.shipping_option', 'checkout.shipping_options_by_shipment', 'checkout.allocation_plan', 'checkout.payment']);
+        if (CartCheckout::saveAddress($cart, [...(array) CartCheckout::of($cart)->shipping_address, ...$changes])) {
+            $tab->forget('checkout.payment');
         }
 
-        $tab->put('checkout.shipping_address', $address);
         $tab->save();
-        resolve(AttachCartShippingAddress::class)->handle(Cart::query()->sole(), $address);
     }
 
     /**
@@ -677,19 +674,6 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
 
         $this->browserSession = Str::random(40);
         $this->withCookie((string) config('session.cookie'), $this->browserSession);
-    }
-
-    /**
-     * The checkout the store holds for the browser's session; null when it
-     * holds no session.
-     *
-     * @return array<string, mixed>|null
-     */
-    private function storedCheckout(): ?array
-    {
-        $session = $this->storedSession($this->browserSession);
-
-        return $session === null ? null : (array) ($session['checkout'] ?? []);
     }
 
     /**
@@ -844,9 +828,28 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
      */
     private function apiShownTotal(User $buyer): int
     {
-        $state = resolve(CustomerCheckoutState::class)->get($buyer);
+        $picked = CartCheckout::of(Cart::query()->where('customer_id', $buyer->id)->sole())->shipping_option;
 
-        return $this->price + (int) data_get($state, 'shipping_option.0.amount', data_get($state, 'shipping_option.0.price', 0));
+        return $this->price + (int) data_get($picked, '0.amount', data_get($picked, '0.price', 0));
+    }
+
+    /**
+     * The street checkout shows and whether a delivery option is picked for
+     * it: the web checkout page, or the app's checkout endpoint.
+     *
+     * @return array{string|null, bool}
+     */
+    private function shownCheckout(string $channel, User $buyer): array
+    {
+        if ($channel === 'app') {
+            $data = $this->apiLoadCheckout($buyer)->assertOk()->json('data');
+
+            return [data_get($data, 'shipping_address.street_address'), data_get($data, 'shipping_option') !== null];
+        }
+
+        $props = $this->webLoadCheckout($buyer)->assertOk()->viewData('page')['props'];
+
+        return [data_get($props, 'shippingAddress.street_address'), data_get($props, 'selectedDeliveryOption') !== null];
     }
 
     private function assertRefused(TestResponse $response, string $channel, string $message): void

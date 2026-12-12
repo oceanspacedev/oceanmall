@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Checkout;
 
-use App\CheckoutSession;
 use App\Models\Product;
 use App\Models\User;
 use App\Shipping\Contracts\RequiresCoordinates;
@@ -71,7 +70,7 @@ final class CheckoutCoordinatesAndHintTest extends TestCase
         $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'pin_point' => '-6.712748,108.532027'])
             ->assertSessionHasNoErrors();
 
-        $this->assertSame('-6.712748,108.532027', session(CheckoutSession::SHIPPING_ADDRESS)['pin_point']);
+        $this->assertSame('-6.712748,108.532027', data_get($this->cartCheckout(), 'shipping_address')['pin_point']);
 
         // The form gets it back for editing.
         $this->get(route('shop.checkout.index', ['step' => 1]))

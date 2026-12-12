@@ -9,6 +9,12 @@ import { formatMoney, parseApiDate } from '@/lib/format';
 
 export const PIN_POINT_REGEX = /^\s*-?\d{1,2}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?\s*$/;
 
+/** One message for what the server changed in the cart on this read, or null. */
+export function cartNotice(cart: Cart | null | undefined): string | null {
+  const notices = cart?.notices ?? [];
+  return notices.length > 0 ? notices.join(' ') : null;
+}
+
 export function destinationResultScrollTarget(y: number, topOffset = 64): number {
   return Math.max(0, y - topOffset);
 }

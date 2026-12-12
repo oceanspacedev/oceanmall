@@ -319,7 +319,12 @@ describe('checkout-helpers: refused order', () => {
 });
 
 describe('checkout-helpers: cart notices', () => {
-  const cart = { id: 1, currency: 'IDR', lines: [], totals: { subtotal: 0, discount: 0, tax: 0, total: 0 } };
+  const cart = {
+    id: 1,
+    currency: 'IDR',
+    lines: [],
+    totals: { subtotal: 0, discount: 0, tax: 0, total: 0 },
+  };
 
   it('says what the server changed in the cart, in one message', () => {
     assert.equal(

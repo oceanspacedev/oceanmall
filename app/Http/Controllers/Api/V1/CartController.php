@@ -253,13 +253,13 @@ final class CartController extends Controller
             ProductVariant::class => ['media', 'product.media'],
             Product::class => ['media'],
         ]);
-        resolve(RefreshCartLines::class)->handle($cart);
+        $notices = resolve(RefreshCartLines::class)->handle($cart);
         $context = $cart->lines->isEmpty()
             ? null
             : resolve(CartManager::class)->calculate($cart);
 
         return response()->json([
-            'data' => $this->presenter->cart($cart, $context),
+            'data' => $this->presenter->cart($cart, $context, $notices),
         ]);
     }
 

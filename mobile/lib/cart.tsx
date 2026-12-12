@@ -1,5 +1,6 @@
 import { api, ApiError, SESSION_EXPIRED_MESSAGE, type Cart } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { cartNotice } from '@/lib/checkout-helpers';
 import { useNetwork } from '@/lib/network';
 import { toast } from '@/lib/toast';
 import {
@@ -28,6 +29,14 @@ export function cartItemCount(cart: Cart | null | undefined): number {
   return (cart?.lines ?? []).reduce((sum, line) => sum + line.quantity, 0);
 }
 
+/** The server tells a price change or a dropped promo once, on the read that made it. */
+function announce(cart: Cart | null): void {
+  const notice = cartNotice(cart);
+  if (notice) {
+    toast.show({ message: notice });
+  }
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
   const { ready, user } = useAuth();
   const { online } = useNetwork();
@@ -42,11 +51,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const applyCart = useCallback((next: Cart | null) => {
     versionRef.current += 1;
     setCart(next);
+    announce(next);
   }, []);
 
   const refresh = useCallback(async () => {
     const version = ++versionRef.current;
     const read = api<{ data: Cart }>('/cart').then((res) => {
+      announce(res.data);
       if (versionRef.current === version) {
         setCart(res.data);
       }

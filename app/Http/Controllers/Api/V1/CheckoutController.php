@@ -65,7 +65,7 @@ final class CheckoutController extends Controller
             ProductVariant::class => ['media', 'product.media'],
             Product::class => ['media'],
         ]);
-        resolve(RefreshCartLines::class)->handle($cart);
+        $notices = resolve(RefreshCartLines::class)->handle($cart);
         $state = $this->checkoutState->get($user);
         $address = is_array($state['shipping_address'] ?? null) ? $state['shipping_address'] : null;
         $capabilities = resolve(ShippingCapabilities::class);
@@ -124,7 +124,7 @@ final class CheckoutController extends Controller
 
         return response()->json([
             'data' => [
-                'cart' => $this->presenter->cart($cart, $context),
+                'cart' => $this->presenter->cart($cart, $context, $notices),
                 // Neutral destination keys plus rajaongkir_* aliases for app
                 // builds released before the neutral keys existed. Like web
                 // checkout, a destination outside today's driver vocabulary

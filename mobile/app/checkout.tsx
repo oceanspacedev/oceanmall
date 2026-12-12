@@ -42,6 +42,7 @@ import { useCart } from '@/lib/cart';
 import {
   PIN_POINT_REGEX,
   allSelectedRatesSupportCod,
+  cartNotice,
   destinationResultScrollTarget,
   etaLabel,
   orderRefused,
@@ -243,6 +244,11 @@ export default function CheckoutScreen() {
       const res = await api<{ data: CheckoutPayload }>('/checkout');
       const saved = res.data.saved_addresses ?? [];
       if (!res.data.shipping_address && saved.length > 0 && res.data.cart.lines.length > 0) {
+        // This read already told what changed in the cart; the next one has nothing new.
+        const notice = cartNotice(res.data.cart);
+        if (notice) {
+          toast.show({ message: notice, bottomOffset: TOAST_OFFSET });
+        }
         // Like marketplace apps: start from the primary saved address.
         const primary = saved.find((row) => row.shipping_default) ?? saved[0];
         try {

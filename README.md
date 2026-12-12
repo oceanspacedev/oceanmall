@@ -231,16 +231,17 @@ Rollback: `php artisan migrate:rollback` menulis origin dari `inventory_shipping
 
 ### Upgrading: klaim mutasi bank (`payment_claims`)
 
-Migration `2026_12_12_000200` membuat tabel `payment_claims`: satu mutasi bank dan satu file bukti transfer hanya melunasi satu pesanan (`ClaimBankTransfer`). Instance web rilis lama tetap bisa menyetujui transfer **tanpa** klaim sampai semuanya diganti. Karena itu, di toko yang sudah punya pembayaran manual, migration ini **menjeda konfirmasi transfer manual** di kode baru (setujui bukti di antrean, di panel pesanan, dan "Tandai lunas"): staf melihat "Konfirmasi transfer manual sedang dijeda ...". Pelunasan COD tidak ikut dijeda. Instalasi baru tanpa data pembayaran tidak dijeda.
+Migration `2026_12_12_000200` membuat tabel `payment_claims` (satu mutasi bank dan satu file bukti transfer hanya melunasi satu pesanan, `ClaimBankTransfer`) lalu mengklaim riwayatnya: file bukti lama di-hash, referensi mutasi dan file yang sudah dikonfirmasi staf diklaim.
 
-Urutan deploy:
+**Deploy rilis ini stop-the-world.** Instance web dan worker rilis lama menyetujui transfer tanpa klaim, jadi tidak boleh ada yang masih berjalan saat atau setelah migrate:
 
-1. `php artisan migrate` (jeda aktif).
-2. Naikkan instance web baru, lalu **hentikan semua instance web / worker Octane rilis lama** dan tunggu request yang sedang berjalan selesai. Selama jendela ini instance lama masih bisa menyetujui transfer; minta staf finance menunda konfirmasi transfer sampai langkah 3 selesai.
-3. `php artisan payments:claim-transfers`: hash file bukti lama, klaim semua referensi dan file yang sudah dikonfirmasi (juga yang disetujui instance lama setelah migrate), lalu buka lagi konfirmasi manual. Aman dijalankan ulang.
-4. Cek log `payment_claims backfill:`. Bukti disetujui yang filenya hilang, dan referensi atau file yang melunasi lebih dari satu pesanan, harus dicocokkan finance dengan rekening koran: data lama yang hilang bukan bukti keunikan.
+1. `php artisan down`, hentikan semua HTTP worker (Octane / FrankenPHP / PHP-FPM) dan queue worker rilis lama, tunggu request yang sedang berjalan selesai.
+2. Pasang kode baru, lalu `php artisan migrate`.
+3. Jalankan HTTP worker dan queue worker baru, lalu `php artisan up`.
 
-Deploy stop-the-world (`php artisan down` → hentikan worker → migrate → kode baru → `php artisan payments:claim-transfers` → `php artisan up`) paling sederhana.
+Migration tidak berhenti karena data lama yang tidak bisa dicocokkan. Data itu dicatat di log (`payment_claims backfill:`) dan sisanya tetap diklaim: capture manual yang pesanannya sudah dihapus, bukti disetujui yang filenya hilang, dan referensi atau file yang melunasi lebih dari satu pesanan (pesanan pertama memegang klaimnya). Finance mencocokkan entri log itu dengan rekening koran: data lama yang hilang bukan bukti keunikan. Bila migrate gagal di tengah jalan (misalnya storage tidak terjangkau), jalankan ulang: hasilnya sama.
+
+Pelunasan COD tidak diklaim, karena satu setoran kurir melunasi banyak pesanan. Yang menentukan adalah capture-nya sendiri (`metadata.cod_remittance` yang ditulis `RemitCodOrder`), bukan metode pembayaran pesanan saat ini, yang bisa diubah staf.
 
 Klaim tidak pernah dilepas, juga setelah refund: refund bukan bukti mutasi itu boleh melunasi pesanan lain. Referensi yang tercatat di pesanan yang salah dikoreksi lewat koreksi akuntansi yang tercatat, bukan dengan referensi pengganti atau menghapus klaim.
 

@@ -367,6 +367,42 @@ final class BankMutationReuseTest extends TestCase
         $this->assertStillUnpaid($onOrderPage);
     }
 
+    /**
+     * Old web workers keep confirming transfers, without claims, until the
+     * deploy replaced them all. New code holds every manual confirmation
+     * until the claims are backfilled after that, so an old confirmation made
+     * after the migration is claimed too.
+     */
+    public function test_manual_confirmations_wait_until_the_upgrade_claims_what_old_workers_confirmed(): void
+    {
+        $staff = $this->admin();
+        $this->legacyProof($this->order(), 'bukti-lama', OrderPaymentProof::STATUS_APPROVED, 'MUTASI-LAMA-1');
+        $waiting = $this->proof($this->order(), UploadedFile::fake()->image('baru.jpg'));
+        $unpaid = $this->order();
+
+        $this->runPaymentClaimsMigration();
+
+        $this->assertRefused(
+            static fn () => resolve(VerifyPaymentProof::class)->approve($waiting, $staff, 150000, 'MUTASI-BARU-2'),
+            'Konfirmasi transfer manual sedang dijeda',
+        );
+        Livewire::actingAs($staff)->test(OrderDetail::class, ['order' => $unpaid])
+            ->callAction('markPaid', data: ['verified_amount' => 150000, 'bank_reference' => 'MUTASI-BARU-3'])
+            ->assertNotified('Gagal menandai pesanan lunas.');
+        $this->assertSame(PaymentStatus::Pending, $unpaid->fresh()->payment_status);
+        $lateOld = $this->order();
+        $this->confirmWithOldCode($lateOld, 'MUTASI-TELAT-4', ['verified_by' => $staff->id], initiate: false);
+
+        $this->artisan('payments:claim-transfers')->assertSuccessful();
+
+        resolve(VerifyPaymentProof::class)->approve($waiting, $staff, 150000, 'MUTASI-BARU-2');
+        $this->assertSame(PaymentStatus::Paid, $waiting->order->fresh()->payment_status);
+        $this->assertRefused(
+            fn () => resolve(VerifyPaymentProof::class)->approve($this->proof($this->order(), UploadedFile::fake()->image('lain.jpg', 20, 20)), $staff, 150000, 'mutasi-telat-4'),
+            'Referensi mutasi mutasi-telat-4 sudah melunasi pesanan #'.$lateOld->number.'.',
+        );
+    }
+
     public function test_one_cod_remittance_still_settles_many_orders(): void
     {
         $staff = $this->admin();

@@ -20,8 +20,9 @@ use Tests\Support\CardPayDriver;
 /**
  * What changes after a Komerce courier was quoted for the buyer's address.
  * Staff stop delivering there (zone switched off, or the country taken out
- * of it): no path writes an order for it, a card paid before the order
- * included. A card pays for the destination it was prepared for, and only
+ * of it) or withdraw the courier (switched off, or taken out of the zone):
+ * no path writes an order for it, a card paid before the order included,
+ * and the buyer picks a courier again. A card pays for the destination it was prepared for, and only
  * a real change of destination voids it.
  */
 final class ProviderCourierCheckoutChangesTest extends VendorPackageTierTestCase
@@ -33,7 +34,8 @@ final class ProviderCourierCheckoutChangesTest extends VendorPackageTierTestCase
     }
 
     #[DataProvider('withdrawals')]
-    public function test_a_card_return_places_no_order_to_a_destination_the_zone_stopped_serving(string $withdrawal): void
+    #[DataProvider('courierKinds')]
+    public function test_a_card_return_places_no_order_for_a_delivery_staff_withdrew(string $withdrawal): void
     {
         [$card] = $this->cardPreparedForJne();
 
@@ -97,6 +99,62 @@ final class ProviderCourierCheckoutChangesTest extends VendorPackageTierTestCase
         $this->assertSame(PaymentStatus::Paid, Order::query()->sole()->payment_status);
     }
 
+    #[DataProvider('courierWithdrawals')]
+    public function test_web_places_no_order_for_a_courier_staff_withdrew(string $tier, string $service, string $withdrawal): void
+    {
+        $this->applyTier($tier);
+        ['user' => $buyer] = $this->webCustomerWithCart($this->fixtures->createStockedProduct(100000, 10, 500), 1, 100000);
+        $this->webSaveShippingAddress($buyer)->assertSessionHasNoErrors();
+        $this->webPickShippingOption($buyer, $service)->assertSessionHasNoErrors();
+        $this->webLoadCheckout($buyer, 3)->assertOk();
+
+        $this->withdraw($withdrawal);
+
+        $this->webPlaceOrder($buyer, $this->fixtures->paymentMethods['manual']->id)
+            ->assertSessionHasErrors(['order' => 'Opsi pengiriman yang dipilih sudah tidak tersedia.']);
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(0, OrderShipment::query()->count());
+
+        $this->webLoadCheckout($buyer, 3)->assertOk();
+        $this->assertNull(session(CheckoutSession::SHIPPING_OPTION));
+    }
+
+    #[DataProvider('courierWithdrawals')]
+    public function test_app_places_no_order_for_a_courier_staff_withdrew(string $tier, string $service, string $withdrawal): void
+    {
+        $this->applyTier($tier);
+        $buyer = $this->apiCustomerWithCart($this->fixtures->createStockedProduct(100000, 10, 500));
+        $this->apiSaveShippingAddress($buyer)->assertOk();
+        $this->apiPickShippingOption($buyer, $service)->assertOk();
+        $this->apiLoadCheckout($buyer)->assertOk()->assertJsonPath('data.shipping_option.service_code', $service);
+
+        $this->withdraw($withdrawal);
+
+        $this->apiPlaceOrder($buyer, $this->fixtures->paymentMethods['manual']->id)
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Opsi pengiriman yang dipilih sudah tidak tersedia.');
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(0, OrderShipment::query()->count());
+
+        $this->apiLoadCheckout($buyer)->assertOk()->assertJsonPath('data.shipping_option', null);
+    }
+
+    /**
+     * @return array<string, array{string, string, string}>
+     */
+    public static function courierWithdrawals(): array
+    {
+        $cases = [];
+
+        foreach (['RajaOngkir Cost' => ['starter', 'jne:REG'], 'Komerce Delivery' => ['delivery_only', 'jne:JNEFlat']] as $plan => [$tier, $service]) {
+            foreach (self::courierKinds() as $label => [$withdrawal]) {
+                $cases["$plan, $label"] = [$tier, $service, $withdrawal];
+            }
+        }
+
+        return $cases;
+    }
+
     #[DataProvider('withdrawals')]
     public function test_web_places_no_order_for_a_courier_to_a_destination_the_zone_stopped_serving(string $withdrawal): void
     {
@@ -131,6 +189,14 @@ final class ProviderCourierCheckoutChangesTest extends VendorPackageTierTestCase
     public static function withdrawals(): array
     {
         return ['zone switched off' => ['disabled'], 'country taken out of the zone' => ['country-removed']];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function courierKinds(): array
+    {
+        return ['courier switched off' => ['courier-disabled'], 'courier taken out of the zone' => ['courier-detached']];
     }
 
     /**
@@ -174,6 +240,8 @@ final class ProviderCourierCheckoutChangesTest extends VendorPackageTierTestCase
         match ($withdrawal) {
             'disabled' => $this->fixtures->zone->update(['is_enabled' => false]),
             'country-removed' => $this->fixtures->zone->countries()->detach($this->fixtures->country->id),
+            'courier-disabled' => $this->fixtures->carriers['jne']->update(['is_enabled' => false]),
+            'courier-detached' => $this->fixtures->zone->carriers()->detach($this->fixtures->carriers['jne']->id),
         };
     }
 }

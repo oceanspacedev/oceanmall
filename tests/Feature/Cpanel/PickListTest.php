@@ -230,6 +230,29 @@ final class PickListTest extends TestCase
     }
 
     /**
+     * An old Shopper shipment under its own resi took one unit; two more of
+     * the same product wait in a booked parcel under another resi. Only the
+     * unit the shipment carried left: the parcel's own status keeps its two
+     * on the list.
+     */
+    public function test_a_shipment_that_took_one_unit_leaves_another_parcels_units_on_the_list(): void
+    {
+        $order = $this->order('ORD-MIXED', OrderStatus::Processing, PaymentStatus::Paid);
+        $sent = $this->item($order, 'SKU-SHIRT', 1);
+        $waiting = $this->item($order, 'SKU-SHIRT', 2);
+        $shipping = OrderShipping::query()->create(['order_id' => $order->id, 'tracking_number' => 'JNE-OLD-A', 'status' => ShipmentStatus::PickedUp, 'shipped_at' => now()]);
+        $sent->update(['order_shipping_id' => $shipping->id]);
+        $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
+        $this->parcel($order, $jakarta, [[$waiting, 2]], status: 'labeled')->update(['awb' => 'JNE-NEW-B']);
+
+        $this->assertSame([
+            ['inventory_id' => $jakarta->id, 'name' => 'Gudang Jakarta (JKT)', 'items' => [
+                ['name' => 'Barang SKU-SHIRT', 'sku' => 'SKU-SHIRT', 'qty' => 2, 'orders' => ['ORD-MIXED']],
+            ]],
+        ], $this->pickList($order));
+    }
+
+    /**
      * Shopper's label form books a resi and leaves the shipment pending until
      * the courier collects it: a booking is not a pickup.
      */

@@ -69,13 +69,11 @@ final class PersistUserShippingAddress
     /**
      * Build checkout session shipping address from a saved address book row.
      *
-     * @return array<string, mixed>|null Null when the row cannot be shipped to as saved (no destination, no receiver phone the courier takes)
+     * @return array<string, mixed>|null Null when the row cannot be shipped to as saved (no destination, a receiver phone or postal code the courier does not take)
      */
     public function toCheckoutShippingAddress(Address $address): ?array
     {
-        $phone = AddressRules::phone($address->phone_number);
-
-        if ($phone === null) {
+        if (AddressRules::errors($address->only(['phone_number', 'postal_code'])) !== []) {
             return null;
         }
 
@@ -101,10 +99,10 @@ final class PersistUserShippingAddress
             'last_name' => (string) $address->last_name,
             'street_address' => (string) $address->street_address,
             'street_address_plus' => $address->street_address_plus,
-            'postal_code' => (string) $address->postal_code,
+            'postal_code' => trim((string) $address->postal_code),
             'city' => (string) $address->city,
             'state' => $address->state,
-            'phone_number' => $phone,
+            'phone_number' => AddressRules::phone($address->phone_number),
             'country_id' => $address->country_id,
             AddressDestination::ID => $destinationId,
             AddressDestination::LABEL => $destinationId !== null ? AddressDestination::label($metadata) : null,

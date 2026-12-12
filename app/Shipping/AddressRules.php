@@ -50,6 +50,26 @@ final class AddressRules
     }
 
     /**
+     * What a courier cannot book about a shipping address saved before these
+     * rules (address book row, checkout state), by field: the buyer edits
+     * the address before anything is paid.
+     *
+     * @param  array<string, mixed>  $address
+     * @return array<string, string>
+     */
+    public static function errors(array $address): array
+    {
+        $postalCode = $address['postal_code'] ?? null;
+
+        return array_filter([
+            'phone_number' => self::phone($address['phone_number'] ?? null) === null ? self::phoneMessage() : null,
+            'postal_code' => is_scalar($postalCode) && preg_match('/^[0-9]{5}$/', trim((string) $postalCode)) === 1
+                ? null
+                : __('Kode pos penerima belum valid. Lengkapi alamat pengiriman dengan kode pos 5 angka, contoh 45153.'),
+        ]);
+    }
+
+    /**
      * @return array<string, list<string>>
      */
     public static function rules(bool $phoneRequired = true): array

@@ -144,11 +144,23 @@ final class CheckoutController extends Controller
             }
         }
 
+        // A checkout saved before the receiver rules: the buyer completes the
+        // address before anything is quoted or paid.
+        $addressErrors = is_array($shippingAddress) && $shippingAddress !== [] ? AddressRules::errors($shippingAddress) : [];
+
+        if ($addressErrors !== []) {
+            session()->forget([CheckoutSession::SHIPPING_OPTION, CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT, CheckoutSession::PAYMENT, ...self::CONFIRM_PAYMENT_KEYS]);
+            $checkout = session()->get(CheckoutSession::KEY, []);
+            $shippingOption = null;
+            $payment = null;
+            Inertia::flash('toast', ['type' => 'error', 'message' => implode(' ', [...$notices, ...$addressErrors])]);
+        }
+
         $deliveryOptions = [];
         $allocation = null;
         $deliveryOptionsByShipment = [];
 
-        if ($shippingAddress) {
+        if ($shippingAddress && $addressErrors === []) {
             resolve(ShippingQuoteContext::class)->restoreFailure(null);
 
             $packages = resolve(BuildShippingPackages::class)->handle();
@@ -219,7 +231,7 @@ final class CheckoutController extends Controller
 
         $maxStep = match (true) {
             (bool) $shippingOption => 3,
-            (bool) $shippingAddress => 2,
+            $shippingAddress && $addressErrors === [] => 2,
             default => 1,
         };
 
@@ -609,6 +621,10 @@ final class CheckoutController extends Controller
 
         if (! is_array($shippingOption)) {
             return back()->withErrors(['shipping' => __('Please select a delivery option first.')]);
+        }
+
+        if ($addressErrors = AddressRules::errors((array) data_get($checkout, 'shipping_address', []))) {
+            return redirect()->route('shop.checkout.index', ['step' => 1])->withErrors($addressErrors);
         }
 
         $plan = CheckoutSession::allocationPlan();

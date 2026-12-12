@@ -62,11 +62,11 @@ final class CreateOrder
             __('Checkout session is incomplete or expired.'),
         );
 
-        // The courier books the parcel with the receiver phone: a checkout
-        // saved before the phone rule asks for the address again.
-        $phone = AddressRules::phone(data_get($checkout, 'shipping_address.phone_number'));
-        abort_if($phone === null, 422, AddressRules::phoneMessage());
-        $checkout['shipping_address']['phone_number'] = $phone;
+        // The courier books the parcel with the receiver phone and postal
+        // code: a checkout saved before those rules asks for the address again.
+        $addressErrors = AddressRules::errors($checkout['shipping_address']);
+        abort_if($addressErrors !== [], 422, implode(' ', $addressErrors));
+        $checkout['shipping_address']['phone_number'] = AddressRules::phone($checkout['shipping_address']['phone_number']);
 
         $cart ??= cartSession();
 

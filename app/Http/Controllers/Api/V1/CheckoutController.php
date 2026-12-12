@@ -167,9 +167,8 @@ final class CheckoutController extends Controller
         $mapped = resolve(PersistUserShippingAddress::class)->toCheckoutShippingAddress($address);
         if ($mapped === null) {
             return response()->json([
-                'message' => AddressRules::phone($address->phone_number) === null
-                    ? AddressRules::phoneMessage()
-                    : 'Alamat belum punya kecamatan tujuan. Pilih kecamatan dulu.',
+                'message' => array_values(AddressRules::errors($address->only(['phone_number', 'postal_code'])))[0]
+                    ?? 'Alamat belum punya kecamatan tujuan. Pilih kecamatan dulu.',
             ], 422);
         }
 

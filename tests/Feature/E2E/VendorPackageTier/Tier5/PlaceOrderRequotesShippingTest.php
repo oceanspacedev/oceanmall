@@ -5,18 +5,24 @@ declare(strict_types=1);
 namespace Tests\Feature\E2E\VendorPackageTier\Tier5;
 
 use App\Actions\Checkout\AttachCartShippingAddress;
+use App\Actions\Shipping\IssueOrderFulfillment;
 use App\Models\OrderShipment;
 use App\Models\Price;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\CustomerCheckoutState;
 use Closure;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\AddressType;
+use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Order;
 use Tests\Feature\E2E\VendorPackageTier\Support\KomerceHttpFakeBuilder;
@@ -59,6 +65,12 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
     private ?Closure $whileQuoting = null;
 
     private Product $product;
+
+    /** The id of the web buyer's session (inBrowserSession()). */
+    private string $browserSession = '';
+
+    /** The order lock another submit of the same cart holds. */
+    private ?Lock $otherSubmit = null;
 
     /** The product's catalog price now. */
     private int $price = 100000;
@@ -251,6 +263,106 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
         $this->assertSame('Jl. Merdeka No. 1', $this->orderedStreet());
     }
 
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function refusals(): array
+    {
+        return [
+            'refused for the address saved meanwhile' => [false],
+            'refused because another submit holds the order' => [true],
+        ];
+    }
+
+    /**
+     * A browser keeps one session: a refused submit saves its session after
+     * the tab that changed the address, and must not put the street and
+     * courier it read back over it.
+     */
+    #[DataProvider('refusals')]
+    public function test_a_submit_refused_after_another_tab_saved_an_address_keeps_that_address(bool $anotherSubmit): void
+    {
+        $this->inBrowserSession();
+        $this->quoteThroughDelivery();
+        $buyer = $this->buyerWhoPicked('web', 'jne:JNEFlat');
+        $this->travel(11)->minutes();
+
+        $this->whileQuoting = function () use ($buyer, $anotherSubmit): void {
+            $this->saveAddressElsewhere('web', $buyer, ['street_address' => 'Jl. Kebon Sirih No. 9', 'pin_point' => '-6.1862,106.8341']);
+
+            if ($anotherSubmit) {
+                $this->otherSubmit = Cache::lock('checkout.create-order.'.Cart::query()->sole()->id, 10);
+                $this->otherSubmit->get();
+            }
+        };
+
+        $this->assertRefused($this->placeOrder('web', $buyer), 'web', $anotherSubmit ? 'Checkout sedang diproses.' : 'Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.');
+        $this->otherSubmit?->release();
+
+        // The browser's session still holds the new street, with no courier.
+        $this->assertSame('Jl. Kebon Sirih No. 9', data_get($this->storedCheckout(), 'shipping_address.street_address'));
+        $this->assertNull(data_get($this->storedCheckout(), 'shipping_option'));
+
+        // Submitted again without a courier for it, nothing is ordered.
+        $this->assertRefused($this->placeOrder('web', $buyer), 'web', 'Sesi checkout belum lengkap atau sudah kedaluwarsa.');
+
+        $this->pick('web', $buyer, 'jne:JNEFlat');
+        $this->placeOrderOk('web', $buyer);
+
+        $this->assertSame('Jl. Kebon Sirih No. 9', $this->orderedStreet());
+    }
+
+    /**
+     * A session that expired, was evicted or signed out while the provider
+     * answered holds no checkout to order from.
+     */
+    public function test_a_session_removed_while_the_provider_answers_sells_nothing(): void
+    {
+        $this->inBrowserSession();
+        $this->quoteThroughDelivery();
+        $buyer = $this->buyerWhoPicked('web', 'jne:JNEFlat');
+        $this->travel(11)->minutes();
+        $this->assertSame('Jl. Merdeka No. 1', data_get($this->storedCheckout(), 'shipping_address.street_address'));
+
+        $this->whileQuoting = fn () => DB::table('sessions')->where('id', $this->browserSession)->delete();
+
+        $this->assertRefused($this->placeOrder('web', $buyer), 'web', 'Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.');
+
+        // The refused submit brings back no checkout.
+        $this->assertNull(session()->get('checkout'));
+        $this->assertNull(data_get($this->storedCheckout(), 'shipping_address'));
+    }
+
+    /**
+     * The order stores the pick as the provider quotes it at placement: the
+     * same service at the same freight, with today's cashback and fees for
+     * Komerce Store Order.
+     */
+    #[DataProvider('channels')]
+    public function test_the_order_books_the_parcel_on_the_terms_quoted_at_placement(string $channel): void
+    {
+        $this->quoteThroughDelivery();
+        $buyer = $this->buyerWhoPicked($channel, 'jne:JNEFlat');
+
+        $this->tariffs = [[...self::tariff('JNE', 'JNEFlat', 12000), 'shipping_cashback' => 1500, 'shipping_cost_net' => 10500]];
+        $this->travel(11)->minutes();
+
+        $this->placeOrderOk($channel, $buyer);
+
+        $shipment = OrderShipment::query()->sole();
+        $this->assertSame(12000, (int) $shipment->cost);
+        $this->assertSame(1500, data_get($shipment->metadata, 'rate.shipping_cashback'));
+        $this->assertSame(10500, data_get($shipment->metadata, 'rate.shipping_cost_net'));
+
+        $order = Order::query()->sole();
+        $order->update(['payment_status' => PaymentStatus::Paid]);
+        resolve(IssueOrderFulfillment::class)->handle($order->fresh());
+
+        Http::assertSent(static fn (Request $request): bool => str_contains($request->url(), '/order/api/v1/orders/store')
+            && data_get($request->data(), 'shipping_cost') === 12000
+            && data_get($request->data(), 'shipping_cashback') === 1500);
+    }
+
     #[DataProvider('channels')]
     public function test_a_courier_switched_off_while_the_provider_answers_is_not_sold(string $channel): void
     {
@@ -416,6 +528,33 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
         $tab->put('checkout.shipping_address', $address);
         $tab->save();
         resolve(AttachCartShippingAddress::class)->handle(Cart::query()->sole(), $address);
+    }
+
+    /**
+     * The web buyer's browser: every request carries the same session
+     * cookie, and the session is saved in the database.
+     */
+    private function inBrowserSession(): void
+    {
+        config(['session.driver' => 'database']);
+        $this->app['session']->forgetDrivers();
+        $this->app->forgetInstance('session.store');
+
+        $this->browserSession = Str::random(40);
+        $this->withCookie((string) config('session.cookie'), $this->browserSession);
+    }
+
+    /**
+     * The checkout the database holds for the browser's session; null when
+     * it holds no session.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function storedCheckout(): ?array
+    {
+        $payload = DB::table('sessions')->where('id', $this->browserSession)->value('payload');
+
+        return is_string($payload) ? (array) (json_decode((string) base64_decode($payload), true)['checkout'] ?? []) : null;
     }
 
     private function orderedStreet(): ?string

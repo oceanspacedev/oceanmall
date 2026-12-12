@@ -113,13 +113,14 @@ final class ParcelHandover
     private function carried(Order $order, Collection $live, Collection $stale, callable $counts): ?array
     {
         $order->loadMissing('items');
+        $parcelsOnRecord = $live->concat($stale);
         $parcels = [];
         $items = [];
 
         foreach (OrderShipping::query()->where('order_id', $order->id)->get()->filter($counts) as $row) {
             $tracking = strtolower(trim((string) $row->tracking_number));
 
-            if ($tracking !== '' && $live->concat($stale)->contains(static fn (OrderShipment $s): bool => self::carriesResi($s, $tracking))) {
+            if ($tracking !== '' && $parcelsOnRecord->contains(static fn (OrderShipment $s): bool => self::carriesResi($s, $tracking))) {
                 continue;
             }
 
@@ -130,11 +131,12 @@ final class ParcelHandover
             }
 
             array_push($items, ...$linkedItems->modelKeys());
+            $products = $linkedItems->map(static fn ($item): string => $item->product_type.':'.$item->product_id)->all();
 
             foreach ($live as $shipment) {
                 $shipment->loadMissing('lines');
 
-                if ($shipment->lines->contains(static fn ($line): bool => $linkedItems->contains(static fn ($item): bool => (int) $item->product_id === (int) $line->purchasable_id && (string) $item->product_type === (string) $line->purchasable_type))) {
+                if ($shipment->lines->contains(static fn ($line): bool => in_array($line->purchasable_type.':'.$line->purchasable_id, $products, true))) {
                     $parcels[] = (int) $shipment->id;
                 }
             }

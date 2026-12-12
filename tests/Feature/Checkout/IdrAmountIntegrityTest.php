@@ -99,7 +99,8 @@ final class IdrAmountIntegrityTest extends TestCase
         ]);
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'komerce', 'is_enabled' => true]);
         $inventory = Inventory::factory()->create(['is_default' => true]);
-        Zone::factory()->create(['is_enabled' => true])->countries()->attach($inventory->country_id);
+        $zone = Zone::factory()->create(['is_enabled' => true]);
+        $zone->countries()->attach($inventory->country_id);
         $product = Product::factory()->standard()->create(['name' => 'Kopi Cirebon 500g']);
         $product->mutateStock($inventory->id, 5);
 
@@ -129,15 +130,7 @@ final class IdrAmountIntegrityTest extends TestCase
                 'phone_number' => '081234567890',
                 'rajaongkir_destination_id' => '152',
             ],
-            'shipping_option' => [[
-                'id' => 'jne:REG',
-                'name' => 'Reguler',
-                'price' => 18000,
-                'amount' => 18000,
-                'service_code' => 'jne:REG',
-                'carrier_code' => 'jne',
-                'currency' => 'IDR',
-            ]],
+            'shipping_option' => [$this->pickedStoreOption($zone, $inventory->country_id, 18000)],
             'payment' => [[
                 'id' => $paymentMethod->id,
                 'driver' => 'komerce',

@@ -1104,17 +1104,7 @@ final class CheckoutController extends Controller
         }
         unset($draft);
 
-        $fetchRates = resolve(FetchDeliveryRates::class);
-        $buildPackages = resolve(BuildShippingPackages::class);
-        $deliveryOptionsByShipment = [];
-
-        foreach ($plan->shipments as $shipmentDraft) {
-            $shipmentPackages = $buildPackages->handleFromLines($shipmentDraft->lines);
-            $rates = $fetchRates->handle($shippingAddress, $shipmentPackages, $shipmentDraft->inventory_id, ShipmentItemValue::forCart($cart, $shipmentDraft->lines));
-            $deliveryOptionsByShipment[$shipmentDraft->inventory_id] = $rates;
-        }
-
-        return [$allocationArray, $deliveryOptionsByShipment];
+        return [$allocationArray, resolve(FetchDeliveryRates::class)->forPlan($plan, $shippingAddress, $cart)];
     }
 
     /**

@@ -101,7 +101,8 @@ final class CartCouponTest extends TestCase
     {
         $country = Country::query()->where('cca2', 'ID')->first()
             ?? Country::factory()->create(['cca2' => 'ID', 'name' => 'Indonesia']);
-        Zone::factory()->create(['is_enabled' => true])->countries()->attach($country->id);
+        $zone = Zone::factory()->create(['is_enabled' => true]);
+        $zone->countries()->attach($country->id);
         $taxZone = TaxZone::query()->create([
             'country_id' => $country->id,
             'is_tax_inclusive' => true,
@@ -145,6 +146,8 @@ final class CartCouponTest extends TestCase
             'is_enabled' => true,
         ]);
 
+        $delivery = $this->pickedStoreOption($zone, $country->id, 11_000);
+
         $checkout = [
             'shipping_address' => [
                 'first_name' => 'Rina',
@@ -156,13 +159,7 @@ final class CartCouponTest extends TestCase
                 'country_id' => $country->id,
                 'phone_number' => '081298765432',
             ],
-            'shipping_option' => [[
-                'id' => 'manual:reg',
-                'service_code' => 'manual:reg',
-                'carrier_code' => 'manual',
-                'name' => 'Reguler',
-                'price' => 11_000,
-            ]],
+            'shipping_option' => [$delivery],
             'allocation' => [[
                 'inventory_id' => $inventory->id,
                 'inventory_name' => $inventory->name,
@@ -173,13 +170,7 @@ final class CartCouponTest extends TestCase
                 ]],
             ]],
             'shipping_options_by_shipment' => [
-                $inventory->id => [
-                    'id' => 'manual:reg',
-                    'service_code' => 'manual:reg',
-                    'carrier_code' => 'manual',
-                    'name' => 'Reguler',
-                    'price' => 11_000,
-                ],
+                $inventory->id => $delivery,
             ],
             'payment' => [[
                 'id' => $method->id,

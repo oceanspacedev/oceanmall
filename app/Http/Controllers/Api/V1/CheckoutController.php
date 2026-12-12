@@ -6,7 +6,6 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Cart\RefreshCartLines;
 use App\Actions\Checkout\AttachCartShippingAddress;
-use App\Actions\Checkout\BuildShippingPackages;
 use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Checkout\FetchPaymentMethods;
 use App\Actions\Checkout\InitiateOrderPayment;
@@ -36,7 +35,6 @@ use App\Support\CustomerCart;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\CustomerCheckoutState;
 use App\Support\OrderPaymentType;
-use App\Support\ShipmentItemValue;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -518,16 +516,7 @@ final class CheckoutController extends Controller
             return ['plan' => null, 'by_shipment' => [], 'rates' => []];
         }
 
-        $byShipment = [];
-
-        foreach ($plan->shipments as $shipment) {
-            $byShipment[$shipment->inventory_id] = resolve(FetchDeliveryRates::class)->handle(
-                $address,
-                resolve(BuildShippingPackages::class)->handleFromLines($shipment->lines),
-                $shipment->inventory_id,
-                ShipmentItemValue::forCart($cart, $shipment->lines),
-            );
-        }
+        $byShipment = resolve(FetchDeliveryRates::class)->forPlan($plan, $address, $cart);
 
         $rates = $byShipment[$plan->shipments[0]->inventory_id];
 

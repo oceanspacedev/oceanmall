@@ -315,14 +315,7 @@ final class Fase3GovernanceFinanceTest extends TestCase
                 'phone_number' => '081200001111',
                 'country_id' => $country->id,
             ],
-            'shipping_option' => [[
-                'id' => null,
-                'name' => 'Flat Ongkir',
-                'price' => 0,
-                'amount' => 0,
-                'service_code' => 'flat',
-                'carrier_code' => 'manual',
-            ]],
+            'shipping_option' => [$this->pickedStoreOption($zone, $country->id, 0)],
             'allocation_plan' => new AllocationPlan([
                 new ShipmentDraft($inventory->id, [['purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 1]], 1000),
             ]),

@@ -278,7 +278,7 @@ final class MarginReportTest extends TestCase
         $this->actingAs($customer);
         $order = resolve(CreateOrder::class)->handle([
             'shipping_address' => ['first_name' => 'Rina', 'last_name' => 'Pratiwi', 'street_address' => 'Jl. Sudirman 10', 'city' => 'Jakarta', 'state' => 'JK', 'postal_code' => '10110', 'phone_number' => '081234567890', 'country_id' => $country->id],
-            'shipping_option' => [['id' => $option->id, 'name' => 'Reguler', 'price' => 15000, 'amount' => 15000, 'driver' => 'manual']],
+            'shipping_option' => [['id' => $option->id, 'name' => 'Reguler', 'price' => 15000, 'amount' => 15000, 'driver' => 'manual', 'carrier_id' => $carrier->id]],
             'allocation_plan' => new AllocationPlan([new ShipmentDraft($warehouse->id, [['purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 1]])]),
             'payment' => [['id' => $method->id, 'driver' => 'manual', 'title' => 'Transfer']],
         ], $cart);

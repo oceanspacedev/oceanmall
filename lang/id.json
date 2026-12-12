@@ -46,6 +46,7 @@
     "Reset your password": "Setel ulang kata sandi Anda",
     "results": "hasil",
     "Selected option is no longer available.": "Opsi pengiriman yang dipilih sudah tidak tersedia.",
+    "The shipping price changed. Please select the delivery option again.": "Ongkos kirim kurir yang dipilih berubah. Pilih lagi opsi pengirimannya.",
     "Selected payment method is no longer available.": "Metode pembayaran yang dipilih sudah tidak tersedia.",
     "Server Error": "Terjadi Kesalahan Server",
     "Service Unavailable": "Layanan Tidak Tersedia",

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Checkout;
 
+use App\DTO\AllocationPlan;
 use App\Shipping\SelectedRate;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
@@ -12,8 +13,10 @@ use App\Support\CarrierLogos;
 use App\Support\CourierServiceExplainer;
 use App\Support\EnabledCarriers;
 use App\Support\OperatorSwitch;
+use App\Support\ShipmentItemValue;
 use Illuminate\Support\Collection;
 use Shopper\Cart\CartSessionManager;
+use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Country;
 use Shopper\Core\Models\Inventory;
@@ -96,6 +99,30 @@ final readonly class FetchDeliveryRates
     }
 
     /**
+     * What checkout offers each package of the plan, keyed by inventory id:
+     * quoted from the package's warehouse for its lines and their goods value.
+     *
+     * @param  array<string, mixed>  $shippingAddress
+     * @return array<int, array<int, array<string, mixed>>>
+     */
+    public function forPlan(AllocationPlan $plan, array $shippingAddress, Cart $cart): array
+    {
+        $buildPackages = resolve(BuildShippingPackages::class);
+        $rates = [];
+
+        foreach ($plan->shipments as $shipment) {
+            $rates[$shipment->inventory_id] = $this->handle(
+                $shippingAddress,
+                $buildPackages->handleFromLines($shipment->lines),
+                $shipment->inventory_id,
+                ShipmentItemValue::forCart($cart, $shipment->lines),
+            );
+        }
+
+        return $rates;
+    }
+
+    /**
      * Store setting (config shopper.shipping.fallback_to_zone_options): offer
      * Shopper's zone options when a configured provider returns nothing.
      */
@@ -140,7 +167,8 @@ final readonly class FetchDeliveryRates
 
         try {
             foreach ($chains as $owner => $drivers) {
-                [$couriers, $excluded] = $this->courierCodes($owner, $zone);
+                [$offered, $excluded] = $this->carriersOffered($owner, $zone);
+                $couriers = $offered->map(static fn (Carrier $carrier): string => EnabledCarriers::courierCode($carrier))->all();
                 $previousFailure = $this->context->lastFailure();
                 $chainFailure = null;
                 $chainSucceeded = false;
@@ -162,7 +190,7 @@ final readonly class FetchDeliveryRates
                         continue;
                     }
 
-                    $formatted = $this->formatProviderRates($rates, $driver, $owner, count($chains) > 1);
+                    $formatted = $this->formatProviderRates($rates, $driver, $owner, $offered, count($chains) > 1);
 
                     if ($formatted !== []) {
                         $chainSucceeded = true;
@@ -186,13 +214,13 @@ final readonly class FetchDeliveryRates
     }
 
     /**
-     * Courier codes of the enabled carriers a driver owns (narrowed to the
-     * zone when it has a zone), and of the ones it must not quote: switched
+     * The enabled carriers a driver owns (narrowed to the zone when it has a
+     * zone), oldest first, and the courier codes it must not quote: switched
      * off by staff, or not delivering in the zone.
      *
-     * @return array{0: list<string>, 1: list<string>}
+     * @return array{0: Collection<int, Carrier>, 1: list<string>}
      */
-    private function courierCodes(string $owner, ?Zone $zone): array
+    private function carriersOffered(string $owner, ?Zone $zone): array
     {
         $carriers = Carrier::query()->where('driver', $owner)->orderBy('id')->get();
         $zoneCarrierIds = $zone instanceof Zone ? $zone->carriers()->allRelatedIds()->all() : null;
@@ -200,20 +228,21 @@ final readonly class FetchDeliveryRates
         [$offered, $withdrawn] = $carriers->partition(static fn (Carrier $carrier): bool => (bool) $carrier->is_enabled
             && ($zoneCarrierIds === null || in_array($carrier->id, $zoneCarrierIds, false)));
         $codes = static fn (Carrier $carrier): string => EnabledCarriers::courierCode($carrier);
-        $offeredCodes = $offered->map($codes)->values()->all();
 
-        return [$offeredCodes, array_values(array_diff($withdrawn->map($codes)->all(), $offeredCodes))];
+        return [$offered->values(), array_values(array_diff($withdrawn->map($codes)->all(), $offered->map($codes)->all()))];
     }
 
     /**
+     * A rate is sold through the carrier that offers its courier here (the
+     * chain owner's, enabled and in the zone): never through another row of
+     * the same courier that staff switched off or took out of the zone.
+     *
      * @param  Collection<int, ShippingRate>|iterable<mixed>  $rates
+     * @param  Collection<int, Carrier>  $carriers  The chain owner's offered carriers, oldest first
      * @return array<int, array<string, mixed>>
      */
-    private function formatProviderRates(iterable $rates, ShippingDriver $driver, string $owner, bool $namespaced = false): array
+    private function formatProviderRates(iterable $rates, ShippingDriver $driver, string $owner, Collection $carriers, bool $namespaced = false): array
     {
-        // Only the chain owner's carriers: another driver may own the same
-        // courier code (a namespaced 'rajaongkir-jne' next to 'jne').
-        $carriers = Carrier::query()->where('driver', $owner)->orderBy('id')->get();
         $logos = resolve(CarrierLogos::class);
         $formatted = [];
 

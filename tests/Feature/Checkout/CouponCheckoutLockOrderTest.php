@@ -51,7 +51,8 @@ final class CouponCheckoutLockOrderTest extends TestCase
         $currency = Currency::query()->where('code', $code)->first()
             ?? Currency::factory()->create(['code' => $code, 'name' => $code, 'symbol' => $code, 'format' => '1,234.56']);
         $country = Country::query()->where('cca2', 'ID')->first() ?? Country::factory()->create(['cca2' => 'ID']);
-        Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id])->countries()->attach($country->id);
+        $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
+        $zone->countries()->attach($country->id);
         $inventory = Inventory::factory()->create(['is_default' => true, 'country_id' => $country->id]);
         $product = Product::factory()->standard()->create();
         Price::query()->create(['priceable_type' => $product->getMorphClass(), 'priceable_id' => $product->id, 'amount' => 50000, 'currency_id' => $currency->id]);
@@ -68,6 +69,7 @@ final class CouponCheckoutLockOrderTest extends TestCase
         $this->postJson('/api/v1/cart/coupon', ['code' => 'RAME10'])->assertOk();
         $cart = Cart::query()->where('customer_id', $user->id)->whereNull('completed_at')->firstOrFail();
         $method = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
+        $delivery = $this->pickedStoreOption($zone, $country->id, 10000);
 
         $statements = [];
         $recording = false;
@@ -85,7 +87,7 @@ final class CouponCheckoutLockOrderTest extends TestCase
                 'first_name' => 'Budi', 'last_name' => 'Santoso', 'street_address' => 'Jl. Merdeka 1',
                 'postal_code' => '10110', 'city' => 'Jakarta', 'country_id' => $country->id, 'phone_number' => '081234567890',
             ],
-            'shipping_option' => [['id' => 1, 'name' => 'Reguler', 'price' => 10000]],
+            'shipping_option' => [$delivery],
             'allocation_plan' => new AllocationPlan([new ShipmentDraft($inventory->id, [[
                 'purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 1,
             ]])]),

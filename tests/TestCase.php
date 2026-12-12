@@ -2,8 +2,10 @@
 
 namespace Tests;
 
+use App\Actions\Checkout\FetchDeliveryRates;
 use App\CheckoutSession;
 use App\Integrations\Komerce\KomerceAddon;
+use App\Shipping\SelectedRate;
 use Database\Seeders\GranularPermissionsSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Cache;
@@ -11,7 +13,10 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Fortify\Features;
 use Shopper\Cart\CartManager;
 use Shopper\Cart\CartSessionManager;
+use Shopper\Core\Models\Carrier;
+use Shopper\Core\Models\CarrierOption;
 use Shopper\Core\Models\Setting;
+use Shopper\Core\Models\Zone;
 use Shopper\Database\Seeders\PermissionRoleTableSeeder;
 use Shopper\Database\Seeders\PermissionsTableSeeder;
 use Spatie\Permission\Models\Role;
@@ -81,6 +86,31 @@ abstract class TestCase extends BaseTestCase
         return $cart === null || $cart->lines->isEmpty()
             ? $shipping
             : (int) resolve(CartManager::class)->calculate($cart)->total + $shipping;
+    }
+
+    /**
+     * A store delivery option (a manual carrier's zone option) at this price,
+     * as checkout stores the buyer's pick of it: the order places only a
+     * delivery checkout offers.
+     *
+     * @return array<string, mixed>
+     */
+    protected function pickedStoreOption(Zone $zone, int $countryId, int $price): array
+    {
+        $carrier = Carrier::query()->create(['slug' => 'kurir-toko', 'name' => 'Kurir Toko', 'driver' => 'manual', 'is_enabled' => true]);
+        $zone->carriers()->attach($carrier->id);
+        $option = CarrierOption::query()->create([
+            'carrier_id' => $carrier->id,
+            'zone_id' => $zone->id,
+            'name' => 'Reguler',
+            'price' => $price,
+            'is_enabled' => true,
+        ]);
+
+        $quoted = SelectedRate::pick(resolve(FetchDeliveryRates::class)->handle(['country_id' => $countryId], []), $option->id);
+        $this->assertIsArray($quoted, 'Checkout offers the store option.');
+
+        return SelectedRate::fromQuote($quoted);
     }
 
     /**

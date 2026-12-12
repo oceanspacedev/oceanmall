@@ -6,6 +6,7 @@ namespace App\Actions;
 
 use App\Actions\Cart\RefreshCartLines;
 use App\Actions\Checkout\AttachCartShippingAddress;
+use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Checkout\SelectedShipmentRates;
 use App\Actions\Warehouse\SuggestAllocation;
 use App\CheckoutSession;
@@ -19,6 +20,7 @@ use App\Payment\PaymentMethodCatalog;
 use App\Shipping\AddressDestination;
 use App\Shipping\AddressRules;
 use App\Shipping\Contracts\NormalizesSelectedRates;
+use App\Shipping\PickedRateStatus;
 use App\Shipping\ShippingCapabilities;
 use App\Support\CheckoutAllocationContext;
 use App\Support\OrderTotalSplit;
@@ -80,19 +82,28 @@ final class CreateOrder
             $cart->update(['customer_id' => Auth::id()]);
         }
 
+        // What checkout offers the plan's packages now: the quote it still
+        // caches, else the provider's answer again. Asked before the order
+        // lock and transaction, so a slow provider holds neither, and what it
+        // caches survives a refused order.
+        $plannedForQuotes = rescue(fn (): AllocationPlan => $this->resolveAllocationPlan($cart, $checkout), null, false);
+        $quotes = $plannedForQuotes instanceof AllocationPlan
+            ? resolve(FetchDeliveryRates::class)->forPlan($plannedForQuotes, $checkout['shipping_address'], $cart)
+            : [];
+
         $lock = Cache::lock('checkout.create-order.'.$cart->id, 10);
 
         abort_unless($lock->get(), 409, __('A checkout is already in progress.'));
 
         try {
-            return DB::transaction(function () use ($cart, $checkout, $expectedTotal): Order {
+            return DB::transaction(function () use ($cart, $checkout, $expectedTotal, $plannedForQuotes, $quotes): Order {
                 $this->lockCoupon($cart);
 
                 try {
                     $this->validateAndRefreshCartLines($cart);
                     $droppedCoupon = $this->sanitizeCouponBeforeOrder($cart, $expectedTotal !== null);
 
-                    $allocationPlan = $this->resolveAllocationPlan($cart, $checkout);
+                    $allocationPlan = $plannedForQuotes ?? $this->resolveAllocationPlan($cart, $checkout);
 
                     // The plan (and the rates picked for it) was made for the
                     // cart as it was then. Every path that changes the cart
@@ -114,11 +125,16 @@ final class CreateOrder
                         422,
                         __('Please select a delivery option for all packages.'),
                     );
-                    abort_unless(
-                        resolve(SelectedShipmentRates::class)->offeredInZone($allocationPlan, $checkout),
-                        422,
-                        __('Selected option is no longer available.'),
-                    );
+
+                    // The buyer pays only a courier and price checkout offers
+                    // now: one the provider withdrew or repriced since its
+                    // quote expired, or that staff withdrew, is picked again.
+                    $refusal = match (resolve(SelectedShipmentRates::class)->offeredNow($allocationPlan, $checkout, $quotes)) {
+                        PickedRateStatus::Offered => null,
+                        PickedRateStatus::Repriced => __('The shipping price changed. Please select the delivery option again.'),
+                        PickedRateStatus::Withdrawn => __('Selected option is no longer available.'),
+                    };
+                    abort_if($refusal !== null, 422, (string) $refusal);
 
                     // Shopper takes the order address and the tax from the
                     // cart's address row: make it the address the customer

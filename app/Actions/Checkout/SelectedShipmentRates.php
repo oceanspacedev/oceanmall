@@ -6,10 +6,10 @@ namespace App\Actions\Checkout;
 
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
+use App\Shipping\PickedRateStatus;
 use App\Shipping\SelectedRate;
 use App\Support\OperatorSwitch;
 use App\Support\OrderPaymentType;
-use Shopper\Core\Models\Zone;
 
 /**
  * The shipping rate the customer picked for each package (shipment) of an
@@ -128,73 +128,73 @@ final class SelectedShipmentRates
     }
 
     /**
-     * Whether an enabled zone still delivers to the order's country, whoever
-     * quoted the packages' rates, and still offers every package's pick: its
-     * carrier still switched on and delivering there, and a store option
-     * (Shopper zone option of a manual carrier) still switched on at the
-     * price it was picked at. Pages quote again; an order written after that
-     * is checked here, without asking a provider again.
-     */
-    public function offeredInZone(AllocationPlan $plan, mixed $checkout): bool
-    {
-        $countryId = data_get($checkout, 'shipping_address.country_id');
-        $zone = is_numeric($countryId) ? resolve(ResolveZoneForCountry::class)->handle((int) $countryId) : null;
-
-        foreach ($plan->shipments as $shipmentDraft) {
-            if (! $zone instanceof Zone) {
-                return false;
-            }
-
-            $rate = $this->forShipment($shipmentDraft, $checkout, count($plan->shipments));
-            $zoneCarriers = $zone->carriers()->where('is_enabled', true);
-
-            if (($rate['driver'] ?? null) !== 'manual') {
-                $carrierId = $rate['carrier_id'] ?? null;
-
-                if (is_numeric($carrierId) && ! $zoneCarriers->whereKey((int) $carrierId)->exists()) {
-                    return false;
-                }
-
-                continue;
-            }
-
-            $id = $rate['service_code'] ?? $rate['id'] ?? null;
-            $offered = is_numeric($id) && $zone->shippingOptions()
-                ->whereKey((int) $id)
-                ->where('is_enabled', true)
-                ->where('price', (int) ($rate['amount'] ?? $rate['price'] ?? 0))
-                ->whereIn('carrier_id', $zoneCarriers->select(shopper_table('carriers').'.id'))
-                ->exists();
-
-            if (! $offered) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * Whether every package's picked rate is still quoted, at the price and
-     * cash-on-delivery terms it was picked at. A rate whose terms changed or
-     * that is no longer offered is picked again before an order charges it.
+     * Whether every package's pick is still quoted as it was picked. A rate
+     * whose terms changed or that is no longer offered is picked again before
+     * an order charges it.
      *
-     * @param  array<int|string, array<int, array<string, mixed>>>  $quotesByShipment  Keyed by inventory id
+     * @param  array<int|string, array<int, array<string, mixed>>>  $quotesByShipment  FetchDeliveryRates::forPlan()
      */
     public function stillQuoted(AllocationPlan $plan, mixed $checkout, array $quotesByShipment): bool
     {
+        return $this->compare($plan, $checkout, $quotesByShipment) === PickedRateStatus::Offered;
+    }
+
+    /**
+     * The picks held against what checkout offers the plan's packages now,
+     * for an order about to charge them. FetchDeliveryRates quotes provider
+     * couriers even for an address no enabled zone serves: no order is
+     * written for one.
+     *
+     * @param  array<int|string, array<int, array<string, mixed>>>  $quotesByShipment  FetchDeliveryRates::forPlan()
+     */
+    public function offeredNow(AllocationPlan $plan, mixed $checkout, array $quotesByShipment): PickedRateStatus
+    {
+        $countryId = data_get($checkout, 'shipping_address.country_id');
+
+        if ($plan->shipments !== []
+            && (! is_numeric($countryId) || resolve(ResolveZoneForCountry::class)->handle((int) $countryId) === null)) {
+            return PickedRateStatus::Withdrawn;
+        }
+
+        return $this->compare($plan, $checkout, $quotesByShipment);
+    }
+
+    /**
+     * Withdrawn when any package's pick is no longer quoted as picked (its
+     * service, the driver and store carrier quoting it, its COD terms),
+     * repriced when one is quoted at another price.
+     *
+     * @param  array<int|string, array<int, array<string, mixed>>>  $quotesByShipment
+     */
+    private function compare(AllocationPlan $plan, mixed $checkout, array $quotesByShipment): PickedRateStatus
+    {
+        $status = PickedRateStatus::Offered;
+
         foreach ($plan->shipments as $shipmentDraft) {
             $picked = $this->forShipment($shipmentDraft, $checkout, count($plan->shipments));
             $quote = SelectedRate::pick($quotesByShipment[$shipmentDraft->inventory_id] ?? [], SelectedRate::optionKeyOf($picked));
 
             if ($quote === null
-                || (int) ($quote['amount'] ?? 0) !== (int) ($picked['amount'] ?? $picked['price'] ?? 0)
+                || ($quote['driver'] ?? null) !== ($picked['driver'] ?? null)
+                || self::carrierId($quote) !== self::carrierId($picked)
                 || OrderPaymentType::rateSupportsCod($quote) !== OrderPaymentType::rateSupportsCod($picked)) {
-                return false;
+                return PickedRateStatus::Withdrawn;
+            }
+
+            if ((int) ($quote['amount'] ?? 0) !== (int) ($picked['amount'] ?? $picked['price'] ?? 0)) {
+                $status = PickedRateStatus::Repriced;
             }
         }
 
-        return true;
+        return $status;
+    }
+
+    /**
+     * @param  array<string, mixed>  $rate
+     */
+    private static function carrierId(array $rate): ?int
+    {
+        return is_numeric($rate['carrier_id'] ?? null) ? (int) $rate['carrier_id'] : null;
     }
 
     /**

@@ -293,6 +293,7 @@ final class Fase1BusinessFixesTest extends TestCase
         ]);
 
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
+        $delivery = $this->pickedStoreOption($zone, $country->id, 10000);
 
         $order = resolve(CreateOrder::class)->handle([
             'shipping_address' => [
@@ -304,7 +305,7 @@ final class Fase1BusinessFixesTest extends TestCase
                 'country_id' => $country->id,
                 'phone_number' => '081234567890',
             ],
-            'shipping_option' => [['id' => 1, 'name' => 'Reguler', 'price' => 10000]],
+            'shipping_option' => [$delivery],
             'allocation_plan' => new AllocationPlan([
                 new ShipmentDraft($inventory->id, [[
                     'purchasable_type' => $product->getMorphClass(),
@@ -400,7 +401,7 @@ final class Fase1BusinessFixesTest extends TestCase
     public function test_unpriced_and_external_products_cannot_enter_cart_and_create_order_refuses_unpublished_and_refreshes_price(): void
     {
         $currency = $this->idrCurrency();
-        [$country] = $this->seedIndonesiaZone($currency);
+        [$country, $zone] = $this->seedIndonesiaZone($currency);
         $inventory = Inventory::factory()->create(['is_default' => true, 'country_id' => $country->id]);
 
         $unpriced = Product::factory()->standard()->create();
@@ -449,6 +450,7 @@ final class Fase1BusinessFixesTest extends TestCase
         $price->update(['amount' => 125000]);
 
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
+        $delivery = $this->pickedStoreOption($zone, $country->id, 10000);
 
         $order = resolve(CreateOrder::class)->handle([
             'shipping_address' => [
@@ -460,7 +462,7 @@ final class Fase1BusinessFixesTest extends TestCase
                 'country_id' => $country->id,
                 'phone_number' => '081234567890',
             ],
-            'shipping_option' => [['id' => 1, 'name' => 'Reguler', 'price' => 10000]],
+            'shipping_option' => [$delivery],
             'allocation_plan' => new AllocationPlan([
                 new ShipmentDraft($inventory->id, [[
                     'purchasable_type' => $live->getMorphClass(),
@@ -503,7 +505,7 @@ final class Fase1BusinessFixesTest extends TestCase
                 'country_id' => $country->id,
                 'phone_number' => '081234567890',
             ],
-            'shipping_option' => [['id' => 1, 'name' => 'Reguler', 'price' => 10000]],
+            'shipping_option' => [$delivery],
             'allocation_plan' => new AllocationPlan([
                 new ShipmentDraft($inventory->id, [[
                     'purchasable_type' => $draft->getMorphClass(),

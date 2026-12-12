@@ -52,7 +52,11 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   and API), changing the cart, and absorbing / adopting a guest cart forget the picked delivery option,
   allocation plan and payment (web checkout keeps them when the same address is saved again).
   `CreateOrder::planMatchesCart()` is the backstop: an order is refused (422 "Your cart
-  changed...") unless the plan lists exactly the cart's products and quantities.
+  changed...") unless the plan lists exactly the cart's products and quantities. Place order also
+  re-quotes every package through `FetchDeliveryRates::forPlan()` (before the order lock; a fresh
+  cached quote is reused) and sells a pick only when that quote holds it with the same driver,
+  carrier, COD terms and price (`SelectedShipmentRates::offeredNow()`): otherwise 422 "Opsi
+  pengiriman ... sudah tidak tersedia" or, for a price change, "Ongkos kirim ... berubah".
   `NotifyOrderCustomer` is best effort and runs after commit: it never throws into its caller.
   A confirm-first card attempt (`App\Payment\ConfirmFirstAttempt`) freezes its `CheckoutPurchase`
   (lines, unit prices, coupon, address, rates, total, payment method) when prepared. Its return writes

@@ -114,7 +114,7 @@ final class CreateOrder
                         __('Please select a delivery option for all packages.'),
                     );
                     abort_unless(
-                        resolve(SelectedShipmentRates::class)->storeOptionsOffered($allocationPlan, $checkout),
+                        resolve(SelectedShipmentRates::class)->offeredInZone($allocationPlan, $checkout),
                         422,
                         __('Selected option is no longer available.'),
                     );

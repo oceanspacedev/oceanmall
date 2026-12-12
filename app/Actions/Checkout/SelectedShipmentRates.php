@@ -129,12 +129,13 @@ final class SelectedShipmentRates
 
     /**
      * Whether an enabled zone still delivers to the order's country, whoever
-     * quoted the packages' rates, and every package's store option (Shopper
-     * zone option of a manual carrier) is still offered there, switched on,
-     * by a carrier that still delivers there, at the price it was picked at.
-     * Pages quote again; an order written after that is checked here.
+     * quoted the packages' rates, and still offers every package's pick: its
+     * carrier still switched on and delivering there, and a store option
+     * (Shopper zone option of a manual carrier) still switched on at the
+     * price it was picked at. Pages quote again; an order written after that
+     * is checked here, without asking a provider again.
      */
-    public function storeOptionsOffered(AllocationPlan $plan, mixed $checkout): bool
+    public function offeredInZone(AllocationPlan $plan, mixed $checkout): bool
     {
         $countryId = data_get($checkout, 'shipping_address.country_id');
         $zone = is_numeric($countryId) ? resolve(ResolveZoneForCountry::class)->handle((int) $countryId) : null;
@@ -145,8 +146,15 @@ final class SelectedShipmentRates
             }
 
             $rate = $this->forShipment($shipmentDraft, $checkout, count($plan->shipments));
+            $zoneCarriers = $zone->carriers()->where('is_enabled', true);
 
             if (($rate['driver'] ?? null) !== 'manual') {
+                $carrierId = $rate['carrier_id'] ?? null;
+
+                if (is_numeric($carrierId) && ! $zoneCarriers->whereKey((int) $carrierId)->exists()) {
+                    return false;
+                }
+
                 continue;
             }
 
@@ -155,7 +163,7 @@ final class SelectedShipmentRates
                 ->whereKey((int) $id)
                 ->where('is_enabled', true)
                 ->where('price', (int) ($rate['amount'] ?? $rate['price'] ?? 0))
-                ->whereIn('carrier_id', $zone->carriers()->where('is_enabled', true)->select(shopper_table('carriers').'.id'))
+                ->whereIn('carrier_id', $zoneCarriers->select(shopper_table('carriers').'.id'))
                 ->exists();
 
             if (! $offered) {

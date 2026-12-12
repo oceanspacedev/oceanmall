@@ -41,7 +41,6 @@ use App\Support\ShipmentItemValue;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -407,7 +406,7 @@ final class CheckoutController extends Controller
         // does), so the order is never charged the previous address's rate.
         // The same address saved again (a saved address tapped once more)
         // keeps what was picked for it.
-        if (Arr::except((array) session()->get(CheckoutSession::SHIPPING_ADDRESS, []), 'saved_address_id') != $data) {
+        if (CheckoutPurchase::address((array) session()->get(CheckoutSession::SHIPPING_ADDRESS, [])) !== CheckoutPurchase::address($data)) {
             ConfirmFirstAttempts::dropForm();
             session()->forget([
                 CheckoutSession::SHIPPING_OPTION,

@@ -45,7 +45,7 @@ final readonly class CheckoutPurchase
             'cart' => $cart->id,
             'lines' => $lines,
             'coupon' => mb_strtolower(trim((string) $cart->coupon_code)),
-            'shipping_address' => Arr::except((array) data_get($checkout, 'shipping_address', []), 'saved_address_id'),
+            'shipping_address' => self::address((array) data_get($checkout, 'shipping_address', [])),
             'shipping_option' => data_get($checkout, 'shipping_option'),
             'shipping_options_by_shipment' => data_get($checkout, 'shipping_options_by_shipment'),
             'total' => $total,
@@ -53,5 +53,25 @@ final readonly class CheckoutPurchase
         ], JSON_THROW_ON_ERROR));
 
         return new self($hash, $total, $currency, $checkout);
+    }
+
+    /**
+     * The receiver as purchases compare it: blank fields left out, values
+     * trimmed, keys sorted, without the address-book row it was picked from.
+     * A saved address checkout applied by itself and the same address posted
+     * by the form are one receiver.
+     *
+     * @param  array<string, mixed>  $address
+     * @return array<string, mixed>
+     */
+    public static function address(array $address): array
+    {
+        $fields = array_filter(
+            array_map(static fn (mixed $value): mixed => is_scalar($value) ? trim((string) $value) : $value, Arr::except($address, 'saved_address_id')),
+            static fn (mixed $value): bool => $value !== null && $value !== '',
+        );
+        ksort($fields);
+
+        return $fields;
     }
 }

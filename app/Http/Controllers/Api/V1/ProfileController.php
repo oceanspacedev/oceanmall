@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Rules\CurrentPasswordWithAttemptLimit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -29,7 +30,7 @@ final class ProfileController extends Controller
             }],
             'phone_number' => ['nullable', 'string', 'max:20'],
             // The sign-in email moves the account: a token left on a lost phone must not hand it over.
-            ...($request->input('email') !== User::normalizeEmail((string) $user->email) ? ['current_password' => ['required', 'string', 'current_password:sanctum']] : []),
+            ...($request->input('email') !== User::normalizeEmail((string) $user->email) ? ['current_password' => ['required', 'string', new CurrentPasswordWithAttemptLimit($user)]] : []),
         ]);
         $user->fill(Arr::except($data, 'current_password'));
 

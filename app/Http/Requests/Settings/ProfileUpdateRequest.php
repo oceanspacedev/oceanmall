@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Settings;
 
-use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
 use App\Models\User;
+use App\Rules\CurrentPasswordWithAttemptLimit;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ProfileUpdateRequest extends FormRequest
 {
-    use PasswordValidationRules;
     use ProfileValidationRules;
 
     protected function prepareForValidation(): void
@@ -37,7 +36,7 @@ class ProfileUpdateRequest extends FormRequest
 
         // The sign-in email moves the account: a session left open must not hand it over.
         if ($this->input('email') !== User::normalizeEmail((string) $this->user()->email)) {
-            $rules['current_password'] = $this->currentPasswordRules();
+            $rules['current_password'] = ['required', 'string', new CurrentPasswordWithAttemptLimit($this->user())];
         }
 
         return $rules;

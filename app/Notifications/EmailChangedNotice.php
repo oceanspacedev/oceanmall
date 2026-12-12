@@ -44,7 +44,7 @@ final class EmailChangedNotice extends Notification implements ShouldQueue
         return (new MailMessage)
             ->subject('Email akun OceanMall kamu sudah diganti')
             ->greeting('Halo,')
-            ->line('Email untuk masuk ke akun OceanMall kamu baru saja diganti menjadi '.Str::mask($local, '*', 2).'@'.$domain.'.')
+            ->line('Email untuk masuk ke akun OceanMall kamu baru saja diganti menjadi '.Str::mask($local, '*', min(2, mb_strlen($local) - 1)).'@'.$domain.'.')
             ->line('Kalau bukan kamu yang menggantinya, segera hubungi kami supaya akunmu bisa kami amankan.')
             ->action('Hubungi kami', route('legal.support'))
             ->line('Kalau memang kamu yang menggantinya, abaikan email ini.');

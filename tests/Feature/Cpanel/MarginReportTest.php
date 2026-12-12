@@ -156,7 +156,7 @@ final class MarginReportTest extends TestCase
 
     /**
      * An order holding PPN without tax lines does not say whether the PPN
-     * was inside the prices: the report takes the lowest profit (PPN inside)
+     * was inside the prices: the report takes the stored PPN as inside them
      * and says which orders it could not split.
      */
     public function test_an_order_whose_tax_lines_do_not_prove_the_ppn_mode_is_disclosed(): void
@@ -176,36 +176,74 @@ final class MarginReportTest extends TestCase
         $csv = $this->actingAs($admin)
             ->get(route('cpanel.reports.finance.export', ['tab' => 'margin', 'format' => 'csv', 'from' => now()->subDay()->toDateString(), 'to' => now()->toDateString()]))
             ->streamedContent();
-        $this->assertStringContainsString('Perkiraan: PPN dianggap di dalam harga', $csv);
+        $this->assertStringContainsString('Perkiraan: PPN tercatat dianggap di dalam harga', $csv);
         Livewire::actingAs($admin)
             ->test(OrderSummary::class, ['order' => $order])
             ->assertViewHas('ppnProven', false)
             ->assertSee('Ongkir & PPN perkiraan');
     }
 
-    /** @return array<string, array{int}> */
-    public static function untaxedLines(): array
-    {
-        return [
-            'PPN added to the price' => [100000],
-            'PPN inside the price' => [111000],
-        ];
-    }
-
     /**
-     * Without tax lines the parcel's recorded freight still proves where the
-     * PPN sat: the total minus goods minus that freight leaves the PPN (added
-     * on top) or nothing (inside the prices).
+     * Without tax lines the parcel's recorded freight still proves PPN added
+     * on top: the total minus goods minus that freight leaves the stored PPN.
      */
-    #[DataProvider('untaxedLines')]
-    public function test_the_parcel_freight_proves_the_ppn_mode_without_tax_lines(int $unitPrice): void
+    public function test_the_parcel_freight_proves_ppn_added_on_top(): void
     {
-        $this->paidOrder($unitPrice, true, taxLine: false);
+        $this->paidOrder(100000, true, taxLine: false);
 
         $report = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now());
 
         $this->assertSame(0, $report['summary']['unproven_orders']);
         $this->assertSame([15000, 100000, 40000], [$report['rows'][0]['shipping'], $report['rows'][0]['item_revenue'], $report['rows'][0]['gross_profit']]);
+    }
+
+    /** @return array<string, array{int, int}> */
+    public static function ppnInsideThePrices(): array
+    {
+        return [
+            'the country PPN stored' => [11000, 40000],
+            'no PPN stored: province PPN, country rate 0' => [0, 51000],
+        ];
+    }
+
+    /**
+     * An order from before checkout kept its tax: Rp111.000 goods with the
+     * province's PPN inside, Rp15.000 freight on its parcel. The freight
+     * proves the shipping, not the PPN inside the goods, which the order
+     * stored by the country's zone. Every screen says the split is an
+     * estimate and none calls its profit the lowest.
+     */
+    #[DataProvider('ppnInsideThePrices')]
+    public function test_the_parcel_freight_does_not_prove_the_ppn_inside_the_prices(int $storedPpn, int $estimatedProfit): void
+    {
+        $order = $this->paidOrder(111000, true, taxLine: false);
+        $order->update(['tax_amount' => $storedPpn]);
+        $finance = resolve(FinanceReportService::class);
+
+        $report = $finance->profitAndMargin(now()->subDay(), now());
+
+        $this->assertSame([1, false], [$report['summary']['unproven_orders'], $report['rows'][0]['ppn_proven']]);
+        $this->assertSame([15000, $storedPpn, $estimatedProfit], [$report['rows'][0]['shipping'], $report['rows'][0]['ppn'], $report['rows'][0]['gross_profit']]);
+        $this->assertSame(1, $finance->promoRoi(now()->subDay(), now())['summary']['unproven_orders']);
+        $admin = $this->admin();
+        $this->actingAs($admin)
+            ->get(route('shopper.reports.finance'))
+            ->assertSee('1 pesanan memakai ongkir & PPN perkiraan')
+            ->assertDontSee('terendah');
+        Livewire::actingAs($admin)
+            ->test(FinanceReports::class)
+            ->call('setTab', 'promo')
+            ->assertSee('1 pesanan memakai margin perkiraan')
+            ->assertDontSee('terendah');
+        $csv = $this->actingAs($admin)
+            ->get(route('cpanel.reports.finance.export', ['tab' => 'margin', 'format' => 'csv', 'from' => now()->subDay()->toDateString(), 'to' => now()->toDateString()]))
+            ->streamedContent();
+        $this->assertStringContainsString('Perkiraan: PPN tercatat dianggap di dalam harga', $csv);
+        Livewire::actingAs($admin)
+            ->test(OrderSummary::class, ['order' => $order->fresh()])
+            ->assertViewHas('ppnProven', false)
+            ->assertSee('Ongkir & PPN perkiraan')
+            ->assertDontSee('terendah');
     }
 
     /**
@@ -256,7 +294,7 @@ final class MarginReportTest extends TestCase
      * An order from before checkout kept its tax: its tax lines say PPN
      * inside the prices (the country's zone), its parcel says Rp15.000
      * freight, and Rp138.210 cannot be both. Nothing is proven: the report
-     * takes the lowest profit and says so, and the order page shows the
+     * takes the stored PPN as inside the prices and says so, and the order page shows the
      * parcel's cost and the freight the total holds as two lines.
      */
     public function test_tax_lines_the_parcel_freight_contradicts_prove_nothing(): void
@@ -318,7 +356,7 @@ final class MarginReportTest extends TestCase
         $csv = $this->actingAs($admin)
             ->get(route('cpanel.reports.finance.export', ['tab' => 'margin', 'format' => 'csv', 'from' => now()->subDay()->toDateString(), 'to' => now()->toDateString()]))
             ->streamedContent();
-        $this->assertStringContainsString('Perkiraan: PPN dianggap di dalam harga', $csv);
+        $this->assertStringContainsString('Perkiraan: PPN tercatat dianggap di dalam harga', $csv);
         Livewire::actingAs($admin)
             ->test(OrderSummary::class, ['order' => $order->fresh()])
             ->assertSeeInOrder(['Pengiriman (perkiraan)', '27.210', 'Pajak (perkiraan)', '11.000']);

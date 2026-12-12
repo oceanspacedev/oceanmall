@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Cpanel;
 
+use App\Actions\Shipping\SyncOrderShippingFromShipments;
 use App\Models\OrderShipment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -164,6 +165,84 @@ final class PickListTest extends TestCase
         $this->assertSame([
             ['inventory_id' => $jakarta->id, 'name' => 'Gudang Jakarta (JKT)', 'items' => [
                 ['name' => 'Barang SKU-SHIRT', 'sku' => 'SKU-SHIRT', 'qty' => 1, 'orders' => ['ORD-BOOKED']],
+            ]],
+        ], $this->pickList($order));
+    }
+
+    /**
+     * The provider sync mirrors a booked parcel into Shopper as "in transit"
+     * under the parcel's own resi. That mirror is not a pickup: the goods stay
+     * on the list until the provider reports the courier collected them.
+     */
+    public function test_a_booked_provider_parcel_stays_on_the_list_until_the_courier_collects_it(): void
+    {
+        $order = $this->order('ORD-SYNCED', OrderStatus::Processing, PaymentStatus::Paid);
+        $shirt = $this->item($order, 'SKU-SHIRT', 1);
+        $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
+        $parcel = $this->parcel($order, $jakarta, [[$shirt, 1]], status: 'labeled');
+        $parcel->update(['driver' => 'komerce', 'awb' => 'KOM-LABEL-1']);
+
+        resolve(SyncOrderShippingFromShipments::class)->handle($order);
+
+        $this->assertSame(ShipmentStatus::InTransit, OrderShipping::query()->where('order_id', $order->id)->sole()->status);
+        $this->assertSame([
+            ['inventory_id' => $jakarta->id, 'name' => 'Gudang Jakarta (JKT)', 'items' => [
+                ['name' => 'Barang SKU-SHIRT', 'sku' => 'SKU-SHIRT', 'qty' => 1, 'orders' => ['ORD-SYNCED']],
+            ]],
+        ], $this->pickList($order));
+
+        $parcel->update(['status' => 'picked_up']);
+        resolve(SyncOrderShippingFromShipments::class)->handle($order);
+
+        $this->assertSame([], $this->pickList($order));
+    }
+
+    public function test_unassigned_lines_of_one_product_are_added_up(): void
+    {
+        $order = $this->order('ORD-TWO-LINES', OrderStatus::Processing, PaymentStatus::Paid);
+        $this->item($order, 'SKU-SHIRT', 2);
+        $this->item($order, 'SKU-SHIRT', 3);
+
+        $this->assertSame([
+            ['inventory_id' => null, 'name' => 'Gudang belum ditentukan', 'items' => [
+                ['name' => 'Barang SKU-SHIRT', 'sku' => 'SKU-SHIRT', 'qty' => 5, 'orders' => ['ORD-TWO-LINES']],
+            ]],
+        ], $this->pickList($order));
+    }
+
+    /**
+     * A legacy order without parcels shipped one line through Shopper: only
+     * that line left, the other still waits to be picked.
+     */
+    public function test_a_legacy_order_still_picks_the_lines_its_shipment_did_not_carry(): void
+    {
+        $order = $this->order('ORD-PARTIAL', OrderStatus::Processing, PaymentStatus::Paid);
+        $gone = $this->item($order, 'SKU-GONE', 1, productId: 21);
+        $this->item($order, 'SKU-WAITING', 1, productId: 22);
+        $shipping = OrderShipping::query()->create(['order_id' => $order->id, 'tracking_number' => 'JNE-4', 'status' => ShipmentStatus::PickedUp, 'shipped_at' => now()]);
+        $gone->update(['order_shipping_id' => $shipping->id]);
+
+        $this->assertSame([
+            ['inventory_id' => null, 'name' => 'Gudang belum ditentukan', 'items' => [
+                ['name' => 'Barang SKU-WAITING', 'sku' => 'SKU-WAITING', 'qty' => 1, 'orders' => ['ORD-PARTIAL']],
+            ]],
+        ], $this->pickList($order));
+    }
+
+    /**
+     * Shopper's label form books a resi and leaves the shipment pending until
+     * the courier collects it: a booking is not a pickup.
+     */
+    public function test_a_legacy_order_with_a_label_awaiting_pickup_is_picked(): void
+    {
+        $order = $this->order('ORD-LABEL', OrderStatus::Processing, PaymentStatus::Paid);
+        $item = $this->item($order, 'SKU-LABEL', 1);
+        $shipping = OrderShipping::query()->create(['order_id' => $order->id, 'tracking_number' => 'JNE-5', 'status' => ShipmentStatus::Pending]);
+        $item->update(['order_shipping_id' => $shipping->id]);
+
+        $this->assertSame([
+            ['inventory_id' => null, 'name' => 'Gudang belum ditentukan', 'items' => [
+                ['name' => 'Barang SKU-LABEL', 'sku' => 'SKU-LABEL', 'qty' => 1, 'orders' => ['ORD-LABEL']],
             ]],
         ], $this->pickList($order));
     }

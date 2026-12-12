@@ -61,8 +61,9 @@ class OrderSummary extends BaseOrderSummary
         return view('livewire.shopper.order-summary', [
             'subtotal' => $grossItemsSubtotal,
             // The freight line the buyer sees on web and API; the profit uses
-            // the freight the order's total holds.
+            // the freight the order's total holds, shown apart when they differ.
             'shippingPrice' => $parcelFreight ?? $split->shipping,
+            'chargedShipping' => $split->shipping,
             'shippingOption' => $shippingOption,
             'taxAmount' => $split->ppn,
             'isTaxInclusive' => $split->taxInclusive === true,

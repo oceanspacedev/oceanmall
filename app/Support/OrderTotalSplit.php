@@ -12,16 +12,20 @@ use Shopper\Core\Models\Order;
  * costs), never from today's courier rates or tax settings.
  *
  * Checkout stores price_amount = items - discounts + freight, plus the PPN
- * when it was added on top (Shopper's Calculate pipeline). Each item's tax
- * line was computed with one of two formulas (SystemTaxProvider), so it
- * proves whether the PPN sat inside the prices or was added. Without such
- * lines, the parcels' recorded freight proves it when the total minus goods
- * minus that freight leaves exactly the PPN or nothing. When neither proves
- * the mode, the PPN is taken as inside the prices, the lowest profit, and
+ * when it was added on top (Shopper's Calculate pipeline), and records the
+ * freight it charged and the PPN mode (CHECKOUT_TOTALS). Older orders do not:
+ * each item's tax line was computed with one of two formulas
+ * (SystemTaxProvider), but from the country's tax zone while checkout may
+ * have used the province's, so the parcels' recorded freight must leave the
+ * same split. A mode the records contradict, or none at all, proves nothing:
+ * the PPN is taken as inside the prices, the lowest profit, and
  * $taxInclusive stays null so the caller can say so.
  */
 final readonly class OrderTotalSplit
 {
+    /** Order metadata key: {shipping: int, tax_inclusive: bool} as checkout charged them. */
+    public const string CHECKOUT_TOTALS = 'checkout_totals';
+
     /**
      * @param  bool|null  $taxInclusive  null when the order holds PPN its records do not place
      */
@@ -45,7 +49,7 @@ final readonly class OrderTotalSplit
         $itemsNet = (int) $order->items->sum(static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity - (int) ($item->discount_amount ?? 0));
         $ppn = (int) ($order->tax_amount ?? 0);
         $total = (int) $order->price_amount;
-        $taxInclusive = $ppn === 0 ? false : (self::taxLinesMode($order) ?? self::parcelMode($total - $itemsNet, $ppn, $parcelFreight));
+        $taxInclusive = $ppn === 0 ? false : self::ppnMode($order, $total - $itemsNet, $ppn, $parcelFreight);
         $shipping = max(0, $total - $itemsNet - ($taxInclusive === false ? $ppn : 0));
 
         return new self(
@@ -54,6 +58,39 @@ final readonly class OrderTotalSplit
             taxInclusive: $taxInclusive,
             itemRevenue: max(0, $total - $shipping - $ppn - $refunds),
         );
+    }
+
+    /**
+     * Whether the PPN sat inside the prices, when a record says so and the
+     * freight it leaves is the freight checkout charged, or else the one the
+     * parcels recorded.
+     *
+     * @param  int  $beyondGoods  the total minus the goods: freight, plus the PPN when added on top
+     */
+    private static function ppnMode(Order $order, int $beyondGoods, int $ppn, ?int $parcelFreight): ?bool
+    {
+        $checkout = self::checkoutTotals($order);
+        $freight = $checkout['shipping'] ?? $parcelFreight;
+        $inside = $checkout['tax_inclusive'] ?? self::taxLinesMode($order) ?? self::parcelMode($beyondGoods, $ppn, $freight);
+
+        if ($inside === null || $freight === null) {
+            return $inside;
+        }
+
+        return $beyondGoods - ($inside ? 0 : $ppn) === $freight ? $inside : null;
+    }
+
+    /**
+     * @return array{shipping?: int, tax_inclusive?: bool}
+     */
+    private static function checkoutTotals(Order $order): array
+    {
+        $metadata = is_string($order->metadata) ? json_decode($order->metadata, true) : $order->metadata;
+        $totals = is_array($metadata) ? ($metadata[self::CHECKOUT_TOTALS] ?? null) : null;
+
+        return is_array($totals) && is_int($totals['shipping'] ?? null) && is_bool($totals['tax_inclusive'] ?? null)
+            ? ['shipping' => $totals['shipping'], 'tax_inclusive' => $totals['tax_inclusive']]
+            : [];
     }
 
     /**

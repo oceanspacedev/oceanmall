@@ -18,6 +18,7 @@ use App\Shipping\AddressDestination;
 use App\Shipping\Contracts\NormalizesSelectedRates;
 use App\Shipping\ShippingCapabilities;
 use App\Support\CheckoutAllocationContext;
+use App\Support\OrderTotalSplit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -134,21 +135,19 @@ final class CreateOrder
                 $shipmentTotal = $this->storeShipments($order, $allocationPlan, $checkout);
                 $shippingPrice = $shipmentTotal ?? (int) data_get($checkout, 'shipping_option.0.price', 0);
 
-                // Shopper's CreateOrderTaxLinesAction overwrites tax_amount using pre-discount
-                // line subtotals; preserve the discounted cart tax so checkout, customer order,
-                // and cPanel order detail stay aligned to the rupiah.
-                $alignedTaxAmount = $cartContext->discountTotal > 0
-                    ? $cartContext->taxTotal
-                    : $order->tax_amount;
-
+                // Shopper's CreateOrderTaxLinesAction rewrites tax_amount from the
+                // country's tax zone and the pre-discount line subtotals; checkout
+                // taxed by the province, after discounts. The order keeps the tax
+                // the buyer was charged.
                 $order->update([
                     'customer_id' => $order->customer_id ?? Auth::id() ?? $cart->customer_id,
                     'shipping_option_id' => $this->shippingOptionId($checkout),
                     'payment_method_id' => data_get($checkout, 'payment.0.id'),
                     'price_amount' => $order->price_amount + $shippingPrice,
-                    'tax_amount' => $alignedTaxAmount,
+                    'tax_amount' => $cartContext->taxTotal,
                 ]);
 
+                $this->storeCheckoutTotals($order, $shippingPrice, $cartContext->taxInclusive);
                 $this->storeShippingAddressMetadata($order, $checkout);
                 $this->storePaymentMetadata($order, $checkout);
                 $this->storePaymentReference($order, $checkout);
@@ -229,6 +228,19 @@ final class CreateOrder
                     ->update(['unit_cost_amount' => max(0, (int) $costAmount)]);
             }
         }
+    }
+
+    /**
+     * The freight checkout charged and whether its PPN sat inside the prices:
+     * the order's tax lines follow the country's zone, not the province's
+     * checkout used (OrderTotalSplit).
+     */
+    private function storeCheckoutTotals(Order $order, int $shipping, bool $taxInclusive): void
+    {
+        $metadata = $this->decodeMetadata($order->getAttribute('metadata'));
+        $metadata[OrderTotalSplit::CHECKOUT_TOTALS] = ['shipping' => $shipping, 'tax_inclusive' => $taxInclusive];
+
+        $order->forceFill(['metadata' => json_encode($metadata, JSON_THROW_ON_ERROR)])->save();
     }
 
     private function storeShippingAddressMetadata(Order $order, mixed $checkout): void

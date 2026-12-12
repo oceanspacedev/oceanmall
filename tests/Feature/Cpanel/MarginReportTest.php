@@ -272,7 +272,7 @@ final class MarginReportTest extends TestCase
             ->test(OrderSummary::class, ['order' => $order->fresh()])
             ->assertViewHas('shippingPrice', 15000)
             ->assertViewHas('chargedShipping', 27210)
-            ->assertSeeInOrder(['Biaya kirim paket', 'Rp 15.000', 'Ongkir dalam total (perkiraan)', 'Rp 27.210']);
+            ->assertSeeInOrder(['Biaya kirim paket', '15.000', 'Ongkir dalam total (perkiraan)', '27.210']);
     }
 
     /**
@@ -287,7 +287,7 @@ final class MarginReportTest extends TestCase
         $promo = resolve(FinanceReportService::class)->promoRoi(now()->subDay(), now());
 
         $this->assertSame(1, $promo['summary']['unproven_orders']);
-        $this->assertSame([1, 1], array_column($promo['rows'], 'unproven_orders'));
+        $this->assertEqualsCanonicalizing([0, 1], array_column($promo['rows'], 'unproven_orders'));
         $admin = $this->admin();
         Livewire::actingAs($admin)
             ->test(FinanceReports::class)

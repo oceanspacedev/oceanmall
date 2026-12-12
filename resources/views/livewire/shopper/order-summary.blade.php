@@ -42,7 +42,7 @@
 
             <div class="flex items-center justify-between text-gray-500 dark:text-gray-400">
                 <span class="flex items-center gap-2">
-                    {{ __('shopper::words.shipping') }}
+                    {{ $shippingPrice === $chargedShipping ? __('shopper::words.shipping') : 'Biaya kirim paket' }}
                     @if ($carrierLogoUrl)
                         <img src="{{ $carrierLogoUrl }}" alt="" class="h-4 w-auto object-contain" />
                     @endif
@@ -51,6 +51,15 @@
                     {{ shopper_money_format($shippingPrice, $order->currency_code) }}
                 </span>
             </div>
+
+            @if ($shippingPrice !== $chargedShipping)
+                <div class="flex items-center justify-between text-gray-500 dark:text-gray-400">
+                    <span>Ongkir dalam total{{ $ppnProven ? '' : ' (perkiraan)' }}</span>
+                    <span class="font-medium text-gray-900 dark:text-white om-tabular">
+                        {{ shopper_money_format($chargedShipping, $order->currency_code) }}
+                    </span>
+                </div>
+            @endif
 
             @if ($taxAmount > 0)
                 <div class="flex items-center justify-between text-gray-500 dark:text-gray-400">

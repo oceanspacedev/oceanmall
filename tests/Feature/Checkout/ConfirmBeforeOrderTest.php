@@ -12,12 +12,10 @@ use App\Payment\Contracts\ConfirmsBeforeOrder;
 use App\Payment\Drivers\ConfirmFirstStripeDriver;
 use App\Support\OrderPaymentType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
-use RuntimeException;
 use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Enum\PaymentStatus;
@@ -31,11 +29,8 @@ use Shopper\Core\Models\Order;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Price;
 use Shopper\Core\Models\Zone;
-use Shopper\Payment\DataTransferObjects\PaymentResult;
-use Shopper\Payment\DataTransferObjects\WebhookResult;
-use Shopper\Payment\Drivers\Driver;
 use Shopper\Payment\Facades\Payment;
-use Shopper\Payment\Models\PaymentTransaction;
+use Tests\Support\CardPayDriver;
 use Tests\TestCase;
 
 /**
@@ -414,6 +409,52 @@ final class ConfirmBeforeOrderTest extends TestCase
         $this->assertSame(PaymentStatus::Paid, Order::query()->sole()->payment_status);
     }
 
+    /**
+     * The store delivers with its own couriers only, so no destination search:
+     * the destination an earlier courier checkout picked for the address is
+     * read by nobody and the form leaves it out.
+     */
+    #[DataProvider('unreadDestinations')]
+    public function test_tapping_the_same_address_keeps_the_card_payment_whatever_destination_no_courier_reads(string $heldBy): void
+    {
+        $this->driver->refunds = true;
+        $this->checkoutUntilPayment();
+        $destination = ['destination_id' => '1001', 'destination_label' => 'Cirebon', 'destination_driver' => 'rajaongkir'];
+
+        if ($heldBy === 'address book') {
+            User::query()->sole()->addresses()->sole()->update(['metadata' => json_encode($destination)]);
+            session()->forget(CheckoutSession::KEY);
+            $this->get(route('shop.checkout.index'))->assertOk();
+            $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+        } else {
+            session()->put(CheckoutSession::SHIPPING_ADDRESS, [...session(CheckoutSession::SHIPPING_ADDRESS), ...$destination]);
+        }
+
+        $this->get(route('shop.checkout.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('shippingCapabilities.destinationSearch', false)
+            ->where('shippingAddress.destination_id', null));
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
+
+        $this->post(route('shop.checkout.shipping-address'), [...self::ADDRESS, 'destination_id' => '', 'destination_label' => ''])
+            ->assertSessionHasNoErrors();
+
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']))->assertSessionHasNoErrors();
+
+        $this->assertSame([], $this->driver->refunded);
+        $this->assertSame(PaymentStatus::Paid, Order::query()->sole()->payment_status);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function unreadDestinations(): array
+    {
+        return [
+            'applied from the address book' => ['address book'],
+            'kept from a checkout the store quoted with a courier provider' => ['session'],
+        ];
+    }
+
     #[DataProvider('secondReturns')]
     public function test_two_returns_of_one_card_payment_have_one_outcome(string $meanwhile): void
     {
@@ -572,126 +613,5 @@ final class ConfirmBeforeOrderTest extends TestCase
 
         $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])
             ->assertSessionHasNoErrors();
-    }
-}
-
-/**
- * An embedded card gateway as a third party would add it.
- */
-final class CardPayDriver extends Driver implements ConfirmsBeforeOrder
-{
-    /** @var list<int> */
-    public array $preparedAmounts = [];
-
-    /** @var array<int, string> */
-    public array $attached = [];
-
-    /** @var list<string> */
-    public array $read = [];
-
-    /** @var array<string, int> */
-    public array $refunded = [];
-
-    public int $refundCalls = 0;
-
-    public bool $refunds = false;
-
-    /** The refund call gets no answer (timeout): nobody knows whether it went through. */
-    public bool $refundFails = false;
-
-    public ?PaymentStatus $status = PaymentStatus::Paid;
-
-    public function code(): string
-    {
-        return 'cardpay';
-    }
-
-    public function name(): string
-    {
-        return 'CardPay';
-    }
-
-    public function logo(): ?string
-    {
-        return null;
-    }
-
-    public function isConfigured(): bool
-    {
-        return true;
-    }
-
-    public function supportsWebhooks(): bool
-    {
-        return false;
-    }
-
-    public function supportsRefunds(): bool
-    {
-        return $this->refunds;
-    }
-
-    public function refundPayment(string $reference, int $amount, ?string $reason = null): PaymentResult
-    {
-        $this->refundCalls++;
-
-        if ($this->refundFails) {
-            throw new RuntimeException('cURL error 28: Operation timed out');
-        }
-
-        $this->refunded[$reference] = $amount;
-
-        return new PaymentResult(success: true, status: 'refunded', reference: $reference, amount: $amount);
-    }
-
-    public function initiatePayment(int $amount, string $currency, array $context = []): PaymentResult
-    {
-        return new PaymentResult(success: true, status: 'pending', reference: 'card_1', clientSecret: 'cs_card_1', amount: $amount);
-    }
-
-    public function handleWebhook(array $payload, array $headers = []): WebhookResult
-    {
-        return WebhookResult::ignored();
-    }
-
-    public function prepareBeforeOrder(int $amount, string $currency, array $context = []): array
-    {
-        $this->preparedAmounts[] = $amount;
-        $reference = 'card_'.count($this->preparedAmounts);
-
-        return ['reference' => $reference, 'data' => ['client_secret' => 'cs_'.$reference]];
-    }
-
-    public function returnReference(Request $request): ?string
-    {
-        $ref = $request->query('ref');
-
-        return is_string($ref) && $ref !== '' ? $ref : null;
-    }
-
-    public function confirmedStatus(
-        string $reference,
-        ?int $expectedAmount = null,
-        ?string $expectedCurrency = null,
-    ): ?PaymentStatus {
-        $this->read[] = $reference;
-
-        return $this->status;
-    }
-
-    public function attachOrder(Order $order, string $reference, PaymentStatus $status): void
-    {
-        $this->attached[$order->id] = $reference;
-
-        PaymentTransaction::query()->create([
-            'order_id' => $order->id,
-            'payment_method_id' => $order->payment_method_id,
-            'driver' => $this->code(),
-            'type' => 'capture',
-            'status' => 'success',
-            'amount' => $order->price_amount,
-            'currency_code' => $order->currency_code,
-            'reference' => $reference,
-        ]);
     }
 }

@@ -23,6 +23,7 @@ use Illuminate\Auth\Events\Verified;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Inertia\Testing\AssertableInertia as Assert;
 use Livewire\Livewire;
@@ -326,12 +327,15 @@ final class StandaloneAuditFixesTest extends TestCase
             'shipping_status' => ShippingStatus::Unfulfilled,
         ]);
 
+        Storage::fake('local');
+        Storage::disk('local')->put('payment-proofs/sample.jpg', 'sample-bytes');
+
         $proof = OrderPaymentProof::query()->create([
             'order_id' => $order->id,
             'user_id' => $customer->id,
             'disk' => 'local',
             'path' => 'payment-proofs/sample.jpg',
-            'sha256' => hash('sha256', 'sample.jpg'),
+            'sha256' => hash('sha256', 'sample-bytes'),
             'original_name' => 'sample.jpg',
             'mime_type' => 'image/jpeg',
             'size' => 1024,

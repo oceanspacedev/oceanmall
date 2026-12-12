@@ -96,13 +96,13 @@ final class ClaimBankTransfer
         return is_string($bytes) && $bytes !== '' ? hash('sha256', $bytes) : null;
     }
 
-    /** Hashes a file stored before uploads were hashed; a proof whose file cannot be read cannot be compared, so it is refused. */
+    /**
+     * The digest of the proof's bytes as they are now. A file that cannot be read cannot be compared
+     * (refused), and a file whose bytes no longer match the digest stored at upload is not the proof
+     * the customer sent (refused). A file stored before uploads were hashed gets its digest here.
+     */
     private static function digest(OrderPaymentProof $proof): string
     {
-        if ($proof->sha256 !== null) {
-            return $proof->sha256;
-        }
-
         $sha256 = self::fileDigest($proof);
 
         if ($sha256 === null) {
@@ -112,7 +112,16 @@ final class ClaimBankTransfer
             ));
         }
 
-        $proof->forceFill(['sha256' => $sha256])->save();
+        if ($proof->sha256 !== null && ! hash_equals($proof->sha256, $sha256)) {
+            throw new RuntimeException(sprintf(
+                'File bukti transfer #%d sudah berubah sejak diunggah. Tolak bukti ini dan minta pelanggan mengunggah ulang, atau cocokkan mutasinya lalu tandai lunas dari halaman pesanan.',
+                $proof->id,
+            ));
+        }
+
+        if ($proof->sha256 === null) {
+            $proof->forceFill(['sha256' => $sha256])->save();
+        }
 
         return $sha256;
     }

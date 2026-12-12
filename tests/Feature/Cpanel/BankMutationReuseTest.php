@@ -314,6 +314,27 @@ final class BankMutationReuseTest extends TestCase
         $this->assertSame(hash('sha256', 'screenshot-bytes'), $proof->fresh()->sha256);
     }
 
+    /** An uploaded proof already carries its digest; approval still reads the bytes it is about to accept. */
+    public function test_an_uploaded_proof_whose_file_cannot_be_read_is_not_approved(): void
+    {
+        $proof = $this->proof($this->order(), UploadedFile::fake()->image('bukti.jpg'));
+        $this->assertNotNull($proof->sha256);
+        $staff = $this->admin();
+        $verify = resolve(VerifyPaymentProof::class);
+
+        $this->whileUnreadable($proof, fn () => $this->assertRefused(
+            static fn () => $verify->approve($proof, $staff, 150000, 'MUTASI-1'),
+            'File bukti transfer #'.$proof->id.' tidak ditemukan',
+        ));
+
+        $this->assertStillUnpaid($proof);
+        $this->assertSame(0, PaymentTransaction::query()->where('type', TransactionType::Capture)->count());
+
+        $verify->approve($proof, $staff, 150000, 'MUTASI-1');
+
+        $this->assertSame(PaymentStatus::Paid, $proof->order->fresh()->payment_status);
+    }
+
     public function test_the_upgrade_hashes_an_unreadable_proof_once_it_can_read_it(): void
     {
         $settled = $this->legacyProof($this->order(), 'screenshot-bytes', OrderPaymentProof::STATUS_APPROVED, 'MUTASI-LAMA-1');

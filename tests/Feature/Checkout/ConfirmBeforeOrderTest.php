@@ -151,11 +151,7 @@ final class ConfirmBeforeOrderTest extends TestCase
         $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id]);
         $this->assertSame([65000], $this->driver->preparedAmounts);
 
-        $line = CartLine::query()->sole();
-        Price::query()->updateOrCreate(
-            ['priceable_type' => $line->purchasable_type, 'priceable_id' => $line->purchasable_id, 'currency_id' => Currency::query()->where('code', 'IDR')->value('id')],
-            ['amount' => 40000],
-        );
+        $this->setLinePrice(40000);
 
         // The page totals Rp55.000: the card form prepared for Rp65.000 must not stay on it.
         $this->get(route('shop.checkout.index'))
@@ -169,6 +165,58 @@ final class ConfirmBeforeOrderTest extends TestCase
         $this->assertSame([65000, 55000], $this->driver->preparedAmounts);
     }
 
+    public function test_a_card_payment_prepared_before_a_price_change_is_settled_when_it_returns(): void
+    {
+        $this->driver->refunds = true;
+        $this->checkoutUntilPayment();
+
+        // Tab A shows the card form for Rp65.000.
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id]);
+        $this->setLinePrice(40000);
+
+        // Tab B opens checkout at Rp55.000 and prepares its own payment.
+        $this->get(route('shop.checkout.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('paymentAction', null));
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id]);
+        $this->assertSame([65000, 55000], $this->driver->preparedAmounts);
+
+        // Tab A's buyer had already paid Rp65.000: the provider is asked and
+        // the payment made for the old total goes back.
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']))
+            ->assertRedirect(route('shop.checkout.index', ['step' => 3]))
+            ->assertSessionHasErrors('payment');
+        $this->assertSame(['card_1'], $this->driver->read);
+        $this->assertSame(['card_1' => 65000], $this->driver->refunded);
+        $this->assertSame(0, Order::query()->count());
+
+        // Settled once: a second return of it is refused without asking again.
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']))
+            ->assertSessionHasErrors('payment');
+        $this->assertSame(['card_1'], $this->driver->read);
+
+        // Tab B's payment places the order.
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_2']));
+        $order = Order::query()->sole();
+        $this->assertSame(55000, (int) $order->price_amount);
+        $this->assertSame([$order->id => 'card_2'], $this->driver->attached);
+    }
+
+    public function test_a_card_payment_is_never_prepared_for_an_address_the_courier_cannot_book(): void
+    {
+        $this->checkoutUntilPayment();
+
+        // A checkout saved before the receiver phone rule.
+        $this->withSession(['checkout.shipping_address.phone_number' => null]);
+
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])
+            ->assertRedirect(route('shop.checkout.index', ['step' => 1]))
+            ->assertSessionHasErrors('phone_number');
+        $this->assertSame([], $this->driver->preparedAmounts);
+
+        $this->get(route('shop.checkout.index', ['step' => 3]))
+            ->assertInertia(fn (Assert $page) => $page->where('step', 1)->where('paymentAction', null));
+    }
+
     public function test_an_unconfirmed_payment_sends_the_customer_back_to_the_payment_step(): void
     {
         $this->driver->status = null;
@@ -180,6 +228,15 @@ final class ConfirmBeforeOrderTest extends TestCase
             ->assertSessionHasErrors('payment');
 
         $this->assertSame(0, Order::query()->count());
+    }
+
+    private function setLinePrice(int $amount): void
+    {
+        $line = CartLine::query()->sole();
+        Price::query()->updateOrCreate(
+            ['priceable_type' => $line->purchasable_type, 'priceable_id' => $line->purchasable_id, 'currency_id' => Currency::query()->where('code', 'IDR')->value('id')],
+            ['amount' => $amount],
+        );
     }
 
     private function checkoutUntilPayment(): void
@@ -235,6 +292,14 @@ final class CardPayDriver extends Driver implements ConfirmsBeforeOrder
     /** @var array<int, string> */
     public array $attached = [];
 
+    /** @var list<string> */
+    public array $read = [];
+
+    /** @var array<string, int> */
+    public array $refunded = [];
+
+    public bool $refunds = false;
+
     public ?PaymentStatus $status = PaymentStatus::Paid;
 
     public function code(): string
@@ -264,7 +329,14 @@ final class CardPayDriver extends Driver implements ConfirmsBeforeOrder
 
     public function supportsRefunds(): bool
     {
-        return false;
+        return $this->refunds;
+    }
+
+    public function refundPayment(string $reference, int $amount, ?string $reason = null): PaymentResult
+    {
+        $this->refunded[$reference] = $amount;
+
+        return new PaymentResult(success: true, status: 'refunded', reference: $reference, amount: $amount);
     }
 
     public function initiatePayment(int $amount, string $currency, array $context = []): PaymentResult
@@ -280,8 +352,9 @@ final class CardPayDriver extends Driver implements ConfirmsBeforeOrder
     public function prepareBeforeOrder(int $amount, string $currency, array $context = []): array
     {
         $this->preparedAmounts[] = $amount;
+        $reference = 'card_'.count($this->preparedAmounts);
 
-        return ['reference' => 'card_1', 'data' => ['client_secret' => 'cs_card_1']];
+        return ['reference' => $reference, 'data' => ['client_secret' => 'cs_'.$reference]];
     }
 
     public function returnReference(Request $request): ?string
@@ -296,6 +369,8 @@ final class CardPayDriver extends Driver implements ConfirmsBeforeOrder
         ?int $expectedAmount = null,
         ?string $expectedCurrency = null,
     ): ?PaymentStatus {
+        $this->read[] = $reference;
+
         return $this->status;
     }
 

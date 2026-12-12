@@ -223,6 +223,37 @@ final class ShippingAddressRulesTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('step', 1)->where('shippingAddress', null));
     }
 
+    public function test_an_order_waits_for_a_five_digit_postal_code(): void
+    {
+        $user = $this->appCart();
+        $saved = $this->savedAddress($user, phone: '081234567890', postalCode: 'abc');
+
+        $this->postJson('/api/v1/checkout/shipping-address/saved', ['address_id' => $saved->id])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Kode pos penerima belum valid. Lengkapi alamat pengiriman dengan kode pos 5 angka, contoh 45153.');
+
+        // A checkout saved before the postal code rule.
+        resolve(CustomerCheckoutState::class)->putShippingAddress($user, [...$this->address(), 'postal_code' => 'abc', 'country_id' => $this->country->id]);
+        $this->postJson('/api/v1/checkout/shipping-option', ['service_code' => (string) $this->option->id])->assertOk();
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 115000])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Kode pos penerima belum valid. Lengkapi alamat pengiriman dengan kode pos 5 angka, contoh 45153.');
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    public function test_web_checkout_asks_for_the_address_again_when_the_saved_postal_code_is_unusable(): void
+    {
+        $user = User::factory()->create();
+        $this->savedAddress($user, phone: '081234567890', postalCode: 'abc')->update(['shipping_default' => true]);
+        $this->actingAs($user)->withSession(['zone_country_code' => 'ID']);
+        $this->post(route('shop.cart.add'), ['product_id' => $this->stockedProduct()->id, 'quantity' => 1])->assertSessionHasNoErrors();
+
+        $this->get(route('shop.checkout.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('step', 1)->where('shippingAddress', null));
+    }
+
     private function appCart(): User
     {
         $user = User::factory()->create();
@@ -232,9 +263,9 @@ final class ShippingAddressRulesTest extends TestCase
         return $user;
     }
 
-    private function savedAddress(User $user, ?string $phone): Address
+    private function savedAddress(User $user, ?string $phone, string $postalCode = '45153'): Address
     {
-        return $user->addresses()->create([...$this->address(), 'phone_number' => $phone, 'country_id' => $this->country->id, 'type' => AddressType::Shipping]);
+        return $user->addresses()->create([...$this->address(), 'phone_number' => $phone, 'postal_code' => $postalCode, 'country_id' => $this->country->id, 'type' => AddressType::Shipping]);
     }
 
     private function stockedProduct(): Product

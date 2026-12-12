@@ -934,15 +934,25 @@ final class CheckoutController extends Controller
     }
 
     /**
-     * A confirmed payment that does not become an order: the return that
-     * claims it reverses it once, and the buyer is told what happens to the
-     * money.
+     * A confirmed payment that does not become an order. One still processing
+     * cannot be cancelled yet: it stays open, so the next return finds it
+     * settled at the provider. Otherwise the return that claims it reverses it
+     * once, and the buyer is told what happens to the money.
      *
      * @param  'payment'|'order'  $field  payment: back to the payment step; order: back to the cart
      */
     private function refuseConfirmedPayment(ConfirmsBeforeOrder $confirmer, ConfirmFirstAttempt $attempt, PaymentStatus $status, string $reason, string $field, ?Throwable $cause = null): RedirectResponse
     {
         $back = $field === 'order' ? redirect()->route('shop.cart') : redirect()->route('shop.checkout.index', ['step' => 3]);
+
+        if ($status === PaymentStatus::Pending) {
+            Log::warning('Confirm-first payment still processing did not become an order', ['driver' => $attempt->driver, 'reference' => $attempt->reference, 'amount' => $attempt->amount, 'reason' => $cause?->getMessage() ?? $reason]);
+
+            return $back->withErrors([$field => __(':reason Pembayaran :amount masih diproses bank, jadi belum bisa dibatalkan. Buka lagi halaman konfirmasi pembayaran beberapa menit lagi, atau hubungi kami.', [
+                'reason' => $reason,
+                'amount' => 'Rp'.number_format($attempt->amount, 0, ',', '.'),
+            ])]);
+        }
 
         $claim = ConfirmFirstOutcome::query()->createOrFirst(['driver' => $attempt->driver, 'reference' => $attempt->reference]);
 

@@ -62,7 +62,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   reference, `App\Models\ConfirmFirstOutcome`) is, read under the per-reference lock before the
   provider is asked. The order transaction inserts its row; a reversal claims its row before the
   refund call, so an unanswered refund is never retried and no order follows it (a row with neither
-  `order_id` nor `reversed_at` is a payment staff check by hand). Dropping its form never drops it
+  `order_id` nor `reversed_at` is a payment staff check by hand). A return while the card is still
+  processing (Pending) and cannot become the order keeps the attempt open and claims nothing, so a
+  later return settles it. Dropping its form never drops it
   (`ConfirmFirstAttempts`, at most 10 open per session, none evicted; a pre-deploy `confirm_payment`
   form is kept too).
 - **Storefront pages pass Eloquent models to Inertia as-is: every serialised attribute is public.**

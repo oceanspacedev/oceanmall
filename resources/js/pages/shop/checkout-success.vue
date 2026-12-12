@@ -114,11 +114,20 @@ const countdown = usePaymentCountdown(() => deadline.value);
 const expired = computed(() => countdown.value?.expired ?? false);
 
 const checkingPayment = ref(false);
+let recheckQueued = false;
 
 function syncPayment(silent = false): void {
-    if (!canCheckStatus.value || checkingPayment.value) {
-return;
-}
+    if (!canCheckStatus.value) {
+        return;
+    }
+
+    if (checkingPayment.value) {
+        // The running check may have asked the provider before this moment (the buyer can pay
+        // in another app meanwhile), so ask again once it is done.
+        recheckQueued = recheckQueued || silent;
+
+        return;
+    }
 
     checkingPayment.value = true;
     router.post(
@@ -130,6 +139,11 @@ return;
             preserveState: silent,
             onFinish: () => {
                 checkingPayment.value = false;
+
+                if (recheckQueued) {
+                    recheckQueued = false;
+                    syncPayment(true);
+                }
             },
         },
     );

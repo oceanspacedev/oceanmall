@@ -228,6 +228,7 @@ const canCheckStatus = computed(
         props.paymentAction?.kind === 'redirect',
 );
 const checkingPayment = ref(false);
+let recheckQueued = false;
 const shippingPrice = computed(() =>
     props.summary?.shipping ??
     (props.shipments.length > 0
@@ -434,6 +435,10 @@ function retryPayment(): void {
 
 function syncPayment(silent = false): void {
     if (checkingPayment.value) {
+        // The running check may have asked the provider before this moment (the buyer can pay
+        // in another app meanwhile), so ask again once it is done.
+        recheckQueued = recheckQueued || silent;
+
         return;
     }
 
@@ -447,6 +452,11 @@ function syncPayment(silent = false): void {
             preserveState: silent,
             onFinish: () => {
                 checkingPayment.value = false;
+
+                if (recheckQueued) {
+                    recheckQueued = false;
+                    syncPayment(true);
+                }
             },
         },
     );

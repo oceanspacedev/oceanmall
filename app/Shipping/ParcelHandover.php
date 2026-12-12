@@ -12,11 +12,13 @@ use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderShipping;
 
 /**
- * Which of an order's parcels the courier already has. A parcel left the
- * warehouse when its own status says so (picked up or later) or when a
- * Shopper shipping row that moved (resi entered, or past pending) belongs to
- * it. A moved Shopper row that matches no parcel means the whole order may
- * have left, so none of its parcels counts as still in the warehouse.
+ * Which of an order's goods the courier already has. A parcel's own status
+ * says when the courier collected it. A Shopper shipping row under a parcel's
+ * resi is that parcel's record, not more evidence: the provider sync mirrors
+ * a parcel there as "in transit" from the moment it is labeled, and staff
+ * events on a manual parcel's row are copied onto the parcel
+ * (MirrorManualShopperShipping). Any other Shopper row speaks for the order
+ * items linked to it, or, linked to none, for the whole order.
  */
 final class ParcelHandover
 {
@@ -44,96 +46,132 @@ final class ParcelHandover
     }
 
     /**
-     * Live parcels whose goods are still in the warehouse. Per parcel, so a
-     * split order's Surabaya parcel can wait while Jakarta's travels.
+     * For the pick list: the live parcels the courier has not collected, and
+     * the order items a collected Shopper row carried. A booked resi still
+     * waits for pickup. Null when a collected row is linked to no parcel and
+     * no item: the whole order may have left.
+     *
+     * @param  Collection<int, OrderShipment>  $live
+     * @param  Collection<int, OrderShipment>  $stale
+     * @return array{parcels: Collection<int, OrderShipment>, items: list<int>}|null
+     */
+    public function stillHere(Order $order, Collection $live, Collection $stale): ?array
+    {
+        $carried = $this->carried($order, $live, $stale, self::collected(...));
+
+        return $carried === null ? null : [
+            'parcels' => self::notCollected($live, $carried['parcels']),
+            'items' => $carried['items'],
+        ];
+    }
+
+    /**
+     * For a cancel: the live parcels it may close and release locally. A
+     * booked resi stays with its driver (CancelShipmentsOnOrderCancelled), and
+     * a booked Shopper row counts as gone, so stock is never released twice.
      *
      * @param  Collection<int, OrderShipment>  $live
      * @param  Collection<int, OrderShipment>  $stale
      * @return Collection<int, OrderShipment>
      */
-    public function atWarehouse(Order $order, Collection $live, Collection $stale): Collection
+    public function releasable(Order $order, Collection $live, Collection $stale): Collection
     {
-        if ($live->isEmpty()) {
+        $carried = $this->carried($order, $live, $stale, self::booked(...));
+
+        if ($carried === null) {
             return new Collection;
         }
 
-        $order->loadMissing('items');
-        $handedOverIds = [];
-
-        foreach ($this->movedShippings($order) as $row) {
-            $tracking = strtolower(trim((string) $row->tracking_number));
-            $matchedByTracking = $tracking !== ''
-                ? $live->first(static fn (OrderShipment $s): bool => self::carriesResi($s, $tracking))
-                : null;
-
-            if ($matchedByTracking instanceof OrderShipment) {
-                $handedOverIds[] = (int) $matchedByTracking->id;
-
-                continue;
-            }
-
-            if ($tracking !== '' && $stale->contains(static fn (OrderShipment $s): bool => self::carriesResi($s, $tracking))) {
-                continue;
-            }
-
-            $linkedItems = $order->items->where('order_shipping_id', $row->id);
-            if ($linkedItems->isNotEmpty()) {
-                foreach ($live as $s) {
-                    $s->loadMissing('lines');
-                    foreach ($s->lines as $line) {
-                        if ($linkedItems->contains(static fn ($item): bool => (int) $item->product_id === (int) $line->purchasable_id && (string) $item->product_type === (string) $line->purchasable_type)) {
-                            $handedOverIds[] = (int) $s->id;
-                        }
-                    }
-                }
-
-                continue;
-            }
-
-            // Unmapped moved OrderShipping (no tracking & no item link, e.g. PickedUp without tracking):
-            // conservatively treat the whole order as having left the warehouse so stock isn't double-released.
-            return new Collection;
-        }
-
-        return $live->reject(static fn (OrderShipment $shipment): bool => in_array((int) $shipment->id, $handedOverIds, true)
-            || NormalizeShipmentStatus::rank($shipment->status) >= NormalizeShipmentStatus::rank(NormalizeShipmentStatus::PICKED_UP))
+        return self::notCollected($live, $carried['parcels'])
+            ->reject(static fn (OrderShipment $shipment): bool => trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== '')
             ->values();
     }
 
     /**
-     * Whether a Shopper shipping row moved that no stale parcel's resi
-     * explains: for an order without live parcels, its goods left.
+     * For an order without live parcels: whether a booked Shopper row says
+     * goods left that no stale parcel's resi explains.
      *
-     * @param  Collection<int, OrderShipment>|null  $stale
+     * @param  Collection<int, OrderShipment>  $stale
      */
-    public function movedShippingExists(Order $order, ?Collection $stale = null): bool
+    public function movedShippingExists(Order $order, Collection $stale): bool
     {
-        $staleResis = $stale?->flatMap(static fn (OrderShipment $s): array => [
-            strtolower(trim((string) $s->awb)),
-            strtolower(trim((string) $s->tracking_number)),
-        ])->filter()->unique()->values()->all() ?? [];
+        $carried = $this->carried($order, new Collection, $stale, self::booked(...));
 
-        return $this->movedShippings($order)->contains(static function (OrderShipping $row) use ($staleResis): bool {
-            if ($staleResis === []) {
-                return true;
-            }
-
-            $tracking = strtolower(trim((string) $row->tracking_number));
-
-            return $tracking === '' || ! in_array($tracking, $staleResis, true);
-        });
+        return $carried === null || $carried['items'] !== [];
     }
 
     /**
-     * @return Collection<int, OrderShipping>
+     * What the Shopper rows that pass $counts carried beyond the parcels'
+     * resis: live parcels holding a linked item's product, and the linked
+     * items. Null when such a row is linked to nothing.
+     *
+     * @param  Collection<int, OrderShipment>  $live
+     * @param  Collection<int, OrderShipment>  $stale
+     * @param  callable(OrderShipping): bool  $counts
+     * @return array{parcels: list<int>, items: list<int>}|null
      */
-    private function movedShippings(Order $order): Collection
+    private function carried(Order $order, Collection $live, Collection $stale, callable $counts): ?array
     {
-        return OrderShipping::query()->where('order_id', $order->id)->get()->filter(static function (OrderShipping $row): bool {
-            $status = $row->status instanceof ShipmentStatus ? $row->status->value : (string) $row->status;
+        $order->loadMissing('items');
+        $parcels = [];
+        $items = [];
 
-            return trim((string) $row->tracking_number) !== '' || ($status !== '' && $status !== ShipmentStatus::Pending->value);
-        });
+        foreach (OrderShipping::query()->where('order_id', $order->id)->get()->filter($counts) as $row) {
+            $tracking = strtolower(trim((string) $row->tracking_number));
+
+            if ($tracking !== '' && $live->concat($stale)->contains(static fn (OrderShipment $s): bool => self::carriesResi($s, $tracking))) {
+                continue;
+            }
+
+            $linkedItems = $order->items->where('order_shipping_id', $row->id);
+
+            if ($linkedItems->isEmpty()) {
+                return null;
+            }
+
+            array_push($items, ...$linkedItems->modelKeys());
+
+            foreach ($live as $shipment) {
+                $shipment->loadMissing('lines');
+
+                if ($shipment->lines->contains(static fn ($line): bool => $linkedItems->contains(static fn ($item): bool => (int) $item->product_id === (int) $line->purchasable_id && (string) $item->product_type === (string) $line->purchasable_type))) {
+                    $parcels[] = (int) $shipment->id;
+                }
+            }
+        }
+
+        return ['parcels' => $parcels, 'items' => $items];
+    }
+
+    /**
+     * @param  Collection<int, OrderShipment>  $live
+     * @param  list<int>  $carriedIds
+     * @return Collection<int, OrderShipment>
+     */
+    private static function notCollected(Collection $live, array $carriedIds): Collection
+    {
+        return $live->reject(static fn (OrderShipment $shipment): bool => in_array((int) $shipment->id, $carriedIds, true)
+            || NormalizeShipmentStatus::rank($shipment->status) >= NormalizeShipmentStatus::rank(NormalizeShipmentStatus::PICKED_UP))
+            ->values();
+    }
+
+    /** A resi was entered or the row moved past pending. */
+    private static function booked(OrderShipping $row): bool
+    {
+        $status = self::status($row);
+
+        return trim((string) $row->tracking_number) !== '' || ($status !== '' && $status !== ShipmentStatus::Pending->value);
+    }
+
+    /** The courier has it: past pending, or a resi on a row from before Shopper recorded a status. */
+    private static function collected(OrderShipping $row): bool
+    {
+        return self::booked($row) && self::status($row) !== ShipmentStatus::Pending->value;
+    }
+
+    private static function status(OrderShipping $row): string
+    {
+        return $row->status instanceof ShipmentStatus ? $row->status->value : (string) $row->status;
     }
 
     private static function carriesResi(OrderShipment $shipment, string $tracking): bool

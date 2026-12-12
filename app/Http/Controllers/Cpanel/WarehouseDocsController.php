@@ -121,9 +121,10 @@ final class WarehouseDocsController extends Controller
     }
 
     /**
-     * Goods to pick, per warehouse holding a live parcel the courier does not
-     * have yet (ParcelHandover). Goods no live parcel covers are listed under
-     * "Gudang belum ditentukan", unless the order already left without parcels.
+     * Goods to pick, per warehouse holding a live parcel the courier has not
+     * collected (ParcelHandover). Goods no live parcel covers are listed under
+     * "Gudang belum ditentukan", less the lines a collected Shopper shipment
+     * carried.
      *
      * @param  Collection<int, Order>  $orders
      * @return list<array{inventory_id: int|null, name: string, items: list<array{name: string, sku: string, qty: int, orders: list<string>}>}>
@@ -143,14 +144,20 @@ final class WarehouseDocsController extends Controller
         foreach ($orders as $order) {
             $shipments = $shipmentsByOrder->get($order->id, new EloquentCollection);
             $live = ParcelHandover::live($shipments);
-            $stale = ParcelHandover::stale($shipments);
-            $itemsByKey = $order->items->keyBy(static fn ($item): string => $item->product_type.':'.$item->product_id);
+            $stillHere = $this->handover->stillHere($order, $live, ParcelHandover::stale($shipments));
 
-            if ($live->isEmpty() && $this->handover->movedShippingExists($order, $shipments->isEmpty() ? null : $stale)) {
+            if ($stillHere === null) {
                 continue;
             }
 
-            $uncovered = $itemsByKey->map(static fn ($item): int => (int) $item->quantity)->all();
+            $itemsByKey = $order->items->keyBy(static fn ($item): string => $item->product_type.':'.$item->product_id);
+            $uncovered = [];
+
+            foreach ($order->items as $item) {
+                $key = $item->product_type.':'.$item->product_id;
+                $carried = in_array((int) $item->id, $stillHere['items'], true);
+                $uncovered[$key] = ($uncovered[$key] ?? 0) + ($carried ? 0 : (int) $item->quantity);
+            }
 
             foreach ($live as $shipment) {
                 foreach ($shipment->lines as $line) {
@@ -162,7 +169,7 @@ final class WarehouseDocsController extends Controller
                 }
             }
 
-            foreach ($this->handover->atWarehouse($order, $live, $stale) as $shipment) {
+            foreach ($stillHere['parcels'] as $shipment) {
                 foreach ($shipment->lines as $line) {
                     $key = $line->purchasable_type.':'.$line->purchasable_id;
 

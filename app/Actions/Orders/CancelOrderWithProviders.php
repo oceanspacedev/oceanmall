@@ -174,7 +174,7 @@ final readonly class CancelOrderWithProviders
             $staleShipments = ParcelHandover::stale($shipments);
 
             if ($activeShipments->isNotEmpty()) {
-                $unshipped = $this->unshippedShipments($order, $activeShipments, $staleShipments);
+                $unshipped = $this->handover->releasable($order, $activeShipments, $staleShipments);
 
                 if ($unshipped->isNotEmpty()) {
                     $releaseScope = $unshipped->count() === $activeShipments->count() ? null : $unshipped;
@@ -219,13 +219,10 @@ final readonly class CancelOrderWithProviders
         $activeShipments = ParcelHandover::live($shipments);
 
         if ($activeShipments->isEmpty()) {
-            return $this->handover->movedShippingExists(
-                $order,
-                $shipments->isEmpty() ? null : ParcelHandover::stale($shipments),
-            );
+            return $this->handover->movedShippingExists($order, ParcelHandover::stale($shipments));
         }
 
-        return $this->unshippedShipments($order, $activeShipments, ParcelHandover::stale($shipments))->count() < $activeShipments->count();
+        return $this->handover->releasable($order, $activeShipments, ParcelHandover::stale($shipments))->count() < $activeShipments->count();
     }
 
     public function closeUnshippedLocalShipments(Order $order): void
@@ -237,27 +234,11 @@ final readonly class CancelOrderWithProviders
             return;
         }
 
-        $unshipped = $this->unshippedShipments($order, $activeShipments, ParcelHandover::stale($shipments));
+        $unshipped = $this->handover->releasable($order, $activeShipments, ParcelHandover::stale($shipments));
 
         if ($unshipped->isNotEmpty()) {
             $this->cancelUnshippedLocalShipments($unshipped);
         }
-    }
-
-    /**
-     * Parcels this cancel closes locally and whose stock it releases: still in
-     * the warehouse (ParcelHandover) and without a resi. A booked resi stays
-     * with its driver (CancelShipmentsOnOrderCancelled).
-     *
-     * @param  Collection<int, OrderShipment>  $activeShipments
-     * @param  Collection<int, OrderShipment>  $staleShipments
-     * @return Collection<int, OrderShipment>
-     */
-    private function unshippedShipments(Order $order, Collection $activeShipments, Collection $staleShipments): Collection
-    {
-        return $this->handover->atWarehouse($order, $activeShipments, $staleShipments)
-            ->reject(static fn (OrderShipment $shipment): bool => trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== '')
-            ->values();
     }
 
     /**

@@ -62,7 +62,8 @@ export function usePaymentCountdown(
 /**
  * Runs `check` while `active()`, backing off from every 15 s to once a minute, until the deadline
  * (one last check just after it). Nothing runs while the tab is hidden; coming back checks once,
- * since the customer usually paid in another app. A new deadline (fresh payment) starts over.
+ * also past the deadline, since the customer usually paid in another app and the page must not
+ * offer a new payment from stale data. A new deadline (fresh payment) starts over.
  */
 export function usePaymentStatusPolling(
     check: () => void,
@@ -110,13 +111,7 @@ export function usePaymentStatusPolling(
             return;
         }
 
-        const end = deadline();
-
-        if (
-            active() &&
-            (end === null || Date.now() < end) &&
-            Date.now() - lastCheck > 10_000
-        ) {
+        if (active() && Date.now() - lastCheck > 10_000) {
             run();
         }
 

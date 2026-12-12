@@ -25,7 +25,8 @@ final class SitemapController extends Controller
             $entry(route('shop.categories')),
             ...Category::query()->scopes('enabled')->orderBy('id')->toBase()->get(['slug', 'updated_at'])
                 ->map(static fn (object $category): array => $entry(route('shop.category', $category->slug), $category->updated_at)),
-            ...Product::query()->scopes('publish')->orderBy('id')->toBase()->get(['slug', 'updated_at'])
+            // The publish scope compares dates only; a product scheduled for later today is still a 404.
+            ...Product::query()->scopes('publish')->where('published_at', '<=', now())->orderBy('id')->toBase()->get(['slug', 'updated_at'])
                 ->map(static fn (object $product): array => $entry(route('shop.product', $product->slug), $product->updated_at)),
         ];
 

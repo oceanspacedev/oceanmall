@@ -120,6 +120,8 @@ final class StorefrontSeoTest extends TestCase
 
     public function test_sitemap_lists_published_products_and_enabled_categories_only(): void
     {
+        $this->travelTo(now()->setTime(8, 0));
+        Product::factory()->standard()->create(['slug' => 'nanti-siang', 'published_at' => now()->addHours(4)]);
         Product::factory()->standard()->create(['slug' => 'terbit', 'published_at' => now()->subDay()]);
         Product::factory()->standard()->create(['slug' => 'draf', 'published_at' => now()->addWeek()]);
         Product::factory()->standard()->create(['slug' => 'tersembunyi', 'is_visible' => false, 'published_at' => now()->subDay()]);
@@ -136,6 +138,8 @@ final class StorefrontSeoTest extends TestCase
         $this->assertContains(url('/shop/terbit'), $locs);
         $this->assertContains(url('/categories/aktif'), $locs);
         $this->assertNotContains(url('/shop/draf'), $locs);
+        $this->assertNotContains(url('/shop/nanti-siang'), $locs);
+        $this->get('/shop/nanti-siang')->assertNotFound();
         $this->assertNotContains(url('/shop/tersembunyi'), $locs);
         $this->assertNotContains(url('/categories/mati'), $locs);
     }

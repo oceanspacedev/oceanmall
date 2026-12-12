@@ -9,6 +9,9 @@ const URGENT_BELOW_MS = 60 * 60 * 1000;
 /** Status checks start every 15 s and slow down to once a minute (sync-payment allows 12 a minute). */
 const POLL_DELAYS_MS = [15_000, 20_000, 30_000, 45_000, 60_000];
 
+/** Without a deadline (a VA without expiry_date) checks stop after this many, about 20 minutes. */
+const MAX_UNDATED_POLLS = 20;
+
 export type PaymentCountdown = {
     /** 'HH:MM:SS' */
     text: string;
@@ -105,8 +108,9 @@ export function formatPaymentDeadline(endMs: number): string {
 }
 
 /**
- * Wait before the next status check, or null once the deadline has passed. The wait never runs
- * past the deadline by more than a moment, so a payment made in the last seconds is still seen.
+ * Wait before the next status check, or null once the deadline has passed (or, without a deadline,
+ * after MAX_UNDATED_POLLS checks). The wait never runs past the deadline by more than a moment, so
+ * a payment made in the last seconds is still seen.
  */
 export function nextPollDelay(
     attempt: number,
@@ -116,7 +120,7 @@ export function nextPollDelay(
     const delay = POLL_DELAYS_MS[Math.min(attempt, POLL_DELAYS_MS.length - 1)];
 
     if (deadlineMs === null) {
-        return delay;
+        return attempt < MAX_UNDATED_POLLS ? delay : null;
     }
 
     const remaining = deadlineMs - nowMs;

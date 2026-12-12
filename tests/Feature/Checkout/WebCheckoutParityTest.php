@@ -169,6 +169,7 @@ final class WebCheckoutParityTest extends TestCase
                     'city' => 'Jakarta Selatan',
                     'postal_code' => '12190',
                     'state' => 'DKI Jakarta',
+                    'phone_number' => '081234567890',
                     'country_id' => $country->id,
                     AddressDestination::ID => '152',
                     AddressDestination::LABEL => 'Senayan, Kebayoran Baru',

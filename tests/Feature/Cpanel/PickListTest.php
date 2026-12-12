@@ -10,9 +10,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Enum\ShipmentStatus;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
+use Shopper\Core\Models\OrderShipping;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -80,8 +82,8 @@ final class PickListTest extends TestCase
 
     public function test_goods_are_listed_under_the_warehouse_holding_each_live_parcel(): void
     {
-        $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta']);
-        $surabaya = Inventory::factory()->create(['name' => 'Gudang Surabaya']);
+        $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
+        $surabaya = Inventory::factory()->create(['name' => 'Gudang Surabaya', 'code' => 'SBY']);
 
         $split = $this->order('ORD-SPLIT', OrderStatus::Processing, PaymentStatus::Paid);
         $shirt = $this->item($split, 'SKU-SHIRT', 3, productId: 11);
@@ -101,18 +103,104 @@ final class PickListTest extends TestCase
             ->assertOk();
 
         $this->assertSame([
-            ['name' => 'Gudang Jakarta', 'items' => [
+            ['inventory_id' => $jakarta->id, 'name' => 'Gudang Jakarta (JKT)', 'items' => [
                 ['name' => 'Barang SKU-SHIRT', 'sku' => 'SKU-SHIRT', 'qty' => 6, 'orders' => ['ORD-SPLIT', 'ORD-OTHER']],
                 ['name' => 'Barang SKU-CAP', 'sku' => 'SKU-CAP', 'qty' => 1, 'orders' => ['ORD-SPLIT']],
             ]],
-            ['name' => 'Gudang Surabaya', 'items' => [
+            ['inventory_id' => $surabaya->id, 'name' => 'Gudang Surabaya (SBY)', 'items' => [
                 ['name' => 'Barang SKU-SHIRT', 'sku' => 'SKU-SHIRT', 'qty' => 1, 'orders' => ['ORD-SPLIT']],
                 ['name' => 'Barang SKU-CAP', 'sku' => 'SKU-CAP', 'qty' => 1, 'orders' => ['ORD-SPLIT']],
             ]],
-            ['name' => 'Gudang belum ditentukan', 'items' => [
+            ['inventory_id' => null, 'name' => 'Gudang belum ditentukan', 'items' => [
                 ['name' => 'Barang SKU-LOOSE', 'sku' => 'SKU-LOOSE', 'qty' => 2, 'orders' => ['ORD-SPLIT']],
             ]],
         ], $response->viewData('warehouses'));
+    }
+
+    /**
+     * One unit already travels from Jakarta, one still waits in Surabaya: only
+     * Surabaya picks, and the travelling unit is not listed as unassigned.
+     */
+    public function test_a_parcel_the_courier_already_has_is_not_picked_again(): void
+    {
+        $order = $this->order('ORD-SPLIT', OrderStatus::Processing, PaymentStatus::Paid);
+        $shirt = $this->item($order, 'SKU-SHIRT', 2);
+        $this->parcel($order, Inventory::factory()->create(['name' => 'Gudang Jakarta']), [[$shirt, 1]], status: 'in_transit');
+        $surabaya = Inventory::factory()->create(['name' => 'Gudang Surabaya', 'code' => 'SBY']);
+        $this->parcel($order, $surabaya, [[$shirt, 1]]);
+
+        $this->assertSame([
+            ['inventory_id' => $surabaya->id, 'name' => 'Gudang Surabaya (SBY)', 'items' => [
+                ['name' => 'Barang SKU-SHIRT', 'sku' => 'SKU-SHIRT', 'qty' => 1, 'orders' => ['ORD-SPLIT']],
+            ]],
+        ], $this->pickList($order));
+    }
+
+    /**
+     * Shopper's manual shipping recorded the parcel as sent (its resi is on a
+     * moved shipping row): the goods are gone, whatever the parcel row says.
+     */
+    public function test_a_parcel_sent_through_manual_shipping_is_not_picked_again(): void
+    {
+        $order = $this->order('ORD-MANUAL', OrderStatus::Processing, PaymentStatus::Paid);
+        $shirt = $this->item($order, 'SKU-SHIRT', 1);
+        $this->parcel($order, Inventory::factory()->create(), [[$shirt, 1]]);
+        OrderShipping::query()->create(['order_id' => $order->id, 'tracking_number' => 'JNE-1', 'status' => ShipmentStatus::PickedUp, 'shipped_at' => now()]);
+
+        $this->assertSame([], $this->pickList($order));
+    }
+
+    /**
+     * Marketplace flow: the resi is booked first, the courier collects later.
+     * A booked parcel the courier has not collected is still in the warehouse.
+     */
+    public function test_a_booked_parcel_waiting_for_pickup_is_picked(): void
+    {
+        $order = $this->order('ORD-BOOKED', OrderStatus::Processing, PaymentStatus::Paid);
+        $shirt = $this->item($order, 'SKU-SHIRT', 1);
+        $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
+        $this->parcel($order, $jakarta, [[$shirt, 1]], status: 'labeled')->update(['awb' => 'JNE-2']);
+
+        $this->assertSame([
+            ['inventory_id' => $jakarta->id, 'name' => 'Gudang Jakarta (JKT)', 'items' => [
+                ['name' => 'Barang SKU-SHIRT', 'sku' => 'SKU-SHIRT', 'qty' => 1, 'orders' => ['ORD-BOOKED']],
+            ]],
+        ], $this->pickList($order));
+    }
+
+    public function test_warehouses_with_the_same_name_are_listed_apart(): void
+    {
+        $order = $this->order('ORD-TWIN', OrderStatus::Processing, PaymentStatus::Paid);
+        $shirt = $this->item($order, 'SKU-SHIRT', 2);
+        $east = Inventory::factory()->create(['name' => 'Utama', 'code' => 'UTM-TIMUR']);
+        $west = Inventory::factory()->create(['name' => 'Utama', 'code' => 'UTM-BARAT']);
+        $this->parcel($order, $east, [[$shirt, 1]]);
+        $this->parcel($order, $west, [[$shirt, 1]]);
+
+        $this->assertSame(
+            [[$east->id, 'Utama (UTM-TIMUR)', 1], [$west->id, 'Utama (UTM-BARAT)', 1]],
+            array_map(static fn (array $w): array => [$w['inventory_id'], $w['name'], $w['items'][0]['qty']], $this->pickList($order)),
+        );
+    }
+
+    public function test_a_legacy_order_already_sent_without_parcel_rows_is_not_picked(): void
+    {
+        $order = $this->order('ORD-LEGACY', OrderStatus::Processing, PaymentStatus::Paid);
+        $this->item($order, 'SKU-OLD', 1);
+        OrderShipping::query()->create(['order_id' => $order->id, 'tracking_number' => 'JNE-3', 'shipped_at' => now()]);
+
+        $this->assertSame([], $this->pickList($order));
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function pickList(Order $order): array
+    {
+        return $this->actingAs($this->admin)
+            ->get(route('shopper.orders.warehouse.pick-list', ['orders' => (string) $order->id]))
+            ->assertOk()
+            ->viewData('warehouses');
     }
 
     /**

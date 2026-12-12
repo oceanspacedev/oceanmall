@@ -266,6 +266,7 @@ final class ExpectedTotalTest extends TestCase
 
     public function test_an_order_whose_final_total_leaves_the_payment_method_range_is_refused(): void
     {
+        $this->requireModules('Komerce');
         config(['komerce.payment_api_key' => '', 'komerce.qrisly_api_key' => 'test-only', 'komerce.qrisly_qris_id' => '18', 'komerce.qrisly_unique_amount' => false]);
         $this->payment->update(['title' => 'QRIS', 'slug' => 'komerce-qris', 'driver' => 'komerce', 'metadata' => json_encode(['payment_type' => 'qris'])]);
         $product = $this->stockedProduct(9985000);

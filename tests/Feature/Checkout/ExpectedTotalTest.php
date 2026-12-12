@@ -425,6 +425,40 @@ final class ExpectedTotalTest extends TestCase
         $this->assertSame(0, Order::query()->count());
     }
 
+    #[DataProvider('zoneWithdrawals')]
+    public function test_web_places_no_order_to_a_destination_the_zone_stopped_serving(string $withdrawal): void
+    {
+        $this->webCheckout($this->stockedProduct(100000));
+        $this->assertSame(115000, $this->webShownTotal());
+
+        $this->withdrawZone($withdrawal);
+
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => 115000])
+            ->assertSessionHasErrors();
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    #[DataProvider('zoneWithdrawals')]
+    public function test_app_places_no_order_to_a_destination_the_zone_stopped_serving(string $withdrawal): void
+    {
+        $this->appCheckout($this->stockedProduct(100000));
+        $this->assertSame(115000, $this->appShownTotal());
+
+        $this->withdrawZone($withdrawal);
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 115000])
+            ->assertUnprocessable();
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function zoneWithdrawals(): array
+    {
+        return ['zone switched off' => ['disabled'], 'country taken out of the zone' => ['country-removed']];
+    }
+
     /**
      * @return array<string, array{string, string}>
      */
@@ -510,6 +544,17 @@ final class ExpectedTotalTest extends TestCase
             'eligibility' => DiscountEligibility::Everyone->value, 'usage_limit' => $limit, 'total_use' => 0,
             'start_at' => now()->subDay(), 'end_at' => $endsAt ?? now()->addDay(),
         ]);
+    }
+
+    /** Staff stop delivering to the checkout's destination, courier and option untouched. */
+    private function withdrawZone(string $withdrawal): void
+    {
+        $zone = Zone::query()->findOrFail($this->option->zone_id);
+
+        match ($withdrawal) {
+            'disabled' => $zone->update(['is_enabled' => false]),
+            'country-removed' => $zone->countries()->detach(),
+        };
     }
 
     private function webCheckout(Product $product): void

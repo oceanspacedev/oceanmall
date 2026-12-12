@@ -151,7 +151,11 @@ final class ConfirmBeforeOrderTest extends TestCase
         $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id]);
         $this->assertSame([65000], $this->driver->preparedAmounts);
 
-        Price::query()->update(['amount' => 40000]);
+        $line = CartLine::query()->sole();
+        Price::query()->updateOrCreate(
+            ['priceable_type' => $line->purchasable_type, 'priceable_id' => $line->purchasable_id, 'currency_id' => Currency::query()->where('code', 'IDR')->value('id')],
+            ['amount' => 40000],
+        );
 
         // The page totals Rp55.000: the card form prepared for Rp65.000 must not stay on it.
         $this->get(route('shop.checkout.index'))

@@ -184,6 +184,18 @@ final class CheckoutController extends Controller
             }
         }
 
+        // An embedded payment form prepared for another total (a price,
+        // coupon or courier changed since) is dropped with its method: picking
+        // the method again prepares it for the total this page shows.
+        $prepared = session()->get(self::CONFIRM_PAYMENT_SESSION);
+        if (is_array($prepared)
+            && ((int) ($prepared['amount'] ?? 0) !== (int) $context->total + (int) data_get($shippingOption, 'price', 0)
+                || ($prepared['currency'] ?? null) !== (string) $cart->currency_code)) {
+            session()->forget([...self::CONFIRM_PAYMENT_KEYS, CheckoutSession::PAYMENT]);
+            $prepared = null;
+            $payment = null;
+        }
+
         $paymentOptions = [];
         $countryId = data_get($shippingAddress, 'country_id')
             ?? ZoneSessionManager::ensureSession()?->countryId;
@@ -213,8 +225,6 @@ final class CheckoutController extends Controller
 
         $requestedStep = (int) $request->integer('step', $maxStep);
         $step = min(max($requestedStep, 1), $maxStep);
-
-        $prepared = session()->get(self::CONFIRM_PAYMENT_SESSION);
 
         $selectedByShipment = data_get($checkout, 'shipping_options_by_shipment', []);
 

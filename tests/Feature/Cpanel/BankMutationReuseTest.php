@@ -235,7 +235,8 @@ final class BankMutationReuseTest extends TestCase
 
     /**
      * Proofs stored before files were hashed: the upgrade hashes the files it
-     * finds and records which transfers settled which order.
+     * finds and records which transfers settled which order. No worker of the
+     * previous release runs once it has, so staff confirm transfers right away.
      */
     public function test_a_file_that_settled_an_order_before_the_upgrade_cannot_settle_another(): void
     {
@@ -257,6 +258,10 @@ final class BankMutationReuseTest extends TestCase
         );
         $this->assertStillUnpaid($sameFile);
         $this->assertStillUnpaid($sameReference);
+
+        $verify->approve($sameReference, $staff, 150000, 'MUTASI-BARU-2');
+
+        $this->assertSame(PaymentStatus::Paid, $sameReference->order->fresh()->payment_status);
     }
 
     public function test_two_pending_proofs_stored_before_the_upgrade_settle_one_order(): void
@@ -299,6 +304,69 @@ final class BankMutationReuseTest extends TestCase
             && $context['proof_ids'] === [$gone->id]);
         Log::shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => str_contains($message, 'reference')
             && $context['conflicts'] === [$twice->order_id => $first->order_id]);
+    }
+
+    /**
+     * Shopper keeps a payment transaction when its order is deleted, without
+     * the order. The upgrade logs such a capture and claims every other one,
+     * and running it again changes nothing.
+     */
+    public function test_the_upgrade_skips_a_capture_without_an_order_and_claims_the_rest(): void
+    {
+        $staff = $this->admin();
+        $orphan = PaymentTransaction::query()->create([
+            'order_id' => null,
+            'driver' => 'manual',
+            'type' => TransactionType::Capture,
+            'status' => TransactionStatus::Success,
+            'amount' => 150000,
+            'currency_code' => 'IDR',
+            'reference' => 'MUTASI-YATIM-1',
+            'metadata' => ['verified_by' => $staff->id],
+        ]);
+        $settled = $this->order();
+        $this->confirmWithOldCode($settled, 'MUTASI-LAMA-7', ['verified_by' => $staff->id], initiate: false);
+        Log::spy();
+
+        $this->upgrade();
+        $this->upgrade();
+
+        Log::shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => str_contains($message, 'without an order')
+            && $context['transaction_ids'] === [$orphan->id]);
+        Log::shouldNotHaveReceived('warning', static fn (string $message): bool => str_contains($message, 'more than one order'));
+        $this->assertRefused(
+            fn () => resolve(VerifyPaymentProof::class)->approve($this->proof($this->order(), UploadedFile::fake()->image('c.jpg')), $staff, 150000, 'MUTASI-LAMA-7'),
+            'Referensi mutasi MUTASI-LAMA-7 sudah melunasi pesanan #'.$settled->number.'.',
+        );
+    }
+
+    /**
+     * A COD remittance is what its capture recorded, not what the order's
+     * payment method says today: staff can edit a method after the money
+     * came in.
+     */
+    public function test_the_upgrade_tells_a_cod_remittance_from_a_transfer_by_its_capture(): void
+    {
+        $staff = $this->admin();
+        $bank = PaymentMethod::factory()->create(['driver' => 'manual', 'slug' => 'transfer-mandiri', 'is_enabled' => true]);
+        $transfer = $this->order();
+        $transfer->update(['payment_method_id' => $bank->id]);
+        $this->confirmWithOldCode($transfer, 'MUTASI-BCA-555', ['verified_by' => $staff->id], initiate: false);
+        $bank->update(['metadata' => ['payment_type' => 'cod']]);
+        $cod = PaymentMethod::factory()->create(['driver' => 'manual', 'slug' => 'cod', 'is_enabled' => true]);
+        foreach ([$this->order(), $this->order()] as $order) {
+            $order->update(['payment_method_id' => $cod->id]);
+            resolve(RemitCodOrder::class)->handle($order->fresh(), $staff, 'SETORAN-JNE-0112');
+        }
+        Log::spy();
+
+        $this->upgrade();
+
+        Log::shouldNotHaveReceived('warning');
+        $this->assertRefused(
+            fn () => resolve(VerifyPaymentProof::class)->approve($this->proof($this->order(), UploadedFile::fake()->image('d.jpg')), $staff, 150000, 'MUTASI-BCA-555'),
+            'Referensi mutasi MUTASI-BCA-555 sudah melunasi pesanan #'.$transfer->number.'.',
+        );
     }
 
     /**
@@ -365,42 +433,6 @@ final class BankMutationReuseTest extends TestCase
 
         $this->assertStillUnpaid($queued);
         $this->assertStillUnpaid($onOrderPage);
-    }
-
-    /**
-     * Old web workers keep confirming transfers, without claims, until the
-     * deploy replaced them all. New code holds every manual confirmation
-     * until the claims are backfilled after that, so an old confirmation made
-     * after the migration is claimed too.
-     */
-    public function test_manual_confirmations_wait_until_the_upgrade_claims_what_old_workers_confirmed(): void
-    {
-        $staff = $this->admin();
-        $this->legacyProof($this->order(), 'bukti-lama', OrderPaymentProof::STATUS_APPROVED, 'MUTASI-LAMA-1');
-        $waiting = $this->proof($this->order(), UploadedFile::fake()->image('baru.jpg'));
-        $unpaid = $this->order();
-
-        $this->runPaymentClaimsMigration();
-
-        $this->assertRefused(
-            static fn () => resolve(VerifyPaymentProof::class)->approve($waiting, $staff, 150000, 'MUTASI-BARU-2'),
-            'Konfirmasi transfer manual sedang dijeda',
-        );
-        Livewire::actingAs($staff)->test(OrderDetail::class, ['order' => $unpaid])
-            ->callAction('markPaid', data: ['verified_amount' => 150000, 'bank_reference' => 'MUTASI-BARU-3'])
-            ->assertNotified('Gagal menandai pesanan lunas.');
-        $this->assertSame(PaymentStatus::Pending, $unpaid->fresh()->payment_status);
-        $lateOld = $this->order();
-        $this->confirmWithOldCode($lateOld, 'MUTASI-TELAT-4', ['verified_by' => $staff->id], initiate: false);
-
-        $this->artisan('payments:claim-transfers')->assertSuccessful();
-
-        resolve(VerifyPaymentProof::class)->approve($waiting, $staff, 150000, 'MUTASI-BARU-2');
-        $this->assertSame(PaymentStatus::Paid, $waiting->order->fresh()->payment_status);
-        $this->assertRefused(
-            fn () => resolve(VerifyPaymentProof::class)->approve($this->proof($this->order(), UploadedFile::fake()->image('lain.jpg', 20, 20)), $staff, 150000, 'mutasi-telat-4'),
-            'Referensi mutasi mutasi-telat-4 sudah melunasi pesanan #'.$lateOld->number.'.',
-        );
     }
 
     public function test_one_cod_remittance_still_settles_many_orders(): void
@@ -509,16 +541,10 @@ final class BankMutationReuseTest extends TestCase
         return $proof;
     }
 
-    private function runPaymentClaimsMigration(): void
-    {
-        (require database_path('migrations/2026_12_12_000200_create_payment_claims_table.php'))->up();
-    }
-
-    /** The deploy: migrate, then claim once the old workers are gone. */
+    /** The deploy: every web and queue worker stopped, then migrate. */
     private function upgrade(): void
     {
-        $this->runPaymentClaimsMigration();
-        $this->artisan('payments:claim-transfers')->assertSuccessful();
+        (require database_path('migrations/2026_12_12_000200_create_payment_claims_table.php'))->up();
     }
 
     private function assertRefused(callable $approve, string $message): void

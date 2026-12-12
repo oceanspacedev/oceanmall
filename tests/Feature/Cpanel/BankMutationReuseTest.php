@@ -291,6 +291,48 @@ final class BankMutationReuseTest extends TestCase
         $this->assertStillUnpaid($proof);
     }
 
+    /**
+     * A file the disk lists but cannot read has no digest: approval waits
+     * until its bytes can be read, then hashes them.
+     */
+    public function test_a_proof_whose_file_cannot_be_read_is_not_approved_unchecked(): void
+    {
+        $proof = $this->legacyProof($this->order(), 'screenshot-bytes', OrderPaymentProof::STATUS_PENDING);
+        $staff = $this->admin();
+        $verify = resolve(VerifyPaymentProof::class);
+
+        $this->whileUnreadable($proof, fn () => $this->assertRefused(
+            static fn () => $verify->approve($proof, $staff, 150000, 'MUTASI-1'),
+            'File bukti transfer #'.$proof->id.' tidak ditemukan',
+        ));
+
+        $this->assertStillUnpaid($proof);
+        $this->assertNull($proof->fresh()->sha256);
+
+        $verify->approve($proof, $staff, 150000, 'MUTASI-1');
+
+        $this->assertSame(hash('sha256', 'screenshot-bytes'), $proof->fresh()->sha256);
+    }
+
+    public function test_the_upgrade_hashes_an_unreadable_proof_once_it_can_read_it(): void
+    {
+        $settled = $this->legacyProof($this->order(), 'screenshot-bytes', OrderPaymentProof::STATUS_APPROVED, 'MUTASI-LAMA-1');
+        Log::spy();
+
+        $this->whileUnreadable($settled, fn () => $this->upgrade());
+
+        $this->assertNull($settled->fresh()->sha256);
+        Log::shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => str_contains($message, 'file')
+            && $context['proof_ids'] === [$settled->id]);
+
+        $this->upgrade();
+
+        $this->assertRefused(
+            fn () => resolve(VerifyPaymentProof::class)->approve($this->legacyProof($this->order(), 'screenshot-bytes', OrderPaymentProof::STATUS_PENDING), $this->admin(), 150000, 'MUTASI-BARU-1'),
+            'File bukti transfer yang sama sudah melunasi pesanan #'.$settled->order->number.'.',
+        );
+    }
+
     public function test_the_upgrade_lists_what_it_cannot_reconcile(): void
     {
         $gone = $this->legacyProof($this->order(), null, OrderPaymentProof::STATUS_APPROVED, 'MUTASI-LAMA-1');
@@ -559,6 +601,25 @@ final class BankMutationReuseTest extends TestCase
         }
 
         return $proof;
+    }
+
+    /** Runs $while with the proof's file still listed on the disk but unreadable, as after a broken permission. */
+    private function whileUnreadable(OrderPaymentProof $proof, callable $while): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('root reads a file without read permission.');
+        }
+
+        $file = Storage::disk('local')->path($proof->path);
+        chmod($file, 0000);
+
+        try {
+            $this->assertTrue(Storage::disk('local')->exists($proof->path));
+            $this->assertNull(Storage::disk('local')->get($proof->path));
+            $while();
+        } finally {
+            chmod($file, 0644);
+        }
     }
 
     /** The deploy: every web and queue worker stopped, then migrate. */

@@ -46,10 +46,12 @@ final class ParcelHandover
     }
 
     /**
-     * For the pick list: the live parcels the courier has not collected, and
-     * the order items a collected Shopper row carried. A booked resi still
-     * waits for pickup. Null when a collected row is linked to no parcel and
-     * no item: the whole order may have left.
+     * For the pick list: the live parcels the courier has not collected, by
+     * their own status, and the order items a collected Shopper row carried.
+     * A booked resi still waits for pickup, and a row under another resi
+     * accounts for its items' units, not for a parcel holding the same
+     * product. Null when a collected row is linked to no parcel and no item:
+     * the whole order may have left.
      *
      * @param  Collection<int, OrderShipment>  $live
      * @param  Collection<int, OrderShipment>  $stale
@@ -57,18 +59,16 @@ final class ParcelHandover
      */
     public function stillHere(Order $order, Collection $live, Collection $stale): ?array
     {
-        $carried = $this->carried($order, $live, $stale, self::collected(...));
+        $items = $this->carried($order, $live->concat($stale), self::collected(...));
 
-        return $carried === null ? null : [
-            'parcels' => self::notCollected($live, $carried['parcels']),
-            'items' => $carried['items'],
-        ];
+        return $items === null ? null : ['parcels' => self::notCollected($live), 'items' => $items];
     }
 
     /**
      * For a cancel: the live parcels it may close and release locally. A
      * booked resi stays with its driver (CancelShipmentsOnOrderCancelled), and
-     * a booked Shopper row counts as gone, so stock is never released twice.
+     * a booked Shopper row counts as gone with every parcel holding a product
+     * it carried, so stock is never released twice.
      *
      * @param  Collection<int, OrderShipment>  $live
      * @param  Collection<int, OrderShipment>  $stale
@@ -76,14 +76,17 @@ final class ParcelHandover
      */
     public function releasable(Order $order, Collection $live, Collection $stale): Collection
     {
-        $carried = $this->carried($order, $live, $stale, self::booked(...));
+        $items = $this->carried($order, $live->concat($stale), self::booked(...));
 
-        if ($carried === null) {
+        if ($items === null) {
             return new Collection;
         }
 
-        return self::notCollected($live, $carried['parcels'])
-            ->reject(static fn (OrderShipment $shipment): bool => trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== '')
+        $products = $order->items->whereIn('id', $items)->map(static fn ($item): string => $item->product_type.':'.$item->product_id)->all();
+
+        return self::notCollected($live)
+            ->reject(static fn (OrderShipment $shipment): bool => trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== ''
+                || $shipment->loadMissing('lines')->lines->contains(static fn ($line): bool => in_array($line->purchasable_type.':'.$line->purchasable_id, $products, true)))
             ->values();
     }
 
@@ -95,65 +98,50 @@ final class ParcelHandover
      */
     public function movedShippingExists(Order $order, Collection $stale): bool
     {
-        $carried = $this->carried($order, new Collection, $stale, self::booked(...));
+        $items = $this->carried($order, $stale, self::booked(...));
 
-        return $carried === null || $carried['items'] !== [];
+        return $items === null || $items !== [];
     }
 
     /**
-     * What the Shopper rows that pass $counts carried beyond the parcels'
-     * resis: live parcels holding a linked item's product, and the linked
-     * items. Null when such a row is linked to nothing.
+     * The order items the Shopper rows that pass $counts carried, beyond the
+     * parcels' resis. Null when such a row is linked to no item.
      *
-     * @param  Collection<int, OrderShipment>  $live
-     * @param  Collection<int, OrderShipment>  $stale
+     * @param  Collection<int, OrderShipment>  $parcels  every parcel on record
      * @param  callable(OrderShipping): bool  $counts
-     * @return array{parcels: list<int>, items: list<int>}|null
+     * @return list<int>|null
      */
-    private function carried(Order $order, Collection $live, Collection $stale, callable $counts): ?array
+    private function carried(Order $order, Collection $parcels, callable $counts): ?array
     {
         $order->loadMissing('items');
-        $parcelsOnRecord = $live->concat($stale);
-        $parcels = [];
         $items = [];
 
         foreach (OrderShipping::query()->where('order_id', $order->id)->get()->filter($counts) as $row) {
             $tracking = strtolower(trim((string) $row->tracking_number));
 
-            if ($tracking !== '' && $parcelsOnRecord->contains(static fn (OrderShipment $s): bool => self::carriesResi($s, $tracking))) {
+            if ($tracking !== '' && $parcels->contains(static fn (OrderShipment $s): bool => self::carriesResi($s, $tracking))) {
                 continue;
             }
 
-            $linkedItems = $order->items->where('order_shipping_id', $row->id);
+            $linked = $order->items->where('order_shipping_id', $row->id)->modelKeys();
 
-            if ($linkedItems->isEmpty()) {
+            if ($linked === []) {
                 return null;
             }
 
-            array_push($items, ...$linkedItems->modelKeys());
-            $products = $linkedItems->map(static fn ($item): string => $item->product_type.':'.$item->product_id)->all();
-
-            foreach ($live as $shipment) {
-                $shipment->loadMissing('lines');
-
-                if ($shipment->lines->contains(static fn ($line): bool => in_array($line->purchasable_type.':'.$line->purchasable_id, $products, true))) {
-                    $parcels[] = (int) $shipment->id;
-                }
-            }
+            array_push($items, ...$linked);
         }
 
-        return ['parcels' => $parcels, 'items' => $items];
+        return $items;
     }
 
     /**
      * @param  Collection<int, OrderShipment>  $live
-     * @param  list<int>  $carriedIds
      * @return Collection<int, OrderShipment>
      */
-    private static function notCollected(Collection $live, array $carriedIds): Collection
+    private static function notCollected(Collection $live): Collection
     {
-        return $live->reject(static fn (OrderShipment $shipment): bool => in_array((int) $shipment->id, $carriedIds, true)
-            || NormalizeShipmentStatus::rank($shipment->status) >= NormalizeShipmentStatus::rank(NormalizeShipmentStatus::PICKED_UP))
+        return $live->reject(static fn (OrderShipment $shipment): bool => NormalizeShipmentStatus::rank($shipment->status) >= NormalizeShipmentStatus::rank(NormalizeShipmentStatus::PICKED_UP))
             ->values();
     }
 

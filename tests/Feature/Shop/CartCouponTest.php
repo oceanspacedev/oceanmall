@@ -162,7 +162,6 @@ final class CartCouponTest extends TestCase
                 'carrier_code' => 'manual',
                 'name' => 'Reguler',
                 'price' => 11_000,
-                'driver' => 'manual',
             ]],
             'allocation' => [[
                 'inventory_id' => $inventory->id,
@@ -180,7 +179,6 @@ final class CartCouponTest extends TestCase
                     'carrier_code' => 'manual',
                     'name' => 'Reguler',
                     'price' => 11_000,
-                    'driver' => 'manual',
                 ],
             ],
             'payment' => [[

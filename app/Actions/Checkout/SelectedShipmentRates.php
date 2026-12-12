@@ -8,6 +8,8 @@ use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
 use App\Shipping\SelectedRate;
 use App\Support\OperatorSwitch;
+use App\Support\OrderPaymentType;
+use Shopper\Core\Models\CarrierOption;
 
 /**
  * The shipping rate the customer picked for each package (shipment) of an
@@ -126,9 +128,33 @@ final class SelectedShipmentRates
     }
 
     /**
-     * Whether every package's picked rate is still quoted, at the price it
-     * was picked at. A rate whose price changed or that is no longer offered
-     * is picked again before an order charges it.
+     * Whether every package's store option (Shopper zone option of a manual
+     * carrier) is still switched on at the price it was picked at. Pages
+     * quote it again; an order placed after that is checked here.
+     */
+    public function storeOptionsOffered(AllocationPlan $plan, mixed $checkout): bool
+    {
+        foreach ($plan->shipments as $shipmentDraft) {
+            $rate = $this->forShipment($shipmentDraft, $checkout, count($plan->shipments));
+            $id = $rate['service_code'] ?? $rate['id'] ?? null;
+
+            if (($rate['driver'] ?? null) === 'manual' && ! (is_numeric($id) && CarrierOption::query()
+                ->whereKey((int) $id)
+                ->where('is_enabled', true)
+                ->where('price', (int) ($rate['amount'] ?? $rate['price'] ?? 0))
+                ->whereHas('carrier', static fn ($carrier) => $carrier->where('is_enabled', true))
+                ->exists())) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether every package's picked rate is still quoted, at the price and
+     * cash-on-delivery terms it was picked at. A rate whose terms changed or
+     * that is no longer offered is picked again before an order charges it.
      *
      * @param  array<int|string, array<int, array<string, mixed>>>  $quotesByShipment  Keyed by inventory id
      */
@@ -138,7 +164,9 @@ final class SelectedShipmentRates
             $picked = $this->forShipment($shipmentDraft, $checkout, count($plan->shipments));
             $quote = SelectedRate::pick($quotesByShipment[$shipmentDraft->inventory_id] ?? [], SelectedRate::optionKeyOf($picked));
 
-            if ($quote === null || (int) ($quote['amount'] ?? 0) !== (int) ($picked['amount'] ?? $picked['price'] ?? 0)) {
+            if ($quote === null
+                || (int) ($quote['amount'] ?? 0) !== (int) ($picked['amount'] ?? $picked['price'] ?? 0)
+                || OrderPaymentType::rateSupportsCod($quote) !== OrderPaymentType::rateSupportsCod($picked)) {
                 return false;
             }
         }

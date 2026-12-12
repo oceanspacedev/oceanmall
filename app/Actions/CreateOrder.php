@@ -113,6 +113,11 @@ final class CreateOrder
                         422,
                         __('Please select a delivery option for all packages.'),
                     );
+                    abort_unless(
+                        resolve(SelectedShipmentRates::class)->storeOptionsOffered($allocationPlan, $checkout),
+                        422,
+                        __('Selected option is no longer available.'),
+                    );
 
                     // Shopper takes the order address and the tax from the
                     // cart's address row: make it the address the customer

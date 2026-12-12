@@ -261,6 +261,11 @@ final class Fase2RefundRmaAndProofTest extends TestCase
             'currency_code' => 'IDR',
         ]);
 
+        // Approval reads each proof's bytes and checks them against the digest stored at upload.
+        Storage::fake('local');
+        Storage::disk('local')->put('proofs/first.jpg', 'first.jpg');
+        Storage::disk('local')->put('proofs/second.jpg', 'second.jpg');
+
         $verify = resolve(VerifyPaymentProof::class);
         $first = OrderPaymentProof::query()->create([
             'order_id' => $order->id,

@@ -511,7 +511,7 @@ final class Iteration8AdversarialRemediationTest extends VendorPackageTierTestCa
     {
         foreach (['qrisly_only', 'komship'] as $tier) {
             $this->applyTier($tier)
-                ->withQrislyGenerate(['history_id' => 9101, 'final_amount' => 115001])
+                ->withQrislyGenerate(['history_id' => 9101])
                 ->withQrislyStatus(9101, 'PENDING', 115001)
                 ->apply();
 

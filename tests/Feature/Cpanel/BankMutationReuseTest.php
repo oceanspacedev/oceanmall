@@ -6,6 +6,7 @@ namespace Tests\Feature\Cpanel;
 
 use App\Actions\Account\UploadPaymentProof;
 use App\Actions\Cpanel\VerifyPaymentProof;
+use App\Actions\Orders\MarkOrderPaid;
 use App\Actions\Orders\RemitCodOrder;
 use App\Livewire\Shopper\OrderFinanceOpsPanel;
 use App\Livewire\Shopper\Pages\ManualPaymentProofs;
@@ -300,6 +301,72 @@ final class BankMutationReuseTest extends TestCase
             && $context['conflicts'] === [$twice->order_id => $first->order_id]);
     }
 
+    /**
+     * Checkout can open the transfer under its own reference; staff who
+     * confirmed that same reference promoted the opening transaction, which
+     * carries no verifier. The upgrade still claims it, through an approved
+     * proof or the order page alike.
+     */
+    public function test_the_upgrade_claims_a_transfer_confirmed_against_the_checkout_reference(): void
+    {
+        $staff = $this->admin();
+        $viaProof = $this->order();
+        $proof = $this->legacyProof($viaProof, 'bukti-lama', OrderPaymentProof::STATUS_PENDING);
+        $this->confirmWithOldCode($viaProof, 'BCA-INIT-2357', ['verified_by' => $staff->id, 'proof_id' => $proof->id]);
+        $proof->update(['status' => OrderPaymentProof::STATUS_APPROVED, 'verified_by' => $staff->id, 'payment_transaction_id' => PaymentTransaction::query()->where('order_id', $viaProof->id)->value('id')]);
+        $viaOrderPage = $this->order();
+        $this->confirmWithOldCode($viaOrderPage, 'BCA-INIT-4680', ['verified_by' => $staff->id]);
+
+        $this->runPaymentClaimsMigration();
+
+        $verify = resolve(VerifyPaymentProof::class);
+        $this->assertRefused(
+            fn () => $verify->approve($this->proof($this->order(), UploadedFile::fake()->image('a.jpg')), $staff, 150000, 'bca-init-2357'),
+            'Referensi mutasi bca-init-2357 sudah melunasi pesanan #'.$viaProof->number.'.',
+        );
+        $this->assertRefused(
+            fn () => $verify->approve($this->proof($this->order(), UploadedFile::fake()->image('b.jpg', 20, 20)), $staff, 150000, 'BCA-INIT-4680'),
+            'Referensi mutasi BCA-INIT-4680 sudah melunasi pesanan #'.$viaOrderPage->number.'.',
+        );
+    }
+
+    /**
+     * The old order page took references up to the column's 255 characters.
+     * Two that share their first 191 are still two transfers.
+     */
+    public function test_the_upgrade_keeps_long_references_apart(): void
+    {
+        $prefix = str_repeat('MUTASI-BCA-', 20);
+        $staff = $this->admin();
+        $this->confirmWithOldCode($this->order(), $prefix.'-A', ['verified_by' => $staff->id], initiate: false);
+        $this->confirmWithOldCode($this->order(), $prefix.'-B', ['verified_by' => $staff->id], initiate: false);
+        Log::spy();
+
+        $this->runPaymentClaimsMigration();
+
+        Log::shouldNotHaveReceived('warning');
+    }
+
+    public function test_a_reference_longer_than_a_bank_mutation_is_refused_on_every_screen(): void
+    {
+        $staff = $this->admin();
+        $queued = $this->proof($this->order(), UploadedFile::fake()->image('bukti-1.jpg'));
+        $onOrderPage = $this->proof($this->order(), UploadedFile::fake()->image('bukti-2.jpg', 20, 20));
+        $tooLong = 'MUTASI-'.str_repeat('9', 114);
+
+        $this->assertRefused(
+            static fn () => resolve(VerifyPaymentProof::class)->approve($queued, $staff, 150000, $tooLong),
+            'Nomor referensi mutasi paling panjang 120 karakter.',
+        );
+        Livewire::actingAs($staff)->test(OrderFinanceOpsPanel::class, ['order' => $onOrderPage->order])
+            ->set('proofBankRef', $tooLong)
+            ->call('approveProof', $onOrderPage->id)
+            ->assertNotified('Gagal menyetujui bukti bayar.');
+
+        $this->assertStillUnpaid($queued);
+        $this->assertStillUnpaid($onOrderPage);
+    }
+
     public function test_one_cod_remittance_still_settles_many_orders(): void
     {
         $staff = $this->admin();
@@ -341,6 +408,32 @@ final class BankMutationReuseTest extends TestCase
 
         $this->assertCount(1, $paid, 'One transfer paid two orders.');
         $this->assertSame(1, PaymentTransaction::query()->where('type', TransactionType::Capture)->count());
+    }
+
+    /**
+     * A staff confirmation the code before payment claims wrote: through
+     * MarkOrderPaid alone, after checkout opened the transfer under the
+     * same reference unless $initiate is false.
+     *
+     * @param  array<string, mixed>  $metadata
+     */
+    private function confirmWithOldCode(Order $order, string $reference, array $metadata, bool $initiate = true): void
+    {
+        if ($initiate) {
+            PaymentTransaction::query()->create([
+                'order_id' => $order->id,
+                'payment_method_id' => $order->payment_method_id,
+                'driver' => 'manual',
+                'type' => TransactionType::Initiate,
+                'status' => TransactionStatus::Pending,
+                'amount' => 150000,
+                'currency_code' => 'IDR',
+                'reference' => $reference,
+                'metadata' => ['payment_reference' => $reference],
+            ]);
+        }
+
+        $this->assertSame(MarkOrderPaid::HANDLED, resolve(MarkOrderPaid::class)->handle($order, 'manual', $reference, 150000, transactionMetadata: $metadata));
     }
 
     /** A proof stored before files were hashed; null bytes = its file is gone. */

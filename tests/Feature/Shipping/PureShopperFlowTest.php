@@ -73,7 +73,7 @@ final class PureShopperFlowTest extends TestCase
 
         $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
         $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $option->id])->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $cod->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $cod->id, 'expected_total' => $this->checkoutTotal()])->assertSessionHasNoErrors();
 
         $webOrder = Order::query()->where('customer_id', $webUser->id)->sole();
         Notification::assertSentTo(

@@ -649,7 +649,8 @@ final class CheckoutController extends Controller
     {
         $data = $request->validate([
             'payment_method_id' => ['required', 'integer'],
-            'expected_total' => ['nullable', 'integer', 'min:0'],
+            // The total the page showed: the order is placed for that amount or not at all.
+            'expected_total' => ['required', 'integer', 'min:0'],
         ]);
 
         [$selectedMethod, $error] = $this->resolveSelectedMethod((int) $data['payment_method_id']);
@@ -693,7 +694,7 @@ final class CheckoutController extends Controller
         $order = null;
 
         try {
-            $order = resolve(CreateOrder::class)->handle(null, null, $data['expected_total'] ?? null);
+            $order = resolve(CreateOrder::class)->handle(null, null, (int) $data['expected_total']);
 
             // A notification that cannot be stored or mailed never stops the
             // checkout: the cart is still cleared and the payment initiated.

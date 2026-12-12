@@ -2,11 +2,14 @@
 
 namespace Tests;
 
+use App\CheckoutSession;
 use App\Integrations\Komerce\KomerceAddon;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Laravel\Fortify\Features;
+use Shopper\Cart\CartManager;
+use Shopper\Cart\CartSessionManager;
 use Shopper\Core\Models\Setting;
 use Database\Seeders\GranularPermissionsSeeder;
 use Shopper\Database\Seeders\PermissionRoleTableSeeder;
@@ -64,6 +67,20 @@ abstract class TestCase extends BaseTestCase
         if (! $panel->hasAddon(KomerceAddon::ID)) {
             $panel->addon(new KomerceAddon);
         }
+    }
+
+    /**
+     * The total web checkout shows for this test's session, which place order
+     * posts as expected_total: the cart's total plus the picked delivery.
+     */
+    protected function checkoutTotal(): int
+    {
+        $cart = resolve(CartSessionManager::class)->current();
+        $shipping = (int) data_get(session()->get(CheckoutSession::KEY), 'shipping_option.0.price', 0);
+
+        return $cart === null || $cart->lines->isEmpty()
+            ? $shipping
+            : (int) resolve(CartManager::class)->calculate($cart)->total + $shipping;
     }
 
     /**

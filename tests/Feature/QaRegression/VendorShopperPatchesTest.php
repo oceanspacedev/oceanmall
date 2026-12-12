@@ -128,7 +128,7 @@ final class VendorShopperPatchesTest extends TestCase
 
         Exceptions::fake();
 
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id])
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors(['order' => __('The promo code in your cart has just run out. Remove it from your cart and try again.')]);
 
         // The atomic reservation still guards the limit: no order, no extra use.
@@ -427,7 +427,7 @@ final class VendorShopperPatchesTest extends TestCase
             }
         );
 
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id])
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasNoErrors();
 
         return [$shown, $this->latestOrder()];

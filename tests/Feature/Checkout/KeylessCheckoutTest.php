@@ -157,7 +157,7 @@ final class KeylessCheckoutTest extends TestCase
             ->assertRedirect(route('shop.checkout.index'));
 
         // Step 3: Shopper manual payment places the order.
-        $response = $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id]);
+        $response = $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()]);
         $response->assertSessionHasNoErrors();
 
         $order = Order::query()->latest('id')->firstOrFail();

@@ -282,6 +282,7 @@ final class KomerceCheckoutTest extends TestCase
             ->withSession($session)
             ->post(route('shop.checkout.place-order'), [
                 'payment_method_id' => $paymentMethod->id,
+                'expected_total' => $this->checkoutTotal(),
             ]);
 
         $response->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
@@ -362,6 +363,7 @@ final class KomerceCheckoutTest extends TestCase
             ->withSession($session)
             ->post(route('shop.checkout.place-order'), [
                 'payment_method_id' => $paymentMethod->id,
+                'expected_total' => $this->checkoutTotal(),
             ]);
 
         $response->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
@@ -430,7 +432,7 @@ final class KomerceCheckoutTest extends TestCase
         // Step 1: place order
         $this->actingAs($user)
             ->withSession(['checkout' => $this->makeCheckoutSession($country->id, $paymentMethod->id)])
-            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $paymentMethod->id])
+            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $paymentMethod->id, 'expected_total' => $this->checkoutTotal()])
             ->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
 
         $this->assertDatabaseHas(
@@ -496,7 +498,7 @@ final class KomerceCheckoutTest extends TestCase
         $this->actingAs($user)
             ->withSession(['checkout' => $session, config('shopper.cart.session.key', 'shopper_cart') => $cart->id])
             ->from(route('shop.checkout.index'))
-            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $paymentMethod->id])
+            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $paymentMethod->id, 'expected_total' => $this->checkoutTotal()])
             ->assertRedirect(route('shop.checkout.index'))
             ->assertSessionHasErrors('payment');
 
@@ -688,7 +690,7 @@ final class KomerceCheckoutTest extends TestCase
 
         $this->actingAs($user)
             ->withSession($session)
-            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $stripeMethod->id])
+            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $stripeMethod->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors('payment');
     }
 
@@ -893,6 +895,7 @@ final class KomerceCheckoutTest extends TestCase
             ->withSession($session)
             ->post(route('shop.checkout.place-order'), [
                 'payment_method_id' => $paymentMethod->id,
+                'expected_total' => $this->checkoutTotal(),
             ]);
 
         // Order exists — send customer to account order so they can retry payment.

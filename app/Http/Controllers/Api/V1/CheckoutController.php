@@ -347,8 +347,8 @@ final class CheckoutController extends Controller
     {
         $data = $request->validate([
             'payment_method_id' => ['required', 'integer'],
-            // The total the app showed; builds released before it send none.
-            'expected_total' => ['nullable', 'integer', 'min:0'],
+            // The total the app showed; builds released before it leave the key out.
+            'expected_total' => ['sometimes', 'required', 'integer', 'min:0'],
         ]);
 
         $user = $this->customer($request);
@@ -399,7 +399,7 @@ final class CheckoutController extends Controller
         }
 
         try {
-            $order = resolve(CreateOrder::class)->handle($checkout, $cart, $data['expected_total'] ?? null);
+            $order = resolve(CreateOrder::class)->handle($checkout, $cart, isset($data['expected_total']) ? (int) $data['expected_total'] : null);
         } catch (HttpExceptionInterface $e) {
             return response()->json([
                 'message' => $e->getMessage() !== '' ? $e->getMessage() : 'Gagal membuat pesanan.',

@@ -184,5 +184,6 @@ return [
         'destination_id' => 'kecamatan',
         'destination_label' => 'kecamatan',
         'pin_point' => 'titik lokasi',
+        'expected_total' => 'total pesanan',
     ],
 ];

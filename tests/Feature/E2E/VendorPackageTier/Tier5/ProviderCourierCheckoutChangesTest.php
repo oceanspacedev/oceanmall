@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\E2E\VendorPackageTier\Tier5;
 
+use App\CheckoutSession;
 use App\Models\OrderShipment;
 use App\Models\User;
 use Illuminate\Support\Facades\Event;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Events\Orders\OrderPaid;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\PaymentMethod;
@@ -16,11 +18,13 @@ use Tests\Feature\E2E\VendorPackageTier\Support\VendorPackageTierTestCase;
 use Tests\Support\CardPayDriver;
 
 /**
- * Staff stop delivering to the buyer's destination (zone switched off, or the
- * country taken out of it) after a Komerce courier was quoted for it: no
- * path writes an order for it, a card paid before the order included.
+ * What changes after a Komerce courier was quoted for the buyer's address.
+ * Staff stop delivering there (zone switched off, or the country taken out
+ * of it): no path writes an order for it, a card paid before the order
+ * included. A card pays for the destination it was prepared for, and only
+ * a real change of destination voids it.
  */
-final class ZoneWithdrawnProviderCourierTest extends VendorPackageTierTestCase
+final class ProviderCourierCheckoutChangesTest extends VendorPackageTierTestCase
 {
     protected function setUp(): void
     {
@@ -71,6 +75,28 @@ final class ZoneWithdrawnProviderCourierTest extends VendorPackageTierTestCase
         ];
     }
 
+    public function test_a_saved_address_tapped_again_after_the_plan_gained_delivery_keeps_the_card(): void
+    {
+        // On the Starter plan RajaOngkir Cost picked the district.
+        $this->applyTier('starter');
+        ['user' => $buyer] = $this->webCustomerWithCart($this->fixtures->createStockedProduct(100000, 10, 500), 1, 100000);
+        $this->webSaveShippingAddress($buyer)->assertSessionHasNoErrors();
+
+        // A later visit, Komerce Delivery now quotes: checkout applies the saved address by itself.
+        [$card, $method] = $this->sellWithCard();
+        session()->forget(CheckoutSession::KEY);
+        $this->webLoadCheckout($buyer)->assertOk();
+        $this->webPickShippingOption($buyer, 'jne:JNEFlat')->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $method->id])->assertSessionHasNoErrors();
+
+        // The buyer taps that address: the form posts its district and pin point back.
+        $this->webSaveShippingAddress($buyer)->assertSessionHasNoErrors();
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']))->assertSessionHasNoErrors();
+
+        $this->assertSame([], $card->refunded);
+        $this->assertSame(PaymentStatus::Paid, Order::query()->sole()->payment_status);
+    }
+
     #[DataProvider('withdrawals')]
     public function test_web_places_no_order_for_a_courier_to_a_destination_the_zone_stopped_serving(string $withdrawal): void
     {
@@ -115,12 +141,7 @@ final class ZoneWithdrawnProviderCourierTest extends VendorPackageTierTestCase
      */
     private function cardPreparedForJne(): array
     {
-        $this->applyTier('delivery_only', ['shopper.payment.provider' => 'cardpay', 'shopper.payment.drivers.cardpay.enabled' => true]);
-        $card = new CardPayDriver;
-        $card->refunds = true;
-        Payment::extend('cardpay', static fn (): CardPayDriver => $card);
-        $method = PaymentMethod::factory()->create(['driver' => 'cardpay', 'is_enabled' => true]);
-        $this->fixtures->zone->paymentMethods()->attach($method->id);
+        [$card, $method] = $this->sellWithCard();
 
         ['user' => $buyer] = $this->webCustomerWithCart($this->fixtures->createStockedProduct(100000, 10, 500), 1, 100000);
         $this->webSaveShippingAddress($buyer)->assertSessionHasNoErrors();
@@ -129,6 +150,23 @@ final class ZoneWithdrawnProviderCourierTest extends VendorPackageTierTestCase
         $this->assertSame([112000], $card->preparedAmounts);
 
         return [$card, $buyer];
+    }
+
+    /**
+     * Komerce Delivery quotes, an embedded card gateway takes payments.
+     *
+     * @return array{CardPayDriver, PaymentMethod}
+     */
+    private function sellWithCard(): array
+    {
+        $this->applyTier('delivery_only', ['shopper.payment.provider' => 'cardpay', 'shopper.payment.drivers.cardpay.enabled' => true]);
+        $card = new CardPayDriver;
+        $card->refunds = true;
+        Payment::extend('cardpay', static fn (): CardPayDriver => $card);
+        $method = PaymentMethod::factory()->create(['driver' => 'cardpay', 'is_enabled' => true]);
+        $this->fixtures->zone->paymentMethods()->attach($method->id);
+
+        return [$card, $method];
     }
 
     private function withdraw(string $withdrawal): void

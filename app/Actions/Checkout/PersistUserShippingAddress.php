@@ -6,6 +6,7 @@ namespace App\Actions\Checkout;
 
 use App\Models\User;
 use App\Shipping\AddressDestination;
+use App\Shipping\AddressRules;
 use App\Shipping\ShippingCapabilities;
 use Shopper\Core\Enum\AddressType;
 use Shopper\Core\Models\Address;
@@ -68,10 +69,16 @@ final class PersistUserShippingAddress
     /**
      * Build checkout session shipping address from a saved address book row.
      *
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>|null Null when the row cannot be shipped to as saved (no destination, no receiver phone the courier takes)
      */
     public function toCheckoutShippingAddress(Address $address): ?array
     {
+        $phone = AddressRules::phone($address->phone_number);
+
+        if ($phone === null) {
+            return null;
+        }
+
         $metadata = $this->decodeMetadata($address->metadata);
         $capabilities = resolve(ShippingCapabilities::class);
         $destinationDrivers = $capabilities->destinationDriverFamilyCodes();
@@ -97,7 +104,7 @@ final class PersistUserShippingAddress
             'postal_code' => (string) $address->postal_code,
             'city' => (string) $address->city,
             'state' => $address->state,
-            'phone_number' => $address->phone_number,
+            'phone_number' => $phone,
             'country_id' => $address->country_id,
             AddressDestination::ID => $destinationId,
             AddressDestination::LABEL => $destinationId !== null ? AddressDestination::label($metadata) : null,

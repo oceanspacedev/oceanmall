@@ -14,6 +14,8 @@ use Illuminate\Http\Request;
  */
 final class AddressRules
 {
+    private const string PHONE_PATTERN = '/^0[1-9][0-9]{6,13}$/';
+
     /**
      * Turn "+62 812-3456-7890", "62812…" and "(0812) 3456.7890" into
      * "081234567890" before validation.
@@ -23,8 +25,28 @@ final class AddressRules
         $phone = $request->input('phone_number');
 
         if (is_string($phone)) {
-            $request->merge(['phone_number' => preg_replace('/^\+?620?/', '0', preg_replace('/[\s().-]+/', '', $phone))]);
+            $request->merge(['phone_number' => self::clean($phone)]);
         }
+    }
+
+    /**
+     * The receiver phone written the way the courier takes it, or null when
+     * it is none (missing, or saved before this rule).
+     */
+    public static function phone(mixed $phone): ?string
+    {
+        if (! is_string($phone)) {
+            return null;
+        }
+
+        $phone = self::clean($phone);
+
+        return preg_match(self::PHONE_PATTERN, $phone) === 1 ? $phone : null;
+    }
+
+    public static function phoneMessage(): string
+    {
+        return __('Nomor HP penerima belum valid. Lengkapi alamat pengiriman dengan nomor HP aktif, contoh 081234567890.');
     }
 
     /**
@@ -34,7 +56,12 @@ final class AddressRules
     {
         return [
             'postal_code' => ['required', 'string', 'digits:5'],
-            'phone_number' => [$phoneRequired ? 'required' : 'nullable', 'string', 'regex:/^0[1-9][0-9]{6,13}$/'],
+            'phone_number' => [$phoneRequired ? 'required' : 'nullable', 'string', 'regex:'.self::PHONE_PATTERN],
         ];
+    }
+
+    private static function clean(string $phone): string
+    {
+        return (string) preg_replace('/^\+?620?/', '0', (string) preg_replace('/[\s().-]+/', '', $phone));
     }
 }

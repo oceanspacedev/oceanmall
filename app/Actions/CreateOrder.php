@@ -17,6 +17,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Payment\PaymentMethodCatalog;
 use App\Shipping\AddressDestination;
+use App\Shipping\AddressRules;
 use App\Shipping\Contracts\NormalizesSelectedRates;
 use App\Shipping\ShippingCapabilities;
 use App\Support\CheckoutAllocationContext;
@@ -60,6 +61,12 @@ final class CreateOrder
             422,
             __('Checkout session is incomplete or expired.'),
         );
+
+        // The courier books the parcel with the receiver phone: a checkout
+        // saved before the phone rule asks for the address again.
+        $phone = AddressRules::phone(data_get($checkout, 'shipping_address.phone_number'));
+        abort_if($phone === null, 422, AddressRules::phoneMessage());
+        $checkout['shipping_address']['phone_number'] = $phone;
 
         $cart ??= cartSession();
 

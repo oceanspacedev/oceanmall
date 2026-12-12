@@ -102,6 +102,10 @@ final class AddressController extends Controller
         $legacyOnly = AddressDestination::legacyOnly($request->all());
         $currentDriver = resolve(ShippingCapabilities::class)->destinationDriverCode();
         $request->merge(AddressDestination::fromRequest($request->all(), $currentDriver));
+        // App builds in the stores send edits without the phone: it keeps its stored value.
+        if ($existing instanceof Address && ! $request->exists('phone_number')) {
+            $request->merge(['phone_number' => $existing->phone_number]);
+        }
         AddressRules::normalizePhone($request);
 
         $data = $request->validate([
@@ -111,8 +115,8 @@ final class AddressController extends Controller
             'street_address_plus' => ['nullable', 'string', 'max:255'],
             'city' => ['required', 'string', 'max:255'],
             'state' => ['nullable', 'string', 'max:255'],
-            // Optional: app builds in the stores send partial updates without it.
-            ...AddressRules::rules(phoneRequired: false),
+            // The courier calls the receiver; a billing address needs no phone.
+            ...AddressRules::rules(phoneRequired: $request->input('type') === AddressType::Shipping->value),
             'country_id' => ['required', 'integer', Rule::in($allowedCountries)],
             'type' => ['required', Rule::enum(AddressType::class)],
             ...AddressDestination::rules(),

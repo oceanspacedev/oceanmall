@@ -135,7 +135,8 @@ final class PaymentMethodCatalog
      * Effective minimum / maximum order amounts for a payment method: the
      * provider's (providerBounds), and at most QRIS_MAX_AMOUNT for a
      * QRIS-only method (payment_type qris), whichever provider issues it.
-     * A hosted page offering several channels is not QRIS-only.
+     * A hosted page opened on its QRIS channel alone is capped by its driver
+     * (amountLimitsFor); one offering several channels is not QRIS-only.
      *
      * @return array{min_amount: int|null, max_amount: int|null}
      */

@@ -70,7 +70,8 @@ final class F4PaymentCatalogAndOrderPlacementTest extends VendorPackageTierTestC
         $this->assertNotNull($qris);
         $this->assertNull($methods->firstWhere('slug', 'komerce-va-bca'));
         $this->assertSame(1000, $qris['min_amount']);
-        $this->assertSame(10000000, $qris['max_amount']);
+        // Rp10.000.000 QRIS cap less QRISLY's unique code (up to Rp999).
+        $this->assertSame(9999001, $qris['max_amount']);
 
         $placed = $this->apiPlaceOrder($apiUser, $this->fixtures->paymentMethods['qris']->id)
             ->assertCreated()

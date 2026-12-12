@@ -98,7 +98,7 @@ final class MarkOrderPaidFromKomerce
             driver: KomerceDriver::CODE,
             reference: $transaction instanceof PaymentTransaction ? (string) $transaction->reference : $paymentId,
             confirmedAmount: $this->remoteAmount($remotePayment, $provider),
-            amountTolerance: $provider === 'qrisly' ? 999 : 0,
+            amountTolerance: $provider === 'qrisly' ? KomerceDriver::QRISLY_UNIQUE_CODE_MAX : 0,
             transactionMetadata: [
                 'komerce_payment_ref' => $paymentId,
                 'komerce_provider' => $provider,

@@ -1180,7 +1180,8 @@ final class KomerceCheckoutTest extends TestCase
                 ->assertJsonCount(1, 'data.payment_methods')
                 ->assertJsonPath('data.payment_methods.0.slug', 'cod');
 
-            // Case B: Payment API key set, QRISLY enabled -> VA #1 & #2 excluded, QRIS kept with 1k..100M bounds.
+            // Case B: Payment API key revoked, QRISLY enabled -> VA #1 & #2 excluded, QRIS kept through
+            // QRISLY with 1k..9,999,001 bounds (room for its unique code below the Rp10.000.000 cap).
             Cache::flush();
             resolve(KomerceCapabilities::class)->forget();
             config()->set('komerce.qrisly_api_key', 'qrisly-key');
@@ -1193,7 +1194,7 @@ final class KomerceCheckoutTest extends TestCase
             $this->assertNotContains('komerce-va-bri', $slugsWithQrisly);
             $this->assertSame(['komerce-qris', 'cod'], $slugsWithQrisly);
             $this->assertSame(1000, $methodsWithQrisly[0]['min_amount']);
-            $this->assertSame(10_000_000, $methodsWithQrisly[0]['max_amount']);
+            $this->assertSame(9_999_001, $methodsWithQrisly[0]['max_amount']);
 
             Cache::flush();
             resolve(KomerceCapabilities::class)->forget();

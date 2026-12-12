@@ -59,7 +59,8 @@ final class F4PaymentCatalogAndOrderPlacementBoundaryTest extends VendorPackageT
     {
         $this->fixtures->manualOption->update(['price' => 0]);
 
-        // QRISLY-only bounds: min Rp 1,000, max Rp 10,000,000 (Bank Indonesia's QRIS cap)
+        // QRISLY-only bounds: min Rp 1,000, max Rp 9,999,001 (Bank Indonesia's
+        // Rp 10,000,000 QRIS cap less QRISLY's unique code of up to Rp 999)
         $this->applyTier('qrisly_only');
 
         // Below minimum (Rp 999) -> rejected pre-order
@@ -70,22 +71,22 @@ final class F4PaymentCatalogAndOrderPlacementBoundaryTest extends VendorPackageT
         $this->apiPlaceOrder($apiUser, $this->fixtures->paymentMethods['qris']->id)->assertStatus(422);
         $this->assertSame(0, Order::query()->count());
 
-        // Above maximum (Rp 10,000,001) -> rejected pre-order
-        $tooExpensive = $this->fixtures->createStockedProduct(10000001, 10, 500);
+        // Above maximum (Rp 9,999,002) -> rejected pre-order
+        $tooExpensive = $this->fixtures->createStockedProduct(9999002, 10, 500);
         $maxUser = $this->apiCustomerWithCart($tooExpensive);
         $this->apiSaveShippingAddress($maxUser, ['destination_id' => null, 'destination_label' => null])->assertOk();
         $this->apiPickShippingOption($maxUser, $this->fixtures->manualOption->id)->assertOk();
         $this->apiPlaceOrder($maxUser, $this->fixtures->paymentMethods['qris']->id)->assertStatus(422);
         $this->assertSame(0, Order::query()->count());
 
-        // Exact lower boundary (Rp 1,000) and upper boundary (Rp 10,000,000) -> accepted
+        // Exact lower boundary (Rp 1,000) and upper boundary (Rp 9,999,001) -> accepted
         $exactMin = $this->fixtures->createStockedProduct(1000, 10, 500);
         $minUser = $this->apiCustomerWithCart($exactMin);
         $this->apiSaveShippingAddress($minUser, ['destination_id' => null, 'destination_label' => null])->assertOk();
         $this->apiPickShippingOption($minUser, $this->fixtures->manualOption->id)->assertOk();
         $this->apiPlaceOrder($minUser, $this->fixtures->paymentMethods['qris']->id)->assertCreated();
 
-        $exactMax = $this->fixtures->createStockedProduct(10000000, 10, 500);
+        $exactMax = $this->fixtures->createStockedProduct(9999001, 10, 500);
         $upperUser = $this->apiCustomerWithCart($exactMax);
         $this->apiSaveShippingAddress($upperUser, ['destination_id' => null, 'destination_label' => null])->assertOk();
         $this->apiPickShippingOption($upperUser, $this->fixtures->manualOption->id)->assertOk();

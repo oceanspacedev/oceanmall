@@ -340,7 +340,8 @@ final class QrislyCheckoutTest extends TestCase
         $this->assertSame('https://example.invalid/qris.png', $methods['komerce-qris']['logo']);
         $this->assertSame(10000, $methods['komerce-va-bca']['min_amount']);
 
-        // Case B: /user/methods omits QRIS -> komerce-qris is still offered with 1000..10000000 alongside BCA.
+        // Case B: /user/methods omits QRIS -> komerce-qris is still offered through QRISLY with
+        // 1000..9999001 alongside BCA (room for its unique code below the Rp10.000.000 cap).
         Cache::flush();
         Http::swap(new Factory);
         Http::fake([
@@ -356,7 +357,7 @@ final class QrislyCheckoutTest extends TestCase
         $this->assertTrue($methodsOmitted->has('komerce-va-bca'));
         $this->assertTrue($methodsOmitted->has('komerce-qris'));
         $this->assertSame(1000, $methodsOmitted['komerce-qris']['min_amount']);
-        $this->assertSame(10_000_000, $methodsOmitted['komerce-qris']['max_amount']);
+        $this->assertSame(9_999_001, $methodsOmitted['komerce-qris']['max_amount']);
 
         // Case C: /user/methods returns transient 500 -> VA methods are NOT hidden AND bounds still apply.
         Cache::flush();

@@ -79,7 +79,7 @@ final class ResolveKomercePaymentInstructions
                 return false;
             }
 
-            $qrislyOk = Komerce::qrislyEnabled() && ($amount <= 0 || $amount >= KomerceDriver::QRISLY_MIN_AMOUNT);
+            $qrislyOk = Komerce::qrislyEnabled() && ($amount <= 0 || $amount >= KomerceDriver::QRISLY_MIN_AMOUNT) && $amount <= KomerceDriver::qrislyMaxAmount();
             $paymentApiOk = Komerce::paymentEnabled() && ($amount <= 0 || $amount >= KomerceDriver::PAYMENT_API_QRIS_MIN_AMOUNT);
 
             return $qrislyOk || $paymentApiOk;

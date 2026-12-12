@@ -43,8 +43,8 @@ final readonly class ConfirmFirstAttempt
 
         $attempt = new self($stored['driver'], $stored['reference'], (int) $stored['amount'], strtoupper((string) ($stored['currency'] ?? '')));
 
-        return is_string($stored['purchase'] ?? null) && is_array($stored['checkout'] ?? null)
-            ? self::prepared($attempt->driver, $attempt->reference, new CheckoutPurchase($stored['purchase'], $attempt->amount, $attempt->currency, $stored['checkout']))
+        return is_string($stored['purchase'] ?? null) && is_array($stored['checkout'] ?? null) && is_array($stored['lines'] ?? null)
+            ? self::prepared($attempt->driver, $attempt->reference, new CheckoutPurchase($stored['purchase'], $attempt->amount, $attempt->currency, $stored['checkout'], array_values($stored['lines'])))
             : $attempt;
     }
 
@@ -58,7 +58,7 @@ final readonly class ConfirmFirstAttempt
             'reference' => $this->reference,
             'amount' => $this->amount,
             'currency' => $this->currency,
-            ...($this->purchase === null ? [] : ['purchase' => $this->purchase->hash, 'checkout' => $this->purchase->checkout]),
+            ...($this->purchase === null ? [] : ['purchase' => $this->purchase->hash, 'checkout' => $this->purchase->checkout, 'lines' => $this->purchase->lines]),
         ];
     }
 

@@ -890,6 +890,8 @@ final class CheckoutController extends Controller
             $order = DB::transaction(function () use ($confirmer, $attempt, $status): Order {
                 $order = resolve(CreateOrder::class)->handle($attempt->purchase?->checkout, null, $attempt->amount);
 
+                abort_unless($attempt->purchase?->linesMatch($order) === true, 422, __('Harga barang berubah setelah pembayaran kartu ini disiapkan.'));
+
                 $confirmer->attachOrder($order, $attempt->reference, $status);
                 $order->update(['payment_status' => $status]);
 

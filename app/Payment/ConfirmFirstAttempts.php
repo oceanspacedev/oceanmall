@@ -43,7 +43,7 @@ final class ConfirmFirstAttempts
     {
         self::dropForm();
         self::keep($attempt);
-        session()->put(self::FORM, [...Arr::except($attempt->toSession(), ['purchase', 'checkout']), 'data' => $data]);
+        session()->put(self::FORM, [...Arr::except($attempt->toSession(), ['purchase', 'checkout', 'lines']), 'data' => $data]);
     }
 
     public static function find(string $driver, string $reference): ?ConfirmFirstAttempt

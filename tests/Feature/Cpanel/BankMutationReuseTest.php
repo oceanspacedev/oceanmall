@@ -308,10 +308,10 @@ final class BankMutationReuseTest extends TestCase
 
     /**
      * Shopper keeps a payment transaction when its order is deleted, without
-     * the order. The upgrade logs such a capture and claims every other one,
-     * and running it again changes nothing.
+     * the order. The upgrade still claims its reference and logs it for
+     * finance, and running it again changes nothing.
      */
-    public function test_the_upgrade_skips_a_capture_without_an_order_and_claims_the_rest(): void
+    public function test_the_upgrade_claims_a_capture_whose_order_was_deleted(): void
     {
         $staff = $this->admin();
         $orphan = PaymentTransaction::query()->create([
@@ -337,6 +337,26 @@ final class BankMutationReuseTest extends TestCase
         $this->assertRefused(
             fn () => resolve(VerifyPaymentProof::class)->approve($this->proof($this->order(), UploadedFile::fake()->image('c.jpg')), $staff, 150000, 'MUTASI-LAMA-7'),
             'Referensi mutasi MUTASI-LAMA-7 sudah melunasi pesanan #'.$settled->number.'.',
+        );
+        $this->assertRefused(
+            fn () => resolve(VerifyPaymentProof::class)->approve($this->proof($this->order(), UploadedFile::fake()->image('d.jpg', 20, 20)), $staff, 150000, 'mutasi-yatim-1'),
+            'Referensi mutasi mutasi-yatim-1 sudah melunasi pesanan yang sudah dihapus.',
+        );
+        $this->assertSame(1, PaymentTransaction::query()->where('reference', 'MUTASI-YATIM-1')->count());
+    }
+
+    public function test_a_claim_outlives_the_order_that_made_it(): void
+    {
+        $staff = $this->admin();
+        $verify = resolve(VerifyPaymentProof::class);
+        $settled = $this->proof($this->order(), UploadedFile::fake()->image('bukti-1.jpg'));
+        $verify->approve($settled, $staff, 150000, 'MUTASI-BCA-901');
+
+        $settled->order->forceDelete();
+
+        $this->assertRefused(
+            fn () => $verify->approve($this->proof($this->order(), UploadedFile::fake()->image('bukti-2.jpg', 20, 20)), $staff, 150000, 'MUTASI-BCA-901'),
+            'Referensi mutasi MUTASI-BCA-901 sudah melunasi pesanan yang sudah dihapus.',
         );
     }
 

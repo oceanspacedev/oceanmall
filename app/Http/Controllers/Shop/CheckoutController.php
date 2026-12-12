@@ -880,7 +880,7 @@ final class CheckoutController extends Controller
             // A paid confirmation fires Shopper's OrderPaid (listeners run
             // after commit: customer notification, provider shipments).
             $order = DB::transaction(function () use ($confirmer, $attempt, $status): Order {
-                $order = resolve(CreateOrder::class)->handle($attempt->purchase?->checkout, null, $attempt->amount);
+                $order = resolve(CreateOrder::class)->handle($attempt->purchase?->checkout, null, $attempt->amount, CheckoutSession::saved(...));
 
                 abort_unless($attempt->purchase?->linesMatch($order) === true, 422, __('Harga barang berubah setelah pembayaran kartu ini disiapkan.'));
 

@@ -53,10 +53,14 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   allocation plan and payment (web checkout keeps them when the same address is saved again).
   `CreateOrder::planMatchesCart()` is the backstop: an order is refused (422 "Your cart
   changed...") unless the plan lists exactly the cart's products and quantities. Place order also
-  re-quotes every package through `FetchDeliveryRates::forPlan()` (before the order lock; a fresh
-  cached quote is reused) and sells a pick only when that quote holds it with the same driver,
-  carrier, COD terms and price (`SelectedShipmentRates::offeredNow()`): otherwise 422 "Opsi
-  pengiriman ... sudah tidak tersedia" or, for a price change, "Ongkos kirim ... berubah".
+  refreshes unit prices, then asks the providers for every package (`FetchDeliveryRates::askForPlan()`,
+  before the order lock; a fresh cached answer is reused). Under the lock it refuses (422) a checkout
+  whose saved address or picks changed meanwhile ("Checkout Anda berubah...": web re-reads the session
+  store, `CheckoutSession::saved()`; the app its `CustomerCheckoutState`) or whose goods were repriced
+  meanwhile ("Harga di keranjangmu berubah..."), and sells a pick only when those answers, on the
+  store's carrier / zone / zone-option terms read again (`FetchDeliveryRates::offer()`, no provider
+  call), hold it with the same driver, carrier, COD terms and price (`SelectedShipmentRates::offeredNow()`):
+  otherwise "Opsi pengiriman ... sudah tidak tersedia" or, for a price change, "Ongkos kirim ... berubah".
   `NotifyOrderCustomer` is best effort and runs after commit: it never throws into its caller.
   A confirm-first card attempt (`App\Payment\ConfirmFirstAttempt`) freezes its `CheckoutPurchase`
   (lines, unit prices, coupon, address, rates, total, payment method) when prepared. Its return writes

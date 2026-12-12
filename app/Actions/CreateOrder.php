@@ -11,6 +11,7 @@ use App\Actions\Checkout\SelectedShipmentRates;
 use App\Actions\Warehouse\SuggestAllocation;
 use App\CheckoutSession;
 use App\DTO\AllocationPlan;
+use App\DTO\CheckoutPurchase;
 use App\Models\DiscountRedemption;
 use App\Models\OrderShipment;
 use App\Models\Price;
@@ -20,10 +21,13 @@ use App\Payment\PaymentMethodCatalog;
 use App\Shipping\AddressDestination;
 use App\Shipping\AddressRules;
 use App\Shipping\Contracts\NormalizesSelectedRates;
+use App\Shipping\ParcelQuote;
 use App\Shipping\PickedRateStatus;
 use App\Shipping\ShippingCapabilities;
 use App\Support\CheckoutAllocationContext;
 use App\Support\OrderTotalSplit;
+use App\Support\ShipmentItemValue;
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -49,12 +53,15 @@ use Throwable;
 final class CreateOrder
 {
     /**
-     * @param  array<string, mixed>|null  $checkout
+     * @param  array<string, mixed>|null  $checkout  The checkout state the order is written from; null: this session's
      * @param  int|null  $expectedTotal  The total the buyer confirmed; null from app builds that send none
+     * @param  (Closure(): ?array<string, mixed>)|null  $savedCheckout  Re-reads the checkout where it is saved between requests; this session's store when $checkout is null
      */
-    public function handle(?array $checkout = null, ?Cart $cart = null, ?int $expectedTotal = null): Order
+    public function handle(?array $checkout = null, ?Cart $cart = null, ?int $expectedTotal = null, ?Closure $savedCheckout = null): Order
     {
+        $sessionCheckout = $checkout === null;
         $checkout ??= session()->get(CheckoutSession::KEY);
+        $savedCheckout ??= $sessionCheckout ? CheckoutSession::saved(...) : null;
 
         abort_unless(
             $checkout
@@ -64,6 +71,9 @@ final class CreateOrder
             422,
             __('Checkout session is incomplete or expired.'),
         );
+
+        // The receiver and the picked rates the delivery quote below is for.
+        $quotedFor = CheckoutPurchase::delivery($checkout);
 
         // The courier books the parcel with the receiver phone and postal
         // code: a checkout saved before those rules asks for the address again.
@@ -82,13 +92,17 @@ final class CreateOrder
             $cart->update(['customer_id' => Auth::id()]);
         }
 
-        // What checkout offers the plan's packages now: the quote it still
-        // caches, else the provider's answer again. Asked before the order
-        // lock and transaction, so a slow provider holds neither, and what it
-        // caches survives a refused order.
+        // The goods at today's catalog prices (only unit prices are written),
+        // so each package is quoted for the value the order charges for it.
+        $this->validateAndRefreshCartLines($cart);
+
+        // What the providers answer for the plan's packages now: the answer
+        // they still cache, else a new one. Asked before the order lock and
+        // transaction, so a slow provider holds neither, and what it caches
+        // survives a refused order.
         $plannedForQuotes = rescue(fn (): AllocationPlan => $this->resolveAllocationPlan($cart, $checkout), null, false);
-        $quotes = $plannedForQuotes instanceof AllocationPlan
-            ? resolve(FetchDeliveryRates::class)->forPlan($plannedForQuotes, $checkout['shipping_address'], $cart)
+        $asked = $plannedForQuotes instanceof AllocationPlan
+            ? resolve(FetchDeliveryRates::class)->askForPlan($plannedForQuotes, $checkout['shipping_address'], $cart)
             : [];
 
         $lock = Cache::lock('checkout.create-order.'.$cart->id, 10);
@@ -96,10 +110,15 @@ final class CreateOrder
         abort_unless($lock->get(), 409, __('A checkout is already in progress.'));
 
         try {
-            return DB::transaction(function () use ($cart, $checkout, $expectedTotal, $plannedForQuotes, $quotes): Order {
+            return DB::transaction(function () use ($cart, $checkout, $expectedTotal, $plannedForQuotes, $asked, $quotedFor, $savedCheckout, $sessionCheckout): Order {
                 $this->lockCoupon($cart);
 
                 try {
+                    // Another request (a second tab, the app) saved another
+                    // address or delivery option while the providers were
+                    // asked: the order is never written from the one it replaced.
+                    $this->refuseSupersededCheckout($savedCheckout, $quotedFor, $sessionCheckout);
+
                     $this->validateAndRefreshCartLines($cart);
                     $droppedCoupon = $this->sanitizeCouponBeforeOrder($cart, $expectedTotal !== null);
 
@@ -126,9 +145,21 @@ final class CreateOrder
                         __('Please select a delivery option for all packages.'),
                     );
 
+                    // Each package was quoted for its goods at the prices the
+                    // order charges: a price changed while the providers were
+                    // asked leaves the freight priced for other goods.
+                    abort_unless(
+                        $this->quotedForCartPrices($allocationPlan, $asked, $cart),
+                        422,
+                        __('Harga di keranjangmu berubah. Periksa lagi ongkos kirim dan total pesananmu sebelum membuat pesanan.'),
+                    );
+
                     // The buyer pays only a courier and price checkout offers
                     // now: one the provider withdrew or repriced since its
-                    // quote expired, or that staff withdrew, is picked again.
+                    // quote expired, or that staff withdrew (also while the
+                    // provider was answering: the store's terms are read
+                    // again here), is picked again.
+                    $quotes = array_map(resolve(FetchDeliveryRates::class)->offer(...), $asked);
                     $refusal = match (resolve(SelectedShipmentRates::class)->offeredNow($allocationPlan, $checkout, $quotes)) {
                         PickedRateStatus::Offered => null,
                         PickedRateStatus::Repriced => __('The shipping price changed. Please select the delivery option again.'),
@@ -417,6 +448,48 @@ final class CreateOrder
         $decoded = json_decode($metadata, true);
 
         return is_array($decoded) ? $decoded : [];
+    }
+
+    /**
+     * Refuses the order when the checkout state saved now ships to another
+     * receiver or at other picked rates than the one this order was quoted
+     * for. A session request then keeps the newer checkout: its own session
+     * is saved after the other request's and would put the replaced one back.
+     *
+     * @param  (Closure(): ?array<string, mixed>)|null  $savedCheckout
+     */
+    private function refuseSupersededCheckout(?Closure $savedCheckout, string $quotedFor, bool $sessionCheckout): void
+    {
+        $saved = $savedCheckout instanceof Closure ? $savedCheckout() : null;
+
+        if ($saved === null || CheckoutPurchase::delivery($saved) === $quotedFor) {
+            return;
+        }
+
+        if ($sessionCheckout) {
+            session()->put(CheckoutSession::KEY, $saved);
+        }
+
+        abort(422, __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.'));
+    }
+
+    /**
+     * Whether every package of the plan was quoted for the goods value of its
+     * lines at the cart's prices now.
+     *
+     * @param  array<int, ParcelQuote>  $asked
+     */
+    private function quotedForCartPrices(AllocationPlan $plan, array $asked, Cart $cart): bool
+    {
+        foreach ($plan->shipments as $shipment) {
+            $quote = $asked[$shipment->inventory_id] ?? null;
+
+            if ($quote instanceof ParcelQuote && $quote->itemValue !== ShipmentItemValue::forCart($cart, $shipment->lines)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

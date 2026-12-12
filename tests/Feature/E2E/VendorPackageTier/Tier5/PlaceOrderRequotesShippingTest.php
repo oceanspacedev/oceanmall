@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace Tests\Feature\E2E\VendorPackageTier\Tier5;
 
+use App\Actions\Checkout\AttachCartShippingAddress;
 use App\Models\OrderShipment;
+use App\Models\Price;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\CustomerCheckoutState;
+use Closure;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Shopper\Cart\Models\Cart;
+use Shopper\Core\Enum\AddressType;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Order;
 use Tests\Feature\E2E\VendorPackageTier\Support\KomerceHttpFakeBuilder;
@@ -22,6 +28,11 @@ use Tests\Feature\E2E\VendorPackageTier\Support\VendorPackageTierTestCase;
  * withdrew or repriced once its quote expired, a pick bound to a carrier row
  * staff withdrew, and a fallback store rate the recovered provider replaced
  * are all refused (web and app), and nothing is reserved for them.
+ *
+ * Neither is an order written from a checkout that changed while the
+ * provider was answering: another address saved meanwhile, a courier or
+ * store rate staff switched off or repriced meanwhile, or goods repriced
+ * meanwhile. The provider prices each parcel's goods at today's prices.
  */
 final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
 {
@@ -33,7 +44,24 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
      */
     private ?array $tariffs = null;
 
+    /**
+     * Prices the tariffs by the goods value Komerce is asked for, instead of
+     * $tariffs.
+     *
+     * @var (Closure(int): list<array<string, mixed>>)|null
+     */
+    private ?Closure $tariffsForValue = null;
+
+    /**
+     * Runs once, when Komerce is next asked for a tariff: what happens in
+     * another request while the provider answers.
+     */
+    private ?Closure $whileQuoting = null;
+
     private Product $product;
+
+    /** The product's catalog price now. */
+    private int $price = 100000;
 
     protected function setUp(): void
     {
@@ -182,6 +210,156 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
         $this->assertSame('manual', $shipment->driver);
     }
 
+    #[DataProvider('channels')]
+    public function test_an_address_saved_while_the_provider_answers_is_not_overwritten_by_the_order(string $channel): void
+    {
+        $this->quoteThroughDelivery();
+        $buyer = $this->buyerWhoPicked($channel, 'jne:JNEFlat');
+        $this->travel(11)->minutes();
+
+        $this->whileQuoting = fn () => $this->saveAddressElsewhere($channel, $buyer, [
+            'street_address' => 'Jl. Kebon Sirih No. 9',
+            'pin_point' => '-6.1862,106.8341',
+        ]);
+
+        $this->assertRefused($this->placeOrder($channel, $buyer), $channel, 'Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.');
+
+        // What the other request saved stays the checkout: the new street,
+        // and no courier until one is picked for it.
+        $checkout = $channel === 'web' ? session()->get('checkout') : resolve(CustomerCheckoutState::class)->get($buyer);
+        $this->assertSame('Jl. Kebon Sirih No. 9', data_get($checkout, 'shipping_address.street_address'));
+        $this->assertNull(data_get($checkout, 'shipping_option'));
+        $this->assertSame('Jl. Kebon Sirih No. 9', Cart::query()->sole()->addresses()->where('type', AddressType::Shipping)->value('address_1'));
+
+        // Picked again for it, the parcel goes to the new street.
+        $this->pick($channel, $buyer, 'jne:JNEFlat');
+        $this->placeOrderOk($channel, $buyer);
+
+        $this->assertSame('Jl. Kebon Sirih No. 9', $this->orderedStreet());
+    }
+
+    public function test_the_same_address_saved_again_in_another_tab_while_the_provider_answers_keeps_the_order(): void
+    {
+        $this->quoteThroughDelivery();
+        $buyer = $this->buyerWhoPicked('web', 'jne:JNEFlat');
+        $this->travel(11)->minutes();
+
+        $this->whileQuoting = fn () => $this->saveAddressElsewhere('web', $buyer, []);
+
+        $this->placeOrderOk('web', $buyer);
+
+        $this->assertSame('Jl. Merdeka No. 1', $this->orderedStreet());
+    }
+
+    #[DataProvider('channels')]
+    public function test_a_courier_switched_off_while_the_provider_answers_is_not_sold(string $channel): void
+    {
+        $this->quoteThroughDelivery();
+        $buyer = $this->buyerWhoPicked($channel, 'jne:JNEFlat');
+        $this->travel(11)->minutes();
+
+        $this->whileQuoting = fn () => $this->fixtures->carriers['jne']->update(['is_enabled' => false]);
+
+        $this->assertRefused($this->placeOrder($channel, $buyer), $channel, 'Opsi pengiriman yang dipilih sudah tidak tersedia.');
+    }
+
+    #[DataProvider('channels')]
+    public function test_a_courier_taken_out_of_the_zone_while_the_provider_answers_is_not_sold(string $channel): void
+    {
+        $this->quoteThroughDelivery();
+        $buyer = $this->buyerWhoPicked($channel, 'jne:JNEFlat');
+        $this->travel(11)->minutes();
+
+        $this->whileQuoting = fn () => $this->fixtures->zone->carriers()->detach($this->fixtures->carriers['jne']->id);
+
+        $this->assertRefused($this->placeOrder($channel, $buyer), $channel, 'Opsi pengiriman yang dipilih sudah tidak tersedia.');
+    }
+
+    #[DataProvider('channels')]
+    public function test_another_courier_switched_off_while_the_provider_answers_keeps_the_order(string $channel): void
+    {
+        $this->tariffs = [self::tariff('JNE', 'JNEFlat', 12000), self::tariff('JNT', 'EZ', 11000)];
+        $this->quoteThroughDelivery();
+        $buyer = $this->buyerWhoPicked($channel, 'jne:JNEFlat');
+        $this->travel(11)->minutes();
+
+        $this->whileQuoting = fn () => $this->fixtures->carriers['jnt']->update(['is_enabled' => false]);
+
+        $this->placeOrderOk($channel, $buyer);
+
+        $this->assertSame($this->fixtures->carriers['jne']->id, (int) OrderShipment::query()->sole()->carrier_id);
+    }
+
+    #[DataProvider('channels')]
+    public function test_a_store_rate_switched_off_while_the_provider_answers_is_not_sold(string $channel): void
+    {
+        $this->quoteThroughDelivery(['shopper.shipping.combine_zone_options' => true]);
+        $buyer = $this->buyerWhoPicked($channel, $this->fixtures->manualOption->id);
+        $this->travel(11)->minutes();
+
+        $this->whileQuoting = fn () => $this->fixtures->manualOption->update(['is_enabled' => false]);
+
+        $this->assertRefused($this->placeOrder($channel, $buyer), $channel, 'Opsi pengiriman yang dipilih sudah tidak tersedia.');
+    }
+
+    #[DataProvider('channels')]
+    public function test_a_store_rate_repriced_while_the_provider_answers_is_picked_again(string $channel): void
+    {
+        $this->quoteThroughDelivery(['shopper.shipping.combine_zone_options' => true]);
+        $buyer = $this->buyerWhoPicked($channel, $this->fixtures->manualOption->id);
+        $this->travel(11)->minutes();
+
+        $this->whileQuoting = fn () => $this->fixtures->manualOption->update(['price' => 18000]);
+
+        $this->assertRefused($this->placeOrder($channel, $buyer), $channel, 'Ongkos kirim kurir yang dipilih berubah. Pilih lagi opsi pengirimannya.');
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function clients(): array
+    {
+        return [
+            'web' => ['web', true],
+            'app' => ['app', true],
+            'app build without expected_total' => ['app', false],
+        ];
+    }
+
+    #[DataProvider('clients')]
+    public function test_the_provider_prices_the_goods_at_todays_price(string $channel, bool $confirmsTotal): void
+    {
+        $this->tariffsForValue = static fn (int $itemValue): array => [self::tariff('JNE', 'JNEFlat', $itemValue >= 200000 ? 20000 : 12000)];
+        $this->quoteThroughDelivery();
+        $buyer = $this->buyerWhoPicked($channel, 'jne:JNEFlat');
+
+        $this->setProductPrice(200000);
+        $this->travel(11)->minutes();
+
+        $this->assertRefused($this->placeOrderShown($channel, $buyer, 112000, $confirmsTotal), $channel, 'Ongkos kirim kurir yang dipilih berubah. Pilih lagi opsi pengirimannya.');
+        $this->assertSame(200000, $this->lastQuotedItemValue());
+
+        // Picked again, the order charges the goods and the freight for them.
+        $this->pick($channel, $buyer, 'jne:JNEFlat');
+        $this->placeOrderOk($channel, $buyer);
+
+        $this->assertSame(20000, (int) OrderShipment::query()->sole()->cost);
+        $this->assertSame(220000, (int) Order::query()->sole()->price_amount);
+    }
+
+    #[DataProvider('clients')]
+    public function test_goods_repriced_while_the_provider_answers_are_not_sold_with_freight_for_the_old_price(string $channel, bool $confirmsTotal): void
+    {
+        $this->quoteThroughDelivery();
+        $buyer = $this->buyerWhoPicked($channel, 'jne:JNEFlat');
+        $this->travel(11)->minutes();
+
+        $this->whileQuoting = fn () => $this->setProductPrice(200000);
+
+        $this->assertRefused($this->placeOrderShown($channel, $buyer, 112000, $confirmsTotal), $channel, 'Harga di keranjangmu berubah. Periksa lagi ongkos kirim dan total pesananmu sebelum membuat pesanan.');
+        $this->assertSame(100000, $this->lastQuotedItemValue());
+    }
+
     /**
      * Komerce Delivery quotes the couriers (RajaOngkir's carriers delegate to
      * it), answering with $this->tariffs at the time it is asked.
@@ -192,13 +370,73 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
     {
         $this->applyTier('delivery_only', $overrides)->withRoute(
             KomerceHttpFakeBuilder::DELIVERY_BASE.'/tariff/api/v1/calculate*',
-            fn () => $this->tariffs === null
-                ? Http::response(['meta' => ['code' => 500, 'status' => 'failed', 'message' => 'Upstream error'], 'data' => []], 500)
-                : Http::response([
-                    'meta' => ['code' => 200, 'status' => 'success'],
-                    'data' => ['calculate_reguler' => $this->tariffs, 'calculate_cargo' => [], 'calculate_instant' => []],
-                ]),
+            function (Request $request) {
+                if (($whileQuoting = $this->whileQuoting) !== null) {
+                    $this->whileQuoting = null;
+                    $whileQuoting();
+                }
+
+                $tariffs = $this->tariffsForValue !== null
+                    ? ($this->tariffsForValue)((int) ($request->data()['item_value'] ?? 0))
+                    : $this->tariffs;
+
+                return $tariffs === null
+                    ? Http::response(['meta' => ['code' => 500, 'status' => 'failed', 'message' => 'Upstream error'], 'data' => []], 500)
+                    : Http::response([
+                        'meta' => ['code' => 200, 'status' => 'success'],
+                        'data' => ['calculate_reguler' => $tariffs, 'calculate_cargo' => [], 'calculate_instant' => []],
+                    ]);
+            },
         )->apply();
+    }
+
+    /**
+     * Another request saves the shipping address: the app through its
+     * endpoint, the web from a second tab of the same session (it stores the
+     * session the in-flight request read, with the address saved, before the
+     * in-flight request stores its own).
+     *
+     * @param  array<string, mixed>  $changes
+     */
+    private function saveAddressElsewhere(string $channel, User $buyer, array $changes): void
+    {
+        if ($channel === 'app') {
+            $this->apiSaveShippingAddress($buyer, $changes)->assertOk();
+
+            return;
+        }
+
+        $tab = clone app('session.store');
+        $address = [...(array) $tab->get('checkout.shipping_address'), ...$changes];
+
+        if ($changes !== []) {
+            $tab->forget(['checkout.shipping_option', 'checkout.shipping_options_by_shipment', 'checkout.allocation_plan', 'checkout.payment']);
+        }
+
+        $tab->put('checkout.shipping_address', $address);
+        $tab->save();
+        resolve(AttachCartShippingAddress::class)->handle(Cart::query()->sole(), $address);
+    }
+
+    private function orderedStreet(): ?string
+    {
+        return Order::query()->sole()->shippingAddress?->street_address;
+    }
+
+    private function setProductPrice(int $amount): void
+    {
+        $this->price = $amount;
+        Price::query()
+            ->where('priceable_type', $this->product->getMorphClass())
+            ->where('priceable_id', $this->product->id)
+            ->update(['amount' => $amount]);
+    }
+
+    private function lastQuotedItemValue(): int
+    {
+        $requests = Http::recorded(static fn (Request $request): bool => str_contains($request->url(), '/tariff/api/v1/calculate'));
+
+        return (int) ($requests->last()[0]->data()['item_value'] ?? 0);
     }
 
     /**
@@ -250,6 +488,26 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
         ]);
     }
 
+    /**
+     * Placed for the total the page showed; an app build released before
+     * expected_total confirms none.
+     */
+    private function placeOrderShown(string $channel, User $buyer, int $shownTotal, bool $confirmsTotal = true): TestResponse
+    {
+        $manual = $this->fixtures->paymentMethods['manual']->id;
+
+        if ($channel === 'web') {
+            return $this->actingAs($buyer)
+                ->from(route('shop.checkout.index', ['step' => 3]))
+                ->post(route('shop.checkout.place-order'), ['payment_method_id' => $manual, 'expected_total' => $shownTotal]);
+        }
+
+        return $this->apiAs($buyer)->postJson('/api/v1/checkout/place-order', [
+            'payment_method_id' => $manual,
+            ...($confirmsTotal ? ['expected_total' => $shownTotal] : []),
+        ]);
+    }
+
     private function placeOrderOk(string $channel, User $buyer): void
     {
         $response = $this->placeOrder($channel, $buyer);
@@ -265,7 +523,7 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
     {
         $state = resolve(CustomerCheckoutState::class)->get($buyer);
 
-        return 100000 + (int) data_get($state, 'shipping_option.0.amount', data_get($state, 'shipping_option.0.price', 0));
+        return $this->price + (int) data_get($state, 'shipping_option.0.amount', data_get($state, 'shipping_option.0.price', 0));
     }
 
     private function assertRefused(TestResponse $response, string $channel, string $message): void

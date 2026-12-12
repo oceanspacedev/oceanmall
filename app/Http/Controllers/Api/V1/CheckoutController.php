@@ -401,7 +401,14 @@ final class CheckoutController extends Controller
         }
 
         try {
-            $order = resolve(CreateOrder::class)->handle($checkout, $cart, isset($data['expected_total']) ? (int) $data['expected_total'] : null);
+            // Re-read under the order lock: another request may save the
+            // address or courier while the couriers are being asked.
+            $order = resolve(CreateOrder::class)->handle(
+                $checkout,
+                $cart,
+                isset($data['expected_total']) ? (int) $data['expected_total'] : null,
+                fn (): array => $this->checkoutState->get($user),
+            );
         } catch (HttpExceptionInterface $e) {
             return response()->json([
                 'message' => $e->getMessage() !== '' ? $e->getMessage() : 'Gagal membuat pesanan.',

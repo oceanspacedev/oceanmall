@@ -74,6 +74,22 @@ final readonly class CheckoutPurchase
     }
 
     /**
+     * What a delivery quote is made for in a checkout state: the receiver
+     * (address, destination, pin point) and the picked rates. Another request
+     * that saved a different one has superseded the quote.
+     *
+     * @param  array<string, mixed>  $checkout
+     */
+    public static function delivery(array $checkout): string
+    {
+        return hash('sha256', json_encode([
+            'shipping_address' => self::address((array) data_get($checkout, 'shipping_address', [])),
+            'shipping_option' => data_get($checkout, 'shipping_option') ?: null,
+            'shipping_options_by_shipment' => data_get($checkout, 'shipping_options_by_shipment') ?: null,
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    /**
      * The receiver as the buyer confirms it, which is how purchases compare
      * it: blank fields left out, values trimmed, keys sorted, without the
      * address-book row it was picked from. The destination counts as checkout

@@ -6,20 +6,25 @@ namespace Tests\Feature\Cpanel;
 
 use App\Actions\Account\UploadPaymentProof;
 use App\Actions\Cpanel\VerifyPaymentProof;
+use App\Actions\Orders\RemitCodOrder;
+use App\Livewire\Shopper\OrderFinanceOpsPanel;
 use App\Livewire\Shopper\Pages\ManualPaymentProofs;
 use App\Livewire\Shopper\Pages\OrderDetail;
 use App\Models\OrderPaymentProof;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\PaymentMethod;
+use Shopper\Payment\Enum\TransactionStatus;
 use Shopper\Payment\Enum\TransactionType;
 use Shopper\Payment\Models\PaymentTransaction;
 use Spatie\Permission\Models\Role;
@@ -121,6 +126,262 @@ final class BankMutationReuseTest extends TestCase
         $verify->approve($second, $staff, 150000, 'MUTASI-2');
 
         $this->assertSame(PaymentStatus::Paid, $second->order->fresh()->payment_status);
+    }
+
+    /** @return array<string, array{string, string, string}> */
+    public static function sameTransfer(): array
+    {
+        return [
+            'same mutation reference' => ['MUTASI-BCA-777', 'MUTASI-BCA-777', 'different screenshots'],
+            'same screenshot' => ['MUTASI-BCA-777', 'MUTASI-BCA-778', 'same screenshot'],
+        ];
+    }
+
+    /**
+     * Two staff approve one transfer on two orders at the same moment: the
+     * other approval commits after this one looked for a match and before it
+     * captured. Only one order may come out paid.
+     */
+    #[DataProvider('sameTransfer')]
+    public function test_two_concurrent_approvals_of_one_transfer_settle_one_order(string $referenceA, string $referenceB, string $files): void
+    {
+        $staff = $this->admin();
+        $verify = resolve(VerifyPaymentProof::class);
+        $screenshot = UploadedFile::fake()->image('bukti.jpg');
+        $proofA = $this->proof($this->order(), $screenshot);
+        $proofB = $this->proof($this->order(), $files === 'same screenshot' ? $screenshot : UploadedFile::fake()->image('lain.jpg', 20, 20));
+
+        $this->interleave(static fn () => $verify->approve($proofA, $staff, 150000, $referenceA));
+        try {
+            $verify->approve($proofB, $staff, 150000, $referenceB);
+        } catch (RuntimeException) {
+        }
+
+        $this->assertOnePaid($proofA->order, $proofB->order);
+    }
+
+    public function test_order_page_mark_paid_and_a_concurrent_proof_approval_settle_one_order(): void
+    {
+        $staff = $this->admin();
+        $proofA = $this->proof($this->order(), UploadedFile::fake()->image('bukti.jpg'));
+        $orderB = $this->order();
+
+        $this->interleave(static fn () => resolve(VerifyPaymentProof::class)->approve($proofA, $staff, 150000, 'MUTASI-BCA-777'));
+        Livewire::actingAs($staff)->test(OrderDetail::class, ['order' => $orderB])
+            ->callAction('markPaid', data: ['verified_amount' => 150000, 'bank_reference' => 'MUTASI-BCA-777']);
+
+        $this->assertOnePaid($proofA->order, $orderB);
+    }
+
+    /** @return array<string, array{string|null}> */
+    public static function notABankReference(): array
+    {
+        return [
+            'left blank' => [null],
+            'spaces' => ['   '],
+            'order page default' => ['manual-{number}'],
+            'proof default' => ['proof-{proof}-{number}'],
+            'the order number' => ['{number}'],
+            'a placeholder' => ['ok'],
+        ];
+    }
+
+    /**
+     * A blank or generated reference matches no bank mutation, so two
+     * screenshots of one transfer settled two orders under two references.
+     */
+    #[DataProvider('notABankReference')]
+    public function test_approval_needs_the_reference_of_the_bank_mutation(?string $reference): void
+    {
+        $proof = $this->proof($this->order(), UploadedFile::fake()->image('bukti.jpg'));
+        $reference = $reference === null ? null : strtr($reference, ['{number}' => $proof->order->number, '{proof}' => (string) $proof->id]);
+
+        $this->assertRefused(
+            fn () => resolve(VerifyPaymentProof::class)->approve($proof, $this->admin(), 150000, $reference),
+            'Isi nomor referensi dari mutasi rekening',
+        );
+        $this->assertStillUnpaid($proof);
+    }
+
+    public function test_every_staff_screen_needs_the_mutation_reference(): void
+    {
+        $staff = $this->admin();
+        $queued = $this->proof($this->order(), UploadedFile::fake()->image('bukti-1.jpg'));
+        $onOrderPage = $this->proof($this->order(), UploadedFile::fake()->image('bukti-2.jpg', 20, 20));
+        $unpaid = $this->order();
+
+        Livewire::actingAs($staff)->test(ManualPaymentProofs::class)
+            ->callTableAction('approveProof', $queued, data: ['verified_amount' => 150000, 'bank_reference' => ''])
+            ->assertHasTableActionErrors(['bank_reference' => 'required']);
+        Livewire::actingAs($staff)->test(OrderFinanceOpsPanel::class, ['order' => $onOrderPage->order])
+            ->call('approveProof', $onOrderPage->id)
+            ->assertNotified('Gagal menyetujui bukti bayar.');
+        Livewire::actingAs($staff)->test(OrderDetail::class, ['order' => $unpaid])
+            ->callAction('markPaid', data: ['verified_amount' => 150000, 'bank_reference' => ''])
+            ->assertHasActionErrors(['bank_reference' => 'required'])
+            ->callAction('markPaid', data: ['verified_amount' => 150000, 'bank_reference' => 'manual-'.$unpaid->number])
+            ->assertNotified('Gagal menandai pesanan lunas.');
+
+        $this->assertStillUnpaid($queued);
+        $this->assertStillUnpaid($onOrderPage);
+        $this->assertSame(PaymentStatus::Pending, $unpaid->fresh()->payment_status);
+        Livewire::actingAs($staff)->test(OrderFinanceOpsPanel::class, ['order' => $onOrderPage->order])
+            ->set('proofBankRef', 'MUTASI-BCA-901')
+            ->call('approveProof', $onOrderPage->id)
+            ->assertNotified('Bukti transfer disetujui & order ditandai lunas.');
+    }
+
+    /**
+     * Proofs stored before files were hashed: the upgrade hashes the files it
+     * finds and records which transfers settled which order.
+     */
+    public function test_a_file_that_settled_an_order_before_the_upgrade_cannot_settle_another(): void
+    {
+        $settled = $this->legacyProof($this->order(), 'screenshot-bytes', OrderPaymentProof::STATUS_APPROVED, 'MUTASI-LAMA-1');
+        $sameFile = $this->legacyProof($this->order(), 'screenshot-bytes', OrderPaymentProof::STATUS_PENDING);
+        $sameReference = $this->proof($this->order(), UploadedFile::fake()->image('baru.jpg'));
+
+        $this->runPaymentClaimsMigration();
+
+        $staff = $this->admin();
+        $verify = resolve(VerifyPaymentProof::class);
+        $this->assertRefused(
+            static fn () => $verify->approve($sameFile, $staff, 150000, 'MUTASI-BARU-1'),
+            'File bukti transfer yang sama sudah melunasi pesanan #'.$settled->order->number.'.',
+        );
+        $this->assertRefused(
+            static fn () => $verify->approve($sameReference, $staff, 150000, 'mutasi-lama-1'),
+            'Referensi mutasi mutasi-lama-1 sudah melunasi pesanan #'.$settled->order->number.'.',
+        );
+        $this->assertStillUnpaid($sameFile);
+        $this->assertStillUnpaid($sameReference);
+    }
+
+    public function test_two_pending_proofs_stored_before_the_upgrade_settle_one_order(): void
+    {
+        $first = $this->legacyProof($this->order(), 'screenshot-bytes', OrderPaymentProof::STATUS_PENDING);
+        $second = $this->legacyProof($this->order(), 'screenshot-bytes', OrderPaymentProof::STATUS_PENDING);
+        $staff = $this->admin();
+        $verify = resolve(VerifyPaymentProof::class);
+
+        $verify->approve($first, $staff, 150000, 'MUTASI-1');
+
+        $this->assertRefused(
+            static fn () => $verify->approve($second, $staff, 150000, 'MUTASI-2'),
+            'File bukti transfer yang sama sudah melunasi pesanan #'.$first->order->number.'.',
+        );
+        $this->assertStillUnpaid($second);
+    }
+
+    public function test_a_proof_whose_file_is_gone_is_not_approved_unchecked(): void
+    {
+        $proof = $this->legacyProof($this->order(), null, OrderPaymentProof::STATUS_PENDING);
+
+        $this->assertRefused(
+            fn () => resolve(VerifyPaymentProof::class)->approve($proof, $this->admin(), 150000, 'MUTASI-1'),
+            'File bukti transfer #'.$proof->id.' tidak ditemukan',
+        );
+        $this->assertStillUnpaid($proof);
+    }
+
+    public function test_the_upgrade_lists_what_it_cannot_reconcile(): void
+    {
+        $gone = $this->legacyProof($this->order(), null, OrderPaymentProof::STATUS_APPROVED, 'MUTASI-LAMA-1');
+        $first = $this->legacyProof($this->order(), 'a', OrderPaymentProof::STATUS_APPROVED, 'MUTASI-GANDA');
+        $twice = $this->legacyProof($this->order(), 'b', OrderPaymentProof::STATUS_APPROVED, 'mutasi-ganda');
+        Log::spy();
+
+        $this->runPaymentClaimsMigration();
+
+        Log::shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => str_contains($message, 'file')
+            && $context['proof_ids'] === [$gone->id]);
+        Log::shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => str_contains($message, 'reference')
+            && $context['conflicts'] === [$twice->order_id => $first->order_id]);
+    }
+
+    public function test_one_cod_remittance_still_settles_many_orders(): void
+    {
+        $staff = $this->admin();
+        $cod = PaymentMethod::factory()->create(['driver' => 'manual', 'slug' => 'cod', 'is_enabled' => true]);
+        $orders = [$this->order(), $this->order()];
+
+        foreach ($orders as $order) {
+            $order->update(['payment_method_id' => $cod->id]);
+            resolve(RemitCodOrder::class)->handle($order->fresh(), $staff, 'SETORAN-JNE-0112');
+        }
+
+        $this->assertSame([PaymentStatus::Paid, PaymentStatus::Paid], [$orders[0]->fresh()->payment_status, $orders[1]->fresh()->payment_status]);
+    }
+
+    /**
+     * Runs $other once inside the approval under test, just before that
+     * approval writes its capture: another staff member's approval that
+     * commits in that window.
+     */
+    private function interleave(callable $other): void
+    {
+        $ran = false;
+        PaymentTransaction::creating(static function () use (&$ran, $other): void {
+            if ($ran) {
+                return;
+            }
+            $ran = true;
+
+            try {
+                $other();
+            } catch (RuntimeException) {
+            }
+        });
+    }
+
+    private function assertOnePaid(Order $a, Order $b): void
+    {
+        $paid = array_filter([$a, $b], static fn (Order $order): bool => $order->fresh()->payment_status === PaymentStatus::Paid);
+
+        $this->assertCount(1, $paid, 'One transfer paid two orders.');
+        $this->assertSame(1, PaymentTransaction::query()->where('type', TransactionType::Capture)->count());
+    }
+
+    /** A proof stored before files were hashed; null bytes = its file is gone. */
+    private function legacyProof(Order $order, ?string $bytes, string $status, ?string $reference = null): OrderPaymentProof
+    {
+        $path = 'payment-proofs/'.$order->id.'/'.uniqid().'.jpg';
+        if ($bytes !== null) {
+            Storage::disk('local')->put($path, $bytes);
+        }
+
+        $proof = OrderPaymentProof::query()->create([
+            'order_id' => $order->id,
+            'disk' => 'local',
+            'path' => $path,
+            'original_name' => 'bukti.jpg',
+            'mime_type' => 'image/jpeg',
+            'size' => strlen((string) $bytes),
+            'transfer_amount' => 150000,
+            'status' => $status,
+        ]);
+
+        if ($status === OrderPaymentProof::STATUS_APPROVED) {
+            $capture = PaymentTransaction::query()->create([
+                'order_id' => $order->id,
+                'driver' => 'manual',
+                'type' => TransactionType::Capture,
+                'status' => TransactionStatus::Success,
+                'amount' => 150000,
+                'currency_code' => 'IDR',
+                'reference' => $reference,
+                'metadata' => ['verified_by' => 1, 'proof_id' => $proof->id],
+            ]);
+            $proof->update(['payment_transaction_id' => $capture->id]);
+            $order->update(['payment_status' => PaymentStatus::Paid, 'status' => OrderStatus::Processing]);
+        }
+
+        return $proof;
+    }
+
+    private function runPaymentClaimsMigration(): void
+    {
+        (require database_path('migrations/2026_12_12_000200_create_payment_claims_table.php'))->up();
     }
 
     private function assertRefused(callable $approve, string $message): void

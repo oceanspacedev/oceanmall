@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Cart\Actions\CreateOrderFromCartAction;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\DiscountApplyTo;
@@ -407,6 +408,49 @@ final class ExpectedTotalTest extends TestCase
 
         $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 115000])
             ->assertUnprocessable();
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    public function test_a_store_courier_withdrawn_from_the_zone_is_picked_again(): void
+    {
+        $this->appCheckout($this->stockedProduct(100000));
+        $this->assertSame(115000, $this->appShownTotal());
+
+        // Still switched on at its price, but no longer delivering to this zone.
+        Zone::query()->findOrFail($this->option->zone_id)->carriers()->detach($this->option->carrier_id);
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 115000])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Selected option is no longer available.');
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function hostedQrisChannels(): array
+    {
+        return ['Midtrans Snap' => ['midtrans', 'other_qris'], 'Xendit Invoice' => ['xendit', 'QRIS']];
+    }
+
+    #[DataProvider('hostedQrisChannels')]
+    public function test_a_hosted_page_opened_on_qris_alone_stops_at_ten_million(string $driver, string $channel): void
+    {
+        config([
+            'shopper.payment.provider' => $driver,
+            "shopper.payment.drivers.{$driver}.enabled" => true,
+            'xendit.secret_key' => 'xnd_development_fixture',
+            'midtrans.server_key' => 'SB-Mid-server-test',
+            'midtrans.client_key' => 'SB-Mid-client-test',
+            'midtrans.is_production' => false,
+        ]);
+        // Staff set the channel only: the provider still opens its page on QRIS alone.
+        $this->payment->update(['slug' => $driver.'-qris', 'title' => 'QRIS', 'driver' => $driver, 'metadata' => json_encode(['channel_code' => $channel])]);
+        $this->appCheckout($this->stockedProduct(9985001));
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 10000001])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'QRIS hanya untuk total maksimal Rp10.000.000. Pilih metode lain.');
         $this->assertSame(0, Order::query()->count());
     }
 

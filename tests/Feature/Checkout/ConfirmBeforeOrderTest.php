@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\User;
 use App\Payment\Contracts\ConfirmsBeforeOrder;
 use App\Payment\Drivers\ConfirmFirstStripeDriver;
+use App\Support\OrderPaymentType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
@@ -42,6 +43,24 @@ use Tests\TestCase;
 final class ConfirmBeforeOrderTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const array ADDRESS = [
+        'first_name' => 'Budi',
+        'last_name' => 'Santoso',
+        'street_address' => 'Jl. Merdeka 1',
+        'postal_code' => '45153',
+        'city' => 'Cirebon',
+        'phone_number' => '081234567890',
+    ];
+
+    /** The session the release before frozen card attempts wrote for card_1. */
+    private const array FORM_OF_THE_PREVIOUS_RELEASE = [
+        'driver' => 'cardpay',
+        'reference' => 'card_1',
+        'amount' => 65000,
+        'currency' => 'IDR',
+        'data' => ['client_secret' => 'cs_card_1'],
+    ];
 
     private CardPayDriver $driver;
 
@@ -201,6 +220,132 @@ final class ConfirmBeforeOrderTest extends TestCase
         $this->assertSame([$order->id => 'card_2'], $this->driver->attached);
     }
 
+    public function test_an_order_refused_in_another_tab_does_not_change_what_the_card_pays_for(): void
+    {
+        Event::fake([OrderPaid::class]);
+        $cod = PaymentMethod::factory()->create(['title' => 'COD', 'slug' => 'cod', 'driver' => 'manual', 'is_enabled' => true, 'metadata' => json_encode(['payment_type' => 'cod'])]);
+        Zone::query()->sole()->paymentMethods()->attach($cod->id);
+        $this->checkoutUntilPayment();
+
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
+
+        // An older tab still showing Rp55.000 tries cash on delivery.
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $cod->id, 'expected_total' => 55000])
+            ->assertSessionHasErrors('order');
+        $this->assertSame(0, Order::query()->count());
+
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']));
+
+        $order = Order::query()->sole();
+        $this->assertSame(PaymentStatus::Paid, $order->payment_status);
+        $this->assertSame($this->card->id, (int) $order->payment_method_id);
+        $this->assertFalse(OrderPaymentType::isCod($order));
+        Event::assertDispatchedTimes(OrderPaid::class, 1);
+    }
+
+    public function test_a_card_payment_never_pays_for_other_goods_or_another_receiver(): void
+    {
+        $this->driver->refunds = true;
+        $this->checkoutUntilPayment();
+
+        // Tab A: product A to Budi, Rp65.000.
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
+
+        // Tab B: product B to Sari, also Rp65.000, with its own card payment.
+        $first = CartLine::query()->sole();
+        $other = $this->product(50000);
+        $this->post(route('shop.cart.add'), ['product_id' => $other->id, 'quantity' => 1])->assertSessionHasNoErrors();
+        $this->delete(route('shop.cart.destroy', ['line' => $first->id]))->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...self::ADDRESS, 'first_name' => 'Sari', 'last_name' => 'Utama', 'street_address' => 'Jl. Lain 10'])
+            ->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
+        $this->assertSame([65000, 65000], $this->driver->preparedAmounts);
+
+        // A's payment was for A to Budi: it goes back, it never pays for B.
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']))
+            ->assertRedirect(route('shop.checkout.index', ['step' => 3]))
+            ->assertSessionHasErrors(['payment' => 'Isi checkout berubah setelah pembayaran kartu ini disiapkan, jadi pembayaran Rp65.000 tidak dipakai untuk pesanan. Dananya kami kembalikan ke kartumu. Periksa checkout lalu bayar lagi.']);
+        $this->assertSame(['card_1' => 65000], $this->driver->refunded);
+        $this->assertSame(0, Order::query()->count());
+
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_2']));
+
+        $order = Order::query()->sole();
+        $this->assertSame($other->id, (int) $order->items()->sole()->product_id);
+        $this->assertSame('Sari', $order->shippingAddress->first_name);
+        $this->assertSame([$order->id => 'card_2'], $this->driver->attached);
+        $this->assertSame(['card_1' => 65000], $this->driver->refunded);
+    }
+
+    public function test_saving_the_same_address_again_keeps_the_card_payment(): void
+    {
+        $this->driver->refunds = true;
+        $this->checkoutUntilPayment();
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
+
+        // Another tab taps the same saved address.
+        $this->post(route('shop.checkout.shipping-address'), self::ADDRESS)->assertSessionHasNoErrors();
+
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']))->assertSessionHasNoErrors();
+
+        $this->assertSame(65000, (int) Order::query()->sole()->price_amount);
+        $this->assertSame([], $this->driver->refunded);
+    }
+
+    public function test_a_form_prepared_before_this_release_is_still_read_after_a_price_change(): void
+    {
+        $this->driver->refunds = true;
+        $this->checkoutUntilPayment();
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
+        $this->withSession(['confirm_payments_open' => [], 'confirm_payment' => self::FORM_OF_THE_PREVIOUS_RELEASE]);
+
+        $this->setLinePrice(40000);
+        $this->get(route('shop.checkout.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('cartContext.total', 40000)->where('paymentAction', null));
+
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']))
+            ->assertSessionHasErrors('payment');
+        $this->assertSame(['card_1'], $this->driver->read);
+        $this->assertSame(['card_1' => 65000], $this->driver->refunded);
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    public function test_a_form_prepared_before_this_release_still_places_its_order(): void
+    {
+        $this->checkoutUntilPayment();
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
+        $this->withSession(['confirm_payments_open' => [], 'confirm_payment' => self::FORM_OF_THE_PREVIOUS_RELEASE]);
+
+        $this->get(route('shop.checkout.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('paymentAction.data.client_secret', 'cs_card_1'));
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']));
+
+        $order = Order::query()->sole();
+        $this->assertSame(65000, (int) $order->price_amount);
+        $this->assertSame($this->card->id, (int) $order->payment_method_id);
+        $this->assertSame([$order->id => 'card_1'], $this->driver->attached);
+    }
+
+    public function test_no_card_payment_is_prepared_beyond_ten_open_ones_and_none_is_forgotten(): void
+    {
+        $this->checkoutUntilPayment();
+
+        for ($i = 1; $i <= 10; $i++) {
+            $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
+            $this->travel(1)->minutes();
+        }
+
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])
+            ->assertSessionHasErrors(['payment' => 'Ada 10 pembayaran kartu yang belum selesai di sesi ini. Pilih metode pembayaran lain atau hubungi kami.']);
+        $this->assertCount(10, $this->driver->preparedAmounts);
+
+        // The oldest is still paid for this checkout: it places the order.
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']));
+        $this->assertSame(['card_1'], $this->driver->read);
+        $this->assertSame([Order::query()->sole()->id => 'card_1'], $this->driver->attached);
+    }
+
     public function test_a_card_payment_is_never_prepared_for_an_address_the_courier_cannot_book(): void
     {
         $this->checkoutUntilPayment();
@@ -239,19 +384,24 @@ final class ConfirmBeforeOrderTest extends TestCase
         );
     }
 
-    private function checkoutUntilPayment(): void
+    private function product(int $amount): Product
     {
-        $user = User::factory()->create();
         $product = Product::factory()->standard()->create(['published_at' => now()->subDay(), 'weight_value' => 0.5, 'weight_unit' => 'kg']);
         $product->mutateStock($this->inventory->id, 10);
-        $currency = Currency::query()->where('code', shopper_currency())->first()
-            ?? Currency::factory()->create(['code' => shopper_currency(), 'name' => shopper_currency(), 'symbol' => shopper_currency(), 'format' => '1,234.56']);
         Price::query()->create([
             'priceable_type' => $product->getMorphClass(),
             'priceable_id' => $product->id,
-            'amount' => 50000,
-            'currency_id' => $currency->id,
+            'amount' => $amount,
+            'currency_id' => Currency::query()->where('code', 'IDR')->value('id'),
         ]);
+
+        return $product;
+    }
+
+    private function checkoutUntilPayment(): void
+    {
+        $user = User::factory()->create();
+        $product = $this->product(50000);
 
         $cart = Cart::query()->create(['currency_code' => 'IDR', 'customer_id' => $user->id]);
         CartLine::query()->create([
@@ -267,14 +417,7 @@ final class ConfirmBeforeOrderTest extends TestCase
             'zone_country_code' => 'ID',
         ]);
 
-        $this->post(route('shop.checkout.shipping-address'), [
-            'first_name' => 'Budi',
-            'last_name' => 'Santoso',
-            'street_address' => 'Jl. Merdeka 1',
-            'postal_code' => '45153',
-            'city' => 'Cirebon',
-            'phone_number' => '081234567890',
-        ])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), self::ADDRESS)->assertSessionHasNoErrors();
 
         $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])
             ->assertSessionHasNoErrors();

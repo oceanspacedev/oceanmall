@@ -4,24 +4,36 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Cpanel;
 
+use App\Actions\CreateOrder;
+use App\DTO\AllocationPlan;
+use App\DTO\ShipmentDraft;
 use App\Livewire\Shopper\OrderSummary;
+use App\Livewire\Shopper\Pages\FinanceReports;
 use App\Models\OrderShipment;
+use App\Models\Price;
+use App\Models\Product;
 use App\Models\User;
 use App\Support\FinanceReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\CarrierOption;
+use Shopper\Core\Models\Country;
+use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
 use Shopper\Core\Models\OrderRefund;
 use Shopper\Core\Models\OrderTaxLine;
+use Shopper\Core\Models\PaymentMethod;
+use Shopper\Core\Models\TaxZone;
+use Shopper\Core\Models\Zone;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -193,6 +205,98 @@ final class MarginReportTest extends TestCase
 
         $this->assertSame(0, $report['summary']['unproven_orders']);
         $this->assertSame([15000, 100000, 40000], [$report['rows'][0]['shipping'], $report['rows'][0]['item_revenue'], $report['rows'][0]['gross_profit']]);
+    }
+
+    /**
+     * Checkout taxes by the province (11 % added on top in DKI here) while
+     * Shopper rewrites the order's tax lines by the country (11 % inside the
+     * prices). The order keeps what checkout charged: Rp111.000 goods +
+     * Rp12.210 PPN + Rp15.000 freight = Rp138.210.
+     */
+    public function test_a_province_checkout_keeps_the_ppn_and_freight_the_buyer_paid(): void
+    {
+        $country = Country::query()->where('cca2', 'ID')->first() ?? Country::factory()->create(['cca2' => 'ID', 'name' => 'Indonesia']);
+        foreach ([[null, true], ['JK', false]] as [$province, $inclusive]) {
+            $zone = TaxZone::query()->updateOrCreate(['country_id' => $country->id, 'province_code' => $province], ['is_tax_inclusive' => $inclusive]);
+            $zone->rates()->updateOrCreate(['is_default' => true], ['rate' => 11, 'code' => 'PPN11', 'name' => 'PPN']);
+        }
+        $currency = Currency::query()->where('code', 'IDR')->first() ?? Currency::factory()->create(['code' => 'IDR']);
+        Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id])->countries()->attach($country->id);
+        $warehouse = Inventory::factory()->create(['is_default' => true, 'country_id' => $country->id]);
+        $product = Product::factory()->standard()->create(['published_at' => now()->subDay()]);
+        $product->mutateStock($warehouse->id, 5);
+        Price::query()->create(['priceable_type' => $product->getMorphClass(), 'priceable_id' => $product->id, 'amount' => 111000, 'cost_amount' => 60000, 'currency_id' => $currency->id]);
+        $customer = User::factory()->create();
+        $cart = Cart::query()->create(['currency_code' => 'IDR', 'customer_id' => $customer->id]);
+        $cart->lines()->create(['purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'quantity' => 1, 'unit_price_amount' => 111000]);
+        $method = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
+
+        $this->actingAs($customer);
+        $order = resolve(CreateOrder::class)->handle([
+            'shipping_address' => ['first_name' => 'Rina', 'last_name' => 'Pratiwi', 'street_address' => 'Jl. Sudirman 10', 'city' => 'Jakarta', 'state' => 'JK', 'postal_code' => '10110', 'country_id' => $country->id],
+            'shipping_option' => [['id' => null, 'name' => 'Reguler', 'price' => 15000, 'amount' => 15000, 'driver' => 'manual']],
+            'allocation_plan' => new AllocationPlan([new ShipmentDraft($warehouse->id, [['purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 1]])]),
+            'payment' => [['id' => $method->id, 'driver' => 'manual', 'title' => 'Transfer']],
+        ], $cart);
+        $order->update(['paid_at' => now(), 'payment_status' => PaymentStatus::Paid, 'status' => OrderStatus::Processing]);
+
+        $this->assertSame([138210, 12210], [(int) $order->price_amount, (int) $order->fresh()->tax_amount]);
+        $row = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now())['rows'][0];
+        $this->assertSame([15000, 12210, 111000, 51000, true], [$row['shipping'], $row['ppn'], $row['item_revenue'], $row['gross_profit'], $row['ppn_proven']]);
+        Livewire::actingAs($this->admin())
+            ->test(OrderSummary::class, ['order' => $order->fresh()])
+            ->assertViewHas('shippingPrice', 15000)
+            ->assertViewHas('taxAmount', 12210)
+            ->assertViewHas('isTaxInclusive', false)
+            ->assertViewHas('grossProfit', 51000);
+    }
+
+    /**
+     * An order from before checkout kept its tax: its tax lines say PPN
+     * inside the prices (the country's zone), its parcel says Rp15.000
+     * freight, and Rp138.210 cannot be both. Nothing is proven: the report
+     * takes the lowest profit and says so, and the order page shows the
+     * parcel's cost and the freight the total holds as two lines.
+     */
+    public function test_tax_lines_the_parcel_freight_contradicts_prove_nothing(): void
+    {
+        $order = $this->paidOrder(111000, true);
+        $order->update(['price_amount' => 138210]);
+
+        $report = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now());
+
+        $this->assertSame(1, $report['summary']['unproven_orders']);
+        $row = $report['rows'][0];
+        $this->assertSame([27210, 11000, 100000, 40000, false], [$row['shipping'], $row['ppn'], $row['item_revenue'], $row['gross_profit'], $row['ppn_proven']]);
+        Livewire::actingAs($this->admin())
+            ->test(OrderSummary::class, ['order' => $order->fresh()])
+            ->assertViewHas('shippingPrice', 15000)
+            ->assertViewHas('chargedShipping', 27210)
+            ->assertSeeInOrder(['Biaya kirim paket', 'Rp 15.000', 'Ongkir dalam total (perkiraan)', 'Rp 27.210']);
+    }
+
+    /**
+     * Promo ROI uses the same goods revenue as the margin tab, estimate
+     * included: it says how many of a coupon's orders it estimated.
+     */
+    public function test_promo_roi_counts_the_orders_whose_margin_is_estimated(): void
+    {
+        $this->paidOrder(100000, false, taxLine: false);
+        $this->paidOrder(100000, true);
+
+        $promo = resolve(FinanceReportService::class)->promoRoi(now()->subDay(), now());
+
+        $this->assertSame(1, $promo['summary']['unproven_orders']);
+        $this->assertSame([1, 1], array_column($promo['rows'], 'unproven_orders'));
+        $admin = $this->admin();
+        Livewire::actingAs($admin)
+            ->test(FinanceReports::class)
+            ->call('setTab', 'promo')
+            ->assertSee('1 pesanan memakai margin perkiraan');
+        $csv = $this->actingAs($admin)
+            ->get(route('cpanel.reports.finance.export', ['tab' => 'promo', 'format' => 'csv', 'from' => now()->subDay()->toDateString(), 'to' => now()->toDateString()]))
+            ->streamedContent();
+        $this->assertStringContainsString('Pesanan Margin Perkiraan', $csv);
     }
 
     private function paidOrder(int $unitPrice, bool $parcelRow, int $freight = 15000, bool $taxLine = true): Order

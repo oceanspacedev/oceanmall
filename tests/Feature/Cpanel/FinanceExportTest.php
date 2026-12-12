@@ -73,7 +73,7 @@ final class FinanceExportTest extends TestCase
         return [
             'margin' => ['margin', ['Invoice', 'No Order', 'Tanggal Bayar', 'Pelanggan', 'Bruto', 'Diskon', 'Ongkir', 'PPN', 'COGS', 'Refund', 'Biaya Gateway', 'Net Revenue', 'Pendapatan Barang', 'Gross Profit', 'Margin %', 'Rincian PPN'], ['INV-IN-1', 'INV-IN-2']],
             'ppn' => ['ppn', ['Invoice', 'No Order', 'Tanggal Bayar', 'Pelanggan', 'DPP', 'PPN 11%', 'Total'], ['INV-IN-1', 'INV-IN-2']],
-            'promo' => ['promo', ['Kode Promo', 'Pesanan Dibayar', 'Total Diskon', 'GMV Teratribusi', 'Margin Bersih'], ['HEMAT10']],
+            'promo' => ['promo', ['Kode Promo', 'Pesanan Dibayar', 'Total Diskon', 'GMV Teratribusi', 'Margin Bersih', 'Pesanan Margin Perkiraan'], ['HEMAT10']],
             'settlement' => ['settlement', ['Driver', 'Metode Pembayaran', 'Pesanan', 'Bruto', 'Biaya Gateway', 'Net Settlement'], ['komerce']],
         ];
     }
@@ -299,7 +299,7 @@ final class FinanceExportTest extends TestCase
         $this->assertStringNotContainsString('999000', $flat);
 
         match ($tab) {
-            'promo' => $this->assertSame(['HEMAT10', '1', '0', '100000', '100000'], $dataRows[0]),
+            'promo' => $this->assertSame(['HEMAT10', '1', '0', '100000', '100000', '0'], $dataRows[0]),
             'settlement' => $this->assertSame(['komerce', 'BCA Virtual Account', '2', '150000', '0', '150000'], $dataRows[0]),
             default => null,
         };

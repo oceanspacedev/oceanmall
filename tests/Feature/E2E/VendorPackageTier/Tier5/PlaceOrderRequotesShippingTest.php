@@ -13,18 +13,23 @@ use App\Models\User;
 use App\Support\CustomerCheckoutState;
 use Closure;
 use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Client\Request;
+use Illuminate\Session\CacheBasedSessionHandler;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\AddressType;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\PaymentMethod;
 use Tests\Feature\E2E\VendorPackageTier\Support\KomerceHttpFakeBuilder;
 use Tests\Feature\E2E\VendorPackageTier\Support\VendorPackageTierTestCase;
 
@@ -68,6 +73,9 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
 
     /** The id of the web buyer's session (inBrowserSession()). */
     private string $browserSession = '';
+
+    /** Where the web buyer's session is saved (inBrowserSession()). */
+    private string $sessionStore = 'database';
 
     /** The order lock another submit of the same cart holds. */
     private ?Lock $otherSubmit = null;
@@ -313,24 +321,139 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
     }
 
     /**
-     * A session that expired, was evicted or signed out while the provider
-     * answered holds no checkout to order from.
+     * A submit refused for its payment method, while another tab saved an
+     * address, leaves that address: retried with a method the store takes,
+     * it orders nothing to the street the other tab replaced.
      */
-    public function test_a_session_removed_while_the_provider_answers_sells_nothing(): void
+    public function test_a_submit_refused_for_its_method_after_another_tab_saved_an_address_keeps_that_address(): void
+    {
+        $this->inBrowserSession();
+        $this->quoteThroughDelivery();
+        $buyer = $this->buyerWhoPicked('web', 'jne:JNEFlat');
+
+        $this->whileListingMethods(fn () => $this->saveAddressElsewhere('web', $buyer, ['street_address' => 'Jl. Kebon Sirih No. 9', 'pin_point' => '-6.1862,106.8341']));
+
+        $this->actingAs($buyer)
+            ->from(route('shop.checkout.index', ['step' => 3]))
+            ->post(route('shop.checkout.place-order'), ['payment_method_id' => 999999, 'expected_total' => 112000])
+            ->assertSessionHasErrors('payment_method_id');
+
+        // No courier was picked for the new street.
+        $this->assertRefused($this->placeOrder('web', $buyer), 'web', 'Sesi checkout belum lengkap atau sudah kedaluwarsa.');
+
+        $this->pick('web', $buyer, 'jne:JNEFlat');
+        $this->placeOrderOk('web', $buyer);
+
+        $this->assertSame('Jl. Kebon Sirih No. 9', $this->orderedStreet());
+    }
+
+    /**
+     * A checkout page still asking the couriers when another tab saved an
+     * address saves the browser session after that tab: the checkout keeps
+     * the new street, and the next submit orders nothing to the old one.
+     */
+    public function test_a_checkout_page_quoting_while_another_tab_saved_an_address_leaves_that_address(): void
     {
         $this->inBrowserSession();
         $this->quoteThroughDelivery();
         $buyer = $this->buyerWhoPicked('web', 'jne:JNEFlat');
         $this->travel(11)->minutes();
-        $this->assertSame('Jl. Merdeka No. 1', data_get($this->storedCheckout(), 'shipping_address.street_address'));
 
-        $this->whileQuoting = fn () => DB::table('sessions')->where('id', $this->browserSession)->delete();
+        $this->whileQuoting = fn () => $this->saveAddressElsewhere('web', $buyer, ['street_address' => 'Jl. Kebon Sirih No. 9', 'pin_point' => '-6.1862,106.8341']);
+        $this->webLoadCheckout($buyer, 3)->assertOk();
 
-        $this->assertRefused($this->placeOrder('web', $buyer), 'web', 'Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.');
+        $this->assertRefused($this->placeOrder('web', $buyer), 'web', 'Sesi checkout belum lengkap atau sudah kedaluwarsa.');
+        $this->webLoadCheckout($buyer)->assertInertia(
+            fn (Assert $page) => $page->where('shippingAddress.street_address', 'Jl. Kebon Sirih No. 9')->where('selectedDeliveryOption', null),
+        );
 
-        // The refused submit brings back no checkout.
-        $this->assertNull(session()->get('checkout'));
-        $this->assertNull(data_get($this->storedCheckout(), 'shipping_address'));
+        $this->pick('web', $buyer, 'jne:JNEFlat');
+        $this->placeOrderOk('web', $buyer);
+
+        $this->assertSame('Jl. Kebon Sirih No. 9', $this->orderedStreet());
+    }
+
+    /**
+     * The app's checkout, asking the couriers when another request saved an
+     * address, drops a pick the couriers repriced without bringing back the
+     * address it read.
+     */
+    public function test_an_app_checkout_quoting_while_another_request_saved_an_address_leaves_that_address(): void
+    {
+        $this->quoteThroughDelivery();
+        $buyer = $this->buyerWhoPicked('app', 'jne:JNEFlat');
+        $this->travel(11)->minutes();
+        $this->tariffs = [self::tariff('JNE', 'JNEFlat', 15000)];
+
+        $this->whileQuoting = fn () => $this->saveAddressElsewhere('app', $buyer, ['street_address' => 'Jl. Kebon Sirih No. 9', 'pin_point' => '-6.1862,106.8341']);
+        $this->apiLoadCheckout($buyer)->assertOk();
+
+        $this->apiLoadCheckout($buyer)
+            ->assertJsonPath('data.shipping_address.street_address', 'Jl. Kebon Sirih No. 9')
+            ->assertJsonPath('data.shipping_option', null);
+
+        $this->pick('app', $buyer, 'jne:JNEFlat');
+        $this->placeOrderOk('app', $buyer);
+
+        $this->assertSame('Jl. Kebon Sirih No. 9', $this->orderedStreet());
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function sessionEnds(): array
+    {
+        $cases = [];
+
+        foreach (['database', 'cache'] as $store) {
+            $cases["{$store} store, while the order is quoted"] = [$store, 'order'];
+            $cases["{$store} store, while the payment methods are listed"] = [$store, 'methods'];
+            $cases["{$store} store, while the checkout page is quoted"] = [$store, 'page'];
+        }
+
+        return $cases;
+    }
+
+    /**
+     * A session that expired, was evicted or signed out while checkout
+     * answered holds no checkout to order from, and the answer neither
+     * stores that session again nor hands the browser one that signs it in.
+     * A cache store (Redis) writes whatever the request saves; the database
+     * store only updates a row that still exists.
+     */
+    #[DataProvider('sessionEnds')]
+    public function test_a_session_removed_while_checkout_answers_sells_nothing_and_stays_signed_out(string $store, string $during): void
+    {
+        $this->inBrowserSession($store);
+        $this->quoteThroughDelivery();
+        $buyer = $this->buyerWhoPicked('web', 'jne:JNEFlat');
+
+        // Signed in as a browser is: the session holds the sign-in.
+        $this->withSession([Auth::guard('web')->getName() => $buyer->id]);
+        $this->webLoadCheckout($buyer, 3)->assertOk();
+        $this->travel(11)->minutes();
+        $this->assertSame('Jl. Merdeka No. 1', data_get($this->storedSession($this->browserSession), 'checkout.shipping_address.street_address'));
+        $this->assertTrue($this->signsIn($this->storedSession($this->browserSession)));
+
+        $endSession = fn () => $this->endStoredSession($this->browserSession);
+
+        match ($during) {
+            'order', 'page' => $this->whileQuoting = $endSession,
+            'methods' => $this->whileListingMethods($endSession),
+        };
+
+        if ($during === 'page') {
+            $response = $this->webLoadCheckout($buyer, 3);
+        } else {
+            $response = $this->placeOrder('web', $buyer);
+            $this->assertSame(0, Order::query()->count());
+            $this->assertSame(10, (int) $this->product->fresh()->stock);
+        }
+
+        $this->assertNull($this->storedSession($this->browserSession), 'The ended session is not stored again.');
+
+        $handed = $response->getCookie((string) config('session.cookie'))?->getValue();
+        $this->assertFalse($this->signsIn($handed !== null ? $this->storedSession($handed) : null), 'The session handed to the browser does not sign it in.');
     }
 
     /**
@@ -532,11 +655,23 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
 
     /**
      * The web buyer's browser: every request carries the same session
-     * cookie, and the session is saved in the database.
+     * cookie, and the session is saved in the database, or in a cache store
+     * as Redis keeps it.
+     *
+     * @param  'database'|'cache'  $store
      */
-    private function inBrowserSession(): void
+    private function inBrowserSession(string $store = 'database'): void
     {
-        config(['session.driver' => 'database']);
+        $this->sessionStore = $store;
+
+        if ($store === 'cache') {
+            $this->app['session']->extend('cache', fn (Application $app): CacheBasedSessionHandler => new CacheBasedSessionHandler(
+                $app['cache']->store('array'),
+                (int) config('session.lifetime'),
+            ));
+        }
+
+        config(['session.driver' => $store]);
         $this->app['session']->forgetDrivers();
         $this->app->forgetInstance('session.store');
 
@@ -545,16 +680,65 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
     }
 
     /**
-     * The checkout the database holds for the browser's session; null when
-     * it holds no session.
+     * The checkout the store holds for the browser's session; null when it
+     * holds no session.
      *
      * @return array<string, mixed>|null
      */
     private function storedCheckout(): ?array
     {
-        $payload = DB::table('sessions')->where('id', $this->browserSession)->value('payload');
+        $session = $this->storedSession($this->browserSession);
 
-        return is_string($payload) ? (array) (json_decode((string) base64_decode($payload), true)['checkout'] ?? []) : null;
+        return $session === null ? null : (array) ($session['checkout'] ?? []);
+    }
+
+    /**
+     * The session the store holds under this id; null when it holds none.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function storedSession(string $id): ?array
+    {
+        $payload = $this->sessionStore === 'cache'
+            ? Cache::store('array')->get($id)
+            : DB::table('sessions')->where('id', $id)->value('payload');
+
+        if (! is_string($payload) || $payload === '') {
+            return null;
+        }
+
+        return (array) json_decode($this->sessionStore === 'cache' ? $payload : (string) base64_decode($payload), true);
+    }
+
+    private function endStoredSession(string $id): void
+    {
+        $this->sessionStore === 'cache'
+            ? Cache::store('array')->forget($id)
+            : DB::table('sessions')->where('id', $id)->delete();
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $session
+     */
+    private function signsIn(?array $session): bool
+    {
+        return $session !== null && collect(array_keys($session))->contains(static fn (string $key): bool => str_starts_with($key, 'login_web_'));
+    }
+
+    /**
+     * Runs $then once, when checkout next lists the store's payment methods:
+     * what happens in another request meanwhile.
+     */
+    private function whileListingMethods(Closure $then): void
+    {
+        $pending = true;
+
+        PaymentMethod::retrieved(static function () use (&$pending, $then): void {
+            if ($pending) {
+                $pending = false;
+                $then();
+            }
+        });
     }
 
     private function orderedStreet(): ?string

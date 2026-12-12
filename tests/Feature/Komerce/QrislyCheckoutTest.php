@@ -724,6 +724,30 @@ final class QrislyCheckoutTest extends TestCase
         $this->assertNull(data_get(json_decode((string) $order->fresh()->getRawOriginal('metadata'), true), 'komerce.payment_instructions'));
     }
 
+    public function test_qrisly_never_presents_a_qr_whose_unique_code_settlement_would_refuse(): void
+    {
+        $this->qrislyKeys(paymentKey: '');
+        $order = $this->qrisOrder(50_000);
+
+        // A suffix above Rp999 is outside the range MarkOrderPaid settles: the buyer would pay and stay unpaid.
+        Http::fake([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
+                'success' => true,
+                'data' => ['history_id' => 9003, 'qris_string' => 'QRISLY-WIDE', 'original_amount' => 50_000, 'final_amount' => 51_123],
+            ]),
+        ]);
+
+        try {
+            resolve(CreateKomercePayment::class)->handle($order, ['payment_type' => 'qris', 'driver' => 'komerce']);
+            $this->fail('A QR whose amount settlement would refuse was presented.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('unique code', $e->getMessage());
+        }
+
+        $this->assertSame(0, PaymentTransaction::query()->where('order_id', $order->id)->count());
+        $this->assertNull(data_get(json_decode((string) $order->fresh()->getRawOriginal('metadata'), true), 'komerce.payment_instructions'));
+    }
+
     public function test_qrisly_leaves_room_below_the_cap_for_its_unique_code(): void
     {
         $this->qrislyKeys(paymentKey: '');

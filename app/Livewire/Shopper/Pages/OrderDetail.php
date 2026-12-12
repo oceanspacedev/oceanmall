@@ -108,7 +108,7 @@ final class OrderDetail extends ShopperOrderDetail
                     TextInput::make('bank_reference')
                         ->label('Nomor Referensi Mutasi')
                         ->required()
-                        ->maxLength(120),
+                        ->maxLength(ClaimBankTransfer::MAX_REFERENCE_LENGTH),
                     Textarea::make('notes')
                         ->label('Catatan Verifikasi Finance')
                         ->rows(2),

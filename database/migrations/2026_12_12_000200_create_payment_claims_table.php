@@ -35,7 +35,7 @@ return new class extends Migration
             Schema::create('payment_claims', static function (Blueprint $table): void {
                 $table->id();
                 $table->string('kind', 20);
-                $table->string('value', 191);
+                $table->char('value', 64);
                 $table->foreignId('order_id')->constrained(shopper_table('orders'))->cascadeOnDelete();
                 $table->timestamps();
                 $table->unique(['kind', 'value']);
@@ -93,8 +93,8 @@ return new class extends Migration
                 $codRemittance = data_get($capture->metadata, 'cod_remittance') !== null
                     || ($capture->order instanceof Order && OrderPaymentType::isCod($capture->order));
 
-                if (! $codRemittance) {
-                    $this->claim(ClaimBankTransfer::REFERENCE, ClaimBankTransfer::key((string) $capture->reference), (int) $capture->order_id, $references);
+                if (! $codRemittance && ClaimBankTransfer::key((string) $capture->reference) !== '') {
+                    $this->claim(ClaimBankTransfer::REFERENCE, ClaimBankTransfer::referenceClaim((string) $capture->reference), (int) $capture->order_id, $references);
                 }
             });
 

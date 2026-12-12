@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper\Pages;
 
 use App\Actions\Cpanel\VerifyPaymentProof;
+use App\Actions\Orders\ClaimBankTransfer;
 use App\Models\OrderPaymentProof;
 use App\Models\User;
 use Filament\Actions\Action;
@@ -123,7 +124,7 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                         TextInput::make('bank_reference')
                             ->label('Referensi Mutasi Bank')
                             ->required()
-                            ->maxLength(120),
+                            ->maxLength(ClaimBankTransfer::MAX_REFERENCE_LENGTH),
                     ])
                     ->action(function (OrderPaymentProof $record, array $data): void {
                         $actor = $this->actor();

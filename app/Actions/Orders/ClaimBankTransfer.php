@@ -12,8 +12,8 @@ use Shopper\Core\Models\Order;
 
 /**
  * One bank transfer settles one order. Staff confirming a transfer (proof
- * approval, the order page's mark-paid) claim its mutation reference and,
- * for a proof, the file's SHA-256 in payment_claims. Its unique key refuses
+ * approval, the order page's mark-paid) claim the SHA-256 of its mutation
+ * reference and, for a proof, the file's SHA-256 in payment_claims. Its unique key refuses
  * a second order even when two confirmations run at once, so call this
  * inside the transaction that captures the payment, after locking the
  * order: a refused claim writes no capture and a failed capture keeps no
@@ -26,10 +26,12 @@ final class ClaimBankTransfer
 
     public const string PROOF_FILE = 'proof_file';
 
+    public const int MAX_REFERENCE_LENGTH = 120;
+
     /**
      * The staff-entered mutation reference, trimmed. Refuses one the bank
-     * statement cannot match: blank, a placeholder, the order number or a
-     * reference this app generates.
+     * statement cannot match: blank, a placeholder, the order number, a
+     * reference this app generates, or one longer than any mutation's.
      */
     public static function reference(?string $input, Order $order): string
     {
@@ -41,6 +43,10 @@ final class ClaimBankTransfer
             throw new RuntimeException('Isi nomor referensi dari mutasi rekening (minimal 6 karakter), bukan nomor pesanan atau referensi buatan sistem.');
         }
 
+        if (mb_strlen($reference) > self::MAX_REFERENCE_LENGTH) {
+            throw new RuntimeException(sprintf('Nomor referensi mutasi paling panjang %d karakter.', self::MAX_REFERENCE_LENGTH));
+        }
+
         return $reference;
     }
 
@@ -50,9 +56,15 @@ final class ClaimBankTransfer
         return mb_strtoupper((string) preg_replace('/\s+/u', '', $reference));
     }
 
+    /** The claimed value: whole references of any length, in a fixed-width key. */
+    public static function referenceClaim(string $reference): string
+    {
+        return hash('sha256', self::key($reference));
+    }
+
     public function handle(Order $order, string $reference, ?OrderPaymentProof $proof = null): void
     {
-        $holder = $this->claim(self::REFERENCE, self::key($reference), $order);
+        $holder = $this->claim(self::REFERENCE, self::referenceClaim($reference), $order);
 
         if ($holder !== null) {
             throw new RuntimeException(sprintf(

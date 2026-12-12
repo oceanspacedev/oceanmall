@@ -421,7 +421,7 @@ final class ExpectedTotalTest extends TestCase
 
         $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 115000])
             ->assertUnprocessable()
-            ->assertJsonPath('message', 'Selected option is no longer available.');
+            ->assertJsonPath('message', 'Opsi pengiriman yang dipilih sudah tidak tersedia.');
         $this->assertSame(0, Order::query()->count());
     }
 

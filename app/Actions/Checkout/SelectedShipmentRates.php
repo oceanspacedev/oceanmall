@@ -9,7 +9,7 @@ use App\DTO\ShipmentDraft;
 use App\Shipping\SelectedRate;
 use App\Support\OperatorSwitch;
 use App\Support\OrderPaymentType;
-use Shopper\Core\Models\CarrierOption;
+use Shopper\Core\Models\Zone;
 
 /**
  * The shipping rate the customer picked for each package (shipment) of an
@@ -129,11 +129,15 @@ final class SelectedShipmentRates
 
     /**
      * Whether every package's store option (Shopper zone option of a manual
-     * carrier) is still switched on at the price it was picked at. Pages
-     * quote it again; an order placed after that is checked here.
+     * carrier) is still offered in the order's zone, switched on, by a carrier
+     * that still delivers there, at the price it was picked at. Pages quote
+     * it again; an order placed after that is checked here.
      */
     public function storeOptionsOffered(AllocationPlan $plan, mixed $checkout): bool
     {
+        $countryId = data_get($checkout, 'shipping_address.country_id');
+        $zone = is_numeric($countryId) ? resolve(ResolveZoneForCountry::class)->handle((int) $countryId) : null;
+
         foreach ($plan->shipments as $shipmentDraft) {
             $rate = $this->forShipment($shipmentDraft, $checkout, count($plan->shipments));
 
@@ -142,11 +146,11 @@ final class SelectedShipmentRates
             }
 
             $id = $rate['service_code'] ?? $rate['id'] ?? null;
-            $offered = is_numeric($id) && CarrierOption::query()
+            $offered = $zone instanceof Zone && is_numeric($id) && $zone->shippingOptions()
                 ->whereKey((int) $id)
                 ->where('is_enabled', true)
                 ->where('price', (int) ($rate['amount'] ?? $rate['price'] ?? 0))
-                ->whereHas('carrier', static fn ($carrier) => $carrier->where('is_enabled', true))
+                ->whereIn('carrier_id', $zone->carriers()->where('is_enabled', true)->select(shopper_table('carriers').'.id'))
                 ->exists();
 
             if (! $offered) {

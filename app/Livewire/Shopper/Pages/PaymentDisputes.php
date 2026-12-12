@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper\Pages;
 
 use App\Actions\Cpanel\DismissPaymentDispute;
+use App\Actions\Cpanel\ResolveDisputeWithRefund;
 use App\Actions\Orders\RecordOrderRefund;
 use App\Models\PaymentDispute;
 use App\Models\User;
@@ -137,27 +138,19 @@ final class PaymentDisputes extends Component implements HasActions, HasSchemas,
                         $actor = $this->actor();
                         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
-                        if (! $record->order instanceof Order || $record->status !== PaymentDispute::STATUS_OPEN) {
-                            return;
-                        }
-
-                        $refund = resolve(RecordOrderRefund::class)->handle(
-                            order: $record->order,
-                            amount: $record->verifiedAmount() ?? (int) $data['amount'],
-                            reason: 'Penyelesaian sengketa '.$record->type.' ('.$record->reference.')',
-                            actor: $actor,
-                            method: 'manual_bank_transfer',
-                            reference: filled($data['reference'] ?? null) ? trim((string) $data['reference']) : ('dispute-'.$record->id),
-                            dispute: $record,
+                        $refund = resolve(ResolveDisputeWithRefund::class)->handle(
+                            $record,
+                            $actor,
+                            isset($data['amount']) ? (int) $data['amount'] : null,
+                            filled($data['reference'] ?? null) ? trim((string) $data['reference']) : ('dispute-'.$record->id),
+                            trim((string) ($data['notes'] ?? 'Diselesaikan lewat Antrean Sengketa.')),
                         );
 
-                        $record->forceFill([
-                            'status' => PaymentDispute::STATUS_RESOLVED_REFUNDED,
-                            'resolved_by' => $actor->id,
-                            'resolved_at' => now(),
-                            'order_refund_id' => $refund->id,
-                            'resolution_notes' => trim((string) ($data['notes'] ?? 'Diselesaikan lewat Antrean Sengketa.')),
-                        ])->save();
+                        if ($refund === null) {
+                            Notification::make()->title('Sengketa sudah diselesaikan sebelumnya.')->warning()->send();
+
+                            return;
+                        }
 
                         Notification::make()->title('Sengketa diselesaikan & refund tercatat.')->success()->send();
                     }),

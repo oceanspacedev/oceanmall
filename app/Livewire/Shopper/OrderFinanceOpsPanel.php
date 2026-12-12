@@ -6,6 +6,7 @@ namespace App\Livewire\Shopper;
 
 use App\Actions\Cpanel\DismissPaymentDispute;
 use App\Actions\Cpanel\ProcessReturnRequest;
+use App\Actions\Cpanel\ResolveDisputeWithRefund;
 use App\Actions\Cpanel\VerifyPaymentProof;
 use App\Actions\Orders\RecordOrderRefund;
 use App\Models\OrderPaymentProof;
@@ -234,41 +235,33 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
         $dispute = PaymentDispute::query()->where('order_id', $this->order->id)->findOrFail($disputeId);
+        $enteredAmount = null;
 
-        if ($dispute->status !== PaymentDispute::STATUS_OPEN) {
-            return;
-        }
-
-        $amount = $dispute->verifiedAmount();
-
-        if ($amount === null) {
+        if ($dispute->status === PaymentDispute::STATUS_OPEN && $dispute->verifiedAmount() === null) {
             $key = 'disputeRefundAmounts.'.$dispute->id;
             $this->validate(
                 [$key => ['required', 'integer', 'min:1', 'max:'.RecordOrderRefund::MAX_AMOUNT]],
                 attributes: [$key => 'nominal refund'],
             );
-            $amount = (int) $this->disputeRefundAmounts[$dispute->id];
+            $enteredAmount = (int) $this->disputeRefundAmounts[$dispute->id];
         }
 
-        $refund = resolve(RecordOrderRefund::class)->handle(
-            order: $this->order,
-            amount: $amount,
-            reason: 'Penyelesaian sengketa '.$dispute->type.' (ref: '.$dispute->reference.')',
-            actor: $actor,
-            method: 'manual_bank_transfer',
-            reference: 'dispute-'.$dispute->id,
-            dispute: $dispute,
+        $refund = resolve(ResolveDisputeWithRefund::class)->handle(
+            $dispute,
+            $actor,
+            $enteredAmount,
+            'dispute-'.$dispute->id,
+            'Diselesaikan dengan pencatatan refund.',
         );
 
-        $dispute->forceFill([
-            'status' => PaymentDispute::STATUS_RESOLVED_REFUNDED,
-            'resolved_by' => $actor->id,
-            'resolved_at' => now(),
-            'order_refund_id' => $refund->id,
-            'resolution_notes' => 'Diselesaikan dengan pencatatan refund.',
-        ])->save();
-
         $this->dispatch('order.updated');
+
+        if ($refund === null) {
+            Notification::make()->title('Sengketa sudah diselesaikan sebelumnya.')->warning()->send();
+
+            return;
+        }
+
         Notification::make()->title('Sengketa diselesaikan & refund tercatat.')->success()->send();
     }
 

@@ -78,6 +78,14 @@ final class CheckoutController extends Controller
      */
     public const CONFIRM_PAYMENT_KEYS = [self::CONFIRM_PAYMENT_SESSION, 'stripe_payment', 'stripe_intent_id'];
 
+    /**
+     * Session key of the confirm-first payments prepared and not settled yet,
+     * by reference: {driver, reference, amount, currency, cart_id}. A form
+     * dropped from the page (the total changed in another tab) can still be
+     * paid, so its return is checked with the provider until it is settled.
+     */
+    public const OPEN_CONFIRM_PAYMENTS = 'confirm_payments_open';
+
     public function index(Request $request): RedirectResponse|Response
     {
         $cart = resolve(CartSessionManager::class)->current();
@@ -652,14 +660,19 @@ final class CheckoutController extends Controller
             return back()->withErrors(['payment' => __('Unable to prepare payment. Please try again.')]);
         }
 
-        session()->forget(self::CONFIRM_PAYMENT_KEYS);
-        session()->put(self::CONFIRM_PAYMENT_SESSION, [
+        $attempt = [
             'driver' => $code,
             'reference' => $prepared['reference'],
             'amount' => $amount,
             'currency' => $currency,
-            'data' => $prepared['data'],
-        ]);
+            'cart_id' => $cart->id,
+        ];
+        $open = (array) session()->get(self::OPEN_CONFIRM_PAYMENTS, []);
+        $open[$attempt['reference']] = $attempt;
+
+        session()->forget(self::CONFIRM_PAYMENT_KEYS);
+        session()->put(self::CONFIRM_PAYMENT_SESSION, [...$attempt, 'data' => $prepared['data']]);
+        session()->put(self::OPEN_CONFIRM_PAYMENTS, array_slice($open, -10, null, true));
 
         return redirect()->route('shop.checkout.index', ['step' => 3]);
     }
@@ -798,15 +811,19 @@ final class CheckoutController extends Controller
      */
     public function confirmReturn(Request $request, string $driver): RedirectResponse
     {
-        $prepared = session()->get(self::CONFIRM_PAYMENT_SESSION);
         $confirmer = self::confirmFirstDriver($driver, servicing: true);
         $reference = $confirmer?->returnReference($request);
+        // Only a payment this session prepared, never a reference the request
+        // names alone; the current one also when prepared before open
+        // payments were kept (a deploy in between).
+        $open = (array) session()->get(self::OPEN_CONFIRM_PAYMENTS, []);
+        $attempt = $open[$reference ?? ''] ?? session()->get(self::CONFIRM_PAYMENT_SESSION);
 
         if ($confirmer === null
             || $reference === null
-            || ! is_array($prepared)
-            || ($prepared['driver'] ?? null) !== $driver
-            || ($prepared['reference'] ?? null) !== $reference) {
+            || ! is_array($attempt)
+            || ($attempt['driver'] ?? null) !== $driver
+            || ($attempt['reference'] ?? null) !== $reference) {
             return redirect()->route('shop.checkout.index')
                 ->withErrors(['payment' => __('Invalid payment session.')]);
         }
@@ -821,7 +838,7 @@ final class CheckoutController extends Controller
         }
 
         try {
-            return $this->finalizeConfirmedPayment($confirmer, $driver, $reference, (string) $request->query('redirect_status', ''));
+            return $this->finalizeConfirmedPayment($confirmer, $driver, $attempt, (string) $request->query('redirect_status', ''));
         } finally {
             $lock->release();
         }
@@ -851,29 +868,36 @@ final class CheckoutController extends Controller
         return redirect()->route('shop.checkout.success', ['order' => $order->id]);
     }
 
-    private function finalizeConfirmedPayment(ConfirmsBeforeOrder $confirmer, string $driver, string $reference, string $redirectStatus): RedirectResponse
+    /**
+     * @param  array<string, mixed>  $attempt  The prepared payment (OPEN_CONFIRM_PAYMENTS)
+     */
+    private function finalizeConfirmedPayment(ConfirmsBeforeOrder $confirmer, string $driver, array $attempt, string $redirectStatus): RedirectResponse
     {
+        $reference = (string) $attempt['reference'];
         $existingTransaction = PaymentTransaction::query()
             ->where('reference', $reference)
             ->where('driver', $driver)
             ->first();
 
         if ($existingTransaction) {
-            session()->forget([...self::CONFIRM_PAYMENT_KEYS, CheckoutSession::KEY, 'checkout_cart_id']);
+            $this->settleConfirmPayment($reference);
+            session()->forget([CheckoutSession::KEY, 'checkout_cart_id']);
 
             return redirect()->route('shop.checkout.success', ['order' => $existingTransaction->order_id]);
         }
 
-        $prepared = session()->get(self::CONFIRM_PAYMENT_SESSION);
-        $expectedAmount = is_numeric($prepared['amount'] ?? null) ? (int) $prepared['amount'] : null;
-        $expectedCurrency = is_string($prepared['currency'] ?? null) && trim($prepared['currency']) !== ''
-            ? strtoupper(trim($prepared['currency']))
+        $expectedAmount = is_numeric($attempt['amount'] ?? null) ? (int) $attempt['amount'] : null;
+        $expectedCurrency = is_string($attempt['currency'] ?? null) && trim($attempt['currency']) !== ''
+            ? strtoupper(trim($attempt['currency']))
             : null;
 
         $status = $confirmer->confirmedStatus($reference, $expectedAmount, $expectedCurrency);
 
         if (! in_array($status, [PaymentStatus::Paid, PaymentStatus::Authorized, PaymentStatus::Pending], true)) {
-            session()->forget(self::CONFIRM_PAYMENT_KEYS);
+            // Not settled: the buyer may still complete it in its form.
+            if (data_get(session()->get(self::CONFIRM_PAYMENT_SESSION), 'reference') === $reference) {
+                session()->forget(self::CONFIRM_PAYMENT_KEYS);
+            }
 
             return redirect()->route('shop.checkout.index', ['step' => 3])
                 ->withErrors(['payment' => __('Payment was not completed. Please try again.').' ('.($redirectStatus ?: 'unknown').')']);
@@ -884,9 +908,11 @@ final class CheckoutController extends Controller
             $shippingPrice = (int) data_get(session()->get(CheckoutSession::KEY), 'shipping_option.0.price', 0);
             $liveTotal = (int) resolve(CartManager::class)->calculate($cart)->total + $shippingPrice;
 
-            if ($liveTotal !== $expectedAmount || ($expectedCurrency !== null && strtoupper((string) $cart->currency_code) !== $expectedCurrency)) {
+            if ($liveTotal !== $expectedAmount
+                || ($expectedCurrency !== null && strtoupper((string) $cart->currency_code) !== $expectedCurrency)
+                || ($attempt['cart_id'] ?? $cart->id) !== $cart->id) {
                 $reversed = $this->attemptPaymentReversal($confirmer, $reference, $status, $expectedAmount, $expectedCurrency);
-                session()->forget(self::CONFIRM_PAYMENT_KEYS);
+                $this->settleConfirmPayment($reference);
 
                 report(new RuntimeException(sprintf(
                     'Confirm-first payment %s (%s) refused: cart total changed from %d %s to %d %s (reversed: %s).',
@@ -929,7 +955,7 @@ final class CheckoutController extends Controller
             });
         } catch (Throwable $e) {
             $reversed = $this->attemptPaymentReversal($confirmer, $reference, $status, $expectedAmount, $expectedCurrency);
-            session()->forget(self::CONFIRM_PAYMENT_KEYS);
+            $this->settleConfirmPayment($reference);
 
             report(new RuntimeException(sprintf(
                 'Order creation failed after confirmed %s payment %s (status=%s, amount=%s %s, auto_reversed=%s): %s',
@@ -945,10 +971,26 @@ final class CheckoutController extends Controller
             return redirect()->route('shop.cart')->withErrors(['order' => __('Order creation failed after payment.')]);
         }
 
+        $this->settleConfirmPayment($reference);
         session()->forget([...self::CONFIRM_PAYMENT_KEYS, CheckoutSession::KEY, 'checkout_cart_id']);
         resolve(CartSessionManager::class)->forget();
 
         return redirect()->route('shop.checkout.success', ['order' => $order->id]);
+    }
+
+    /**
+     * The payment became an order or was reversed: its return is not taken
+     * again, and its form leaves the page.
+     */
+    private function settleConfirmPayment(string $reference): void
+    {
+        $open = (array) session()->get(self::OPEN_CONFIRM_PAYMENTS, []);
+        unset($open[$reference]);
+        session()->put(self::OPEN_CONFIRM_PAYMENTS, $open);
+
+        if (data_get(session()->get(self::CONFIRM_PAYMENT_SESSION), 'reference') === $reference) {
+            session()->forget(self::CONFIRM_PAYMENT_KEYS);
+        }
     }
 
     private function attemptPaymentReversal(

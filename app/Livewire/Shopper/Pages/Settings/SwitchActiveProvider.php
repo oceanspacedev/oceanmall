@@ -12,6 +12,7 @@ use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Shopper\Core\Models\Setting;
@@ -75,16 +76,7 @@ final class SwitchActiveProvider
                     return;
                 }
 
-                $from = self::current($section);
-
-                Setting::query()->updateOrCreate(
-                    ['key' => "active_{$section}_provider"],
-                    [
-                        'display_name' => 'Active '.ucfirst($section).' Provider',
-                        'value' => $provider,
-                        'locked' => true,
-                    ],
-                );
+                $from = self::replace($section, $provider);
                 Cache::forget("shopper-setting.active_{$section}_provider");
 
                 /** @var User $actor */
@@ -99,6 +91,25 @@ final class SwitchActiveProvider
 
                 Notification::make()->title($copy['done'])->success()->send();
             });
+    }
+
+    /**
+     * Writes the new provider under the setting row's lock and returns the
+     * provider it replaced: concurrent switches queue on the row, so each
+     * one replaces what the previous one committed.
+     */
+    private static function replace(string $section, string $provider): string
+    {
+        return DB::transaction(static function () use ($section, $provider): string {
+            $key = "active_{$section}_provider";
+            Setting::query()->firstOrCreate(['key' => $key], ['display_name' => 'Active '.ucfirst($section).' Provider']);
+            $setting = Setting::query()->where('key', $key)->lockForUpdate()->firstOrFail();
+            $family = ActiveProvider::familyFromStored($section, $setting->value);
+
+            $setting->forceFill(['value' => $provider, 'locked' => true])->save();
+
+            return $family === null || $family === 'manual' ? 'none' : $family;
+        });
     }
 
     /** @return array<string, string> */

@@ -10,7 +10,9 @@ use App\Models\User;
 use App\Support\ActiveProvider;
 use App\Support\OperatorSwitch;
 use Filament\Actions\Action;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Livewire\Livewire;
 use Shopper\Core\Models\Setting;
@@ -95,6 +97,38 @@ final class ProviderSwitchTest extends TestCase
 
         $this->assertSame('none', $this->setting('active_shipping_provider'));
         $this->assertSame('manual', ActiveProvider::family(OperatorSwitch::SHIPPING));
+    }
+
+    /**
+     * Two admins switch at once from gate-a: one to gate-c, one to gate-b. The
+     * gate-c switch commits first, so the gate-b switch replaced gate-c and
+     * its log says so.
+     */
+    public function test_a_concurrent_switch_logs_the_provider_it_actually_replaced(): void
+    {
+        foreach (['gate-b', 'gate-c'] as $code) {
+            Payment::extend($code, static fn (): ManualDriver => new ManualDriver);
+            config()->set("shopper.payment.drivers.{$code}.enabled", true);
+        }
+        Setting::query()->create(['key' => 'active_payment_provider', 'value' => 'gate-a', 'locked' => true]);
+        $page = Livewire::actingAs($this->admin)->test(PaymentMethods::class);
+        Log::spy();
+
+        $competitorCommitted = false;
+        DB::listen(static function (QueryExecuted $query) use (&$competitorCommitted): void {
+            if ($competitorCommitted || ! str_starts_with(strtolower($query->sql), 'select') || ! str_contains($query->sql, 'settings')) {
+                return;
+            }
+
+            $competitorCommitted = true;
+            DB::table(shopper_table('settings'))->where('key', 'active_payment_provider')->update(['value' => json_encode('gate-c')]);
+        });
+
+        $page->callTableAction('switchProvider', data: ['provider' => 'gate-b'])->assertHasNoTableActionErrors();
+
+        $this->assertTrue($competitorCommitted);
+        $this->assertSame('gate-b', $this->setting('active_payment_provider'));
+        Log::shouldHaveReceived('notice')->once()->withArgs(static fn (string $message, array $context): bool => $context['from'] === 'gate-c' && $context['to'] === 'gate-b');
     }
 
     private function setting(string $key): ?string

@@ -91,6 +91,8 @@ describe('order-helpers: shipment tracking & Indonesian status labels', () => {
     assert.equal(statusLabel('rejected'), 'Ditolak');
     assert.equal(statusLabel('requested'), 'Diajukan');
     assert.equal(statusLabel('under_review'), 'Sedang ditinjau');
+    assert.equal(statusLabel('received'), 'Diterima toko');
+    assert.equal(statusLabel('restocked'), 'Diterima toko');
   });
 
   it('keeps COD shipped-before-paid order stage and steps accurate', () => {

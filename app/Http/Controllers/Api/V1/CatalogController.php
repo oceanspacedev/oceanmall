@@ -18,8 +18,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Shopper\Core\Models\Contracts\Stockable;
-use Shopper\Core\Models\Currency;
-use Shopper\Core\Models\Price;
 
 final class CatalogController extends Controller
 {
@@ -152,16 +150,7 @@ final class CatalogController extends Controller
             $query->where(fn (Builder $q) => $this->whereDiscounted($q, $currency));
         }
 
-        $sort = (string) $request->string('sort', 'latest');
-
-        $query = match ($sort) {
-            'name' => $query->orderBy('name'),
-            'price_asc' => $this->orderByPrice($query, 'asc')->orderBy('name'),
-            'price_desc' => $this->orderByPrice($query, 'desc')->orderBy('name'),
-            default => $query->latest(),
-        };
-
-        $page = $query->paginate(20);
+        $page = Product::applyCatalogSort($query, (string) $request->string('sort', 'latest'))->paginate(20);
 
         return response()->json([
             'data' => $this->presenter->products($page->getCollection()),
@@ -271,13 +260,12 @@ final class CatalogController extends Controller
             ->where('slug', $slug)
             ->firstOrFail();
 
-        $sort = (string) $request->string('sort', 'latest');
+        $sort = $request->string('sort')->value() === 'name' ? 'name' : 'latest';
         $query = $collection->products()
             ->scopes('publish')
             ->with(['media', 'brand'])
             ->withCurrentPrices();
-        $query = $sort === 'name' ? $query->orderBy('name') : $query->latest();
-        $page = $query->paginate(20);
+        $page = Product::applyCatalogSort($query, $sort)->paginate(20);
 
         return response()->json([
             'data' => [
@@ -355,41 +343,6 @@ final class CatalogController extends Controller
 
         $query->whereHas('prices', $discounted)
             ->orWhereHas('variants', static fn ($variants) => $variants->whereHas('prices', $discounted));
-    }
-
-    /**
-     * Sort by the price customers see: the product price, or the cheapest
-     * variant when the product only has variant prices. Unpriced rows go last.
-     *
-     * @param  Builder<Product>  $query
-     * @return Builder<Product>
-     */
-    private function orderByPrice(Builder $query, string $direction): Builder
-    {
-        $currencyId = Currency::query()->where('code', current_currency())->value('id');
-        $products = shopper_table('products');
-
-        $productPrice = Price::query()
-            ->select('amount')
-            ->whereColumn('priceable_id', "{$products}.id")
-            ->where('priceable_type', (new Product)->getMorphClass())
-            ->when($currencyId, fn ($q) => $q->where('currency_id', $currencyId))
-            ->limit(1)
-            ->toBase();
-
-        $variantPrice = Price::query()
-            ->selectRaw('min(amount)')
-            ->where('priceable_type', (new ProductVariant)->getMorphClass())
-            ->whereIn('priceable_id', ProductVariant::query()->select('id')->whereColumn('product_id', "{$products}.id"))
-            ->when($currencyId, fn ($q) => $q->where('currency_id', $currencyId))
-            ->toBase();
-
-        $price = "coalesce(({$productPrice->toSql()}), ({$variantPrice->toSql()}))";
-        $bindings = [...$productPrice->getBindings(), ...$variantPrice->getBindings()];
-
-        return $query
-            ->orderByRaw("{$price} is null", $bindings)
-            ->orderByRaw("{$price} {$direction}", $bindings);
     }
 
     /**

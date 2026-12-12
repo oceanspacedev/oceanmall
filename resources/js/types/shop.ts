@@ -196,6 +196,24 @@ export type ShopSharedProps = {
     footer_categories: NavCategory[];
     payment_methods: FooterPaymentMethod[];
     shipping_couriers: FooterShippingCourier[];
+    // Null while the legal pages are not published.
+    legal: LegalLinks | null;
+    seller: StoreIdentity;
+};
+
+export type LegalLinks = {
+    terms: string;
+    privacy: string;
+    returns: string;
+    support: string;
+};
+
+export type StoreIdentity = {
+    name: string;
+    legal_name: string | null;
+    address: string | null;
+    email: string | null;
+    phone: string | null;
 };
 
 export type StripePayment = {

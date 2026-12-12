@@ -147,7 +147,8 @@ memakai `ios/` dan `android/` yang ada apa adanya, jadi config plugin di `app.js
    | `primaryColor`, `expo-status-bar` style `light` | `Info.plist` `UIStatusBarStyle` | `colors.xml` `colorPrimary`, `styles.xml` `windowLightStatusBar` |
    | `ios.supportsTablet: false` | `project.pbxproj` `TARGETED_DEVICE_FAMILY = "1"` | - |
    | `ios.config.usesNonExemptEncryption` | `Info.plist` `ITSAppUsesNonExemptEncryption` | - |
-   | `ios.infoPlist` (locale `id`, Face ID) | `Info.plist` | - |
+   | `ios.infoPlist` (locale `id`, Face ID, simpan gambar ke Foto) | `Info.plist` | - |
+   | `expo-image-picker` (teks izin foto dan kamera, mikrofon `false`) | `Info.plist` | `AndroidManifest.xml` (`RECORD_AUDIO` `tools:node="remove"`) |
    | `ios.privacyManifests` | `PrivacyInfo.xcprivacy` | - |
    | `android.blockedPermissions`, `allowBackup` | - | `AndroidManifest.xml` (`tools:node="remove"`, `allowBackup`) |
    | `ios.buildNumber`, `android.versionCode`, `version` | `Info.plist` | `app/build.gradle` |
@@ -179,7 +180,8 @@ memakai `ios/` dan `android/` yang ada apa adanya, jadi config plugin di `app.js
    - Android `build.gradle`: komentar tentang penandatanganan di blok `release`.
 4. **Setelah menambah atau menaikkan dependensi native**: `cd ios && export LANG=en_US.UTF-8 && pod install`, commit
    `Podfile.lock`, lalu Gradle sync di Android Studio dan bangun ulang development build. Sekarang termasuk
-   `expo-web-browser` (sheet pembayaran dalam aplikasi) dan `expo-file-system` (penanda pengenalan).
+   `expo-web-browser` (sheet pembayaran dalam aplikasi), `expo-file-system` (penanda pengenalan), `expo-sharing`
+   (Simpan QRIS lewat sheet bagikan) dan `expo-image-picker` (foto bukti retur).
 5. **Gerbang sebelum rilis**: `npm run check` (typecheck, format, warna), `npx expo-doctor`, dan
    [checklist QA rilis](store/README.md#checklist-qa-rilis). Catatan `expo-doctor` yang sudah diketahui dan bukan dari
    kode aplikasi: dua versi `react-native-screens` (satu bersarang di `expo-router`), regresi memori Hermes V1 pada

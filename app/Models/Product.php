@@ -30,6 +30,8 @@ final class Product extends Model
 
     /**
      * Portable catalog sorting (SQLite + PostgreSQL) across shop, category, and collection views.
+     * Every order ends on the product id, so pages never repeat or skip products that tie
+     * (a bulk import shares one created_at).
      *
      * @template TModel of \Illuminate\Database\Eloquent\Model
      *
@@ -41,7 +43,7 @@ final class Product extends Model
         $productsTable = shopper_table('products');
 
         if ($sort === 'name') {
-            return $query->orderBy("{$productsTable}.name");
+            return $query->orderBy("{$productsTable}.name")->orderBy("{$productsTable}.id");
         }
 
         if ($sort === 'price_asc' || $sort === 'price_desc') {
@@ -71,9 +73,10 @@ final class Product extends Model
             return $query
                 ->orderByRaw("{$priceExpr} is null", $priceBindings)
                 ->orderByRaw("{$priceExpr} {$direction}", $priceBindings)
-                ->orderBy("{$productsTable}.name");
+                ->orderBy("{$productsTable}.name")
+                ->orderBy("{$productsTable}.id");
         }
 
-        return $query->latest("{$productsTable}.created_at");
+        return $query->latest("{$productsTable}.created_at")->orderByDesc("{$productsTable}.id");
     }
 }

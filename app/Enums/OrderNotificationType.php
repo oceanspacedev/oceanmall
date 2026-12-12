@@ -28,7 +28,7 @@ enum OrderNotificationType: string
     public function body(string $orderNumber): string
     {
         return match ($this) {
-            self::AwaitingPayment => "Pesanan {$orderNumber} menunggu pembayaran. Selesaikan sebelum kadaluarsa.",
+            self::AwaitingPayment => "Pesanan {$orderNumber} menunggu pembayaran. Selesaikan sebelum batas waktunya.",
             self::OrderPlaced => "Pesanan {$orderNumber} berhasil dibuat dan segera kami proses.",
             self::Paid => "Pembayaran untuk pesanan {$orderNumber} sudah kami terima.",
             self::Shipped => "Pesanan {$orderNumber} sedang dalam pengiriman.",

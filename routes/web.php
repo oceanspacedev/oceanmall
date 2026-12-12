@@ -27,12 +27,14 @@ use App\Http\Controllers\Shop\ProductController;
 use App\Http\Controllers\Shop\ProductReviewController;
 use App\Http\Controllers\Shop\SearchController;
 use App\Http\Controllers\Shop\ZoneController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Support\LegalContent;
 use Illuminate\Support\Facades\Route;
 
 // Storefront
 Route::get('/', HomeController::class)->name('home');
+Route::get('sitemap.xml', SitemapController::class)->name('sitemap');
 
 // Public pages the store listings link to (privacy policy, terms, support, account deletion).
 Route::get('legal/{slug}', [LegalPageController::class, 'show'])

@@ -240,6 +240,8 @@ export const STATUS_LABELS: Record<string, string> = {
   rejected: 'Ditolak',
   requested: 'Diajukan',
   under_review: 'Sedang ditinjau',
+  received: 'Diterima toko',
+  restocked: 'Diterima toko',
 };
 
 export function statusLabel(status?: string | null): string {

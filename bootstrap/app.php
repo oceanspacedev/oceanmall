@@ -15,6 +15,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -66,4 +67,10 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Provider modules set their own report levels (see app/Integrations/*).
+
+        // Laravel's `verified` middleware answers JSON clients with an untranslated sentence.
+        $exceptions->map(HttpException::class, static fn (HttpException $e): HttpException => $e->getStatusCode() === 403
+            && $e->getMessage() === 'Your email address is not verified.'
+                ? new HttpException(403, __($e->getMessage()), $e, $e->getHeaders())
+                : $e);
     })->create();

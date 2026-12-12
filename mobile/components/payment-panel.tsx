@@ -15,11 +15,16 @@ import { useCountdown } from '@/lib/countdown';
 import { formatDateTime, formatMoney, paymentTypeLabel } from '@/lib/format';
 import { expiredPaymentMessage } from '@/lib/order-helpers';
 import { guideFor, qrisGuide, type PaymentGuide } from '@/lib/payment-guides';
+import { qrisFileName, qrisMerchantName } from '@/lib/qris';
 import { toast } from '@/lib/toast';
-import { Clock, ExternalLink } from 'lucide-react-native';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import { Clock, Download, ExternalLink } from 'lucide-react-native';
+import { useRef, useState } from 'react';
+import { Platform, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
+
+type QrSnapshot = { toDataURL: (callback: (base64: string) => void) => void };
 
 /**
  * Where and how to pay: the live countdown to the deadline, the virtual account number or QR
@@ -51,6 +56,8 @@ export function PaymentPanel({
   // Hooks first: the early return below must not change how many run.
   const countdown = useCountdown(compact ? null : payment?.expiry_date, onExpire);
   const [opening, setOpening] = useState(false);
+  const [savingQr, setSavingQr] = useState(false);
+  const qrRef = useRef<QrSnapshot | null>(null);
 
   if (!payment) {
     return (
@@ -65,6 +72,7 @@ export function PaymentPanel({
   const qris = payment.qris_string?.trim() ?? '';
   const va = payment.virtual_account_number?.trim() ?? '';
   const paymentUrl = payment.payment_url?.trim() ?? '';
+  const merchant = qrisMerchantName(qris);
   const expired = countdown?.expired ?? false;
   const guides: PaymentGuide[] =
     qris !== '' ? [qrisGuide()] : va !== '' ? guideFor(payment.bank_code, va) : [];
@@ -83,6 +91,32 @@ export function PaymentPanel({
       toast.show({ tone: 'error', message: 'Halaman bayar belum bisa dibuka. Coba lagi, ya.' });
     } finally {
       setOpening(false);
+    }
+  }
+
+  // The PNG goes to the share sheet, not straight to the gallery: the app declares no gallery
+  // permission (Android blocks the storage ones), and the sheet's "Simpan gambar" / Files / chat
+  // targets save it without the app asking for photo access.
+  async function saveQr() {
+    const svg = qrRef.current;
+    if (savingQr || !svg) {
+      return;
+    }
+    setSavingQr(true);
+    try {
+      const base64 = await new Promise<string>((resolve) => svg.toDataURL(resolve));
+      const file = new File(Paths.cache, qrisFileName(payment?.payment_id));
+      file.create({ overwrite: true });
+      file.write(base64, { encoding: 'base64' });
+      await Sharing.shareAsync(file.uri, {
+        mimeType: 'image/png',
+        UTI: 'public.png',
+        dialogTitle: 'Simpan QRIS',
+      });
+    } catch {
+      toast.show({ tone: 'error', message: 'QRIS belum bisa disimpan. Coba lagi, ya.' });
+    } finally {
+      setSavingQr(false);
     }
   }
 
@@ -141,7 +175,7 @@ export function PaymentPanel({
         </View>
       ) : null}
 
-      {payment.amount && !compact ? (
+      {payment.amount && !compact && qris === '' ? (
         <View className="mt-2 flex-row items-center justify-between rounded-sm border border-border bg-om-surface p-3">
           <View>
             <Text className="text-[12px] text-muted-foreground">Total pembayaran</Text>
@@ -155,12 +189,43 @@ export function PaymentPanel({
 
       {qris !== '' ? (
         <View className="mt-3 items-center rounded-sm border border-border bg-white p-4">
-          <View accessible accessibilityRole="image" accessibilityLabel="Kode QRIS">
-            <QRCode value={qris} size={190} />
+          {merchant ? (
+            <Text className="mb-2 text-center text-[13px] font-bold text-foreground">
+              {merchant}
+            </Text>
+          ) : null}
+          <View
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={merchant ? `Kode QRIS ${merchant}` : 'Kode QRIS'}>
+            {/* The quiet zone keeps the saved PNG scannable on its own. */}
+            <QRCode
+              value={qris}
+              size={180}
+              quietZone={8}
+              getRef={(ref: QrSnapshot | null) => {
+                qrRef.current = ref;
+              }}
+            />
           </View>
-          <Text className="mt-3 text-center text-[12px] leading-4 text-muted-foreground">
+          {payment.amount ? (
+            <Text className="mt-2 text-[18px] font-extrabold text-om-navy">
+              {formatMoney(payment.amount, currency)}
+            </Text>
+          ) : null}
+          <Text className="mt-2 text-center text-[12px] leading-4 text-muted-foreground">
             Scan QRIS dari aplikasi m-banking atau e-wallet kamu.
           </Text>
+          {Platform.OS !== 'web' ? (
+            <Button
+              variant="outline"
+              loading={savingQr}
+              className="mt-3 min-h-11 rounded-sm border-om-navy"
+              onPress={() => void saveQr()}>
+              <Icon as={Download} size={14} className="text-om-navy" />
+              <Text className="font-bold text-om-navy">Simpan QRIS</Text>
+            </Button>
+          ) : null}
         </View>
       ) : null}
 

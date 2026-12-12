@@ -61,6 +61,6 @@ final class LegalPageController extends Controller
 
     private function authorizeVisit(): void
     {
-        abort_unless($this->legal->publishable() || app()->isLocal(), 404);
+        abort_unless($this->legal->visible(), 404);
     }
 }

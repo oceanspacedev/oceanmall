@@ -56,9 +56,15 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `NotifyOrderCustomer` is best effort and runs after commit: it never throws into its caller.
   A confirm-first card attempt (`App\Payment\ConfirmFirstAttempt`) freezes its `CheckoutPurchase`
   (lines, unit prices, coupon, address, rates, total, payment method) when prepared. Its return writes
-  the order from that frozen checkout only while the session's purchase hash is the same; otherwise
-  it is reversed once and the buyer told. Dropping its form never drops it (`ConfirmFirstAttempts`,
-  at most 10 open per session, none evicted; a pre-deploy `confirm_payment` form is kept too).
+  the order from that frozen checkout only while the session's purchase hash is the same and the
+  written order holds exactly the frozen lines; otherwise it is reversed and the buyer told. The
+  session is not the record of what a return decided: `confirm_first_outcomes` (unique driver +
+  reference, `App\Models\ConfirmFirstOutcome`) is, read under the per-reference lock before the
+  provider is asked. The order transaction inserts its row; a reversal claims its row before the
+  refund call, so an unanswered refund is never retried and no order follows it (a row with neither
+  `order_id` nor `reversed_at` is a payment staff check by hand). Dropping its form never drops it
+  (`ConfirmFirstAttempts`, at most 10 open per session, none evicted; a pre-deploy `confirm_payment`
+  form is kept too).
 - **Storefront pages pass Eloquent models to Inertia as-is: every serialised attribute is public.**
   `App\Models\Price` hides `cost_amount` (returned by `HasProductPricing::prices()` on Product and
   ProductVariant); read the attribute directly in staff code. Do not load prices for a storefront page

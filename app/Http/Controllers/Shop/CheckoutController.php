@@ -23,6 +23,7 @@ use App\DTO\CheckoutPurchase;
 use App\DTO\ShipmentDraft;
 use App\Enums\OrderNotificationType;
 use App\Http\Controllers\Controller;
+use App\Models\ConfirmFirstOutcome;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Payment\ConfirmFirstAttempt;
@@ -56,7 +57,6 @@ use Shopper\Core\Events\Orders\OrderPaid;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Payment\Contracts\PaymentDriver;
-use Shopper\Payment\Models\PaymentTransaction;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
@@ -851,16 +851,10 @@ final class CheckoutController extends Controller
 
     private function finalizeConfirmedPayment(ConfirmsBeforeOrder $confirmer, ConfirmFirstAttempt $attempt, string $redirectStatus): RedirectResponse
     {
-        $existingTransaction = PaymentTransaction::query()
-            ->where('reference', $attempt->reference)
-            ->where('driver', $attempt->driver)
-            ->first();
-
-        if ($existingTransaction) {
-            ConfirmFirstAttempts::settle($attempt->reference);
-            session()->forget([CheckoutSession::KEY, 'checkout_cart_id']);
-
-            return redirect()->route('shop.checkout.success', ['order' => $existingTransaction->order_id]);
+        // Read under the lock: a return that loaded this session before an
+        // earlier one saved it still finds the payment decided.
+        if ($outcome = ConfirmFirstOutcome::of($attempt)) {
+            return $this->decidedPayment($attempt, $outcome);
         }
 
         $status = $confirmer->confirmedStatus($attempt->reference, $attempt->amount, $attempt->currency);
@@ -879,9 +873,7 @@ final class CheckoutController extends Controller
         // while the session still holds that purchase: it never pays for
         // other goods, another receiver, courier or method.
         if (! $attempt->paysFor($this->livePurchase())) {
-            return redirect()->route('shop.checkout.index', ['step' => 3])->withErrors([
-                'payment' => $this->refuseConfirmedPayment($confirmer, $attempt, $status, __('Isi checkout berubah setelah pembayaran kartu ini disiapkan.')),
-            ]);
+            return $this->refuseConfirmedPayment($confirmer, $attempt, $status, __('Isi checkout berubah setelah pembayaran kartu ini disiapkan.'), 'payment');
         }
 
         try {
@@ -891,6 +883,10 @@ final class CheckoutController extends Controller
                 $order = resolve(CreateOrder::class)->handle($attempt->purchase?->checkout, null, $attempt->amount);
 
                 abort_unless($attempt->purchase?->linesMatch($order) === true, 422, __('Harga barang berubah setelah pembayaran kartu ini disiapkan.'));
+
+                // Refused by the unique key when another return decided the
+                // payment first: then no order is committed or attached.
+                ConfirmFirstOutcome::query()->create(['driver' => $attempt->driver, 'reference' => $attempt->reference, 'order_id' => $order->id]);
 
                 $confirmer->attachOrder($order, $attempt->reference, $status);
                 $order->update(['payment_status' => $status]);
@@ -902,11 +898,13 @@ final class CheckoutController extends Controller
                 return $order;
             });
         } catch (Throwable $e) {
+            if ($outcome = ConfirmFirstOutcome::of($attempt)) {
+                return $this->decidedPayment($attempt, $outcome);
+            }
+
             $reason = $e instanceof HttpExceptionInterface && $e->getMessage() !== '' ? $e->getMessage() : __('Pesanan tidak dapat dibuat.');
 
-            return redirect()->route('shop.cart')->withErrors([
-                'order' => $this->refuseConfirmedPayment($confirmer, $attempt, $status, $reason, $e),
-            ]);
+            return $this->refuseConfirmedPayment($confirmer, $attempt, $status, $reason, 'order', $e);
         }
 
         ConfirmFirstAttempts::settle($attempt->reference);
@@ -918,13 +916,46 @@ final class CheckoutController extends Controller
     }
 
     /**
-     * A confirmed payment that does not become an order: reversed once, its
-     * return settled, and the buyer told what happens to the money.
+     * The return of a payment an earlier return decided: its order, or what
+     * became of the money.
      */
-    private function refuseConfirmedPayment(ConfirmsBeforeOrder $confirmer, ConfirmFirstAttempt $attempt, PaymentStatus $status, string $reason, ?Throwable $cause = null): string
+    private function decidedPayment(ConfirmFirstAttempt $attempt, ConfirmFirstOutcome $outcome): RedirectResponse
     {
+        ConfirmFirstAttempts::settle($attempt->reference);
+
+        if ($outcome->order_id !== null) {
+            session()->forget([CheckoutSession::KEY, 'checkout_cart_id']);
+
+            return redirect()->route('shop.checkout.success', ['order' => $outcome->order_id]);
+        }
+
+        return redirect()->route('shop.checkout.index', ['step' => 3])
+            ->withErrors(['payment' => $this->unusedPaymentMessage($attempt, $outcome->reversed_at !== null)]);
+    }
+
+    /**
+     * A confirmed payment that does not become an order: the return that
+     * claims it reverses it once, and the buyer is told what happens to the
+     * money.
+     *
+     * @param  'payment'|'order'  $field  payment: back to the payment step; order: back to the cart
+     */
+    private function refuseConfirmedPayment(ConfirmsBeforeOrder $confirmer, ConfirmFirstAttempt $attempt, PaymentStatus $status, string $reason, string $field, ?Throwable $cause = null): RedirectResponse
+    {
+        $back = $field === 'order' ? redirect()->route('shop.cart') : redirect()->route('shop.checkout.index', ['step' => 3]);
+
+        $claim = ConfirmFirstOutcome::query()->createOrFirst(['driver' => $attempt->driver, 'reference' => $attempt->reference]);
+
+        if (! $claim->wasRecentlyCreated) {
+            return $this->decidedPayment($attempt, $claim);
+        }
+
         $reversed = $this->attemptPaymentReversal($confirmer, $attempt, $status);
         ConfirmFirstAttempts::settle($attempt->reference);
+
+        if ($reversed) {
+            $claim->update(['reversed_at' => now()]);
+        }
 
         report(new RuntimeException(sprintf(
             'Confirmed %s payment %s (status=%s, amount=%d %s, auto_reversed=%s) did not become an order: %s',
@@ -937,11 +968,16 @@ final class CheckoutController extends Controller
             $cause?->getMessage() ?? $reason,
         ), 0, $cause));
 
+        return $back->withErrors([$field => $this->unusedPaymentMessage($attempt, $reversed, $reason)]);
+    }
+
+    private function unusedPaymentMessage(ConfirmFirstAttempt $attempt, bool $reversed, string $reason = ''): string
+    {
         $replace = ['reason' => $reason, 'amount' => 'Rp'.number_format($attempt->amount, 0, ',', '.')];
 
-        return $reversed
+        return trim($reversed
             ? __(':reason Pembayaran :amount tidak dipakai untuk pesanan: sudah kami batalkan dan dananya kembali ke kartumu sesuai waktu proses bank. Periksa checkout lalu bayar lagi.', $replace)
-            : __(':reason Pembayaran :amount tidak dipakai untuk pesanan. Hubungi kami untuk pengembalian dananya.', $replace);
+            : __(':reason Pembayaran :amount tidak dipakai untuk pesanan. Hubungi kami untuk pengembalian dananya.', $replace));
     }
 
     private function attemptPaymentReversal(ConfirmsBeforeOrder $confirmer, ConfirmFirstAttempt $attempt, PaymentStatus $status): bool

@@ -170,6 +170,31 @@ final class MarginReportTest extends TestCase
             ->assertSee('Rincian PPN tidak tersimpan');
     }
 
+    /** @return array<string, array{int}> */
+    public static function untaxedLines(): array
+    {
+        return [
+            'PPN added to the price' => [100000],
+            'PPN inside the price' => [111000],
+        ];
+    }
+
+    /**
+     * Without tax lines the parcel's recorded freight still proves where the
+     * PPN sat: the total minus goods minus that freight leaves the PPN (added
+     * on top) or nothing (inside the prices).
+     */
+    #[DataProvider('untaxedLines')]
+    public function test_the_parcel_freight_proves_the_ppn_mode_without_tax_lines(int $unitPrice): void
+    {
+        $this->paidOrder($unitPrice, true, taxLine: false);
+
+        $report = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now());
+
+        $this->assertSame(0, $report['summary']['unproven_orders']);
+        $this->assertSame([15000, 100000, 40000], [$report['rows'][0]['shipping'], $report['rows'][0]['item_revenue'], $report['rows'][0]['gross_profit']]);
+    }
+
     private function paidOrder(int $unitPrice, bool $parcelRow, int $freight = 15000, bool $taxLine = true): Order
     {
         $order = Order::factory()->create([

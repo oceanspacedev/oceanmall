@@ -61,7 +61,7 @@ final class FinanceExportController extends Controller
                 ),
             ],
             'promo' => [
-                ['Kode Promo', 'Pesanan Dibayar', 'Total Diskon', 'GMV Teratribusi', 'Margin Bersih'],
+                ['Kode Promo', 'Pesanan Dibayar', 'Total Diskon', 'GMV Teratribusi', 'Margin Bersih', 'Pesanan Margin Perkiraan'],
                 array_map(
                     static fn (array $r): array => [
                         $r['code'],
@@ -69,6 +69,7 @@ final class FinanceExportController extends Controller
                         $r['total_discount'],
                         $r['attributed_gmv'],
                         $r['net_margin'],
+                        $r['unproven_orders'],
                     ],
                     $service->promoRoi($from, $to)['rows'],
                 ),

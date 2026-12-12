@@ -245,7 +245,7 @@
                                 <td class="fi-ta-cell px-4 py-3 text-right om-tabular">{{ $row['orders'] }}</td>
                                 <td class="fi-ta-cell px-4 py-3 text-right text-warning-600 dark:text-warning-400 om-tabular">Rp {{ number_format($row['total_discount'], 0, ',', '.') }}</td>
                                 <td class="fi-ta-cell px-4 py-3 text-right om-tabular">Rp {{ number_format($row['attributed_gmv'], 0, ',', '.') }}</td>
-                                <td class="fi-ta-cell px-4 py-3 text-right font-semibold text-success-600 dark:text-success-400 om-tabular">Rp {{ number_format($row['net_margin'], 0, ',', '.') }}</td>
+                                <td class="fi-ta-cell px-4 py-3 text-right font-semibold text-success-600 dark:text-success-400 om-tabular">Rp {{ number_format($row['net_margin'], 0, ',', '.') }}{{ $row['unproven_orders'] > 0 ? ' *' : '' }}</td>
                             </tr>
                         @empty
                             <tr>
@@ -257,6 +257,11 @@
                     </tbody>
                 </table>
             </div>
+            @if ($report['summary']['unproven_orders'] > 0)
+                <p class="px-4 py-3 text-xs text-warning-600 dark:text-warning-400">
+                    {{ $report['summary']['unproven_orders'] }} pesanan memakai margin perkiraan (bertanda *): rincian ongkir &amp; PPN-nya tidak terbukti, labanya dihitung dengan angka terendah.
+                </p>
+            @endif
         </x-shopper::card>
     @else
         <div class="om-grid-2">

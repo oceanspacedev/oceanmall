@@ -150,7 +150,7 @@ final class FinanceReportService
     }
 
     /**
-     * @return array{summary: array{promos_used: int, orders: int, total_discount: int, attributed_gmv: int, net_margin: int}, rows: list<array<string, mixed>>}
+     * @return array{summary: array{promos_used: int, orders: int, total_discount: int, attributed_gmv: int, net_margin: int, unproven_orders: int}, rows: list<array<string, mixed>>}
      */
     public function promoRoi(CarbonInterface $from, CarbonInterface $to): array
     {
@@ -163,7 +163,7 @@ final class FinanceReportService
             ->pluck('code', 'id');
 
         $grouped = [];
-        $summary = ['promos_used' => 0, 'orders' => 0, 'total_discount' => 0, 'attributed_gmv' => 0, 'net_margin' => 0];
+        $summary = ['promos_used' => 0, 'orders' => 0, 'total_discount' => 0, 'attributed_gmv' => 0, 'net_margin' => 0, 'unproven_orders' => 0];
 
         foreach ($orders as $order) {
             $discountId = (int) $order->discount_id;
@@ -172,7 +172,9 @@ final class FinanceReportService
             $netRevenue = max(0, (int) $order->price_amount - $refunds);
             $discount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
             $cogs = self::costOfGoods($order, $unitsOut[$order->id] ?? []);
-            $netMargin = OrderTotalSplit::of($order, $refunds, $freightByOrder[$order->id] ?? null)->itemRevenue - $cogs - (int) ($order->gateway_fee ?? 0);
+            $split = OrderTotalSplit::of($order, $refunds, $freightByOrder[$order->id] ?? null);
+            $netMargin = $split->itemRevenue - $cogs - (int) ($order->gateway_fee ?? 0);
+            $estimated = $split->taxInclusive === null ? 1 : 0;
 
             if (! isset($grouped[$code])) {
                 $grouped[$code] = [
@@ -181,6 +183,7 @@ final class FinanceReportService
                     'total_discount' => 0,
                     'attributed_gmv' => 0,
                     'net_margin' => 0,
+                    'unproven_orders' => 0,
                 ];
             }
 
@@ -188,11 +191,13 @@ final class FinanceReportService
             $grouped[$code]['total_discount'] += $discount;
             $grouped[$code]['attributed_gmv'] += $netRevenue;
             $grouped[$code]['net_margin'] += $netMargin;
+            $grouped[$code]['unproven_orders'] += $estimated;
 
             $summary['orders']++;
             $summary['total_discount'] += $discount;
             $summary['attributed_gmv'] += $netRevenue;
             $summary['net_margin'] += $netMargin;
+            $summary['unproven_orders'] += $estimated;
         }
 
         $rows = array_values($grouped);

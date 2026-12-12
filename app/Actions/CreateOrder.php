@@ -137,15 +137,19 @@ final class CreateOrder
                         $context->clear();
                     }
 
-                    // Shopper prices the cart again when it writes the order: a
-                    // coupon that ended in between is not in that figure. The
-                    // total the order commits is the one compared, here, before
-                    // anything is charged.
+                    // Shopper prices the cart again when it writes the order and
+                    // reserves the cart's coupon whatever either pricing found:
+                    // a coupon that ended after it was checked is missing from
+                    // one figure or both. The order commits only a total and a
+                    // coupon both pricings agree on; otherwise the buyer is shown
+                    // the price without the lapsed coupon, as checkout shows next.
                     $total = (int) $order->price_amount + $shippingPrice;
-                    $repriced = $total !== (int) $cartContext->total + $shippingPrice;
+                    $repriced = (int) $order->price_amount !== (int) $cartContext->total
+                        || ($order->discount_id !== null) !== ($cartContext->discountTotal > 0);
 
-                    if ($repriced && $cartContext->discountTotal > 0) {
-                        $droppedCoupon ??= (string) $cart->coupon_code;
+                    if ($repriced) {
+                        $droppedCoupon ??= resolve(RefreshCartLines::class)->dropLapsedCoupon($cart);
+                        $total = (int) resolve(CartManager::class)->calculate($cart)->total + $shippingPrice;
                     }
 
                     if ($repriced || ($expectedTotal !== null && ($expectedTotal !== $total || $droppedCoupon !== null))) {

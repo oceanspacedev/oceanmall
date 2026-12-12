@@ -128,11 +128,12 @@ final class VendorShopperPatchesTest extends TestCase
 
         Exceptions::fake();
 
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
-            ->assertSessionHasErrors(['order' => __('The promo code in your cart has just run out. Remove it from your cart and try again.')]);
+        $fullPrice = $this->checkoutTotal();
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $fullPrice])
+            ->assertSessionHasErrors(['order' => 'Kode promo RACE sudah tidak berlaku. Total pesananmu sekarang Rp'.number_format($fullPrice, 0, ',', '.').'. Periksa lagi sebelum membuat pesanan.']);
 
-        // The atomic reservation still guards the limit: no order, no extra use.
-        // The losing buyer gets a customer-facing 422, not an error report.
+        // No order, no extra use. The losing buyer is told the coupon is gone
+        // and what the order now costs, not sent an error report.
         Exceptions::assertNotReported(DiscountLimitReachedException::class);
         $this->assertSame(0, Order::query()->count());
         $this->assertSame(1, (int) $discount->fresh()->total_use);

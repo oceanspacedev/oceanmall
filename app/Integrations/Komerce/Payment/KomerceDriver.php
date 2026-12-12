@@ -22,6 +22,7 @@ use App\Payment\Contracts\ProvidesPaymentAction;
 use App\Payment\Contracts\ProvidesPaymentCatalog;
 use App\Payment\Contracts\ReconcilesPayments;
 use App\Payment\Contracts\RetriesPayments;
+use App\Payment\PaymentMethodCatalog;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
@@ -48,7 +49,7 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
     public const QRISLY_MIN_AMOUNT = 1000;
 
     /** Bank Indonesia caps one QRIS payment at Rp10.000.000, through QRISLY or the Payment API. */
-    public const QRIS_MAX_AMOUNT = 10_000_000;
+    public const QRIS_MAX_AMOUNT = PaymentMethodCatalog::QRIS_MAX_AMOUNT;
 
     /** The most QRISLY's unique code adds to an amount; its paid callback is matched within it. */
     public const QRISLY_UNIQUE_CODE_MAX = 999;

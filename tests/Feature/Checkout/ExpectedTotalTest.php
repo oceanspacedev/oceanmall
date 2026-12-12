@@ -14,7 +14,6 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Sanctum\Sanctum;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Cart\Actions\CreateOrderFromCartAction;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\DiscountApplyTo;
@@ -411,29 +410,10 @@ final class ExpectedTotalTest extends TestCase
         $this->assertSame(0, Order::query()->count());
     }
 
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function qrisProviders(): iterable
+    public function test_qris_above_ten_million_is_refused_before_the_order_whoever_issues_it(): void
     {
-        yield 'Midtrans QRIS' => ['Midtrans', 'other_qris'];
-        yield 'Xendit QRIS' => ['Xendit', 'QRIS'];
-    }
-
-    #[DataProvider('qrisProviders')]
-    public function test_qris_above_ten_million_is_refused_before_the_order_with_any_provider(string $module, string $channel): void
-    {
-        $this->requireModules($module);
-        $driver = strtolower($module);
-        config([
-            'shopper.payment.provider' => $driver,
-            "shopper.payment.drivers.{$driver}.enabled" => true,
-            'xendit.secret_key' => 'xnd_development_fixture',
-            'midtrans.server_key' => 'SB-Mid-server-test',
-            'midtrans.client_key' => 'SB-Mid-client-test',
-            'midtrans.is_production' => false,
-        ]);
-        $this->payment->update(['title' => 'QRIS', 'slug' => $driver.'-qris', 'driver' => $driver, 'metadata' => json_encode(['payment_type' => 'qris', 'channel_code' => $channel])]);
+        // A QRIS-only method of any driver: here the store's own static QRIS.
+        $this->payment->update(['title' => 'QRIS', 'metadata' => json_encode(['payment_type' => 'qris'])]);
         $product = $this->stockedProduct(9985001);
         $this->appCheckout($product);
 
@@ -443,8 +423,8 @@ final class ExpectedTotalTest extends TestCase
         $this->assertSame(0, Order::query()->count());
         $this->assertSame(10, $product->fresh()->stock);
 
-        // A hosted page that offers every channel is not a QRIS payment.
-        $this->payment->update(['title' => 'Semua metode', 'slug' => $driver.'-all', 'metadata' => null]);
+        // A method that is not QRIS-only takes the same total.
+        $this->payment->update(['title' => 'Transfer Bank', 'metadata' => null]);
         $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 10000001])
             ->assertCreated();
     }

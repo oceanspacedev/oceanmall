@@ -160,6 +160,10 @@ final class MarginReportTest extends TestCase
             ->get(route('shopper.reports.finance'))
             ->assertOk()
             ->assertSee('1 pesanan tidak menyimpan rincian PPN per barang');
+        $csv = $this->actingAs($admin)
+            ->get(route('cpanel.reports.finance.export', ['tab' => 'margin', 'format' => 'csv', 'from' => now()->subDay()->toDateString(), 'to' => now()->toDateString()]))
+            ->streamedContent();
+        $this->assertStringContainsString('Tidak tersimpan: PPN dianggap di dalam harga', $csv);
         Livewire::actingAs($admin)
             ->test(OrderSummary::class, ['order' => $order])
             ->assertViewHas('ppnProven', false)

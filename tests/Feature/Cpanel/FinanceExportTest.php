@@ -71,7 +71,7 @@ final class FinanceExportTest extends TestCase
     public static function tabs(): array
     {
         return [
-            'margin' => ['margin', ['Invoice', 'No Order', 'Tanggal Bayar', 'Pelanggan', 'Bruto', 'Diskon', 'Ongkir', 'PPN', 'COGS', 'Refund', 'Biaya Gateway', 'Net Revenue', 'Pendapatan Barang', 'Gross Profit', 'Margin %'], ['INV-IN-1', 'INV-IN-2']],
+            'margin' => ['margin', ['Invoice', 'No Order', 'Tanggal Bayar', 'Pelanggan', 'Bruto', 'Diskon', 'Ongkir', 'PPN', 'COGS', 'Refund', 'Biaya Gateway', 'Net Revenue', 'Pendapatan Barang', 'Gross Profit', 'Margin %', 'Rincian PPN'], ['INV-IN-1', 'INV-IN-2']],
             'ppn' => ['ppn', ['Invoice', 'No Order', 'Tanggal Bayar', 'Pelanggan', 'DPP', 'PPN 11%', 'Total'], ['INV-IN-1', 'INV-IN-2']],
             'promo' => ['promo', ['Kode Promo', 'Pesanan Dibayar', 'Total Diskon', 'GMV Teratribusi', 'Margin Bersih'], ['HEMAT10']],
             'settlement' => ['settlement', ['Driver', 'Metode Pembayaran', 'Pesanan', 'Bruto', 'Biaya Gateway', 'Net Settlement'], ['komerce']],

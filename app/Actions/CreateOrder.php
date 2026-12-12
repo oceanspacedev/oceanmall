@@ -137,13 +137,13 @@ final class CreateOrder
                     // total the order commits is the one compared, here, before
                     // anything is charged.
                     $total = (int) $order->price_amount + $shippingPrice;
+                    $repriced = $total !== (int) $cartContext->total + $shippingPrice;
 
-                    if ($total !== (int) $cartContext->total + $shippingPrice) {
-                        $droppedCoupon ??= $cartContext->discountTotal > 0 ? (string) $cart->coupon_code : null;
-                        abort(422, $this->totalChangedMessage($total, $droppedCoupon));
+                    if ($repriced && $cartContext->discountTotal > 0) {
+                        $droppedCoupon ??= (string) $cart->coupon_code;
                     }
 
-                    if ($expectedTotal !== null && ($expectedTotal !== $total || $droppedCoupon !== null)) {
+                    if ($repriced || ($expectedTotal !== null && ($expectedTotal !== $total || $droppedCoupon !== null))) {
                         abort(422, $this->totalChangedMessage($total, $droppedCoupon));
                     }
 

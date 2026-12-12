@@ -4,6 +4,7 @@ namespace Tests;
 
 use App\CheckoutSession;
 use App\Integrations\Komerce\KomerceAddon;
+use Database\Seeders\GranularPermissionsSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -11,7 +12,6 @@ use Laravel\Fortify\Features;
 use Shopper\Cart\CartManager;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Core\Models\Setting;
-use Database\Seeders\GranularPermissionsSeeder;
 use Shopper\Database\Seeders\PermissionRoleTableSeeder;
 use Shopper\Database\Seeders\PermissionsTableSeeder;
 use Spatie\Permission\Models\Role;

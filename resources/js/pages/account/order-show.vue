@@ -450,11 +450,14 @@ function syncPayment(silent = false): void {
             preserveScroll: true,
             // An automatic check keeps the page (open forms, polling) as it is.
             preserveState: silent,
-            onFinish: () => {
+            onFinish: (visit) => {
                 checkingPayment.value = false;
+                // A cancelled or interrupted check means the buyer moved on (retry, another page).
+                const recheck =
+                    recheckQueued && !visit.cancelled && !visit.interrupted;
+                recheckQueued = false;
 
-                if (recheckQueued) {
-                    recheckQueued = false;
+                if (recheck) {
                     syncPayment(true);
                 }
             },

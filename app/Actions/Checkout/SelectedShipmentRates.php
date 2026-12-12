@@ -128,10 +128,11 @@ final class SelectedShipmentRates
     }
 
     /**
-     * Whether every package's store option (Shopper zone option of a manual
-     * carrier) is still offered in the order's zone, switched on, by a carrier
-     * that still delivers there, at the price it was picked at. Pages quote
-     * it again; an order placed after that is checked here.
+     * Whether an enabled zone still delivers to the order's country, whoever
+     * quoted the packages' rates, and every package's store option (Shopper
+     * zone option of a manual carrier) is still offered there, switched on,
+     * by a carrier that still delivers there, at the price it was picked at.
+     * Pages quote again; an order written after that is checked here.
      */
     public function storeOptionsOffered(AllocationPlan $plan, mixed $checkout): bool
     {
@@ -139,6 +140,10 @@ final class SelectedShipmentRates
         $zone = is_numeric($countryId) ? resolve(ResolveZoneForCountry::class)->handle((int) $countryId) : null;
 
         foreach ($plan->shipments as $shipmentDraft) {
+            if (! $zone instanceof Zone) {
+                return false;
+            }
+
             $rate = $this->forShipment($shipmentDraft, $checkout, count($plan->shipments));
 
             if (($rate['driver'] ?? null) !== 'manual') {
@@ -146,7 +151,7 @@ final class SelectedShipmentRates
             }
 
             $id = $rate['service_code'] ?? $rate['id'] ?? null;
-            $offered = $zone instanceof Zone && is_numeric($id) && $zone->shippingOptions()
+            $offered = is_numeric($id) && $zone->shippingOptions()
                 ->whereKey((int) $id)
                 ->where('is_enabled', true)
                 ->where('price', (int) ($rate['amount'] ?? $rate['price'] ?? 0))

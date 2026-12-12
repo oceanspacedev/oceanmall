@@ -23,6 +23,7 @@ use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\PaymentMethod;
+use Shopper\Core\Models\Zone;
 use Shopper\Payment\Models\PaymentTransaction;
 use Tests\TestCase;
 
@@ -98,6 +99,7 @@ final class IdrAmountIntegrityTest extends TestCase
         ]);
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'komerce', 'is_enabled' => true]);
         $inventory = Inventory::factory()->create(['is_default' => true]);
+        Zone::factory()->create(['is_enabled' => true])->countries()->attach($inventory->country_id);
         $product = Product::factory()->standard()->create(['name' => 'Kopi Cirebon 500g']);
         $product->mutateStock($inventory->id, 5);
 

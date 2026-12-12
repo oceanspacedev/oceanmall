@@ -17,6 +17,7 @@ use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\PaymentMethod;
+use Shopper\Core\Models\Zone;
 use Tests\TestCase;
 
 final class SplitShipmentOrderTest extends TestCase
@@ -34,6 +35,7 @@ final class SplitShipmentOrderTest extends TestCase
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
         $defaultInventory = Inventory::factory()->create(['is_default' => true]);
         $secondaryInventory = Inventory::factory()->create(['is_default' => false]);
+        Zone::factory()->create(['is_enabled' => true])->countries()->attach($defaultInventory->country_id);
         $product = Product::factory()->standard()->create(['name' => 'Split Stock Product']);
 
         $product->mutateStock($defaultInventory->id, 2);
@@ -155,6 +157,7 @@ final class SplitShipmentOrderTest extends TestCase
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
         $defaultInventory = Inventory::factory()->create(['is_default' => true]);
         $secondaryInventory = Inventory::factory()->create(['is_default' => false]);
+        Zone::factory()->create(['is_enabled' => true])->countries()->attach($defaultInventory->country_id);
 
         /** @var Product $product */
         $product = Product::factory()->standard()->create(['name' => 'Allocation Stock Product']);

@@ -7,7 +7,6 @@ namespace Tests\Feature\Shop;
 use App\Actions\CreateOrder;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Shopper\Cart\CartManager;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Enum\DiscountApplyTo;
@@ -20,11 +19,11 @@ use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Country;
 use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Inventory;
-use Shopper\Core\Models\Order;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Product;
 use Shopper\Core\Models\TaxRate;
 use Shopper\Core\Models\TaxZone;
+use Shopper\Core\Models\Zone;
 use Tests\TestCase;
 
 final class CartCouponTest extends TestCase
@@ -102,6 +101,7 @@ final class CartCouponTest extends TestCase
     {
         $country = Country::query()->where('cca2', 'ID')->first()
             ?? Country::factory()->create(['cca2' => 'ID', 'name' => 'Indonesia']);
+        Zone::factory()->create(['is_enabled' => true])->countries()->attach($country->id);
         $taxZone = TaxZone::query()->create([
             'country_id' => $country->id,
             'is_tax_inclusive' => true,

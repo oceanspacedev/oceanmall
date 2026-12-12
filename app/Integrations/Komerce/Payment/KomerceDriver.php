@@ -650,6 +650,11 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             throw new RuntimeException('QRISLY returned a QR above the QRIS maximum of Rp10,000,000.');
         }
 
+        // MarkOrderPaidFromKomerce settles only within this range: a wider unique code could never be marked paid.
+        if (abs((int) $finalAmount - $amount) > self::QRISLY_UNIQUE_CODE_MAX) {
+            throw new RuntimeException('QRISLY returned a unique code above Rp'.self::QRISLY_UNIQUE_CODE_MAX.'.');
+        }
+
         return new PaymentResult(
             success: true,
             status: 'pending',

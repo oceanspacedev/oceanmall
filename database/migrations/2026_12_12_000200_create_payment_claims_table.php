@@ -19,14 +19,13 @@ use Shopper\Payment\Models\PaymentTransaction;
  * Run with every web and queue worker of the previous release stopped
  * (README "Upgrading: klaim mutasi bank"): those confirm transfers without
  * claims. The backfill hashes proof files stored before uploads were hashed
- * and claims the references and files staff already confirmed, also the
- * reference of a capture whose order was deleted: a claim outlives its
- * order. It never stops on a historical row it cannot reconcile; it logs it
- * for finance to check against the bank statement: a capture whose order
- * was deleted, an approved proof whose file is gone or unreadable (it stays
- * unhashed until a run can read it), and a reference or file
- * that settled two orders (the earlier capture keeps the claim). Running it
- * again changes nothing.
+ * and claims the references and files staff already confirmed; a claim
+ * outlives its order. It never stops on a historical row it cannot
+ * reconcile; it logs it for finance to check against the bank statement: a
+ * capture whose order was deleted (its reference is still claimed), an
+ * approved proof whose file is gone or unreadable (unhashed until a run can
+ * read it), and a reference or file that settled two orders (the earlier
+ * capture keeps the claim). Running it again changes nothing.
  */
 return new class extends Migration
 {
@@ -141,9 +140,10 @@ return new class extends Migration
         }
 
         $holder = DB::table('payment_claims')->where('kind', $kind)->where('value', $value)->value('order_id');
+        $holder = $holder === null ? null : (int) $holder;
 
-        if ($holder === null || (int) $holder !== $orderId) {
-            $conflicts[$orderId] = $holder === null ? null : (int) $holder;
+        if ($holder !== $orderId) {
+            $conflicts[$orderId] = $holder;
         }
     }
 };

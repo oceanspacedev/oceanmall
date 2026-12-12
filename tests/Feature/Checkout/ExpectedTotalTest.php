@@ -436,6 +436,10 @@ final class ExpectedTotalTest extends TestCase
     #[DataProvider('hostedQrisChannels')]
     public function test_a_hosted_page_opened_on_qris_alone_stops_at_ten_million(string $driver, string $channel): void
     {
+        match ($driver) {
+            'midtrans' => $this->requireModules('Midtrans'),
+            'xendit' => $this->requireModules('Xendit'),
+        };
         config([
             'shopper.payment.provider' => $driver,
             "shopper.payment.drivers.{$driver}.enabled" => true,

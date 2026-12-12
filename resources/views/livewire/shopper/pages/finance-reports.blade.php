@@ -99,6 +99,11 @@
                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                     Dari pendapatan barang Rp {{ number_format($report['summary']['item_revenue'], 0, ',', '.') }} (tanpa ongkir &amp; PPN)
                 </p>
+                @if ($report['summary']['unproven_orders'] > 0)
+                    <p class="mt-1 text-xs text-warning-600 dark:text-warning-400">
+                        {{ $report['summary']['unproven_orders'] }} pesanan tidak menyimpan rincian PPN per barang (bertanda *): labanya dihitung dengan PPN di dalam harga, angka terendah.
+                    </p>
+                @endif
             </x-shopper::card>
 
             <x-shopper::card>
@@ -143,7 +148,7 @@
                                 <td class="fi-ta-cell px-4 py-3 text-xs text-gray-500 dark:text-gray-400">{{ $row['paid_at'] }}</td>
                                 <td class="fi-ta-cell px-4 py-3 text-right om-tabular">Rp {{ number_format($row['gross'], 0, ',', '.') }}</td>
                                 <td class="fi-ta-cell px-4 py-3 text-right om-tabular">Rp {{ number_format($row['shipping'], 0, ',', '.') }}</td>
-                                <td class="fi-ta-cell px-4 py-3 text-right om-tabular">Rp {{ number_format($row['ppn'], 0, ',', '.') }}</td>
+                                <td class="fi-ta-cell px-4 py-3 text-right om-tabular">Rp {{ number_format($row['ppn'], 0, ',', '.') }}{{ $row['ppn_proven'] ? '' : ' *' }}</td>
                                 <td class="fi-ta-cell px-4 py-3 text-right om-tabular">Rp {{ number_format($row['cogs'], 0, ',', '.') }}</td>
                                 <td class="fi-ta-cell px-4 py-3 text-right text-warning-600 dark:text-warning-400 om-tabular">Rp {{ number_format($row['refunds'], 0, ',', '.') }}</td>
                                 <td class="fi-ta-cell px-4 py-3 text-right font-semibold text-success-600 dark:text-success-400 om-tabular">Rp {{ number_format($row['gross_profit'], 0, ',', '.') }}</td>

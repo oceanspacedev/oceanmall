@@ -88,7 +88,7 @@ final class FinanceExportController extends Controller
                 ),
             ],
             default => [
-                ['Invoice', 'No Order', 'Tanggal Bayar', 'Pelanggan', 'Bruto', 'Diskon', 'Ongkir', 'PPN', 'COGS', 'Refund', 'Biaya Gateway', 'Net Revenue', 'Pendapatan Barang', 'Gross Profit', 'Margin %'],
+                ['Invoice', 'No Order', 'Tanggal Bayar', 'Pelanggan', 'Bruto', 'Diskon', 'Ongkir', 'PPN', 'COGS', 'Refund', 'Biaya Gateway', 'Net Revenue', 'Pendapatan Barang', 'Gross Profit', 'Margin %', 'Rincian PPN'],
                 array_map(
                     static fn (array $r): array => [
                         $r['invoice_number'],
@@ -106,6 +106,7 @@ final class FinanceExportController extends Controller
                         $r['item_revenue'],
                         $r['gross_profit'],
                         $r['margin_pct'],
+                        $r['ppn_proven'] ? 'Tersimpan' : 'Tidak tersimpan: PPN dianggap di dalam harga',
                     ],
                     $service->profitAndMargin($from, $to)['rows'],
                 ),

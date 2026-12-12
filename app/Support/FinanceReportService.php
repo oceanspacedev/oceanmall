@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Models\OrderShipment;
+use App\Shipping\ShipmentMetadata;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -25,15 +25,15 @@ final class FinanceReportService
 {
     /**
      * @return array{
-     *   summary: array{orders: int, gross: int, discount: int, shipping: int, ppn: int, cogs: int, refunds: int, gateway_fee: int, net_revenue: int, item_revenue: int, gross_profit: int, margin_pct: float},
+     *   summary: array{orders: int, gross: int, discount: int, shipping: int, ppn: int, cogs: int, refunds: int, gateway_fee: int, net_revenue: int, item_revenue: int, gross_profit: int, margin_pct: float, unproven_orders: int},
      *   rows: list<array<string, mixed>>
      * }
      */
     public function profitAndMargin(CarbonInterface $from, CarbonInterface $to): array
     {
         $orders = $this->paidOrdersInRange($from, $to);
-        $refundsByOrder = $this->refundsByOrder($orders->pluck('id')->all());
-        $shippingByOrder = $this->shippingByOrder($orders->pluck('id')->all());
+        $refundsByOrder = self::refundsByOrder($orders->pluck('id')->all());
+        $freightByOrder = self::parcelFreightByOrder($orders->pluck('id')->all());
         $unitsOut = self::unitsOutOfCancelled($orders);
 
         $summary = [
@@ -49,6 +49,7 @@ final class FinanceReportService
             'item_revenue' => 0,
             'gross_profit' => 0,
             'margin_pct' => 0.0,
+            'unproven_orders' => 0,
         ];
 
         $rows = [];
@@ -56,13 +57,14 @@ final class FinanceReportService
         foreach ($orders as $order) {
             $gross = (int) $order->price_amount;
             $discount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
-            $shipping = self::shippingCharged($order, $shippingByOrder);
-            $ppn = (int) ($order->tax_amount ?? 0);
             $cogs = self::costOfGoods($order, $unitsOut[$order->id] ?? []);
             $refunds = (int) ($refundsByOrder[$order->id] ?? 0);
+            $split = OrderTotalSplit::of($order, $refunds, $freightByOrder[$order->id] ?? null);
+            $shipping = $split->shipping;
+            $ppn = $split->ppn;
             $gatewayFee = (int) ($order->gateway_fee ?? 0);
             $netRevenue = max(0, $gross - $refunds);
-            $itemRevenue = self::itemRevenue($gross, $shipping, $ppn, $refunds);
+            $itemRevenue = $split->itemRevenue;
             $grossProfit = $itemRevenue - $cogs;
             $marginPct = $itemRevenue > 0 ? round(($grossProfit / $itemRevenue) * 100, 1) : 0.0;
 
@@ -77,6 +79,7 @@ final class FinanceReportService
             $summary['net_revenue'] += $netRevenue;
             $summary['item_revenue'] += $itemRevenue;
             $summary['gross_profit'] += $grossProfit;
+            $summary['unproven_orders'] += $split->taxInclusive === null ? 1 : 0;
 
             $rows[] = [
                 'order_id' => (int) $order->id,
@@ -97,6 +100,7 @@ final class FinanceReportService
                 'item_revenue' => $itemRevenue,
                 'gross_profit' => $grossProfit,
                 'margin_pct' => $marginPct,
+                'ppn_proven' => $split->taxInclusive !== null,
             ];
         }
 
@@ -113,7 +117,7 @@ final class FinanceReportService
     public function ppnReport(CarbonInterface $from, CarbonInterface $to): array
     {
         $orders = $this->paidOrdersInRange($from, $to);
-        $refundsByOrder = $this->refundsByOrder($orders->pluck('id')->all());
+        $refundsByOrder = self::refundsByOrder($orders->pluck('id')->all());
 
         $summary = ['orders' => 0, 'taxable_total' => 0, 'dpp' => 0, 'ppn' => 0];
         $rows = [];
@@ -151,8 +155,8 @@ final class FinanceReportService
     public function promoRoi(CarbonInterface $from, CarbonInterface $to): array
     {
         $orders = $this->paidOrdersInRange($from, $to)->filter(static fn (Order $o): bool => $o->discount_id !== null);
-        $refundsByOrder = $this->refundsByOrder($orders->pluck('id')->all());
-        $shippingByOrder = $this->shippingByOrder($orders->pluck('id')->all());
+        $refundsByOrder = self::refundsByOrder($orders->pluck('id')->all());
+        $freightByOrder = self::parcelFreightByOrder($orders->pluck('id')->all());
         $unitsOut = self::unitsOutOfCancelled($orders);
         $discounts = Discount::query()
             ->whereIn('id', $orders->pluck('discount_id')->filter()->unique()->all())
@@ -168,8 +172,7 @@ final class FinanceReportService
             $netRevenue = max(0, (int) $order->price_amount - $refunds);
             $discount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
             $cogs = self::costOfGoods($order, $unitsOut[$order->id] ?? []);
-            $itemRevenue = self::itemRevenue((int) $order->price_amount, self::shippingCharged($order, $shippingByOrder), (int) ($order->tax_amount ?? 0), $refunds);
-            $netMargin = $itemRevenue - $cogs - (int) ($order->gateway_fee ?? 0);
+            $netMargin = OrderTotalSplit::of($order, $refunds, $freightByOrder[$order->id] ?? null)->itemRevenue - $cogs - (int) ($order->gateway_fee ?? 0);
 
             if (! isset($grouped[$code])) {
                 $grouped[$code] = [
@@ -344,28 +347,6 @@ final class FinanceReportService
     }
 
     /**
-     * What the goods earned: the order total without the shipping fee, the
-     * PPN (inclusive prices hold it, exclusive prices add it) and refunds.
-     */
-    public static function itemRevenue(int $total, int $shipping, int $ppn, int $refunds): int
-    {
-        return max(0, $total - $shipping - $ppn - $refunds);
-    }
-
-    /**
-     * The shipping fee the buyer paid: the zone option's price, else the
-     * parcels' cost, else what the total holds beyond the goods.
-     *
-     * @param  array<int, int>  $shippingByOrder
-     */
-    private static function shippingCharged(Order $order, array $shippingByOrder): int
-    {
-        $itemsNet = (int) $order->items->sum(static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity - (int) ($item->discount_amount ?? 0));
-
-        return (int) ($order->shippingOption?->price ?? ($shippingByOrder[$order->id] ?? max(0, (int) $order->price_amount - $itemsNet)));
-    }
-
-    /**
      * @return Collection<int, Order>
      */
     private function paidOrdersInRange(CarbonInterface $from, CarbonInterface $to): Collection
@@ -374,7 +355,7 @@ final class FinanceReportService
         $end = $to->copy()->endOfDay();
 
         return Order::query()
-            ->with(['items', 'customer', 'paymentMethod', 'shippingOption', 'shippingAddress'])
+            ->with(['items.taxLines', 'customer', 'paymentMethod', 'shippingAddress'])
             ->whereIn('payment_status', [
                 PaymentStatus::Paid->value,
                 PaymentStatus::PartiallyRefunded->value,
@@ -394,7 +375,7 @@ final class FinanceReportService
      * @param  list<int>  $orderIds
      * @return array<int, int>
      */
-    private function refundsByOrder(array $orderIds): array
+    public static function refundsByOrder(array $orderIds): array
     {
         if ($orderIds === []) {
             return [];
@@ -414,21 +395,15 @@ final class FinanceReportService
 
     /**
      * @param  list<int>  $orderIds
-     * @return array<int, int>
+     * @return array<int, int> ShipmentMetadata::freight() per order that has parcels
      */
-    private function shippingByOrder(array $orderIds): array
+    private static function parcelFreightByOrder(array $orderIds): array
     {
-        if ($orderIds === []) {
-            return [];
-        }
-
-        return DB::table((new OrderShipment)->getTable())
+        return OrderShipment::query()
             ->whereIn('order_id', $orderIds)
-            ->where('status', '!=', 'cancelled')
-            ->selectRaw('order_id, SUM(cost) as total_cost')
+            ->get(['id', 'order_id', 'status', 'cost', 'metadata'])
             ->groupBy('order_id')
-            ->pluck('total_cost', 'order_id')
-            ->map(static fn ($v): int => (int) $v)
+            ->map(static fn (Collection $shipments): ?int => ShipmentMetadata::freight($shipments))
             ->all();
     }
 }

@@ -4,17 +4,14 @@ declare(strict_types=1);
 
 namespace App\Livewire\Shopper;
 
-use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Models\OrderShipment;
 use App\Shipping\ShipmentMetadata;
 use App\Support\FinanceReportService;
+use App\Support\OrderTotalSplit;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
-use Shopper\Core\Enum\OrderRefundStatus;
-use Shopper\Core\Models\Contracts\TaxZone;
 use Shopper\Core\Models\Discount;
-use Shopper\Core\Models\OrderRefund;
 use Shopper\Livewire\Components\Orders\OrderSummary as BaseOrderSummary;
 
 class OrderSummary extends BaseOrderSummary
@@ -27,7 +24,7 @@ class OrderSummary extends BaseOrderSummary
 
     public function render(): View
     {
-        $this->order->loadMissing(['shippingOption.carrier', 'paymentMethod', 'items', 'zone.countries']);
+        $this->order->loadMissing(['shippingOption.carrier', 'paymentMethod', 'items.taxLines']);
 
         $shippingOption = $this->order->shippingOption;
         $carrier = $shippingOption?->carrier;
@@ -38,30 +35,12 @@ class OrderSummary extends BaseOrderSummary
             ? (float) $this->order->items->sum(static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity)
             : $itemsNet;
         $itemsQty = (int) $this->order->items->sum('quantity');
-
-        $shipments = OrderShipment::query()
-            ->where('order_id', $this->order->id)
-            ->get(['id', 'status', 'cost', 'metadata']);
-        $activeShipments = $shipments->reject(
-            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
-                || ShipmentMetadata::isSupersededByReship($shipment, $shipments),
+        $total = (int) ($this->order->price_amount ?? $itemsNet);
+        $refundedTotal = FinanceReportService::refundsByOrder([$this->order->id])[$this->order->id] ?? 0;
+        $parcelFreight = ShipmentMetadata::freight(
+            OrderShipment::query()->where('order_id', $this->order->id)->get(['id', 'status', 'cost', 'metadata']),
         );
-        $activeCost = (float) $activeShipments->sum(
-            static fn (OrderShipment $shipment): int => ShipmentMetadata::effectiveCost($shipment, $shipments),
-        );
-        $shipmentsCost = ($activeShipments->isNotEmpty() && $activeCost > 0)
-            ? $activeCost
-            : (float) $shipments
-                ->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $shipments))
-                ->sum('cost');
-        $shippingPrice = $shippingOption?->price
-            ?? ($shipmentsCost > 0 ? $shipmentsCost : max(0, (float) ($this->order->price_amount - $itemsNet)));
-
-        $taxAmount = $this->order->tax_amount ?? 0;
-        $isTaxInclusive = $this->resolveTaxInclusivity();
-        $total = $this->order->price_amount !== null
-            ? (int) $this->order->price_amount
-            : (int) ($itemsNet + $shippingPrice + ($isTaxInclusive ? 0 : $taxAmount));
+        $split = OrderTotalSplit::of($this->order, $refundedTotal, $parcelFreight);
 
         $discountId = $this->order->discount_id;
         if ($discountId === null) {
@@ -73,25 +52,21 @@ class OrderSummary extends BaseOrderSummary
         $discountCode = is_numeric($discountId)
             ? Discount::query()->whereKey((int) $discountId)->value('code')
             : null;
-        $refundedTotal = (int) OrderRefund::query()
-            ->where('order_id', $this->order->id)
-            ->where('status', '!=', OrderRefundStatus::Rejected->value)
-            ->where('status', '!=', OrderRefundStatus::Cancelled->value)
-            ->sum('amount');
         $gatewayFee = (int) ($this->order->gateway_fee ?? 0);
         $netSettlement = $this->order->net_settlement !== null
             ? (int) $this->order->net_settlement
             : max(0, $total - $gatewayFee);
         $cogsTotal = FinanceReportService::costOfGoods($this->order);
-        $itemRevenue = FinanceReportService::itemRevenue($total, (int) $shippingPrice, (int) $taxAmount, $refundedTotal);
-        $grossProfit = $itemRevenue - $cogsTotal;
 
         return view('livewire.shopper.order-summary', [
             'subtotal' => $grossItemsSubtotal,
-            'shippingPrice' => $shippingPrice,
+            // The freight line the buyer sees on web and API; the profit uses
+            // the freight the order's total holds.
+            'shippingPrice' => $parcelFreight ?? $split->shipping,
             'shippingOption' => $shippingOption,
-            'taxAmount' => $taxAmount,
-            'isTaxInclusive' => $isTaxInclusive,
+            'taxAmount' => $split->ppn,
+            'isTaxInclusive' => $split->taxInclusive === true,
+            'ppnProven' => $split->taxInclusive !== null,
             'carrierLogoUrl' => $carrier?->logo(),
             'paymentLogoUrl' => $paymentMethod?->logo(),
             'itemsCount' => max($itemsQty, $this->order->items->count()),
@@ -102,34 +77,9 @@ class OrderSummary extends BaseOrderSummary
             'gatewayFee' => $gatewayFee,
             'netSettlement' => $netSettlement,
             'cogsTotal' => $cogsTotal,
-            'itemRevenue' => $itemRevenue,
-            'grossProfit' => $grossProfit,
+            'itemRevenue' => $split->itemRevenue,
+            'grossProfit' => $split->itemRevenue - $cogsTotal,
             'canViewFinance' => Gate::allows('finance-dashboard'),
         ]);
-    }
-
-    protected function resolveTaxInclusivity(): bool
-    {
-        $zone = $this->order->zone;
-
-        if (! $zone) {
-            return false;
-        }
-
-        $country = $zone->countries()->first();
-
-        if (! $country) {
-            return false;
-        }
-
-        $taxZone = resolve(TaxZone::class)::query()
-            ->where('country_id', $country->id)
-            ->first();
-
-        if (! $taxZone) {
-            return false;
-        }
-
-        return (bool) $taxZone->is_tax_inclusive;
     }
 }

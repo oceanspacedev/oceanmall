@@ -114,6 +114,11 @@
                         <span>Estimasi Laba Kotor</span>
                         <span class="om-tabular">{{ shopper_money_format($grossProfit, $order->currency_code) }}</span>
                     </div>
+                    @unless ($ppnProven)
+                        <p class="text-warning-600 dark:text-warning-400">
+                            Rincian PPN tidak tersimpan: laba dihitung dengan PPN di dalam harga, angka terendah.
+                        </p>
+                    @endunless
                 </div>
             @endif
         </div>

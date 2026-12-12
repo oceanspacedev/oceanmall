@@ -331,6 +331,7 @@ final class StandaloneAuditFixesTest extends TestCase
             'user_id' => $customer->id,
             'disk' => 'local',
             'path' => 'payment-proofs/sample.jpg',
+            'sha256' => hash('sha256', 'sample.jpg'),
             'original_name' => 'sample.jpg',
             'mime_type' => 'image/jpeg',
             'size' => 1024,

@@ -80,8 +80,9 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
                 proof: $proof,
                 actor: $actor,
                 verifiedAmount: $proof->transfer_amount ?? (int) $this->order->price_amount,
-                bankReference: $this->proofBankRef ?: null,
+                bankReference: $this->proofBankRef,
             );
+            $this->proofBankRef = '';
             $this->order->refresh();
             $this->dispatch('order.updated');
 

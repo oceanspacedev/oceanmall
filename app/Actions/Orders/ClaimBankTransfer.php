@@ -1,0 +1,124 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Orders;
+
+use App\Models\OrderPaymentProof;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Shopper\Core\Models\Order;
+
+/**
+ * One bank transfer settles one order. Staff confirming a transfer (proof
+ * approval, the order page's mark-paid) claim its mutation reference and,
+ * for a proof, the file's SHA-256 in payment_claims. Its unique key refuses
+ * a second order even when two confirmations run at once, so call this
+ * inside the transaction that captures the payment, after locking the
+ * order: a refused claim writes no capture and a failed capture keeps no
+ * claim. COD remittance claims nothing: one courier remittance settles many
+ * orders.
+ */
+final class ClaimBankTransfer
+{
+    public const string REFERENCE = 'bank_reference';
+
+    public const string PROOF_FILE = 'proof_file';
+
+    /**
+     * The staff-entered mutation reference, trimmed. Refuses one the bank
+     * statement cannot match: blank, a placeholder, the order number or a
+     * reference this app generates.
+     */
+    public static function reference(?string $input, Order $order): string
+    {
+        $reference = trim((string) $input);
+        $key = self::key($reference);
+        $generated = '/^(MANUAL-|PROOF-\d+-|COD-REMIT-)?'.preg_quote(self::key((string) $order->number), '/').'$/u';
+
+        if (mb_strlen($key) < 6 || preg_match($generated, $key) === 1) {
+            throw new RuntimeException('Isi nomor referensi dari mutasi rekening (minimal 6 karakter), bukan nomor pesanan atau referensi buatan sistem.');
+        }
+
+        return $reference;
+    }
+
+    /** "ft 123 456" and "FT123456" name one mutation. */
+    public static function key(string $reference): string
+    {
+        return mb_strtoupper((string) preg_replace('/\s+/u', '', $reference));
+    }
+
+    public function handle(Order $order, string $reference, ?OrderPaymentProof $proof = null): void
+    {
+        $holder = $this->claim(self::REFERENCE, self::key($reference), $order);
+
+        if ($holder !== null) {
+            throw new RuntimeException(sprintf(
+                'Referensi mutasi %s sudah melunasi pesanan #%s. Satu mutasi bank hanya untuk satu pesanan.',
+                $reference,
+                $holder,
+            ));
+        }
+
+        if ($proof === null) {
+            return;
+        }
+
+        $holder = $this->claim(self::PROOF_FILE, self::digest($proof), $order);
+
+        if ($holder !== null) {
+            throw new RuntimeException(sprintf(
+                'File bukti transfer yang sama sudah melunasi pesanan #%s. Minta pelanggan mengunggah bukti transfer pesanan ini.',
+                $holder,
+            ));
+        }
+    }
+
+    /** Hashes a file stored before uploads were hashed; a proof whose file is gone cannot be compared, so it is refused. */
+    private static function digest(OrderPaymentProof $proof): string
+    {
+        if ($proof->sha256 !== null) {
+            return $proof->sha256;
+        }
+
+        $disk = Storage::disk($proof->disk);
+
+        if (! $disk->exists($proof->path)) {
+            throw new RuntimeException(sprintf(
+                'File bukti transfer #%d tidak ditemukan sehingga tidak bisa dibandingkan dengan bukti pesanan lain. Tolak bukti ini dan minta pelanggan mengunggah ulang, atau cocokkan mutasinya lalu tandai lunas dari halaman pesanan.',
+                $proof->id,
+            ));
+        }
+
+        $proof->forceFill(['sha256' => hash('sha256', (string) $disk->get($proof->path))])->save();
+
+        return $proof->sha256;
+    }
+
+    /**
+     * ON CONFLICT DO NOTHING waits for a concurrent claim of the same key to
+     * commit or roll back, then skips or inserts.
+     *
+     * @return string|null the number of another order that holds the claim
+     */
+    private function claim(string $kind, string $value, Order $order): ?string
+    {
+        $claimed = DB::table('payment_claims')->insertOrIgnore([
+            'kind' => $kind,
+            'value' => $value,
+            'order_id' => $order->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        if ($claimed === 1) {
+            return null;
+        }
+
+        $holder = (int) DB::table('payment_claims')->where('kind', $kind)->where('value', $value)->value('order_id');
+
+        return $holder === (int) $order->id ? null : (string) Order::query()->whereKey($holder)->value('number');
+    }
+}

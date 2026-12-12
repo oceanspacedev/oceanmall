@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper\Pages;
 
 use App\Actions\Orders\CancelOrderWithProviders;
+use App\Actions\Orders\ClaimBankTransfer;
 use App\Actions\Orders\MarkOrderPaid;
-use App\Actions\Orders\RefuseReusedBankMutation;
 use App\Actions\Orders\RemitCodOrder;
 use App\Actions\Orders\SyncOrderPayment;
 use App\Actions\Shipping\NormalizeShipmentStatus;
@@ -24,12 +24,14 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\On;
 use RuntimeException;
 use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Events\Orders\OrderCompleted;
+use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
 use Shopper\Core\Models\OrderShipping;
 use Shopper\Livewire\Pages\Order\Detail as ShopperOrderDetail;
@@ -105,7 +107,8 @@ final class OrderDetail extends ShopperOrderDetail
                         ->default((int) $this->order->price_amount),
                     TextInput::make('bank_reference')
                         ->label('Nomor Referensi Mutasi')
-                        ->default('manual-'.$this->order->number),
+                        ->required()
+                        ->maxLength(120),
                     Textarea::make('notes')
                         ->label('Catatan Verifikasi Finance')
                         ->rows(2),
@@ -115,35 +118,44 @@ final class OrderDetail extends ShopperOrderDetail
                     $amount = isset($data['verified_amount']) && is_numeric($data['verified_amount'])
                         ? (int) $data['verified_amount']
                         : (int) $this->order->price_amount;
-                    $reference = filled($data['bank_reference'] ?? null)
-                        ? trim((string) $data['bank_reference'])
-                        : ('manual-'.$this->order->number);
 
                     try {
-                        resolve(RefuseReusedBankMutation::class)->handle($this->order, $reference);
+                        DB::transaction(function () use ($data, $actor, $amount): void {
+                            $order = Order::query()->lockForUpdate()->findOrFail($this->order->id);
+                            $reference = ClaimBankTransfer::reference($data['bank_reference'] ?? null, $order);
+                            resolve(ClaimBankTransfer::class)->handle($order, $reference);
+
+                            $outcome = resolve(MarkOrderPaid::class)->handle(
+                                order: $order,
+                                driver: 'manual',
+                                reference: $reference,
+                                confirmedAmount: $amount,
+                                transactionMetadata: array_filter([
+                                    'verified_by' => $actor?->id,
+                                    'notes' => $data['notes'] ?? null,
+                                ], static fn (mixed $v): bool => $v !== null && $v !== ''),
+                            );
+
+                            if ($outcome !== MarkOrderPaid::HANDLED) {
+                                throw new RuntimeException(match ($outcome) {
+                                    MarkOrderPaid::AMOUNT_MISMATCH => 'Nominal diterima tidak cocok dengan total tagihan pesanan.',
+                                    MarkOrderPaid::ALREADY_PROCESSED => 'Pesanan sudah lunas.',
+                                    default => 'Pesanan sudah dibatalkan.',
+                                });
+                            }
+
+                            OrderNote::query()->create([
+                                'order_id' => $order->id,
+                                'user_id' => $actor?->id,
+                                'type' => OrderNote::TYPE_AUDIT,
+                                'body' => sprintf('Pembayaran manual dikonfirmasi lunas (Ref: %s).', $reference),
+                            ]);
+                        });
                     } catch (RuntimeException $e) {
                         Notification::make()->title('Gagal menandai pesanan lunas.')->body($e->getMessage())->danger()->send();
 
                         return;
                     }
-
-                    resolve(MarkOrderPaid::class)->handle(
-                        order: $this->order,
-                        driver: 'manual',
-                        reference: $reference,
-                        confirmedAmount: $amount,
-                        transactionMetadata: array_filter([
-                            'verified_by' => $actor?->id,
-                            'notes' => $data['notes'] ?? null,
-                        ], static fn (mixed $v): bool => $v !== null && $v !== ''),
-                    );
-
-                    OrderNote::query()->create([
-                        'order_id' => $this->order->id,
-                        'user_id' => $actor?->id,
-                        'type' => OrderNote::TYPE_AUDIT,
-                        'body' => sprintf('Pembayaran manual dikonfirmasi lunas (Ref: %s).', $reference),
-                    ]);
 
                     $this->order->refresh();
                     $this->dispatch('order.updated');

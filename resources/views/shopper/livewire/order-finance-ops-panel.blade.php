@@ -120,7 +120,7 @@
                                 <div class="flex items-center gap-2">
                                     <div class="min-w-0 flex-1">
                                         <x-filament::input.wrapper>
-                                            <x-filament::input type="text" wire:model="proofBankRef" placeholder="Ref mutasi bank (opsional)" />
+                                            <x-filament::input type="text" wire:model="proofBankRef" placeholder="Ref mutasi bank (wajib)" />
                                         </x-filament::input.wrapper>
                                     </div>
                                     <x-filament::button wire:click="approveProof({{ $proof->id }})" size="xs" color="success">

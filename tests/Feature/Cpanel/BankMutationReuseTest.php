@@ -218,7 +218,8 @@ final class BankMutationReuseTest extends TestCase
             ->assertNotified('Gagal menyetujui bukti bayar.');
         Livewire::actingAs($staff)->test(OrderDetail::class, ['order' => $unpaid])
             ->callAction('markPaid', data: ['verified_amount' => 150000, 'bank_reference' => ''])
-            ->assertHasActionErrors(['bank_reference' => 'required'])
+            ->assertHasActionErrors(['bank_reference' => 'required']);
+        Livewire::actingAs($staff)->test(OrderDetail::class, ['order' => $unpaid])
             ->callAction('markPaid', data: ['verified_amount' => 150000, 'bank_reference' => 'manual-'.$unpaid->number])
             ->assertNotified('Gagal menandai pesanan lunas.');
 

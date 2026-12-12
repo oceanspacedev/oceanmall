@@ -73,6 +73,9 @@
                     Rp {{ number_format($report['summary']['net_revenue'], 0, ',', '.') }}
                 </p>
                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $report['summary']['orders'] }} pesanan dibayar</p>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                    Termasuk ongkir Rp {{ number_format($report['summary']['shipping'], 0, ',', '.') }} &amp; PPN Rp {{ number_format($report['summary']['ppn'], 0, ',', '.') }}
+                </p>
             </x-shopper::card>
 
             <x-shopper::card>
@@ -93,6 +96,14 @@
                         Margin {{ $report['summary']['margin_pct'] }}%
                     </x-filament::badge>
                 </div>
+                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    Dari pendapatan barang Rp {{ number_format($report['summary']['item_revenue'], 0, ',', '.') }} (tanpa ongkir &amp; PPN)
+                </p>
+                @if ($report['summary']['unproven_orders'] > 0)
+                    <p class="mt-1 text-xs text-warning-600 dark:text-warning-400">
+                        {{ $report['summary']['unproven_orders'] }} pesanan memakai ongkir &amp; PPN perkiraan (bertanda *): rinciannya tidak terbukti dari data pesanan, labanya dihitung dengan PPN tercatat di dalam harga. PPN yang tidak tercatat belum dikurangkan.
+                    </p>
+                @endif
             </x-shopper::card>
 
             <x-shopper::card>
@@ -113,6 +124,8 @@
                             <th class="fi-ta-header-cell px-4 py-3 text-left text-xs font-semibold text-gray-950 dark:text-white">Pesanan</th>
                             <th class="fi-ta-header-cell px-4 py-3 text-left text-xs font-semibold text-gray-950 dark:text-white">Tanggal Bayar</th>
                             <th class="fi-ta-header-cell px-4 py-3 text-right text-xs font-semibold text-gray-950 dark:text-white">Bruto</th>
+                            <th class="fi-ta-header-cell px-4 py-3 text-right text-xs font-semibold text-gray-950 dark:text-white">Ongkir</th>
+                            <th class="fi-ta-header-cell px-4 py-3 text-right text-xs font-semibold text-gray-950 dark:text-white">PPN</th>
                             <th class="fi-ta-header-cell px-4 py-3 text-right text-xs font-semibold text-gray-950 dark:text-white">COGS</th>
                             <th class="fi-ta-header-cell px-4 py-3 text-right text-xs font-semibold text-gray-950 dark:text-white">Refund</th>
                             <th class="fi-ta-header-cell px-4 py-3 text-right text-xs font-semibold text-gray-950 dark:text-white">Laba Kotor</th>
@@ -134,6 +147,8 @@
                                 </td>
                                 <td class="fi-ta-cell px-4 py-3 text-xs text-gray-500 dark:text-gray-400">{{ $row['paid_at'] }}</td>
                                 <td class="fi-ta-cell px-4 py-3 text-right om-tabular">Rp {{ number_format($row['gross'], 0, ',', '.') }}</td>
+                                <td class="fi-ta-cell px-4 py-3 text-right om-tabular">Rp {{ number_format($row['shipping'], 0, ',', '.') }}{{ $row['ppn_proven'] ? '' : ' *' }}</td>
+                                <td class="fi-ta-cell px-4 py-3 text-right om-tabular">Rp {{ number_format($row['ppn'], 0, ',', '.') }}{{ $row['ppn_proven'] ? '' : ' *' }}</td>
                                 <td class="fi-ta-cell px-4 py-3 text-right om-tabular">Rp {{ number_format($row['cogs'], 0, ',', '.') }}</td>
                                 <td class="fi-ta-cell px-4 py-3 text-right text-warning-600 dark:text-warning-400 om-tabular">Rp {{ number_format($row['refunds'], 0, ',', '.') }}</td>
                                 <td class="fi-ta-cell px-4 py-3 text-right font-semibold text-success-600 dark:text-success-400 om-tabular">Rp {{ number_format($row['gross_profit'], 0, ',', '.') }}</td>
@@ -143,7 +158,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+                                <td colspan="10" class="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
                                     Belum ada transaksi dibayar pada periode ini.
                                 </td>
                             </tr>
@@ -230,7 +245,7 @@
                                 <td class="fi-ta-cell px-4 py-3 text-right om-tabular">{{ $row['orders'] }}</td>
                                 <td class="fi-ta-cell px-4 py-3 text-right text-warning-600 dark:text-warning-400 om-tabular">Rp {{ number_format($row['total_discount'], 0, ',', '.') }}</td>
                                 <td class="fi-ta-cell px-4 py-3 text-right om-tabular">Rp {{ number_format($row['attributed_gmv'], 0, ',', '.') }}</td>
-                                <td class="fi-ta-cell px-4 py-3 text-right font-semibold text-success-600 dark:text-success-400 om-tabular">Rp {{ number_format($row['net_margin'], 0, ',', '.') }}</td>
+                                <td class="fi-ta-cell px-4 py-3 text-right font-semibold text-success-600 dark:text-success-400 om-tabular">Rp {{ number_format($row['net_margin'], 0, ',', '.') }}{{ $row['unproven_orders'] > 0 ? ' *' : '' }}</td>
                             </tr>
                         @empty
                             <tr>
@@ -242,6 +257,11 @@
                     </tbody>
                 </table>
             </div>
+            @if ($report['summary']['unproven_orders'] > 0)
+                <p class="px-4 py-3 text-xs text-warning-600 dark:text-warning-400">
+                    {{ $report['summary']['unproven_orders'] }} pesanan memakai margin perkiraan (bertanda *): rincian ongkir &amp; PPN-nya tidak terbukti, labanya dihitung dengan PPN tercatat di dalam harga. PPN yang tidak tercatat belum dikurangkan.
+                </p>
+            @endif
         </x-shopper::card>
     @else
         <div class="om-grid-2">

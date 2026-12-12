@@ -229,6 +229,28 @@ Rollback: `php artisan migrate:rollback` menulis origin dari `inventory_shipping
 
 **Rilis berikutnya (contract)** akan menghapus kolom `sh_inventories.rajaongkir_origin_id` (dan migration `2026_08_03_093940` yang menambahkannya bisa dilipat saat squash), setelah tidak ada lagi instance atau job rilis lama. Jangan menulis kode baru yang membaca kolom itu.
 
+### Upgrading: klaim mutasi bank (`payment_claims`)
+
+Migration `2026_12_12_000200` membuat tabel `payment_claims` (satu mutasi bank dan satu file bukti transfer hanya melunasi satu pesanan, `ClaimBankTransfer`) lalu mengklaim riwayatnya: file bukti lama di-hash, referensi mutasi dan file yang sudah dikonfirmasi staf diklaim.
+
+**Deploy rilis ini stop-the-world.** Instance web dan worker rilis lama menyetujui transfer tanpa klaim, jadi tidak boleh ada yang masih berjalan saat atau setelah migrate:
+
+1. `php artisan down`, hentikan semua HTTP worker (Octane / FrankenPHP / PHP-FPM) dan queue worker rilis lama, tunggu request yang sedang berjalan selesai.
+2. Pasang kode baru, lalu `php artisan migrate`.
+3. Jalankan HTTP worker dan queue worker baru, lalu `php artisan up`.
+
+Migration tidak berhenti karena data lama yang tidak bisa dicocokkan. Data itu dicatat di log (`payment_claims backfill:`) dan sisanya tetap diklaim: capture manual yang pesanannya sudah dihapus (referensinya tetap diklaim; klaim tidak ikut terhapus bersama pesanan), bukti disetujui yang filenya hilang atau tidak terbaca (tidak di-hash dan tidak diklaim), dan referensi atau file yang melunasi lebih dari satu pesanan (pesanan pertama memegang klaimnya). Finance mencocokkan entri log itu dengan rekening koran: data lama yang hilang bukan bukti keunikan. Bila migrate gagal di tengah jalan, jalankan ulang: hasilnya sama. Setelah akses ke file yang tidak terbaca pulih, jalankan ulang backfill-nya; file itu di-hash dan diklaim, sisanya tidak berubah:
+
+```bash
+php artisan tinker --execute="(require database_path('migrations/2026_12_12_000200_create_payment_claims_table.php'))->up();"
+```
+
+Bukti yang masih menunggu verifikasi dan filenya tidak terbaca tidak bisa disetujui sampai filenya terbaca.
+
+Pelunasan COD tidak diklaim, karena satu setoran kurir melunasi banyak pesanan. Yang menentukan adalah capture-nya sendiri (`metadata.cod_remittance` yang ditulis `RemitCodOrder`), bukan metode pembayaran pesanan saat ini, yang bisa diubah staf.
+
+Klaim tidak pernah dilepas, juga setelah refund: refund bukan bukti mutasi itu boleh melunasi pesanan lain. Referensi yang tercatat di pesanan yang salah dikoreksi lewat koreksi akuntansi yang tercatat, bukan dengan referensi pengganti atau menghapus klaim.
+
 ### Komerce module: environment
 
 | Variable | Keterangan |

@@ -70,7 +70,16 @@ final class ActiveProvider
      */
     public static function family(string $section): ?string
     {
-        $explicit = self::setting($section);
+        return self::familyFromStored($section, self::stored($section));
+    }
+
+    /**
+     * The family selected by a stored cpanel setting value (see family()),
+     * for a caller that read the setting row itself.
+     */
+    public static function familyFromStored(string $section, mixed $stored): ?string
+    {
+        $explicit = self::settingFromStored($section, $stored);
 
         if ($explicit !== null) {
             return in_array($explicit, ['none', 'manual'], true)
@@ -102,18 +111,24 @@ final class ActiveProvider
      */
     public static function setting(string $section): ?string
     {
-        $value = null;
+        return self::settingFromStored($section, self::stored($section));
+    }
 
+    private static function stored(string $section): mixed
+    {
         try {
-            $dbValue = shopper_setting("active_{$section}_provider", false);
-            if ($dbValue !== null && trim((string) $dbValue) !== '') {
-                $value = $dbValue;
-            }
+            return shopper_setting("active_{$section}_provider", false);
         } catch (Throwable) {
             // Fall back cleanly before sh_settings exists (fresh install/migrations).
+            return null;
         }
+    }
 
-        $value ??= config("shopper.{$section}.provider");
+    private static function settingFromStored(string $section, mixed $stored): ?string
+    {
+        $value = $stored !== null && trim((string) $stored) !== ''
+            ? $stored
+            : config("shopper.{$section}.provider");
 
         // PAYMENT_PROVIDER=false reaches config as a boolean.
         if ($value === false) {

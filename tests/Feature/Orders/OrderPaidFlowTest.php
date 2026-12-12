@@ -173,7 +173,7 @@ final class OrderPaidFlowTest extends TestCase
         Livewire::actingAs($admin)
             ->test(OrderDetail::class, ['order' => $order])
             ->assertActionHasLabel('markPaid', __('shopper::forms.actions.mark_paid'))
-            ->callAction('markPaid');
+            ->callAction('markPaid', data: ['bank_reference' => 'MUTASI-TUNAI-1']);
 
         $this->assertSame(PaymentStatus::Paid, $order->refresh()->payment_status);
         $paidNotifications = $customer->notifications()->get()->filter(

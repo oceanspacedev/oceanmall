@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper\Pages;
 
 use App\Actions\Cpanel\VerifyPaymentProof;
+use App\Actions\Orders\ClaimBankTransfer;
 use App\Models\OrderPaymentProof;
 use App\Models\User;
 use Filament\Actions\Action;
@@ -121,8 +122,9 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                             ->required()
                             ->default(static fn (OrderPaymentProof $record): int => (int) ($record->transfer_amount ?: ($record->order?->price_amount ?? 0))),
                         TextInput::make('bank_reference')
-                            ->label('Referensi Mutasi Bank (Opsional)')
-                            ->maxLength(120),
+                            ->label('Referensi Mutasi Bank')
+                            ->required()
+                            ->maxLength(ClaimBankTransfer::MAX_REFERENCE_LENGTH),
                     ])
                     ->action(function (OrderPaymentProof $record, array $data): void {
                         $actor = $this->actor();
@@ -133,7 +135,7 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                                 proof: $record,
                                 actor: $actor,
                                 verifiedAmount: isset($data['verified_amount']) ? (int) $data['verified_amount'] : null,
-                                bankReference: filled($data['bank_reference'] ?? null) ? trim((string) $data['bank_reference']) : null,
+                                bankReference: (string) $data['bank_reference'],
                             );
                             Notification::make()->title('Bukti bayar disetujui & order lunas.')->success()->send();
                         } catch (Throwable $e) {
@@ -168,31 +170,6 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
             ])
             ->emptyStateHeading('Belum ada bukti transfer manual')
             ->emptyStateDescription('Bukti transfer yang diunggah pelanggan pada metode transfer manual akan muncul di sini.');
-    }
-
-    public function approve(int $proofId): void
-    {
-        $actor = $this->actor();
-        abort_unless($actor->isAdmin() || Gate::allows('orders-mark-paid'), 403);
-
-        $proof = OrderPaymentProof::query()->findOrFail($proofId);
-
-        try {
-            resolve(VerifyPaymentProof::class)->approve($proof, $actor);
-            Notification::make()->title('Bukti bayar disetujui & order lunas.')->success()->send();
-        } catch (Throwable $e) {
-            Notification::make()->title('Gagal menyetujui bukti bayar.')->body($e->getMessage())->danger()->send();
-        }
-    }
-
-    public function reject(int $proofId): void
-    {
-        $actor = $this->actor();
-        abort_unless($actor->isAdmin() || Gate::allows('orders-mark-paid'), 403);
-
-        $proof = OrderPaymentProof::query()->findOrFail($proofId);
-        resolve(VerifyPaymentProof::class)->reject($proof, $actor, 'Ditolak saat verifikasi mutasi.');
-        Notification::make()->title('Bukti bayar ditolak.')->warning()->send();
     }
 
     public function render(): View

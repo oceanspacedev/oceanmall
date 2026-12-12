@@ -64,7 +64,7 @@ final class OrderShipments extends ShopperShipments
                 ->label('Cetak Stiker Resi')
                 ->icon(Untitledui::Printer)
                 ->color('primary')
-                ->authorize('edit_orders')
+                ->authorize('print-shipment-label')
                 ->visible(function (OrderShipping $record): bool {
                     if ($this->isCancelledRecord($record)) {
                         return false;
@@ -94,7 +94,7 @@ final class OrderShipments extends ShopperShipments
                 ->label('Perbarui pelacakan kurir')
                 ->icon(Untitledui::RefreshCcw02)
                 ->color('gray')
-                ->authorize('edit_orders')
+                ->authorize('manage-order-fulfillment')
                 ->visible(function (OrderShipping $record): bool {
                     if (trim((string) $record->tracking_number) === '') {
                         return false;

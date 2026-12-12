@@ -175,6 +175,19 @@ final class CpanelCancelReleaseStockTest extends TestCase
         $this->assertSame('in_transit', OrderShipment::query()->where('order_id', $order->id)->value('status'));
     }
 
+    public function test_cancel_keeps_the_stock_of_a_parcel_the_courier_already_has_without_a_resi(): void
+    {
+        $order = $this->order('manual', PaymentStatus::Paid, OrderStatus::Processing);
+        OrderShipment::query()->where('order_id', $order->id)->update(['status' => 'picked_up']);
+
+        $this->assertTrue(resolve(CancelOrderWithProviders::class)->hasShipped($order));
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertSame(8, $this->stock(), 'the courier picked the goods up');
+        $this->assertSame('picked_up', OrderShipment::query()->where('order_id', $order->id)->value('status'));
+    }
+
     public function test_release_merges_into_order_metadata_instead_of_wiping_it(): void
     {
         $order = $this->order('manual', PaymentStatus::Pending, OrderStatus::New);

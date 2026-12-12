@@ -25,7 +25,24 @@ final class OrderReturnRequest extends Model
 
     public const STATUS_REFUNDED = 'refunded';
 
+    /**
+     * Where a return may go next. Rejected and refunded are final; restocking
+     * an already restocked return is a no-op (ProcessReturnRequest::restock()).
+     *
+     * @var array<string, list<string>>
+     */
+    private const TRANSITIONS = [
+        self::STATUS_REQUESTED => [self::STATUS_APPROVED, self::STATUS_REJECTED],
+        self::STATUS_APPROVED => [self::STATUS_RESTOCKED, self::STATUS_REFUNDED],
+        self::STATUS_RESTOCKED => [self::STATUS_REFUNDED],
+    ];
+
     protected $table = 'order_return_requests';
+
+    public function canMoveTo(string $status): bool
+    {
+        return in_array($status, self::TRANSITIONS[$this->status] ?? [], true);
+    }
 
     /** @return BelongsTo<Order, $this> */
     public function order(): BelongsTo

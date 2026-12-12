@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Cpanel;
 
+use App\Actions\Orders\ClaimBankTransfer;
 use App\Actions\Orders\MarkOrderPaid;
 use App\Models\OrderNote;
 use App\Models\OrderPaymentProof;
@@ -19,7 +20,10 @@ use Shopper\Payment\Models\PaymentTransaction;
 
 final readonly class VerifyPaymentProof
 {
-    public function __construct(private MarkOrderPaid $markOrderPaid) {}
+    public function __construct(
+        private MarkOrderPaid $markOrderPaid,
+        private ClaimBankTransfer $claimBankTransfer,
+    ) {}
 
     public function approve(
         OrderPaymentProof $proof,
@@ -41,10 +45,7 @@ final readonly class VerifyPaymentProof
 
             $order = Order::query()->lockForUpdate()->findOrFail($proof->order_id);
 
-            // A partial refund already has a capture. MarkOrderPaid treats only
-            // Paid as already processed (lane L6 owns that action), so refuse here
-            // before a second approval can write another capture and hide the refund.
-            if ($order->payment_status === PaymentStatus::PartiallyRefunded) {
+            if (MarkOrderPaid::holdsCapture($order)) {
                 throw new RuntimeException('Pesanan sudah lunas. Bukti transfer tambahan tidak dapat disetujui.');
             }
 
@@ -53,10 +54,13 @@ final readonly class VerifyPaymentProof
                 throw new RuntimeException('Pembayaran pesanan sudah dikembalikan penuh sehingga bukti bayar tidak dapat disetujui.');
             }
 
+            if (MarkOrderPaid::isClosed($order)) {
+                throw new RuntimeException('Pesanan sudah dibatalkan sehingga bukti bayar tidak dapat disetujui.');
+            }
+
             $confirmedAmount = $verifiedAmount ?? $proof->transfer_amount ?? (int) $order->price_amount;
-            $ref = trim((string) $bankReference) !== ''
-                ? trim((string) $bankReference)
-                : 'proof-'.$proof->id.'-'.$order->number;
+            $ref = ClaimBankTransfer::reference($bankReference, $order);
+            $this->claimBankTransfer->handle($order, $ref, $proof);
 
             $outcome = $this->markOrderPaid->handle(
                 order: $order,
@@ -70,12 +74,10 @@ final readonly class VerifyPaymentProof
                 ], static fn (mixed $v): bool => $v !== null && $v !== ''),
             );
 
-            if ($outcome === MarkOrderPaid::AMOUNT_MISMATCH) {
-                throw new RuntimeException('Nominal transfer yang diverifikasi tidak cocok dengan total tagihan pesanan.');
-            }
-
-            if ($outcome === MarkOrderPaid::CANCELLED_ORDER || $outcome === MarkOrderPaid::NO_ORDER) {
-                throw new RuntimeException('Pesanan sudah dibatalkan sehingga bukti bayar tidak dapat disetujui.');
+            if ($outcome !== MarkOrderPaid::HANDLED) {
+                throw new RuntimeException($outcome === MarkOrderPaid::AMOUNT_MISMATCH
+                    ? 'Nominal transfer yang diverifikasi tidak cocok dengan total tagihan pesanan.'
+                    : 'Pesanan sudah lunas atau dibatalkan sehingga bukti bayar tidak dapat disetujui.');
             }
 
             $tx = PaymentTransaction::query()
@@ -86,11 +88,6 @@ final readonly class VerifyPaymentProof
                 ->where('status', TransactionStatus::Success)
                 ->latest('id')
                 ->first();
-
-            if ($outcome === MarkOrderPaid::ALREADY_PROCESSED
-                && ((int) data_get($tx?->metadata, 'proof_id') !== (int) $proof->id || (int) $tx?->amount !== $confirmedAmount)) {
-                throw new RuntimeException('Pesanan sudah lunas. Bukti transfer tambahan tidak dapat disetujui.');
-            }
 
             $proof->forceFill([
                 'status' => OrderPaymentProof::STATUS_APPROVED,

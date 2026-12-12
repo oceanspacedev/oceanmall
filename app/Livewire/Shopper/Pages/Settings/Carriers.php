@@ -11,18 +11,13 @@ use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\KeyValue;
-use Filament\Forms\Components\Select;
-use Filament\Notifications\Notification;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Table;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Str;
 use Mckenziearts\Icons\Untitledui\Enums\Untitledui;
 use Shopper\Core\Models\Carrier;
-use Shopper\Core\Models\Setting;
 use Shopper\Shipping\Facades\Shipping;
 use Shopper\Shipping\Services\CarrierRateService;
 use Throwable;
@@ -38,45 +33,7 @@ class Carriers extends \Shopper\Livewire\Pages\Settings\Carriers
 
     public function switchProviderAction(): Action
     {
-        $families = ActiveProvider::knownFamilies(OperatorSwitch::SHIPPING);
-        $options = ['none' => 'Manual / Zona Pengiriman Saja'];
-        foreach ($families as $family) {
-            if ($family === 'manual') {
-                continue;
-            }
-            $options[$family] = Str::headline($family);
-        }
-
-        return Action::make('switchProvider')
-            ->label('Ganti Penyedia Aktif')
-            ->color('gray')
-            ->authorize('access_setting')
-            ->modalHeading('Pilih Penyedia Pengiriman Aktif')
-            ->modalDescription('Hanya satu keluarga penyedia logistik yang aktif melayani tarif checkout pelanggan pada satu waktu.')
-            ->schema([
-                Select::make('provider')
-                    ->label('Penyedia Pengiriman')
-                    ->options($options)
-                    ->default(ActiveProvider::setting(OperatorSwitch::SHIPPING) ?? ActiveProvider::family(OperatorSwitch::SHIPPING) ?? 'none')
-                    ->required(),
-            ])
-            ->action(function (array $data): void {
-                $provider = strtolower(trim((string) ($data['provider'] ?? 'none')));
-                Setting::query()->updateOrCreate(
-                    ['key' => 'active_shipping_provider'],
-                    [
-                        'display_name' => 'Active Shipping Provider',
-                        'value' => $provider === '' ? 'none' : $provider,
-                        'locked' => true,
-                    ],
-                );
-                Cache::forget('shopper-setting.active_shipping_provider');
-
-                Notification::make()
-                    ->title('Penyedia pengiriman aktif diperbarui.')
-                    ->success()
-                    ->send();
-            });
+        return SwitchActiveProvider::action(OperatorSwitch::SHIPPING);
     }
 
     public function table(Table $table): Table

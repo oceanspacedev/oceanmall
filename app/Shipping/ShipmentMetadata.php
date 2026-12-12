@@ -54,6 +54,31 @@ final class ShipmentMetadata
     }
 
     /**
+     * The freight line web, API and cpanel show for an order: its live
+     * parcels' effective cost, else what its parcels recorded; null when the
+     * order has no parcel.
+     *
+     * @param  Collection<int, OrderShipment>  $orderShipments
+     */
+    public static function freight(Collection $orderShipments): ?int
+    {
+        if ($orderShipments->isEmpty()) {
+            return null;
+        }
+
+        $liveCost = (int) $orderShipments
+            ->reject(static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
+                || self::isSupersededByReship($shipment, $orderShipments))
+            ->sum(static fn (OrderShipment $shipment): int => self::effectiveCost($shipment, $orderShipments));
+
+        return $liveCost > 0
+            ? $liveCost
+            : (int) $orderShipments
+                ->reject(static fn (OrderShipment $shipment): bool => self::isSupersededByReship($shipment, $orderShipments))
+                ->sum('cost');
+    }
+
+    /**
      * Effective shipping cost of a shipment on its order: reshipped parcels
      * record cost = 0 to avoid double-charging the customer, so inherit the
      * nearest positive ancestor cost along the same-order reship chain.

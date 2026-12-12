@@ -42,7 +42,7 @@
 
             <div class="flex items-center justify-between text-gray-500 dark:text-gray-400">
                 <span class="flex items-center gap-2">
-                    {{ __('shopper::words.shipping') }}
+                    {{ $shippingPrice === $chargedShipping ? __('shopper::words.shipping').($ppnProven ? '' : ' (perkiraan)') : 'Biaya kirim paket' }}
                     @if ($carrierLogoUrl)
                         <img src="{{ $carrierLogoUrl }}" alt="" class="h-4 w-auto object-contain" />
                     @endif
@@ -52,11 +52,19 @@
                 </span>
             </div>
 
+            @if ($shippingPrice !== $chargedShipping)
+                <div class="flex items-center justify-between text-gray-500 dark:text-gray-400">
+                    <span>Ongkir dalam total{{ $ppnProven ? '' : ' (perkiraan)' }}</span>
+                    <span class="font-medium text-gray-900 dark:text-white om-tabular">
+                        {{ shopper_money_format($chargedShipping, $order->currency_code) }}
+                    </span>
+                </div>
+            @endif
+
             @if ($taxAmount > 0)
                 <div class="flex items-center justify-between text-gray-500 dark:text-gray-400">
                     <span>
-                        {{ \Illuminate\Support\Facades\Lang::has('shopper::words.tax') ? __('shopper::words.tax') : 'Pajak' }}
-                        {{ $isTaxInclusive ? '(Inklusif)' : '' }}
+                        {{ \Illuminate\Support\Facades\Lang::has('shopper::words.tax') ? __('shopper::words.tax') : 'Pajak' }}{{ $ppnProven ? ($isTaxInclusive ? ' (Inklusif)' : '') : ' (perkiraan)' }}
                     </span>
                     <span class="font-medium text-gray-900 dark:text-white om-tabular">
                         {{ shopper_money_format($taxAmount, $order->currency_code) }}
@@ -103,6 +111,10 @@
                         <span class="font-medium om-tabular">{{ shopper_money_format($netSettlement, $order->currency_code) }}</span>
                     </div>
                     <div class="flex justify-between text-gray-600 dark:text-gray-300">
+                        <span>Pendapatan Barang (tanpa ongkir &amp; PPN)</span>
+                        <span class="font-medium om-tabular">{{ shopper_money_format($itemRevenue, $order->currency_code) }}</span>
+                    </div>
+                    <div class="flex justify-between text-gray-600 dark:text-gray-300">
                         <span>HPP (COGS Snapshot)</span>
                         <span class="font-medium om-tabular">{{ shopper_money_format($cogsTotal, $order->currency_code) }}</span>
                     </div>
@@ -110,6 +122,11 @@
                         <span>Estimasi Laba Kotor</span>
                         <span class="om-tabular">{{ shopper_money_format($grossProfit, $order->currency_code) }}</span>
                     </div>
+                    @unless ($ppnProven)
+                        <p class="text-warning-600 dark:text-warning-400">
+                            Ongkir &amp; PPN perkiraan: rinciannya tidak terbukti dari data pesanan, laba dihitung dengan PPN tercatat di dalam harga. PPN yang tidak tercatat belum dikurangkan.
+                        </p>
+                    @endunless
                 </div>
             @endif
         </div>

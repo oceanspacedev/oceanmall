@@ -271,6 +271,7 @@ final class Fase2RefundRmaAndProofTest extends TestCase
             'sender_bank' => 'BCA',
             'disk' => 'local',
             'path' => 'proofs/first.jpg',
+            'sha256' => hash('sha256', 'first.jpg'),
             'original_name' => 'first.jpg',
             'mime_type' => 'image/jpeg',
             'size' => 1200,
@@ -284,6 +285,7 @@ final class Fase2RefundRmaAndProofTest extends TestCase
             'sender_bank' => 'BCA',
             'disk' => 'local',
             'path' => 'proofs/second.jpg',
+            'sha256' => hash('sha256', 'second.jpg'),
             'original_name' => 'second.jpg',
             'mime_type' => 'image/jpeg',
             'size' => 1200,
@@ -344,7 +346,7 @@ final class Fase2RefundRmaAndProofTest extends TestCase
         [$first, $second] = OrderPaymentProof::query()->where('order_id', $order->id)->orderBy('id')->get()->all();
 
         $verify = resolve(VerifyPaymentProof::class);
-        $verify->approve($first, $staff);
+        $verify->approve($first, $staff, bankReference: 'MUTASI-REFUND-1');
         resolve(RecordOrderRefund::class)->handle($order->refresh(), 250000, 'Refund penuh', $staff);
         $order->refresh();
         $this->assertSame(PaymentStatus::Refunded, $order->payment_status);

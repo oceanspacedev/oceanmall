@@ -12,6 +12,7 @@ use App\Models\OrderShipmentLine;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Core\Enum\ShippingStatus;
@@ -25,40 +26,48 @@ final readonly class ProcessReturnRequest
 
     public function approve(OrderReturnRequest $returnRequest, User $actor, ?string $notes = null): OrderReturnRequest
     {
-        $returnRequest->forceFill([
-            'status' => OrderReturnRequest::STATUS_APPROVED,
-            'reviewed_by' => $actor->id,
-            'reviewed_at' => now(),
-            'resolution_notes' => $notes,
-        ])->save();
+        return DB::transaction(static function () use ($returnRequest, $actor, $notes): OrderReturnRequest {
+            $locked = self::lockFor($returnRequest, OrderReturnRequest::STATUS_APPROVED);
 
-        OrderNote::query()->create([
-            'order_id' => $returnRequest->order_id,
-            'user_id' => $actor->id,
-            'type' => OrderNote::TYPE_AUDIT,
-            'body' => sprintf('Permintaan retur #%d disetujui.', $returnRequest->id),
-        ]);
+            $locked->forceFill([
+                'status' => OrderReturnRequest::STATUS_APPROVED,
+                'reviewed_by' => $actor->id,
+                'reviewed_at' => now(),
+                'resolution_notes' => $notes,
+            ])->save();
 
-        return $returnRequest->refresh();
+            OrderNote::query()->create([
+                'order_id' => $locked->order_id,
+                'user_id' => $actor->id,
+                'type' => OrderNote::TYPE_AUDIT,
+                'body' => sprintf('Permintaan retur #%d disetujui.', $locked->id),
+            ]);
+
+            return $locked->refresh();
+        });
     }
 
     public function reject(OrderReturnRequest $returnRequest, User $actor, string $reason): OrderReturnRequest
     {
-        $returnRequest->forceFill([
-            'status' => OrderReturnRequest::STATUS_REJECTED,
-            'reviewed_by' => $actor->id,
-            'reviewed_at' => now(),
-            'resolution_notes' => trim($reason),
-        ])->save();
+        return DB::transaction(static function () use ($returnRequest, $actor, $reason): OrderReturnRequest {
+            $locked = self::lockFor($returnRequest, OrderReturnRequest::STATUS_REJECTED);
 
-        OrderNote::query()->create([
-            'order_id' => $returnRequest->order_id,
-            'user_id' => $actor->id,
-            'type' => OrderNote::TYPE_AUDIT,
-            'body' => sprintf('Permintaan retur #%d ditolak: %s', $returnRequest->id, trim($reason)),
-        ]);
+            $locked->forceFill([
+                'status' => OrderReturnRequest::STATUS_REJECTED,
+                'reviewed_by' => $actor->id,
+                'reviewed_at' => now(),
+                'resolution_notes' => trim($reason),
+            ])->save();
 
-        return $returnRequest->refresh();
+            OrderNote::query()->create([
+                'order_id' => $locked->order_id,
+                'user_id' => $actor->id,
+                'type' => OrderNote::TYPE_AUDIT,
+                'body' => sprintf('Permintaan retur #%d ditolak: %s', $locked->id, trim($reason)),
+            ]);
+
+            return $locked->refresh();
+        });
     }
 
     public function restock(OrderReturnRequest $returnRequest, User $actor, ?int $inventoryId = null): OrderReturnRequest
@@ -69,6 +78,8 @@ final readonly class ProcessReturnRequest
             if ($locked->restocked_at !== null) {
                 return $locked;
             }
+
+            self::refuseUnless($locked, OrderReturnRequest::STATUS_RESTOCKED);
 
             $order = Order::query()->with('items')->lockForUpdate()->findOrFail($locked->order_id);
             $itemsById = $order->items->keyBy('id');
@@ -136,27 +147,44 @@ final readonly class ProcessReturnRequest
         string $method = 'manual_bank_transfer',
         ?string $reference = null,
     ): OrderRefund {
-        $order = Order::query()->findOrFail($returnRequest->order_id);
+        return DB::transaction(function () use ($returnRequest, $actor, $amount, $method, $reference): OrderRefund {
+            $locked = self::lockFor($returnRequest, OrderReturnRequest::STATUS_REFUNDED);
 
-        $refund = $this->recordRefund->handle(
-            order: $order,
-            amount: $amount,
-            reason: 'Refund RMA #'.$returnRequest->id.' — '.$returnRequest->reason,
-            actor: $actor,
-            method: $method,
-            reference: $reference,
-            returnRequestId: $returnRequest->id,
-        );
+            $refund = $this->recordRefund->handle(
+                order: Order::query()->findOrFail($locked->order_id),
+                amount: $amount,
+                reason: 'Refund RMA #'.$locked->id.' — '.$locked->reason,
+                actor: $actor,
+                method: $method,
+                reference: $reference,
+                returnRequestId: $locked->id,
+            );
 
-        $returnRequest->forceFill([
-            'status' => OrderReturnRequest::STATUS_REFUNDED,
-        ])->save();
+            $locked->forceFill([
+                'status' => OrderReturnRequest::STATUS_REFUNDED,
+            ])->save();
 
-        return $refund;
+            return $refund;
+        });
+    }
+
+    private static function lockFor(OrderReturnRequest $returnRequest, string $status): OrderReturnRequest
+    {
+        $locked = OrderReturnRequest::query()->lockForUpdate()->findOrFail($returnRequest->id);
+        self::refuseUnless($locked, $status);
+
+        return $locked;
+    }
+
+    private static function refuseUnless(OrderReturnRequest $locked, string $status): void
+    {
+        if (! $locked->canMoveTo($status)) {
+            throw new RuntimeException(sprintf('Retur #%d sudah diproses dengan status lain. Muat ulang halaman.', $locked->id));
+        }
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, OrderShipment>  $shipments
+     * @param  Collection<int, OrderShipment>  $shipments
      */
     private static function resolveShipmentInventory($shipments, OrderItem $orderItem): int
     {

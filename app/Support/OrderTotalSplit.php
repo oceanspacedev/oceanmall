@@ -48,8 +48,6 @@ final readonly class OrderTotalSplit
         $taxInclusive = $ppn === 0 ? false : (self::taxLinesMode($order) ?? self::parcelMode($total - $itemsNet, $ppn, $parcelFreight));
         $shipping = max(0, $total - $itemsNet - ($taxInclusive === false ? $ppn : 0));
 
-        // The goods earned what the total paid after freight and PPN, never
-        // more than the buyer paid.
         return new self(
             shipping: $shipping,
             ppn: $ppn,

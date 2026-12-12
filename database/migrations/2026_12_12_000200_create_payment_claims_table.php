@@ -9,7 +9,6 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
 use Shopper\Payment\Enum\TransactionStatus;
 use Shopper\Payment\Enum\TransactionType;
 use Shopper\Payment\Models\PaymentTransaction;
@@ -24,7 +23,8 @@ use Shopper\Payment\Models\PaymentTransaction;
  * reference of a capture whose order was deleted: a claim outlives its
  * order. It never stops on a historical row it cannot reconcile; it logs it
  * for finance to check against the bank statement: a capture whose order
- * was deleted, an approved proof whose file is gone, and a reference or file
+ * was deleted, an approved proof whose file is gone or unreadable (it stays
+ * unhashed until a run can read it), and a reference or file
  * that settled two orders (the earlier capture keeps the claim). Running it
  * again changes nothing.
  */
@@ -54,24 +54,24 @@ return new class extends Migration
 
     private function hashStoredProofs(): void
     {
-        $gone = [];
+        $unread = [];
 
         OrderPaymentProof::query()
             ->whereNull('sha256')
             ->whereIn('status', [OrderPaymentProof::STATUS_PENDING, OrderPaymentProof::STATUS_APPROVED])
             ->lazyById()
-            ->each(static function (OrderPaymentProof $proof) use (&$gone): void {
-                $disk = Storage::disk($proof->disk);
+            ->each(static function (OrderPaymentProof $proof) use (&$unread): void {
+                $sha256 = ClaimBankTransfer::fileDigest($proof);
 
-                if ($disk->exists($proof->path)) {
-                    $proof->forceFill(['sha256' => hash('sha256', (string) $disk->get($proof->path))])->save();
+                if ($sha256 !== null) {
+                    $proof->forceFill(['sha256' => $sha256])->save();
                 } elseif ($proof->status === OrderPaymentProof::STATUS_APPROVED) {
-                    $gone[] = $proof->id;
+                    $unread[] = $proof->id;
                 }
             });
 
-        if ($gone !== []) {
-            Log::warning('payment_claims backfill: approved proofs whose file is gone were not hashed; check their transfers against the bank statement.', ['proof_ids' => $gone]);
+        if ($unread !== []) {
+            Log::warning('payment_claims backfill: approved proofs whose file is gone or unreadable were not hashed; check their transfers against the bank statement, and run the backfill again once a file can be read.', ['proof_ids' => $unread]);
         }
     }
 

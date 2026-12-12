@@ -88,25 +88,33 @@ final class ClaimBankTransfer
         }
     }
 
-    /** Hashes a file stored before uploads were hashed; a proof whose file is gone cannot be compared, so it is refused. */
+    /** The SHA-256 of a proof's file; null when the file is gone, unreadable or empty: a failed read is no digest. */
+    public static function fileDigest(OrderPaymentProof $proof): ?string
+    {
+        $bytes = Storage::disk($proof->disk)->get($proof->path);
+
+        return is_string($bytes) && $bytes !== '' ? hash('sha256', $bytes) : null;
+    }
+
+    /** Hashes a file stored before uploads were hashed; a proof whose file cannot be read cannot be compared, so it is refused. */
     private static function digest(OrderPaymentProof $proof): string
     {
         if ($proof->sha256 !== null) {
             return $proof->sha256;
         }
 
-        $disk = Storage::disk($proof->disk);
+        $sha256 = self::fileDigest($proof);
 
-        if (! $disk->exists($proof->path)) {
+        if ($sha256 === null) {
             throw new RuntimeException(sprintf(
-                'File bukti transfer #%d tidak ditemukan sehingga tidak bisa dibandingkan dengan bukti pesanan lain. Tolak bukti ini dan minta pelanggan mengunggah ulang, atau cocokkan mutasinya lalu tandai lunas dari halaman pesanan.',
+                'File bukti transfer #%d tidak ditemukan atau tidak terbaca sehingga tidak bisa dibandingkan dengan bukti pesanan lain. Tolak bukti ini dan minta pelanggan mengunggah ulang, atau cocokkan mutasinya lalu tandai lunas dari halaman pesanan.',
                 $proof->id,
             ));
         }
 
-        $proof->forceFill(['sha256' => hash('sha256', (string) $disk->get($proof->path))])->save();
+        $proof->forceFill(['sha256' => $sha256])->save();
 
-        return $proof->sha256;
+        return $sha256;
     }
 
     /**

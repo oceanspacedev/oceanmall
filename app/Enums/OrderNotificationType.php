@@ -31,7 +31,7 @@ enum OrderNotificationType: string
             self::ReturnApproved => 'Retur disetujui',
             self::ReturnRejected => 'Retur ditolak',
             self::ReturnReceived => 'Barang retur diterima',
-            self::Refunded => 'Dana dikembalikan',
+            self::Refunded => 'Pengembalian dana dicatat',
         };
     }
 
@@ -54,14 +54,14 @@ enum OrderNotificationType: string
             self::Delivered => "Pesanan {$orderNumber} sudah sampai. Silakan konfirmasi jika sudah diterima.",
             self::Cancelled => "Pesanan {$orderNumber} telah dibatalkan.",
             self::ProofRejected => "Bukti transfer untuk pesanan {$orderNumber} ditolak.{$reason}"
-                .' Unggah ulang bukti transfer yang benar di halaman pesanan sebelum batas waktu pembayaran.'
+                .' Unggah ulang bukti transfer yang benar di halaman pesanan.'
                 .' Jika Anda sudah mentransfer sesuai tagihan, hubungi kami.',
             self::ReturnApproved => "Permintaan {$return} untuk pesanan {$orderNumber} disetujui.{$notes} Lihat detailnya di halaman pesanan.",
             self::ReturnRejected => "Permintaan {$return} untuk pesanan {$orderNumber} ditolak.{$reason} Hubungi kami jika ada pertanyaan.",
             self::ReturnReceived => "Barang {$return} untuk pesanan {$orderNumber} sudah kami terima."
-                .' Jika retur ini disertai pengembalian dana, kami kabari lagi saat dana dikembalikan.',
-            self::Refunded => "Pengembalian dana{$amount} untuk pesanan {$orderNumber} sudah kami proses{$via}."
-                .' Waktu dana masuk ke rekening Anda tergantung bank atau penyedia pembayaran.',
+                .' Jika retur ini disertai pengembalian dana, kami kabari lagi saat pengembaliannya kami catat.',
+            self::Refunded => "Pengembalian dana{$amount} untuk pesanan {$orderNumber} sudah kami catat{$via}."
+                .' Hubungi kami jika dana belum Anda terima.',
         };
     }
 

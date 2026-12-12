@@ -62,7 +62,7 @@ final class StaffDecisionNotificationTest extends TestCase
         $notice = $this->onlyNotice('proof_rejected');
         $this->assertSame('Bukti transfer ditolak', $notice['title']);
         $this->assertStringContainsString('Bukti transfer untuk pesanan ORD-NTF-1 ditolak. Alasan: Foto bukti buram.', $notice['body']);
-        $this->assertStringContainsString('Unggah ulang bukti transfer yang benar di halaman pesanan sebelum batas waktu pembayaran.', $notice['body']);
+        $this->assertStringContainsString('Unggah ulang bukti transfer yang benar di halaman pesanan.', $notice['body']);
         $this->assertSame('payment_proof:'.$proof->id, $notice['ref']);
         $this->assertSame((int) $order->id, $notice['order_id']);
         $this->assertSame(0, $this->staff->notifications()->count());
@@ -147,9 +147,9 @@ final class StaffDecisionNotificationTest extends TestCase
         $notices = $this->notices('refunded');
         $this->assertCount(2, $notices);
         $this->assertSame('refund:'.$first->id, $notices[0]['ref']);
-        $this->assertSame('Dana dikembalikan', $notices[0]['title']);
+        $this->assertSame('Pengembalian dana dicatat', $notices[0]['title']);
         $this->assertMatchesRegularExpression(
-            '/^Pengembalian dana Rp\s?50\.000 untuk pesanan ORD-NTF-1 sudah kami proses via transfer bank\. Waktu dana masuk ke rekening Anda tergantung bank atau penyedia pembayaran\.$/u',
+            '/^Pengembalian dana Rp\s?50\.000 untuk pesanan ORD-NTF-1 sudah kami catat via transfer bank\. Hubungi kami jika dana belum Anda terima\.$/u',
             $notices[0]['body'],
         );
         $this->assertMatchesRegularExpression('/Rp\s?30\.000/u', $notices[1]['body']);

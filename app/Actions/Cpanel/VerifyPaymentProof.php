@@ -147,8 +147,10 @@ final readonly class VerifyPaymentProof
             ]);
 
             // Only while the buyer can still act on it: a stray proof of an
-            // order already paid or cancelled changes nothing for them.
-            $order = Order::query()->findOrFail($proof->order_id);
+            // order already paid or cancelled changes nothing for them. Locked
+            // (after the proof, as approve does) so a payment committing now
+            // is seen before deciding.
+            $order = Order::query()->lockForUpdate()->findOrFail($proof->order_id);
 
             if ($this->uploadPaymentProof->canUpload($order)) {
                 $this->notifyOrderCustomer->handle(

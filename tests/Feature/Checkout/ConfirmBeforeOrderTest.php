@@ -122,7 +122,7 @@ final class ConfirmBeforeOrderTest extends TestCase
                 ->where('paymentAction.data.return_url', route('shop.checkout.confirm-return', ['driver' => 'cardpay'])));
 
         // The order is never created before the provider confirms.
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->card->id])
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->card->id, 'expected_total' => 65000])
             ->assertSessionHasErrors('payment');
         $this->assertSame(0, Order::query()->count());
 
@@ -143,6 +143,26 @@ final class ConfirmBeforeOrderTest extends TestCase
         // The provider redirecting twice does not create a second order.
         $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']));
         $this->assertSame(1, Order::query()->count());
+    }
+
+    public function test_a_prepared_payment_is_dropped_once_the_checkout_total_changes(): void
+    {
+        $this->checkoutUntilPayment();
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id]);
+        $this->assertSame([65000], $this->driver->preparedAmounts);
+
+        Price::query()->update(['amount' => 40000]);
+
+        // The page totals Rp55.000: the card form prepared for Rp65.000 must not stay on it.
+        $this->get(route('shop.checkout.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('cartContext.total', 40000)
+                ->where('paymentAction', null)
+                ->where('selectedPaymentMethod', null));
+
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id]);
+        $this->assertSame([65000, 55000], $this->driver->preparedAmounts);
     }
 
     public function test_an_unconfirmed_payment_sends_the_customer_back_to_the_payment_step(): void

@@ -6,11 +6,13 @@ namespace Tests\Feature\Settings;
 
 use App\Models\User;
 use App\Notifications\EmailChangedNotice;
+use App\Notifications\QueuedVerifyEmail;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 /** Changing the sign-in email needs the password and warns the old address. */
@@ -126,6 +128,74 @@ final class EmailChangeTest extends TestCase
         ])->assertOk()->assertJsonPath('data.first_name', 'Sari');
 
         Notification::assertNothingSent();
+    }
+
+    public function test_wrong_passwords_for_a_new_email_are_limited_across_web_and_app(): void
+    {
+        $user = User::factory()->create(['email' => 'lama@example.com']);
+        $change = ['first_name' => $user->first_name, 'last_name' => $user->last_name, 'email' => 'baru@example.com'];
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->actingAs($user)->patch(route('profile.update'), [...$change, 'current_password' => 'tebakan-'.$i])
+                ->assertSessionHasErrors('current_password');
+        }
+
+        Sanctum::actingAs($user);
+
+        for ($i = 0; $i < 2; $i++) {
+            $this->patchJson('/api/v1/auth/profile', [...$change, 'current_password' => 'tebakan-app-'.$i])
+                ->assertJsonValidationErrors('current_password');
+        }
+
+        $this->patchJson('/api/v1/auth/profile', [...$change, 'current_password' => 'password'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.current_password.0', 'Terlalu banyak percobaan kata sandi. Coba lagi dalam 10 menit.');
+        $this->assertSame('lama@example.com', $user->fresh()->email);
+
+        // Name and phone edits are not limited.
+        $this->patchJson('/api/v1/auth/profile', [...$change, 'email' => 'lama@example.com', 'first_name' => 'Sari'])->assertOk();
+    }
+
+    public function test_the_old_address_never_reads_the_new_one_in_full(): void
+    {
+        foreach (['a@example.com' => '*@example.com', 'ab@example.com' => 'a*@example.com', 'abc@example.com' => 'ab*@example.com'] as $new => $masked) {
+            $line = (new EmailChangedNotice($new))->toMail(new AnonymousNotifiable)->introLines[0];
+
+            $this->assertStringContainsString('menjadi '.$masked.'.', $line);
+        }
+    }
+
+    public function test_staff_need_their_password_to_change_their_own_sign_in_email(): void
+    {
+        $this->configureShopperCpanel();
+        $staff = User::factory()->create(['email' => 'staf@example.com']);
+        $staff->assignRole(config('shopper.admin.roles.admin'));
+        $this->actingAs($staff)->get(route('shopper.profile'))->assertOk();
+
+        Livewire::actingAs($staff)->test('shopper-account.profile')
+            ->set('data.email', 'baru@example.com')
+            ->call('save')
+            ->assertHasErrors('data.current_password');
+        $this->assertSame('staf@example.com', $staff->fresh()->email);
+
+        Livewire::actingAs($staff)->test('shopper-account.profile')
+            ->set('data.first_name', 'Rina')
+            ->call('save')
+            ->assertHasNoErrors();
+        $this->assertSame('Rina', $staff->fresh()->first_name);
+        Notification::assertNothingSent();
+
+        Livewire::actingAs($staff)->test('shopper-account.profile')
+            ->set('data.email', 'baru@example.com')
+            ->set('data.current_password', 'password')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $staff->refresh();
+        $this->assertSame('baru@example.com', $staff->email);
+        $this->assertNull($staff->email_verified_at);
+        Notification::assertSentTo($staff, QueuedVerifyEmail::class);
+        $this->assertOldAddressWarned('staf@example.com', 'ba**@example.com');
     }
 
     private function assertOldAddressWarned(string $oldEmail, string $maskedNewEmail): void

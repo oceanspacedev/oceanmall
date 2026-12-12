@@ -9,6 +9,7 @@ use App\Actions\CreateOrder;
 use App\Integrations\Komerce\Actions\Payment\CreateKomercePayment;
 use App\Integrations\Komerce\Komerce;
 use App\Integrations\Komerce\Support\KomerceCapabilities;
+use App\Integrations\Komerce\Support\KomercePaymentProvider;
 use App\Models\User;
 use App\Payment\PaymentMethodCatalog;
 use App\Support\CustomerCart;
@@ -154,7 +155,7 @@ final class QrislyCheckoutTest extends TestCase
         $this->assertSame('PAYMENT-API-QRIS', $instructions['qris_string']);
     }
 
-    public function test_qrisly_only_fetch_payment_methods_and_checkout_enforce_1k_to_100m_bounds(): void
+    public function test_qrisly_only_fetch_payment_methods_and_checkout_enforce_qris_bounds(): void
     {
         $this->withoutVite();
         Http::fake();
@@ -189,9 +190,10 @@ final class QrislyCheckoutTest extends TestCase
         $this->assertCount(1, $methods);
         $this->assertSame('komerce-qris', $methods[0]['slug']);
         $this->assertSame(1000, $methods[0]['min_amount']);
-        $this->assertSame(10_000_000, $methods[0]['max_amount']);
+        // Room for QRISLY's unique code below the Rp10.000.000 QRIS cap.
+        $this->assertSame(9_999_001, $methods[0]['max_amount']);
         $this->assertNull(PaymentMethodCatalog::amountOutOfRange($methods[0], 1000));
-        $this->assertNull(PaymentMethodCatalog::amountOutOfRange($methods[0], 10_000_000));
+        $this->assertNull(PaymentMethodCatalog::amountOutOfRange($methods[0], 9_999_001));
         Http::assertNothingSent();
 
         // Footer shows local QRIS title and local logo, excluding VA methods.
@@ -220,7 +222,7 @@ final class QrislyCheckoutTest extends TestCase
         $user = User::factory()->create();
         $product = Product::factory()->standard()->create(['published_at' => now()->subDay()]);
 
-        foreach ([999 => 'minimal Rp1.000', 10_000_001 => 'maksimal Rp10.000.000'] as $badAmount => $expectedMessage) {
+        foreach ([999 => 'minimal Rp1.000', 9_999_002 => 'maksimal Rp9.999.001'] as $badAmount => $expectedMessage) {
             // Web placeOrder rejects out-of-range before CreateOrder runs.
             $cart = Cart::query()->create(['currency_code' => 'IDR', 'customer_id' => $user->id]);
             CartLine::query()->create([
@@ -251,7 +253,7 @@ final class QrislyCheckoutTest extends TestCase
             $this->actingAs($user)
                 ->withSession($webSession)
                 ->from(route('shop.checkout.index'))
-                ->post(route('shop.checkout.place-order'), ['payment_method_id' => $qris->id])
+                ->post(route('shop.checkout.place-order'), ['payment_method_id' => $qris->id, 'expected_total' => $badAmount])
                 ->assertRedirect(route('shop.checkout.index'))
                 ->assertSessionHasErrors('payment');
 
@@ -695,5 +697,110 @@ final class QrislyCheckoutTest extends TestCase
 
             Http::assertNothingSent();
         }
+    }
+
+    public function test_qrisly_never_presents_a_qr_whose_unique_code_crosses_the_cap(): void
+    {
+        $this->qrislyKeys(paymentKey: '');
+        $order = $this->qrisOrder(9_999_001);
+
+        // Contract shape: QRISLY adds its unique code to the amount.
+        Http::fake([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
+                'success' => true,
+                'data' => ['history_id' => 9002, 'qris_string' => 'QRISLY-OVER', 'original_amount' => 9_999_001, 'final_amount' => 10_000_123],
+            ]),
+        ]);
+
+        try {
+            resolve(CreateKomercePayment::class)->handle($order, ['payment_type' => 'qris', 'driver' => 'komerce']);
+            $this->fail('A QR above Rp10.000.000 was presented.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('10,000,000', $e->getMessage());
+        }
+
+        $this->assertSame(0, PaymentTransaction::query()->where('order_id', $order->id)->count());
+        $this->assertNull(data_get(json_decode((string) $order->fresh()->getRawOriginal('metadata'), true), 'komerce.payment_instructions'));
+    }
+
+    public function test_qrisly_leaves_room_below_the_cap_for_its_unique_code(): void
+    {
+        $this->qrislyKeys(paymentKey: '');
+        $country = Country::factory()->create();
+        $zone = Zone::factory()->create(['is_enabled' => true]);
+        $zone->countries()->attach($country->id);
+        $qris = PaymentMethod::factory()->create(['slug' => 'komerce-qris', 'title' => 'QRIS', 'driver' => 'komerce', 'is_enabled' => true, 'metadata' => json_encode(['payment_type' => 'qris'])]);
+        $zone->paymentMethods()->attach($qris->id);
+        Http::fake();
+
+        $method = resolve(FetchPaymentMethods::class)->handle($country->id)[0];
+        $this->assertSame('QRIS hanya untuk total maksimal Rp9.999.001. Pilih metode lain.', PaymentMethodCatalog::amountOutOfRange($method, 10_000_000));
+
+        $order = $this->qrisOrder(10_000_000);
+
+        try {
+            resolve(CreateKomercePayment::class)->handle($order, ['payment_type' => 'qris', 'driver' => 'komerce']);
+            $this->fail('QRISLY was asked for a QR its unique code could push above the cap.');
+        } catch (RuntimeException) {
+        }
+
+        Http::assertNothingSent();
+
+        // With the Payment API on, that order gets the Payment API's QR, for exactly its amount.
+        $this->qrislyKeys(paymentKey: 'payment-key');
+        Http::swap(new Factory);
+        Http::fake([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
+                'success' => true,
+                'data' => ['payment_id' => 'KOMPAY-10M', 'qris_string' => 'PAYMENT-API-QRIS', 'expiry_date' => '2026-08-04 23:00:00', 'amount' => 10_000_000],
+            ]),
+        ]);
+
+        $instructions = resolve(CreateKomercePayment::class)->handle($order, ['payment_type' => 'qris', 'driver' => 'komerce']);
+
+        $this->assertSame('payment_api', $instructions['provider']);
+        $this->assertSame(10_000_000, $instructions['amount']);
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/qrisly/'));
+    }
+
+    public function test_an_unmarked_payment_api_qris_keeps_its_provider_above_the_old_qrisly_limit(): void
+    {
+        $this->qrislyKeys(paymentKey: 'payment-key');
+        $method = PaymentMethod::factory()->create(['slug' => 'komerce-qris', 'driver' => 'komerce', 'metadata' => json_encode(['payment_type' => 'qris'])]);
+        $order = Order::factory()->create([
+            'currency_code' => 'IDR',
+            'price_amount' => 100_000_001,
+            'payment_method_id' => $method->id,
+            'metadata' => json_encode(['komerce' => ['payment_ref' => 'legacy-reference', 'payment_type' => 'qris']]),
+        ]);
+
+        // Issued before charges were tagged: QRISLY then took QRIS only up to Rp100.000.000.
+        $this->assertSame('payment_api', KomercePaymentProvider::resolve($order));
+    }
+
+    private function qrislyKeys(string $paymentKey): void
+    {
+        config()->set('komerce.payment_api_key', $paymentKey);
+        config()->set('komerce.qrisly_api_key', 'qrisly-key');
+        config()->set('komerce.qrisly_qris_id', '18');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
+        config()->set('komerce.webhook_secret', 'webhook-secret');
+    }
+
+    private function qrisOrder(int $amount): Order
+    {
+        $method = PaymentMethod::factory()->create(['driver' => 'komerce', 'is_enabled' => true]);
+        $order = Order::factory()->create([
+            'price_amount' => $amount,
+            'currency_code' => 'IDR',
+            'payment_method_id' => $method->id,
+            'customer_id' => User::factory()->create(['phone_number' => '081234567890'])->id,
+            'payment_status' => PaymentStatus::Pending,
+            'status' => OrderStatus::New,
+        ]);
+        OrderItem::factory()->create(['order_id' => $order->id, 'name' => 'Produk Premium', 'quantity' => 1, 'unit_price_amount' => $amount]);
+
+        return $order;
     }
 }

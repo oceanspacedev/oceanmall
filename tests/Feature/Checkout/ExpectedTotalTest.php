@@ -6,11 +6,15 @@ namespace Tests\Feature\Checkout;
 
 use App\Models\Product;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Sanctum\Sanctum;
+use Shopper\Cart\Actions\CreateOrderFromCartAction;
+use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\DiscountApplyTo;
 use Shopper\Core\Enum\DiscountEligibility;
 use Shopper\Core\Enum\DiscountRequirement;
@@ -25,6 +29,8 @@ use Shopper\Core\Models\Order;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Price;
 use Shopper\Core\Models\Setting;
+use Shopper\Core\Models\TaxRate;
+use Shopper\Core\Models\TaxZone;
 use Shopper\Core\Models\Zone;
 use Tests\TestCase;
 
@@ -122,6 +128,25 @@ final class ExpectedTotalTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('step', 2)->where('selectedDeliveryOption', null));
     }
 
+    public function test_app_asks_for_the_courier_again_when_its_quote_changed_or_disappeared(): void
+    {
+        $this->appCheckout($this->stockedProduct(100000));
+
+        $this->option->update(['price' => 20000]);
+
+        $data = $this->getJson('/api/v1/checkout')->assertOk()->json('data');
+        $this->assertSame(20000, $data['shipping_rates'][0]['amount']);
+        $this->assertNull($data['shipping_option']);
+
+        $this->postJson('/api/v1/checkout/shipping-option', ['service_code' => (string) $this->option->id])->assertOk();
+        $this->option->update(['is_enabled' => false]);
+
+        $this->getJson('/api/v1/checkout')->assertOk()->assertJsonPath('data.shipping_option', null);
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 120000])
+            ->assertUnprocessable();
+        $this->assertSame(0, Order::query()->count());
+    }
+
     public function test_app_refuses_a_raised_price_and_checkout_then_shows_the_new_total(): void
     {
         $product = $this->stockedProduct(100000);
@@ -175,6 +200,155 @@ final class ExpectedTotalTest extends TestCase
             ->assertJsonPath('message', 'Kode promo RAME10 sudah tidak berlaku. Total pesananmu sekarang Rp115.000. Periksa lagi sebelum membuat pesanan.');
         $this->assertSame(0, Order::query()->count());
         $this->assertSame(115000, $this->appShownTotal());
+    }
+
+    public function test_a_promo_that_ends_while_the_order_is_written_is_never_committed(): void
+    {
+        $endsAt = now()->addMinute();
+        $this->coupon('JAM10', endsAt: $endsAt);
+        $this->appCheckout($this->stockedProduct(100000), coupon: 'JAM10');
+        $this->assertSame(105000, $this->appShownTotal());
+
+        // Shopper's order writer prices the cart again: the promo ends between the two.
+        Cart::retrieved(static function () use ($endsAt): void {
+            if (in_array(CreateOrderFromCartAction::class, array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), 'class'), true)) {
+                Carbon::setTestNow($endsAt->copy()->addSecond());
+            }
+        });
+
+        try {
+            $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 105000])
+                ->assertStatus(422)
+                ->assertJsonPath('message', 'Kode promo JAM10 sudah tidak berlaku. Total pesananmu sekarang Rp115.000. Periksa lagi sebelum membuat pesanan.');
+        } finally {
+            Carbon::setTestNow();
+        }
+
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(0, (int) Discount::query()->where('code', 'JAM10')->value('total_use'));
+    }
+
+    public function test_web_refuses_an_order_without_the_confirmed_total(): void
+    {
+        $product = $this->stockedProduct(100000);
+        $this->webCheckout($product);
+
+        foreach ([[], ['expected_total' => null]] as $total) {
+            $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, ...$total])
+                ->assertSessionHasErrors('expected_total');
+        }
+
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    public function test_a_total_sent_as_digits_is_compared_as_rupiah(): void
+    {
+        $this->webCheckout($this->stockedProduct(100000));
+        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => '115000'])
+            ->assertSessionHasNoErrors();
+
+        $this->appCheckout($this->stockedProduct(100000));
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => '115000'])
+            ->assertCreated();
+
+        $this->assertSame([115000, 115000], Order::query()->orderBy('id')->pluck('price_amount')->map(fn ($amount): int => (int) $amount)->all());
+    }
+
+    public function test_app_refuses_an_explicit_empty_total(): void
+    {
+        $this->appCheckout($this->stockedProduct(100000));
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => null])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('expected_total');
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    public function test_an_order_whose_final_total_leaves_the_payment_method_range_is_refused(): void
+    {
+        config(['komerce.payment_api_key' => '', 'komerce.qrisly_api_key' => 'test-only', 'komerce.qrisly_qris_id' => '18', 'komerce.qrisly_unique_amount' => false]);
+        $this->payment->update(['title' => 'QRIS', 'slug' => 'komerce-qris', 'driver' => 'komerce', 'metadata' => json_encode(['payment_type' => 'qris'])]);
+        $product = $this->stockedProduct(9985000);
+        $this->appCheckout($product);
+        $this->assertSame(10000000, $this->appShownTotal());
+
+        // An app build without expected_total, after a Rp1 price rise.
+        $this->setPrice($product, 9985001);
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'QRIS hanya untuk total maksimal Rp10.000.000. Pilih metode lain.');
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(10, $product->fresh()->stock);
+    }
+
+    public function test_a_lapsed_promo_is_cleared_on_review_so_the_shown_total_can_be_confirmed(): void
+    {
+        $taxZone = TaxZone::query()->create(['country_id' => $this->inventory->country_id, 'is_tax_inclusive' => false]);
+        TaxRate::query()->create(['tax_zone_id' => $taxZone->id, 'name' => 'PPN', 'code' => 'PPN', 'rate' => 11, 'is_default' => true, 'is_combinable' => false]);
+        $discount = $this->coupon('PPN10');
+        $this->appCheckout($this->stockedProduct(100000), coupon: 'PPN10');
+        $this->assertSame(114900, $this->appShownTotal());
+
+        $discount->update(['is_active' => false]);
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 114900])
+            ->assertUnprocessable();
+
+        // 100.000 + 11% PPN + 15.000 shipping, nothing left of the promo.
+        $this->assertSame(126000, $this->appShownTotal());
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 126000])
+            ->assertCreated()
+            ->assertJsonPath('data.amount', 126000);
+    }
+
+    public function test_a_promo_dropped_at_order_time_is_named_even_when_the_total_did_not_change(): void
+    {
+        $discount = $this->coupon('IMPAS10');
+        $product = $this->stockedProduct(100000);
+        $this->appCheckout($product, coupon: 'IMPAS10');
+        $this->assertSame(105000, $this->appShownTotal());
+
+        $discount->update(['is_active' => false]);
+        $this->setPrice($product, 90000);
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 105000])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Kode promo IMPAS10 sudah tidak berlaku. Total pesananmu sekarang Rp105.000. Periksa lagi sebelum membuat pesanan.');
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    public function test_a_promo_that_ran_out_is_named_with_the_new_total(): void
+    {
+        $discount = $this->coupon('HABIS10', limit: 1);
+        $this->appCheckout($this->stockedProduct(100000), coupon: 'HABIS10');
+
+        // Another buyer takes the last use.
+        $discount->update(['total_use' => 1]);
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 105000])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Kode promo HABIS10 sudah tidak berlaku. Total pesananmu sekarang Rp115.000. Periksa lagi sebelum membuat pesanan.');
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(1, (int) $discount->fresh()->total_use);
+    }
+
+    private function coupon(string $code, ?CarbonInterface $endsAt = null, int $limit = 10): Discount
+    {
+        return Discount::query()->create([
+            'code' => $code, 'is_active' => true, 'type' => DiscountType::Percentage, 'value' => 10,
+            'apply_to' => DiscountApplyTo::Order->value, 'min_required' => DiscountRequirement::None->value,
+            'eligibility' => DiscountEligibility::Everyone->value, 'usage_limit' => $limit, 'total_use' => 0,
+            'start_at' => now()->subDay(), 'end_at' => $endsAt ?? now()->addDay(),
+        ]);
+    }
+
+    private function webCheckout(Product $product): void
+    {
+        $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
+        $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
     }
 
     private function webShownTotal(): int

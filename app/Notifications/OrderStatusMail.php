@@ -25,7 +25,7 @@ use Throwable;
  * fail with) the mail transport: the in-app notification
  * (OrderStatusNotification) is stored at once, the mail is retried by the
  * queue worker. Sent only by App\Actions\Notify\NotifyOrderCustomer, which
- * decides once per order and type.
+ * decides once per order, type and ref.
  *
  * It is the buyer's copy of the order: items, totals, address, the parcels
  * once shipped, how to pay while unpaid, and who sells. It is written when
@@ -40,9 +40,13 @@ final class OrderStatusMail extends Notification implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [60, 300];
 
+    /**
+     * @param  array{reason?: string, notes?: string, return_id?: int, amount?: string, method?: string}  $context
+     */
     public function __construct(
         private readonly Order $order,
         private readonly OrderNotificationType $type,
+        private readonly array $context = [],
     ) {
         $this->afterCommit();
     }
@@ -89,8 +93,8 @@ final class OrderStatusMail extends Notification implements ShouldQueue
             ->markdown('mail.order-status', [
                 'title' => $this->type->title(),
                 'greeting' => $firstName !== '' ? "Halo {$firstName}," : 'Halo,',
-                'body' => $this->type->body($number),
-                'payment' => in_array($this->type, [OrderNotificationType::AwaitingPayment, OrderNotificationType::OrderPlaced], true)
+                'body' => $this->type->body($number, $this->context),
+                'payment' => in_array($this->type, [OrderNotificationType::AwaitingPayment, OrderNotificationType::OrderPlaced, OrderNotificationType::ProofRejected], true)
                     ? $this->paymentPanel($order, $money)
                     : null,
                 'items' => $order->items->map(static fn ($item): array => [

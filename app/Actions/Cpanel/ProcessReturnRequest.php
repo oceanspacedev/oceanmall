@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Actions\Cpanel;
 
+use App\Actions\Notify\NotifyOrderCustomer;
 use App\Actions\Orders\RecordOrderRefund;
+use App\Enums\OrderNotificationType;
 use App\Models\OrderNote;
 use App\Models\OrderReturnRequest;
 use App\Models\OrderShipment;
@@ -22,11 +24,14 @@ use Shopper\Core\Models\OrderRefund;
 
 final readonly class ProcessReturnRequest
 {
-    public function __construct(private RecordOrderRefund $recordRefund) {}
+    public function __construct(
+        private RecordOrderRefund $recordRefund,
+        private NotifyOrderCustomer $notifyOrderCustomer,
+    ) {}
 
     public function approve(OrderReturnRequest $returnRequest, User $actor, ?string $notes = null): OrderReturnRequest
     {
-        return DB::transaction(static function () use ($returnRequest, $actor, $notes): OrderReturnRequest {
+        return DB::transaction(function () use ($returnRequest, $actor, $notes): OrderReturnRequest {
             $locked = self::lockFor($returnRequest, OrderReturnRequest::STATUS_APPROVED);
 
             $locked->forceFill([
@@ -43,13 +48,15 @@ final readonly class ProcessReturnRequest
                 'body' => sprintf('Permintaan retur #%d disetujui.', $locked->id),
             ]);
 
+            $this->notifyCustomer($locked, OrderNotificationType::ReturnApproved, ['notes' => trim((string) $notes)]);
+
             return $locked->refresh();
         });
     }
 
     public function reject(OrderReturnRequest $returnRequest, User $actor, string $reason): OrderReturnRequest
     {
-        return DB::transaction(static function () use ($returnRequest, $actor, $reason): OrderReturnRequest {
+        return DB::transaction(function () use ($returnRequest, $actor, $reason): OrderReturnRequest {
             $locked = self::lockFor($returnRequest, OrderReturnRequest::STATUS_REJECTED);
 
             $locked->forceFill([
@@ -66,13 +73,15 @@ final readonly class ProcessReturnRequest
                 'body' => sprintf('Permintaan retur #%d ditolak: %s', $locked->id, trim($reason)),
             ]);
 
+            $this->notifyCustomer($locked, OrderNotificationType::ReturnRejected, ['reason' => trim($reason)]);
+
             return $locked->refresh();
         });
     }
 
     public function restock(OrderReturnRequest $returnRequest, User $actor, ?int $inventoryId = null): OrderReturnRequest
     {
-        return DB::transaction(static function () use ($returnRequest, $actor, $inventoryId): OrderReturnRequest {
+        return DB::transaction(function () use ($returnRequest, $actor, $inventoryId): OrderReturnRequest {
             $locked = OrderReturnRequest::query()->lockForUpdate()->findOrFail($returnRequest->id);
 
             if ($locked->restocked_at !== null) {
@@ -136,6 +145,8 @@ final readonly class ProcessReturnRequest
                 'metadata' => ['return_request_id' => $locked->id, 'inventory_id' => $inventoryId],
             ]);
 
+            $this->notifyCustomer($locked, OrderNotificationType::ReturnReceived, []);
+
             return $locked->refresh();
         });
     }
@@ -166,6 +177,19 @@ final readonly class ProcessReturnRequest
 
             return $refund;
         });
+    }
+
+    /**
+     * @param  array{reason?: string, notes?: string}  $context
+     */
+    private function notifyCustomer(OrderReturnRequest $returnRequest, OrderNotificationType $type, array $context): void
+    {
+        $this->notifyOrderCustomer->handle(
+            Order::query()->findOrFail($returnRequest->order_id),
+            $type,
+            'return_request:'.$returnRequest->id,
+            ['return_id' => $returnRequest->id, ...$context],
+        );
     }
 
     private static function lockFor(OrderReturnRequest $returnRequest, string $status): OrderReturnRequest

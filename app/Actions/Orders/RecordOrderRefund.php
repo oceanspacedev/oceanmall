@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Actions\Orders;
 
+use App\Actions\Notify\NotifyOrderCustomer;
+use App\Enums\OrderNotificationType;
 use App\Models\OrderNote;
 use App\Models\PaymentDispute;
 use App\Models\User;
@@ -24,6 +26,14 @@ final class RecordOrderRefund
     /** order_refunds.amount is a 32-bit integer column. */
     public const MAX_AMOUNT = 2_147_483_647;
 
+    /** How each refund method reads to the buyer. */
+    private const METHOD_LABELS = [
+        'manual_bank_transfer' => 'transfer bank',
+        'gateway' => 'metode pembayaran semula',
+    ];
+
+    public function __construct(private readonly NotifyOrderCustomer $notifyOrderCustomer) {}
+
     public function handle(
         Order $order,
         int $amount,
@@ -42,7 +52,7 @@ final class RecordOrderRefund
         $cleanReason = trim($reason) !== '' ? trim($reason) : 'Refund pesanan';
         $driverCode = (string) ($order->paymentMethod?->driver ?: 'manual');
 
-        return DB::transaction(static function () use (
+        return DB::transaction(function () use (
             $order,
             $amount,
             $cleanReason,
@@ -192,6 +202,16 @@ final class RecordOrderRefund
                     'amount' => $amount,
                 ],
             ]);
+
+            $this->notifyOrderCustomer->handle(
+                $lockedOrder,
+                OrderNotificationType::Refunded,
+                'refund:'.$refund->id,
+                array_filter([
+                    'amount' => shopper_money_format($amount, (string) $lockedOrder->currency_code),
+                    'method' => self::METHOD_LABELS[$method] ?? null,
+                ]),
+            );
 
             return $refund;
         });

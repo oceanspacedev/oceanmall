@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Actions\Cpanel;
 
+use App\Actions\Account\UploadPaymentProof;
+use App\Actions\Notify\NotifyOrderCustomer;
 use App\Actions\Orders\ClaimBankTransfer;
 use App\Actions\Orders\MarkOrderPaid;
+use App\Enums\OrderNotificationType;
 use App\Models\OrderNote;
 use App\Models\OrderPaymentProof;
 use App\Models\User;
@@ -23,6 +26,8 @@ final readonly class VerifyPaymentProof
     public function __construct(
         private MarkOrderPaid $markOrderPaid,
         private ClaimBankTransfer $claimBankTransfer,
+        private UploadPaymentProof $uploadPaymentProof,
+        private NotifyOrderCustomer $notifyOrderCustomer,
     ) {}
 
     public function approve(
@@ -117,7 +122,7 @@ final readonly class VerifyPaymentProof
 
     public function reject(OrderPaymentProof $proof, User $actor, string $reason): OrderPaymentProof
     {
-        return DB::transaction(static function () use ($proof, $actor, $reason): OrderPaymentProof {
+        return DB::transaction(function () use ($proof, $actor, $reason): OrderPaymentProof {
             $proof = OrderPaymentProof::query()->lockForUpdate()->findOrFail($proof->id);
 
             if ($proof->status !== OrderPaymentProof::STATUS_PENDING) {
@@ -140,6 +145,21 @@ final readonly class VerifyPaymentProof
                 'body' => sprintf('Bukti transfer #%d ditolak: %s', $proof->id, $cleanReason),
                 'metadata' => ['proof_id' => $proof->id, 'reason' => $cleanReason],
             ]);
+
+            // Only while the buyer can still act on it: a stray proof of an
+            // order already paid or cancelled changes nothing for them. Locked
+            // (after the proof, as approve does) so a payment committing now
+            // is seen before deciding.
+            $order = Order::query()->lockForUpdate()->findOrFail($proof->order_id);
+
+            if ($this->uploadPaymentProof->canUpload($order)) {
+                $this->notifyOrderCustomer->handle(
+                    $order,
+                    OrderNotificationType::ProofRejected,
+                    'payment_proof:'.$proof->id,
+                    ['reason' => $cleanReason],
+                );
+            }
 
             return $proof->refresh();
         });

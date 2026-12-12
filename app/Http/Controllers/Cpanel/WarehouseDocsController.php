@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Cpanel;
 
-use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Http\Controllers\Controller;
 use App\Models\OrderShipment;
-use App\Shipping\ShipmentMetadata;
+use App\Shipping\ParcelHandover;
 use App\Support\OrderPaymentType;
 use App\Support\OrderShipmentOpsPresenter;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
@@ -22,6 +22,8 @@ use Shopper\Core\Models\Order;
  */
 final class WarehouseDocsController extends Controller
 {
+    public function __construct(private readonly ParcelHandover $handover) {}
+
     public function pickList(Request $request): View
     {
         Gate::authorize('print-shipment-label');
@@ -119,12 +121,12 @@ final class WarehouseDocsController extends Controller
     }
 
     /**
-     * Goods to pick, per warehouse holding the order's live parcels (not
-     * cancelled, not replaced by a reship). Goods no live parcel covers are
-     * listed under "Gudang belum ditentukan".
+     * Goods to pick, per warehouse holding a live parcel the courier does not
+     * have yet (ParcelHandover). Goods no live parcel covers are listed under
+     * "Gudang belum ditentukan", unless the order already left without parcels.
      *
      * @param  Collection<int, Order>  $orders
-     * @return list<array{name: string, items: list<array{name: string, sku: string, qty: int, orders: list<string>}>}>
+     * @return list<array{inventory_id: int|null, name: string, items: list<array{name: string, sku: string, qty: int, orders: list<string>}>}>
      */
     private function pickListByWarehouse(Collection $orders): array
     {
@@ -139,49 +141,63 @@ final class WarehouseDocsController extends Controller
         $unassigned = [];
 
         foreach ($orders as $order) {
-            $shipments = $shipmentsByOrder->get($order->id, collect());
+            $shipments = $shipmentsByOrder->get($order->id, new EloquentCollection);
+            $live = ParcelHandover::live($shipments);
+            $stale = ParcelHandover::stale($shipments);
             $itemsByKey = $order->items->keyBy(static fn ($item): string => $item->product_type.':'.$item->product_id);
-            $unpicked = $itemsByKey->map(static fn ($item): int => (int) $item->quantity)->all();
 
-            foreach ($shipments as $shipment) {
-                if (strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
-                    || ShipmentMetadata::isSupersededByReship($shipment, $shipments)) {
-                    continue;
-                }
+            if ($live->isEmpty() && $this->handover->movedShippingExists($order, $shipments->isEmpty() ? null : $stale)) {
+                continue;
+            }
 
-                $warehouse = (string) $shipment->inventory->name;
+            $uncovered = $itemsByKey->map(static fn ($item): int => (int) $item->quantity)->all();
 
+            foreach ($live as $shipment) {
                 foreach ($shipment->lines as $line) {
                     $key = $line->purchasable_type.':'.$line->purchasable_id;
 
-                    if ($itemsByKey->has($key)) {
-                        $picks[] = [$warehouse, $itemsByKey->get($key), (int) $line->qty, (string) $order->number];
-                        $unpicked[$key] -= (int) $line->qty;
+                    if (array_key_exists($key, $uncovered)) {
+                        $uncovered[$key] -= (int) $line->qty;
                     }
                 }
             }
 
-            foreach ($unpicked as $key => $qty) {
+            foreach ($this->handover->atWarehouse($order, $live, $stale) as $shipment) {
+                foreach ($shipment->lines as $line) {
+                    $key = $line->purchasable_type.':'.$line->purchasable_id;
+
+                    if ($itemsByKey->has($key)) {
+                        $picks[] = [$shipment->inventory, $itemsByKey->get($key), (int) $line->qty, (string) $order->number];
+                    }
+                }
+            }
+
+            foreach ($uncovered as $key => $qty) {
                 if ($qty > 0) {
-                    $unassigned[] = ['Gudang belum ditentukan', $itemsByKey->get($key), $qty, (string) $order->number];
+                    $unassigned[] = [null, $itemsByKey->get($key), $qty, (string) $order->number];
                 }
             }
         }
 
         $warehouses = [];
 
-        foreach ([...$picks, ...$unassigned] as [$warehouse, $item, $qty, $orderNumber]) {
+        foreach ([...$picks, ...$unassigned] as [$inventory, $item, $qty, $orderNumber]) {
+            $group = $inventory?->id ?? 'unassigned';
             $key = $item->product_type.':'.$item->product_id;
-            $warehouses[$warehouse][$key] ??= ['name' => (string) $item->name, 'sku' => $item->sku ?: '-', 'qty' => 0, 'orders' => []];
-            $warehouses[$warehouse][$key]['qty'] += $qty;
-            $warehouses[$warehouse][$key]['orders'][] = $orderNumber;
+            $warehouses[$group] ??= [
+                'inventory_id' => $inventory?->id,
+                'name' => $inventory !== null ? $inventory->name.' ('.$inventory->code.')' : 'Gudang belum ditentukan',
+                'items' => [],
+            ];
+            $warehouses[$group]['items'][$key] ??= ['name' => (string) $item->name, 'sku' => $item->sku ?: '-', 'qty' => 0, 'orders' => []];
+            $warehouses[$group]['items'][$key]['qty'] += $qty;
+            $warehouses[$group]['items'][$key]['orders'][] = $orderNumber;
         }
 
-        return array_map(
-            static fn (string $name, array $items): array => ['name' => $name, 'items' => array_values($items)],
-            array_keys($warehouses),
-            array_values($warehouses),
-        );
+        return array_values(array_map(
+            static fn (array $warehouse): array => [...$warehouse, 'items' => array_values($warehouse['items'])],
+            $warehouses,
+        ));
     }
 
     /**

@@ -15,6 +15,7 @@ use App\Payment\Contracts\ExpiresPayments;
 use App\Payment\OrderPaymentLock;
 use App\Payment\PaymentActions;
 use App\Shipping\Contracts\CancelsShipments;
+use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use Illuminate\Database\Eloquent\Collection;
@@ -22,10 +23,8 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
-use Shopper\Core\Enum\ShipmentStatus;
 use Shopper\Core\Events\Orders\OrderCancelled;
 use Shopper\Core\Models\Order;
-use Shopper\Core\Models\OrderShipping;
 
 /**
  * Staff "cancel order" (every order, provider-routed or manual / COD), routed
@@ -49,6 +48,7 @@ final readonly class CancelOrderWithProviders
         private ReleaseOrderShipmentStock $releaseStock,
         private NotifyOrderCustomer $notifyOrderCustomer,
         private ShippingCapabilities $shipping,
+        private ParcelHandover $handover,
     ) {}
 
     /**
@@ -170,8 +170,8 @@ final readonly class CancelOrderWithProviders
             $order->forceFill($updates)->save();
 
             $shipments = OrderShipment::query()->where('order_id', $order->id)->get();
-            $activeShipments = $this->activeShipments($shipments);
-            $staleShipments = $this->staleShipments($shipments);
+            $activeShipments = ParcelHandover::live($shipments);
+            $staleShipments = ParcelHandover::stale($shipments);
 
             if ($activeShipments->isNotEmpty()) {
                 $unshipped = $this->unshippedShipments($order, $activeShipments, $staleShipments);
@@ -181,7 +181,7 @@ final readonly class CancelOrderWithProviders
                     $this->releaseStock->handle($order->refresh(), $releaseScope);
                     $this->cancelUnshippedLocalShipments($unshipped);
                 }
-            } elseif ($staleShipments->isNotEmpty() && ! $this->unmappedMovedOrderShippingExists($order, $staleShipments)) {
+            } elseif ($staleShipments->isNotEmpty() && ! $this->handover->movedShippingExists($order, $staleShipments)) {
                 $this->releaseStock->handle($order->refresh());
             }
 
@@ -216,28 +216,28 @@ final readonly class CancelOrderWithProviders
     public function hasShipped(Order $order): bool
     {
         $shipments = OrderShipment::query()->where('order_id', $order->id)->get();
-        $activeShipments = $this->activeShipments($shipments);
+        $activeShipments = ParcelHandover::live($shipments);
 
         if ($activeShipments->isEmpty()) {
-            return $this->unmappedMovedOrderShippingExists(
+            return $this->handover->movedShippingExists(
                 $order,
-                $shipments->isEmpty() ? null : $this->staleShipments($shipments),
+                $shipments->isEmpty() ? null : ParcelHandover::stale($shipments),
             );
         }
 
-        return $this->unshippedShipments($order, $activeShipments, $this->staleShipments($shipments))->count() < $activeShipments->count();
+        return $this->unshippedShipments($order, $activeShipments, ParcelHandover::stale($shipments))->count() < $activeShipments->count();
     }
 
     public function closeUnshippedLocalShipments(Order $order): void
     {
         $shipments = OrderShipment::query()->where('order_id', $order->id)->get();
-        $activeShipments = $this->activeShipments($shipments);
+        $activeShipments = ParcelHandover::live($shipments);
 
         if ($activeShipments->isEmpty()) {
             return;
         }
 
-        $unshipped = $this->unshippedShipments($order, $activeShipments, $this->staleShipments($shipments));
+        $unshipped = $this->unshippedShipments($order, $activeShipments, ParcelHandover::stale($shipments));
 
         if ($unshipped->isNotEmpty()) {
             $this->cancelUnshippedLocalShipments($unshipped);
@@ -245,145 +245,19 @@ final readonly class CancelOrderWithProviders
     }
 
     /**
-     * @param  Collection<int, OrderShipment>  $shipments
-     * @return Collection<int, OrderShipment>
-     */
-    private function activeShipments(Collection $shipments): Collection
-    {
-        return $shipments->reject(
-            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
-                || ShipmentMetadata::isSupersededByReship($shipment, $shipments),
-        )->values();
-    }
-
-    /**
-     * Cancelled or reship-superseded parcels whose historical AWBs/OrderShipping rows
-     * must not trigger hasShipped() on an active replacement parcel.
-     *
-     * @param  Collection<int, OrderShipment>  $shipments
-     * @return Collection<int, OrderShipment>
-     */
-    private function staleShipments(Collection $shipments): Collection
-    {
-        return $shipments->filter(
-            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
-                || ShipmentMetadata::isSupersededByReship($shipment, $shipments),
-        )->values();
-    }
-
-    /**
-     * Per-shipment determination for split-warehouse orders: a shipped Warehouse A
-     * keeps its stock & label untouched while an unshipped Warehouse B can still
-     * be released and cancelled. Unmapped Shopper OrderShipping rows that moved
-     * stay conservatively locked.
+     * Parcels this cancel closes locally and whose stock it releases: still in
+     * the warehouse (ParcelHandover) and without a resi. A booked resi stays
+     * with its driver (CancelShipmentsOnOrderCancelled).
      *
      * @param  Collection<int, OrderShipment>  $activeShipments
-     * @param  Collection<int, OrderShipment>  $cancelledShipments
+     * @param  Collection<int, OrderShipment>  $staleShipments
      * @return Collection<int, OrderShipment>
      */
-    private function unshippedShipments(Order $order, Collection $activeShipments, Collection $cancelledShipments): Collection
+    private function unshippedShipments(Order $order, Collection $activeShipments, Collection $staleShipments): Collection
     {
-        if ($activeShipments->isEmpty()) {
-            return new Collection;
-        }
-
-        $shippings = OrderShipping::query()->where('order_id', $order->id)->get();
-        $order->loadMissing('items');
-
-        $movedShippings = $shippings->filter(static function (OrderShipping $row): bool {
-            $hasTracking = trim((string) $row->tracking_number) !== '';
-            $status = $row->status instanceof ShipmentStatus ? $row->status->value : (string) $row->status;
-
-            return $hasTracking || ($status !== '' && $status !== ShipmentStatus::Pending->value);
-        });
-
-        $mappedShipmentIds = [];
-
-        foreach ($movedShippings as $row) {
-            $tracking = strtolower(trim((string) $row->tracking_number));
-            $matchedByTracking = $tracking !== ''
-                ? $activeShipments->first(static fn (OrderShipment $s): bool => in_array(
-                    $tracking,
-                    [strtolower(trim((string) $s->awb)), strtolower(trim((string) $s->tracking_number))],
-                    true,
-                ))
-                : null;
-
-            if ($matchedByTracking instanceof OrderShipment) {
-                $mappedShipmentIds[] = (int) $matchedByTracking->id;
-
-                continue;
-            }
-
-            if ($tracking !== '' && $cancelledShipments->contains(static fn (OrderShipment $s): bool => in_array(
-                $tracking,
-                [strtolower(trim((string) $s->awb)), strtolower(trim((string) $s->tracking_number))],
-                true,
-            ))) {
-                continue;
-            }
-
-            $linkedItems = $order->items->where('order_shipping_id', $row->id);
-            if ($linkedItems->isNotEmpty()) {
-                foreach ($activeShipments as $s) {
-                    $s->loadMissing('lines');
-                    foreach ($s->lines as $line) {
-                        if ($linkedItems->contains(static fn ($item): bool => (int) $item->product_id === (int) $line->purchasable_id && (string) $item->product_type === (string) $line->purchasable_type)) {
-                            $mappedShipmentIds[] = (int) $s->id;
-                        }
-                    }
-                }
-
-                continue;
-            }
-
-            // Unmapped moved OrderShipping (no tracking & no item link, e.g. PickedUp without tracking):
-            // conservatively treat the whole order as having left the warehouse so stock isn't double-released.
-            return new Collection;
-        }
-
-        $mappedShipmentIds = array_values(array_unique($mappedShipmentIds));
-
-        return $activeShipments->reject(static function (OrderShipment $shipment) use ($mappedShipmentIds): bool {
-            if (trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== '') {
-                return true;
-            }
-
-            return in_array((int) $shipment->id, $mappedShipmentIds, true);
-        })->values();
-    }
-
-    /**
-     * @param  Collection<int, OrderShipment>|null  $cancelledShipments
-     */
-    private function unmappedMovedOrderShippingExists(Order $order, ?Collection $cancelledShipments = null): bool
-    {
-        $cancelledTrackings = $cancelledShipments?->flatMap(static fn (OrderShipment $s): array => [
-            strtolower(trim((string) $s->awb)),
-            strtolower(trim((string) $s->tracking_number)),
-        ])->filter()->unique()->values()->all() ?? [];
-
-        return OrderShipping::query()
-            ->where('order_id', $order->id)
-            ->where(static function ($query): void {
-                $query
-                    ->where(static function ($tracked): void {
-                        $tracked->whereNotNull('tracking_number')->where('tracking_number', '!=', '');
-                    })
-                    ->orWhere(static function ($moved): void {
-                        $moved->whereNotNull('status')->where('status', '!=', ShipmentStatus::Pending->value);
-                    });
-            })
-            ->get()
-            ->contains(static function (OrderShipping $row) use ($cancelledTrackings): bool {
-                if ($cancelledTrackings === []) {
-                    return true;
-                }
-
-                $tracking = strtolower(trim((string) $row->tracking_number));
-
-                return $tracking === '' || ! in_array($tracking, $cancelledTrackings, true);
-            });
+        return $this->handover->atWarehouse($order, $activeShipments, $staleShipments)
+            ->reject(static fn (OrderShipment $shipment): bool => trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== '')
+            ->values();
     }
 
     /**

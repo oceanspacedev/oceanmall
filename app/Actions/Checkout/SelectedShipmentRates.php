@@ -136,14 +136,20 @@ final class SelectedShipmentRates
     {
         foreach ($plan->shipments as $shipmentDraft) {
             $rate = $this->forShipment($shipmentDraft, $checkout, count($plan->shipments));
-            $id = $rate['service_code'] ?? $rate['id'] ?? null;
 
-            if (($rate['driver'] ?? null) === 'manual' && ! (is_numeric($id) && CarrierOption::query()
+            if (($rate['driver'] ?? null) !== 'manual') {
+                continue;
+            }
+
+            $id = $rate['service_code'] ?? $rate['id'] ?? null;
+            $offered = is_numeric($id) && CarrierOption::query()
                 ->whereKey((int) $id)
                 ->where('is_enabled', true)
                 ->where('price', (int) ($rate['amount'] ?? $rate['price'] ?? 0))
                 ->whereHas('carrier', static fn ($carrier) => $carrier->where('is_enabled', true))
-                ->exists())) {
+                ->exists();
+
+            if (! $offered) {
                 return false;
             }
         }

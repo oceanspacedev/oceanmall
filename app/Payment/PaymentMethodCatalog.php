@@ -151,7 +151,7 @@ final class PaymentMethodCatalog
     }
 
     /**
-     * Reading the live provider catalog first and falling back to optional
+     * The provider's limits: the live catalog first, falling back to optional
      * driver-declared limits (`amountLimitsFor`) when the catalog is
      * unavailable or omits a bound.
      *

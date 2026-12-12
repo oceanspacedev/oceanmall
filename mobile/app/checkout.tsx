@@ -244,11 +244,6 @@ export default function CheckoutScreen() {
       const res = await api<{ data: CheckoutPayload }>('/checkout');
       const saved = res.data.saved_addresses ?? [];
       if (!res.data.shipping_address && saved.length > 0 && res.data.cart.lines.length > 0) {
-        // This read already told what changed in the cart; the next one has nothing new.
-        const notice = cartNotice(res.data.cart);
-        if (notice) {
-          toast.show({ message: notice, bottomOffset: TOAST_OFFSET });
-        }
         // Like marketplace apps: start from the primary saved address.
         const primary = saved.find((row) => row.shipping_default) ?? saved[0];
         try {
@@ -258,6 +253,11 @@ export default function CheckoutScreen() {
             timeoutMs: PROVIDER_TIMEOUT_MS,
           });
           applyCheckout(applied.data);
+          // The first read told what changed in the cart; this payload came after it.
+          const notice = cartNotice(res.data.cart);
+          if (notice) {
+            toast.show({ message: notice, bottomOffset: TOAST_OFFSET });
+          }
           return;
         } catch (e) {
           // Surface why the default saved address could not be used; fall back to manual selection.

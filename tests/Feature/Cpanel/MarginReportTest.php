@@ -14,6 +14,7 @@ use App\Models\Price;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\FinanceReportService;
+use App\Support\OrderTotalSplit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -48,21 +49,21 @@ final class MarginReportTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** @return array<string, array{int, bool}> */
+    /** @return array<string, array{int, bool, bool|null}> */
     public static function orders(): array
     {
         return [
-            'PPN added to the price' => [100000, true],
-            'PPN added to the price, no parcel rows' => [100000, false],
-            'PPN inside the price' => [111000, true],
-            'PPN inside the price, no parcel rows' => [111000, false],
+            'PPN added to the price' => [100000, true, null],
+            'PPN added to the price, recorded at checkout' => [100000, false, false],
+            'PPN inside the price' => [111000, true, null],
+            'PPN inside the price, recorded at checkout' => [111000, false, true],
         ];
     }
 
     #[DataProvider('orders')]
-    public function test_gross_profit_leaves_out_shipping_and_ppn(int $unitPrice, bool $parcelRow): void
+    public function test_gross_profit_leaves_out_shipping_and_ppn(int $unitPrice, bool $parcelRow, ?bool $checkoutTaxInclusive): void
     {
-        $order = $this->paidOrder($unitPrice, $parcelRow);
+        $order = $this->paidOrder($unitPrice, $parcelRow, checkoutTaxInclusive: $checkoutTaxInclusive);
 
         $report = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now());
 
@@ -117,7 +118,7 @@ final class MarginReportTest extends TestCase
     public function test_gross_profit_keeps_the_freight_the_buyer_paid(int $freightPaid, int $rateToday): void
     {
         $option = CarrierOption::factory()->create(['price' => $freightPaid]);
-        $order = $this->paidOrder(100000, $freightPaid > 0, freight: $freightPaid);
+        $order = $this->paidOrder(100000, true, freight: $freightPaid);
         $order->update(['shipping_option_id' => $option->id]);
         $option->update(['price' => $rateToday]);
 
@@ -171,15 +172,15 @@ final class MarginReportTest extends TestCase
         $this->actingAs($admin)
             ->get(route('shopper.reports.finance'))
             ->assertOk()
-            ->assertSee('1 pesanan tidak menyimpan rincian PPN per barang');
+            ->assertSee('1 pesanan memakai ongkir & PPN perkiraan');
         $csv = $this->actingAs($admin)
             ->get(route('cpanel.reports.finance.export', ['tab' => 'margin', 'format' => 'csv', 'from' => now()->subDay()->toDateString(), 'to' => now()->toDateString()]))
             ->streamedContent();
-        $this->assertStringContainsString('Tidak tersimpan: PPN dianggap di dalam harga', $csv);
+        $this->assertStringContainsString('Perkiraan: PPN dianggap di dalam harga', $csv);
         Livewire::actingAs($admin)
             ->test(OrderSummary::class, ['order' => $order])
             ->assertViewHas('ppnProven', false)
-            ->assertSee('Rincian PPN tidak tersimpan');
+            ->assertSee('Ongkir & PPN perkiraan');
     }
 
     /** @return array<string, array{int}> */
@@ -276,6 +277,54 @@ final class MarginReportTest extends TestCase
     }
 
     /**
+     * Zero stored PPN is the country's zone too: checkout may have added the
+     * province's Rp12.210. The parcel's Rp15.000 does not leave Rp138.210
+     * minus the goods, so nothing is proven.
+     */
+    public function test_zero_stored_ppn_the_parcel_freight_contradicts_proves_nothing(): void
+    {
+        $order = $this->paidOrder(111000, true, taxLine: false);
+        $order->update(['price_amount' => 138210, 'tax_amount' => 0]);
+
+        $row = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now())['rows'][0];
+
+        $this->assertSame([27210, 0, false], [$row['shipping'], $row['ppn'], $row['ppn_proven']]);
+        Livewire::actingAs($this->admin())
+            ->test(OrderSummary::class, ['order' => $order->fresh()])
+            ->assertSeeInOrder(['Biaya kirim paket', '15.000', 'Ongkir dalam total (perkiraan)', '27.210']);
+    }
+
+    /**
+     * Without a recorded freight, the country's tax line cannot tell Rp27.210
+     * freight with Rp11.000 PPN inside the prices from a province checkout's
+     * Rp15.000 freight and Rp12.210 PPN added on top. Every place that shows
+     * the split says it is an estimate.
+     */
+    public function test_tax_lines_without_a_recorded_freight_prove_nothing(): void
+    {
+        $order = $this->paidOrder(111000, false);
+        $order->update(['price_amount' => 138210]);
+        $reports = resolve(FinanceReportService::class);
+
+        $row = $reports->profitAndMargin(now()->subDay(), now())['rows'][0];
+
+        $this->assertSame([27210, 11000, 100000, false], [$row['shipping'], $row['ppn'], $row['item_revenue'], $row['ppn_proven']]);
+        $this->assertSame(1, $reports->promoRoi(now()->subDay(), now())['summary']['unproven_orders']);
+        $admin = $this->admin();
+        $this->actingAs($admin)
+            ->get(route('shopper.reports.finance'))
+            ->assertOk()
+            ->assertSeeInOrder([$order->number, 'Rp 27.210 *', 'Rp 11.000 *']);
+        $csv = $this->actingAs($admin)
+            ->get(route('cpanel.reports.finance.export', ['tab' => 'margin', 'format' => 'csv', 'from' => now()->subDay()->toDateString(), 'to' => now()->toDateString()]))
+            ->streamedContent();
+        $this->assertStringContainsString('Perkiraan: PPN dianggap di dalam harga', $csv);
+        Livewire::actingAs($admin)
+            ->test(OrderSummary::class, ['order' => $order->fresh()])
+            ->assertSeeInOrder(['Pengiriman (perkiraan)', '27.210', 'Pajak (perkiraan)', '11.000']);
+    }
+
+    /**
      * Promo ROI uses the same goods revenue as the margin tab, estimate
      * included: it says how many of a coupon's orders it estimated.
      */
@@ -299,9 +348,10 @@ final class MarginReportTest extends TestCase
         $this->assertStringContainsString('Pesanan Margin Perkiraan', $csv);
     }
 
-    private function paidOrder(int $unitPrice, bool $parcelRow, int $freight = 15000, bool $taxLine = true): Order
+    private function paidOrder(int $unitPrice, bool $parcelRow, int $freight = 15000, bool $taxLine = true, ?bool $checkoutTaxInclusive = null): Order
     {
         $order = Order::factory()->create([
+            'metadata' => $checkoutTaxInclusive === null ? null : json_encode([OrderTotalSplit::CHECKOUT_TOTALS => ['shipping' => $freight, 'tax_inclusive' => $checkoutTaxInclusive]]),
             'number' => 'ORD-MRG-'.uniqid(),
             'customer_id' => User::factory()->create()->id,
             'currency_code' => 'IDR',

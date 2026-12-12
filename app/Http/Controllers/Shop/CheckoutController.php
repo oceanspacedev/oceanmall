@@ -175,9 +175,9 @@ final class CheckoutController extends Controller
             // A picked rate the couriers now quote at another price (or no
             // longer quote) is picked again too: the page shows the quote,
             // the order charges the picked rate.
+            $selectedRates = resolve(SelectedShipmentRates::class);
             if ($shippingOption && $allocation !== null && $plan instanceof AllocationPlan
-                && (! resolve(SelectedShipmentRates::class)->coverPlan($plan, $checkout)
-                    || ! $this->pickedRatesStillQuoted($plan, $checkout, $deliveryOptionsByShipment))) {
+                && (! $selectedRates->coverPlan($plan, $checkout) || ! $selectedRates->stillQuoted($plan, $checkout, $deliveryOptionsByShipment))) {
                 session()->forget([CheckoutSession::SHIPPING_OPTION, CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT, ...self::CONFIRM_PAYMENT_KEYS]);
                 $checkout = session()->get(CheckoutSession::KEY, []);
                 $shippingOption = null;
@@ -984,28 +984,6 @@ final class CheckoutController extends Controller
                 'return_url' => route('shop.checkout.confirm-return', ['driver' => $prepared['driver']]),
             ],
         ];
-    }
-
-    /**
-     * Every package's picked rate is still quoted, at the price it was picked at.
-     *
-     * @param  array<string, mixed>  $checkout
-     * @param  array<int|string, array<int, array<string, mixed>>>  $deliveryOptionsByShipment
-     */
-    private function pickedRatesStillQuoted(AllocationPlan $plan, array $checkout, array $deliveryOptionsByShipment): bool
-    {
-        $rates = resolve(SelectedShipmentRates::class);
-
-        foreach ($plan->shipments as $shipment) {
-            $picked = $rates->forShipment($shipment, $checkout, count($plan->shipments));
-            $quote = SelectedRate::pick($deliveryOptionsByShipment[$shipment->inventory_id] ?? [], SelectedRate::optionKeyOf($picked));
-
-            if ($quote === null || (int) ($quote['amount'] ?? 0) !== (int) ($picked['amount'] ?? $picked['price'] ?? 0)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /**

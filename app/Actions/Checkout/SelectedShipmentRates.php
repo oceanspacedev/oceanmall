@@ -6,6 +6,7 @@ namespace App\Actions\Checkout;
 
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
+use App\Shipping\SelectedRate;
 use App\Support\OperatorSwitch;
 
 /**
@@ -117,6 +118,27 @@ final class SelectedShipmentRates
             if (is_string($driver) && $driver !== ''
                 && OperatorSwitch::state(OperatorSwitch::SHIPPING, $driver) !== null
                 && ! OperatorSwitch::on(OperatorSwitch::SHIPPING, $driver)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether every package's picked rate is still quoted, at the price it
+     * was picked at. A rate whose price changed or that is no longer offered
+     * is picked again before an order charges it.
+     *
+     * @param  array<int|string, array<int, array<string, mixed>>>  $quotesByShipment  Keyed by inventory id
+     */
+    public function stillQuoted(AllocationPlan $plan, mixed $checkout, array $quotesByShipment): bool
+    {
+        foreach ($plan->shipments as $shipmentDraft) {
+            $picked = $this->forShipment($shipmentDraft, $checkout, count($plan->shipments));
+            $quote = SelectedRate::pick($quotesByShipment[$shipmentDraft->inventory_id] ?? [], SelectedRate::optionKeyOf($picked));
+
+            if ($quote === null || (int) ($quote['amount'] ?? 0) !== (int) ($picked['amount'] ?? $picked['price'] ?? 0)) {
                 return false;
             }
         }

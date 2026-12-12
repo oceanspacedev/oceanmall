@@ -94,8 +94,11 @@ final class CheckoutController extends Controller
         $hasSelectedShipping = is_array($state['shipping_option'][0] ?? null)
             || (is_array($state['shipping_options_by_shipment'] ?? null) && $state['shipping_options_by_shipment'] !== []);
 
+        // A courier whose price changed or that is no longer offered is
+        // picked again, as on web checkout: the order charges the picked rate.
+        $selectedRates = resolve(SelectedShipmentRates::class);
         if ($hasSelectedShipping && $quotePlan instanceof AllocationPlan
-            && ! resolve(SelectedShipmentRates::class)->coverPlan($quotePlan, $state)) {
+            && (! $selectedRates->coverPlan($quotePlan, $state) || ! $selectedRates->stillQuoted($quotePlan, $state, $ratesByShipment))) {
             unset($state['shipping_option'], $state['shipping_options_by_shipment'], $state['allocation_plan']);
             $this->checkoutState->put($user, $state);
         }

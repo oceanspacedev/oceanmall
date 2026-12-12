@@ -12,14 +12,10 @@ use App\Models\Product;
 use App\Models\User;
 use Closure;
 use Illuminate\Contracts\Cache\Lock;
-use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Client\Request;
-use Illuminate\Session\CacheBasedSessionHandler;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Cart\Models\Cart;
@@ -28,6 +24,7 @@ use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\PaymentMethod;
+use Tests\Feature\E2E\VendorPackageTier\Support\Concerns\InteractsWithBrowserSession;
 use Tests\Feature\E2E\VendorPackageTier\Support\KomerceHttpFakeBuilder;
 use Tests\Feature\E2E\VendorPackageTier\Support\VendorPackageTierTestCase;
 
@@ -45,6 +42,8 @@ use Tests\Feature\E2E\VendorPackageTier\Support\VendorPackageTierTestCase;
  */
 final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
 {
+    use InteractsWithBrowserSession;
+
     /**
      * Komerce Delivery's regular tariffs for the next quote it is asked for;
      * null answers an outage.
@@ -68,12 +67,6 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
     private ?Closure $whileQuoting = null;
 
     private Product $product;
-
-    /** The id of the web buyer's session (inBrowserSession()). */
-    private string $browserSession = '';
-
-    /** Where the web buyer's session is saved (inBrowserSession()). */
-    private string $sessionStore = 'database';
 
     /** The order lock another submit of the same cart holds. */
     private ?Lock $otherSubmit = null;
@@ -648,65 +641,6 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
         }
 
         $tab->save();
-    }
-
-    /**
-     * The web buyer's browser: every request carries the same session
-     * cookie, and the session is saved in the database, or in a cache store
-     * as Redis keeps it.
-     *
-     * @param  'database'|'cache'  $store
-     */
-    private function inBrowserSession(string $store = 'database'): void
-    {
-        $this->sessionStore = $store;
-
-        if ($store === 'cache') {
-            $this->app['session']->extend('cache', fn (Application $app): CacheBasedSessionHandler => new CacheBasedSessionHandler(
-                $app['cache']->store('array'),
-                (int) config('session.lifetime'),
-            ));
-        }
-
-        config(['session.driver' => $store]);
-        $this->app['session']->forgetDrivers();
-        $this->app->forgetInstance('session.store');
-
-        $this->browserSession = Str::random(40);
-        $this->withCookie((string) config('session.cookie'), $this->browserSession);
-    }
-
-    /**
-     * The session the store holds under this id; null when it holds none.
-     *
-     * @return array<string, mixed>|null
-     */
-    private function storedSession(string $id): ?array
-    {
-        $payload = $this->sessionStore === 'cache'
-            ? Cache::store('array')->get($id)
-            : DB::table('sessions')->where('id', $id)->value('payload');
-
-        if (! is_string($payload) || $payload === '') {
-            return null;
-        }
-
-        return (array) json_decode($this->sessionStore === 'cache' ? $payload : (string) base64_decode($payload), true);
-    }
-
-    private function endStoredSession(string $id): void
-    {
-        $this->sessionStore === 'cache'
-            ? Cache::store('array')->forget($id)
-            : DB::table('sessions')->where('id', $id)->delete();
-    }
-
-    /**
-     * @param  array<string, mixed>|null  $session
-     */
-    private function signsIn(?array $session): bool
-    {
-        return $session !== null && collect(array_keys($session))->contains(static fn (string $key): bool => str_starts_with($key, 'login_web_'));
     }
 
     /**

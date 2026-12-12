@@ -265,7 +265,7 @@ final class ConfirmBeforeOrderTest extends TestCase
         // A's payment was for A to Budi: it goes back, it never pays for B.
         $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']))
             ->assertRedirect(route('shop.checkout.index', ['step' => 3]))
-            ->assertSessionHasErrors(['payment' => 'Isi checkout berubah setelah pembayaran kartu ini disiapkan, jadi pembayaran Rp65.000 tidak dipakai untuk pesanan. Dananya kami kembalikan ke kartumu. Periksa checkout lalu bayar lagi.']);
+            ->assertSessionHasErrors(['payment' => 'Isi checkout berubah setelah pembayaran kartu ini disiapkan. Pembayaran Rp65.000 tidak dipakai untuk pesanan: sudah kami batalkan dan dananya kembali ke kartumu sesuai waktu proses bank. Periksa checkout lalu bayar lagi.']);
         $this->assertSame(['card_1' => 65000], $this->driver->refunded);
         $this->assertSame(0, Order::query()->count());
 

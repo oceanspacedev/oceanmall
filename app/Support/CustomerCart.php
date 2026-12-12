@@ -10,6 +10,7 @@ use App\Models\Channel;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
+use App\Payment\ConfirmFirstAttempts;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -187,7 +188,8 @@ final class CustomerCart
     private function useExistingCustomerCart(User $user): void
     {
         // The checkout in this session was made for the cart it held before.
-        session()->forget([CheckoutSession::KEY, ...CheckoutSession::CONFIRM_PAYMENT_KEYS, 'checkout_cart_id']);
+        ConfirmFirstAttempts::dropForm();
+        session()->forget([CheckoutSession::KEY, 'checkout_cart_id']);
 
         $existing = $this->findCustomer($user);
 

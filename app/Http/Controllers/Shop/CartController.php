@@ -10,6 +10,7 @@ use App\CheckoutSession;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Payment\ConfirmFirstAttempts;
 use App\Support\CustomerCart;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -183,10 +184,7 @@ final class CartController extends Controller
 
     private function invalidateCheckoutSession(): void
     {
-        session()->forget([
-            CheckoutSession::KEY,
-            ...CheckoutController::CONFIRM_PAYMENT_KEYS,
-            'stripe_order_number',
-        ]);
+        ConfirmFirstAttempts::dropForm();
+        session()->forget([CheckoutSession::KEY, 'stripe_order_number']);
     }
 }

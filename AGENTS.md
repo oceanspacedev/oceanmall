@@ -50,9 +50,15 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   (`whereUuid`). The pgsql connection sets the session time zone to the app's (`DB_TIMEZONE`).
 - **Checkout state is voided when what it was quoted for changes.** Saving the shipping address (web
   and API), changing the cart, and absorbing / adopting a guest cart forget the picked delivery option,
-  allocation plan and payment. `CreateOrder::planMatchesCart()` is the backstop: an order is refused
-  (422 "Your cart changed...") unless the plan lists exactly the cart's products and quantities.
+  allocation plan and payment (web checkout keeps them when the same address is saved again).
+  `CreateOrder::planMatchesCart()` is the backstop: an order is refused (422 "Your cart
+  changed...") unless the plan lists exactly the cart's products and quantities.
   `NotifyOrderCustomer` is best effort and runs after commit: it never throws into its caller.
+  A confirm-first card attempt (`App\Payment\ConfirmFirstAttempt`) freezes its `CheckoutPurchase`
+  (lines, unit prices, coupon, address, rates, total, payment method) when prepared. Its return writes
+  the order from that frozen checkout only while the session's purchase hash is the same; otherwise
+  it is reversed once and the buyer told. Dropping its form never drops it (`ConfirmFirstAttempts`,
+  at most 10 open per session, none evicted; a pre-deploy `confirm_payment` form is kept too).
 - **Storefront pages pass Eloquent models to Inertia as-is: every serialised attribute is public.**
   `App\Models\Price` hides `cost_amount` (returned by `HasProductPricing::prices()` on Product and
   ProductVariant); read the attribute directly in staff code. Do not load prices for a storefront page

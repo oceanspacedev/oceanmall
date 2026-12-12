@@ -84,8 +84,11 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   answers 503 when the payment cannot be verified so it is delivered again; `ConfirmOrderReceived`
   needs every non-cancelled parcel shipped. Staff confirming a bank transfer (proof approval, the order
   page's mark-paid) must enter the mutation reference and claim it, plus the proof file's SHA-256, in
-  `payment_claims` (unique) through `ClaimBankTransfer`, inside the capture transaction after locking
-  the order; COD remittance claims nothing. Order mails (`OrderStatusMail`) and the verification mail
+  `payment_claims` (unique; a reference is claimed as the SHA-256 of its canonical form, new input
+  is capped at 120 characters) through `ClaimBankTransfer`, inside the capture transaction after
+  locking the order; COD remittance claims nothing. On a store that already took manual payments the
+  `2026_12_12_000200` migration pauses manual confirmations until `php artisan payments:claim-transfers`
+  runs after every old web worker stopped (README "Upgrading: klaim mutasi bank"). Order mails (`OrderStatusMail`) and the verification mail
   (`QueuedVerifyEmail`) are QUEUED: a worker must run everywhere; `OrderStatusNotification` is the
   in-app (database) notification only.
 - **Test suite is green as of 2026-11-27 (1364 tests; older notes: 1045 on 2026-11-25, 538 on 2026-11-18).**

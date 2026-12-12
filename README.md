@@ -229,6 +229,21 @@ Rollback: `php artisan migrate:rollback` menulis origin dari `inventory_shipping
 
 **Rilis berikutnya (contract)** akan menghapus kolom `sh_inventories.rajaongkir_origin_id` (dan migration `2026_08_03_093940` yang menambahkannya bisa dilipat saat squash), setelah tidak ada lagi instance atau job rilis lama. Jangan menulis kode baru yang membaca kolom itu.
 
+### Upgrading: klaim mutasi bank (`payment_claims`)
+
+Migration `2026_12_12_000200` membuat tabel `payment_claims`: satu mutasi bank dan satu file bukti transfer hanya melunasi satu pesanan (`ClaimBankTransfer`). Instance web rilis lama tetap bisa menyetujui transfer **tanpa** klaim sampai semuanya diganti. Karena itu, di toko yang sudah punya pembayaran manual, migration ini **menjeda konfirmasi transfer manual** di kode baru (setujui bukti di antrean, di panel pesanan, dan "Tandai lunas"): staf melihat "Konfirmasi transfer manual sedang dijeda ...". Pelunasan COD tidak ikut dijeda. Instalasi baru tanpa data pembayaran tidak dijeda.
+
+Urutan deploy:
+
+1. `php artisan migrate` (jeda aktif).
+2. Naikkan instance web baru, lalu **hentikan semua instance web / worker Octane rilis lama** dan tunggu request yang sedang berjalan selesai. Selama jendela ini instance lama masih bisa menyetujui transfer; minta staf finance menunda konfirmasi transfer sampai langkah 3 selesai.
+3. `php artisan payments:claim-transfers`: hash file bukti lama, klaim semua referensi dan file yang sudah dikonfirmasi (juga yang disetujui instance lama setelah migrate), lalu buka lagi konfirmasi manual. Aman dijalankan ulang.
+4. Cek log `payment_claims backfill:`. Bukti disetujui yang filenya hilang, dan referensi atau file yang melunasi lebih dari satu pesanan, harus dicocokkan finance dengan rekening koran: data lama yang hilang bukan bukti keunikan.
+
+Deploy stop-the-world (`php artisan down` → hentikan worker → migrate → kode baru → `php artisan payments:claim-transfers` → `php artisan up`) paling sederhana.
+
+Klaim tidak pernah dilepas, juga setelah refund: refund bukan bukti mutasi itu boleh melunasi pesanan lain. Referensi yang tercatat di pesanan yang salah dikoreksi lewat koreksi akuntansi yang tercatat, bukan dengan referensi pengganti atau menghapus klaim.
+
 ### Komerce module: environment
 
 | Variable | Keterangan |

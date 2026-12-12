@@ -243,7 +243,7 @@ final class BankMutationReuseTest extends TestCase
         $sameFile = $this->legacyProof($this->order(), 'screenshot-bytes', OrderPaymentProof::STATUS_PENDING);
         $sameReference = $this->proof($this->order(), UploadedFile::fake()->image('baru.jpg'));
 
-        $this->runPaymentClaimsMigration();
+        $this->upgrade();
 
         $staff = $this->admin();
         $verify = resolve(VerifyPaymentProof::class);
@@ -293,7 +293,7 @@ final class BankMutationReuseTest extends TestCase
         $twice = $this->legacyProof($this->order(), 'b', OrderPaymentProof::STATUS_APPROVED, 'mutasi-ganda');
         Log::spy();
 
-        $this->runPaymentClaimsMigration();
+        $this->upgrade();
 
         Log::shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => str_contains($message, 'file')
             && $context['proof_ids'] === [$gone->id]);
@@ -317,7 +317,7 @@ final class BankMutationReuseTest extends TestCase
         $viaOrderPage = $this->order();
         $this->confirmWithOldCode($viaOrderPage, 'BCA-INIT-4680', ['verified_by' => $staff->id]);
 
-        $this->runPaymentClaimsMigration();
+        $this->upgrade();
 
         $verify = resolve(VerifyPaymentProof::class);
         $this->assertRefused(
@@ -342,7 +342,7 @@ final class BankMutationReuseTest extends TestCase
         $this->confirmWithOldCode($this->order(), $prefix.'-B', ['verified_by' => $staff->id], initiate: false);
         Log::spy();
 
-        $this->runPaymentClaimsMigration();
+        $this->upgrade();
 
         Log::shouldNotHaveReceived('warning');
     }
@@ -512,6 +512,13 @@ final class BankMutationReuseTest extends TestCase
     private function runPaymentClaimsMigration(): void
     {
         (require database_path('migrations/2026_12_12_000200_create_payment_claims_table.php'))->up();
+    }
+
+    /** The deploy: migrate, then claim once the old workers are gone. */
+    private function upgrade(): void
+    {
+        $this->runPaymentClaimsMigration();
+        $this->artisan('payments:claim-transfers')->assertSuccessful();
     }
 
     private function assertRefused(callable $approve, string $message): void

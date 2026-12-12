@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\Setting;
 
 /**
  * One bank transfer settles one order. Staff confirming a transfer (proof
@@ -18,7 +19,8 @@ use Shopper\Core\Models\Order;
  * inside the transaction that captures the payment, after locking the
  * order: a refused claim writes no capture and a failed capture keeps no
  * claim. COD remittance claims nothing: one courier remittance settles many
- * orders.
+ * orders. While an upgrade waits to claim what the previous release
+ * confirmed (pause()), every confirmation is refused.
  */
 final class ClaimBankTransfer
 {
@@ -27,6 +29,19 @@ final class ClaimBankTransfer
     public const string PROOF_FILE = 'proof_file';
 
     public const int MAX_REFERENCE_LENGTH = 120;
+
+    /** Shopper setting present while payments:claim-transfers has not run. */
+    private const string PAUSED_SETTING = 'manual_transfer_claims_pending';
+
+    public static function pause(): void
+    {
+        Setting::query()->updateOrCreate(['key' => self::PAUSED_SETTING], ['display_name' => 'Manual transfer claims pending', 'value' => true, 'locked' => true]);
+    }
+
+    public static function resume(): void
+    {
+        Setting::query()->where('key', self::PAUSED_SETTING)->delete();
+    }
 
     /**
      * The staff-entered mutation reference, trimmed. Refuses one the bank
@@ -64,6 +79,10 @@ final class ClaimBankTransfer
 
     public function handle(Order $order, string $reference, ?OrderPaymentProof $proof = null): void
     {
+        if (Setting::query()->where('key', self::PAUSED_SETTING)->exists()) {
+            throw new RuntimeException('Konfirmasi transfer manual sedang dijeda sampai pembaruan pencocokan mutasi selesai. Hubungi admin toko.');
+        }
+
         $holder = $this->claim(self::REFERENCE, self::referenceClaim($reference), $order);
 
         if ($holder !== null) {

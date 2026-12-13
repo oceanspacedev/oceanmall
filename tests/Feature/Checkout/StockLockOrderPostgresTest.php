@@ -52,6 +52,8 @@ final class StockLockOrderPostgresTest extends PostgresRaceTestCase
         Http::preventStrayRequests();
         Http::fake();
 
+        // Checkout sells in IDR only (CheckoutCurrency): shopper_currency() is IDR.
+        $this->sellInRupiah();
         $currency = Currency::query()->where('code', shopper_currency())->first()
             ?? Currency::factory()->create(['code' => shopper_currency(), 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
         $country = Country::query()->where('cca2', 'ID')->first() ?? Country::factory()->create(['cca2' => 'ID']);

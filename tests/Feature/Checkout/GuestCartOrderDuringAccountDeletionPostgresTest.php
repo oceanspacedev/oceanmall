@@ -38,6 +38,8 @@ final class GuestCartOrderDuringAccountDeletionPostgresTest extends PostgresRace
     public function test_the_deletion_waits_for_the_order_at_the_customer(): void
     {
         Http::preventStrayRequests();
+        // Checkout sells in IDR only (CheckoutCurrency): shopper_currency() is IDR.
+        $this->sellInRupiah();
         $code = shopper_currency();
         $currency = Currency::query()->where('code', $code)->first()
             ?? Currency::factory()->create(['code' => $code, 'name' => $code, 'symbol' => $code, 'format' => '1,234.56']);

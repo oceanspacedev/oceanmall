@@ -101,6 +101,8 @@ final class CartChangesDuringOrderPostgresTest extends PostgresRaceTestCase
      */
     private function cartReadyToOrder(): array
     {
+        // Checkout sells in IDR only (CheckoutCurrency): shopper_currency() is IDR.
+        $this->sellInRupiah();
         $code = shopper_currency();
         $currency = Currency::query()->where('code', $code)->first()
             ?? Currency::factory()->create(['code' => $code, 'name' => $code, 'symbol' => $code, 'format' => '1,234.56']);

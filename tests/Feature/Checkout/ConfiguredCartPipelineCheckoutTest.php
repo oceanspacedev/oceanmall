@@ -6,12 +6,15 @@ namespace Tests\Feature\Checkout;
 
 use App\Models\Product;
 use App\Models\User;
+use App\Support\CartPricing;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Sanctum\Sanctum;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Pipelines\ApplyDiscounts;
 use Shopper\Cart\Pipelines\Calculate;
 use Shopper\Cart\Pipelines\CalculateLines;
@@ -27,6 +30,7 @@ use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderTaxLine;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Price;
 use Shopper\Core\Models\Setting;
@@ -36,16 +40,25 @@ use Shopper\Core\Models\Zone;
 use Tests\TestCase;
 
 /**
- * config/shopper/cart.php lets a store remove or reorder the steps of the
- * cart pipeline that prices an order. Checkout prices the cart with the same
- * steps in the same order (CartPricing::quote()), so the total the buyer is
- * shown is the total the order charges, and the order is placed.
+ * config/shopper/cart.php lets a store remove the tax step of the cart
+ * pipeline that prices an order, or run it before the coupon. Checkout
+ * prices the cart with the same steps in the same order
+ * (CartPricing::quote()), so the total the buyer is shown is the total the
+ * order charges, and the order is placed. Every tax record of the order says
+ * what that pricing charged: the order's tax, each item's tax and its tax
+ * lines, and whether the PPN sat inside the prices (checkout_totals, which
+ * the order page, the API and the mails label from). A pipeline that totals
+ * before it taxes charges no PPN it then records, so it is refused.
  *
  * Before, the quote always ran Shopper's default steps: with the tax step
  * removed, checkout showed Rp70.500 for a Rp50.000 item and Rp15.000 freight,
  * Shopper charged Rp65.000, and place order refused (422) on every reload.
+ * Then Shopper's CreateOrderTaxLinesAction taxed each item again by the
+ * country's zone before the coupon: a tax-free order's item carried Rp5.500
+ * PPN, and a LAMA10 order's item Rp5.500 against the Rp4.950 charged.
  *
- * One product at Rp50.000, PPN 11% on top, Rp15.000 store delivery.
+ * One product at Rp50.000, PPN 11% (on top unless the row says included),
+ * Rp15.000 store delivery.
  */
 final class ConfiguredCartPipelineCheckoutTest extends TestCase
 {
@@ -97,33 +110,45 @@ final class ConfiguredCartPipelineCheckoutTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{0: list<class-string>, 1: string|null, 2: int, 3: int}>
+     * @return iterable<string, array{0: list<class-string>, 1: string|null, 2: bool, 3: int, 4: int}>
      */
     public static function pipelines(): iterable
     {
         $default = [CalculateLines::class, ApplyDiscounts::class, CalculateTax::class, Calculate::class];
         $untaxed = [CalculateLines::class, ApplyDiscounts::class, Calculate::class];
         $taxFirst = [CalculateLines::class, CalculateTax::class, ApplyDiscounts::class, Calculate::class];
-        $totalFirst = [CalculateLines::class, ApplyDiscounts::class, Calculate::class, CalculateTax::class];
 
-        // pipeline, coupon, total shown and charged, PPN recorded
-        yield 'default, no coupon' => [$default, null, 70500, 5500];
-        yield 'default, LAMA10' => [$default, 'LAMA10', 64950, 4950];
-        yield 'tax step removed, no coupon' => [$untaxed, null, 65000, 0];
-        yield 'tax step removed, LAMA10' => [$untaxed, 'LAMA10', 60000, 0];
-        yield 'tax before the coupon, no coupon' => [$taxFirst, null, 70500, 5500];
-        yield 'tax before the coupon, LAMA10' => [$taxFirst, 'LAMA10', 64950, 4950];
-        yield 'total before the tax, no coupon' => [$totalFirst, null, 65000, 5500];
-        yield 'total before the tax, LAMA10' => [$totalFirst, 'LAMA10', 60000, 4950];
+        // pipeline, coupon, PPN included in the prices, total shown and charged, PPN recorded
+        yield 'default, no coupon' => [$default, null, false, 70500, 5500];
+        yield 'default, LAMA10' => [$default, 'LAMA10', false, 64950, 4950];
+        yield 'default, LAMA10, PPN included' => [$default, 'LAMA10', true, 60000, 4459];
+        yield 'tax step removed, no coupon' => [$untaxed, null, false, 65000, 0];
+        yield 'tax step removed, LAMA10' => [$untaxed, 'LAMA10', false, 60000, 0];
+        yield 'tax before the coupon, no coupon' => [$taxFirst, null, false, 70500, 5500];
+        yield 'tax before the coupon, LAMA10' => [$taxFirst, 'LAMA10', false, 64950, 4950];
+        yield 'tax before the coupon, LAMA10, PPN included' => [$taxFirst, 'LAMA10', true, 60000, 4459];
+    }
+
+    public function test_a_pipeline_that_totals_before_it_taxes_is_refused(): void
+    {
+        config(['shopper.cart.pipelines.cart' => [CalculateLines::class, ApplyDiscounts::class, Calculate::class, CalculateTax::class]]);
+        Sanctum::actingAs(User::factory()->create());
+        $this->postJson('/api/v1/cart/items', ['product_id' => $this->product->id, 'quantity' => 1])->assertOk();
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('ends with '.Calculate::class);
+
+        resolve(CartPricing::class)->quote(Cart::query()->sole());
     }
 
     /**
      * @param  list<class-string>  $pipeline
      */
     #[DataProvider('pipelines')]
-    public function test_the_app_checkout_shows_the_total_the_order_charges(array $pipeline, ?string $coupon, int $total, int $tax): void
+    public function test_the_app_checkout_shows_the_total_the_order_charges(array $pipeline, ?string $coupon, bool $inclusive, int $total, int $tax): void
     {
         config(['shopper.cart.pipelines.cart' => $pipeline]);
+        TaxZone::query()->update(['is_tax_inclusive' => $inclusive]);
         Sanctum::actingAs(User::factory()->create());
         $this->postJson('/api/v1/cart/items', ['product_id' => $this->product->id, 'quantity' => 1])->assertOk();
 
@@ -144,17 +169,23 @@ final class ConfiguredCartPipelineCheckoutTest extends TestCase
 
         $order = Order::query()->sole();
         $this->assertSame($shown, (int) $order->price_amount);
-        $this->assertSame($tax, (int) $order->tax_amount);
         $this->assertSame($coupon, $order->discount_code);
+        $this->assertTaxRecords($order, $tax, $inclusive);
+
+        $this->getJson('/api/v1/orders/'.$order->number)
+            ->assertOk()
+            ->assertJsonPath('data.breakdown.tax', $tax)
+            ->assertJsonPath('data.breakdown.tax_inclusive', $inclusive);
     }
 
     /**
      * @param  list<class-string>  $pipeline
      */
     #[DataProvider('pipelines')]
-    public function test_the_web_checkout_shows_the_total_the_order_charges(array $pipeline, ?string $coupon, int $total, int $tax): void
+    public function test_the_web_checkout_shows_the_total_the_order_charges(array $pipeline, ?string $coupon, bool $inclusive, int $total, int $tax): void
     {
         config(['shopper.cart.pipelines.cart' => $pipeline]);
+        TaxZone::query()->update(['is_tax_inclusive' => $inclusive]);
         $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
         $this->post(route('shop.cart.add'), ['product_id' => $this->product->id, 'quantity' => 1])->assertSessionHasNoErrors();
 
@@ -181,7 +212,22 @@ final class ConfiguredCartPipelineCheckoutTest extends TestCase
 
         $order = Order::query()->sole();
         $this->assertSame($shown, (int) $order->price_amount);
-        $this->assertSame($tax, (int) $order->tax_amount);
+        $this->assertTaxRecords($order, $tax, $inclusive);
+    }
+
+    /**
+     * The order, its item and the item's tax lines record the PPN checkout
+     * charged, and checkout_totals whether it sat inside the prices.
+     */
+    private function assertTaxRecords(Order $order, int $tax, bool $inclusive): void
+    {
+        $item = $order->items()->sole();
+
+        $this->assertSame($tax, (int) $order->tax_amount, 'The order records the PPN charged.');
+        $this->assertSame($tax, (int) $item->tax_amount, 'The item records the PPN charged.');
+        $this->assertSame($tax, (int) OrderTaxLine::query()->where('taxable_type', $item->getMorphClass())->where('taxable_id', $item->id)->sum('amount'), 'The item\'s tax lines add up to the PPN charged.');
+        $this->assertSame($tax === 0 ? 0 : 1, OrderTaxLine::query()->count(), 'One PPN line when PPN was charged, none otherwise.');
+        $this->assertSame($inclusive, json_decode((string) $order->getRawOriginal('metadata'), true)['checkout_totals']['tax_inclusive'] ?? null);
     }
 
     /**

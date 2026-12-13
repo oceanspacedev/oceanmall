@@ -170,6 +170,29 @@ final class ExpectedTotalTest extends TestCase
             ->assertJsonPath('data.amount', 165000);
     }
 
+    /**
+     * A refused order changes nothing: the catalog price it compared against
+     * is written to the cart only in the order's transaction, which the
+     * refusal rolls back. Before, place order wrote the new unit price before
+     * it took the cart lock, so a refused submit still repriced the cart.
+     */
+    public function test_a_refused_order_leaves_the_cart_s_prices_as_they_were(): void
+    {
+        $product = $this->stockedProduct(100000);
+        $this->appCheckout($product);
+        $cart = Cart::query()->sole();
+        $this->assertSame(115000, $this->appShownTotal());
+
+        $this->setPrice($product, 150000);
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 115000])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Harga di keranjangmu berubah. Total pesananmu sekarang Rp165.000. Periksa lagi sebelum membuat pesanan.');
+
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(100000, (int) $cart->lines()->sole()->unit_price_amount, 'The refused order repriced the cart.');
+    }
+
     public function test_app_builds_that_send_no_expected_total_still_place_orders(): void
     {
         $product = $this->stockedProduct(100000);

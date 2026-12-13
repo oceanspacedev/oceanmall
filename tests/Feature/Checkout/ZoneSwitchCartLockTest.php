@@ -105,4 +105,36 @@ final class ZoneSwitchCartLockTest extends TestCase
         $this->assertSame($cart->id, $statements[0][3][0] ?? null);
         $this->assertContains(true, array_map(static fn (array $statement): bool => str_starts_with($statement[2], 'update "sh_carts"'), $statements), 'The coupon is dropped in the same transaction.');
     }
+
+    /**
+     * A login on another tab merged the session's guest cart into the
+     * customer's cart and deleted it after the switch read it: the switch
+     * has no cart to move. Before, it answered 404 (ModelNotFoundException).
+     */
+    public function test_a_country_switch_whose_guest_cart_a_login_merged_meanwhile_moves_nothing(): void
+    {
+        $guest = Cart::query()->create(['currency_code' => 'IDR']);
+        $guest->lines()->create(['purchasable_type' => $this->product->getMorphClass(), 'purchasable_id' => $this->product->id, 'quantity' => 1, 'unit_price_amount' => 50000]);
+        $merged = false;
+        $base = DB::transactionLevel();
+
+        Event::listen(QueryExecuted::class, static function (QueryExecuted $query) use ($guest, $base, &$merged): void {
+            if ($merged || DB::transactionLevel() > $base || ! str_starts_with($query->sql, 'select * from "sh_carts" where "sh_carts"."id" = ?')) {
+                return;
+            }
+
+            $merged = true;
+            $guest->lines()->delete();
+            $guest->delete();
+        });
+
+        $this->withSession(['zone_country_code' => 'ID', (string) config('shopper.cart.session.key', 'shopper_cart') => $guest->id])
+            ->patch(route('shop.zone.update'), ['country_code' => 'TL'])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertTrue($merged, 'The switch read the session cart.');
+        $this->assertSame('TL', session('zone_country_code'));
+        $this->assertSame(0, Cart::query()->count());
+    }
 }

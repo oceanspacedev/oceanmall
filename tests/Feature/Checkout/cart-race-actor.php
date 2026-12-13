@@ -15,8 +15,10 @@ declare(strict_types=1);
  *        php cart-race-actor.php login-merge <user id> <guest cart token>
  *        php cart-race-actor.php current-cart <user id>     (the app's cart, no guest token)
  *        php cart-race-actor.php place-order <user id> <payment method id>   (the app's place order)
+ *        php cart-race-actor.php delete-account <user id>   (the customer deletes the account)
  */
 
+use App\Actions\Account\DeleteCustomerAccount;
 use App\Actions\Cart\ApplyCartCoupon;
 use App\Actions\Cart\ChangeCartLines;
 use App\Actions\Cart\RemoveCartCoupon;
@@ -63,6 +65,7 @@ try {
         })(User::query()->findOrFail($id)),
         'login-merge' => ['outcome' => resolve(CustomerCart::class)->current(User::query()->findOrFail($id), (string) $subjectId)->id],
         'current-cart' => ['outcome' => resolve(CustomerCart::class)->current(User::query()->findOrFail($id))->id],
+        'delete-account' => ['outcome' => var_export(resolve(DeleteCustomerAccount::class)->handle(User::query()->findOrFail($id)), true)],
         'place-order' => (static function (User $user) use ($app, $subjectId): array {
             Sanctum::actingAs($user);
             $response = $app->make(HttpKernel::class)->handle(Request::create(

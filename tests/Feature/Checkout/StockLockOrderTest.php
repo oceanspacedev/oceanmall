@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Checkout;
 
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,70 +26,146 @@ use Shopper\Core\Models\Zone;
 use Tests\TestCase;
 
 /**
- * An order holds the stock rows of everything it reserves in one fixed
- * order (by table, then id) before Shopper reserves the lines in cart order.
- * Two orders of the same products, added to their carts in opposite orders,
- * then wait for each other at the first product instead of each holding the
- * product the other needs (PostgreSQL 40P01; StockLockOrderPostgresTest
- * replays it with two sessions). SQLite drops the FOR UPDATE, so this pins
- * the statement: the products' ids, ascending, before any reservation.
+ * An order holds the stock rows of everything it reserves in the store's
+ * one stock lock order (App\Support\StockLock: products by id, then
+ * variants by id) before Shopper reserves the lines in cart order. Two
+ * orders of the same products added in opposite orders, or an order and a
+ * staff allocation move, then wait at the first row instead of each holding
+ * a row the other needs (PostgreSQL 40P01; StockLockOrderPostgresTest and
+ * StaffMoveDuringOrderPostgresTest replay them with two sessions). SQLite
+ * drops the FOR UPDATE, so this pins the statements.
+ *
+ * Before, the order locked by table name: sh_product_variants before
+ * sh_products, the reverse of a staff move of a product and then a variant.
  */
 final class StockLockOrderTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_an_order_holds_its_products_in_id_order_before_shopper_reserves_them_in_cart_order(): void
+    private Currency $currency;
+
+    private Inventory $inventory;
+
+    private CarrierOption $option;
+
+    private PaymentMethod $payment;
+
+    protected function setUp(): void
     {
+        parent::setUp();
+
         Http::preventStrayRequests();
         Http::fake();
 
-        $currency = Currency::query()->where('code', 'IDR')->first()
+        $this->currency = Currency::query()->where('code', 'IDR')->first()
             ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
         $country = Country::factory()->create(['cca2' => 'ID']);
-        $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
+        $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $this->currency->id]);
         $zone->countries()->attach($country->id);
         $carrier = Carrier::query()->create(['name' => 'Kurir Toko', 'slug' => 'manual', 'driver' => 'manual', 'is_enabled' => true]);
         $zone->carriers()->attach($carrier->id);
-        $option = CarrierOption::query()->create(['carrier_id' => $carrier->id, 'zone_id' => $zone->id, 'name' => 'Reguler', 'price' => 15000, 'is_enabled' => true]);
-        $payment = PaymentMethod::factory()->create(['title' => 'Transfer Bank', 'slug' => 'bank-transfer', 'driver' => 'manual', 'is_enabled' => true]);
-        $zone->paymentMethods()->attach($payment->id);
-        $inventory = Inventory::factory()->create(['is_default' => true, 'country_id' => $country->id]);
-        Setting::query()->updateOrCreate(['key' => 'default_currency_id'], ['value' => $currency->id]);
+        $this->option = CarrierOption::query()->create(['carrier_id' => $carrier->id, 'zone_id' => $zone->id, 'name' => 'Reguler', 'price' => 15000, 'is_enabled' => true]);
+        $this->payment = PaymentMethod::factory()->create(['title' => 'Transfer Bank', 'slug' => 'bank-transfer', 'driver' => 'manual', 'is_enabled' => true]);
+        $zone->paymentMethods()->attach($this->payment->id);
+        $this->inventory = Inventory::factory()->create(['is_default' => true, 'country_id' => $country->id]);
+        Setting::query()->updateOrCreate(['key' => 'default_currency_id'], ['value' => $this->currency->id]);
         Cache::flush();
+    }
 
-        [$first, $second] = array_map(static function () use ($currency, $inventory): Product {
-            $product = Product::factory()->standard()->create(['published_at' => now()->subDay(), 'weight_value' => 0.5, 'weight_unit' => 'kg']);
-            $product->mutateStock($inventory->id, 10);
-            Price::query()->create(['priceable_type' => $product->getMorphClass(), 'priceable_id' => $product->id, 'amount' => 50000, 'currency_id' => $currency->id]);
+    public function test_an_order_holds_its_products_in_id_order_before_shopper_reserves_them_in_cart_order(): void
+    {
+        [$first, $second] = [$this->stockedProduct(), $this->stockedProduct()];
 
-            return $product;
-        }, [1, 2]);
-
-        Sanctum::actingAs(User::factory()->create());
         // The higher id first: Shopper reserves the lines in this order.
-        $this->postJson('/api/v1/cart/items', ['product_id' => $second->id, 'quantity' => 1])->assertOk();
-        $this->postJson('/api/v1/cart/items', ['product_id' => $first->id, 'quantity' => 1])->assertOk();
-        $this->postJson('/api/v1/checkout/shipping-address', [
-            'first_name' => 'Budi', 'last_name' => 'Santoso', 'street_address' => 'Jl. Merdeka 1',
-            'postal_code' => '45153', 'city' => 'Cirebon', 'state' => 'Jawa Barat', 'phone_number' => '081234567890',
-        ])->assertOk();
-        $this->postJson('/api/v1/checkout/shipping-option', ['service_code' => (string) $option->id])->assertOk();
+        $statements = $this->placeOrderOf([['product_id' => $second->id], ['product_id' => $first->id]]);
 
-        $statements = [];
-        Event::listen(QueryExecuted::class, static function (QueryExecuted $query) use (&$statements): void {
-            $statements[] = [$query->sql, $query->bindings];
-        });
-
-        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $payment->id])->assertCreated();
-
-        $products = preg_quote(shopper_table('products'), '/');
-        $hold = collect($statements)->search(static fn (array $statement): bool => preg_match('/^select "id" from "'.$products.'" where "id" in \(.+\) order by "id" asc( for update)?$/', $statement[0]) === 1);
-        $reserve = collect($statements)->search(static fn (array $statement): bool => str_starts_with($statement[0], 'insert into "'.shopper_table('inventory_histories').'"'));
+        $hold = $this->lockOf($statements, shopper_table('products'));
+        $reserve = $this->firstReservation($statements);
 
         $this->assertIsInt($hold, 'The order never held its products before Shopper reserved them.');
         $this->assertIsInt($reserve, 'The order reserved stock.');
         $this->assertLessThan($reserve, $hold, 'The products are held before the first reservation.');
         $this->assertSame([$first->id, $second->id], array_map(intval(...), $statements[$hold][1]), 'The products are held lowest id first.');
         $this->assertSame(2, Order::query()->sole()->items()->count());
+    }
+
+    public function test_an_order_holds_a_product_before_a_variant_whatever_the_cart_order(): void
+    {
+        $phone = $this->stockedProduct();
+        $black = ProductVariant::query()->create(['product_id' => $phone->id, 'name' => 'Hitam', 'sku' => 'PH-BLK', 'weight_value' => 0.5, 'weight_unit' => 'kg']);
+        $black->mutateStock($this->inventory->id, 10);
+        Price::query()->create(['priceable_type' => $black->getMorphClass(), 'priceable_id' => $black->id, 'amount' => 50000, 'currency_id' => $this->currency->id]);
+        $lamp = $this->stockedProduct();
+
+        // The variant first in the cart, and its table name sorts first.
+        $statements = $this->placeOrderOf([['product_id' => $phone->id, 'variant_id' => $black->id], ['product_id' => $lamp->id]]);
+
+        $products = $this->lockOf($statements, shopper_table('products'));
+        $variants = $this->lockOf($statements, shopper_table('product_variants'));
+        $reserve = $this->firstReservation($statements);
+
+        $this->assertIsInt($products, 'The order held the product.');
+        $this->assertIsInt($variants, 'The order held the variant.');
+        $this->assertLessThan($variants, $products, 'The product is held before the variant: a staff move takes them in that order.');
+        $this->assertLessThan($reserve, $variants, 'Both are held before the first reservation.');
+        $this->assertSame([$lamp->id], array_map(intval(...), $statements[$products][1]));
+        $this->assertSame([$black->id], array_map(intval(...), $statements[$variants][1]));
+    }
+
+    /**
+     * Places the app order of these lines and returns every statement it ran.
+     *
+     * @param  list<array<string, int>>  $lines
+     * @return list<array{0: string, 1: array<int, mixed>}>
+     */
+    private function placeOrderOf(array $lines): array
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        foreach ($lines as $line) {
+            $this->postJson('/api/v1/cart/items', [...$line, 'quantity' => 1])->assertOk();
+        }
+
+        $this->postJson('/api/v1/checkout/shipping-address', [
+            'first_name' => 'Budi', 'last_name' => 'Santoso', 'street_address' => 'Jl. Merdeka 1',
+            'postal_code' => '45153', 'city' => 'Cirebon', 'state' => 'Jawa Barat', 'phone_number' => '081234567890',
+        ])->assertOk();
+        $this->postJson('/api/v1/checkout/shipping-option', ['service_code' => (string) $this->option->id])->assertOk();
+
+        $statements = [];
+        Event::listen(QueryExecuted::class, static function (QueryExecuted $query) use (&$statements): void {
+            $statements[] = [$query->sql, $query->bindings];
+        });
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id])->assertCreated();
+
+        return $statements;
+    }
+
+    /**
+     * @param  list<array{0: string, 1: array<int, mixed>}>  $statements
+     */
+    private function lockOf(array $statements, string $table): int|false
+    {
+        $table = preg_quote($table, '/');
+
+        return collect($statements)->search(static fn (array $statement): bool => preg_match('/^select "id" from "'.$table.'" where "id" in \(.+\) order by "id" asc( for update)?$/', $statement[0]) === 1);
+    }
+
+    /**
+     * @param  list<array{0: string, 1: array<int, mixed>}>  $statements
+     */
+    private function firstReservation(array $statements): int|false
+    {
+        return collect($statements)->search(static fn (array $statement): bool => str_starts_with($statement[0], 'insert into "'.shopper_table('inventory_histories').'"'));
+    }
+
+    private function stockedProduct(): Product
+    {
+        $product = Product::factory()->standard()->create(['published_at' => now()->subDay(), 'weight_value' => 0.5, 'weight_unit' => 'kg']);
+        $product->mutateStock($this->inventory->id, 10);
+        Price::query()->create(['priceable_type' => $product->getMorphClass(), 'priceable_id' => $product->id, 'amount' => 50000, 'currency_id' => $this->currency->id]);
+
+        return $product;
     }
 }

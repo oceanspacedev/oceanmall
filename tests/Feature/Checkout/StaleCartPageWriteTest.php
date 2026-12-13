@@ -143,6 +143,91 @@ final class StaleCartPageWriteTest extends TestCase
     }
 
     /**
+     * The country picked in the header of a page still showing cart A moves
+     * no cart: the selector sends the cart the page shows (shop.cart_id) and
+     * a mismatch is refused before the session's zone or any cart changes.
+     *
+     * Before, the switch moved whatever cart the session read now: B went to
+     * USD and lost its three rupiah-only units.
+     */
+    public function test_a_country_switch_from_a_page_of_the_ordered_cart_leaves_the_next_cart(): void
+    {
+        $this->sellInDollarsToo();
+        [$shown, $next] = $this->pageShowingCartTheAppOrdered();
+
+        $this->patch(route('shop.zone.update'), ['country_code' => 'US', 'cart_id' => $shown->id])->assertSessionHasErrors('cart');
+
+        $next->refresh();
+        $this->assertSame(['IDR', 3], [$next->currency_code, (int) $next->lines()->sum('quantity')], 'The cart the page never showed keeps its currency and lines.');
+        $this->assertSame('ID', session('zone_country_code'), 'The session keeps its zone.');
+
+        // Reloaded, the page names the next cart, and the switch moves it.
+        $this->get(route('shop.cart'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('shop.cart_id', $next->id));
+        $this->patch(route('shop.zone.update'), ['country_code' => 'US', 'cart_id' => $next->id])->assertSessionHasNoErrors();
+        $this->assertSame('USD', $next->refresh()->currency_code);
+    }
+
+    public function test_a_country_switch_from_a_page_that_showed_no_cart_leaves_a_cart_made_since(): void
+    {
+        $this->sellInDollarsToo();
+        $buyer = User::factory()->create();
+        $this->actingAs($buyer)->withSession(['zone_country_code' => 'ID']);
+        $this->get(route('home'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('shop.cart_id', null));
+
+        // The app fills a cart meanwhile.
+        Sanctum::actingAs($buyer);
+        $this->postJson('/api/v1/cart/items', ['product_id' => $this->product->id, 'quantity' => 3])->assertOk();
+        $cart = Cart::query()->sole();
+        $this->actingAs($buyer, 'web');
+
+        $this->patch(route('shop.zone.update'), ['country_code' => 'US', 'cart_id' => null])->assertSessionHasErrors('cart');
+        $this->assertSame(['IDR', 3], [$cart->refresh()->currency_code, (int) $cart->lines()->sum('quantity')]);
+
+        // Browsing without a cart, the page switches freely.
+        $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
+        $this->patch(route('shop.zone.update'), ['country_code' => 'US', 'cart_id' => null])->assertSessionHasNoErrors();
+        $this->assertSame('US', session('zone_country_code'));
+    }
+
+    /**
+     * A page loaded before the cart-id check (an open tab across the deploy)
+     * sends no cart_id: its cart-wide write is refused with a reload prompt,
+     * never performed on whatever cart the session reads.
+     */
+    public function test_a_cart_wide_write_without_a_cart_id_is_refused_with_a_reload_prompt(): void
+    {
+        $this->sellInDollarsToo();
+        [, $next] = $this->pageShowingCartTheAppOrdered();
+        $next->forceFill(['coupon_code' => 'LAMA10'])->save();
+        $reload = __('Halaman ini perlu dimuat ulang sebelum mengubah keranjang. Muat ulang halaman lalu coba lagi.');
+
+        $this->delete(route('shop.cart.clear'))->assertSessionHasErrors(['cart' => $reload]);
+        $this->patch(route('shop.zone.update'), ['country_code' => 'US'])->assertSessionHasErrors(['cart' => $reload]);
+        $this->delete(route('shop.cart.coupon.destroy'))->assertSessionHasErrors(['cart' => $reload]);
+        $this->post(route('shop.cart.coupon.store'), ['code' => 'LAMA10'])->assertSessionHasErrors(['cart' => $reload]);
+        $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasErrors(['cart' => $reload]);
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->payment->id])->assertSessionHasErrors(['cart' => $reload]);
+
+        $next->refresh();
+        $this->assertSame(['IDR', 3, 'LAMA10'], [$next->currency_code, (int) $next->lines()->sum('quantity'), $next->coupon_code], 'Nothing changed on the cart.');
+        $this->assertNull(CartCheckout::of($next)->shipping_address);
+        $this->assertSame('ID', session('zone_country_code'));
+        $this->assertNull(session(CheckoutSession::PAYMENT));
+    }
+
+    /**
+     * A second zone in dollars, as staff may add one.
+     */
+    private function sellInDollarsToo(): void
+    {
+        $usd = Currency::query()->where('code', 'USD')->first()
+            ?? Currency::factory()->create(['code' => 'USD', 'name' => 'US Dollar', 'symbol' => '$', 'format' => '$1,234.56']);
+        Zone::factory()->create(['is_enabled' => true, 'currency_id' => $usd->id])
+            ->countries()->attach(Country::factory()->create(['cca2' => 'US'])->id);
+        Cache::flush();
+    }
+
+    /**
      * A signed-in tab showing cart A; the app then orders A and fills cart
      * B with three units. The tab is not reloaded.
      *

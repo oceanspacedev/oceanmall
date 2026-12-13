@@ -108,6 +108,34 @@ final class CartGoneTest extends TestCase
             ->assertJsonPath('message', __('Keranjangmu sudah tidak ada. Sesi belanjamu mungkin sudah berakhir: muat ulang halaman.'));
     }
 
+    /**
+     * The address book and the cart's checkout are written in one
+     * transaction (the customer, then the cart): a save refused because the
+     * cart is gone leaves the address book as it was.
+     *
+     * Before, the address-book row and its shipping default were written
+     * before the cart was held: a refused save still gave an empty address
+     * book a default receiver, which a later checkout applied by itself.
+     */
+    public function test_a_refused_address_save_leaves_the_address_book_as_it_was(): void
+    {
+        $buyer = User::factory()->create();
+        $cart = $this->customerCart($buyer);
+        $this->actingAs($buyer)->withSession(['zone_country_code' => 'ID']);
+        $this->deletedWhileTheSaveWaits($cart);
+
+        $this->post(route('shop.checkout.shipping-address'), ['cart_id' => $cart->id, ...$this->address()])->assertSessionHasErrors('cart');
+        $this->assertSame(0, $buyer->addresses()->count(), 'Nothing was added to the address book.');
+
+        $buyer = User::factory()->create();
+        $cart = $this->customerCart($buyer);
+        Sanctum::actingAs($buyer);
+        $this->deletedWhileTheSaveWaits($cart);
+
+        $this->postJson('/api/v1/checkout/shipping-address', $this->address())->assertStatus(409);
+        $this->assertSame(0, $buyer->addresses()->count(), 'Nothing was added to the app buyer\'s address book.');
+    }
+
     public function test_a_line_change_on_a_deleted_cart_is_an_ended_cart(): void
     {
         $buyer = User::factory()->create();

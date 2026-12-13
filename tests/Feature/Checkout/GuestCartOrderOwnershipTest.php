@@ -8,8 +8,10 @@ use App\Actions\CreateOrder;
 use App\Models\CartCheckout;
 use App\Models\Product;
 use App\Models\User;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Shopper\Cart\Models\Cart;
@@ -128,6 +130,61 @@ final class GuestCartOrderOwnershipTest extends TestCase
         $this->assertSame($own->id, session((string) config('shopper.cart.session.key', 'shopper_cart')), 'The session shows it.');
     }
 
+    /**
+     * A place order for a checkout that changed since the page showed it
+     * merges nothing: the revision is checked before the guest cart joins
+     * the buyer's cart.
+     *
+     * Before, the guest cart was merged first: no order was placed, but the
+     * guest cart was gone and the buyer's cart had grown from two units to
+     * three.
+     */
+    public function test_a_stale_place_order_merges_nothing(): void
+    {
+        [$buyer, $guest] = $this->signedInSessionHoldingGuestCart();
+        $stale = CartCheckout::of($guest)->version();
+        CartCheckout::forgetDelivery($guest);
+        $own = $this->buyersOpenCartOfTwoUnits($buyer, $guest);
+
+        $this->post(route('shop.checkout.place-order'), [
+            'payment_method_id' => $this->payment->id,
+            'expected_total' => 65000,
+            'checkout_revision' => $stale,
+        ])->assertSessionHasErrors(['order' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(1, (int) $guest->refresh()->lines()->sum('quantity'), 'The guest cart is left as it was.');
+        $this->assertSame(2, (int) $own->lines()->sum('quantity'), 'The buyer\'s cart is left as it was.');
+    }
+
+    /**
+     * The revision is checked again once the merge holds both carts: a
+     * delivery voided between the first check and the hold merges nothing.
+     */
+    public function test_a_checkout_changed_before_the_merge_holds_the_carts_merges_nothing(): void
+    {
+        [$buyer, $guest] = $this->signedInSessionHoldingGuestCart();
+        $own = $this->buyersOpenCartOfTwoUnits($buyer, $guest);
+        $armed = true;
+        Event::listen(TransactionBeginning::class, static function () use ($guest, &$armed): void {
+            if ($armed) {
+                $armed = false;
+                CartCheckout::forgetDelivery($guest);
+            }
+        });
+
+        $this->post(route('shop.checkout.place-order'), [
+            'payment_method_id' => $this->payment->id,
+            'expected_total' => 65000,
+            'checkout_revision' => CartCheckout::of($guest)->version(),
+        ])->assertSessionHasErrors(['order' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+
+        $this->assertFalse($armed, 'The delivery changed while the merge waited.');
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(1, (int) $guest->refresh()->lines()->sum('quantity'), 'The guest cart is left as it was.');
+        $this->assertSame(2, (int) $own->lines()->sum('quantity'), 'The buyer\'s cart is left as it was.');
+    }
+
     public function test_the_order_refuses_rather_than_adopts_a_second_open_cart(): void
     {
         [$buyer, $guest] = $this->signedInSessionHoldingGuestCart();
@@ -198,6 +255,14 @@ final class GuestCartOrderOwnershipTest extends TestCase
         $this->assertNotNull(CartCheckout::of($guest)->shipping_option);
 
         return [$buyer, $guest];
+    }
+
+    private function buyersOpenCartOfTwoUnits(User $buyer, Cart $guest): Cart
+    {
+        $own = Cart::query()->create(['currency_code' => 'IDR', 'zone_id' => $guest->zone_id, 'customer_id' => $buyer->id]);
+        $own->lines()->create(['purchasable_type' => $this->product->getMorphClass(), 'purchasable_id' => $this->product->id, 'quantity' => 2, 'unit_price_amount' => 50000]);
+
+        return $own;
     }
 
     /**

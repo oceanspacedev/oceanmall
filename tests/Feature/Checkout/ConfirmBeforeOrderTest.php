@@ -13,6 +13,7 @@ use App\Payment\Contracts\ConfirmsBeforeOrder;
 use App\Payment\Drivers\ConfirmFirstStripeDriver;
 use App\Support\OrderPaymentType;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -639,6 +640,93 @@ final class ConfirmBeforeOrderTest extends TestCase
         $this->assertIsInt($stockLock, 'The order reserves the stock under its lock.');
         $this->assertGreaterThan($item, $stockLock, 'No stock row is locked before the order locks the product: '.$statements[$stockLock]);
         $this->assertSame(9, $order->items()->sole()->product->stockInventory($this->inventory->id));
+    }
+
+    /**
+     * The return writes the order of the cart the card was prepared for, held
+     * by its id (never the cart the session reads now), and checks the frozen
+     * purchase under that hold. A cart ordered, changed or deleted after the
+     * live check and before the hold is refused and the card paid back.
+     *
+     * Before, the return took the session's cart (cartSession()) inside its
+     * transaction: when the prepared cart A was ordered meanwhile and an
+     * identical cart B was the account's open cart, B was ordered and paid
+     * with A's card payment.
+     */
+    #[DataProvider('meanwhileAtTheHold')]
+    public function test_a_card_return_pays_only_for_the_cart_it_was_prepared_for(string $meanwhile): void
+    {
+        $this->driver->refunds = true;
+        $this->checkoutUntilPayment();
+        $prepared = Cart::query()->sole();
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id, 'cart_id' => $prepared->id])->assertSessionHasNoErrors();
+
+        $replacement = null;
+        $armed = true;
+        Event::listen(TransactionBeginning::class, function () use ($meanwhile, $prepared, &$replacement, &$armed): void {
+            if (! $armed) {
+                return;
+            }
+
+            $armed = false;
+
+            match ($meanwhile) {
+                // Ordered through the app; an identical cart is the account's open cart.
+                'ordered and replaced' => (function () use ($prepared, &$replacement): void {
+                    $prepared->forceFill(['completed_at' => now()])->save();
+                    $replacement = $prepared->replicate(['completed_at']);
+                    $replacement->save();
+                    $replacement->lines()->save($prepared->lines()->sole()->replicate(['cart_id']));
+                    $copy = CartCheckout::query()->where('cart_id', $prepared->id)->sole()->replicate(['cart_id']);
+                    $copy->cart_id = $replacement->id;
+                    $copy->save();
+                })(),
+                'changed' => $prepared->lines()->sole()->update(['quantity' => 2]),
+                'deleted' => Cart::query()->whereKey($prepared->id)->delete(),
+            };
+        });
+
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']))
+            ->assertSessionHasErrors('order');
+
+        $this->assertSame(0, Order::query()->count(), 'No order is written with this card payment.');
+        $this->assertSame(['card_1' => 65000], $this->driver->refunded, 'The card is paid back.');
+        $this->assertSame([], $this->driver->attached);
+
+        if ($replacement instanceof Cart) {
+            $this->assertNull($replacement->refresh()->completed_at, 'The cart that replaced it is left open.');
+        }
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function meanwhileAtTheHold(): array
+    {
+        return [
+            'the cart was ordered and another took its place' => ['ordered and replaced'],
+            'the cart changed' => ['changed'],
+            'the cart was deleted' => ['deleted'],
+        ];
+    }
+
+    /**
+     * A card preparation refused (here: the delivery was voided on another
+     * device) remembers no payment method: the session keeps none for the
+     * checkout it could not pay.
+     */
+    public function test_a_refused_card_preparation_remembers_no_payment(): void
+    {
+        $this->checkoutUntilPayment();
+        $cart = Cart::query()->sole();
+        CartCheckout::forgetDelivery($cart);
+        $this->assertFalse(session()->has(CheckoutSession::PAYMENT));
+
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id, 'cart_id' => $cart->id])
+            ->assertSessionHasErrors('shipping');
+
+        $this->assertFalse(session()->has(CheckoutSession::PAYMENT), 'No method is remembered for a payment that was not prepared.');
+        $this->assertSame([], $this->driver->preparedAmounts);
     }
 
     /**

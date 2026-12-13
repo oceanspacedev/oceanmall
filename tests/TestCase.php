@@ -8,6 +8,7 @@ use App\Integrations\Komerce\KomerceAddon;
 use App\Models\CartCheckout;
 use App\Shipping\SelectedRate;
 use App\Support\CartPricing;
+use App\Support\WebCart;
 use Database\Seeders\GranularPermissionsSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Cache;
@@ -93,6 +94,16 @@ abstract class TestCase extends BaseTestCase
         return $cart->lines->isEmpty()
             ? $shipping
             : (int) resolve(CartPricing::class)->quote($cart)->total + $shipping;
+    }
+
+    /**
+     * The id of the cart a web page loaded now shows (null when it shows
+     * none), which a cart-wide write from that page sends as `cart_id`
+     * (WebCart::shown()).
+     */
+    protected function shownCartId(): ?int
+    {
+        return resolve(WebCart::class)->current()?->id;
     }
 
     /**

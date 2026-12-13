@@ -1,6 +1,6 @@
 # Laporan kesiapan produksi OceanMall
 
-Laporan akhir, 2026-12-12. Branch `qa/production-readiness` (hub), berbasis `origin/staging` `de63c69`.
+Laporan akhir, 2026-12-12; audit ulang w4 ditambahkan 2026-12-13. Branch `qa/production-readiness` (hub), berbasis `origin/staging` `de63c69`.
 Laporan sementara sebelumnya ada di riwayat git file ini.
 
 ## Keputusan
@@ -55,13 +55,16 @@ keuangan harus tahu perilakunya.
 
 | Pemeriksaan | Hasil | Lokasi |
 |---|---|---|
+| PHPUnit SQLite, hub `1f484d9` (setelah audit ulang w4) | 2302 lulus, 26 dilewati (khusus PostgreSQL), 0 gagal | `reviews/w4/` |
+| PHPUnit PostgreSQL 17 subset (Checkout, Api, Tier5, Cpanel, Shop, Auth) dengan uji balapan, hub `1f484d9` | 1008/1008 | `reviews/w4/` |
+| ESLint, build, `npm run test:js` 3/3, mobile `npm test` 73/73, hub `1f484d9` | bersih | |
 | PHPUnit SQLite, hub `b087871` | 1652/1652 | `integration-runs/hub-b087871-phpunit-sqlite.txt` |
 | PHPUnit PostgreSQL 17, hub `b087871` | 1651 lulus, 1 dilewati (tes khusus SQLite) | `integration-runs/hub-b087871-phpunit-postgresql.txt` |
 | ESLint, hub `b087871` | bersih | `integration-runs/hub-b087871-lint.txt` |
 | Suite storefront Playwright di server mirip produksi (:8180, PostgreSQL, Redis) | 24/24 di `47ecf04`, sebelum perbaikan login dan sengketa; tidak diulang di `b087871` | `integration/final/step4-final-head-rerun.txt` |
 | Order sandbox Komerce dengan kupon, rekonsiliasi uang, stok, kupon | 2/2 order, 0 pelanggaran (database uji tanpa zona pajak provinsi; dengan zona provinsi, pesanan berpengiriman dilaporkan ambigu, bukan terbukti benar) | `integration/final/step2-*.txt`, `integration/final-fixes/round-3/reconcile-candidate.txt` |
 | 2FA staf dengan pengaturan produksi | lulus di `47ecf04`; perubahan login `/cpanel` sesudahnya hanya dites di PHPUnit | `integration/final/step3-staff-2fa.txt` |
-| Model TLA+ order dan pembayaran | 12/12 aturan untuk Payment API dan transfer manual; 18/18 mutan tertangkap; QRISLY 1 pelanggaran | skill `verify-order-payment-races` |
+| Model TLA+ order dan pembayaran | 12/12 aturan untuk Payment API dan transfer manual; 18/18 mutan tertangkap; QRISLY 1 pelanggaran (sama di hub `1f484d9`) | skill `verify-order-payment-races`, `reviews/w4/model-check-1f484d9.txt` |
 | Android di emulator | 28/28 skenario menurut lane; hub memutar ulang 2 alur Maestro, 1 gagal di langkah `hideKeyboard` (masalah harness) | `lanes/l4/` |
 
 Kode hub identik dengan kandidat yang direview (`git diff qa/candidate HEAD -- . ':!docs'` kosong).
@@ -133,7 +136,116 @@ Ringkasan semua defect ada di [`defects.tsv`](defects.tsv) (hub) dan
 [`lane-defects.tsv`](lane-defects.tsv) (76 temuan lane: 54 fixed, 13 needs-operator, 9 open: D-L3-009 high yang menunggu keputusan 2FA
 staf, sisanya low atau medium).
 
+## Audit ulang w4 (QRISLY, storefront, mobile, cpanel)
+
+Audit ulang 2026-12-12 atas permintaan pemilik: "cek lagi QRISLY Komerce dan fitur lainnya di web
+storefront, mobile, maupun cpanel, sesuai best practice dan standar marketplace". Empat auditor
+membaca kode dan menjalankan probe tanpa mengubah file. Hasil lengkap ada di laporan audit
+(`qrisly.md`, `storefront.md`, `mobile.md`, `cpanel.md`) yang disalin ke `reviews/w4/`.
+
+**QRISLY tetap mati.** Penghalangnya:
+- QR tidak bisa dicabut di jaringan pembayaran, jadi kedaluwarsa dan pembatalan hanya berlaku lokal
+  (A-QRIS-11, D-L6-04). Model TLA+ masih menemukan pelanggaran NoChargeForClosedOrder.
+- Belum ada konfirmasi tertulis dari Komerce tentang pembayaran yang masuk setelah `expiry_time`.
+- Belum ada konfirmasi dari acquirer bahwa QRIS statis toko boleh diubah pihak ketiga menjadi QR
+  dinamis (A-QRIS-12).
+- QRIS master toko masih harus di-upload manual (D-013).
+
+QRIS lewat Payment API Komerce aman dipakai.
+
+Diperbaiki dan digabung ke hub. Setiap lane direview model dari keluarga lain sampai diterima:
+
+| Lane | Temuan | Review |
+|---|---|---|
+| w4-buyer-ux | A-SF-04 tautan legal dan identitas penjual; A-SF-06 urutan katalog stabil; A-SF-07 meta SEO dan sitemap; A-SF-08 email pesanan lengkap; A-SF-09 status dan error berbahasa Indonesia; A-QRIS-07 hitung mundur QR/VA di web; A-QRIS-08, A-QRIS-10, A-mobile-07 tombol "Simpan QRIS" serta nama merchant dan nominal; A-mobile-03; A-mobile-08 foto retur dari aplikasi | Grok 4.7 ACCEPT setelah 4 cek ulang |
+| w4-cpanel | A-CP-01 refund pada order belum bayar; A-CP-02 sengketa yang sudah direfund; A-CP-03 status retur mundur; A-CP-04 satu mutasi bank melunasi dua order (sekarang klaim unik per referensi dan per berkas bukti); A-CP-05 izin AWB; A-CP-06 cek kesiapan dan konfirmasi saat ganti provider; A-CP-07 laporan margin tidak lagi menghitung ongkir dan PPN sebagai laba; A-CP-08 pick list; A-CP-09 izin konfigurasi CSA | Astra ACCEPT setelah 6 review |
+| w4-notify | A-SF-05, A-mobile-09, A-CP-12: pembeli diberi tahu bila bukti transfer ditolak, retur diputuskan, atau refund dicatat | Grok ACCEPT-WITH-FIXES; perbaikannya diterapkan integrator tanpa cek ulang |
+| w4-checkout | A-SF-01 order memakai total yang dilihat pembeli; A-SF-02 produk terhapus tidak merusak keranjang; A-SF-03 nomor HP penerima wajib dan valid; A-QRIS-01 tidak ada QRIS di atas Rp10 juta; A-QRIS-02 batas laju webhook terpisah; A-mobile-01 batas laju aksi order di API; A-mobile-02 ganti email butuh password dan memberi tahu email lama; kurir dan tarif dicek ulang saat pesanan dibuat. Dari review ronde 8–27 juga: satu keranjang terbuka per pelanggan di web dan aplikasi, setiap tulis keranjang dikunci dan pemiliknya dicek ulang dalam satu transaksi, Buy Now atomik di aplikasi, alamat dan kurir terikat ke revisi checkout, PPN per baris tersimpan, retur dibatasi unit yang sudah terkirim per gudang, checkout hanya IDR | Astra (GPT-6.2) dan Grok 4.7, 27 ronde. Ronde 27 (`012d4a7`): Grok ACCEPT-WITH-FIXES, Astra REJECT atas balapan sesi antar-tab yang integrator golongkan FOLLOW-UP (lihat di bawah). Grok tidak tersedia di ronde 25 (kuota) |
+
+**Checkout: yang masih terbuka setelah 27 ronde.** Integrator menggabungkan lane checkout walau review
+terakhir Astra menolak. Alasannya: tiga temuan terakhirnya adalah balapan sesi cookie antar-tab, hasil
+membaca kode (bukan simulasi), dan dua di antaranya sudah ada di Laravel sebelum lane ini. Tidak ada
+review ronde 23–27 yang menemukan salah tagih, salah PPN, salah stok, atau kebocoran keranjang
+antar-pelanggan. Yang tersisa:
+- Tab yang logout sementara tab lain masih memuat halaman bisa membuat sesi login tersimpan lagi di
+  Redis; halaman `/cpanel` tidak memakai penjaga akhir request, jadi logout staf bisa dibatalkan
+  dengan cara yang sama (bawaan Laravel/Shopper).
+- Tambah barang yang dikirim browser sebelum login tetapi baru diproses server setelah login selesai
+  masuk ke keranjang tamu baru, dan respons-nya bisa menimpa cookie login.
+- Pesan "coba lagi" setelah tambah barang ditolak karena login tidak terlihat oleh pembeli.
+- Buy Now yang kalah balapan dengan pembuatan pesanan memberi pesan "keranjang berubah", bukan
+  "sudah jadi pesanan" (tetap 409, tidak ada yang berubah).
+- Build aplikasi lama yang tidak mengirim `cart_id`/`cart_revision`/`checkout_revision` tetap
+  last-write-wins; opsi `replace` lama di tambah barang tidak atomik.
+- Buy Now sebagai tamu lalu login menjumlahkan barang (1 + 3 = 4), bukan memakai pilihan terakhir.
+- Barang tamu tanpa harga IDR tertinggal di keranjang tamu setelah login.
+- Order lama non-IDR masih bisa dibayar ulang lewat Komerce (`RetryOrderPayment` tidak cek mata uang).
+- Form stok staf bisa membuat stok negatif; PPN item order lama tidak di-backfill.
+- Empat tes lama lulus walau kodenya salah (`fail()` di dalam `try`): `ReconcileKomerceShipmentTest`,
+  `QrislyCheckoutTest`, `KiriminAjaReviewFixesTest`, `QrislyFallbackAndCrossProviderRetryTest`.
+- `tsc` mobile gagal karena `expo-image-picker` dan `expo-sharing` tidak terpasang (bukan bagian
+  `npm test`).
+- Setiap request web kini membaca Redis sesi 1–2 kali lagi (diukur Astra: 2 GET per muat keranjang,
+  3 per tambah barang tamu).
+
+Belum disentuh (low atau best practice, tidak memblokir):
+- A-QRIS-04, 05, 06, 13, 14.
+- A-SF-10, 11, 16.
+- A-mobile-04, 05, 06, 11, 12, 17.
+- A-CP-16 sampai A-CP-21.
+
+Rinciannya ada di laporan audit.
+
 ## Keputusan pemilik yang masih terbuka
+
+Dari audit ulang w4:
+
+- **QRISLY (A-QRIS-03, A-QRIS-09, A-QRIS-11, A-QRIS-12):**
+  - Kode unik sampai Rp999 dibayar pelanggan tanpa penjelasan dan tidak tercatat di order.
+  - Tanyakan ke Komerce perilaku QR yang sudah kedaluwarsa, dan ke acquirer izin QR dinamis.
+- **Pembatalan order lunas oleh pembeli (A-SF-12, A-mobile-14).** Syarat dan ketentuan menjanjikan
+  pembeli bisa membatalkan sendiri order lunas yang belum dikirim. Kode hanya mengizinkan order yang
+  belum dibayar.
+- **Video unboxing (A-SF-13).** Syarat retur meminta video, tetapi formulir retur menolak video.
+- **Order yang tracking-nya tidak pernah selesai (A-SF-14)** tidak pernah selesai otomatis. Akibatnya
+  pembeli tidak bisa memberi ulasan atau menghapus akun.
+- **UU PDP (A-SF-15, A-mobile-16).** Belum ada ekspor data pribadi, persetujuan saat pendaftaran
+  tidak dicatat, dan teks kebijakan privasi berbeda dengan perilaku kode.
+- **Aplikasi mobile:**
+  - Push notification belum ada (A-mobile-10).
+  - Pengguna aktif keluar otomatis setelah 90 hari (A-mobile-13).
+  - Pin lokasi diketik manual (A-mobile-15).
+  - Build lama tidak bisa mengganti email, karena sekarang perlu password.
+- **CSA (A-CP-10).** PPN 11% dikirim bila tidak diisi, PPN order dikirim sebagai "Biaya Lainnya",
+  dan refund atau retur tidak pernah dikirim. Butuh spesifikasi dari tim akuntansi.
+- **Fitur cpanel:**
+  - Audit trail untuk pengaturan, role dan harga (A-CP-11).
+  - Rekening tujuan refund (A-CP-13).
+  - Langkah refund RMA (A-CP-14).
+  - Blokir pelanggan dan ekspor data (A-CP-15).
+  - Jenis voucher gratis ongkir (A-CP-20).
+  - Kode unik transfer manual dan aturan empat mata untuk refund (A-CP-22).
+- **PPN historis.** Order lama tanpa ongkir tercatat ditampilkan sebagai estimasi PPN 11% di
+  laporan margin. Konfirmasi dengan tim keuangan.
+- **Deploy.**
+  - Migrasi klaim pembayaran mengasumsikan deploy stop-the-world: semua HTTP dan queue worker
+    diganti bersamaan.
+  - Baris `confirm_first_outcomes` yang belum terkonfirmasi diperiksa manual bila Stripe kelak
+    dinyalakan.
+- **Checkout hanya IDR.** Integrator memutuskan checkout hanya menerima IDR (satu zona Indonesia;
+  VA, QRIS, kurir dan PPN semuanya IDR). Keranjang mata uang lain bisa dilihat tetapi ditolak saat
+  checkout. Konfirmasi bila kelak ingin menjual dalam mata uang lain.
+- **PPN di faktur PKP dan laporan PPN** dihitung total/1,11, berbeda dengan PPN per provinsi yang
+  tersimpan di order. Konfirmasi rumus dengan tim pajak.
+- **Retur pesanan ambil di toko.** Pada order Selesai, paket "pending" dihitung terkirim supaya
+  pesanan ambil di toko tetap bisa diretur.
+- **Sesi kedaluwarsa.** Keranjang tamu dari sesi yang sudah kedaluwarsa tidak lagi ikut saat login.
+- **Perubahan harga ongkir saat checkout.** Setiap perubahan tarif sejak dipilih, termasuk tarif
+  yang turun, membuat pembeli memilih kurir lagi. Ini default yang aman. Konfirmasi bila tarif yang
+  turun boleh diterima langsung.
+
+Dari putaran sebelumnya:
+
 
 Akun dan keamanan:
 

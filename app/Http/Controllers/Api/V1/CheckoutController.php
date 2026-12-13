@@ -31,6 +31,7 @@ use App\Shipping\SelectedRate;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
 use App\Shipping\ShippingQuoteFailure;
+use App\Support\CartPricing;
 use App\Support\CustomerCart;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\CustomerCheckoutState;
@@ -40,7 +41,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
-use Shopper\Cart\CartManager;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\PaymentMethod;
@@ -58,12 +58,8 @@ final class CheckoutController extends Controller
     public function show(Request $request): JsonResponse
     {
         $user = $this->customer($request);
-        $cart = $this->customerCart->current($user)->load(['lines.purchasable']);
+        $cart = $this->customerCart->current($user);
         $notices = resolve(RefreshCartLines::class)->handle($cart);
-        $cart->lines->loadMorph('purchasable', [
-            ProductVariant::class => ['media', 'product.media'],
-            Product::class => ['media'],
-        ]);
         $stored = CartCheckout::of($cart);
         $state = $stored->checkout();
         $address = is_array($state['shipping_address'] ?? null) ? $state['shipping_address'] : null;
@@ -109,7 +105,14 @@ final class CheckoutController extends Controller
 
         $methods = $this->appPaymentMethods($countryId);
 
-        $context = $cart->lines->isEmpty() ? null : resolve(CartManager::class)->calculate($cart);
+        // The cart as stored now, priced in memory: the answer writes no
+        // pricing row, and shows the coupon and total an order is charged.
+        $context = resolve(CartPricing::class)->quote($cart);
+        $cart->lines->loadMorph('purchasable', [
+            ProductVariant::class => ['media', 'product.media'],
+            Product::class => ['media'],
+        ]);
+        $context = $cart->lines->isEmpty() ? null : $context;
         $selectedByShipment = is_array($state['shipping_options_by_shipment'] ?? null)
             ? array_map(static fn ($r): int|string|null => is_array($r) ? SelectedRate::optionKeyOf($r) : null, $state['shipping_options_by_shipment'])
             : [];
@@ -406,7 +409,7 @@ final class CheckoutController extends Controller
 
         // Reject a method the gateway would refuse for this amount *before*
         // the order exists (e.g. QRIS above its maximum).
-        $payable = (int) (resolve(CartManager::class)->calculate($cart)->total ?? 0)
+        $payable = (int) resolve(CartPricing::class)->quote($cart)->total
             + (int) data_get($checkout, 'shipping_option.0.amount', data_get($checkout, 'shipping_option.0.price', 0));
         if ($message = PaymentMethodCatalog::amountOutOfRange($selected, $payable)) {
             return response()->json(['message' => $message], 422);

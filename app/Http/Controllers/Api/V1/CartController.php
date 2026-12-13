@@ -14,12 +14,12 @@ use App\Models\DiscountRedemption;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
+use App\Support\CartPricing;
 use App\Support\CustomerCart;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\CustomerCheckoutState;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Shopper\Cart\CartManager;
 use Shopper\Cart\Exceptions\CartCompletedException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Exceptions\InvalidDiscountException;
@@ -250,15 +250,14 @@ final class CartController extends Controller
 
     private function cartResponse(Cart $cart): JsonResponse
     {
-        $cart->load(['lines.purchasable']);
         $notices = resolve(RefreshCartLines::class)->handle($cart);
+        // The cart as stored now, priced in memory: the answer writes no pricing row.
+        $context = resolve(CartPricing::class)->quote($cart);
         $cart->lines->loadMorph('purchasable', [
             ProductVariant::class => ['media', 'product.media'],
             Product::class => ['media'],
         ]);
-        $context = $cart->lines->isEmpty()
-            ? null
-            : resolve(CartManager::class)->calculate($cart);
+        $context = $cart->lines->isEmpty() ? null : $context;
 
         return response()->json([
             'data' => $this->presenter->cart($cart, $context, $notices),

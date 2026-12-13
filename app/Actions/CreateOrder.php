@@ -25,6 +25,7 @@ use App\Shipping\ParcelQuote;
 use App\Shipping\PickedRateStatus;
 use App\Shipping\ShippingCapabilities;
 use App\Support\CartLock;
+use App\Support\CartPricing;
 use App\Support\CheckoutAllocationContext;
 use App\Support\OrderTotalSplit;
 use App\Support\ShipmentItemValue;
@@ -34,11 +35,9 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Shopper\Cart\Actions\CreateOrderFromCartAction;
-use Shopper\Cart\CartManager;
 use Shopper\Cart\Exceptions\DiscountLimitReachedException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
-use Shopper\Cart\Models\CartLineAdjustment;
 use Shopper\Core\Enum\ProductType;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\CarrierOption;
@@ -143,7 +142,7 @@ final class CreateOrder
                     // that no longer lists exactly the cart's products would
                     // ship items at no rate and leave them out of the parcels.
                     abort_unless(
-                        $this->planMatchesCart($allocationPlan, $cart),
+                        $this->planMatches($allocationPlan, $this->cartQuantities($cart)),
                         422,
                         __('Your cart changed. Please select the delivery option again.'),
                     );
@@ -191,7 +190,11 @@ final class CreateOrder
                     resolve(AttachCartShippingAddress::class)->handle($cart, (array) $stored['shipping_address']);
                     $cart->unsetRelation('addresses');
 
-                    $cartContext = resolve(CartManager::class)->calculate($cart);
+                    // The coupon's line adjustments, written again from the cart
+                    // as this transaction holds it: a row another request left
+                    // (or a refused order's rollback put back) never reaches the
+                    // order, whose items Shopper prices from these rows.
+                    $cartContext = resolve(CartPricing::class)->persistAdjustments($cart);
                     $shippingPrice = $this->shippingTotal($allocationPlan, $checkout, $shipmentRates);
 
                     $context = resolve(CheckoutAllocationContext::class);
@@ -202,6 +205,16 @@ final class CreateOrder
                     } finally {
                         $context->clear();
                     }
+
+                    // Shopper read the cart's lines again to write the items.
+                    // Every cart writer holds the cart first (CartLock), so
+                    // they are the lines the plan was checked against: an
+                    // order never ships items the plan and its rates leave out.
+                    abort_unless(
+                        $this->planMatches($allocationPlan, $this->orderedQuantities($order)),
+                        422,
+                        __('Your cart changed. Please select the delivery option again.'),
+                    );
 
                     // Shopper prices the cart again when it writes the order and
                     // reserves the cart's coupon whatever either pricing found:
@@ -215,7 +228,7 @@ final class CreateOrder
 
                     if ($repriced) {
                         $droppedCoupon ??= resolve(RefreshCartLines::class)->dropLapsedCoupon($cart);
-                        $total = (int) resolve(CartManager::class)->calculate($cart)->total + $shippingPrice;
+                        $total = (int) resolve(CartPricing::class)->quote($cart)->total + $shippingPrice;
                     }
 
                     if ($repriced || ($expectedTotal !== null && ($expectedTotal !== $total || $droppedCoupon !== null))) {
@@ -488,13 +501,16 @@ final class CreateOrder
     }
 
     /**
-     * The plan lists exactly the products the cart holds now, in exactly the
-     * cart's quantities. A product the plan does not know, a product that
-     * left the cart, or a changed quantity means the plan and the rates
-     * picked for it (weight, item value) are stale. A plan is never short:
-     * SuggestAllocation allocates the whole cart or refuses.
+     * The plan lists exactly these products in exactly these quantities (the
+     * cart's lines now, or the items of the order written from them). A
+     * product the plan does not know, a product that is not in the plan, or
+     * a changed quantity means the plan and the rates picked for it (weight,
+     * item value) are stale. A plan is never short: SuggestAllocation
+     * allocates the whole cart or refuses.
+     *
+     * @param  array<string, int>  $quantities  purchasable key => quantity
      */
-    private function planMatchesCart(AllocationPlan $plan, Cart $cart): bool
+    private function planMatches(AllocationPlan $plan, array $quantities): bool
     {
         $planned = [];
 
@@ -505,26 +521,49 @@ final class CreateOrder
             }
         }
 
-        $inCart = [];
+        ksort($planned);
+        ksort($quantities);
+
+        return $planned === $quantities;
+    }
+
+    /**
+     * @return array<string, int> purchasable key => quantity
+     */
+    private function cartQuantities(Cart $cart): array
+    {
+        $quantities = [];
 
         foreach ($cart->lines()->with('purchasable')->get() as $line) {
-            $purchasable = $line->purchasable;
-            $type = $purchasable instanceof Model ? $purchasable->getMorphClass() : (string) $line->purchasable_type;
-            $key = $type.':'.(int) $line->purchasable_id;
-            $inCart[$key] = ($inCart[$key] ?? 0) + (int) $line->quantity;
+            $key = self::purchasableKey($line->purchasable, (string) $line->purchasable_type, (int) $line->purchasable_id);
+            $quantities[$key] = ($quantities[$key] ?? 0) + (int) $line->quantity;
         }
 
-        if (array_diff_key($planned, $inCart) !== [] || array_diff_key($inCart, $planned) !== []) {
-            return false;
+        return $quantities;
+    }
+
+    /**
+     * @return array<string, int> purchasable key => quantity
+     */
+    private function orderedQuantities(Order $order): array
+    {
+        $quantities = [];
+
+        foreach ($order->items()->with('product')->get() as $item) {
+            $key = self::purchasableKey($item->product, (string) $item->product_type, (int) $item->product_id);
+            $quantities[$key] = ($quantities[$key] ?? 0) + (int) $item->quantity;
         }
 
-        foreach ($planned as $key => $quantity) {
-            if ($quantity !== $inCart[$key]) {
-                return false;
-            }
-        }
+        return $quantities;
+    }
 
-        return true;
+    /**
+     * The key a plan line has for this purchasable: its morph class (as
+     * SuggestAllocation writes it) and id.
+     */
+    private static function purchasableKey(mixed $purchasable, string $type, int $id): string
+    {
+        return ($purchasable instanceof Model ? $purchasable->getMorphClass() : $type).':'.$id;
     }
 
     private function resolveAllocationPlan(Cart $cart, mixed $checkout): AllocationPlan
@@ -801,8 +840,6 @@ final class CreateOrder
     private function sanitizeCouponBeforeOrder(Cart $cart, bool $totalConfirmed): ?string
     {
         if (blank($cart->coupon_code)) {
-            CartLineAdjustment::query()->whereIn('cart_line_id', $cart->lines()->select('id'))->delete();
-
             return null;
         }
 

@@ -7,12 +7,12 @@ use App\DTO\AllocationPlan;
 use App\Integrations\Komerce\KomerceAddon;
 use App\Models\CartCheckout;
 use App\Shipping\SelectedRate;
+use App\Support\CartPricing;
 use Database\Seeders\GranularPermissionsSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Laravel\Fortify\Features;
-use Shopper\Cart\CartManager;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\Carrier;
@@ -92,7 +92,7 @@ abstract class TestCase extends BaseTestCase
 
         return $cart->lines->isEmpty()
             ? $shipping
-            : (int) resolve(CartManager::class)->calculate($cart)->total + $shipping;
+            : (int) resolve(CartPricing::class)->quote($cart)->total + $shipping;
     }
 
     /**

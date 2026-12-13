@@ -72,19 +72,33 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   confirm-first transaction around it), `CartCheckout::saveAddress()` / `applyDefaultAddress()`,
   `App\Actions\Cart\ChangeCartLines` (every line add, buy-now set, quantity change, removal and clear,
   web and API, with the delivery it voids; a cart ordered meanwhile throws `CartCompletedException`:
-  409 in the API, a toast on web) and `RefreshCartLines` (the page-load cleanup locks only when a line,
+  409 in the API, a toast on web), `RefreshCartLines` (the page-load cleanup locks only when a line,
   price or the coupon is outdated, then reloads and decides on the cart as stored: a coupon another tab
-  applied since stays, an ordered cart is left alone; `dropLapsedCoupon()` locks too). Never call
+  applied since stays, an ordered cart is left alone; `dropLapsedCoupon()` locks too) and the login merge
+  (`CustomerCart::absorb()`: both carts, the LOWER id first, re-read once held; a customer cart ordered
+  meanwhile leaves the guest cart, adopted, as the customer's open cart; lines are copied through
+  `ChangeCartLines`, and a guest line that was not copied stays in the guest cart). Never call
   Shopper's `CartManager::add()` / `update()` / `remove()` from storefront code: its cascades reach the
   adjustments without the cart lock. A second writer on the same cart then waits at its first statement
   holding nothing (Shopper's own cart lock in `CreateOrderFromCartAction` re-locks a row already held).
+  **Page pricing is read-only.** Never call Shopper's `CartManager::calculate()` outside
+  `CreateOrderFromCartAction`: it deletes and inserts the line adjustments (and tax lines) for the cart
+  model it is handed, and taxes a cart without a valid coupon with whatever adjustments are stored. Pages,
+  amount-range checks and frozen purchases call `App\Support\CartPricing::quote()` (Shopper's pipeline
+  steps in memory on the cart as stored now, nothing read from or written to adjustments / tax lines);
+  the writers above call `persistAdjustments()` on the cart they hold (coupon apply, line changes, the
+  cleanup, and `CreateOrder` right before Shopper writes the order). `CartPricingParityTest` pins the copy
+  to Shopper's pipeline. `CreateOrder` also refuses (422) an order whose items differ from the plan it
+  checked: nothing may change the lines once the cart is held.
   Stock rows are locked only by the reservation, after the product row (`LockingStockReserver`):
   `SuggestAllocation` reads stock without a lock (Shopper's `stockInventory()` locks history rows inside
   a transaction), so a plan suggested in the confirm-first return locks nothing early; a web courier pick
   for a cart no warehouse can ship now is refused, as in the API, and never stored without a plan.
   Before this, a coupon replacement or a line removal and an order deadlocked (40P01). New writers follow
-  the same order; `CartLockOrderTest` / `SuggestedPlanTest` pin it and `CartChangesDuringOrderPostgresTest`
-  replays both races with a second PHP runtime (`tests/Feature/Checkout/cart-race-actor.php`). The replays
+  the same order; `CartLockOrderTest` / `LoginMergeTest` / `SuggestedPlanTest` pin it and
+  `CartChangesDuringOrderPostgresTest` / `PagePricingAndLoginMergePostgresTest` replay the races with a
+  second PHP runtime (`tests/Feature/Checkout/cart-race-actor.php`; lock waits are sampled from an
+  autocommit observer session and attributed only when `pg_blocking_pids()` names the order). The replays
   EMPTY every table: `Tests\PostgresRaceTestCase` runs them only with `OCEANMALL_PG_CONCURRENCY_TEST=1`,
   `DB_CONNECTION=pgsql`, a loopback host and a database named `*_phpunit` or `*_test` (`DB_URL`
   resolved), checked before any trait touches the database; otherwise they skip and nothing is

@@ -12,12 +12,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Payment\ConfirmFirstAttempts;
+use App\Support\CartPricing;
 use App\Support\CustomerCart;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Shopper\Cart\CartManager;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Exceptions\CartCompletedException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
@@ -29,18 +29,19 @@ final class CartController extends Controller
         $cart = resolve(CartSessionManager::class)->current();
 
         $notices = $cart ? resolve(RefreshCartLines::class)->handle($cart) : [];
-        $cart?->lines->loadMorph('purchasable', [
-            ProductVariant::class => ['media', 'product.media'],
-            Product::class => ['media'],
-        ]);
 
         if ($notices !== []) {
             Inertia::flash('toast', ['type' => 'info', 'message' => implode(' ', $notices)]);
         }
 
+        // The cart as stored now, priced in memory: the page writes no pricing row.
         $context = $cart
-            ? resolve(CartManager::class)->calculate($cart)
+            ? resolve(CartPricing::class)->quote($cart)
             : null;
+        $cart?->lines->loadMorph('purchasable', [
+            ProductVariant::class => ['media', 'product.media'],
+            Product::class => ['media'],
+        ]);
 
         return Inertia::render('shop/cart', [
             'cart' => $cart,

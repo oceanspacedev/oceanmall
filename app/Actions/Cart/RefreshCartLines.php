@@ -7,10 +7,10 @@ namespace App\Actions\Cart;
 use App\Models\DiscountRedemption;
 use App\Models\ProductVariant;
 use App\Support\CartLock;
+use App\Support\CartPricing;
 use App\Support\CustomerCart;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Shopper\Cart\CartManager;
 use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
 use Shopper\Cart\Models\CartLineAdjustment;
@@ -25,21 +25,25 @@ use Shopper\Core\Models\Discount;
  *
  * A page reads the cart before it gets here, and another tab or the app may
  * change it meanwhile (put another coupon on it, remove a line, order it).
- * So the cleanup is decided again, and written, in a transaction that holds
- * the cart first (CartLock) on the cart as stored then: it never takes off a
+ * So whether anything needs cleaning is decided on the cart as stored now,
+ * priced in memory (CartPricing::quote(), which writes nothing), and the
+ * cleanup is decided again, and written, in a transaction that holds the
+ * cart first (CartLock) on the cart as stored then: it never takes off a
  * coupon this page read but another request already replaced. A cart that
- * needs nothing is read without a lock.
+ * needs nothing takes no lock and writes nothing.
  */
-final class RefreshCartLines
+final readonly class RefreshCartLines
 {
+    public function __construct(
+        private CartPricing $pricing,
+    ) {}
+
     /**
-     * @return list<string> What changed, for the buyer. The cart's lines are
-     *                      loaded again with their purchasable when it changed.
+     * @return list<string> What changed, for the buyer. $cart holds the cart
+     *                      as stored afterwards, its lines with their purchasable.
      */
     public function handle(Cart $cart): array
     {
-        $cart->loadMissing('lines.purchasable');
-
         if (! $this->outdated($cart)) {
             return [];
         }
@@ -55,10 +59,10 @@ final class RefreshCartLines
     /**
      * Take a coupon that gives no discount any more (ended, switched off,
      * run out, already used by this customer) off the cart, with the line
-     * adjustments it left: Shopper keeps those and taxes the lines as if
-     * they were still discounted. Nothing is redeemed or released here.
-     * Runs in a transaction that holds the cart (CartLock), on the cart as
-     * stored once it held it.
+     * adjustments it left: Shopper's own pricing keeps those and taxes the
+     * lines as if they were still discounted. Nothing is redeemed or
+     * released here. Runs in a transaction that holds the cart (CartLock),
+     * on the cart as stored once it held it.
      *
      * @return string|null The coupon taken off
      */
@@ -77,7 +81,7 @@ final class RefreshCartLines
             $cart->forceFill(['coupon_code' => $discount->code])->save();
         }
 
-        if (! self::usedByCustomer($discount, $cart) && resolve(CartManager::class)->calculate($cart)->discountTotal > 0) {
+        if (! self::usedByCustomer($discount, $cart) && $this->pricing->quote($cart)->discountTotal > 0) {
             return null;
         }
 
@@ -140,14 +144,20 @@ final class RefreshCartLines
             $notices[] = __('Kode promo :code sudah tidak berlaku dan dilepas dari keranjangmu.', ['code' => $coupon]);
         }
 
+        // New prices (or fewer lines) change what the coupon takes off each line.
+        $this->pricing->persistAdjustments($cart);
+
         return $notices;
     }
 
     /**
-     * Whether the cart as read holds anything the cleanup changes.
+     * Whether the cart as stored now (read into $cart) holds anything the
+     * cleanup changes.
      */
     private function outdated(Cart $cart): bool
     {
+        $priced = $this->pricing->quote($cart);
+
         if ($cart->lines->contains(fn (CartLine $line): bool => CustomerCart::unavailableReason($line) !== null || $this->changedPrice($cart, $line) !== null)) {
             return true;
         }
@@ -160,7 +170,7 @@ final class RefreshCartLines
 
         return ($discount instanceof Discount && $discount->code !== $cart->coupon_code)
             || self::usedByCustomer($discount, $cart)
-            || resolve(CartManager::class)->calculate($cart)->discountTotal <= 0;
+            || $priced->discountTotal <= 0;
     }
 
     /**

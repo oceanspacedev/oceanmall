@@ -38,6 +38,7 @@ use App\Shipping\SelectedRate;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
 use App\Support\CartLock;
+use App\Support\CartPricing;
 use App\Support\OrderPaymentType;
 use App\Support\ShipmentItemValue;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -51,7 +52,6 @@ use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
-use Shopper\Cart\CartManager;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
@@ -77,22 +77,19 @@ final class CheckoutController extends Controller
             return redirect()->route('shop.cart');
         }
 
-        $cart->load(['lines.purchasable']);
         $notices = resolve(RefreshCartLines::class)->handle($cart);
-        $cart->lines->loadMorph('purchasable', [
-            ProductVariant::class => ['media', 'product.media'],
-            Product::class => ['media'],
-        ]);
 
         if ($notices !== []) {
             Inertia::flash('toast', ['type' => 'info', 'message' => implode(' ', $notices)]);
         }
 
+        // The cart as stored now, priced in memory: the page writes no pricing row.
+        $pricing = resolve(CartPricing::class);
+        $context = $pricing->quote($cart);
+
         if ($cart->lines->isEmpty()) {
             return redirect()->route('shop.cart');
         }
-
-        $context = resolve(CartManager::class)->calculate($cart);
 
         $checkoutCartId = session()->get('checkout_cart_id');
 
@@ -120,8 +117,7 @@ final class CheckoutController extends Controller
                 $applied['country_id'] ??= ZoneSessionManager::ensureSession()?->countryId;
                 $stored->applyDefaultAddress($cart, $applied);
                 // The cart address drives the tax and the order address.
-                $cart->unsetRelation('addresses');
-                $context = resolve(CartManager::class)->calculate($cart);
+                $context = $pricing->quote($cart);
             }
         }
 
@@ -228,6 +224,11 @@ final class CheckoutController extends Controller
         $destinationDrivers = $capabilities->destinationDriverCode() !== null
             ? $capabilities->destinationDriverFamilyCodes()
             : null;
+
+        $cart->lines->loadMorph('purchasable', [
+            ProductVariant::class => ['media', 'product.media'],
+            Product::class => ['media'],
+        ]);
 
         return Inertia::render('shop/checkout', [
             'cart' => $cart,
@@ -644,7 +645,7 @@ final class CheckoutController extends Controller
         }
 
         // What this payment pays for, its method included, is frozen into it.
-        $purchase = CheckoutPurchase::of($cart, $checkout, (int) resolve(CartManager::class)->calculate($cart)->total);
+        $purchase = CheckoutPurchase::of($cart, $checkout, (int) resolve(CartPricing::class)->quote($cart)->total);
 
         if ($message = PaymentMethodCatalog::amountOutOfRange($selectedMethod, $purchase->total)) {
             return back()->withErrors(['payment' => $message]);
@@ -725,7 +726,7 @@ final class CheckoutController extends Controller
                 return back()->withErrors(['payment' => __('Kurir yang dipilih tidak mendukung Cash on Delivery (COD). Pilih kurir atau metode pembayaran lain.')]);
             }
 
-            $payable = (int) resolve(CartManager::class)->calculate($cart)->total
+            $payable = (int) resolve(CartPricing::class)->quote($cart)->total
                 + (int) data_get($shippingOption, 'price', 0);
 
             if ($message = PaymentMethodCatalog::amountOutOfRange($selectedMethod, $payable)) {
@@ -1048,7 +1049,7 @@ final class CheckoutController extends Controller
             return null;
         }
 
-        return CheckoutPurchase::of($cart, CheckoutSession::of($cart), (int) resolve(CartManager::class)->calculate($cart)->total);
+        return CheckoutPurchase::of($cart, CheckoutSession::of($cart), (int) resolve(CartPricing::class)->quote($cart)->total);
     }
 
     /**

@@ -6,6 +6,7 @@ namespace App\Actions\Cart;
 
 use App\Models\CartCheckout;
 use App\Support\CartLock;
+use App\Support\CartPricing;
 use App\Support\CustomerCart;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
@@ -19,9 +20,11 @@ use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Contracts\Priceable;
 
 /**
- * Adds, changes and removes a cart's lines (web and app) in a transaction
- * that holds the cart row first (CartLock), on the cart as stored then, and
- * voids the delivery picked for its old contents in the same transaction.
+ * Adds, changes and removes a cart's lines (web, app and the login merge) in
+ * a transaction that holds the cart row first (CartLock), on the cart as
+ * stored then, writes the coupon's line adjustments for the new contents
+ * (CartPricing) and voids the delivery picked for the old contents in the
+ * same transaction.
  *
  * Removing a line deletes its coupon adjustments with it (the foreign key
  * cascades), and an order or a coupon change rewrites those adjustments: a
@@ -34,6 +37,7 @@ final readonly class ChangeCartLines
 {
     public function __construct(
         private CartManager $manager,
+        private CartPricing $pricing,
     ) {}
 
     /**
@@ -118,7 +122,7 @@ final readonly class ChangeCartLines
      */
     private function change(Cart $cart, Closure $change): mixed
     {
-        return DB::transaction(static function () use ($cart, $change): mixed {
+        return DB::transaction(function () use ($cart, $change): mixed {
             CartLock::hold($cart);
             $cart->refresh();
 
@@ -127,6 +131,7 @@ final readonly class ChangeCartLines
             }
 
             $result = $change($cart);
+            $this->pricing->persistAdjustments($cart);
             CartCheckout::forgetDelivery($cart);
 
             return $result;

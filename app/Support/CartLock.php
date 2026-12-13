@@ -87,13 +87,30 @@ final class CartLock
     /**
      * Holds the cart row until the transaction ends. Call it as the first
      * statement of the transaction.
+     *
+     * @throws CartGone The cart was deleted meanwhile (an account deletion
+     *                  or the prune committed while this waited): the write
+     *                  stops before it touches a row the cart owned
      */
     public static function hold(Cart $cart): void
+    {
+        if (! self::holdIfPresent($cart)) {
+            throw new CartGone;
+        }
+    }
+
+    /**
+     * hold() for a transaction that decides itself what a cart gone
+     * meanwhile means (the login merge, the country switch, the prune).
+     *
+     * @return bool Whether the cart is still there
+     */
+    public static function holdIfPresent(Cart $cart): bool
     {
         if (DB::transactionLevel() < 1) {
             throw new LogicException('CartLock::hold() runs inside the transaction it serializes.');
         }
 
-        $cart->newQuery()->whereKey($cart->getKey())->lockForUpdate()->value($cart->getKeyName());
+        return $cart->newQuery()->whereKey($cart->getKey())->lockForUpdate()->value($cart->getKeyName()) !== null;
     }
 }

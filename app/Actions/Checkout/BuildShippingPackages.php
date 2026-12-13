@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Checkout;
 
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Enum\Dimension\Weight;
 use Shopper\Shipping\DataTransferObjects\Package;
@@ -12,12 +13,13 @@ use Shopper\Shipping\DataTransferObjects\Package;
 final class BuildShippingPackages
 {
     /**
+     * The parcels of the cart a page renders: a read, it never creates a cart.
+     *
      * @return array<int, Package>
      */
-    public function handle(): array
+    public function handle(Cart $cart): array
     {
-        $cart = cartSession();
-        $cart->load('lines.purchasable');
+        $cart->loadMissing('lines.purchasable');
 
         $packages = [];
 

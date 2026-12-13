@@ -87,11 +87,35 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   Inertia) binds a signed-in session to the customer's open cart (`App\Support\WebCart`, read only, never
   creates; a guest cart the session holds stays) before any page, the badge or a cart action reads
   `CartSessionManager`; the first add creates it (`cartSession()` → `CustomerCart::current()` in the
-  session's zone and currency; an existing cart keeps its own until the buyer switches zone, and
-  `ZoneSessionManager::ensureSession()` gives a session without a zone the zone of the cart it holds); a
-  refused first add leaves no cart, and a refused web place order remembers no payment. The nightly
+  session's zone and currency; an existing cart keeps its own until the buyer switches zone); a
+  refused first add leaves no cart, and a refused web place order remembers no payment. **A session
+  holding a cart shows the cart's zone and currency:** `BindCustomerWebCart` also calls
+  `ZoneSessionManager::followCart()` (guests too), which points the session at an enabled country of the
+  cart's zone + currency (the session's own country if it is one, else the store country, else the
+  first) and never writes the cart; browsing without a cart keeps the selected zone, and so does a cart in
+  a zone no longer sold in. Reads (`followCart()`, `ensureSession()`) never move or reprice a cart; only
+  the explicit switch (`setSessionForCountryCode()`) does, also when the country picked is the one shown
+  but the cart is held elsewhere. `cart.vue` / `checkout.vue` / the Stripe form format cart money with
+  `cart.currency_code`, order pages with the order's; `shop.currency` is the catalogue's currency
+  (`CartCurrencyDisplayTest`). **Cart-wide web writes act only on the cart the page showed:** clearing
+  the cart, coupon apply / remove, the shipping address and prepare-payment send `cart_id`
+  (`WebCart::shown()`; a request without it acts on the session cart), and a mismatch, or a line id of
+  another cart, throws `App\Support\CartChanged` (409 JSON, a `cart` error + toast on web;
+  `StaleCartPageWriteTest`). Courier picks and place order are covered by `checkout_revision`. **A cart
+  deleted meanwhile** (pruned, account deleted) makes `CartLock::hold()` throw `App\Support\CartGone`
+  (409 JSON; web redirects to the cart with a `cart` error), never an FK 500; the login merge, the zone
+  sync and the prune use `CartLock::holdIfPresent()` and carry on (`CartGoneTest`). **An order takes a
+  guest cart for the signed-in buyer only inside its transaction** (`CreateOrder::hold()`: the users row,
+  then the cart; `takeForBuyer()`): a refused order leaves the cart the guest's, and a buyer who already
+  has another open cart is refused (409) — web place order and prepare-payment first merge the guest cart
+  through the login merge and send the buyer back to the cart (`GuestCartOrderOwnershipTest`). The
+  checkout page builds its parcels from the cart it renders (`BuildShippingPackages::handle($cart)`): a
+  read never creates a cart. Two lines of one product reserve the plan once:
+  `AllocationPlanStockAllocator` takes each call's quantity from what earlier calls left of the plan
+  entries (`CheckoutAllocationContext::taken()`; `SameProductStockReservationTest`). The nightly
   prune is `carts:prune` (one abandoned cart per transaction, holding only it), not Shopper's bulk
-  `shopper:prune-carts`. Holders: `ApplyCartCoupon`, `RemoveCartCoupon`, `CreateOrder` (its transaction, and the web
+  `shopper:prune-carts`; a cart counts as active by its own `updated_at` (line changes and coupon
+  apply / remove touch it) and its `cart_checkouts.updated_at` (an address saved or a courier picked). Holders: `ApplyCartCoupon`, `RemoveCartCoupon`, `CreateOrder` (its transaction, and the web
   confirm-first transaction around it), `CartCheckout::saveAddress()` / `applyDefaultAddress()`, the
   country switch (`ZoneSessionManager::syncCartToZone()`: an ordered cart, or one a login merged away, is left alone),
   `App\Actions\Cart\ChangeCartLines` (every line add, buy-now set, quantity change, removal and clear,
@@ -143,7 +167,8 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `CartChangesDuringOrderPostgresTest` / `PagePricingAndLoginMergePostgresTest` /
   `StockLockOrderPostgresTest` / `CustomerCartPostgresTest` / `StaffMoveDuringOrderPostgresTest` /
   `AccountDeletionDuringLoginPostgresTest` / `AccountDeletionDuringAddressSavePostgresTest` /
-  `LoginMergeAfterAccountDeletionPostgresTest` replay the races with a
+  `LoginMergeAfterAccountDeletionPostgresTest` / `AddressSaveAfterAccountDeletionPostgresTest` /
+  `GuestCartOrderDuringAccountDeletionPostgresTest` replay the races with a
   second PHP runtime (`tests/Feature/Checkout/cart-race-actor.php`; lock waits are sampled from an
   autocommit observer session and attributed only when `pg_blocking_pids()` names the order). The replays
   EMPTY every table: `Tests\PostgresRaceTestCase` runs them only with `OCEANMALL_PG_CONCURRENCY_TEST=1`,

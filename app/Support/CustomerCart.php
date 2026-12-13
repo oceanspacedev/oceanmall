@@ -280,8 +280,10 @@ final class CustomerCart
             return $this->adopt($source, $user);
         }
 
+        // Either cart may be gone by now (ordered and pruned, deleted with
+        // an account): it is read again below and the merge decides there.
         foreach ($source->id < $target->id ? [$source, $target] : [$target, $source] as $cart) {
-            CartLock::hold($cart);
+            CartLock::holdIfPresent($cart);
         }
 
         $customer = Cart::query()->find($target->id);
@@ -334,7 +336,8 @@ final class CustomerCart
      */
     private function adopt(Cart $source, User $user): array
     {
-        CartLock::hold($source);
+        // A guest cart gone meanwhile is not mergeable: the customer gets a new one.
+        CartLock::holdIfPresent($source);
         $guest = Cart::query()->find($source->id);
 
         if (! $this->mergeable($guest, $user)) {

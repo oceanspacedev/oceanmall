@@ -2,7 +2,6 @@
 import { Lock } from 'lucide-vue-next';
 import { ref } from 'vue';
 import { Button } from '@/components/ui/button';
-import { useShop } from '@/composables/useShop';
 import { useStripeElements } from '@/composables/useStripeElements';
 import { formatMoney } from '@/lib/format';
 
@@ -11,11 +10,12 @@ const props = defineProps<{
     publishableKey: string;
     returnUrl: string;
     total?: number;
+    // The cart's currency: the total is the cart's money.
+    currency: string;
     totalTaxLabel?: string;
 }>();
 
 const mount = ref<HTMLElement | null>(null);
-const { currency } = useShop();
 
 const { submitting, error, confirm } = useStripeElements(
     {

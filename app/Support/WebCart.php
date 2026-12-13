@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Models\User;
+use Illuminate\Http\Request;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Models\Cart;
 
@@ -20,6 +21,10 @@ use Shopper\Cart\Models\Cart;
  * login merge is what moves a guest cart into the customer's.
  *
  * Reading never creates a cart: the first add does (cartSession()).
+ *
+ * Reads bind on their own; a cart-wide write from a page (empty the cart,
+ * a coupon, the address, a payment prepared) acts through shown(), only on
+ * the cart that page showed.
  */
 final readonly class WebCart
 {
@@ -53,5 +58,26 @@ final readonly class WebCart
         }
 
         return $open;
+    }
+
+    /**
+     * The session's cart (current()) for a cart-wide write from a page,
+     * only while it is the cart the page showed: the page sends that
+     * cart's id as `cart_id` (null when it showed none). A page loaded
+     * before the app ordered or replaced its cart changes nothing. A
+     * request without `cart_id` (a page from before this check) acts on
+     * the session's cart, as before.
+     *
+     * @throws CartChanged
+     */
+    public function shown(Request $request): ?Cart
+    {
+        $cart = $this->current();
+
+        if ($request->exists('cart_id') && (int) $request->input('cart_id') !== (int) $cart?->id) {
+            throw new CartChanged;
+        }
+
+        return $cart;
     }
 }

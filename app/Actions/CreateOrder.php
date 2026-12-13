@@ -17,6 +17,7 @@ use App\Models\OrderShipment;
 use App\Models\Price;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\User;
 use App\Payment\PaymentMethodCatalog;
 use App\Shipping\AddressDestination;
 use App\Shipping\AddressRules;
@@ -24,9 +25,12 @@ use App\Shipping\Contracts\NormalizesSelectedRates;
 use App\Shipping\ParcelQuote;
 use App\Shipping\PickedRateStatus;
 use App\Shipping\ShippingCapabilities;
+use App\Support\CartGone;
 use App\Support\CartLock;
 use App\Support\CartPricing;
 use App\Support\CheckoutAllocationContext;
+use App\Support\CustomerCart;
+use App\Support\CustomerGone;
 use App\Support\OrderTotalSplit;
 use App\Support\ShipmentItemValue;
 use App\Support\StockLock;
@@ -88,10 +92,6 @@ final class CreateOrder
             403,
         );
 
-        if (Auth::check() && $cart->customer_id === null) {
-            $cart->update(['customer_id' => Auth::id()]);
-        }
-
         // The goods at today's catalog prices, in memory: each package is
         // quoted for the value the order charges for it, and the order's
         // transaction writes them (a refused order writes nothing).
@@ -112,11 +112,14 @@ final class CreateOrder
 
         try {
             return DB::transaction(function () use ($cart, $checkout, $expectedTotal, $plannedForQuotes, $asked, $quotedFor, $sessionEnded, $confirmedVersion): Order {
-                // The cart row first (CartLock), then its coupon as stored
+                // The cart row first (CartLock; the customer before it when
+                // the order takes a guest cart), then its coupon as stored
                 // once nothing else can change it: a coupon change or address
-                // save on this cart waits for the order, holding nothing.
-                CartLock::hold($cart);
+                // save on this cart waits for the order, holding nothing. A
+                // cart deleted meanwhile stops here (CartGone).
+                self::hold($cart);
                 $cart->refresh();
+                $this->takeForBuyer($cart);
                 $this->lockCoupon($cart);
 
                 try {
@@ -299,6 +302,57 @@ final class CreateOrder
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Holds what an order of this cart writes first, in the global lock
+     * order: the signed-in buyer's users row when the cart is still a
+     * guest's (the order takes it for the buyer, takeForBuyer()), then the
+     * cart. Call it as the first statement of the order's transaction, or
+     * of a transaction around it (a card payment's return).
+     *
+     * @throws CustomerGone The buyer's account was deleted meanwhile
+     * @throws CartGone The cart was deleted meanwhile
+     */
+    public static function hold(Cart $cart): void
+    {
+        $buyer = Auth::user();
+
+        if ($buyer instanceof User && $cart->customer_id === null) {
+            CartLock::holdCustomer($buyer);
+        }
+
+        CartLock::hold($cart);
+    }
+
+    /**
+     * A guest cart a signed-in session orders becomes the buyer's, in the
+     * order's transaction, under the locks hold() took: a refused order
+     * rolls it back and leaves the cart the guest's. A buyer who has
+     * another open cart is refused: the order never adopts a second one
+     * (web checkout merges the guest cart first).
+     */
+    private function takeForBuyer(Cart $cart): void
+    {
+        $buyer = Auth::user();
+
+        if (! $buyer instanceof User) {
+            return;
+        }
+
+        abort_if($cart->customer_id !== null && (int) $cart->customer_id !== (int) $buyer->id, 403);
+
+        if ($cart->customer_id !== null) {
+            return;
+        }
+
+        abort_if(
+            resolve(CustomerCart::class)->open($buyer) instanceof Cart,
+            409,
+            __('Akunmu sudah punya keranjang lain. Muat ulang halaman untuk melihat keranjangmu.'),
+        );
+
+        $cart->forceFill(['customer_id' => $buyer->id])->save();
     }
 
     private function shippingOptionId(mixed $checkout): ?int

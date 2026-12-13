@@ -26,6 +26,7 @@ use App\Models\CartCheckout;
 use App\Models\ConfirmFirstOutcome;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\User;
 use App\Payment\ConfirmFirstAttempt;
 use App\Payment\ConfirmFirstAttempts;
 use App\Payment\Contracts\ConfirmsBeforeOrder;
@@ -37,8 +38,9 @@ use App\Shipping\AddressRules;
 use App\Shipping\SelectedRate;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
-use App\Support\CartLock;
 use App\Support\CartPricing;
+use App\Support\CustomerCart;
+use App\Support\CustomerGone;
 use App\Support\OrderPaymentType;
 use App\Support\ShipmentItemValue;
 use App\Support\WebCart;
@@ -148,7 +150,7 @@ final class CheckoutController extends Controller
         if ($shippingAddress && $addressErrors === []) {
             resolve(ShippingQuoteContext::class)->restoreFailure(null);
 
-            $packages = resolve(BuildShippingPackages::class)->handle();
+            $packages = resolve(BuildShippingPackages::class)->handle($cart);
 
             [$allocation, $deliveryOptionsByShipment, $plan] = $this->resolveAllocationAndRates($cart, $shippingAddress);
 
@@ -393,6 +395,9 @@ final class CheckoutController extends Controller
 
     public function saveShippingAddress(Request $request): RedirectResponse
     {
+        // Only the cart the page showed (WebCart::shown()): a stale page saves
+        // nothing, not even to the address book.
+        $cart = resolve(WebCart::class)->shown($request);
         $capabilities = resolve(ShippingCapabilities::class);
         $destinationRule = $capabilities->requiresDestination()
             ? ['required', 'string', 'max:50']
@@ -433,8 +438,6 @@ final class CheckoutController extends Controller
         // changes the customer picks it again, so the order is never charged
         // the previous address's rate. The same address saved again (a saved
         // address tapped once more) keeps what was picked for it.
-        $cart = resolve(CartSessionManager::class)->current();
-
         if ($cart !== null && CartCheckout::saveAddress($cart, $data)) {
             ConfirmFirstAttempts::dropForm();
             session()->forget(CheckoutSession::PAYMENT);
@@ -603,7 +606,13 @@ final class CheckoutController extends Controller
             'payment_method_id' => ['required', 'integer'],
         ]);
 
-        $cart = resolve(CartSessionManager::class)->current();
+        // Only the cart the page showed (WebCart::shown()).
+        $cart = resolve(WebCart::class)->shown($request);
+
+        if ($cart !== null && ($merged = $this->mergeGuestCartIntoAccount($cart)) !== null) {
+            return $merged;
+        }
+
         $stored = $cart !== null ? CartCheckout::of($cart) : null;
 
         [$selectedMethod, $error] = $this->resolveSelectedMethod((int) $data['payment_method_id'], $stored?->shipping_address);
@@ -699,6 +708,10 @@ final class CheckoutController extends Controller
             return back()->withErrors(['order' => __('Checkout session is incomplete or expired.')]);
         }
 
+        if (($merged = $this->mergeGuestCartIntoAccount($cart)) !== null) {
+            return $merged;
+        }
+
         $stored = CartCheckout::of($cart);
         $confirmed = (string) ($data['checkout_revision'] ?? '');
 
@@ -782,6 +795,9 @@ final class CheckoutController extends Controller
             return redirect()
                 ->route('account.orders.show', ['order' => $order->id])
                 ->with('error', __('Your order was placed but payment setup failed. You can retry payment from this order page.'));
+        } catch (CustomerGone $e) {
+            // The account was deleted while the order waited for it: signed out.
+            throw $e;
         } catch (Throwable $e) {
             report($e);
 
@@ -904,10 +920,11 @@ final class CheckoutController extends Controller
             // A paid confirmation fires Shopper's OrderPaid (listeners run
             // after commit: customer notification, provider shipments).
             $order = DB::transaction(function () use ($confirmer, $attempt, $status): Order {
-                // The cart row first (CartLock): what CreateOrder reads and
+                // What CreateOrder holds, in its order (the customer for a
+                // guest cart it takes, then the cart): what it reads and
                 // writes before its own transaction runs inside this one.
                 $cart = cartSession();
-                CartLock::hold($cart);
+                CreateOrder::hold($cart);
                 $order = resolve(CreateOrder::class)->handle((array) $attempt->purchase?->checkout, $cart, $attempt->amount, CheckoutSession::ended(...));
 
                 abort_unless($attempt->purchase?->linesMatch($order) === true, 422, __('Harga barang berubah setelah pembayaran kartu ini disiapkan.'));
@@ -1055,6 +1072,37 @@ final class CheckoutController extends Controller
         }
 
         return CheckoutPurchase::of($cart, CheckoutSession::of($cart), (int) resolve(CartPricing::class)->quote($cart)->total);
+    }
+
+    /**
+     * A signed-in session that still holds a guest cart (the login merge did
+     * not run for it) while the customer has another open cart: the guest
+     * cart joins that cart through the login merge, and the buyer checks
+     * the merged cart before ordering. An order never adopts a second open
+     * cart (CreateOrder refuses it).
+     */
+    private function mergeGuestCartIntoAccount(Cart $cart): ?RedirectResponse
+    {
+        $user = Auth::user();
+
+        if (! $user instanceof User || $cart->customer_id !== null) {
+            return null;
+        }
+
+        $customers = resolve(CustomerCart::class);
+        $open = $customers->open($user);
+
+        if (! $open instanceof Cart || $open->id === $cart->id) {
+            return null;
+        }
+
+        $customers->mergeSessionCart($user, $cart);
+        ConfirmFirstAttempts::dropForm();
+        session()->forget([CheckoutSession::KEY, 'checkout_cart_id']);
+        $message = __('Isi keranjang ini sudah digabung dengan keranjang di akunmu. Periksa lagi keranjang dan pengirimanmu sebelum membuat pesanan.');
+        Inertia::flash('toast', ['type' => 'info', 'message' => $message]);
+
+        return redirect()->route('shop.cart')->withErrors(['order' => $message]);
     }
 
     /**

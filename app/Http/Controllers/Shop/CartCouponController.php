@@ -11,10 +11,11 @@ use App\CheckoutSession;
 use App\Http\Controllers\Controller;
 use App\Models\DiscountRedemption;
 use App\Payment\ConfirmFirstAttempts;
+use App\Support\CartGone;
+use App\Support\WebCart;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
-use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Exceptions\InvalidDiscountException;
 use Shopper\Core\Enum\DiscountStatus;
 use Shopper\Core\Models\Discount;
@@ -29,7 +30,8 @@ final class CartCouponController extends Controller
         ]);
 
         $code = strtoupper(trim($data['code']));
-        $cart = resolve(CartSessionManager::class)->current();
+        // Only the cart the page showed (WebCart::shown()).
+        $cart = resolve(WebCart::class)->shown($request);
 
         if (! $cart || $cart->lines->isEmpty()) {
             return back()->withErrors(['code' => 'Keranjang masih kosong.']);
@@ -54,6 +56,8 @@ final class CartCouponController extends Controller
             $outcome = resolve(ApplyCartCoupon::class)->handle($cart, $discount);
         } catch (InvalidDiscountException) {
             return back()->withErrors(['code' => 'Kode kupon tidak valid.']);
+        } catch (CartGone $e) {
+            throw $e;
         } catch (Throwable $e) {
             report($e);
 
@@ -78,9 +82,9 @@ final class CartCouponController extends Controller
         return back();
     }
 
-    public function destroy(): RedirectResponse
+    public function destroy(Request $request): RedirectResponse
     {
-        $cart = resolve(CartSessionManager::class)->current();
+        $cart = resolve(WebCart::class)->shown($request);
 
         if ($cart) {
             resolve(RemoveCartCoupon::class)->handle($cart);

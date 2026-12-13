@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Cart;
 
 use App\Models\CartCheckout;
+use App\Support\CartGone;
 use App\Support\CartLock;
 use App\Support\CartPricing;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +36,7 @@ final readonly class ApplyCartCoupon
     /**
      * @throws InvalidDiscountException
      * @throws CartCompletedException
+     * @throws CartGone
      */
     public function handle(Cart $cart, Discount $discount): CouponOutcome
     {
@@ -56,7 +58,10 @@ final readonly class ApplyCartCoupon
             $after = $this->outcomeOf($cart, $this->pricing->persistAdjustments($cart));
         } catch (Throwable $e) {
             DB::rollBack();
-            $cart->refresh();
+
+            if (! $e instanceof CartGone) {
+                $cart->refresh();
+            }
 
             throw $e;
         }
@@ -72,6 +77,8 @@ final readonly class ApplyCartCoupon
             CartCheckout::forgetDelivery($cart);
         }
 
+        // The buyer is using this cart: carts:prune keeps it.
+        $cart->touch();
         DB::commit();
 
         return $after === $before ? CouponOutcome::Unchanged : CouponOutcome::Applied;

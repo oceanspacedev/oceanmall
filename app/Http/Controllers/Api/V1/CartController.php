@@ -14,6 +14,7 @@ use App\Models\DiscountRedemption;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
+use App\Support\CartGone;
 use App\Support\CartPricing;
 use App\Support\CustomerCart;
 use App\Support\CustomerCatalogPresenter;
@@ -215,6 +216,8 @@ final class CartController extends Controller
             $outcome = resolve(ApplyCartCoupon::class)->handle($cart, $discount);
         } catch (InvalidDiscountException) {
             return response()->json(['message' => 'Kode kupon tidak valid.'], 422);
+        } catch (CartGone $e) {
+            throw $e;
         } catch (Throwable $e) {
             report($e);
 

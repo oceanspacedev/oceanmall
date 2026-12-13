@@ -12,8 +12,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Payment\ConfirmFirstAttempts;
+use App\Support\CartChanged;
 use App\Support\CartPricing;
 use App\Support\CustomerCart;
+use App\Support\WebCart;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -109,7 +112,8 @@ final class CartController extends Controller
             return back();
         }
 
-        $cartLine = $cart->lines()->with('purchasable')->findOrFail($line);
+        // A line of another cart: the page showed a cart the session no longer reads.
+        $cartLine = $cart->lines()->with('purchasable')->find($line) ?? throw new CartChanged;
         $unavailableReason = CustomerCart::unavailableReason($cartLine);
         if ($unavailableReason !== null) {
             Inertia::flash('toast', [
@@ -122,6 +126,8 @@ final class CartController extends Controller
 
         try {
             resolve(ChangeCartLines::class)->update($cart, $line, (int) $data['quantity']);
+        } catch (ModelNotFoundException) {
+            throw new CartChanged;
         } catch (InsufficientStockException) {
             Inertia::flash('toast', [
                 'type' => 'error',
@@ -153,6 +159,9 @@ final class CartController extends Controller
 
         try {
             resolve(ChangeCartLines::class)->remove($cart, $line);
+        } catch (ModelNotFoundException) {
+            // A line of another cart: the page showed a cart the session no longer reads.
+            throw new CartChanged;
         } catch (CartCompletedException) {
             return $this->cartOrdered();
         }
@@ -167,9 +176,10 @@ final class CartController extends Controller
         return back();
     }
 
-    public function clear(): RedirectResponse
+    public function clear(Request $request): RedirectResponse
     {
-        $cart = resolve(CartSessionManager::class)->current();
+        // Only the cart the page showed (WebCart::shown()).
+        $cart = resolve(WebCart::class)->shown($request);
 
         if ($cart) {
             try {

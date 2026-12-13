@@ -10,6 +10,9 @@ import { Label } from '@/components/ui/label';
 import * as cartCoupon from '@/routes/shop/cart/coupon';
 
 const props = defineProps<{
+    // The cart the page shows: a coupon applied or removed from a page
+    // loaded before another tab or the app replaced the cart is refused.
+    cartId: number | null;
     couponCode?: string | null;
     discountTotal?: number;
 }>();
@@ -36,6 +39,7 @@ const codeError = computed(
 function applyCoupon(): void {
     form.transform((data) => ({
         code: data.code.trim().toUpperCase(),
+        cart_id: props.cartId,
     })).post(cartCoupon.store.url(), {
         preserveScroll: true,
         onSuccess: () => form.reset(),
@@ -43,7 +47,10 @@ function applyCoupon(): void {
 }
 
 function removeCoupon(): void {
-    router.delete(cartCoupon.destroy.url(), { preserveScroll: true });
+    router.delete(cartCoupon.destroy.url(), {
+        data: { cart_id: props.cartId },
+        preserveScroll: true,
+    });
 }
 </script>
 

@@ -31,6 +31,8 @@ final class RemoveCartCoupon
             resolve(CartManager::class)->removeCoupon($cart);
             CartLineAdjustment::query()->whereIn('cart_line_id', $cart->lines()->select('id'))->delete();
             CartCheckout::forgetDelivery($cart);
+            // The buyer is using this cart: carts:prune keeps it.
+            $cart->touch();
         });
     }
 }

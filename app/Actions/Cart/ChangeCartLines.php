@@ -23,8 +23,8 @@ use Shopper\Core\Contracts\Priceable;
  * Adds, changes and removes a cart's lines (web, app and the login merge) in
  * a transaction that holds the cart row first (CartLock), on the cart as
  * stored then, writes the coupon's line adjustments for the new contents
- * (CartPricing) and voids the delivery picked for the old contents in the
- * same transaction.
+ * (CartPricing), voids the delivery picked for the old contents and touches
+ * the cart (carts:prune counts it as used) in the same transaction.
  *
  * Removing a line deletes its coupon adjustments with it (the foreign key
  * cascades), and an order or a coupon change rewrites those adjustments: a
@@ -133,6 +133,8 @@ final readonly class ChangeCartLines
             $result = $change($cart);
             $this->pricing->persistAdjustments($cart);
             CartCheckout::forgetDelivery($cart);
+            // The buyer is using this cart: carts:prune keeps it.
+            $cart->touch();
 
             return $result;
         });

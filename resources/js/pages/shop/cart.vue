@@ -24,7 +24,13 @@ const props = defineProps<{
 }>();
 
 const page = usePage();
-const { currency, taxLabel } = useShop();
+const shopContext = useShop();
+const { taxLabel } = shopContext;
+// The cart's money in the cart's own currency: the session's zone is only
+// what browsing without a cart is priced in.
+const currency = computed(
+    () => props.cart?.currency_code ?? shopContext.currency.value,
+);
 const cartActions = useCart();
 
 const isEmpty = computed(() => !props.cart || !props.cart.lines.length);
@@ -98,7 +104,7 @@ function lineThumbnail(
 
 function confirmClear(): void {
     if (window.confirm('Yakin ingin mengosongkan keranjang?')) {
-        cartActions.clear();
+        cartActions.clear(props.cart?.id ?? null);
     }
 }
 </script>
@@ -271,6 +277,7 @@ function confirmClear(): void {
                     </CardHeader>
                     <CardContent class="flex flex-col gap-3 p-4">
                         <CouponField
+                            :cart-id="cart?.id ?? null"
                             :coupon-code="couponCode"
                             :discount-total="cartContext?.discountTotal"
                         />

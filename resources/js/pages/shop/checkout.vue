@@ -138,7 +138,12 @@ const props = defineProps<{
     couponCode?: string | null;
 }>();
 
-const { currency } = useShop();
+const shopContext = useShop();
+// The cart's money in the cart's own currency: the session's zone is only
+// what browsing without a cart is priced in.
+const currency = computed(
+    () => props.cart.currency_code ?? shopContext.currency.value,
+);
 
 const step = computed<1 | 2 | 3>(() => props.step);
 
@@ -713,7 +718,7 @@ watch(
             preparingInPage.value = true;
             router.post(
                 checkout.preparePayment.url(),
-                { payment_method_id: id },
+                { payment_method_id: id, cart_id: props.cart.id },
                 {
                     preserveScroll: true,
                     onFinish: () => (preparingInPage.value = false),
@@ -820,6 +825,9 @@ function submitAddress(): void {
             destination_label: String(data.destination_label ?? '').trim(),
             postal_code: String(data.postal_code ?? '').trim(),
             city: String(data.city ?? '').trim(),
+            // Saved for the cart this page shows: refused once another tab
+            // or the app replaced the session's cart.
+            cart_id: props.cart.id,
         }))
         .post(checkout.shippingAddress.url(), { preserveScroll: true });
 }
@@ -1738,6 +1746,7 @@ const steps = [
                                     "
                                     :return-url="inPageAction.data.return_url"
                                     :total="total"
+                                    :currency="currency"
                                     :total-tax-label="totalTaxLabel"
                                 />
                             </div>
@@ -1872,6 +1881,7 @@ const steps = [
                         >
                             <div class="border-b border-border pb-3">
                                 <CouponField
+                                    :cart-id="cart.id"
                                     :coupon-code="couponCode"
                                     :discount-total="cartContext?.discountTotal"
                                 />

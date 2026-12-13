@@ -8,6 +8,7 @@ import {
   deliveryReview,
   destinationResultScrollTarget,
   allSelectedRatesSupportCod,
+  buyNowBody,
   etaLabel,
   findPlacedOrderWith,
   isCodPaymentMethod,
@@ -383,9 +384,50 @@ describe('checkout-helpers: the cart a cart-wide write names', () => {
     assert.deepEqual(withShownCart({}, { id: null }), { cart_id: null });
   });
 
-  it('names nothing before the cart was read, as builds before cart_id', () => {
-    assert.deepEqual(withShownCart({ address_id: 3 }, null), { address_id: 3 });
-    assert.deepEqual(withShownCart({ address_id: 3 }, undefined), { address_id: 3 });
+  it('names no cart (null) before the cart was read: never the legacy write without a cart', () => {
+    // After an order the app forgets its cart (null) until it reads the next one. A write sent
+    // meanwhile says "I showed no cart", so the server never empties or re-addresses a cart the
+    // website filled since.
+    assert.deepEqual(withShownCart({ address_id: 3 }, null), { address_id: 3, cart_id: null });
+    assert.deepEqual(withShownCart({ address_id: 3 }, undefined), { address_id: 3, cart_id: null });
+    assert.deepEqual(withShownCart({}, null), { cart_id: null });
+  });
+
+  it('names the shown cart on a coupon apply and removal', () => {
+    assert.deepEqual(withShownCart({ code: 'HEMAT10' }, { id: 41 }), { code: 'HEMAT10', cart_id: 41 });
+    assert.deepEqual(withShownCart({}, { id: 41 }), { cart_id: 41 });
+  });
+});
+
+describe('checkout-helpers: buy now', () => {
+  it('replaces the shown cart with the product and quantity', () => {
+    assert.deepEqual(buyNowBody({ productId: 5, variantId: 9, quantity: 2 }, { id: 41 }), {
+      product_id: 5,
+      variant_id: 9,
+      quantity: 2,
+      cart_id: 41,
+    });
+  });
+
+  it('sends no variant for a product without variants', () => {
+    assert.deepEqual(buyNowBody({ productId: 5, variantId: null, quantity: 1 }, { id: 41 }), {
+      product_id: 5,
+      quantity: 1,
+      cart_id: 41,
+    });
+  });
+
+  it('says it showed no cart (null) when the screen has not read one', () => {
+    assert.deepEqual(buyNowBody({ productId: 5, quantity: 1 }, null), {
+      product_id: 5,
+      quantity: 1,
+      cart_id: null,
+    });
+    assert.deepEqual(buyNowBody({ productId: 5, quantity: 1 }, { id: null }), {
+      product_id: 5,
+      quantity: 1,
+      cart_id: null,
+    });
   });
 });
 

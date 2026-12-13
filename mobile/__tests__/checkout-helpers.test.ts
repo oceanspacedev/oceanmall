@@ -4,6 +4,8 @@ import { describe, it } from 'node:test';
 import {
   PIN_POINT_REGEX,
   cartNotice,
+  courierSelection,
+  deliveryReview,
   destinationResultScrollTarget,
   allSelectedRatesSupportCod,
   etaLabel,
@@ -13,11 +15,13 @@ import {
   orderRefused,
   paymentDisabledReason,
   paymentLimitNote,
+  paymentSelectionAfter,
   placeOrderBody,
   rateCodStatus,
   rateSupportsCod,
   resolveDestinationSearchError,
   resolveEmptyShippingHint,
+  shippingOptionBody,
 } from '@/lib/checkout-helpers';
 import {
   ApiError,
@@ -365,5 +369,149 @@ describe('checkout-helpers: place order body', () => {
       payment_method_id: 7,
       expected_total: 112000,
     });
+  });
+});
+
+describe('checkout-helpers: the courier the screen shows', () => {
+  it('shows the courier the answer stored, not the one the tap asked for', () => {
+    // The app asked for option 1; a pick from another device landed in between and the answer
+    // holds option 2 at a newer revision: the radio shows 2, the revision the order sends is 2's.
+    const answer = {
+      shipping_option: { service_code: 2, service_name: 'Kilat', amount: 15000 },
+      shipping_options_by_shipment: {},
+      checkout_revision: '41:3',
+    };
+    assert.deepEqual(courierSelection(answer), { rate: '2', byShipment: {} });
+  });
+
+  it('shows no courier when the answer stored none', () => {
+    assert.deepEqual(courierSelection({ shipping_option: null }), { rate: null, byShipment: {} });
+  });
+
+  it('shows each package courier the answer stored', () => {
+    assert.deepEqual(
+      courierSelection({
+        shipping_option: { service_code: 'split-shipment' },
+        shipping_options_by_shipment: { '3': 'jne:REG', '4': null, '5': '' },
+      }),
+      { rate: 'split-shipment', byShipment: { '3': 'jne:REG' } }
+    );
+  });
+});
+
+describe('checkout-helpers: courier pick body', () => {
+  it('names the checkout the screen offered the courier on', () => {
+    assert.deepEqual(shippingOptionBody({ service_code: 'jne:REG' }, '41:2'), {
+      service_code: 'jne:REG',
+      checkout_revision: '41:2',
+    });
+    assert.deepEqual(shippingOptionBody({ rates: { '3': 'jne:REG' } }, '41:2'), {
+      rates: { '3': 'jne:REG' },
+      checkout_revision: '41:2',
+    });
+  });
+
+  it('names none when the API predates the revision', () => {
+    assert.deepEqual(shippingOptionBody({ service_code: 7 }, undefined), { service_code: 7 });
+    assert.deepEqual(shippingOptionBody({ service_code: 7 }, null), { service_code: 7 });
+  });
+});
+
+describe('checkout-helpers: the payment method the screen shows', () => {
+  const methods = [{ id: 7 }, { id: 9 }] as PaymentMethodOption[];
+
+  it('keeps the buyer pick while the checkout is the same version', () => {
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: '41:3' },
+        { checkout_revision: '41:3', payment: null, payment_methods: methods }
+      ),
+      7
+    );
+  });
+
+  it('clears a pick made for a checkout the server since changed', () => {
+    // The website saved another address: the reloaded checkout is a new version with no method.
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: '41:3' },
+        { checkout_revision: '41:4', payment: null, payment_methods: methods }
+      ),
+      null
+    );
+  });
+
+  it('shows the method the server kept for the new version, if the screen still offers it', () => {
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: null, revision: null },
+        { checkout_revision: '41:4', payment: { id: 9 } as PaymentMethodOption, payment_methods: methods }
+      ),
+      9
+    );
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: '41:3' },
+        { checkout_revision: '41:4', payment: { id: 11 } as PaymentMethodOption, payment_methods: methods }
+      ),
+      null
+    );
+  });
+
+  it('keeps the pick when the API predates the revision', () => {
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: undefined },
+        { payment_methods: methods }
+      ),
+      7
+    );
+  });
+});
+
+describe('checkout-helpers: delivery review next to the order button', () => {
+  it('shows the receiver, street, region and courier the checkout stores', () => {
+    assert.deepEqual(
+      deliveryReview({
+        shipping_address: {
+          first_name: 'Budi',
+          last_name: 'Santoso',
+          phone_number: '081234567890',
+          street_address: 'Jl. Baru No. 2',
+          street_address_plus: 'Blok C',
+          city: 'Jakarta Pusat',
+          state: 'DKI Jakarta',
+          postal_code: '10110',
+        },
+        shipping_option: { service_code: 'jne:REG', service_name: 'REG', carrier_name: 'JNE', amount: 12000 },
+      }),
+      {
+        receiver: 'Budi Santoso',
+        phone: '081234567890',
+        street: 'Jl. Baru No. 2, Blok C',
+        region: 'Jakarta Pusat, DKI Jakarta 10110',
+        courier: 'JNE - REG',
+      }
+    );
+  });
+
+  it('names each package courier of a split shipment', () => {
+    const review = deliveryReview({
+      shipping_address: { first_name: 'Budi', last_name: '', street_address: 'Jl. Baru No. 2', city: 'Bandung' },
+      shipping_option: { service_code: 'split-shipment', service_name: 'Split shipment' },
+      shipping_options_by_shipment: { '3': 'jne:REG', '4': 'sicepat:BEST' },
+      shipping_rates_by_shipment: {
+        '3': [{ service_code: 'jne:REG', service_name: 'REG', carrier_name: 'JNE', amount: 1 }] as ShippingRate[],
+        '4': [{ service_code: 'sicepat:BEST', service_name: 'SiCepat BEST', carrier_name: 'SiCepat', amount: 1 }] as ShippingRate[],
+      },
+    });
+    assert.equal(review?.receiver, 'Budi');
+    assert.equal(review?.phone, null);
+    assert.equal(review?.region, 'Bandung');
+    assert.equal(review?.courier, 'JNE - REG + SiCepat BEST');
+  });
+
+  it('shows nothing before an address is stored', () => {
+    assert.equal(deliveryReview({ shipping_address: null, shipping_option: null }), null);
   });
 });

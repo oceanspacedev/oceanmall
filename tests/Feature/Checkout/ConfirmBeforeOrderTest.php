@@ -327,6 +327,44 @@ final class ConfirmBeforeOrderTest extends TestCase
         $this->assertSame([$order->id => 'card_1'], $this->driver->attached);
     }
 
+    /**
+     * The session as that release wrote it: the card picked with no record
+     * of the checkout version it was picked for, and the form alone. Its
+     * paid return still places the order it was prepared for.
+     */
+    public function test_a_form_of_a_session_without_versioned_payment_picks_still_places_its_order(): void
+    {
+        $this->driver->refunds = true;
+        $this->checkoutUntilPayment();
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
+        session()->forget(CheckoutSession::PAYMENT_FOR);
+        $this->withSession(['confirm_payments_open' => [], 'confirm_payment' => self::FORM_OF_THE_PREVIOUS_RELEASE]);
+        $this->assertSame('cardpay', session('checkout.payment.0.driver'));
+        $this->assertFalse(session()->has(CheckoutSession::PAYMENT_FOR));
+
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']))->assertSessionHasNoErrors();
+
+        $order = Order::query()->sole();
+        $this->assertSame(65000, (int) $order->price_amount);
+        $this->assertSame($this->card->id, (int) $order->payment_method_id);
+        $this->assertSame([$order->id => 'card_1'], $this->driver->attached);
+        $this->assertSame([], $this->driver->refunded);
+    }
+
+    /**
+     * An unversioned method is trusted only to match that release's form:
+     * the payment step never shows it as picked.
+     */
+    public function test_a_method_picked_without_a_checkout_version_is_not_shown_as_picked(): void
+    {
+        $this->checkoutUntilPayment();
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
+        session()->forget([CheckoutSession::PAYMENT_FOR, ...ConfirmFirstAttempts::FORM_KEYS]);
+
+        $this->get(route('shop.checkout.index', ['step' => 3]))
+            ->assertInertia(fn (Assert $page) => $page->where('selectedPaymentMethod', null)->where('paymentAction', null));
+    }
+
     public function test_no_card_payment_is_prepared_beyond_ten_open_ones_and_none_is_forgotten(): void
     {
         $this->checkoutUntilPayment();

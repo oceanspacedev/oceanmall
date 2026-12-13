@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\AuthenticateWebSession;
+use App\Http\Middleware\BindCustomerWebCart;
 use App\Http\Middleware\EndRevokedSession;
 use App\Http\Middleware\EnsureCpanelIsStaffOnly;
 use App\Http\Middleware\EnsureEmailIsVerified;
 use App\Http\Middleware\EnsureStaffHasTwoFactor;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\KeepEndedSessionEnded;
 use App\Http\Middleware\OptionalSanctumAuth;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
@@ -16,6 +18,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Session\Middleware\StartSession;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -44,13 +47,21 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->prependToPriorityList(AuthenticatesRequests::class, EndRevokedSession::class);
+        // Wraps the session handler before StartSession loads it (web group below).
+        $middleware->prependToPriorityList(StartSession::class, KeepEndedSessionEnded::class);
 
         $middleware->alias([
             'auth.optional' => OptionalSanctumAuth::class,
             'verified' => EnsureEmailIsVerified::class,
         ]);
 
-        $middleware->web(append: [
+        $middleware->web(prepend: [
+            // A session that ended while the request ran is not stored again
+            // (a cache store would), nor handed back to the browser. StartSession
+            // itself (App\Http\Middleware\StartSession) never takes up an id
+            // the store does not hold.
+            KeepEndedSessionEnded::class,
+        ], append: [
             // The session of a suspended, anonymized or deleted account ends
             // before `auth`, the cart or Inertia read it (after CSRF).
             EndRevokedSession::class,
@@ -63,6 +74,9 @@ return Application::configure(basePath: dirname(__DIR__))
             // Staff routes in routes/web.php need the same second factor as Shopper's pages.
             EnsureStaffHasTwoFactor::class,
             HandleAppearance::class,
+            // A signed-in customer's session reads the customer's open cart,
+            // the one the app shows, before any page or cart action does.
+            BindCustomerWebCart::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);

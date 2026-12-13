@@ -74,6 +74,9 @@ jobs:
       - name: ESLint
         run: npm run lint:check
 
+      - name: JS unit tests
+        run: npm run test:js
+
       # Feature tests render Inertia views and need the Vite manifest.
       - name: Build assets
         run: npm run build

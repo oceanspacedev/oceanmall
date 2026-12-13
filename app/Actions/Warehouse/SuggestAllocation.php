@@ -189,10 +189,27 @@ final readonly class SuggestAllocation
         $key = $this->remainingStockKey($inventoryId, $purchasable);
 
         if (! array_key_exists($key, $remainingStock)) {
-            $remainingStock[$key] = (int) $purchasable->stockInventory($inventoryId);
+            $remainingStock[$key] = $this->stockAt($purchasable, $inventoryId);
         }
 
         return $remainingStock[$key];
+    }
+
+    /**
+     * The warehouse's stock of the purchasable, read without a row lock also
+     * inside a transaction (Shopper's stockInventory() locks the history rows
+     * there). A plan only suggests: the order's reservation locks the product
+     * row and then its history rows (LockingStockReserver) and allocates only
+     * what the warehouse holds then (AllocationPlanStockAllocator). History
+     * rows locked here first, inside the web card return's transaction, made
+     * that return and another order wait on each other (PostgreSQL 40P01).
+     */
+    private function stockAt(Model $purchasable, int $inventoryId): int
+    {
+        return (int) $purchasable->inventoryHistories()
+            ->where('created_at', '<=', now()->format('Y-m-d H:i:s'))
+            ->where('inventory_id', $inventoryId)
+            ->sum('quantity');
     }
 
     /**

@@ -263,14 +263,18 @@ final class Fase3GovernanceFinanceTest extends TestCase
         $zone = Zone::factory()->create(['is_enabled' => true]);
         $zone->countries()->attach($country->id);
 
+        // A rupiah store (PKP, PPN 11%): checkout sells in IDR only.
         $currency = Currency::query()->firstOrCreate(
-            ['code' => shopper_currency()],
+            ['code' => 'IDR'],
             [
-                'name' => shopper_currency(),
+                'name' => 'Rupiah',
                 'symbol' => 'Rp',
                 'format' => '1,234.56',
             ],
         );
+        Setting::query()->updateOrCreate(['key' => 'default_currency_id'], ['value' => $currency->id]);
+        $zone->update(['currency_id' => $currency->id]);
+        Cache::flush();
 
         $inventory = Inventory::factory()->create(['is_default' => true]);
         $product = Product::factory()->standard()->create(['published_at' => now()->subDay(), 'name' => 'Laptop Pro']);
@@ -315,14 +319,7 @@ final class Fase3GovernanceFinanceTest extends TestCase
                 'phone_number' => '081200001111',
                 'country_id' => $country->id,
             ],
-            'shipping_option' => [[
-                'id' => null,
-                'name' => 'Flat Ongkir',
-                'price' => 0,
-                'amount' => 0,
-                'service_code' => 'flat',
-                'carrier_code' => 'manual',
-            ]],
+            'shipping_option' => [$this->pickedStoreOption($zone, $country->id, 0)],
             'allocation_plan' => new AllocationPlan([
                 new ShipmentDraft($inventory->id, [['purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 1]], 1000),
             ]),
@@ -330,7 +327,7 @@ final class Fase3GovernanceFinanceTest extends TestCase
         ];
 
         $this->actingAs($customer);
-        $order = resolve(CreateOrder::class)->handle($checkout, $cart);
+        $order = resolve(CreateOrder::class)->handle($this->storeCheckout($cart, $checkout), $cart);
 
         $item = $order->items()->firstOrFail();
         $this->assertSame(800000, (int) $item->unit_cost_amount);

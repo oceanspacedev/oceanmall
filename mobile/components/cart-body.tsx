@@ -13,6 +13,7 @@ import { KeyboardAvoider } from '@/components/keyboard-avoider';
 import { api, ApiError, errorMessage, SESSION_EXPIRED_MESSAGE, type Cart } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cartItemCount, useCart } from '@/lib/cart';
+import { withShownCart } from '@/lib/checkout-helpers';
 import { confirmAlert } from '@/lib/confirm';
 import { formatMoney, mediaUrl } from '@/lib/format';
 import { useNetwork } from '@/lib/network';
@@ -45,16 +46,22 @@ type CartLine = Cart['lines'][number];
  * both cart screens (the tab and the stack page) can share one implementation.
  */
 function useClearCart(): () => void {
-  const { applyCart } = useCart();
+  const { cart, applyCart, refresh } = useCart();
 
   return useCallback(() => {
     async function clear() {
       try {
-        const res = await api<{ data: Cart }>('/cart', { method: 'DELETE' });
+        // Only the cart this screen shows: one the website filled since is left as it is.
+        const res = await api<{ data: Cart }>('/cart', {
+          method: 'DELETE',
+          body: JSON.stringify(withShownCart({}, cart)),
+        });
         applyCart(res.data);
         toast.show({ tone: 'info', message: 'Keranjang dikosongkan' });
       } catch (e) {
         toast.show({ tone: 'error', message: errorMessage(e, 'Gagal mengosongkan keranjang') });
+        // Show what the cart holds now (another device may have changed it).
+        refresh().catch(() => undefined);
       }
     }
 
@@ -62,7 +69,7 @@ function useClearCart(): () => void {
       { text: 'Batal', style: 'cancel' },
       { text: 'Kosongkan', style: 'destructive', onPress: () => void clear() },
     ]);
-  }, [applyCart]);
+  }, [cart, applyCart, refresh]);
 }
 
 /** Trash icon for the header of a cart screen. Renders nothing while the cart is empty. */
@@ -161,9 +168,10 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
     setCouponBusy(true);
     setCouponError(null);
     try {
+      // Only on the cart this screen shows (withShownCart()).
       const res = await api<{ data: Cart }>('/cart/coupon', {
         method: 'POST',
-        body: JSON.stringify({ code }),
+        body: JSON.stringify(withShownCart({ code }, cart)),
       });
       applyCart(res.data);
       setCoupon('');
@@ -190,7 +198,10 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
     setCouponBusy(true);
     setCouponError(null);
     try {
-      const res = await api<{ data: Cart }>('/cart/coupon', { method: 'DELETE' });
+      const res = await api<{ data: Cart }>('/cart/coupon', {
+        method: 'DELETE',
+        body: JSON.stringify(withShownCart({}, cart)),
+      });
       applyCart(res.data);
     } catch (e) {
       setCouponError(errorMessage(e, 'Gagal melepas kode promo'));
@@ -333,6 +344,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
               <CartLineRow
                 key={line.id}
                 line={line}
+                currency={cart?.currency}
                 busy={lineBusy === line.id}
                 disabled={updating}
                 divided={index < lines.length - 1}
@@ -472,6 +484,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
 /** `busy` dims the line being changed; `disabled` locks every line while any cart edit runs. */
 function CartLineRow({
   line,
+  currency,
   busy,
   disabled,
   divided,
@@ -480,6 +493,8 @@ function CartLineRow({
   onOpen,
 }: {
   line: CartLine;
+  /** The cart's currency: its lines are priced in it. */
+  currency?: string;
   busy: boolean;
   disabled: boolean;
   divided?: boolean;
@@ -505,7 +520,7 @@ function CartLineRow({
           </View>
         ) : null}
         <Text className="mt-1.5 text-[15px] font-extrabold text-foreground">
-          {formatMoney(line.unit_price)}
+          {formatMoney(line.unit_price, currency)}
         </Text>
         <View className="mt-1 flex-row items-center justify-end gap-1">
           <Pressable
@@ -528,7 +543,7 @@ function CartLineRow({
         </View>
         {line.quantity > 1 ? (
           <Text className="mt-1 self-end text-[12px] text-muted-foreground">
-            Subtotal {formatMoney(line.unit_price * line.quantity)}
+            Subtotal {formatMoney(line.unit_price * line.quantity, currency)}
           </Text>
         ) : null}
       </View>

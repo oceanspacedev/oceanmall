@@ -26,8 +26,13 @@ export function useCart() {
         });
     }
 
-    function clear(): void {
-        router.delete(cart.clear.url(), { preserveScroll: true });
+    // Empties the cart the page shows (its id, null when it shows none):
+    // refused once another tab or the app replaced the session's cart.
+    function clear(cartId: number | null): void {
+        router.delete(cart.clear.url(), {
+            data: { cart_id: cartId },
+            preserveScroll: true,
+        });
     }
 
     return { add, update, remove, clear };

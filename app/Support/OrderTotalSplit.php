@@ -61,6 +61,15 @@ final readonly class OrderTotalSplit
     }
 
     /**
+     * Whether the PPN sat inside the prices, as checkout recorded it from the
+     * tax zone; null for an order placed before checkout recorded it.
+     */
+    public static function recordedTaxInclusive(Order $order): ?bool
+    {
+        return self::checkoutTotals($order)['tax_inclusive'] ?? null;
+    }
+
+    /**
      * Whether the PPN sat inside the prices, as checkout recorded it when
      * the freight it charged leaves the stored PPN on top (added) or nothing
      * (inside). An older order proves only PPN added on top of its parcels'

@@ -6,38 +6,55 @@ namespace App\Actions;
 
 use App\Actions\Cart\RefreshCartLines;
 use App\Actions\Checkout\AttachCartShippingAddress;
+use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Checkout\SelectedShipmentRates;
 use App\Actions\Warehouse\SuggestAllocation;
-use App\CheckoutSession;
 use App\DTO\AllocationPlan;
+use App\DTO\CheckoutPurchase;
+use App\Models\CartCheckout;
 use App\Models\DiscountRedemption;
 use App\Models\OrderShipment;
 use App\Models\Price;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\User;
 use App\Payment\PaymentMethodCatalog;
 use App\Shipping\AddressDestination;
 use App\Shipping\AddressRules;
 use App\Shipping\Contracts\NormalizesSelectedRates;
+use App\Shipping\ParcelQuote;
+use App\Shipping\PickedRateStatus;
 use App\Shipping\ShippingCapabilities;
+use App\Support\CartGone;
+use App\Support\CartLock;
+use App\Support\CartPricing;
 use App\Support\CheckoutAllocationContext;
+use App\Support\CheckoutCurrency;
+use App\Support\CustomerCart;
+use App\Support\CustomerGone;
 use App\Support\OrderTotalSplit;
+use App\Support\ShipmentItemValue;
+use App\Support\StockLock;
+use Closure;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 use Shopper\Cart\Actions\CreateOrderFromCartAction;
-use Shopper\Cart\CartManager;
 use Shopper\Cart\Exceptions\DiscountLimitReachedException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
-use Shopper\Cart\Models\CartLineAdjustment;
+use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Enum\ProductType;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\CarrierOption;
+use Shopper\Core\Models\Contracts\Stockable;
 use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderTaxLine;
 use Shopper\Payment\Enum\TransactionStatus;
 use Shopper\Payment\Enum\TransactionType;
 use Shopper\Payment\Models\PaymentTransaction;
@@ -47,21 +64,23 @@ use Throwable;
 final class CreateOrder
 {
     /**
-     * @param  array<string, mixed>|null  $checkout
+     * @param  array<string, mixed>  $checkout  What the buyer confirmed: the cart's checkout as this submit read it (as a card payment froze it), with the payment method
      * @param  int|null  $expectedTotal  The total the buyer confirmed; null from app builds that send none
+     * @param  (Closure(): bool)|null  $sessionEnded  Whether the buyer's web session ended while the providers answered
+     * @param  string|null  $confirmedVersion  The CartCheckout::version() the buyer's confirmation screen showed; null from app builds that send none
      */
-    public function handle(?array $checkout = null, ?Cart $cart = null, ?int $expectedTotal = null): Order
+    public function handle(array $checkout, Cart $cart, ?int $expectedTotal = null, ?Closure $sessionEnded = null, ?string $confirmedVersion = null): Order
     {
-        $checkout ??= session()->get(CheckoutSession::KEY);
-
         abort_unless(
-            $checkout
-            && is_array(data_get($checkout, 'shipping_address'))
+            is_array(data_get($checkout, 'shipping_address'))
             && data_get($checkout, 'shipping_option')
             && data_get($checkout, 'payment'),
             422,
             __('Checkout session is incomplete or expired.'),
         );
+
+        // The receiver and the picked rates the delivery quote below is for.
+        $quotedFor = CheckoutPurchase::delivery($checkout);
 
         // The courier books the parcel with the receiver phone and postal
         // code: a checkout saved before those rules asks for the address again.
@@ -69,30 +88,73 @@ final class CreateOrder
         abort_if($addressErrors !== [], 422, implode(' ', $addressErrors));
         $checkout['shipping_address']['phone_number'] = AddressRules::phone($checkout['shipping_address']['phone_number']);
 
-        $cart ??= cartSession();
-
         abort_if(
             Auth::check() && $cart->customer_id !== null && $cart->customer_id !== Auth::id(),
             403,
         );
 
-        if (Auth::check() && $cart->customer_id === null) {
-            $cart->update(['customer_id' => Auth::id()]);
-        }
+        // Checkout sells in rupiah only (the payment rails, couriers and PPN
+        // are IDR): a cart in another currency is never ordered.
+        CheckoutCurrency::guard($cart);
+
+        // The goods at today's catalog prices, in memory: each package is
+        // quoted for the value the order charges for it, and the order's
+        // transaction writes them (a refused order writes nothing).
+        $this->priceLinesNow($cart);
+
+        // What the providers answer for the plan's packages now: the answer
+        // they still cache, else a new one. Asked before the order lock and
+        // transaction, so a slow provider holds neither, and what it caches
+        // survives a refused order.
+        $plannedForQuotes = rescue(fn (): AllocationPlan => $this->resolveAllocationPlan($cart, $checkout), null, false);
+        $asked = $plannedForQuotes instanceof AllocationPlan
+            ? resolve(FetchDeliveryRates::class)->askForPlan($plannedForQuotes, $checkout['shipping_address'], $cart)
+            : [];
 
         $lock = Cache::lock('checkout.create-order.'.$cart->id, 10);
 
         abort_unless($lock->get(), 409, __('A checkout is already in progress.'));
 
         try {
-            return DB::transaction(function () use ($cart, $checkout, $expectedTotal): Order {
+            return DB::transaction(function () use ($cart, $checkout, $expectedTotal, $plannedForQuotes, $asked, $quotedFor, $sessionEnded, $confirmedVersion): Order {
+                // The cart row first (CartLock; the customer before it when
+                // the order takes a guest cart), then its coupon as stored
+                // once nothing else can change it: a coupon change or address
+                // save on this cart waits for the order, holding nothing. A
+                // cart deleted meanwhile stops here (CartGone).
+                self::hold($cart);
+                $cart->refresh();
+                // A country switch may have moved the cart to another currency meanwhile.
+                CheckoutCurrency::guard($cart);
+                $this->takeForBuyer($cart);
                 $this->lockCoupon($cart);
 
                 try {
-                    $this->validateAndRefreshCartLines($cart);
+                    // The cart's checkout as stored now: another request (a
+                    // second tab, the app) may have saved another address or
+                    // delivery option, before this submit or while the
+                    // providers were asked, and the order ships only to the
+                    // checkout the buyer confirmed and this submit was quoted
+                    // for. Held until the order commits: an address saved
+                    // meanwhile is written after it.
+                    $locked = CartCheckout::lockedFor($cart);
+                    $stored = $locked->checkout();
+
+                    abort_if(
+                        ($sessionEnded !== null && $sessionEnded())
+                        || ($confirmedVersion !== null && $locked->version() !== $confirmedVersion)
+                        || CheckoutPurchase::delivery($stored) !== $quotedFor,
+                        422,
+                        __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.'),
+                    );
+
+                    $this->priceLinesNow($cart);
+                    $cart->lines->each(static function (CartLine $line): void {
+                        $line->save();
+                    });
                     $droppedCoupon = $this->sanitizeCouponBeforeOrder($cart, $expectedTotal !== null);
 
-                    $allocationPlan = $this->resolveAllocationPlan($cart, $checkout);
+                    $allocationPlan = $plannedForQuotes ?? $this->resolveAllocationPlan($cart, $checkout);
 
                     // The plan (and the rates picked for it) was made for the
                     // cart as it was then. Every path that changes the cart
@@ -100,7 +162,7 @@ final class CreateOrder
                     // that no longer lists exactly the cart's products would
                     // ship items at no rate and leave them out of the parcels.
                     abort_unless(
-                        $this->planMatchesCart($allocationPlan, $cart),
+                        $this->planMatches($allocationPlan, $this->cartQuantities($cart)),
                         422,
                         __('Your cart changed. Please select the delivery option again.'),
                     );
@@ -114,20 +176,55 @@ final class CreateOrder
                         422,
                         __('Please select a delivery option for all packages.'),
                     );
+
+                    // Each package was quoted for its goods at the prices the
+                    // order charges: a price changed while the providers were
+                    // asked leaves the freight priced for other goods.
                     abort_unless(
-                        resolve(SelectedShipmentRates::class)->offeredInZone($allocationPlan, $checkout),
+                        $this->quotedForCartPrices($allocationPlan, $asked, $cart),
                         422,
-                        __('Selected option is no longer available.'),
+                        __('Harga di keranjangmu berubah. Periksa lagi ongkos kirim dan total pesananmu sebelum membuat pesanan.'),
                     );
 
+                    // The buyer pays only a courier and price checkout offers
+                    // now: one the provider withdrew or repriced since its
+                    // quote expired, or that staff withdrew (also while the
+                    // provider was answering: the store's terms are read
+                    // again here), is picked again.
+                    $quotes = array_map(resolve(FetchDeliveryRates::class)->offer(...), $asked);
+                    $selectedRates = resolve(SelectedShipmentRates::class);
+                    $refusal = match ($selectedRates->offeredNow($allocationPlan, $checkout, $quotes, (string) $cart->currency_code)) {
+                        PickedRateStatus::Offered => null,
+                        PickedRateStatus::Repriced => __('The shipping price changed. Please select the delivery option again.'),
+                        PickedRateStatus::Withdrawn => __('Selected option is no longer available.'),
+                        // Freight is never added to goods of another currency.
+                        PickedRateStatus::OtherCurrency => SelectedShipmentRates::otherCurrencyMessage(),
+                    };
+                    abort_if($refusal !== null, 422, (string) $refusal);
+
+                    // Each package ships on the terms its quote carries now
+                    // (the provider's cashback and fees for the same service
+                    // at the same price), which fulfilment books it with.
+                    $shipmentRates = $selectedRates->asQuoted($allocationPlan, $checkout, $quotes);
+
                     // Shopper takes the order address and the tax from the
-                    // cart's address row: make it the address the customer
-                    // confirmed (a saved address lives only in the checkout state).
-                    resolve(AttachCartShippingAddress::class)->handle($cart, (array) data_get($checkout, 'shipping_address'));
+                    // cart's address row: it says what the stored checkout says.
+                    resolve(AttachCartShippingAddress::class)->handle($cart, (array) $stored['shipping_address']);
                     $cart->unsetRelation('addresses');
 
-                    $cartContext = resolve(CartManager::class)->calculate($cart);
-                    $shippingPrice = $this->shippingTotal($allocationPlan, $checkout);
+                    // The coupon's line adjustments, written again from the cart
+                    // as this transaction holds it: a row another request left
+                    // (or a refused order's rollback put back) never reaches the
+                    // order, whose items Shopper prices from these rows.
+                    $cartContext = resolve(CartPricing::class)->persistAdjustments($cart);
+                    // The lines as that pricing taxed them, each with its own tax lines.
+                    $pricedLines = $cartContext->cart->lines;
+                    $shippingPrice = $this->shippingTotal($allocationPlan, $checkout, $shipmentRates);
+
+                    // Shopper reserves the stock line by line in cart order,
+                    // locking each product row: every row it will lock is held
+                    // here first, in one order for every checkout.
+                    $this->holdStockRows($cart);
 
                     $context = resolve(CheckoutAllocationContext::class);
                     $context->set($allocationPlan);
@@ -137,6 +234,16 @@ final class CreateOrder
                     } finally {
                         $context->clear();
                     }
+
+                    // Shopper read the cart's lines again to write the items.
+                    // Every cart writer holds the cart first (CartLock), so
+                    // they are the lines the plan was checked against: an
+                    // order never ships items the plan and its rates leave out.
+                    abort_unless(
+                        $this->planMatches($allocationPlan, $this->orderedQuantities($order)),
+                        422,
+                        __('Your cart changed. Please select the delivery option again.'),
+                    );
 
                     // Shopper prices the cart again when it writes the order and
                     // reserves the cart's coupon whatever either pricing found:
@@ -150,7 +257,7 @@ final class CreateOrder
 
                     if ($repriced) {
                         $droppedCoupon ??= resolve(RefreshCartLines::class)->dropLapsedCoupon($cart);
-                        $total = (int) resolve(CartManager::class)->calculate($cart)->total + $shippingPrice;
+                        $total = (int) resolve(CartPricing::class)->quote($cart)->total + $shippingPrice;
                     }
 
                     if ($repriced || ($expectedTotal !== null && ($expectedTotal !== $total || $droppedCoupon !== null))) {
@@ -171,12 +278,12 @@ final class CreateOrder
                     abort(422, __('The promo code in your cart has just run out. Remove it from your cart and try again.'));
                 }
 
-                $this->storeShipments($order, $allocationPlan, $checkout);
+                $this->storeShipments($order, $allocationPlan, $shipmentRates);
 
-                // Shopper's CreateOrderTaxLinesAction rewrites tax_amount from the
-                // country's tax zone and the pre-discount line subtotals; checkout
-                // taxed by the province, after discounts. The order keeps the tax
-                // the buyer was charged.
+                // Shopper's CreateOrderTaxLinesAction taxed the items again by the
+                // country's tax zone, before the coupon, whatever the pipeline;
+                // checkout taxed by the province, as the pipeline says. The
+                // order, its items and their tax lines keep the tax charged.
                 $order->update([
                     'customer_id' => $order->customer_id ?? Auth::id() ?? $cart->customer_id,
                     'shipping_option_id' => $this->shippingOptionId($checkout),
@@ -184,6 +291,7 @@ final class CreateOrder
                     'price_amount' => $total,
                     'tax_amount' => $cartContext->taxTotal,
                 ]);
+                $this->storeItemTax($order, $pricedLines, $cartContext->taxTotal);
 
                 $this->storeCheckoutTotals($order, $shippingPrice, $cartContext->taxInclusive);
                 $this->storeShippingAddressMetadata($order, $checkout);
@@ -203,6 +311,57 @@ final class CreateOrder
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Holds what an order of this cart writes first, in the global lock
+     * order: the signed-in buyer's users row when the cart is still a
+     * guest's (the order takes it for the buyer, takeForBuyer()), then the
+     * cart. Call it as the first statement of the order's transaction, or
+     * of a transaction around it (a card payment's return).
+     *
+     * @throws CustomerGone The buyer's account was deleted meanwhile
+     * @throws CartGone The cart was deleted meanwhile
+     */
+    public static function hold(Cart $cart): void
+    {
+        $buyer = Auth::user();
+
+        if ($buyer instanceof User && $cart->customer_id === null) {
+            CartLock::holdCustomer($buyer);
+        }
+
+        CartLock::hold($cart);
+    }
+
+    /**
+     * A guest cart a signed-in session orders becomes the buyer's, in the
+     * order's transaction, under the locks hold() took: a refused order
+     * rolls it back and leaves the cart the guest's. A buyer who has
+     * another open cart is refused: the order never adopts a second one
+     * (web checkout merges the guest cart first).
+     */
+    private function takeForBuyer(Cart $cart): void
+    {
+        $buyer = Auth::user();
+
+        if (! $buyer instanceof User) {
+            return;
+        }
+
+        abort_if($cart->customer_id !== null && (int) $cart->customer_id !== (int) $buyer->id, 403);
+
+        if ($cart->customer_id !== null) {
+            return;
+        }
+
+        abort_if(
+            resolve(CustomerCart::class)->open($buyer) instanceof Cart,
+            409,
+            __('Akunmu sudah punya keranjang lain. Muat ulang halaman untuk melihat keranjangmu.'),
+        );
+
+        $cart->forceFill(['customer_id' => $buyer->id])->save();
     }
 
     private function shippingOptionId(mixed $checkout): ?int
@@ -266,6 +425,77 @@ final class CreateOrder
                     ->update(['unit_cost_amount' => max(0, (int) $costAmount)]);
             }
         }
+    }
+
+    /**
+     * Each item's tax and tax lines as checkout charged them: those
+     * CartPricing found for the cart line Shopper wrote the item from.
+     * Shopper writes one item per line and keeps no line id on it, so an
+     * item is matched to an unmatched line with its purchasable, quantity
+     * and unit price (two such lines are taxed alike unless a coupon's
+     * rounding split them: then the one whose discount is the item's).
+     *
+     * The order commits only when every item and line matched and the
+     * items' tax and their tax lines, as stored, each add up to the tax the
+     * order charges.
+     *
+     * @param  EloquentCollection<int, CartLine>  $lines  The cart lines, with the tax lines the order's pricing found
+     */
+    private function storeItemTax(Order $order, EloquentCollection $lines, int $taxTotal): void
+    {
+        $unmatched = $lines->keyBy('id');
+        $items = $order->items()->orderBy('id')->get();
+
+        foreach ($items as $item) {
+            $candidates = $unmatched->filter(static fn (CartLine $line): bool => $line->purchasable_type === $item->product_type
+                && (int) $line->purchasable_id === (int) $item->product_id
+                && (int) $line->quantity === (int) $item->quantity
+                && (int) $line->unit_price_amount === (int) $item->unit_price_amount);
+            $line = $candidates->first(static fn (CartLine $line): bool => (int) $line->adjustments->sum('amount') === (int) $item->discount_amount)
+                ?? $candidates->first();
+
+            if (! $line instanceof CartLine) {
+                $this->refuseTaxRecords($order, "item {$item->id} matches no cart line");
+            }
+
+            $unmatched->forget($line->id);
+            OrderTaxLine::query()->where('taxable_type', $item->getMorphClass())->where('taxable_id', $item->getKey())->delete();
+
+            foreach ($line->taxLines as $taxLine) {
+                OrderTaxLine::query()->create([
+                    'taxable_type' => $item->getMorphClass(),
+                    'taxable_id' => $item->getKey(),
+                    'code' => $taxLine->code,
+                    'name' => $taxLine->name,
+                    'rate' => $taxLine->rate,
+                    'amount' => $taxLine->amount,
+                    'tax_rate_id' => $taxLine->tax_rate_id,
+                ]);
+            }
+
+            $item->updateQuietly(['tax_amount' => (int) $line->taxLines->sum('amount')]);
+        }
+
+        $itemTax = (int) $order->items()->sum('tax_amount');
+        $taxLineTotal = (int) OrderTaxLine::query()
+            ->where('taxable_type', $order->items()->getRelated()->getMorphClass())
+            ->whereIn('taxable_id', $items->modelKeys())
+            ->sum('amount');
+
+        if ($unmatched->isNotEmpty() || $itemTax !== $taxTotal || $taxLineTotal !== $taxTotal) {
+            $this->refuseTaxRecords($order, "lines left {$unmatched->count()}, item tax {$itemTax}, tax lines {$taxLineTotal}, order tax {$taxTotal}");
+        }
+    }
+
+    /**
+     * The order's tax records would not say what it charges: it is not
+     * placed (the transaction rolls back), and the mismatch is reported.
+     */
+    private function refuseTaxRecords(Order $order, string $mismatch): never
+    {
+        report(new LogicException("Order {$order->number}: its tax records do not match the tax charged ({$mismatch})."));
+
+        abort(422, __('Pajak pesananmu tidak dapat dicatat. Muat ulang checkout lalu coba lagi.'));
     }
 
     /**
@@ -404,13 +634,35 @@ final class CreateOrder
     }
 
     /**
-     * The plan lists exactly the products the cart holds now, in exactly the
-     * cart's quantities. A product the plan does not know, a product that
-     * left the cart, or a changed quantity means the plan and the rates
-     * picked for it (weight, item value) are stale. A plan is never short:
-     * SuggestAllocation allocates the whole cart or refuses.
+     * Whether every package of the plan was quoted for the goods value of its
+     * lines at the cart's prices now.
+     *
+     * @param  array<int, ParcelQuote>  $asked
      */
-    private function planMatchesCart(AllocationPlan $plan, Cart $cart): bool
+    private function quotedForCartPrices(AllocationPlan $plan, array $asked, Cart $cart): bool
+    {
+        foreach ($plan->shipments as $shipment) {
+            $quote = $asked[$shipment->inventory_id] ?? null;
+
+            if ($quote instanceof ParcelQuote && $quote->itemValue !== ShipmentItemValue::forCart($cart, $shipment->lines)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The plan lists exactly these products in exactly these quantities (the
+     * cart's lines now, or the items of the order written from them). A
+     * product the plan does not know, a product that is not in the plan, or
+     * a changed quantity means the plan and the rates picked for it (weight,
+     * item value) are stale. A plan is never short: SuggestAllocation
+     * allocates the whole cart or refuses.
+     *
+     * @param  array<string, int>  $quantities  purchasable key => quantity
+     */
+    private function planMatches(AllocationPlan $plan, array $quantities): bool
     {
         $planned = [];
 
@@ -421,26 +673,49 @@ final class CreateOrder
             }
         }
 
-        $inCart = [];
+        ksort($planned);
+        ksort($quantities);
+
+        return $planned === $quantities;
+    }
+
+    /**
+     * @return array<string, int> purchasable key => quantity
+     */
+    private function cartQuantities(Cart $cart): array
+    {
+        $quantities = [];
 
         foreach ($cart->lines()->with('purchasable')->get() as $line) {
-            $purchasable = $line->purchasable;
-            $type = $purchasable instanceof Model ? $purchasable->getMorphClass() : (string) $line->purchasable_type;
-            $key = $type.':'.(int) $line->purchasable_id;
-            $inCart[$key] = ($inCart[$key] ?? 0) + (int) $line->quantity;
+            $key = self::purchasableKey($line->purchasable, (string) $line->purchasable_type, (int) $line->purchasable_id);
+            $quantities[$key] = ($quantities[$key] ?? 0) + (int) $line->quantity;
         }
 
-        if (array_diff_key($planned, $inCart) !== [] || array_diff_key($inCart, $planned) !== []) {
-            return false;
+        return $quantities;
+    }
+
+    /**
+     * @return array<string, int> purchasable key => quantity
+     */
+    private function orderedQuantities(Order $order): array
+    {
+        $quantities = [];
+
+        foreach ($order->items()->with('product')->get() as $item) {
+            $key = self::purchasableKey($item->product, (string) $item->product_type, (int) $item->product_id);
+            $quantities[$key] = ($quantities[$key] ?? 0) + (int) $item->quantity;
         }
 
-        foreach ($planned as $key => $quantity) {
-            if ($quantity !== $inCart[$key]) {
-                return false;
-            }
-        }
+        return $quantities;
+    }
 
-        return true;
+    /**
+     * The key a plan line has for this purchasable: its morph class (as
+     * SuggestAllocation writes it) and id.
+     */
+    private static function purchasableKey(mixed $purchasable, string $type, int $id): string
+    {
+        return ($purchasable instanceof Model ? $purchasable->getMorphClass() : $type).':'.$id;
     }
 
     private function resolveAllocationPlan(Cart $cart, mixed $checkout): AllocationPlan
@@ -453,21 +728,21 @@ final class CreateOrder
     }
 
     /**
-     * What the order charges for shipping: the rate picked for every package
-     * of the plan, or the single picked option for a plan without packages.
+     * What the order charges for shipping: the rate of every package of the
+     * plan, or the single picked option for a plan without packages.
+     *
+     * @param  array<int, array<string, mixed>>  $shipmentRates  SelectedShipmentRates::asQuoted()
      */
-    private function shippingTotal(AllocationPlan $allocationPlan, mixed $checkout): int
+    private function shippingTotal(AllocationPlan $allocationPlan, mixed $checkout, array $shipmentRates): int
     {
         if ($allocationPlan->shipments === []) {
             return (int) data_get($checkout, 'shipping_option.0.price', 0);
         }
 
-        $shipmentCount = count($allocationPlan->shipments);
-        $rates = resolve(SelectedShipmentRates::class);
         $total = 0;
 
         foreach ($allocationPlan->shipments as $shipmentDraft) {
-            $total += $this->rateCost($rates->forShipment($shipmentDraft, $checkout, $shipmentCount));
+            $total += $this->rateCost($shipmentRates[$shipmentDraft->inventory_id]);
         }
 
         return $total;
@@ -482,13 +757,13 @@ final class CreateOrder
             : __('Harga di keranjangmu berubah. Total pesananmu sekarang :total. Periksa lagi sebelum membuat pesanan.', $replace);
     }
 
-    private function storeShipments(Order $order, AllocationPlan $allocationPlan, mixed $checkout): void
+    /**
+     * @param  array<int, array<string, mixed>>  $shipmentRates  SelectedShipmentRates::asQuoted()
+     */
+    private function storeShipments(Order $order, AllocationPlan $allocationPlan, array $shipmentRates): void
     {
-        $shipmentCount = count($allocationPlan->shipments);
-        $rates = resolve(SelectedShipmentRates::class);
-
         foreach ($allocationPlan->shipments as $shipmentDraft) {
-            $rate = $rates->forShipment($shipmentDraft, $checkout, $shipmentCount);
+            $rate = $shipmentRates[$shipmentDraft->inventory_id];
             $cost = $this->rateCost($rate);
             $rate = $this->normalizeRate($rate, $cost);
 
@@ -632,7 +907,11 @@ final class CreateOrder
         return is_string($driver) && trim($driver) !== '' ? trim($driver) : 'manual';
     }
 
-    private function validateAndRefreshCartLines(Cart $cart): void
+    /**
+     * Refuses a line that can no longer be bought and gives every line
+     * today's catalog price, unsaved.
+     */
+    private function priceLinesNow(Cart $cart): void
     {
         $cart->load(['lines.purchasable']);
 
@@ -676,23 +955,20 @@ final class CreateOrder
                     abort(422, __('Harga produk tidak valid.'));
                 }
 
-                if ((int) $livePrice->amount !== (int) $line->unit_price_amount) {
-                    $line->update(['unit_price_amount' => (int) $livePrice->amount]);
-                }
+                $line->unit_price_amount = (int) $livePrice->amount;
             } elseif ((int) $line->unit_price_amount <= 0) {
                 abort(422, __('Harga produk belum tersedia.'));
             }
         }
-
-        $cart->refresh();
     }
 
     /**
      * Orders that use the same coupon go one at a time, from before anything
-     * in their transaction references the discount. Writing a cart line
-     * adjustment takes a FOR KEY SHARE lock on the discount row, and
-     * reserving a use then locks it FOR UPDATE: two checkouts that both
-     * held the shared lock deadlocked on PostgreSQL.
+     * in their transaction references the discount (right after the cart
+     * row, CartLock's order). Writing a cart line adjustment takes a FOR KEY
+     * SHARE lock on the discount row, and reserving a use then locks it FOR
+     * UPDATE: two checkouts that both held the shared lock deadlocked on
+     * PostgreSQL.
      */
     private function lockCoupon(Cart $cart): void
     {
@@ -707,6 +983,21 @@ final class CreateOrder
     }
 
     /**
+     * Holds the rows Shopper's LockingStockReserver locks for the cart's
+     * lines (each purchasable that tracks inventory) in the store's stock
+     * lock order (StockLock). Shopper takes them line by line in cart order:
+     * two orders of the same products added in opposite orders, or an order
+     * and a staff allocation move, each held a row the other needed
+     * (PostgreSQL 40P01). Shopper's locks then re-lock rows held here.
+     */
+    private function holdStockRows(Cart $cart): void
+    {
+        StockLock::hold($cart->loadMissing('lines.purchasable')->lines
+            ->map(static fn (CartLine $line): mixed => $line->purchasable)
+            ->filter(static fn (mixed $purchasable): bool => $purchasable instanceof Model && $purchasable instanceof Stockable && $purchasable->tracksInventory()));
+    }
+
+    /**
      * A coupon that no longer gives a discount is taken off the cart. App
      * builds that confirm no total are told a coupon that ran out (or that
      * they already used) is gone instead of being charged the full price.
@@ -716,8 +1007,6 @@ final class CreateOrder
     private function sanitizeCouponBeforeOrder(Cart $cart, bool $totalConfirmed): ?string
     {
         if (blank($cart->coupon_code)) {
-            CartLineAdjustment::query()->whereIn('cart_line_id', $cart->lines()->select('id'))->delete();
-
             return null;
         }
 

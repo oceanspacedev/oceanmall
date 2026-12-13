@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Checkout;
 
-use App\CheckoutSession;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -118,8 +117,9 @@ final class AllocationPlanSessionRoundTripTest extends TestCase
     public function test_saving_the_courier_quotes_the_same_goods_value_as_the_rates_page_on_a_couponed_cart(): void
     {
         $this->cartWith([[$this->stockedProduct(), 2]]);
-        $this->request('post', route('shop.cart.coupon.store'), ['code' => 'OCEAN10']);
+        $this->request('post', route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'OCEAN10']);
         $this->request('post', route('shop.checkout.shipping-address'), [
+            'cart_id' => $this->shownCartId(),
             'first_name' => 'Pembeli',
             'last_name' => 'Satu',
             'street_address' => 'Jl. Senopati No. 10',
@@ -132,7 +132,7 @@ final class AllocationPlanSessionRoundTripTest extends TestCase
             'pin_point' => '-6.236425,106.791492',
         ]);
         $this->request('get', route('shop.checkout.index'));
-        $this->request('post', route('shop.checkout.shipping-option'), ['service_code' => 'jnt:EZ']);
+        $this->request('post', route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => 'jnt:EZ']);
 
         $goodsValue = 2 * self::UNIT_PRICE;
         $quotedValues = Http::recorded()
@@ -144,7 +144,7 @@ final class AllocationPlanSessionRoundTripTest extends TestCase
         // Every quote declares the goods the parcel carries, the value Store
         // Order later sends as its order lines: never the cart total after the coupon.
         $this->assertSame([$goodsValue], $quotedValues);
-        $this->assertSame($goodsValue + 11000, (int) session(CheckoutSession::SHIPPING_OPTION.'.0.grandtotal'));
+        $this->assertSame($goodsValue + 11000, (int) data_get($this->cartCheckout(), 'shipping_option.0.grandtotal'));
     }
 
     public function test_a_single_courier_is_refused_for_a_cart_that_ships_from_two_warehouses(): void
@@ -159,6 +159,7 @@ final class AllocationPlanSessionRoundTripTest extends TestCase
         $other->mutateStock($second->id, 5);
         $this->cartWith([[$this->stockedProduct(stock: 1), 1], [$other, 1]]);
         $this->request('post', route('shop.checkout.shipping-address'), [
+            'cart_id' => $this->shownCartId(),
             'first_name' => 'Pembeli',
             'last_name' => 'Dua',
             'street_address' => 'Jl. Senopati No. 10',
@@ -172,9 +173,9 @@ final class AllocationPlanSessionRoundTripTest extends TestCase
         $this->request('get', route('shop.checkout.index'));
 
         $this->withCookie(config('session.cookie'), session()->getId())
-            ->post(route('shop.checkout.shipping-option'), ['service_code' => 'jnt:EZ'])
+            ->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => 'jnt:EZ'])
             ->assertSessionHasErrors(['service_code' => __('Please select a delivery option for all packages.')]);
-        $this->assertNull(session(CheckoutSession::SHIPPING_OPTION));
+        $this->assertNull(data_get($this->cartCheckout(), 'shipping_option'));
     }
 
     /**

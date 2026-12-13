@@ -33,6 +33,12 @@ final readonly class AllocationPlanStockAllocator implements StockAllocator
      * own backorder branch would take it from the default warehouse, which
      * neither the shipment nor the stock released on cancel point at).
      *
+     * Shopper calls this once per cart line, with that line's quantity. Two
+     * lines of one product share the product's plan entries: each call takes
+     * at most its own quantity from what the earlier calls left
+     * (CheckoutAllocationContext counts it), so the plan is reserved once,
+     * not once per line.
+     *
      * @return array<int, StockAllocation>
      */
     public function allocate(Stockable $product, int $quantity): array
@@ -49,25 +55,34 @@ final readonly class AllocationPlanStockAllocator implements StockAllocator
         $backorder = (bool) $product->getAttribute('allow_backorder');
         $planned = false;
         $allocations = [];
+        $wanted = $quantity;
         /** @var array<int, int> $taken */
         $taken = [];
 
-        foreach ($plan->shipments as $shipmentDraft) {
-            foreach ($shipmentDraft->lines as $line) {
+        foreach ($plan->shipments as $shipmentIndex => $shipmentDraft) {
+            foreach ($shipmentDraft->lines as $lineIndex => $line) {
                 if ($line['purchasable_type'] !== $morphClass || $line['purchasable_id'] !== $productId) {
                     continue;
                 }
 
                 $planned = true;
+                $left = (int) $line['qty'] - $this->context->taken($shipmentIndex, $lineIndex);
+
+                if ($wanted <= 0 || $left <= 0) {
+                    continue;
+                }
+
                 $inventoryId = $shipmentDraft->inventory_id;
                 $available = $product->stockInventory($inventoryId) - ($taken[$inventoryId] ?? 0);
                 $allocatable = $backorder
-                    ? (int) $line['qty']
-                    : min((int) $line['qty'], max(0, $available));
+                    ? min($left, $wanted)
+                    : min($left, $wanted, max(0, $available));
 
                 if ($allocatable > 0) {
                     $allocations[] = new StockAllocation($inventoryId, $allocatable);
                     $taken[$inventoryId] = ($taken[$inventoryId] ?? 0) + $allocatable;
+                    $this->context->take($shipmentIndex, $lineIndex, $allocatable);
+                    $wanted -= $allocatable;
                 }
             }
         }

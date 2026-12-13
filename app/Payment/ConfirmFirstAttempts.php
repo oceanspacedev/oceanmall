@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Payment;
 
+use App\CheckoutSession;
 use App\DTO\CheckoutPurchase;
 use Illuminate\Support\Arr;
 
@@ -57,7 +58,9 @@ final class ConfirmFirstAttempts
      * A form the release before frozen attempts prepared (FORM alone) is
      * kept open: as a payment for the session's purchase when it pays that
      * total, in that currency, with the session's payment driver; as a
-     * payment for nothing (reversed on return) otherwise.
+     * payment for nothing (reversed on return) otherwise. That release
+     * recorded no checkout version with the method, so the method it picked
+     * counts here.
      */
     public static function adoptLegacyForm(?CheckoutPurchase $live): void
     {
@@ -73,11 +76,20 @@ final class ConfirmFirstAttempts
             return;
         }
 
+        $method = $live !== null ? (data_get($live->checkout, 'payment.0') ?? CheckoutSession::unversionedPayment()) : null;
+
         if ($live !== null
             && $attempt->amount === $live->total
             && $attempt->currency === $live->currency
-            && data_get($live->checkout, 'payment.0.driver') === $attempt->driver) {
-            $attempt = ConfirmFirstAttempt::prepared($attempt->driver, $attempt->reference, $live);
+            && data_get($method, 'driver') === $attempt->driver) {
+            $attempt = ConfirmFirstAttempt::prepared($attempt->driver, $attempt->reference, new CheckoutPurchase(
+                $live->hash,
+                $live->total,
+                $live->currency,
+                [...$live->checkout, 'payment' => [$method]],
+                $live->lines,
+                $live->cartId,
+            ));
         }
 
         self::keep($attempt);

@@ -33,6 +33,21 @@ final class ShipmentItemValue
     }
 
     /**
+     * The whole cart as one shipment: every line at its unit price, from
+     * the lines $cart already holds (loaded when the caller read the cart).
+     */
+    public static function ofCart(Cart $cart): int
+    {
+        $total = 0;
+
+        foreach ($cart->lines as $line) {
+            $total += (int) $line->unit_price_amount * max(1, (int) $line->quantity);
+        }
+
+        return $total;
+    }
+
+    /**
      * @param  list<array{purchasable_type: string, purchasable_id: int, qty: int}>  $lines
      */
     public static function forOrder(Order $order, array $lines): int

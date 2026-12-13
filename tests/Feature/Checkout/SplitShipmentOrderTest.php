@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Checkout;
 
+use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\CreateOrder;
-use App\CheckoutSession;
+use App\Actions\Warehouse\SuggestAllocation;
 use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Models\User;
+use App\Shipping\SelectedRate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
+use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\PaymentMethod;
@@ -31,11 +35,28 @@ final class SplitShipmentOrderTest extends TestCase
         $this->assertTrue(Schema::hasTable('order_shipments'));
         $this->assertTrue(Schema::hasTable('order_shipment_lines'));
 
+        // RajaOngkir Cost quotes JNE REG and J&T EZ from both warehouses.
+        config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
+        Http::fake(['https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
+            'meta' => ['code' => 200, 'message' => 'Success'],
+            'data' => [
+                ['name' => 'Jalur Nugraha Ekakurir (JNE)', 'code' => 'jne', 'service' => 'REG', 'description' => 'Layanan Reguler', 'cost' => 12000, 'etd' => '2-3'],
+                ['name' => 'J&T Express', 'code' => 'jnt', 'service' => 'EZ', 'description' => 'Regular Service', 'cost' => 18000, 'etd' => '3'],
+            ],
+        ])]);
+
         $user = User::factory()->create();
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
-        $defaultInventory = Inventory::factory()->create(['is_default' => true]);
-        $secondaryInventory = Inventory::factory()->create(['is_default' => false]);
-        Zone::factory()->create(['is_enabled' => true])->countries()->attach($defaultInventory->country_id);
+        $defaultInventory = Inventory::factory()->create(['is_default' => true, 'rajaongkir_origin_id' => '501']);
+        $secondaryInventory = Inventory::factory()->create(['is_default' => false, 'rajaongkir_origin_id' => '114']);
+        $zone = Zone::factory()->create(['is_enabled' => true]);
+        $zone->countries()->attach($defaultInventory->country_id);
+
+        foreach (['jne' => 'JNE Express', 'jnt' => 'J&T Express'] as $slug => $name) {
+            $zone->carriers()->attach(Carrier::query()->create(['slug' => $slug, 'name' => $name, 'driver' => 'rajaongkir', 'is_enabled' => true])->id);
+        }
+
         $product = Product::factory()->standard()->create(['name' => 'Split Stock Product']);
 
         $product->mutateStock($defaultInventory->id, 2);
@@ -54,44 +75,32 @@ final class SplitShipmentOrderTest extends TestCase
             'unit_price_amount' => 100000,
         ]);
 
+        $address = [
+            'first_name' => 'Budi',
+            'last_name' => 'Santoso',
+            'street_address' => 'Jl. Merdeka 1',
+            'postal_code' => '10110',
+            'city' => 'Jakarta',
+            'country_id' => $defaultInventory->country_id,
+            'phone_number' => '081234567890',
+            'rajaongkir_destination_id' => '152',
+        ];
+        // The buyer picks JNE for the first package and J&T for the second
+        // from what checkout quotes each of them.
+        $quotes = resolve(FetchDeliveryRates::class)->forPlan(resolve(SuggestAllocation::class)->handle($cart, $address), $address, $cart);
+
         $this->actingAs($user);
         session()->put(config('shopper.cart.session.key', 'shopper_cart'), $cart->id);
-        session()->put(CheckoutSession::KEY, [
-            'shipping_address' => [
-                'first_name' => 'Budi',
-                'last_name' => 'Santoso',
-                'street_address' => 'Jl. Merdeka 1',
-                'postal_code' => '10110',
-                'city' => 'Jakarta',
-                'country_id' => $defaultInventory->country_id,
-                'phone_number' => '081234567890',
-                'rajaongkir_destination_id' => '152',
-            ],
+        $checkout = $this->storeCheckout($cart, [
+            'shipping_address' => $address,
             'shipping_option' => [[
                 'id' => 'split-shipment',
                 'name' => 'Split shipment',
                 'price' => 0,
             ]],
             'shipping_options_by_shipment' => [
-                $defaultInventory->id => [
-                    'id' => 'jne:REG',
-                    'driver' => 'rajaongkir',
-                    'carrier_code' => 'jne',
-                    'carrier_name' => 'Jalur Nugraha Ekakurir (JNE)',
-                    'service_code' => 'REG',
-                    'service_name' => 'Reguler',
-                    'amount' => 12000,
-                    'currency' => 'IDR',
-                ],
-                $secondaryInventory->id => [
-                    'id' => 'jnt:EZ',
-                    'carrier_code' => 'jnt',
-                    'carrier_name' => 'J&T Express',
-                    'service_code' => 'EZ',
-                    'service_name' => 'Regular Service',
-                    'amount' => 18000,
-                    'currency' => 'IDR',
-                ],
+                $defaultInventory->id => SelectedRate::fromQuote(SelectedRate::pick($quotes[$defaultInventory->id], 'jne:REG')),
+                $secondaryInventory->id => SelectedRate::fromQuote(SelectedRate::pick($quotes[$secondaryInventory->id], 'jnt:EZ')),
             ],
             'payment' => [[
                 'id' => $paymentMethod->id,
@@ -100,7 +109,7 @@ final class SplitShipmentOrderTest extends TestCase
             ]],
         ]);
 
-        $order = resolve(CreateOrder::class)->handle();
+        $order = resolve(CreateOrder::class)->handle($checkout, $cart);
         $metadata = json_decode((string) DB::table($order->getTable())->where('id', $order->id)->value('metadata'), true);
 
         $shipments = OrderShipment::query()
@@ -117,13 +126,13 @@ final class SplitShipmentOrderTest extends TestCase
         $this->assertCount(2, $shipments);
 
         $this->assertSame($defaultInventory->id, $shipments[0]->inventory_id);
-        // The quoting driver is recorded on the shipment; a rate without one stays null.
+        // The quoting driver is recorded on the shipment.
         $this->assertSame('rajaongkir', $shipments[0]->driver);
-        $this->assertNull($shipments[1]->driver);
+        $this->assertSame('rajaongkir', $shipments[1]->driver);
         $this->assertSame('jne', $shipments[0]->carrier_code);
         $this->assertSame('JNE', $shipments[0]->carrier_name);
-        $this->assertSame('REG', $shipments[0]->service_code);
-        $this->assertSame('REGULER', $shipments[0]->service_name);
+        $this->assertSame('jne:REG', $shipments[0]->service_code);
+        $this->assertSame('REG', $shipments[0]->service_name);
         $this->assertSame(12000, $shipments[0]->cost);
         $this->assertSame('pending', $shipments[0]->status);
         $this->assertSame([
@@ -136,7 +145,7 @@ final class SplitShipmentOrderTest extends TestCase
 
         $this->assertSame($secondaryInventory->id, $shipments[1]->inventory_id);
         $this->assertSame('jnt', $shipments[1]->carrier_code);
-        $this->assertSame('EZ', $shipments[1]->service_code);
+        $this->assertSame('jnt:EZ', $shipments[1]->service_code);
         $this->assertSame(18000, $shipments[1]->cost);
         $this->assertSame([
             [
@@ -157,7 +166,9 @@ final class SplitShipmentOrderTest extends TestCase
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
         $defaultInventory = Inventory::factory()->create(['is_default' => true]);
         $secondaryInventory = Inventory::factory()->create(['is_default' => false]);
-        Zone::factory()->create(['is_enabled' => true])->countries()->attach($defaultInventory->country_id);
+        $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $this->sellInRupiah()->id]);
+        $zone->countries()->attach($defaultInventory->country_id);
+        $delivery = $this->pickedStoreOption($zone, $defaultInventory->country_id, 10000);
 
         /** @var Product $product */
         $product = Product::factory()->standard()->create(['name' => 'Allocation Stock Product']);
@@ -179,7 +190,7 @@ final class SplitShipmentOrderTest extends TestCase
 
         $this->actingAs($user);
         session()->put(config('shopper.cart.session.key', 'shopper_cart'), $cart->id);
-        session()->put(CheckoutSession::KEY, [
+        $checkout = $this->storeCheckout($cart, [
             'shipping_address' => [
                 'first_name' => 'Budi',
                 'last_name' => 'Santoso',
@@ -196,14 +207,8 @@ final class SplitShipmentOrderTest extends TestCase
                 'price' => 0,
             ]],
             'shipping_options_by_shipment' => [
-                $defaultInventory->id => [
-                    'id' => 'jne:REG', 'carrier_code' => 'jne', 'service_code' => 'REG',
-                    'service_name' => 'Reguler', 'amount' => 10000, 'currency' => 'IDR',
-                ],
-                $secondaryInventory->id => [
-                    'id' => 'jnt:EZ', 'carrier_code' => 'jnt', 'service_code' => 'EZ',
-                    'service_name' => 'Regular', 'amount' => 8000, 'currency' => 'IDR',
-                ],
+                $defaultInventory->id => $delivery,
+                $secondaryInventory->id => $delivery,
             ],
             'allocation_plan' => [
                 'shipments' => [
@@ -228,7 +233,7 @@ final class SplitShipmentOrderTest extends TestCase
             ]],
         ]);
 
-        resolve(CreateOrder::class)->handle();
+        resolve(CreateOrder::class)->handle($checkout, $cart);
 
         // Each inventory must show a decrease matching its plan qty
         $this->assertSame(0, $product->stockInventory($defaultInventory->id), 'Default inventory stock should be 0 after reserving 3 from 3');

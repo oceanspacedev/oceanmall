@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature\Checkout;
 
 use App\Actions\CreateOrder;
-use App\CheckoutSession;
 use App\Integrations\Komerce\Actions\Payment\CreateKomercePayment;
 use App\Models\OrderShipment;
 use App\Models\Product;
@@ -99,7 +98,8 @@ final class IdrAmountIntegrityTest extends TestCase
         ]);
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'komerce', 'is_enabled' => true]);
         $inventory = Inventory::factory()->create(['is_default' => true]);
-        Zone::factory()->create(['is_enabled' => true])->countries()->attach($inventory->country_id);
+        $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $this->sellInRupiah()->id]);
+        $zone->countries()->attach($inventory->country_id);
         $product = Product::factory()->standard()->create(['name' => 'Kopi Cirebon 500g']);
         $product->mutateStock($inventory->id, 5);
 
@@ -118,7 +118,7 @@ final class IdrAmountIntegrityTest extends TestCase
 
         $this->actingAs($user);
         session()->put(config('shopper.cart.session.key', 'shopper_cart'), $cart->id);
-        session()->put(CheckoutSession::KEY, [
+        $checkout = $this->storeCheckout($cart, [
             'shipping_address' => [
                 'first_name' => 'Budi',
                 'last_name' => 'Santoso',
@@ -129,15 +129,7 @@ final class IdrAmountIntegrityTest extends TestCase
                 'phone_number' => '081234567890',
                 'rajaongkir_destination_id' => '152',
             ],
-            'shipping_option' => [[
-                'id' => 'jne:REG',
-                'name' => 'Reguler',
-                'price' => 18000,
-                'amount' => 18000,
-                'service_code' => 'jne:REG',
-                'carrier_code' => 'jne',
-                'currency' => 'IDR',
-            ]],
+            'shipping_option' => [$this->pickedStoreOption($zone, $inventory->country_id, 18000)],
             'payment' => [[
                 'id' => $paymentMethod->id,
                 'driver' => 'komerce',
@@ -146,7 +138,7 @@ final class IdrAmountIntegrityTest extends TestCase
             ]],
         ]);
 
-        $order = resolve(CreateOrder::class)->handle()->refresh();
+        $order = resolve(CreateOrder::class)->handle($checkout, $cart)->refresh();
         $shipment = OrderShipment::query()->where('order_id', $order->id)->sole();
 
         return [$order, $shipment];

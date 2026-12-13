@@ -4,8 +4,13 @@ import { describe, it } from 'node:test';
 import {
   PIN_POINT_REGEX,
   cartNotice,
+  courierSelection,
+  deliveryReview,
   destinationResultScrollTarget,
   allSelectedRatesSupportCod,
+  SHOWN_CART_READ,
+  buyNowBody,
+  buyNowRefusalReloadsCart,
   etaLabel,
   findPlacedOrderWith,
   isCodPaymentMethod,
@@ -13,10 +18,14 @@ import {
   orderRefused,
   paymentDisabledReason,
   paymentLimitNote,
+  paymentSelectionAfter,
+  placeOrderBody,
   rateCodStatus,
   rateSupportsCod,
   resolveDestinationSearchError,
   resolveEmptyShippingHint,
+  shippingOptionBody,
+  withShownCart,
 } from '@/lib/checkout-helpers';
 import {
   ApiError,
@@ -343,5 +352,364 @@ describe('checkout-helpers: cart notices', () => {
     assert.equal(cartNotice({ ...cart, notices: [] }), null);
     assert.equal(cartNotice(cart), null);
     assert.equal(cartNotice(null), null);
+  });
+});
+
+describe('checkout-helpers: place order body', () => {
+  it('sends back the checkout the screen shows', () => {
+    assert.deepEqual(placeOrderBody(7, 112000, '41:6'), {
+      payment_method_id: 7,
+      expected_total: 112000,
+      checkout_revision: '41:6',
+    });
+  });
+
+  it('sends no revision when the API predates it', () => {
+    assert.deepEqual(placeOrderBody(7, 112000, undefined), {
+      payment_method_id: 7,
+      expected_total: 112000,
+    });
+    assert.deepEqual(placeOrderBody(7, 112000, null), {
+      payment_method_id: 7,
+      expected_total: 112000,
+    });
+  });
+});
+
+describe('checkout-helpers: the cart a cart-wide write names', () => {
+  it('names the cart the screen shows', () => {
+    assert.deepEqual(withShownCart({ address_id: 3 }, { id: 41 }), { address_id: 3, cart_id: 41 });
+    assert.deepEqual(withShownCart({}, { id: 41 }), { cart_id: 41 });
+  });
+
+  it('names no cart (null) when the screen shows an empty cart without id', () => {
+    assert.deepEqual(withShownCart({}, { id: null }), { cart_id: null });
+  });
+
+  it('names no cart (null) before the cart was read: never the legacy write without a cart', () => {
+    // After an order the app forgets its cart (null) until it reads the next one. A write sent
+    // meanwhile says "I showed no cart", so the server never empties or re-addresses a cart the
+    // website filled since.
+    assert.deepEqual(withShownCart({ address_id: 3 }, null), { address_id: 3, cart_id: null });
+    assert.deepEqual(withShownCart({ address_id: 3 }, undefined), { address_id: 3, cart_id: null });
+    assert.deepEqual(withShownCart({}, null), { cart_id: null });
+  });
+
+  it('names the shown cart on a coupon apply and removal', () => {
+    assert.deepEqual(withShownCart({ code: 'HEMAT10' }, { id: 41 }), {
+      code: 'HEMAT10',
+      cart_id: 41,
+    });
+    assert.deepEqual(withShownCart({}, { id: 41 }), { cart_id: 41 });
+  });
+});
+
+describe('checkout-helpers: after a refused buy now', () => {
+  it('reloads the cart when it changed since the screen showed it (409)', () => {
+    assert.equal(buyNowRefusalReloadsCart(new ApiError('Keranjangmu berubah.', 409, {})), true);
+  });
+
+  it('keeps the cart shown after a stock or price refusal (422): nothing changed', () => {
+    assert.equal(buyNowRefusalReloadsCart(new ApiError('Stok tidak mencukupi.', 422, {})), false);
+    assert.equal(
+      buyNowRefusalReloadsCart(new ApiError('Harga produk belum tersedia.', 422, {})),
+      false
+    );
+  });
+
+  it('does not reload after a failure that says nothing about the cart', () => {
+    assert.equal(buyNowRefusalReloadsCart(new ApiError('Server error', 500, {})), false);
+    assert.equal(buyNowRefusalReloadsCart(new Error('Network request failed')), false);
+    assert.equal(buyNowRefusalReloadsCart(null), false);
+  });
+
+  it('reloads with a read that neither merges the guest cart nor creates a cart', () => {
+    assert.equal(SHOWN_CART_READ, '/cart?read_only=1');
+  });
+});
+
+describe('checkout-helpers: buy now', () => {
+  it('replaces the shown cart with the product and quantity', () => {
+    assert.deepEqual(buyNowBody({ productId: 5, variantId: 9, quantity: 2 }, { id: 41 }), {
+      product_id: 5,
+      variant_id: 9,
+      quantity: 2,
+      cart_id: 41,
+    });
+  });
+
+  it('sends no variant for a product without variants', () => {
+    assert.deepEqual(buyNowBody({ productId: 5, variantId: null, quantity: 1 }, { id: 41 }), {
+      product_id: 5,
+      quantity: 1,
+      cart_id: 41,
+    });
+  });
+
+  it('sends the content revision of the cart the screen shows', () => {
+    // An empty cart with an id has a revision too: lines another device added since are kept.
+    assert.deepEqual(buyNowBody({ productId: 5, quantity: 1 }, { id: 41, revision: 'e3b0c442' }), {
+      product_id: 5,
+      quantity: 1,
+      cart_id: 41,
+      cart_revision: 'e3b0c442',
+    });
+  });
+
+  it('sends no revision for a cart read from an API that predates it', () => {
+    assert.deepEqual(buyNowBody({ productId: 5, quantity: 1 }, { id: 41, revision: null }), {
+      product_id: 5,
+      quantity: 1,
+      cart_id: 41,
+    });
+    assert.deepEqual(buyNowBody({ productId: 5, quantity: 1 }, { id: 41 }), {
+      product_id: 5,
+      quantity: 1,
+      cart_id: 41,
+    });
+  });
+
+  it('says it showed no cart (null) when the screen has not read one', () => {
+    assert.deepEqual(buyNowBody({ productId: 5, quantity: 1 }, null), {
+      product_id: 5,
+      quantity: 1,
+      cart_id: null,
+    });
+    assert.deepEqual(buyNowBody({ productId: 5, quantity: 1 }, { id: null }), {
+      product_id: 5,
+      quantity: 1,
+      cart_id: null,
+    });
+  });
+});
+
+describe('checkout-helpers: the courier the screen shows', () => {
+  it('shows the courier the answer stored, not the one the tap asked for', () => {
+    // The app asked for option 1; a pick from another device landed in between and the answer
+    // holds option 2 at a newer revision: the radio shows 2, the revision the order sends is 2's.
+    const answer = {
+      shipping_option: { service_code: 2, service_name: 'Kilat', amount: 15000 },
+      shipping_options_by_shipment: {},
+      checkout_revision: '41:3',
+    };
+    assert.deepEqual(courierSelection(answer), { rate: '2', byShipment: {} });
+  });
+
+  it('shows no courier when the answer stored none', () => {
+    assert.deepEqual(courierSelection({ shipping_option: null }), { rate: null, byShipment: {} });
+  });
+
+  it('shows each package courier the answer stored', () => {
+    assert.deepEqual(
+      courierSelection({
+        shipping_option: { service_code: 'split-shipment' },
+        shipping_options_by_shipment: { '3': 'jne:REG', '4': null, '5': '' },
+      }),
+      { rate: 'split-shipment', byShipment: { '3': 'jne:REG' } }
+    );
+  });
+});
+
+describe('checkout-helpers: courier pick body', () => {
+  it('names the checkout the screen offered the courier on', () => {
+    assert.deepEqual(shippingOptionBody({ service_code: 'jne:REG' }, '41:2'), {
+      service_code: 'jne:REG',
+      checkout_revision: '41:2',
+    });
+    assert.deepEqual(shippingOptionBody({ rates: { '3': 'jne:REG' } }, '41:2'), {
+      rates: { '3': 'jne:REG' },
+      checkout_revision: '41:2',
+    });
+  });
+
+  it('names none when the API predates the revision', () => {
+    assert.deepEqual(shippingOptionBody({ service_code: 7 }, undefined), { service_code: 7 });
+    assert.deepEqual(shippingOptionBody({ service_code: 7 }, null), { service_code: 7 });
+  });
+});
+
+describe('checkout-helpers: the payment method the screen shows', () => {
+  const methods = [{ id: 7 }, { id: 9 }] as PaymentMethodOption[];
+
+  it('keeps the buyer pick while the checkout and the server method are unchanged', () => {
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: '41:3', serverMethodId: null },
+        { checkout_revision: '41:3', payment: null, payment_methods: methods }
+      ),
+      7
+    );
+    // Tapped another method after the server remembered one: the tap stays.
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 9, revision: '41:3', serverMethodId: 7 },
+        {
+          checkout_revision: '41:3',
+          payment: { id: 7 } as PaymentMethodOption,
+          payment_methods: methods,
+        }
+      ),
+      9
+    );
+  });
+
+  it('follows a method the server changed for the same version', () => {
+    // An order refused on another device remembered method 9 without changing the delivery.
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: '41:3', serverMethodId: 7 },
+        {
+          checkout_revision: '41:3',
+          payment: { id: 9 } as PaymentMethodOption,
+          payment_methods: methods,
+        }
+      ),
+      9
+    );
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: '41:3', serverMethodId: null },
+        {
+          checkout_revision: '41:3',
+          payment: { id: 9 } as PaymentMethodOption,
+          payment_methods: methods,
+        }
+      ),
+      9
+    );
+  });
+
+  it('clears the pick once the server cleared its method for the same version', () => {
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: '41:3', serverMethodId: 7 },
+        { checkout_revision: '41:3', payment: null, payment_methods: methods }
+      ),
+      null
+    );
+  });
+
+  it('clears a pick made for a checkout the server since changed', () => {
+    // The website saved another address: the reloaded checkout is a new version with no method.
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: '41:3', serverMethodId: null },
+        { checkout_revision: '41:4', payment: null, payment_methods: methods }
+      ),
+      null
+    );
+  });
+
+  it('shows the method the server kept for the new version, if the screen still offers it', () => {
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: null, revision: null, serverMethodId: null },
+        {
+          checkout_revision: '41:4',
+          payment: { id: 9 } as PaymentMethodOption,
+          payment_methods: methods,
+        }
+      ),
+      9
+    );
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: '41:3', serverMethodId: null },
+        {
+          checkout_revision: '41:4',
+          payment: { id: 11 } as PaymentMethodOption,
+          payment_methods: methods,
+        }
+      ),
+      null
+    );
+    // Same version, but the server's method is no longer offered.
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: '41:3', serverMethodId: 7 },
+        {
+          checkout_revision: '41:3',
+          payment: { id: 11 } as PaymentMethodOption,
+          payment_methods: methods,
+        }
+      ),
+      null
+    );
+  });
+
+  it('keeps the pick when the API predates the revision', () => {
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: undefined, serverMethodId: null },
+        { payment_methods: methods }
+      ),
+      7
+    );
+  });
+});
+
+describe('checkout-helpers: delivery review next to the order button', () => {
+  it('shows the receiver, street, region and courier the checkout stores', () => {
+    assert.deepEqual(
+      deliveryReview({
+        shipping_address: {
+          first_name: 'Budi',
+          last_name: 'Santoso',
+          phone_number: '081234567890',
+          street_address: 'Jl. Baru No. 2',
+          street_address_plus: 'Blok C',
+          city: 'Jakarta Pusat',
+          state: 'DKI Jakarta',
+          postal_code: '10110',
+        },
+        shipping_option: {
+          service_code: 'jne:REG',
+          service_name: 'REG',
+          carrier_name: 'JNE',
+          amount: 12000,
+        },
+      }),
+      {
+        receiver: 'Budi Santoso',
+        phone: '081234567890',
+        street: 'Jl. Baru No. 2, Blok C',
+        region: 'Jakarta Pusat, DKI Jakarta 10110',
+        courier: 'JNE - REG',
+      }
+    );
+  });
+
+  it('names each package courier of a split shipment', () => {
+    const review = deliveryReview({
+      shipping_address: {
+        first_name: 'Budi',
+        last_name: '',
+        street_address: 'Jl. Baru No. 2',
+        city: 'Bandung',
+      },
+      shipping_option: { service_code: 'split-shipment', service_name: 'Split shipment' },
+      shipping_options_by_shipment: { '3': 'jne:REG', '4': 'sicepat:BEST' },
+      shipping_rates_by_shipment: {
+        '3': [
+          { service_code: 'jne:REG', service_name: 'REG', carrier_name: 'JNE', amount: 1 },
+        ] as ShippingRate[],
+        '4': [
+          {
+            service_code: 'sicepat:BEST',
+            service_name: 'SiCepat BEST',
+            carrier_name: 'SiCepat',
+            amount: 1,
+          },
+        ] as ShippingRate[],
+      },
+    });
+    assert.equal(review?.receiver, 'Budi');
+    assert.equal(review?.phone, null);
+    assert.equal(review?.region, 'Bandung');
+    assert.equal(review?.courier, 'JNE - REG + SiCepat BEST');
+  });
+
+  it('shows nothing before an address is stored', () => {
+    assert.equal(deliveryReview({ shipping_address: null, shipping_option: null }), null);
   });
 });

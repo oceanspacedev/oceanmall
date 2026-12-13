@@ -8,12 +8,14 @@ use App\Actions\Checkout\BuildShippingPackages;
 use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Checkout\FetchPaymentMethods;
 use App\Actions\CreateOrder;
+use App\CheckoutSession;
 use App\Integrations\Komerce\Actions\Payment\CreateKomercePayment;
 use App\Integrations\Komerce\Actions\Payment\MarkOrderPaidFromKomerce;
 use App\Integrations\Komerce\Exceptions\KomercePaidAfterCancellation;
 use App\Integrations\Komerce\Jobs\CreateRajaOngkirDeliveryForShipment;
 use App\Integrations\Komerce\Support\KomerceCapabilities;
 use App\Jobs\FulfillOrderShipment;
+use App\Models\CartCheckout;
 use App\Models\PaymentDispute;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -88,7 +90,7 @@ final class KomerceCheckoutTest extends TestCase
         return [$country, $zone, $paymentMethod];
     }
 
-    private function makeCheckoutSession(int $countryId, int $paymentMethodId, array $extra = []): array
+    private function makeCheckout(int $countryId, int $paymentMethodId, array $extra = []): array
     {
         return [
             'shipping_address' => [
@@ -120,6 +122,25 @@ final class KomerceCheckoutTest extends TestCase
                     'title' => 'BCA Virtual Account',
                 ], $extra),
             ],
+        ];
+    }
+
+    /**
+     * Stores the checkout on the cart (the session's cart when none is given)
+     * and returns the session that picked its payment method.
+     *
+     * @param  array<string, mixed>  $checkout
+     * @return array<string, mixed>
+     */
+    private function withCheckout(?Cart $cart, array $checkout): array
+    {
+        $cart ??= cartSession();
+        $this->storeCheckout($cart, $checkout);
+
+        return [
+            config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
+            CheckoutSession::PAYMENT => $checkout['payment'],
+            CheckoutSession::PAYMENT_FOR => CartCheckout::of($cart)->version(),
         ];
     }
 
@@ -179,6 +200,8 @@ final class KomerceCheckoutTest extends TestCase
             'unit_price_amount' => 100000,
         ]);
 
+        $session = $this->withCheckout($cart, $this->makeCheckout($country->id, $paymentMethod->id));
+
         $this->app->instance(BuildShippingPackages::class, new class
         {
             public function handle(): array
@@ -217,10 +240,7 @@ final class KomerceCheckoutTest extends TestCase
         });
 
         $this->actingAs($user)
-            ->withSession([
-                config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
-                'checkout' => $this->makeCheckoutSession($country->id, $paymentMethod->id),
-            ])
+            ->withSession($session)
             ->get(route('shop.checkout.index', ['step' => 3]), ['X-Inertia' => 'true'])
             ->assertOk()
             ->assertHeader('X-Inertia', 'true')
@@ -276,11 +296,12 @@ final class KomerceCheckoutTest extends TestCase
             ]),
         ]);
 
-        $session = ['checkout' => $this->makeCheckoutSession($country->id, $paymentMethod->id)];
+        $session = $this->withCheckout(null, $this->makeCheckout($country->id, $paymentMethod->id));
 
         $response = $this->actingAs($user)
             ->withSession($session)
             ->post(route('shop.checkout.place-order'), [
+                'checkout_revision' => $this->checkoutRevision(),
                 'payment_method_id' => $paymentMethod->id,
                 'expected_total' => $this->checkoutTotal(),
             ]);
@@ -352,16 +373,15 @@ final class KomerceCheckoutTest extends TestCase
             ]),
         ]);
 
-        $session = [
-            'checkout' => $this->makeCheckoutSession($country->id, $paymentMethod->id, [
-                'payment_type' => 'qris',
-                'channel_code' => null,
-            ]),
-        ];
+        $session = $this->withCheckout(null, $this->makeCheckout($country->id, $paymentMethod->id, [
+            'payment_type' => 'qris',
+            'channel_code' => null,
+        ]));
 
         $response = $this->actingAs($user)
             ->withSession($session)
             ->post(route('shop.checkout.place-order'), [
+                'checkout_revision' => $this->checkoutRevision(),
                 'payment_method_id' => $paymentMethod->id,
                 'expected_total' => $this->checkoutTotal(),
             ]);
@@ -431,8 +451,8 @@ final class KomerceCheckoutTest extends TestCase
 
         // Step 1: place order
         $this->actingAs($user)
-            ->withSession(['checkout' => $this->makeCheckoutSession($country->id, $paymentMethod->id)])
-            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $paymentMethod->id, 'expected_total' => $this->checkoutTotal()])
+            ->withSession($this->withCheckout(null, $this->makeCheckout($country->id, $paymentMethod->id)))
+            ->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $paymentMethod->id, 'expected_total' => $this->checkoutTotal()])
             ->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
 
         $this->assertDatabaseHas(
@@ -492,13 +512,13 @@ final class KomerceCheckoutTest extends TestCase
             'quantity' => 1,
             'unit_price_amount' => 5000,
         ]);
-        $session = $this->makeCheckoutSession($country->id, $paymentMethod->id);
+        $session = $this->makeCheckout($country->id, $paymentMethod->id);
         $session['shipping_option'][0]['price'] = 0;
 
         $this->actingAs($user)
-            ->withSession(['checkout' => $session, config('shopper.cart.session.key', 'shopper_cart') => $cart->id])
+            ->withSession($this->withCheckout($cart, $session))
             ->from(route('shop.checkout.index'))
-            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $paymentMethod->id, 'expected_total' => $this->checkoutTotal()])
+            ->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $paymentMethod->id, 'expected_total' => $this->checkoutTotal()])
             ->assertRedirect(route('shop.checkout.index'))
             ->assertSessionHasErrors('payment');
 
@@ -680,17 +700,15 @@ final class KomerceCheckoutTest extends TestCase
         $stripeMethod = PaymentMethod::factory()->create(['driver' => 'stripe', 'is_enabled' => true]);
         $zone->paymentMethods()->attach($stripeMethod->id);
 
-        $session = [
-            'checkout' => [
-                'shipping_address' => ['country_id' => $country->id, 'first_name' => 'Test', 'last_name' => 'User', 'street_address' => 'Jl. 1', 'postal_code' => '10110', 'city' => 'Jakarta'],
-                'shipping_option' => [['id' => 'JNE-REG', 'name' => 'JNE', 'price' => 15000]],
-                'payment' => [['id' => $stripeMethod->id, 'driver' => 'stripe', 'title' => 'Stripe']],
-            ],
-        ];
+        $session = $this->withCheckout(null, [
+            'shipping_address' => ['country_id' => $country->id, 'first_name' => 'Test', 'last_name' => 'User', 'street_address' => 'Jl. 1', 'postal_code' => '10110', 'city' => 'Jakarta'],
+            'shipping_option' => [['id' => 'JNE-REG', 'name' => 'JNE', 'price' => 15000]],
+            'payment' => [['id' => $stripeMethod->id, 'driver' => 'stripe', 'title' => 'Stripe']],
+        ]);
 
         $this->actingAs($user)
             ->withSession($session)
-            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $stripeMethod->id, 'expected_total' => $this->checkoutTotal()])
+            ->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $stripeMethod->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors('payment');
     }
 
@@ -889,11 +907,12 @@ final class KomerceCheckoutTest extends TestCase
             ], 200),
         ]);
 
-        $session = ['checkout' => $this->makeCheckoutSession($country->id, $paymentMethod->id)];
+        $session = $this->withCheckout(null, $this->makeCheckout($country->id, $paymentMethod->id));
 
         $response = $this->actingAs($user)
             ->withSession($session)
             ->post(route('shop.checkout.place-order'), [
+                'checkout_revision' => $this->checkoutRevision(),
                 'payment_method_id' => $paymentMethod->id,
                 'expected_total' => $this->checkoutTotal(),
             ]);
@@ -1162,10 +1181,7 @@ final class KomerceCheckoutTest extends TestCase
             Cache::flush();
             resolve(KomerceCapabilities::class)->forget();
             $this->actingAs($user)
-                ->withSession([
-                    config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
-                    'checkout' => $this->makeCheckoutSession($country->id, $manual->id),
-                ])
+                ->withSession($this->withCheckout($cart, $this->makeCheckout($country->id, $manual->id)))
                 ->get(route('shop.checkout.index', ['step' => 3]), ['X-Inertia' => 'true'])
                 ->assertOk()
                 ->assertJsonPath('props.paymentOptions.0.slug', 'cod')

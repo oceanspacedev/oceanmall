@@ -13,9 +13,10 @@ use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
 
 /**
- * What a checkout buys: the cart's lines (quantities and unit prices), its
- * coupon and currency, the shipping address and the picked rates, and the
- * total they come to. Two purchases are the same when their hashes are.
+ * What a checkout buys: the cart (by id), its lines (quantities and unit
+ * prices), its coupon and currency, the shipping address and the picked
+ * rates, and the total they come to. Two purchases are the same when their
+ * hashes are.
  * The payment method is not part of it: a card attempt brings its own.
  *
  * Lines are "purchasable type:id:quantity:unit price", sorted.
@@ -25,6 +26,7 @@ final readonly class CheckoutPurchase
     /**
      * @param  array<string, mixed>  $checkout  The checkout state an order is written from
      * @param  list<string>  $lines
+     * @param  int|null  $cartId  The cart it buys (part of the hash too); null for a purchase a session stored before it was recorded
      */
     public function __construct(
         public string $hash,
@@ -32,6 +34,7 @@ final readonly class CheckoutPurchase
         public string $currency,
         public array $checkout,
         public array $lines,
+        public ?int $cartId = null,
     ) {}
 
     /**
@@ -58,7 +61,7 @@ final readonly class CheckoutPurchase
             'currency' => $currency,
         ], JSON_THROW_ON_ERROR));
 
-        return new self($hash, $total, $currency, $checkout, $lines);
+        return new self($hash, $total, $currency, $checkout, $lines, (int) $cart->id);
     }
 
     /**
@@ -71,6 +74,22 @@ final readonly class CheckoutPurchase
         return $this->lines === self::lines($order->items()->get()->map(
             static fn (OrderItem $item): array => [$item->product_type, $item->product_id, $item->quantity, $item->unit_price_amount],
         )->all());
+    }
+
+    /**
+     * What a delivery quote is made for in a checkout state: the receiver
+     * (address, destination, pin point) and the picked rates. Another request
+     * that saved a different one has superseded the quote.
+     *
+     * @param  array<string, mixed>  $checkout
+     */
+    public static function delivery(array $checkout): string
+    {
+        return hash('sha256', json_encode([
+            'shipping_address' => self::address((array) data_get($checkout, 'shipping_address', [])),
+            'shipping_option' => data_get($checkout, 'shipping_option') ?: null,
+            'shipping_options_by_shipment' => data_get($checkout, 'shipping_options_by_shipment') ?: null,
+        ], JSON_THROW_ON_ERROR));
     }
 
     /**

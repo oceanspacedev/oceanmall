@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Checkout;
 
-use App\CheckoutSession;
+use App\Models\CartCheckout;
 use App\Models\Product;
 use App\Models\User;
-use App\Support\CustomerCheckoutState;
+use App\Support\CustomerCart;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
@@ -92,11 +92,12 @@ final class ShippingAddressRulesTest extends TestCase
     #[DataProvider('phonesTheBookingTakes')]
     public function test_web_checkout_stores_the_phone_as_the_courier_booking_takes_it(string $typed, string $stored): void
     {
-        $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID'])
-            ->post(route('shop.checkout.shipping-address'), $this->address(['phone_number' => $typed]))
+        $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
+        $this->post(route('shop.cart.add'), ['product_id' => $this->stockedProduct()->id, 'quantity' => 1])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(['phone_number' => $typed]), 'cart_id' => $this->shownCartId()])
             ->assertSessionHasNoErrors();
 
-        $this->assertSame($stored, session(CheckoutSession::SHIPPING_ADDRESS.'.phone_number'));
+        $this->assertSame($stored, data_get($this->cartCheckout(), 'shipping_address.phone_number'));
         $this->assertSame($stored, Address::query()->sole()->phone_number);
     }
 
@@ -134,7 +135,7 @@ final class ShippingAddressRulesTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)->withSession(['zone_country_code' => 'ID'])
-            ->post(route('shop.checkout.shipping-address'), $this->address($override))
+            ->post(route('shop.checkout.shipping-address'), [...$this->address($override), 'cart_id' => $this->shownCartId()])
             ->assertSessionHasErrors($field);
 
         Sanctum::actingAs($user);
@@ -188,7 +189,7 @@ final class ShippingAddressRulesTest extends TestCase
             ->assertJsonPath('message', 'Nomor HP penerima belum valid. Lengkapi alamat pengiriman dengan nomor HP aktif, contoh 081234567890.');
 
         // A checkout saved before the phone rule.
-        resolve(CustomerCheckoutState::class)->putShippingAddress($user, [...$this->address(), 'phone_number' => 'abc', 'country_id' => $this->country->id]);
+        CartCheckout::saveAddress(resolve(CustomerCart::class)->current($user), [...$this->address(), 'phone_number' => 'abc', 'country_id' => $this->country->id]);
         $this->postJson('/api/v1/checkout/shipping-option', ['service_code' => (string) $this->option->id])->assertOk();
 
         $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 115000])
@@ -233,7 +234,7 @@ final class ShippingAddressRulesTest extends TestCase
             ->assertJsonPath('message', 'Kode pos penerima belum valid. Lengkapi alamat pengiriman dengan kode pos 5 angka, contoh 45153.');
 
         // A checkout saved before the postal code rule.
-        resolve(CustomerCheckoutState::class)->putShippingAddress($user, [...$this->address(), 'postal_code' => 'abc', 'country_id' => $this->country->id]);
+        CartCheckout::saveAddress(resolve(CustomerCart::class)->current($user), [...$this->address(), 'postal_code' => 'abc', 'country_id' => $this->country->id]);
         $this->postJson('/api/v1/checkout/shipping-option', ['service_code' => (string) $this->option->id])->assertOk();
 
         $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 115000])

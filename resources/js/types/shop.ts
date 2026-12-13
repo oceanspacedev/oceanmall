@@ -187,6 +187,8 @@ export type FooterShippingCourier = {
 
 export type ShopSharedProps = {
     cart_count: number;
+    /** The cart this page shows (null when none): the country switch sends it back. */
+    cart_id: number | null;
     zone: ZoneSession | null;
     currency: string;
     channels: Channel[];

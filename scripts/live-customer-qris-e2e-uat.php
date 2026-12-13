@@ -13,6 +13,8 @@ declare(strict_types=1);
  */
 
 use App\Actions\Cart\AddToCart;
+use App\Actions\Cart\ApplyCartCoupon;
+use App\Actions\Cart\ChangeCartLines;
 use App\Actions\Checkout\BuildShippingPackages;
 use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Checkout\FetchPaymentMethods;
@@ -31,18 +33,19 @@ use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Models\User;
 use App\Shipping\InventoryOrigins;
+use App\Support\CartPricing;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
-use Shopper\Cart\CartManager;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Country;
+use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
@@ -109,7 +112,7 @@ $ok('add_to_cart', 'lines='.$cart->lines()->count());
 
 $line = $cart->lines()->first();
 try {
-    resolve(CartManager::class)->update($cart, (int) $line->id, ['quantity' => 2]);
+    resolve(ChangeCartLines::class)->update($cart, (int) $line->id, 2);
 } catch (Throwable $e) {
     $fail('cart_qty', $e->getMessage());
 }
@@ -121,8 +124,8 @@ if ($qty !== 2) {
 $ok('cart_qty', 'qty=2');
 
 try {
-    resolve(CartManager::class)->applyCoupon($cart, 'OCEAN10');
-    $context = resolve(CartManager::class)->calculate($cart->refresh());
+    resolve(ApplyCartCoupon::class)->handle($cart, Discount::query()->where('code', 'OCEAN10')->firstOrFail());
+    $context = resolve(CartPricing::class)->quote($cart);
     if ($context->discountTotal <= 0) {
         $warn('coupon', 'OCEAN10 applied but discountTotal=0');
     } else {

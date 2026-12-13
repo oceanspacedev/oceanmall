@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Checkout;
 
-use App\CheckoutSession;
 use App\Models\Product;
 use App\Models\User;
 use App\Shipping\AddressDestination;
@@ -158,23 +157,26 @@ final class WebCheckoutParityTest extends TestCase
                 ], 500),
         ]);
 
+        $this->storeCheckout($cart, [
+            'shipping_address' => [
+                'first_name' => 'Budi',
+                'last_name' => 'Santoso',
+                'street_address' => 'Jl. Melawai 1',
+                'city' => 'Jakarta Selatan',
+                'postal_code' => '12190',
+                'state' => 'DKI Jakarta',
+                'phone_number' => '081234567890',
+                'country_id' => $country->id,
+                AddressDestination::ID => '152',
+                AddressDestination::LABEL => 'Senayan, Kebayoran Baru',
+                AddressDestination::DRIVER => 'rajaongkir',
+            ],
+        ]);
+
         $this->actingAs($user)
             ->withSession([
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
                 'zone_country_code' => 'ID',
-                CheckoutSession::SHIPPING_ADDRESS => [
-                    'first_name' => 'Budi',
-                    'last_name' => 'Santoso',
-                    'street_address' => 'Jl. Melawai 1',
-                    'city' => 'Jakarta Selatan',
-                    'postal_code' => '12190',
-                    'state' => 'DKI Jakarta',
-                    'phone_number' => '081234567890',
-                    'country_id' => $country->id,
-                    AddressDestination::ID => '152',
-                    AddressDestination::LABEL => 'Senayan, Kebayoran Baru',
-                    AddressDestination::DRIVER => 'rajaongkir',
-                ],
             ])
             ->get(route('shop.checkout.index'))
             ->assertOk()

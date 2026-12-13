@@ -21,7 +21,6 @@ use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Country;
-use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\PaymentMethod;
@@ -37,9 +36,8 @@ final class CustomerParityM4ApiTest extends TestCase
     {
         $this->requireModules('Komerce');
 
-        $currencyCode = shopper_currency();
-        $currency = Currency::query()->where('code', $currencyCode)->first()
-            ?? Currency::factory()->create(['code' => $currencyCode, 'name' => $currencyCode, 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        $currency = $this->sellInRupiah();
+        $currencyCode = $currency->code;
         $country = Country::factory()->create(['cca2' => 'ID']);
         $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
         $zone->countries()->attach($country->id);
@@ -154,9 +152,8 @@ final class CustomerParityM4ApiTest extends TestCase
         config()->set('shopper.shipping.drivers.rajaongkir.enabled', true);
         config()->set('shopper.shipping.provider', 'komerce');
 
-        $currencyCode = shopper_currency();
-        $currency = Currency::query()->where('code', $currencyCode)->first()
-            ?? Currency::factory()->create(['code' => $currencyCode, 'name' => $currencyCode, 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        $currency = $this->sellInRupiah();
+        $currencyCode = $currency->code;
         $country = Country::factory()->create(['cca2' => 'ID']);
         $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
         $zone->countries()->attach($country->id);

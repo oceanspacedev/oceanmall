@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Shopper\Cart\Models\Cart;
+use Shopper\Cart\Models\CartLine;
 use Shopper\Cart\Pipelines;
 
 return [
@@ -62,6 +64,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Checkout Currency
+    |--------------------------------------------------------------------------
+    |
+    | The one currency a cart can be checked out in (App\Support\CheckoutCurrency).
+    | OceanMall sells in rupiah: the payment rails (Komerce VA / QRIS), the
+    | couriers and the PPN rules are IDR-only. A cart filled while browsing a
+    | zone of another currency is offered no courier and no payment method,
+    | and is never ordered. Selling in another currency needs real
+    | multi-currency work (payment currency support, freight currency, tax)
+    | before this changes.
+    |
+    */
+
+    'checkout_currency' => 'IDR',
+
+    /*
+    |--------------------------------------------------------------------------
     | Cart Models
     |--------------------------------------------------------------------------
     |
@@ -70,8 +89,8 @@ return [
     */
 
     'models' => [
-        'cart' => Shopper\Cart\Models\Cart::class,
-        'cart_line' => Shopper\Cart\Models\CartLine::class,
+        'cart' => Cart::class,
+        'cart_line' => CartLine::class,
     ],
 
 ];

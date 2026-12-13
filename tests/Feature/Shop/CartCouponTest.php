@@ -74,14 +74,14 @@ final class CartCouponTest extends TestCase
         $this->createActiveDiscount();
 
         $this->from(route('shop.cart'))
-            ->post(route('shop.cart.coupon.store'), ['code' => 'ocean10'])
+            ->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'ocean10'])
             ->assertRedirect(route('shop.cart'));
 
         $cart = resolve(CartSessionManager::class)->current();
         $this->assertSame('OCEAN10', $cart?->coupon_code);
 
         $this->from(route('shop.cart'))
-            ->delete(route('shop.cart.coupon.destroy'))
+            ->delete(route('shop.cart.coupon.destroy'), ['cart_id' => $this->shownCartId()])
             ->assertRedirect(route('shop.cart'));
 
         $this->assertNull(resolve(CartSessionManager::class)->current()?->coupon_code);
@@ -92,7 +92,7 @@ final class CartCouponTest extends TestCase
         $this->seedCartWithProduct();
 
         $this->from(route('shop.cart'))
-            ->post(route('shop.cart.coupon.store'), ['code' => 'NOPE'])
+            ->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'NOPE'])
             ->assertRedirect(route('shop.cart'))
             ->assertSessionHasErrors('code');
     }
@@ -101,7 +101,8 @@ final class CartCouponTest extends TestCase
     {
         $country = Country::query()->where('cca2', 'ID')->first()
             ?? Country::factory()->create(['cca2' => 'ID', 'name' => 'Indonesia']);
-        Zone::factory()->create(['is_enabled' => true])->countries()->attach($country->id);
+        $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $this->sellInRupiah()->id]);
+        $zone->countries()->attach($country->id);
         $taxZone = TaxZone::query()->create([
             'country_id' => $country->id,
             'is_tax_inclusive' => true,
@@ -135,7 +136,7 @@ final class CartCouponTest extends TestCase
             'unit_price_amount' => 89_000,
         ]);
 
-        $this->post(route('shop.cart.coupon.store'), ['code' => 'OCEAN10'])->assertRedirect();
+        $this->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'OCEAN10'])->assertRedirect();
         $cart->refresh();
 
         $method = PaymentMethod::factory()->create([
@@ -144,6 +145,8 @@ final class CartCouponTest extends TestCase
             'driver' => 'komerce',
             'is_enabled' => true,
         ]);
+
+        $delivery = $this->pickedStoreOption($zone, $country->id, 11_000);
 
         $checkout = [
             'shipping_address' => [
@@ -156,13 +159,7 @@ final class CartCouponTest extends TestCase
                 'country_id' => $country->id,
                 'phone_number' => '081298765432',
             ],
-            'shipping_option' => [[
-                'id' => 'manual:reg',
-                'service_code' => 'manual:reg',
-                'carrier_code' => 'manual',
-                'name' => 'Reguler',
-                'price' => 11_000,
-            ]],
+            'shipping_option' => [$delivery],
             'allocation' => [[
                 'inventory_id' => $inventory->id,
                 'inventory_name' => $inventory->name,
@@ -173,13 +170,7 @@ final class CartCouponTest extends TestCase
                 ]],
             ]],
             'shipping_options_by_shipment' => [
-                $inventory->id => [
-                    'id' => 'manual:reg',
-                    'service_code' => 'manual:reg',
-                    'carrier_code' => 'manual',
-                    'name' => 'Reguler',
-                    'price' => 11_000,
-                ],
+                $inventory->id => $delivery,
             ],
             'payment' => [[
                 'id' => $method->id,
@@ -189,7 +180,7 @@ final class CartCouponTest extends TestCase
             ]],
         ];
 
-        $order = resolve(CreateOrder::class)->handle($checkout, $cart);
+        $order = resolve(CreateOrder::class)->handle($this->storeCheckout($cart, $checkout), $cart);
 
         // Post-discount items = 178.000 - 17.800 = 160.200 -> inclusive 11% tax = 15.876 (NOT pre-discount 17.640).
         $this->assertSame(171_200, (int) $order->price_amount);

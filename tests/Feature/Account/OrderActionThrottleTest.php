@@ -40,7 +40,7 @@ final class OrderActionThrottleTest extends TestCase
         $this->actingAs(User::factory()->create());
 
         for ($attempt = 1; $attempt <= 11; $attempt++) {
-            $this->delete(route('shop.cart.clear'));
+            $this->delete(route('shop.cart.clear'), ['cart_id' => $this->shownCartId()]);
         }
 
         $this->post('/account/orders/999999/cancel')->assertNotFound();

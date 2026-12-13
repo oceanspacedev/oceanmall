@@ -9,11 +9,11 @@ use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\AddressType;
 
 /**
- * Copies the checkout shipping address (session / API checkout state) onto
- * the Shopper cart. Shopper builds the order address and the tax from the
- * cart's own address row, so a checkout address that lives only in the
- * checkout state (a saved address applied on web or mobile) would place an
- * order without a delivery address and with tax 0.
+ * Copies the checkout shipping address (CartCheckout) onto the Shopper cart.
+ * Shopper builds the order address and the tax from the cart's own address
+ * row, so a checkout address that lives only in the stored checkout (a saved
+ * address applied on web or mobile) would place an order without a delivery
+ * address and with tax 0.
  */
 final class AttachCartShippingAddress
 {

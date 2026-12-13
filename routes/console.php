@@ -61,7 +61,8 @@ Schedule::command('orders:expire-unpaid')
     ->onOneServer()
     ->when(static fn (): bool => ExpireUnpaidOrders::hasWork());
 
-Schedule::command('shopper:prune-carts')
+// One abandoned cart per transaction, holding only that cart (CartLock).
+Schedule::command('carts:prune')
     ->dailyAt('02:30')
     ->withoutOverlapping(60)
     ->onOneServer();

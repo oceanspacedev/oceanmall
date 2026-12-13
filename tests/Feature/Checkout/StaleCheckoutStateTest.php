@@ -67,8 +67,7 @@ final class StaleCheckoutStateTest extends TestCase
         $manifest = public_path('build/manifest.json');
         $this->withHeader('X-Inertia-Version', file_exists($manifest) ? hash_file('xxh128', $manifest) : '');
 
-        $currency = Currency::query()->where('code', 'IDR')->first()
-            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        $currency = $this->sellInRupiah();
         $country = Country::factory()->create(['cca2' => 'ID']);
 
         $this->zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
@@ -94,23 +93,23 @@ final class StaleCheckoutStateTest extends TestCase
     public function test_web_changing_the_address_voids_the_picked_delivery_option(): void
     {
         $this->webCheckoutWithPickedOption();
-        $this->assertNotNull(session(CheckoutSession::SHIPPING_OPTION));
+        $this->assertNotNull(data_get($this->cartCheckout(), 'shipping_option'));
 
         // A payment method picked and a payment prepared for the old total.
         $this->withSession([
             CheckoutSession::PAYMENT => [['id' => $this->payment->id, 'driver' => 'manual']],
             'confirm_payment' => ['driver' => 'stripe', 'reference' => 'pi_old', 'data' => []],
         ])
-            ->post(route('shop.checkout.shipping-address'), $this->address(['city' => 'Jayapura', 'state' => 'Papua', 'postal_code' => '99111']))
+            ->post(route('shop.checkout.shipping-address'), [...$this->address(['city' => 'Jayapura', 'state' => 'Papua', 'postal_code' => '99111']), 'cart_id' => $this->shownCartId()])
             ->assertSessionHasNoErrors()
             ->assertRedirect(route('shop.checkout.index'));
 
-        $this->assertNull(session(CheckoutSession::SHIPPING_OPTION), 'The rate was quoted for the previous address.');
+        $this->assertNull(data_get($this->cartCheckout(), 'shipping_option'), 'The rate was quoted for the previous address.');
         $this->assertNull(session(CheckoutSession::PAYMENT));
         $this->assertNull(session('confirm_payment'), 'Prepared for the previous total.');
-        $this->assertNull(session(CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT));
-        $this->assertNull(session(CheckoutSession::ALLOCATION_PLAN));
-        $this->assertSame('Jayapura', session(CheckoutSession::SHIPPING_ADDRESS.'.city'));
+        $this->assertNull(data_get($this->cartCheckout(), 'shipping_options_by_shipment'));
+        $this->assertNull(data_get($this->cartCheckout(), 'allocation_plan'));
+        $this->assertSame('Jayapura', data_get($this->cartCheckout(), 'shipping_address.city'));
 
         // Back on the delivery step, not on payment.
         $this->get(route('shop.checkout.index'))
@@ -118,7 +117,7 @@ final class StaleCheckoutStateTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('step', 2));
 
         // An order cannot be placed until a rate for the new address is picked.
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()]);
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()]);
         $this->assertSame(0, Order::query()->count());
     }
 
@@ -137,7 +136,7 @@ final class StaleCheckoutStateTest extends TestCase
             'unit_price_amount' => 399000,
         ]);
 
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors(['order' => __('Your cart changed. Please select the delivery option again.')]);
 
         $this->assertSame(0, Order::query()->count(), 'Never an order at the old cart\'s shipping rate.');
@@ -151,18 +150,18 @@ final class StaleCheckoutStateTest extends TestCase
         $cart = $this->webCheckoutWithPickedOption(quantity: 2);
         $line = CartLine::query()->where('cart_id', $cart->id)->sole();
         $line->update(['quantity' => 5]);
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors($refused);
 
         // Quantity lowered.
         $line->update(['quantity' => 1]);
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors($refused);
 
         // Product replaced by another one.
         $other = $this->stockedProduct('Second Product');
         $line->update(['purchasable_id' => $other->id, 'quantity' => 2]);
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors($refused);
 
         $this->assertSame(0, Order::query()->count());
@@ -170,7 +169,7 @@ final class StaleCheckoutStateTest extends TestCase
         // Back to exactly what the plan was made for: the order goes through.
         $first = Product::query()->where('name', 'First Product')->sole();
         $line->update(['purchasable_id' => $first->id, 'quantity' => 2]);
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasNoErrors();
         $this->assertSame(2 * 399000 + 15000, (int) Order::query()->sole()->price_amount);
     }
@@ -248,7 +247,7 @@ final class StaleCheckoutStateTest extends TestCase
     public function test_order_notifications_are_sent_once_without_a_json_path_query(): void
     {
         $this->webCheckoutWithPickedOption();
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasNoErrors();
 
         $order = Order::query()->latest('id')->firstOrFail();
@@ -295,7 +294,7 @@ final class StaleCheckoutStateTest extends TestCase
             }
         });
 
-        $response = $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()]);
+        $response = $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()]);
         $order = Order::query()->latest('id')->firstOrFail();
 
         // The payment was still initiated and the customer lands on success.
@@ -352,9 +351,9 @@ final class StaleCheckoutStateTest extends TestCase
             'zone_country_code' => 'ID',
         ]);
 
-        $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()])->assertSessionHasNoErrors();
         $this->get(route('shop.checkout.index'))->assertOk();
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])
             ->assertSessionHasNoErrors();
 
         return $cart;

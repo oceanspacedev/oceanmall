@@ -12,6 +12,7 @@ use App\Models\User;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
 use Shopper\Cart\Models\Cart;
@@ -25,6 +26,7 @@ use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Price;
+use Shopper\Core\Models\Setting;
 use Shopper\Core\Models\Zone;
 use Tests\TestCase;
 
@@ -47,11 +49,15 @@ final class CouponCheckoutLockOrderTest extends TestCase
 
     public function test_the_order_transaction_locks_the_coupon_before_it_writes_coupon_adjustments(): void
     {
-        $code = shopper_currency();
-        $currency = Currency::query()->where('code', $code)->first()
-            ?? Currency::factory()->create(['code' => $code, 'name' => $code, 'symbol' => $code, 'format' => '1,234.56']);
+        // The store checks out in IDR only (CheckoutCurrency): the default
+        // currency is rupiah, as in production.
+        $currency = Currency::query()->where('code', 'IDR')->first()
+            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        Setting::query()->updateOrCreate(['key' => 'default_currency_id'], ['value' => $currency->id]);
+        Cache::flush();
         $country = Country::query()->where('cca2', 'ID')->first() ?? Country::factory()->create(['cca2' => 'ID']);
-        Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id])->countries()->attach($country->id);
+        $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
+        $zone->countries()->attach($country->id);
         $inventory = Inventory::factory()->create(['is_default' => true, 'country_id' => $country->id]);
         $product = Product::factory()->standard()->create();
         Price::query()->create(['priceable_type' => $product->getMorphClass(), 'priceable_id' => $product->id, 'amount' => 50000, 'currency_id' => $currency->id]);
@@ -68,6 +74,19 @@ final class CouponCheckoutLockOrderTest extends TestCase
         $this->postJson('/api/v1/cart/coupon', ['code' => 'RAME10'])->assertOk();
         $cart = Cart::query()->where('customer_id', $user->id)->whereNull('completed_at')->firstOrFail();
         $method = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
+        $delivery = $this->pickedStoreOption($zone, $country->id, 10000);
+
+        $checkout = $this->storeCheckout($cart, [
+            'shipping_address' => [
+                'first_name' => 'Budi', 'last_name' => 'Santoso', 'street_address' => 'Jl. Merdeka 1',
+                'postal_code' => '10110', 'city' => 'Jakarta', 'country_id' => $country->id, 'phone_number' => '081234567890',
+            ],
+            'shipping_option' => [$delivery],
+            'allocation_plan' => new AllocationPlan([new ShipmentDraft($inventory->id, [[
+                'purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 1,
+            ]])]),
+            'payment' => [['id' => $method->id, 'driver' => 'manual', 'title' => 'Transfer']],
+        ]);
 
         $statements = [];
         $recording = false;
@@ -80,17 +99,7 @@ final class CouponCheckoutLockOrderTest extends TestCase
             }
         });
 
-        $order = resolve(CreateOrder::class)->handle([
-            'shipping_address' => [
-                'first_name' => 'Budi', 'last_name' => 'Santoso', 'street_address' => 'Jl. Merdeka 1',
-                'postal_code' => '10110', 'city' => 'Jakarta', 'country_id' => $country->id, 'phone_number' => '081234567890',
-            ],
-            'shipping_option' => [['id' => 1, 'name' => 'Reguler', 'price' => 10000]],
-            'allocation_plan' => new AllocationPlan([new ShipmentDraft($inventory->id, [[
-                'purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 1,
-            ]])]),
-            'payment' => [['id' => $method->id, 'driver' => 'manual', 'title' => 'Transfer']],
-        ], $cart);
+        $order = resolve(CreateOrder::class)->handle($checkout, $cart);
 
         $this->assertNotNull($order->discount_id, 'The coupon was applied.');
         $firstAdjustmentWrite = $this->firstIndex($statements, '/^(insert into|update|delete from) "sh_cart_line_adjustments"/');

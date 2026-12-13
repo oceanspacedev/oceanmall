@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Checkout;
 
-use App\CheckoutSession;
 use App\Models\Product;
 use App\Models\User;
 use App\Shipping\Contracts\RequiresCoordinates;
@@ -65,13 +64,13 @@ final class CheckoutCoordinatesAndHintTest extends TestCase
                 ->where('shippingCapabilities.requiresCoordinates', true)
                 ->where('shippingCapabilities.destinationSearch', false));
 
-        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'pin_point' => 'not-a-pin'])
+        $this->post(route('shop.checkout.shipping-address'), ['cart_id' => $this->shownCartId(), ...$this->address(), 'pin_point' => 'not-a-pin'])
             ->assertSessionHasErrors('pin_point');
 
-        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'pin_point' => '-6.712748,108.532027'])
+        $this->post(route('shop.checkout.shipping-address'), ['cart_id' => $this->shownCartId(), ...$this->address(), 'pin_point' => '-6.712748,108.532027'])
             ->assertSessionHasNoErrors();
 
-        $this->assertSame('-6.712748,108.532027', session(CheckoutSession::SHIPPING_ADDRESS)['pin_point']);
+        $this->assertSame('-6.712748,108.532027', data_get($this->cartCheckout(), 'shipping_address')['pin_point']);
 
         // The form gets it back for editing.
         $this->get(route('shop.checkout.index', ['step' => 1]))
@@ -83,7 +82,7 @@ final class CheckoutCoordinatesAndHintTest extends TestCase
         // Keyless, and the zone has no CarrierOption: a common misconfiguration.
         Log::spy();
 
-        $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()])->assertSessionHasNoErrors();
 
         for ($i = 0; $i < 3; $i++) {
             $this->get(route('shop.checkout.index'))

@@ -6,7 +6,6 @@ namespace Tests\Feature\Checkout;
 
 use App\Actions\Checkout\BuildShippingPackages;
 use App\Actions\Checkout\FetchDeliveryRates;
-use App\CheckoutSession;
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
 use App\Models\User;
@@ -186,21 +185,22 @@ final class MultiPackageCheckoutTest extends TestCase
 
         $this->fakeDomesticCostResponse('501', 18000, 16000);
 
+        $this->storeCheckout($cart, [
+            'shipping_address' => [
+                'first_name' => 'Budi',
+                'last_name' => 'Santoso',
+                'street_address' => 'Jl. Merdeka 1',
+                'postal_code' => '10110',
+                'city' => 'Jakarta',
+                'country_id' => $country->id,
+                'phone_number' => '081234567890',
+                'rajaongkir_destination_id' => '152',
+            ],
+        ]);
+
         $response = $this->actingAs($user)
             ->withSession([
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
-                CheckoutSession::KEY => [
-                    'shipping_address' => [
-                        'first_name' => 'Budi',
-                        'last_name' => 'Santoso',
-                        'street_address' => 'Jl. Merdeka 1',
-                        'postal_code' => '10110',
-                        'city' => 'Jakarta',
-                        'country_id' => $country->id,
-                        'phone_number' => '081234567890',
-                        'rajaongkir_destination_id' => '152',
-                    ],
-                ],
             ])
             ->get(route('shop.checkout.index', ['step' => 2]), ['X-Inertia' => 'true']);
 
@@ -301,14 +301,16 @@ final class MultiPackageCheckoutTest extends TestCase
         // Two HTTP responses: one per inventory shipment (default → jne:REG @ 12000, secondary → jnt:EZ @ 13000)
         $this->fakeDomesticCostResponse('501', 12000, 10000);
 
+        $this->storeCheckout($cart, [
+            'shipping_address' => $shippingAddress,
+        ]);
+
         $response = $this->actingAs($user)
             ->withSession([
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
-                CheckoutSession::KEY => [
-                    'shipping_address' => $shippingAddress,
-                ],
             ])
             ->post(route('shop.checkout.shipping-option'), [
+                'checkout_revision' => $this->checkoutRevision(),
                 'rates' => [
                     $defaultInventory->id => 'jne:REG',
                     $secondaryInventory->id => 'jnt:EZ',
@@ -317,12 +319,12 @@ final class MultiPackageCheckoutTest extends TestCase
 
         $response->assertRedirect(route('shop.checkout.index'));
 
-        $sessionRates = session()->get(CheckoutSession::SHIPPING_OPTIONS_BY_SHIPMENT);
+        $sessionRates = $this->cartCheckout($cart)['shipping_options_by_shipment'] ?? null;
         $this->assertIsArray($sessionRates);
         $this->assertArrayHasKey($defaultInventory->id, $sessionRates);
         $this->assertArrayHasKey($secondaryInventory->id, $sessionRates);
 
-        $globalOption = session()->get(CheckoutSession::SHIPPING_OPTION.'.0');
+        $globalOption = $this->cartCheckout($cart)['shipping_option'][0] ?? null;
         $this->assertIsArray($globalOption);
         $this->assertSame('split-shipment', $globalOption['service_code']);
         // jne:REG from first response (12000) + jnt:EZ from second response (10000+3000 = 13000) = 25000
@@ -459,21 +461,22 @@ final class MultiPackageCheckoutTest extends TestCase
                 ->push(['meta' => ['code' => 200], 'data' => [['name' => 'JNE', 'code' => 'jne', 'service' => 'REG', 'cost' => 20000, 'etd' => '2']]]),
         ]);
 
+        $this->storeCheckout($cart, [
+            'shipping_address' => [
+                'first_name' => 'Budi',
+                'last_name' => 'S',
+                'street_address' => 'Jl. A 1',
+                'postal_code' => '10110',
+                'city' => 'Jakarta',
+                'phone_number' => '081234567890',
+                'country_id' => $country->id,
+                'rajaongkir_destination_id' => '152',
+            ],
+        ]);
+
         $this->actingAs($user)
             ->withSession([
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
-                CheckoutSession::KEY => [
-                    'shipping_address' => [
-                        'first_name' => 'Budi',
-                        'last_name' => 'S',
-                        'street_address' => 'Jl. A 1',
-                        'postal_code' => '10110',
-                        'city' => 'Jakarta',
-                        'phone_number' => '081234567890',
-                        'country_id' => $country->id,
-                        'rajaongkir_destination_id' => '152',
-                    ],
-                ],
             ])
             ->get(route('shop.checkout.index', ['step' => 2]), ['X-Inertia' => 'true'])
             ->assertOk();
@@ -547,22 +550,23 @@ final class MultiPackageCheckoutTest extends TestCase
             $inv2->id => ['service_code' => 'jnt:EZ', 'amount' => 13000, 'currency' => 'IDR'],
         ];
 
+        $this->storeCheckout($cart, [
+            'shipping_address' => [
+                'first_name' => 'Budi',
+                'last_name' => 'S',
+                'street_address' => 'Jl. A 1',
+                'postal_code' => '10110',
+                'city' => 'Jakarta',
+                'phone_number' => '081234567890',
+                'country_id' => $country->id,
+                'rajaongkir_destination_id' => '152',
+            ],
+            'shipping_options_by_shipment' => $storedRates,
+        ]);
+
         $response = $this->actingAs($user)
             ->withSession([
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
-                CheckoutSession::KEY => [
-                    'shipping_address' => [
-                        'first_name' => 'Budi',
-                        'last_name' => 'S',
-                        'street_address' => 'Jl. A 1',
-                        'postal_code' => '10110',
-                        'city' => 'Jakarta',
-                        'phone_number' => '081234567890',
-                        'country_id' => $country->id,
-                        'rajaongkir_destination_id' => '152',
-                    ],
-                    'shipping_options_by_shipment' => $storedRates,
-                ],
             ])
             ->get(route('shop.checkout.index', ['step' => 2]), ['X-Inertia' => 'true'])
             ->assertOk();
@@ -641,15 +645,17 @@ final class MultiPackageCheckoutTest extends TestCase
             ),
         ]);
 
+        $this->storeCheckout($cart, [
+            'shipping_address' => $shippingAddress,
+            'allocation_plan' => $allocationPlan,
+        ]);
+
         $this->actingAs($user)
             ->withSession([
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
-                CheckoutSession::KEY => [
-                    'shipping_address' => $shippingAddress,
-                ],
-                CheckoutSession::ALLOCATION_PLAN => $allocationPlan,
             ])
             ->post(route('shop.checkout.shipping-option'), [
+                'checkout_revision' => $this->checkoutRevision(),
                 'service_code' => 'jne:REG',
             ])
             ->assertRedirect(route('shop.checkout.index'));

@@ -96,20 +96,20 @@ final class ExpectedTotalTest extends TestCase
         $product = $this->stockedProduct(100000);
         $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
         $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
 
         $this->assertSame(115000, $this->webShownTotal());
 
         $this->setPrice($product, 150000);
 
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => 115000])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => 115000])
             ->assertSessionHasErrors(['order' => 'Harga di keranjangmu berubah. Total pesananmu sekarang Rp165.000. Periksa lagi sebelum membuat pesanan.']);
         $this->assertSame(0, Order::query()->count());
 
         $this->assertSame(165000, $this->webShownTotal());
 
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => 165000])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => 165000])
             ->assertSessionHasNoErrors();
         $this->assertSame(165000, (int) Order::query()->sole()->price_amount);
     }
@@ -119,8 +119,8 @@ final class ExpectedTotalTest extends TestCase
         $product = $this->stockedProduct(100000);
         $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
         $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
 
         // The page would show the new quote while the order charges the picked 15.000.
         $this->option->update(['price' => 20000]);
@@ -168,6 +168,29 @@ final class ExpectedTotalTest extends TestCase
         $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 165000])
             ->assertCreated()
             ->assertJsonPath('data.amount', 165000);
+    }
+
+    /**
+     * A refused order changes nothing: the catalog price it compared against
+     * is written to the cart only in the order's transaction, which the
+     * refusal rolls back. Before, place order wrote the new unit price before
+     * it took the cart lock, so a refused submit still repriced the cart.
+     */
+    public function test_a_refused_order_leaves_the_cart_s_prices_as_they_were(): void
+    {
+        $product = $this->stockedProduct(100000);
+        $this->appCheckout($product);
+        $cart = Cart::query()->sole();
+        $this->assertSame(115000, $this->appShownTotal());
+
+        $this->setPrice($product, 150000);
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 115000])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Harga di keranjangmu berubah. Total pesananmu sekarang Rp165.000. Periksa lagi sebelum membuat pesanan.');
+
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(100000, (int) $cart->lines()->sole()->unit_price_amount, 'The refused order repriced the cart.');
     }
 
     public function test_app_builds_that_send_no_expected_total_still_place_orders(): void
@@ -236,7 +259,7 @@ final class ExpectedTotalTest extends TestCase
         $this->webCheckout($product);
 
         foreach ([[], ['expected_total' => null]] as $total) {
-            $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, ...$total])
+            $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, ...$total])
                 ->assertSessionHasErrors('expected_total');
         }
 
@@ -246,7 +269,7 @@ final class ExpectedTotalTest extends TestCase
     public function test_a_total_sent_as_digits_is_compared_as_rupiah(): void
     {
         $this->webCheckout($this->stockedProduct(100000));
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => '115000'])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => '115000'])
             ->assertSessionHasNoErrors();
 
         $this->appCheckout($this->stockedProduct(100000));
@@ -433,7 +456,7 @@ final class ExpectedTotalTest extends TestCase
 
         $this->withdrawZone($withdrawal);
 
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id, 'expected_total' => 115000])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => 115000])
             ->assertSessionHasErrors();
         $this->assertSame(0, Order::query()->count());
     }
@@ -561,8 +584,8 @@ final class ExpectedTotalTest extends TestCase
     {
         $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
         $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
     }
 
     private function webShownTotal(): int

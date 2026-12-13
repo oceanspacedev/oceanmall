@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Shipping;
 
+use App\Models\CartCheckout;
 use App\Models\Product;
 use App\Models\User;
 use App\Shipping\AddressDestination;
@@ -11,7 +12,7 @@ use App\Shipping\Contracts\RequiresDestination;
 use App\Shipping\Contracts\ResolvesDestinations;
 use App\Shipping\InventoryOrigins;
 use App\Shipping\ShippingQuoteContext;
-use App\Support\CustomerCheckoutState;
+use App\Support\CustomerCart;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
@@ -59,8 +60,7 @@ final class ProviderSwapLegacyAppTest extends TestCase
         Shipping::extend('areaswap', static fn (): SwapAreaDriver => $driver);
         config()->set('shopper.shipping.drivers.areaswap.enabled', true);
 
-        $currency = Currency::query()->where('code', 'IDR')->first()
-            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        $currency = $this->sellInRupiah();
         $this->country = Country::factory()->create(['cca2' => 'ID']);
         $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
         $zone->countries()->attach($this->country->id);
@@ -129,7 +129,7 @@ final class ProviderSwapLegacyAppTest extends TestCase
         Sanctum::actingAs($user);
 
         // Saved before the swap: a RajaOngkir subdistrict id.
-        resolve(CustomerCheckoutState::class)->putShippingAddress($user, [
+        CartCheckout::saveAddress(resolve(CustomerCart::class)->current($user), [
             ...$this->address(),
             'country_id' => $this->country->id,
             'destination_id' => '17547',

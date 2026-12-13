@@ -13,6 +13,7 @@ use App\Http\Middleware\AuthenticateShopperIdentity;
 use App\Http\Middleware\DispatchShopperForStaffOnly;
 use App\Http\Middleware\EnsureStaffHasTwoFactor;
 use App\Http\Middleware\ShopperDashboardAfterTwoFactorSetup;
+use App\Http\Middleware\StartSession;
 use App\Http\Responses\CpanelStaffLoginResponse;
 use App\Listeners\CancelShipmentsOnOrderCancelled;
 use App\Listeners\FulfillShipmentsOnOrderPaid;
@@ -43,6 +44,8 @@ use App\Payment\Drivers\ConfirmFirstStripeDriver;
 use App\Shipping\ShippingQuoteContext;
 use App\Stock\AllocationPlanStockAllocator;
 use App\Support\CarrierLogos;
+use App\Support\CartLock;
+use App\Support\CartOwner;
 use App\Support\CheckoutAllocationContext;
 use App\Support\CustomerCart;
 use App\Support\PaymentLogos;
@@ -52,8 +55,11 @@ use Closure;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession as LaravelStartSession;
+use Illuminate\Session\SessionManager;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -62,6 +68,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Inertia\Inertia;
 use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
@@ -101,6 +108,12 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(DispatchShopper::class, DispatchShopperForStaffOnly::class);
         $this->app->bind(ShopperAuthenticate::class, AuthenticateShopperIdentity::class);
         $this->app->bind(ShopperDashboardMiddleware::class, ShopperDashboardAfterTwoFactorSetup::class);
+        // Every route that starts a session (the web group, Shopper's /cpanel
+        // routes, Livewire) refuses a session id the store does not hold.
+        $this->app->singleton(LaravelStartSession::class, static fn (Application $app): StartSession => new StartSession(
+            $app->make(SessionManager::class),
+            static fn (): CacheFactory => $app->make(CacheFactory::class),
+        ));
 
         $this->registerShopperAddons();
 
@@ -253,9 +266,40 @@ class AppServiceProvider extends ServiceProvider
                 return;
             }
 
-            $cartId = request()->session()->get((string) config('shopper.cart.session.key', 'shopper_cart'));
-            $sessionCart = $cartId ? Cart::query()->find($cartId) : null;
-            resolve(CustomerCart::class)->mergeSessionCart($event->user, $sessionCart);
+            $customers = resolve(CustomerCart::class);
+            $session = request()->session();
+            // The browser session the login came with, if the store held it
+            // as the request began (the session has a new id here: SessionGuard
+            // gives it one before Login, and destroys this one). The
+            // browser's other tabs still send it, and a first add in one of
+            // them created and holds its cart under its key. A session the
+            // store did not hold (expired, evicted) names nothing: its key
+            // is not looked up (App\Http\Middleware\StartSession gave it a new id).
+            $sessionKey = CartOwner::loadedSessionKey();
+
+            // The customer, then that browser session (CartLock), then the
+            // session's cart. The destroy above happens before this holds the
+            // key, and a guest add checks the session once it holds the key
+            // (CartOwner::hold()): an add that found it live commits before
+            // this looks, and is adopted; one that holds the key after this
+            // finds it ended and writes nothing.
+            $unpriced = DB::transaction(static function () use ($customers, $session, $sessionKey, $event): array {
+                CartLock::holdCustomer($event->user);
+
+                if ($sessionKey !== null) {
+                    CartLock::holdBrowserSession($sessionKey);
+                }
+
+                $cartId = $session->get((string) config('shopper.cart.session.key', 'shopper_cart'));
+                $held = is_numeric($cartId) ? Cart::query()->whereNull('completed_at')->find((int) $cartId) : null;
+
+                return $customers->mergeSessionCart($event->user, $held ?? ($sessionKey !== null ? $customers->findForSession($sessionKey) : null));
+            });
+
+            // Guest lines the account's cart cannot price stay on the guest cart.
+            if ($unpriced !== []) {
+                Inertia::flash('toast', ['type' => 'info', 'message' => CustomerCart::unpricedNotice($unpriced, (string) $customers->open($event->user)?->currency_code)]);
+            }
         });
     }
 

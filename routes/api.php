@@ -35,6 +35,7 @@ Route::prefix('v1')->group(function (): void {
     Route::middleware('auth.optional')->group(function (): void {
         Route::get('cart', [CartController::class, 'show']);
         Route::post('cart/items', [CartController::class, 'add'])->middleware('throttle:mobile-cart');
+        Route::post('cart/buy-now', [CartController::class, 'buyNow'])->middleware('throttle:mobile-cart');
         Route::patch('cart/items/{line}', [CartController::class, 'update'])->middleware('throttle:mobile-cart')->whereNumber('line');
         Route::delete('cart/items/{line}', [CartController::class, 'destroy'])->whereNumber('line');
         Route::delete('cart', [CartController::class, 'clear']);

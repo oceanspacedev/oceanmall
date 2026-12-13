@@ -20,6 +20,12 @@ use Shopper\Cart\Models\Cart;
  *      addresses (in any order: no other writer reaches them without step 1);
  *   4. order, stock and payment rows.
  *
+ * CustomerCart alone holds the customer's users row before step 1 (FOR NO
+ * KEY UPDATE, which an order's foreign key on the customer never waits for)
+ * to pick or create the customer's open cart. CreateOrder holds the stock
+ * rows of the order's lines at step 4 by table and id, before Shopper
+ * reserves them line by line.
+ *
  * A second writer on the same cart waits at step 1 holding nothing, so it
  * can never hold a row the first one needs. Shopper's CreateOrderFromCartAction
  * locks the cart row again later in the order transaction, which a

@@ -31,6 +31,7 @@ use App\Support\OrderTotalSplit;
 use App\Support\ShipmentItemValue;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -38,9 +39,11 @@ use Shopper\Cart\Actions\CreateOrderFromCartAction;
 use Shopper\Cart\Exceptions\DiscountLimitReachedException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
+use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Enum\ProductType;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\CarrierOption;
+use Shopper\Core\Models\Contracts\Stockable;
 use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Order;
@@ -196,6 +199,11 @@ final class CreateOrder
                     // order, whose items Shopper prices from these rows.
                     $cartContext = resolve(CartPricing::class)->persistAdjustments($cart);
                     $shippingPrice = $this->shippingTotal($allocationPlan, $checkout, $shipmentRates);
+
+                    // Shopper reserves the stock line by line in cart order,
+                    // locking each product row: every row it will lock is held
+                    // here first, in one order for every checkout.
+                    $this->holdStockRows($cart);
 
                     $context = resolve(CheckoutAllocationContext::class);
                     $context->set($allocationPlan);
@@ -828,6 +836,33 @@ final class CreateOrder
             ->whereRaw('lower(code) = ?', [mb_strtolower(trim((string) $cart->coupon_code))])
             ->lockForUpdate()
             ->value('id');
+    }
+
+    /**
+     * Holds the rows Shopper's LockingStockReserver locks for the cart's
+     * lines (each purchasable that tracks inventory, FOR UPDATE), by table
+     * and then by id. Shopper takes them line by line in cart order, so two
+     * orders of the same products added in opposite orders each held one
+     * the other needed (PostgreSQL 40P01). Held here first, the second order
+     * waits at the first row holding none; Shopper's locks then re-lock rows
+     * this transaction holds.
+     */
+    private function holdStockRows(Cart $cart): void
+    {
+        $cart->loadMissing('lines.purchasable')->lines
+            ->map(static fn (CartLine $line): mixed => $line->purchasable)
+            ->filter(static fn (mixed $purchasable): bool => $purchasable instanceof Model && $purchasable instanceof Stockable && $purchasable->tracksInventory())
+            ->groupBy(static fn (Model $purchasable): string => $purchasable->getTable())
+            ->sortKeys()
+            ->each(static function (Collection $purchasables): void {
+                $model = $purchasables->first();
+
+                $model->newQueryWithoutScopes()
+                    ->whereIn($model->getKeyName(), $purchasables->map(static fn (Model $purchasable): mixed => $purchasable->getKey())->unique()->sort()->values()->all())
+                    ->orderBy($model->getKeyName())
+                    ->lockForUpdate()
+                    ->pluck($model->getKeyName());
+            });
     }
 
     /**

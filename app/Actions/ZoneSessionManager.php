@@ -8,7 +8,9 @@ use App\CheckoutSession;
 use App\DTO\CountryByZoneData;
 use App\Models\CartCheckout;
 use App\Payment\ConfirmFirstAttempts;
+use App\Support\CartLock;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLineAdjustment;
@@ -123,8 +125,7 @@ final class ZoneSessionManager
 
         if ($cart) {
             // An address in the previous country ships nowhere checkout quotes now.
-            CartCheckout::forget($cart);
-            self::syncCartToZone($cart, $zone);
+            self::syncCartToZone($cart, $zone, forgetAddress: true);
         }
 
         Cache::forget("home_featured_products_{$oldCurrency}");
@@ -133,39 +134,59 @@ final class ZoneSessionManager
         return $zone;
     }
 
-    private static function syncCartToZone(Cart $cart, CountryByZoneData $zone): void
+    /**
+     * Moves the cart to the zone: its coupon and line adjustments go, and a
+     * new currency reprices the lines (a line without a price there goes).
+     * One transaction holds the cart first (CartLock), like every writer of
+     * its coupon and adjustments, and reads it again: a cart ordered
+     * meanwhile is left as its order priced it.
+     */
+    private static function syncCartToZone(Cart $cart, CountryByZoneData $zone, bool $forgetAddress = false): void
     {
-        $currencyChanged = strtoupper((string) $cart->currency_code) !== strtoupper($zone->currencyCode);
+        DB::transaction(static function () use ($cart, $zone, $forgetAddress): void {
+            CartLock::hold($cart);
+            $cart->refresh();
 
-        $cart->update([
-            'zone_id' => $zone->zoneId,
-            'currency_code' => $zone->currencyCode,
-            'coupon_code' => null,
-        ]);
-
-        CartLineAdjustment::query()
-            ->whereIn('cart_line_id', $cart->lines()->select('id'))
-            ->delete();
-
-        if (! $currencyChanged) {
-            return;
-        }
-
-        foreach ($cart->lines()->with('purchasable')->get() as $line) {
-            $purchasable = $line->purchasable;
-            $price = is_object($purchasable) && method_exists($purchasable, 'getPrice')
-                ? $purchasable->getPrice($zone->currencyCode)
-                : null;
-
-            if (! $price || (int) $price->amount <= 0) {
-                $line->delete();
-
-                continue;
+            if ($cart->isCompleted()) {
+                return;
             }
 
-            if ((int) $line->unit_price_amount !== (int) $price->amount) {
-                $line->update(['unit_price_amount' => (int) $price->amount]);
+            if ($forgetAddress) {
+                CartCheckout::forget($cart);
             }
-        }
+
+            $currencyChanged = strtoupper((string) $cart->currency_code) !== strtoupper($zone->currencyCode);
+
+            $cart->update([
+                'zone_id' => $zone->zoneId,
+                'currency_code' => $zone->currencyCode,
+                'coupon_code' => null,
+            ]);
+
+            CartLineAdjustment::query()
+                ->whereIn('cart_line_id', $cart->lines()->select('id'))
+                ->delete();
+
+            if (! $currencyChanged) {
+                return;
+            }
+
+            foreach ($cart->lines()->with('purchasable')->get() as $line) {
+                $purchasable = $line->purchasable;
+                $price = is_object($purchasable) && method_exists($purchasable, 'getPrice')
+                    ? $purchasable->getPrice($zone->currencyCode)
+                    : null;
+
+                if (! $price || (int) $price->amount <= 0) {
+                    $line->delete();
+
+                    continue;
+                }
+
+                if ((int) $line->unit_price_amount !== (int) $price->amount) {
+                    $line->update(['unit_price_amount' => (int) $price->amount]);
+                }
+            }
+        });
     }
 }

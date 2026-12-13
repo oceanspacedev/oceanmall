@@ -91,26 +91,26 @@ final class LoginMergeDeliveryTest extends TestCase
         $customer = $this->customerCart();
         $token = $this->guestCartWith($this->product, 1);
         $buyer = $this->buyer;
-        $merged = false;
+        $repicked = null;
 
-        Event::listen(QueryExecuted::class, function (QueryExecuted $query) use (&$merged, $buyer, $token, $customer): void {
-            if ($merged || ! str_contains($query->sql, 'guest_token') || ! in_array($token, $query->bindings, true)) {
+        Event::listen(QueryExecuted::class, function (QueryExecuted $query) use (&$repicked, $buyer, $token, $customer): void {
+            if ($repicked !== null || ! str_contains($query->sql, 'guest_token') || ! in_array($token, $query->bindings, true)) {
                 return;
             }
 
-            $merged = true;
+            $repicked = '';
             resolve(CustomerCart::class)->current($buyer, $token);
             $this->assertNull(CartCheckout::of($customer)->shipping_option, 'The merge that moved the line voided the delivery.');
             $this->pickDelivery();
+            $repicked = CartCheckout::of($customer)->version();
         });
 
-        $picked = CartCheckout::of($customer);
         resolve(CustomerCart::class)->current($this->buyer, $token);
 
-        $this->assertTrue($merged);
+        $this->assertNotNull($repicked, 'The first merge ran while the second one had read the guest cart.');
         $this->assertSame(2, (int) $customer->lines()->sum('quantity'));
         $this->assertNotEmpty(CartCheckout::of($customer)->shipping_option, 'A merge that moved nothing erased the courier picked after the first one.');
-        $this->assertSame($picked->version(), CartCheckout::of($customer)->version());
+        $this->assertSame($repicked, CartCheckout::of($customer)->version());
     }
 
     /**

@@ -12,6 +12,10 @@ use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
 use Shopper\Cart\Models\CartLineAdjustment;
 use Shopper\Cart\Models\CartLineTaxLine;
+use Shopper\Cart\Pipelines\ApplyDiscounts;
+use Shopper\Cart\Pipelines\Calculate;
+use Shopper\Cart\Pipelines\CalculateLines;
+use Shopper\Cart\Pipelines\CalculateTax;
 use Shopper\Cart\Pipelines\CartPipelineContext;
 use Shopper\Cart\Taxes\CartLineTaxAdapter;
 use Shopper\Core\Enum\DiscountApplyTo;
@@ -34,15 +38,20 @@ use Shopper\Core\Taxes\TaxLine;
  * read that way, without the cart lock, wrote a coupon another request had
  * just removed or replaced back onto the lines, and every later page priced
  * those rows. Pages, and anything else that only shows or checks a total,
- * call quote(): the steps of Shopper's cart pipeline (CalculateLines,
- * ApplyDiscounts, CalculateTax, Calculate) on the cart as stored now, with
- * the adjustments and tax lines computed, never read, and nothing written.
+ * call quote(): the steps of the store's cart pipeline
+ * (config('shopper.cart.pipelines.cart'), in its order) on the cart as
+ * stored now, each by a copy here that computes the adjustments and tax
+ * lines and writes nothing. A configured step with no copy here stops the
+ * quote (LogicException) rather than show a total the order does not charge;
+ * CartPricingParityTest covers the published config.
  *
  * persistAdjustments() stores the adjustments of that pricing. Only writers
  * that hold the cart (CartLock) call it on the cart they hold: coupon
  * changes, line changes, the cleanup and the order. Shopper's own
  * calculate() then runs only where CreateOrderFromCartAction writes the
- * order, under the same lock, on the adjustments written here.
+ * order, under the same lock, starting from the adjustments written here:
+ * a step that reads the adjustments before the coupon step replaces them
+ * (the tax ahead of the coupon) prices with those, and so does the quote.
  */
 final readonly class CartPricing
 {
@@ -51,22 +60,43 @@ final readonly class CartPricing
         private TaxCalculator $taxes,
     ) {}
 
+    /** The cart pipeline steps quote() has a read-only copy of. */
+    private const array STEPS = [CalculateLines::class, ApplyDiscounts::class, CalculateTax::class, Calculate::class];
+
+    /**
+     * The steps of a cart pipeline quote() has no read-only copy of.
+     *
+     * @param  array<array-key, mixed>  $pipeline
+     * @return list<string>
+     */
+    public static function unsupportedSteps(array $pipeline): array
+    {
+        $unsupported = array_filter($pipeline, static fn (mixed $step): bool => ! in_array($step, self::STEPS, true));
+
+        return array_values(array_map(static fn (mixed $step): string => is_string($step) ? $step : get_debug_type($step), $unsupported));
+    }
+
     /**
      * Reads the cart as stored now into $cart (its coupon, lines and
-     * addresses) and prices it. The lines carry the computed adjustments and
-     * tax lines, unsaved.
+     * addresses) and prices it with the configured steps. The lines carry
+     * the computed adjustments and tax lines, unsaved.
+     *
+     * @throws LogicException A configured step has no read-only copy here
      */
     public function quote(Cart $cart): CartPipelineContext
     {
+        $steps = $this->steps();
         $this->reread($cart);
 
-        $context = new CartPipelineContext($cart);
-        $this->priceLines($context);
-        $this->applyCoupon($context);
-        $this->tax($context);
-        $context->total = max(0, $context->taxInclusive
-            ? $context->subtotal - $context->discountTotal
-            : $context->subtotal - $context->discountTotal + $context->taxTotal);
+        // The order finds the adjustments this pricing ends with stored
+        // (persistAdjustments()). A tax step that ran before the coupon step
+        // replaced them taxed with none: price again from those.
+        [$context, $taxedStored] = $this->run($cart, $steps, []);
+        $stored = $cart->lines->mapWithKeys(static fn (CartLine $line): array => [$line->id => $line->adjustments->all()])->filter()->all();
+
+        if ($taxedStored && $stored !== []) {
+            [$context] = $this->run($cart, $steps, $stored);
+        }
 
         return $context;
     }
@@ -103,6 +133,21 @@ final readonly class CartPricing
         return $context;
     }
 
+    /**
+     * @return list<class-string>
+     */
+    private function steps(): array
+    {
+        $pipeline = (array) config('shopper.cart.pipelines.cart', []);
+        $unsupported = self::unsupportedSteps($pipeline);
+
+        if ($unsupported !== []) {
+            throw new LogicException('CartPricing has no read-only copy of the cart pipeline step '.implode(', ', $unsupported).': checkout would show a total the order does not charge.');
+        }
+
+        return array_values($pipeline);
+    }
+
     private function reread(Cart $cart): void
     {
         $stored = $cart->exists ? $cart->newQuery()->whereKey($cart->getKey())->first() : null;
@@ -114,6 +159,42 @@ final readonly class CartPricing
         $cart->unsetRelation('lines')->unsetRelation('addresses')->load(['lines.purchasable', 'addresses.country']);
     }
 
+    /**
+     * One pass of the steps over the cart, starting from $stored as the
+     * line adjustments Shopper would find loaded, and no tax lines.
+     *
+     * @param  list<class-string>  $steps
+     * @param  array<int, list<CartLineAdjustment>>  $stored  line id => adjustments
+     * @return array{0: CartPipelineContext, 1: bool} The pricing, and whether a tax step read the stored adjustments
+     */
+    private function run(Cart $cart, array $steps, array $stored): array
+    {
+        $context = new CartPipelineContext($cart);
+
+        foreach ($cart->lines as $line) {
+            $line->setRelation('adjustments', new Collection($stored[$line->id] ?? []));
+            $line->setRelation('taxLines', new Collection);
+        }
+
+        $couponApplied = false;
+        $taxedStored = false;
+
+        foreach ($steps as $step) {
+            if ($step === CalculateLines::class) {
+                $this->priceLines($context);
+            } elseif ($step === ApplyDiscounts::class) {
+                $couponApplied = $this->applyCoupon($context) || $couponApplied;
+            } elseif ($step === CalculateTax::class) {
+                $taxedStored = $taxedStored || ! $couponApplied;
+                $this->tax($context);
+            } else {
+                $this->total($context);
+            }
+        }
+
+        return [$context, $taxedStored];
+    }
+
     /** Shopper's CalculateLines. */
     private function priceLines(CartPipelineContext $context): void
     {
@@ -121,16 +202,18 @@ final readonly class CartPricing
             $subtotal = $line->unit_price_amount * $line->quantity;
             $context->lineSubtotals[$line->id] = $subtotal;
             $context->subtotal += $subtotal;
-            $line->setRelation('adjustments', new Collection);
-            $line->setRelation('taxLines', new Collection);
         }
     }
 
-    /** Shopper's ApplyDiscounts and DiscountCalculator, in memory. */
-    private function applyCoupon(CartPipelineContext $context): void
+    /**
+     * Shopper's ApplyDiscounts and DiscountCalculator, in memory. True when
+     * it replaced the lines' adjustments: a valid coupon with lines it
+     * applies to. Otherwise Shopper prices on with the adjustments it loaded.
+     */
+    private function applyCoupon(CartPipelineContext $context): bool
     {
         if (! $context->cart->coupon_code) {
-            return;
+            return false;
         }
 
         $discount = Discount::query()
@@ -139,31 +222,35 @@ final readonly class CartPricing
             ->first();
 
         if (! $discount instanceof Discount || ! $this->validator->validate($discount, $context)->valid) {
-            return;
+            return false;
         }
 
         $lines = $this->applicableLines($discount, $context);
-        $amounts = match (true) {
-            $lines->isEmpty() => [],
-            $discount->type === DiscountType::Percentage => $this->percentage($discount, $lines, $context),
-            $discount->type === DiscountType::FixedAmount => $this->fixedAmount($discount, $lines, $context),
-            default => [],
+
+        if ($lines->isEmpty()) {
+            return false;
+        }
+
+        $amounts = match ($discount->type) {
+            DiscountType::Percentage => $this->percentage($discount, $lines, $context),
+            DiscountType::FixedAmount => $this->fixedAmount($discount, $lines, $context),
+            default => null,
         };
 
-        foreach ($lines as $line) {
-            if (! array_key_exists($line->id, $amounts)) {
-                continue;
-            }
+        if ($amounts !== null) {
+            $context->discountTotal = array_sum($amounts);
+        }
 
-            $line->setRelation('adjustments', new Collection([(new CartLineAdjustment)->forceFill([
+        foreach ($context->cart->lines as $line) {
+            $line->setRelation('adjustments', new Collection(array_key_exists($line->id, $amounts ?? []) ? [(new CartLineAdjustment)->forceFill([
                 'cart_line_id' => $line->id,
                 'amount' => $amounts[$line->id],
                 'code' => $discount->code,
                 'discount_id' => $discount->id,
-            ])]));
+            ])] : []));
         }
 
-        $context->discountTotal = array_sum($amounts);
+        return true;
     }
 
     /**
@@ -279,5 +366,13 @@ final readonly class CartPricing
 
         $zone = $this->taxes->resolveZone($taxContext);
         $context->taxInclusive = $zone->is_tax_inclusive ?? false;
+    }
+
+    /** Shopper's Calculate. */
+    private function total(CartPipelineContext $context): void
+    {
+        $context->total = max(0, $context->taxInclusive
+            ? $context->subtotal - $context->discountTotal
+            : $context->subtotal - $context->discountTotal + $context->taxTotal);
     }
 }

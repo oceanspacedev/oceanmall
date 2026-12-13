@@ -6,6 +6,7 @@ namespace App\Support;
 
 use App\Actions\Cart\ApplyCartCoupon;
 use App\Actions\Cart\ChangeCartLines;
+use App\Actions\Cart\CouponOutcome;
 use App\Actions\GetCountriesByZone;
 use App\CheckoutSession;
 use App\Models\CartCheckout;
@@ -18,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
@@ -31,12 +33,16 @@ use Throwable;
  * Resolve the open Shopper cart for a mobile customer without PHP session.
  *
  * Guests are keyed by X-Cart-Token (stored in cart metadata), matching the
- * web storefront's session cart. Login absorbs the guest cart into the user.
+ * web storefront's session cart. Login merges the guest cart into the
+ * customer's one open cart (merge()).
  */
 final class CustomerCart
 {
     /** Upper bound for one cart line, shared by add, update and guest-cart merge. */
     public const MAX_LINE_QUANTITY = 10;
+
+    /** How often a login merge picks the customer's cart again after the one it picked was ordered. */
+    private const int MERGE_ATTEMPTS = 5;
 
     public static function unavailableReason(CartLine $line): ?string
     {
@@ -73,41 +79,32 @@ final class CustomerCart
         return null;
     }
 
+    /**
+     * The customer's open cart; with a guest token, the guest cart merged
+     * into it first (merge()). Without an open cart, one is created once the
+     * customer is held and still has none: a login adopting a guest cart
+     * meanwhile is waited for, and its cart returned.
+     */
     public function current(User $user, ?string $guestToken = null): Cart
     {
-        $existing = $this->findCustomer($user);
         $guest = is_string($guestToken) && $guestToken !== ''
             ? $this->findGuest($guestToken)
             : null;
 
-        if ($guest instanceof Cart && $existing instanceof Cart && $guest->id !== $existing->id) {
-            $cart = $this->absorb($guest, $existing, $user);
-            // The cart's contents changed: the courier quote, allocation and
-            // payment picked for the old contents are stale (the checkout
-            // outlives a logout).
-            $this->forgetCheckout($user, $cart);
-
-            return $cart;
+        if ($guest instanceof Cart) {
+            return $this->merge($user, $guest);
         }
 
-        if ($guest instanceof Cart && ! $existing instanceof Cart) {
-            $this->adopt($guest, $user);
-            // A payment still picked was picked for another cart.
-            $this->forgetCheckout($user, $guest);
+        return $this->findCustomer($user) ?? DB::transaction(function () use ($user): Cart {
+            $this->holdCustomer($user);
 
-            return $guest->refresh();
-        }
-
-        if ($existing instanceof Cart) {
-            return $existing;
-        }
-
-        return $this->createCart($user->id);
+            return $this->findCustomer($user) ?? $this->createCart($user->id);
+        });
     }
 
     /**
-     * Merge a web storefront session guest cart into the newly logged-in user's
-     * open cart. Without a guest cart the session takes the user's open cart.
+     * Merge a web storefront session guest cart into the newly logged-in
+     * user's open cart (merge()); the session then holds that cart.
      */
     public function mergeSessionCart(User $user, ?Cart $sessionCart): void
     {
@@ -124,45 +121,7 @@ final class CustomerCart
             return;
         }
 
-        $sessionCart->loadMissing('lines.purchasable');
-        $existing = $this->findCustomer($user);
-
-        if ($sessionCart->lines->isEmpty()) {
-            if ($existing instanceof Cart && (int) $existing->id !== (int) $sessionCart->id) {
-                $sessionCart->addresses()->delete();
-                $sessionCart->delete();
-                resolve(CartSessionManager::class)->use($existing);
-            }
-
-            return;
-        }
-
-        if ($existing instanceof Cart && (int) $existing->id !== (int) $sessionCart->id) {
-            $cart = $this->absorb($sessionCart, $existing, $user);
-            resolve(CartSessionManager::class)->use($cart);
-            $this->forgetCheckout($user, $cart);
-
-            return;
-        }
-
-        if ($sessionCart->customer_id === null) {
-            $this->adopt($sessionCart, $user);
-            $this->forgetCheckout($user, $sessionCart);
-        }
-    }
-
-    /**
-     * The cart changed hands or contents: the delivery and payment picked
-     * for it are void (AGENTS: absorbing / adopting a guest cart).
-     */
-    private function forgetCheckout(User $user, Cart $cart): void
-    {
-        CartCheckout::forgetDelivery($cart);
-        resolve(CustomerCheckoutState::class)->forget($user);
-
-        if (request()->hasSession()) {
-            session()->forget(CheckoutSession::PAYMENT);
-        }
+        resolve(CartSessionManager::class)->use($this->merge($user, $sessionCart));
     }
 
     public function forGuest(string $guestToken): Cart
@@ -241,76 +200,176 @@ final class CustomerCart
     }
 
     /**
-     * Moves the guest cart's lines into the customer's open cart, in one
-     * transaction that holds both cart rows first (CartLock), the lower id
-     * first, and reads both again once it holds them: an order or another
-     * merge on either cart is waited for, holding nothing it needs.
+     * Puts the guest cart's lines into the customer's one open cart and
+     * returns that cart. One transaction holds the customer first
+     * (holdCustomer(): another merge, or a first cart, of the same customer
+     * waits), picks the customer's open cart (findCustomer()), then holds
+     * both carts, the lower id first (CartLock), and reads them again:
      *
+     *   - The customer's cart was ordered meanwhile: nothing is written; the
+     *     merge starts over and picks the customer's open cart again (one
+     *     another request created meanwhile, else none).
+     *   - The customer has no other open cart: the guest cart becomes it, as
+     *     it is (adopt()).
      *   - The guest cart was merged, adopted by someone else or ordered
      *     meanwhile: nothing moves.
-     *   - The customer's cart was ordered meanwhile: the guest cart, as it
-     *     is, becomes the customer's open cart.
      *   - Otherwise each line is added the way the storefront adds one
      *     (ChangeCartLines: the cart's adjustments written again and its
      *     delivery voided), clamped to the per-line limit and to the stock.
      *     The guest coupon follows when the customer's cart has none and it
-     *     takes something off (ApplyCartCoupon). Only the lines that were
-     *     copied leave the guest cart, which goes once it is empty.
+     *     takes something off (ApplyCartCoupon, which voids the delivery).
+     *     Only the lines that were copied (or had nothing left to buy) leave
+     *     the guest cart, which goes once it is empty, also when it was
+     *     empty to begin with.
      *
-     * @return Cart The customer's open cart afterwards
+     * The delivery is voided only by what changed the customer's cart, in
+     * that transaction: a merge that moves nothing keeps the courier picked.
+     * After a change, the payment picked in the app or this web session is
+     * forgotten too.
      */
-    private function absorb(Cart $source, Cart $target, User $user): Cart
+    private function merge(User $user, Cart $source): Cart
     {
-        return DB::transaction(function () use ($source, $target, $user): Cart {
-            foreach ($source->id < $target->id ? [$source, $target] : [$target, $source] as $cart) {
-                CartLock::hold($cart);
+        for ($attempt = 1; $attempt <= self::MERGE_ATTEMPTS; $attempt++) {
+            $merged = DB::transaction(fn (): ?array => $this->mergeOnce($user, $source));
+
+            if ($merged === null) {
+                continue;
             }
 
-            $guest = Cart::query()->find($source->id);
-            $customer = Cart::query()->find($target->id);
-            $customerOpen = $customer instanceof Cart && ! $customer->isCompleted() && (int) $customer->customer_id === $user->id;
+            [$cart, $changed] = $merged;
 
-            if (! $guest instanceof Cart || $guest->isCompleted() || ($guest->customer_id !== null && (int) $guest->customer_id !== $user->id)) {
-                return $customerOpen ? $customer : ($this->findCustomer($user) ?? $this->createCart($user->id));
-            }
+            if ($changed) {
+                resolve(CustomerCheckoutState::class)->forget($user);
 
-            if (! $customerOpen) {
-                $this->adopt($guest, $user);
-
-                return $guest;
-            }
-
-            $lines = resolve(ChangeCartLines::class);
-            $copied = [];
-
-            foreach ($guest->lines()->with('purchasable')->get() as $line) {
-                $purchasable = $line->purchasable;
-
-                // A line with nothing left to buy is not carried over.
-                if (! $purchasable instanceof Model || ! $purchasable instanceof Priceable || $this->copyLine($lines, $customer, $purchasable, (int) $line->quantity)) {
-                    $copied[] = $line->id;
+                if (request()->hasSession()) {
+                    session()->forget(CheckoutSession::PAYMENT);
                 }
             }
 
-            $this->carryCoupon($guest, $customer);
+            return $cart;
+        }
 
-            CartLine::query()->whereIn('id', $copied)->delete();
+        throw new RuntimeException("The customer's open cart kept being ordered while the login merge waited for it.");
+    }
 
-            if (! $guest->lines()->exists()) {
-                $guest->addresses()->delete();
-                $guest->delete();
+    /**
+     * @return array{0: Cart, 1: bool}|null The customer's open cart and whether the merge changed it; null when the cart it picked was ordered before the merge held it
+     */
+    private function mergeOnce(User $user, Cart $source): ?array
+    {
+        $this->holdCustomer($user);
+        $target = $this->findCustomer($user);
+
+        if (! $target instanceof Cart || $target->id === $source->id) {
+            return $this->adopt($source, $user);
+        }
+
+        foreach ($source->id < $target->id ? [$source, $target] : [$target, $source] as $cart) {
+            CartLock::hold($cart);
+        }
+
+        $customer = Cart::query()->find($target->id);
+
+        if (! $customer instanceof Cart || $customer->isCompleted() || (int) $customer->customer_id !== $user->id) {
+            return null;
+        }
+
+        $guest = Cart::query()->find($source->id);
+
+        if (! $this->mergeable($guest, $user)) {
+            return [$customer, false];
+        }
+
+        $lines = resolve(ChangeCartLines::class);
+        $leaving = [];
+        $changed = false;
+
+        foreach ($guest->lines()->with('purchasable')->get() as $line) {
+            $purchasable = $line->purchasable;
+            // A line with nothing left to buy is not carried over.
+            $added = $purchasable instanceof Model && $purchasable instanceof Priceable
+                ? $this->copyLine($lines, $customer, $purchasable, (int) $line->quantity)
+                : 0;
+
+            if ($added !== null) {
+                $leaving[] = $line->id;
+                $changed = $changed || $added > 0;
             }
+        }
 
-            return $customer->refresh();
-        });
+        $changed = $this->carryCoupon($guest, $customer) || $changed;
+
+        CartLine::query()->whereIn('id', $leaving)->delete();
+
+        if (! $guest->lines()->exists()) {
+            $guest->addresses()->delete();
+            $guest->delete();
+        }
+
+        return [$customer->refresh(), $changed];
+    }
+
+    /**
+     * The customer has no open cart but $source, which becomes the
+     * customer's as it is, its delivery voided. A source gone, ordered or
+     * someone else's meanwhile leaves the customer a new cart.
+     *
+     * @return array{0: Cart, 1: bool}
+     */
+    private function adopt(Cart $source, User $user): array
+    {
+        CartLock::hold($source);
+        $guest = Cart::query()->find($source->id);
+
+        if (! $this->mergeable($guest, $user)) {
+            return [$this->createCart($user->id), false];
+        }
+
+        if ((int) $guest->customer_id === $user->id) {
+            return [$guest, false];
+        }
+
+        $guest->forceFill([
+            'customer_id' => $user->id,
+            'metadata' => $this->withoutGuestToken($guest->metadata),
+        ])->save();
+        // A delivery or payment still picked was picked for a guest's cart.
+        CartCheckout::forgetDelivery($guest);
+
+        return [$guest, true];
+    }
+
+    /**
+     * @phpstan-assert-if-true Cart $cart
+     */
+    private function mergeable(?Cart $cart, User $user): bool
+    {
+        return $cart instanceof Cart
+            && ! $cart->isCompleted()
+            && ($cart->customer_id === null || (int) $cart->customer_id === $user->id);
+    }
+
+    /**
+     * Holds the customer's row until the transaction ends, before any cart:
+     * the customer's open cart is picked or created by one request at a
+     * time. FOR NO KEY UPDATE on PostgreSQL, so an order written for the
+     * customer (its foreign key takes KEY SHARE) never waits for it.
+     */
+    private function holdCustomer(User $user): void
+    {
+        $user->newQueryWithoutScopes()
+            ->whereKey($user->getKey())
+            ->lock(DB::getDriverName() === 'pgsql' ? 'for no key update' : true)
+            ->value($user->getKeyName());
     }
 
     /**
      * Adds one guest line to the customer's cart, clamped to the per-line
-     * limit and to the stock, so a merge never drops the whole line. False
-     * when the copy failed: the guest line stays where it is.
+     * limit and to the stock, so a merge never drops the whole line.
+     *
+     * @return int|null The quantity added (0: no room for it, the guest line goes anyway); null when the copy failed: the guest line stays where it is
      */
-    private function copyLine(ChangeCartLines $lines, Cart $target, Model&Priceable $purchasable, int $quantity): bool
+    private function copyLine(ChangeCartLines $lines, Cart $target, Model&Priceable $purchasable, int $quantity): ?int
     {
         $existing = (int) $target->lines()
             ->where('purchasable_type', $purchasable->getMorphClass())
@@ -319,7 +378,7 @@ final class CustomerCart
 
         $quantity = min($quantity, self::MAX_LINE_QUANTITY - $existing);
         if ($quantity < 1) {
-            return true;
+            return 0;
         }
 
         try {
@@ -327,29 +386,32 @@ final class CustomerCart
         } catch (InsufficientStockException $e) {
             $room = $e->available - $existing;
             if ($room < 1) {
-                return true;
+                return 0;
             }
 
             try {
-                $lines->add($target, $purchasable, min($quantity, $room));
+                $lines->add($target, $purchasable, $quantity = min($quantity, $room));
             } catch (Throwable $retry) {
                 report($retry);
 
-                return false;
+                return null;
             }
         } catch (Throwable $e) {
             report($e);
 
-            return false;
+            return null;
         }
 
-        return true;
+        return $quantity;
     }
 
-    private function carryCoupon(Cart $guest, Cart $customer): void
+    /**
+     * True when the guest coupon now discounts the customer's cart.
+     */
+    private function carryCoupon(Cart $guest, Cart $customer): bool
     {
         if (blank($guest->coupon_code) || filled($customer->refresh()->coupon_code)) {
-            return;
+            return false;
         }
 
         $discount = Discount::query()
@@ -357,25 +419,15 @@ final class CustomerCart
             ->first();
 
         if (! $discount instanceof Discount) {
-            return;
+            return false;
         }
 
         try {
-            resolve(ApplyCartCoupon::class)->handle($customer, $discount);
+            return resolve(ApplyCartCoupon::class)->handle($customer, $discount) === CouponOutcome::Applied;
         } catch (Throwable) {
             // Keep the customer's cart without the guest coupon.
+            return false;
         }
-    }
-
-    /**
-     * The guest cart becomes the customer's: one statement.
-     */
-    private function adopt(Cart $guest, User $user): void
-    {
-        $guest->forceFill([
-            'customer_id' => $user->id,
-            'metadata' => $this->withoutGuestToken($guest->metadata),
-        ])->save();
     }
 
     /**

@@ -83,8 +83,9 @@ final class CustomerCatalogPresenter
 
         return [
             'id' => $cart->id,
-            // What the screen shows, sent back by Buy Now (ShownCart).
-            'revision' => ShownCart::revision($cart),
+            // What this answer shows, sent back by Buy Now (ShownCart): the
+            // lines and coupon serialized here, not a second read of them.
+            'revision' => ShownCart::revisionOf($cart->lines, $cart->coupon_code),
             'currency' => $cart->currency_code,
             'coupon_code' => $cart->coupon_code,
             'notices' => $notices,

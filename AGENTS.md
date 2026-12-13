@@ -65,8 +65,14 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   no coupon keeps them too). A split delivery stores its package sum as
   both `price` (web, order) and `amount` (app) (`SelectedRate::splitSummary()`); the API echoes
   `amount` also for picks stored with `price` only (`SelectedRate::priced()`).
-  **Global lock order (PostgreSQL deadlocks): users → carts → discounts → cart-owned rows → stock → order /
-  payment.** The customer's `users` row comes first only where a transaction picks, creates or deletes the
+  **Global lock order (PostgreSQL deadlocks): users → guest token → carts → discounts → cart-owned rows →
+  stock → order / payment.** The guest token (`CartLock::holdGuestToken()`, a transaction-scoped
+  `pg_advisory_xact_lock`, none on SQLite) is held only where a transaction looks up or creates an
+  X-Cart-Token's open guest cart: `CustomerCart::forGuest()` (the app's add) and `BuyNow`, before any cart,
+  so two first writes never each create one (`GuestCartTokenPostgresTest`); nothing that already holds a
+  cart asks for it (login merge, prune, account deletion), and it is a lock, not a unique index, because
+  carts the old race left may already share a token. The customer's `users` row comes first only where a
+  transaction picks, creates or deletes the
   customer's carts (`CartLock::holdCustomer()`, `FOR NO KEY UPDATE`, which an order's foreign key on the
   customer never waits for): `CustomerCart` (login merge, `current()`) and `DeleteCustomerAccount` (which
   then holds every cart of the customer in id order, `CartLock::holdCustomerCarts()`, before it deletes
@@ -114,10 +120,15 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   the cart row (`ShownCart::heldCheck()`: still that owner's, not ordered, still the shown one); a
   mismatch is 409 and changes nothing (`AppCartWritePreconditionTest`). Buy now (`AppBuyNowTest`)
   REQUIRES `cart_id` (an explicit null is refused while an open cart with lines exists) and also
-  takes `cart_revision`, the content revision the screen showed (`ShownCart::revision()`: lines and
-  coupon; every cart payload carries it as `revision`): lines added since, also to a cart shown empty,
-  are refused (409; the app reloads the cart); builds without it compare the cart only.
-  `App\Actions\Cart\BuyNow` runs ONE transaction: users (signed in) → the shown cart (or a new one
+  takes `cart_revision`, the content revision the screen showed (lines and coupon; every cart payload
+  carries it as `revision`, computed from exactly the lines and coupon it serializes,
+  `ShownCart::revisionOf()`, never from a second read; the held write compares it with the cart read
+  again under the lock, `ShownCart::revision()`): lines added since, also to a cart shown empty,
+  are refused (409); builds without it compare the cart only. After a 409 the app reloads through
+  `GET /cart?read_only=1` (`ShownCart::find()`: the cart buy now acts on, nothing merged, created or
+  cleaned) and after a 422 not at all, so a refusal changes nothing (`buyNowRefusalReloadsCart()`).
+  `App\Actions\Cart\BuyNow` runs ONE transaction: users (signed in) → the guest token → the shown cart
+  (or a new one
   for a screen that showed none) and the device's guest cart (X-Cart-Token), lower id first → the
   guest cart is absorbed (deleted: the next cart read would have merged it in, and buy now replaces
   those lines anyway) → `ChangeCartLines::replaceWith()` once the product, its price in the cart
@@ -316,7 +327,11 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   warehouse, `restock(..., split: [order item id => [inventory id => units]])`, each at most what that
   warehouse shipped and has not had back, adding up to the units returned; `ProcessReturnRequest::splittable()`
   lists the products to split) or pick one warehouse (the order panel button never picks one;
-  `ReturnRestockOriginTest`). **Only received units come back:** `App\Support\DeliveredUnits` counts a
+  `ReturnRestockOriginTest`). A split entered for a product counts with any field filled, 0 included:
+  it must add up (the Returns page shows a form error and does nothing); only fields left empty let the
+  restock place the units itself. A picked warehouse that did not ship a product's units is refused,
+  unless staff split another product of the return: that product then goes back where it shipped from.
+  **Only received units come back:** `App\Support\DeliveredUnits` counts a
   product's units on received parcels, per warehouse: live (not cancelled, not superseded by a reship)
   AND delivered, or on a Completed order any live parcel that did not fail or go back to the store
   (staff complete manual / "Ambil di toko" orders with parcels as they stand). On an order not

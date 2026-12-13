@@ -213,6 +213,24 @@ export function buyNowBody(
 }
 
 /**
+ * The cart read after a refused "Beli sekarang": the cart buy now acts on, as stored. Unlike a
+ * plain GET /cart it neither merges the device's guest cart into the account's nor creates a cart
+ * (nor cleans a line, price or promo), so the refusal still changed nothing after it. An API that
+ * predates `read_only` answers the plain read.
+ */
+export const SHOWN_CART_READ = '/cart?read_only=1';
+
+/**
+ * Whether a refused "Beli sekarang" reloads the cart (SHOWN_CART_READ): only when the cart changed
+ * since the screen showed it (409), so a retry names the cart it holds now. A stock or price
+ * refusal (422) changed nothing, and any other failure says nothing about the cart: the screen
+ * keeps the cart it shows.
+ */
+export function buyNowRefusalReloadsCart(error: unknown): boolean {
+  return (error as { status?: unknown } | null)?.status === 409;
+}
+
+/**
  * The courier the screen shows as picked: what the checkout answer stored, never the option the
  * tap asked for. A pick from the website or another device can land between this pick and its
  * answer; the radio then shows that courier, the one the answer's revision orders.

@@ -22,7 +22,7 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
-import { buyNowBody } from '@/lib/checkout-helpers';
+import { buyNowBody, buyNowRefusalReloadsCart } from '@/lib/checkout-helpers';
 import { WEB_URL } from '@/lib/config';
 import { confirmAlert } from '@/lib/confirm';
 import {
@@ -78,7 +78,7 @@ const DESCRIPTION_PREVIEW_LINES = 5;
 
 export default function ProductScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const { cart, applyCart, refresh } = useCart();
+  const { cart, applyCart, refreshShown } = useCart();
   const { user } = useAuth();
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -272,9 +272,11 @@ export default function ProductScreen() {
       }
     } catch (e) {
       setError(errorMessage(e, 'Gagal menambah ke keranjang'));
-      if (next === 'checkout') {
-        // Show what the cart holds now (another device may have changed it), so a retry names it.
-        refresh().catch(() => undefined);
+      if (next === 'checkout' && buyNowRefusalReloadsCart(e)) {
+        // The cart changed since this screen showed it (409): show what it holds now, so a retry
+        // names it, through a read that merges and creates nothing. A stock or price refusal
+        // changed nothing, and the screen keeps the cart it shows.
+        refreshShown().catch(() => undefined);
       }
     } finally {
       setBusy(null);

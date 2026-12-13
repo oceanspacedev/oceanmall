@@ -290,8 +290,12 @@ final readonly class ProcessReturnRequest
      * warehouse gets back at most the units its received parcels shipped
      * and it has not had back:
      *
-     *   - staff's split: each warehouse its units, adding up to the return;
-     *   - staff's warehouse takes the units when it shipped that many;
+     *   - staff's split: each warehouse its units, adding up to the return
+     *     (an entered split counts, zeros included; only fields left empty
+     *     leave the choice to the rules below);
+     *   - staff's warehouse takes the units when it shipped that many; when
+     *     it did not, the return is refused, unless staff split another
+     *     product of it: then the rules below place this one;
      *   - one warehouse with units left: they go there;
      *   - several, and every unit they have left comes back: each gets its own;
      *   - several, and only part comes back: staff split or choose;
@@ -318,7 +322,7 @@ final readonly class ProcessReturnRequest
                 continue;
             }
 
-            $plan[] = [$purchasable, self::origin($purchasable, $order, $delivered->units($key), $delivered->byWarehouse($key), $qty, $inventoryId, $splits[$key] ?? null)];
+            $plan[] = [$purchasable, self::origin($purchasable, $order, $delivered->units($key), $delivered->byWarehouse($key), $qty, $inventoryId, $splits[$key] ?? null, $splits !== [])];
         }
 
         return $plan;
@@ -372,7 +376,17 @@ final readonly class ProcessReturnRequest
 
             $key = DeliveredUnits::itemKey($orderItem);
 
+            // Entered is entered, zeros too: it must add up to the return
+            // (checkedSplit()), never fall back to the restock's own choice.
+            if ($warehouses !== []) {
+                $splits[$key] ??= [];
+            }
+
             foreach ($warehouses as $inventory => $units) {
+                if ((int) $units < 0) {
+                    throw new RuntimeException(__('Unit per gudang tidak boleh kurang dari 0.'));
+                }
+
                 if ((int) $units > 0) {
                     $splits[$key][(int) $inventory] = ($splits[$key][(int) $inventory] ?? 0) + (int) $units;
                 }
@@ -423,11 +437,12 @@ final readonly class ProcessReturnRequest
     /**
      * @param  array<int, int>|null  $shipped  Units each warehouse shipped in received parcels; null when no parcel lists the product
      * @param  array<int, int>|null  $split  Staff's split of this product: inventory id => units
+     * @param  bool  $splitEntered  Staff split some product of the return: a product the receiving warehouse cannot take then goes back where it came from instead of being refused
      * @return array<int, int> inventory id => units
      *
      * @throws RuntimeException
      */
-    private static function origin(Model $purchasable, Order $order, int $delivered, ?array $shipped, int $qty, ?int $inventoryId, ?array $split): array
+    private static function origin(Model $purchasable, Order $order, int $delivered, ?array $shipped, int $qty, ?int $inventoryId, ?array $split, bool $splitEntered = false): array
     {
         $restocked = self::restockedOf($purchasable, $order);
         $returnable = $delivered - (int) $restocked->sum();
@@ -456,12 +471,16 @@ final readonly class ProcessReturnRequest
 
         $left = self::unitsLeft($shipped, $restocked);
 
-        if ($inventoryId !== null) {
-            if ($qty > ($left[$inventoryId] ?? 0)) {
-                throw new RuntimeException(__('Gudang ini hanya mengirim :units unit barang retur ini yang belum kembali. Pilih gudang yang mengirimnya.', ['units' => $left[$inventoryId] ?? 0]));
-            }
-
+        if ($inventoryId !== null && $qty <= ($left[$inventoryId] ?? 0)) {
             return [$inventoryId => $qty];
+        }
+
+        // Alone, the receiving warehouse is staff's whole instruction: one
+        // that did not ship the units is refused. Beside a split it is only
+        // for the products it can take; the others go back where they came
+        // from, as if none was chosen.
+        if ($inventoryId !== null && ! $splitEntered) {
+            throw new RuntimeException(__('Gudang ini hanya mengirim :units unit barang retur ini yang belum kembali. Pilih gudang yang mengirimnya.', ['units' => $left[$inventoryId] ?? 0]));
         }
 
         if (count($left) === 1 && $qty <= reset($left)) {

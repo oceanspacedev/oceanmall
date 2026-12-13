@@ -42,10 +42,26 @@ final class CartController extends Controller
         private readonly CustomerCheckoutState $checkoutState,
     ) {}
 
+    /**
+     * The cart the app shows. `read_only=1` (the read after a refused Buy
+     * Now) answers with the cart a cart-wide write acts on as stored
+     * (ShownCart::find()): the guest cart is not merged, no cart is created,
+     * and no line, price or coupon is cleaned, so the refusal still changed
+     * nothing after it. Otherwise the guest cart is merged into the
+     * account's, and the lines are cleaned (RefreshCartLines).
+     */
     public function show(Request $request): JsonResponse
     {
         $user = $this->actor($request);
         $guestToken = $this->customerCart->tokenFrom($request);
+
+        if ($request->boolean('read_only')) {
+            $cart = ShownCart::find($this->customerCart, $user, $guestToken);
+
+            return $cart instanceof Cart
+                ? $this->cartResponse($cart, clean: false)
+                : response()->json(['data' => $this->presenter->emptyCart()]);
+        }
 
         if ($user instanceof User) {
             return $this->cartResponse($this->customerCart->current($user, $guestToken));
@@ -295,9 +311,12 @@ final class CartController extends Controller
         return $this->cartResponse($cart->refresh());
     }
 
-    private function cartResponse(Cart $cart): JsonResponse
+    /**
+     * @param  bool  $clean  Whether the read takes off what an order would refuse (RefreshCartLines); false writes nothing
+     */
+    private function cartResponse(Cart $cart, bool $clean = true): JsonResponse
     {
-        $notices = resolve(RefreshCartLines::class)->handle($cart);
+        $notices = $clean ? resolve(RefreshCartLines::class)->handle($cart) : [];
         // The cart as stored now, priced in memory: the answer writes no pricing row.
         $context = resolve(CartPricing::class)->quote($cart);
         $cart->lines->loadMorph('purchasable', [

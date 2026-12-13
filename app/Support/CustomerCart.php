@@ -150,9 +150,19 @@ final class CustomerCart
         ]);
     }
 
+    /**
+     * The guest token's open cart, created when it has none. Looked up and
+     * created holding the token (CartLock::holdGuestToken()) until the
+     * transaction commits: a Buy Now creating the token's cart meanwhile is
+     * waited for and its cart returned, never a second one.
+     */
     public function forGuest(string $guestToken): Cart
     {
-        return $this->findGuest($guestToken) ?? $this->createCart(null, $guestToken);
+        return DB::transaction(function () use ($guestToken): Cart {
+            CartLock::holdGuestToken($guestToken);
+
+            return $this->findGuest($guestToken) ?? $this->createCart(null, $guestToken);
+        });
     }
 
     public function findGuest(string $guestToken): ?Cart

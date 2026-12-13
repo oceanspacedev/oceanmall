@@ -396,7 +396,10 @@ describe('checkout-helpers: the cart a cart-wide write names', () => {
   });
 
   it('names the shown cart on a coupon apply and removal', () => {
-    assert.deepEqual(withShownCart({ code: 'HEMAT10' }, { id: 41 }), { code: 'HEMAT10', cart_id: 41 });
+    assert.deepEqual(withShownCart({ code: 'HEMAT10' }, { id: 41 }), {
+      code: 'HEMAT10',
+      cart_id: 41,
+    });
     assert.deepEqual(withShownCart({}, { id: 41 }), { cart_id: 41 });
   });
 });
@@ -408,7 +411,10 @@ describe('checkout-helpers: after a refused buy now', () => {
 
   it('keeps the cart shown after a stock or price refusal (422): nothing changed', () => {
     assert.equal(buyNowRefusalReloadsCart(new ApiError('Stok tidak mencukupi.', 422, {})), false);
-    assert.equal(buyNowRefusalReloadsCart(new ApiError('Harga produk belum tersedia.', 422, {})), false);
+    assert.equal(
+      buyNowRefusalReloadsCart(new ApiError('Harga produk belum tersedia.', 422, {})),
+      false
+    );
   });
 
   it('does not reload after a failure that says nothing about the cart', () => {

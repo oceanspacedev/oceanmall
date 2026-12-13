@@ -7,6 +7,7 @@ namespace App\Livewire\Shopper\Pages;
 use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Models\OrderReturnRequest;
 use App\Models\User;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -15,6 +16,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Fieldset;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Tables\Columns\TextColumn;
@@ -255,7 +257,9 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
      * One fieldset per returned product that came from several warehouses
      * (ProcessReturnRequest::splittable()): the units each warehouse takes
      * back, at most what it shipped and has not had back. Left empty, the
-     * restock picks the warehouses itself when that is unambiguous.
+     * restock picks the warehouses itself when that is unambiguous; once
+     * any field of a product is entered (0 too), its fields must add up to
+     * the units returned, or the form shows the error and nothing is done.
      *
      * @return list<Fieldset>
      */
@@ -270,10 +274,30 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                     ->label(sprintf('%s (maks. %d)', $names[$inventory] ?? '#'.$inventory, $units))
                     ->integer()
                     ->minValue(0)
-                    ->maxValue($units),
+                    ->maxValue($units)
+                    ->rule(static fn (Get $get): Closure => self::splitAddsUp($get, $product, $inventory)),
                 array_keys($product['warehouses']),
                 $product['warehouses'],
             )), $products);
+    }
+
+    /**
+     * The rule ProcessReturnRequest::restock() applies to an entered split,
+     * on the form: the product's entered fields add up to the units
+     * returned. Reported once, on the first field entered.
+     *
+     * @param  array{item_id: int, qty: int}  $product
+     */
+    private static function splitAddsUp(Get $get, array $product, int $inventory): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail) use ($get, $product, $inventory): void {
+            $entered = array_filter((array) $get('split.item_'.$product['item_id']), filled(...));
+            $total = array_sum(array_map(intval(...), $entered));
+
+            if (array_key_first($entered) === 'inventory_'.$inventory && $total !== $product['qty']) {
+                $fail(__('Pembagian per gudang (:total unit) harus sama dengan jumlah barang retur (:qty unit).', ['total' => $total, 'qty' => $product['qty']]));
+            }
+        };
     }
 
     /**

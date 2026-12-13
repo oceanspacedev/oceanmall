@@ -28,6 +28,8 @@ use Shopper\Core\Contracts\Priceable;
  *
  *   1. the customer (CartLock::holdCustomer()), as every transaction that
  *      picks, creates or deletes the customer's carts;
+ *   1b. the device's guest token (CartLock::holdGuestToken()), as every
+ *      transaction that looks up or creates the token's guest cart;
  *   2. the cart the screen showed, compared before anything is written
  *      (ShownCart::target()), or a new one for a screen that showed none,
  *      and the device's guest cart (X-Cart-Token), the lower id first;
@@ -63,6 +65,12 @@ final readonly class BuyNow
         return DB::transaction(function () use ($user, $guestToken, $shown, $purchasable, $quantity): Cart {
             if ($user instanceof User) {
                 CartLock::holdCustomer($user);
+            }
+
+            // Before the token's cart is looked up: a first add creating it
+            // meanwhile is waited for, and this one creates none beside it.
+            if (is_string($guestToken)) {
+                CartLock::holdGuestToken($guestToken);
             }
 
             $cart = $shown->target($this->carts) ?? ($user instanceof User

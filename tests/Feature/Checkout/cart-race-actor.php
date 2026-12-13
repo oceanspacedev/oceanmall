@@ -18,6 +18,8 @@ declare(strict_types=1);
  *        php cart-race-actor.php place-order <user id> <payment method id>   (the app's place order)
  *        php cart-race-actor.php delete-account <user id>   (the customer deletes the account)
  *        php cart-race-actor.php buy-now <user id> <product id> <shown cart id|null> <guest cart token>   (the app's Beli sekarang)
+ *        php cart-race-actor.php guest-add <product id> <guest cart token> <quantity>   (a guest's add to cart)
+ *        php cart-race-actor.php guest-buy-now <product id> <guest cart token>   (a guest's Beli sekarang, no cart shown)
  */
 
 use App\Actions\Account\DeleteCustomerAccount;
@@ -82,6 +84,19 @@ try {
 
             return ['status' => $response->getStatusCode(), 'cart_id' => $body['data']['id'] ?? null, 'message' => $body['message'] ?? null];
         })(User::query()->findOrFail($id)),
+        'guest-add', 'guest-buy-now' => (static function () use ($app, $action, $id, $subjectId, $argv): array {
+            $response = $app->make(HttpKernel::class)->handle(Request::create(
+                $action === 'guest-add' ? '/api/v1/cart/items' : '/api/v1/cart/buy-now',
+                'POST',
+                server: ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json', 'HTTP_X_CART_TOKEN' => (string) $subjectId],
+                content: (string) json_encode($action === 'guest-add'
+                    ? ['product_id' => (int) $id, 'quantity' => (int) ($argv[4] ?? 1)]
+                    : ['product_id' => (int) $id, 'quantity' => 1, 'cart_id' => null]),
+            ));
+            $body = json_decode((string) $response->getContent(), true);
+
+            return ['status' => $response->getStatusCode(), 'cart_id' => $body['data']['id'] ?? null, 'message' => $body['message'] ?? null];
+        })(),
         'place-order' => (static function (User $user) use ($app, $subjectId): array {
             Sanctum::actingAs($user);
             $response = $app->make(HttpKernel::class)->handle(Request::create(

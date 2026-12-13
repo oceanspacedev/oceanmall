@@ -6,12 +6,15 @@ namespace Tests\Feature\Api;
 
 use App\Models\Product;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Shopper\Cart\Models\Cart;
+use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Models\Country;
 use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Inventory;
@@ -202,6 +205,75 @@ final class AppBuyNowTest extends TestCase
         $this->postJson('/api/v1/cart/buy-now', ['product_id' => $this->mug->id, 'quantity' => 1, 'cart_id' => $cart->id, 'cart_revision' => $again['revision']])
             ->assertOk();
         $this->assertSame([$this->mug->id => 1], $this->contents($cart));
+    }
+
+    /**
+     * Another device turned the one shirt into three while GET /cart was
+     * answering: after the answer had read its lines, before it named
+     * their revision. Before, the revision was read from the cart again,
+     * so it covered three shirts while the screen showed one, and Buy Now
+     * with that exact answer replaced all three.
+     */
+    public function test_the_revision_names_the_lines_the_answer_shows(): void
+    {
+        $cart = $this->signedInCartWith([[$this->shirt, 1]]);
+        $line = $cart->lines()->sole();
+        $staged = false;
+
+        // The answer's last read before it names the revision: the photos of
+        // the lines it serializes.
+        DB::listen(function (QueryExecuted $query) use ($line, &$staged): void {
+            if ($staged || ! str_starts_with($query->sql, 'select * from "media"')) {
+                return;
+            }
+
+            $staged = true;
+            CartLine::query()->whereKey($line->id)->update(['quantity' => 3]);
+        });
+
+        $shown = $this->getJson('/api/v1/cart')->assertOk()->json('data');
+
+        $this->assertTrue($staged, 'The other device changed the cart while it was read.');
+        $this->assertSame(1, $shown['lines'][0]['quantity'] ?? null, 'The answer shows the one shirt it read.');
+        $this->postJson('/api/v1/cart/buy-now', ['product_id' => $this->mug->id, 'quantity' => 1, 'cart_id' => $cart->id, 'cart_revision' => $shown['revision']])
+            ->assertStatus(409);
+        $this->assertSame([$this->shirt->id => 3], $this->contents($cart), 'The three shirts the screen never showed stay.');
+    }
+
+    /**
+     * After a refused Buy Now the app reads the cart again to show what it
+     * holds. Before, that read was the ordinary GET /cart, which merges the
+     * device's guest cart into the account's (or creates an account cart):
+     * the refusal changed nothing, the read right after it did.
+     */
+    public function test_a_read_only_cart_read_neither_merges_nor_creates_a_cart(): void
+    {
+        $token = (string) Str::uuid();
+        $guest = $this->guestCartWith($token, [[$this->shirt, 3]]);
+        $buyer = User::factory()->create();
+        $account = $this->accountCartWith($buyer, [[$this->shirt, 1]]);
+        Sanctum::actingAs($buyer);
+
+        $this->withHeader('X-Cart-Token', $token)->getJson('/api/v1/cart?read_only=1')
+            ->assertOk()
+            ->assertJsonPath('data.id', $account->id)
+            ->assertJsonPath('data.lines.0.quantity', 1);
+
+        $this->assertSame([$this->shirt->id => 3], $this->contents($guest), 'The guest cart is not merged.');
+        $this->assertSame([$this->shirt->id => 1], $this->contents($account));
+
+        Sanctum::actingAs($other = User::factory()->create());
+        $this->withHeader('X-Cart-Token', $token)->getJson('/api/v1/cart?read_only=1')
+            ->assertOk()
+            ->assertJsonPath('data.id', null);
+        $this->assertSame(0, Cart::query()->where('customer_id', $other->id)->count(), 'No account cart is created.');
+        $this->assertSame([$this->shirt->id => 3], $this->contents($guest), 'Nor is the guest cart adopted.');
+
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('X-Cart-Token', (string) Str::uuid())->getJson('/api/v1/cart?read_only=1')
+            ->assertOk()
+            ->assertJsonPath('data.id', null);
+        $this->assertSame(2, Cart::query()->count(), 'No guest cart is created either.');
     }
 
     public function test_an_app_build_that_sends_no_revision_buys_as_before(): void

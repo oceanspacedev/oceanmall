@@ -190,6 +190,115 @@ final class ReturnRestockOriginTest extends TestCase
     }
 
     /**
+     * Staff entered 0 and 0 for a return of all four units. Before, the
+     * zeros were dropped before the sum was checked, the split counted as
+     * not entered, and the restock spread the units itself (2 + 2): the
+     * return was marked restocked with nothing staff entered.
+     */
+    public function test_an_entered_split_must_add_up_even_when_it_is_all_zeros(): void
+    {
+        [$order, $line] = $this->orderOfFourUnitsTwoFromEachWarehouse();
+        $return = $this->approvedReturn($order, [[$line, 4]]);
+        $staff = User::factory()->create();
+
+        $this->assertRefusedWith(
+            __('Pembagian per gudang (:total unit) harus sama dengan jumlah barang retur (:qty unit).', ['total' => 0, 'qty' => 4]),
+            fn () => resolve(ProcessReturnRequest::class)->restock($return, $staff, split: [$line->id => [$this->first->id => 0, $this->second->id => 0]]),
+        );
+        $this->assertRefusedWith(null, fn () => resolve(ProcessReturnRequest::class)->restock($return, $staff, split: [$line->id => [$this->first->id => 0]]), 'one zero entered');
+        $this->assertSame([0, 0], $this->stock(), 'A refused split credits nothing.');
+        $this->assertSame(OrderReturnRequest::STATUS_APPROVED, $return->fresh()->status);
+
+        // No split entered: every unit goes back where it shipped from.
+        resolve(ProcessReturnRequest::class)->restock($return, $staff);
+        $this->assertSame([2, 2], $this->stock());
+    }
+
+    public function test_the_returns_page_refuses_an_entered_split_that_does_not_add_up(): void
+    {
+        [$order, $line] = $this->orderOfFourUnitsTwoFromEachWarehouse();
+        $return = $this->approvedReturn($order, [[$line, 4]]);
+        $admin = $this->admin();
+        $field = sprintf('split.item_%d.inventory_%d', $line->id, $this->first->id);
+
+        Livewire::actingAs($admin)
+            ->test(OrderReturns::class)
+            ->set('statusFilter', OrderReturnRequest::STATUS_APPROVED)
+            ->callTableAction('restockReturn', $return, data: ['split' => [
+                'item_'.$line->id => ['inventory_'.$this->first->id => 0, 'inventory_'.$this->second->id => 0],
+            ]])
+            ->assertHasTableActionErrors([$field]);
+
+        $this->assertSame([0, 0], $this->stock(), 'Nothing is credited.');
+        $this->assertSame(OrderReturnRequest::STATUS_APPROVED, $return->fresh()->status);
+
+        // The fields left empty: the restock picks the warehouses itself.
+        Livewire::actingAs($admin)
+            ->test(OrderReturns::class)
+            ->set('statusFilter', OrderReturnRequest::STATUS_APPROVED)
+            ->callTableAction('restockReturn', $return, data: ['split' => [
+                'item_'.$line->id => ['inventory_'.$this->first->id => null, 'inventory_'.$this->second->id => null],
+            ]])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame([2, 2], $this->stock());
+        $this->assertSame(OrderReturnRequest::STATUS_RESTOCKED, $return->fresh()->status);
+    }
+
+    /**
+     * Red came only from A; blue came from A (1) and B (2). Staff split
+     * blue and picked B as the receiving warehouse. Before, B was applied
+     * to red too, which B never shipped: the valid split was refused.
+     * Without a split, a receiving warehouse that did not ship the units
+     * is still refused.
+     */
+    public function test_the_receiving_warehouse_does_not_refuse_a_split_for_a_product_it_did_not_ship(): void
+    {
+        $red = ProductVariant::factory()->create(['product_id' => $this->variant->product_id]);
+        $order = Order::factory()->create([
+            'number' => 'ORD-RMA-'.uniqid(),
+            'customer_id' => User::factory()->create()->id,
+            'currency_code' => 'IDR',
+            'price_amount' => 250000,
+            'status' => OrderStatus::Completed,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Delivered,
+        ]);
+        $lines = [];
+
+        foreach (['red' => [$red, 2], 'blue' => [$this->variant, 3]] as $name => [$variant, $quantity]) {
+            $lines[$name] = OrderItem::query()->create([
+                'order_id' => $order->id,
+                'product_type' => $variant->getMorphClass(),
+                'product_id' => $variant->id,
+                'name' => 'Kaos '.$name,
+                'sku' => 'KAOS-'.$name,
+                'quantity' => $quantity,
+                'unit_price_amount' => 50000,
+            ]);
+        }
+
+        $fromFirst = OrderShipment::query()->create(['order_id' => $order->id, 'inventory_id' => $this->first->id, 'status' => 'delivered', 'cost' => 15000]);
+        $fromFirst->lines()->create(['purchasable_type' => $red->getMorphClass(), 'purchasable_id' => $red->id, 'qty' => 2]);
+        $fromFirst->lines()->create(['purchasable_type' => $this->variant->getMorphClass(), 'purchasable_id' => $this->variant->id, 'qty' => 1]);
+        $fromSecond = OrderShipment::query()->create(['order_id' => $order->id, 'inventory_id' => $this->second->id, 'status' => 'delivered', 'cost' => 15000]);
+        $fromSecond->lines()->create(['purchasable_type' => $this->variant->getMorphClass(), 'purchasable_id' => $this->variant->id, 'qty' => 2]);
+
+        $return = $this->approvedReturn($order, [[$lines['red'], 2], [$lines['blue'], 3]]);
+        $staff = User::factory()->create();
+        $redStock = fn (): array => [(int) $red->stockInventory($this->first->id), (int) $red->stockInventory($this->second->id)];
+
+        $this->assertRefusedWith(null, fn () => resolve(ProcessReturnRequest::class)->restock($return, $staff, $this->second->id), 'B shipped no red, and nothing is split');
+        $this->assertSame([[0, 0], [0, 0]], [$redStock(), $this->stock()]);
+
+        resolve(ProcessReturnRequest::class)->restock($return, $staff, $this->second->id, [$lines['blue']->id => [$this->first->id => 1, $this->second->id => 2]]);
+
+        $this->assertSame([2, 0], $redStock(), 'Red goes back to A, the only warehouse that shipped it.');
+        $this->assertSame([1, 2], $this->stock(), 'Blue as staff split it.');
+        $this->assertSame(OrderReturnRequest::STATUS_RESTOCKED, $return->fresh()->status);
+    }
+
+    /**
      * One line of four units of the variant: two shipped (and delivered)
      * from each warehouse.
      *

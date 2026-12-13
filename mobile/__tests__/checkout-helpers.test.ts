@@ -8,7 +8,9 @@ import {
   deliveryReview,
   destinationResultScrollTarget,
   allSelectedRatesSupportCod,
+  SHOWN_CART_READ,
   buyNowBody,
+  buyNowRefusalReloadsCart,
   etaLabel,
   findPlacedOrderWith,
   isCodPaymentMethod,
@@ -396,6 +398,27 @@ describe('checkout-helpers: the cart a cart-wide write names', () => {
   it('names the shown cart on a coupon apply and removal', () => {
     assert.deepEqual(withShownCart({ code: 'HEMAT10' }, { id: 41 }), { code: 'HEMAT10', cart_id: 41 });
     assert.deepEqual(withShownCart({}, { id: 41 }), { cart_id: 41 });
+  });
+});
+
+describe('checkout-helpers: after a refused buy now', () => {
+  it('reloads the cart when it changed since the screen showed it (409)', () => {
+    assert.equal(buyNowRefusalReloadsCart(new ApiError('Keranjangmu berubah.', 409, {})), true);
+  });
+
+  it('keeps the cart shown after a stock or price refusal (422): nothing changed', () => {
+    assert.equal(buyNowRefusalReloadsCart(new ApiError('Stok tidak mencukupi.', 422, {})), false);
+    assert.equal(buyNowRefusalReloadsCart(new ApiError('Harga produk belum tersedia.', 422, {})), false);
+  });
+
+  it('does not reload after a failure that says nothing about the cart', () => {
+    assert.equal(buyNowRefusalReloadsCart(new ApiError('Server error', 500, {})), false);
+    assert.equal(buyNowRefusalReloadsCart(new Error('Network request failed')), false);
+    assert.equal(buyNowRefusalReloadsCart(null), false);
+  });
+
+  it('reloads with a read that neither merges the guest cart nor creates a cart', () => {
+    assert.equal(SHOWN_CART_READ, '/cart?read_only=1');
   });
 });
 

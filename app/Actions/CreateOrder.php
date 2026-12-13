@@ -24,6 +24,7 @@ use App\Shipping\Contracts\NormalizesSelectedRates;
 use App\Shipping\ParcelQuote;
 use App\Shipping\PickedRateStatus;
 use App\Shipping\ShippingCapabilities;
+use App\Support\CartLock;
 use App\Support\CheckoutAllocationContext;
 use App\Support\OrderTotalSplit;
 use App\Support\ShipmentItemValue;
@@ -105,6 +106,11 @@ final class CreateOrder
 
         try {
             return DB::transaction(function () use ($cart, $checkout, $expectedTotal, $plannedForQuotes, $asked, $quotedFor, $sessionEnded, $confirmedVersion): Order {
+                // The cart row first (CartLock), then its coupon as stored
+                // once nothing else can change it: a coupon change or address
+                // save on this cart waits for the order, holding nothing.
+                CartLock::hold($cart);
+                $cart->refresh();
                 $this->lockCoupon($cart);
 
                 try {
@@ -767,10 +773,11 @@ final class CreateOrder
 
     /**
      * Orders that use the same coupon go one at a time, from before anything
-     * in their transaction references the discount. Writing a cart line
-     * adjustment takes a FOR KEY SHARE lock on the discount row, and
-     * reserving a use then locks it FOR UPDATE: two checkouts that both
-     * held the shared lock deadlocked on PostgreSQL.
+     * in their transaction references the discount (right after the cart
+     * row, CartLock's order). Writing a cart line adjustment takes a FOR KEY
+     * SHARE lock on the discount row, and reserving a use then locks it FOR
+     * UPDATE: two checkouts that both held the shared lock deadlocked on
+     * PostgreSQL.
      */
     private function lockCoupon(Cart $cart): void
     {

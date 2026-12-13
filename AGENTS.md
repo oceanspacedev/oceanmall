@@ -51,14 +51,28 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
 - **Checkout state is voided when what it was quoted for changes.** Where a cart's order ships lives in
   `cart_checkouts` (`App\Models\CartCheckout`, one row per cart, shared by web and app): the address,
   the picked rates and the allocation plan. An address save and the default address checkout applies
-  lock the row (`lockForUpdate`), then write the cart's own address row (tax, order address) in the same
-  transaction, in that order; every other write (a pick, a stale pick dropped) is a compare-and-set on
+  lock the cart row, then this row (`lockForUpdate`), then write the cart's own address row (tax, order
+  address) in the same transaction, in that order; every other write (a pick, a stale pick dropped) is a compare-and-set on
   `revision`, so a page or session that read an older checkout changes nothing. The web session and the
   app cache (`CustomerCheckoutState`) keep only the payment method, bound to the `CartCheckout::version()`
   (`cart_id:revision`) it was picked for: once the delivery changes on either surface it is not shown.
   Saving another receiver (web and API), changing the cart (a coupon applied or removed included, web
   and API), and absorbing / adopting a guest cart forget the picked delivery option, allocation plan
-  and payment (the same receiver saved again keeps them).
+  and payment (the same receiver saved again keeps them, and so does the coupon the cart has applied
+  again for the same discount: `CouponOutcome::Unchanged`). A split delivery stores its package sum as
+  both `price` (web, order) and `amount` (app) (`SelectedRate::splitSummary()`); the API echoes
+  `amount` also for picks stored with `price` only (`SelectedRate::priced()`).
+  **Cart lock order (PostgreSQL deadlocks).** Every transaction that writes a cart's coupon, its line
+  adjustments, its `cart_checkouts` row or its address takes the cart row FIRST (`App\Support\CartLock::hold()`,
+  `FOR UPDATE`), then discount rows (`CreateOrder::lockCoupon()` `FOR UPDATE`, `ApplyCartCoupon` `FOR SHARE`),
+  then the cart's own rows (checkout, lines, adjustments, tax lines, addresses), then order / stock / payment
+  rows. Holders: `ApplyCartCoupon`, `RemoveCartCoupon`, `CreateOrder` (its transaction, and the web
+  confirm-first transaction around it), `CartCheckout::saveAddress()` / `applyDefaultAddress()`. A second
+  writer on the same cart then waits at its first statement holding nothing (Shopper's own cart lock in
+  `CreateOrderFromCartAction` re-locks a row already held). Before this, a coupon replacement (new
+  discount B) and an order (old discount A) deadlocked (40P01). New writers follow the same order;
+  `CartLockOrderTest` pins it and `CouponReplacementDuringOrderPostgresTest` replays the race (pgsql only,
+  a second PHP runtime; skipped on SQLite).
   **Place order orders only the checkout the buyer confirmed.** The web page (`checkoutRevision` prop)
   and the app (`checkout_revision` of `GET /api/v1/checkout`) send back the version they showed as
   `checkout_revision`; a submit for another version is refused (422 "Checkout Anda berubah...")

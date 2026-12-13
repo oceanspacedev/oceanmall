@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Cart\ApplyCartCoupon;
+use App\Actions\Cart\CouponOutcome;
 use App\Actions\Cart\RefreshCartLines;
+use App\Actions\Cart\RemoveCartCoupon;
 use App\Http\Controllers\Controller;
 use App\Models\CartCheckout;
 use App\Models\DiscountRedemption;
@@ -21,7 +23,6 @@ use Shopper\Cart\CartManager;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Exceptions\InvalidDiscountException;
 use Shopper\Cart\Models\Cart;
-use Shopper\Cart\Models\CartLineAdjustment;
 use Shopper\Core\Enum\DiscountStatus;
 use Shopper\Core\Enum\ProductType;
 use Shopper\Core\Models\Discount;
@@ -212,7 +213,7 @@ final class CartController extends Controller
         }
 
         try {
-            $applied = resolve(ApplyCartCoupon::class)->handle($cart, $discount);
+            $outcome = resolve(ApplyCartCoupon::class)->handle($cart, $discount);
         } catch (InvalidDiscountException) {
             return response()->json(['message' => 'Kode kupon tidak valid.'], 422);
         } catch (Throwable $e) {
@@ -221,11 +222,16 @@ final class CartController extends Controller
             return response()->json(['message' => 'Kupon tidak bisa dipakai.'], 422);
         }
 
-        if (! $applied) {
+        if ($outcome === CouponOutcome::Refused) {
             return response()->json(['message' => 'Kupon tidak dapat digunakan untuk keranjang ini.'], 422);
         }
 
-        $this->forgetCheckout($request, $cart);
+        // ApplyCartCoupon voided the delivery with the new discount; the
+        // method remembered for the old total goes with it. The same coupon
+        // for the same discount keeps both.
+        if ($outcome === CouponOutcome::Applied) {
+            $this->forgetPayment($request);
+        }
 
         return $this->cartResponse($cart->refresh());
     }
@@ -237,9 +243,8 @@ final class CartController extends Controller
             return $this->missingCart();
         }
 
-        resolve(CartManager::class)->removeCoupon($cart);
-        CartLineAdjustment::query()->whereIn('cart_line_id', $cart->lines()->select('id'))->delete();
-        $this->forgetCheckout($request, $cart);
+        resolve(RemoveCartCoupon::class)->handle($cart);
+        $this->forgetPayment($request);
 
         return $this->cartResponse($cart->refresh());
     }
@@ -302,7 +307,11 @@ final class CartController extends Controller
     private function forgetCheckout(Request $request, Cart $cart): void
     {
         CartCheckout::forgetDelivery($cart);
+        $this->forgetPayment($request);
+    }
 
+    private function forgetPayment(Request $request): void
+    {
         $user = $this->actor($request);
         if ($user instanceof User) {
             $this->checkoutState->forget($user);

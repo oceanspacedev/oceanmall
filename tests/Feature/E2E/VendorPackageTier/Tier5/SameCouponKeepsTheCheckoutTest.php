@@ -130,7 +130,27 @@ final class SameCouponKeepsTheCheckoutTest extends VendorPackageTierTestCase
         $this->assertSame(['A10', 102000], [Order::query()->sole()->discount_code, (int) Order::query()->sole()->price_amount]);
     }
 
-    public function test_the_app_voids_the_checkout_when_the_coupon_now_takes_another_amount_off(): void
+    public function test_the_app_voids_the_checkout_when_another_coupon_takes_the_same_amount_off(): void
+    {
+        $buyer = $this->apiCustomerWithCart($this->product);
+        $this->apiSaveShippingAddress($buyer)->assertOk();
+        $this->apiAs($buyer)->postJson('/api/v1/cart/coupon', ['code' => 'A10'])->assertOk();
+        $confirmed = $this->apiPickShippingOption($buyer, 'jne:JNEFlat')->assertOk()->json('data');
+
+        $this->apiAs($buyer)->postJson('/api/v1/cart/coupon', ['code' => 'B10'])->assertOk();
+
+        $data = $this->apiLoadCheckout($buyer)->assertOk()->json('data');
+        $this->assertNotSame($confirmed['checkout_revision'], $data['checkout_revision']);
+        $this->assertNull($data['shipping_option']);
+        $this->assertSame('B10', data_get($data, 'cart.coupon_code'));
+    }
+
+    /**
+     * Staff changed what the coupon takes off: applying it again prices it as
+     * a reload of the page would, and the order refuses the total the buyer
+     * confirmed before.
+     */
+    public function test_the_app_order_is_refused_once_the_same_coupon_takes_another_amount_off(): void
     {
         $buyer = $this->apiCustomerWithCart($this->product);
         $this->apiSaveShippingAddress($buyer)->assertOk();
@@ -138,11 +158,15 @@ final class SameCouponKeepsTheCheckoutTest extends VendorPackageTierTestCase
         $confirmed = $this->apiPickShippingOption($buyer, 'jne:JNEFlat')->assertOk()->json('data');
         Discount::query()->where('code', 'A10')->update(['value' => 20]);
 
-        $this->apiAs($buyer)->postJson('/api/v1/cart/coupon', ['code' => 'A10'])->assertOk();
+        $this->apiAs($buyer)->postJson('/api/v1/cart/coupon', ['code' => 'A10'])->assertOk()
+            ->assertJsonPath('data.totals.discount', 20000);
 
-        $data = $this->apiLoadCheckout($buyer)->assertOk()->json('data');
-        $this->assertNotSame($confirmed['checkout_revision'], $data['checkout_revision']);
-        $this->assertNull($data['shipping_option']);
+        $this->apiAs($buyer)->postJson('/api/v1/checkout/place-order', [
+            'payment_method_id' => $this->manual(),
+            'expected_total' => (int) data_get($confirmed, 'cart.totals.total') + (int) data_get($confirmed, 'shipping_option.amount'),
+            'checkout_revision' => $confirmed['checkout_revision'],
+        ])->assertUnprocessable();
+        $this->assertSame(0, Order::query()->count());
     }
 
     private function webBuyerWithCouponAndCourier(string $code): User

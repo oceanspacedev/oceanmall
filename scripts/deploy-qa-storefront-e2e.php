@@ -213,6 +213,27 @@ function propsOf($response): array
     return is_array($json['props'] ?? null) ? $json['props'] : [];
 }
 
+/**
+ * The ids of the orders /account/orders lists now: an order counts as
+ * created by this run only when its id was not there before.
+ *
+ * @return list<int>|null null when the list could not be read
+ */
+function accountOrderIds(QaHttp $http): ?array
+{
+    $res = $http->request('GET', '/account/orders');
+    if ($res->status() !== 200) {
+        return null;
+    }
+    $props = propsOf($res);
+    $rows = data_get($props, 'orders.data') ?? data_get($props, 'orders') ?? [];
+
+    return array_values(array_filter(array_map(
+        static fn (mixed $row): int => is_array($row) ? (int) ($row['id'] ?? 0) : 0,
+        is_array($rows) ? $rows : [],
+    )));
+}
+
 function componentOf($response): ?string
 {
     $json = $response->json();
@@ -1191,8 +1212,10 @@ $runCase('TC-CHK-008', static function () use ($assertOrFail, $http, &$checkoutS
         return;
     }
     $rate = $flatRates[0];
+    // The pick names the checkout the courier page showed.
+    $pickRevision = (string) ($props['checkoutRevision'] ?? '');
     if (is_array($allocation) && count($allocation) > 1) {
-        $payload = ['rates' => []];
+        $payload = ['rates' => [], 'checkout_revision' => $pickRevision];
         foreach ($allocation as $pkg) {
             $invId = $pkg['inventory_id'];
             $opts = $byShipment[$invId] ?? $byShipment[(string) $invId] ?? [];
@@ -1202,7 +1225,7 @@ $runCase('TC-CHK-008', static function () use ($assertOrFail, $http, &$checkoutS
         $ship = $http->request('POST', '/checkout/shipping-option', ['form' => $payload]);
     } else {
         $ship = $http->request('POST', '/checkout/shipping-option', [
-            'form' => ['service_code' => $rate['service_code']],
+            'form' => ['service_code' => $rate['service_code'], 'checkout_revision' => $pickRevision],
         ]);
     }
     if (! in_array($ship->status(), [200, 302, 303], true)) {
@@ -1210,12 +1233,45 @@ $runCase('TC-CHK-008', static function () use ($assertOrFail, $http, &$checkoutS
 
         return;
     }
+
+    // Place order sends what the payment step shows: its checkout version
+    // and total (the goods plus the stored freight).
+    $confirm = $http->request('GET', '/checkout', ['query' => ['step' => 3]]);
+    $confirmProps = propsOf($confirm);
+    $confirmRevision = (string) ($confirmProps['checkoutRevision'] ?? '');
+    if ($confirm->status() !== 200 || $confirmRevision === '' || ! is_array($confirmProps['confirmation'] ?? null)) {
+        $assertOrFail('TC-CHK-008', false, 'payment step shows the stored courier', 'HTTP '.$confirm->status().' errors='.json_encode($confirmProps['errors'] ?? null), $confirm, 'checkout');
+
+        return;
+    }
+    $expectedTotal = (int) data_get($confirmProps, 'cartContext.total', 0) + (int) data_get($confirmProps, 'confirmation.shipping_total', 0);
+    $ordersBefore = accountOrderIds($http);
+    if ($ordersBefore === null) {
+        $assertOrFail('TC-CHK-008', false, 'account orders readable', 'cannot list orders before placing', null, 'checkout');
+
+        return;
+    }
+
     $paymentMethod = $paymentOptions[0];
     $place = $http->request('POST', '/checkout/place-order', [
-        'form' => ['payment_method_id' => $paymentMethod['id']],
+        'form' => [
+            'payment_method_id' => $paymentMethod['id'],
+            'expected_total' => $expectedTotal,
+            'checkout_revision' => $confirmRevision,
+        ],
     ]);
-    $ok = in_array($place->status(), [200, 302, 303], true) && $place->status() < 500;
-    $assertOrFail('TC-CHK-008', $ok, 'unpaid order placed', 'HTTP '.$place->status(), $place, 'checkout');
+
+    // Only an order this run created counts: the one the success redirect
+    // names, or else the one order the account did not list before. A
+    // refused order redirects back to checkout and creates none.
+    $location = (string) ($place->header('Location') ?? '');
+    $orderId = preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m) ? (int) $m[1] : null;
+    if ($orderId === null) {
+        $created = array_values(array_diff(accountOrderIds($http) ?? [], $ordersBefore));
+        $orderId = count($created) === 1 ? $created[0] : null;
+    }
+    $ok = in_array($place->status(), [200, 302, 303], true) && $orderId !== null && ! in_array($orderId, $ordersBefore, true);
+    $assertOrFail('TC-CHK-008', $ok, 'new unpaid order placed', 'HTTP '.$place->status().' order_id='.json_encode($orderId).' loc='.$location, $place, 'checkout');
 });
 
 $runCase('TC-CART-010', static function () use ($assertOrFail, $http): void {

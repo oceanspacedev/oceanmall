@@ -5,19 +5,17 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Shop;
 
 use App\Actions\Cart\ApplyCartCoupon;
+use App\Actions\Cart\CouponOutcome;
+use App\Actions\Cart\RemoveCartCoupon;
 use App\CheckoutSession;
 use App\Http\Controllers\Controller;
-use App\Models\CartCheckout;
 use App\Models\DiscountRedemption;
 use App\Payment\ConfirmFirstAttempts;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
-use Shopper\Cart\CartManager;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Exceptions\InvalidDiscountException;
-use Shopper\Cart\Models\Cart;
-use Shopper\Cart\Models\CartLineAdjustment;
 use Shopper\Core\Enum\DiscountStatus;
 use Shopper\Core\Models\Discount;
 use Throwable;
@@ -53,7 +51,7 @@ final class CartCouponController extends Controller
         }
 
         try {
-            $applied = resolve(ApplyCartCoupon::class)->handle($cart, $discount);
+            $outcome = resolve(ApplyCartCoupon::class)->handle($cart, $discount);
         } catch (InvalidDiscountException) {
             return back()->withErrors(['code' => 'Kode kupon tidak valid.']);
         } catch (Throwable $e) {
@@ -62,11 +60,15 @@ final class CartCouponController extends Controller
             return back()->withErrors(['code' => 'Gagal menerapkan kupon. Coba lagi.']);
         }
 
-        if (! $applied) {
+        if ($outcome === CouponOutcome::Refused) {
             return back()->withErrors(['code' => 'Kupon tidak dapat digunakan untuk keranjang ini.']);
         }
 
-        $this->forgetCheckout($cart);
+        // ApplyCartCoupon voided the delivery with the new discount; the
+        // same coupon for the same discount keeps the whole checkout.
+        if ($outcome === CouponOutcome::Applied) {
+            $this->forgetPayment();
+        }
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -81,9 +83,8 @@ final class CartCouponController extends Controller
         $cart = resolve(CartSessionManager::class)->current();
 
         if ($cart) {
-            resolve(CartManager::class)->removeCoupon($cart);
-            CartLineAdjustment::query()->whereIn('cart_line_id', $cart->lines()->select('id'))->delete();
-            $this->forgetCheckout($cart);
+            resolve(RemoveCartCoupon::class)->handle($cart);
+            $this->forgetPayment();
         }
 
         Inertia::flash('toast', [
@@ -95,14 +96,13 @@ final class CartCouponController extends Controller
     }
 
     /**
-     * The coupon changed what the cart costs: the delivery and payment
-     * picked for it are void, as in the app (AGENTS: a cart change). The
-     * address stays.
+     * The coupon changed what the cart costs: the payment picked (or a card
+     * form prepared) for the old total is void, as the delivery is, which
+     * the coupon actions void with the coupon. The address stays.
      */
-    private function forgetCheckout(Cart $cart): void
+    private function forgetPayment(): void
     {
         ConfirmFirstAttempts::dropForm();
         session()->forget(CheckoutSession::PAYMENT);
-        CartCheckout::forgetDelivery($cart);
     }
 }

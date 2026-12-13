@@ -187,6 +187,20 @@ $propsOf = static function ($response): array {
     return is_array($json['props'] ?? null) ? $json['props'] : [];
 };
 
+// The ids of the orders /account/orders lists now: an order counts as
+// created by this run only when its id was not there before.
+$accountOrderIds = static function () use ($request, $propsOf, $assertHttp): array {
+    $orders = $request('GET', '/account/orders');
+    $assertHttp($orders, 'account_orders_before', [200]);
+    $props = $propsOf($orders);
+    $rows = data_get($props, 'orders.data') ?? data_get($props, 'orders') ?? [];
+
+    return array_values(array_filter(array_map(
+        static fn (mixed $row): int => is_array($row) ? (int) ($row['id'] ?? 0) : 0,
+        is_array($rows) ? $rows : [],
+    )));
+};
+
 echo "DEPLOY E2E base={$base} mode={$mode} host={$host}\n";
 
 // ── Public smoke ─────────────────────────────────────────────────────────────
@@ -457,8 +471,14 @@ $pickPayment = static function (array $options, string $prefer): array {
 $paymentMethod = $pickPayment($paymentOptions, $preferPayment);
 $ok('payment_methods', 'count='.count($paymentOptions).' selected='.($paymentMethod['title'] ?? $paymentMethod['id']));
 
+// The pick names the checkout the courier page showed (checkoutRevision).
+$pickRevision = (string) ($props['checkoutRevision'] ?? '');
+if ($pickRevision === '') {
+    $fail('checkout_rates', 'courier page carries no checkoutRevision');
+}
+
 if (is_array($allocation) && count($allocation) > 1) {
-    $payload = ['rates' => []];
+    $payload = ['rates' => [], 'checkout_revision' => $pickRevision];
     foreach ($allocation as $pkg) {
         $invId = $pkg['inventory_id'];
         $opts = $byShipment[$invId] ?? $byShipment[(string) $invId] ?? [];
@@ -468,14 +488,32 @@ if (is_array($allocation) && count($allocation) > 1) {
     $ship = $request('POST', '/checkout/shipping-option', ['form' => $payload]);
 } else {
     $ship = $request('POST', '/checkout/shipping-option', [
-        'form' => ['service_code' => $rate['service_code']],
+        'form' => ['service_code' => $rate['service_code'], 'checkout_revision' => $pickRevision],
     ]);
 }
 $assertHttp($ship, 'shipping_option');
 $ok('shipping_option', 'HTTP '.$ship->status());
 
+// Place order sends what the payment step shows: its checkout version and
+// total (the goods plus the stored freight).
+$confirm = $request('GET', '/checkout', ['query' => ['step' => 3]]);
+$assertHttp($confirm, 'checkout_confirm', [200]);
+$confirmProps = $propsOf($confirm);
+$confirmRevision = (string) ($confirmProps['checkoutRevision'] ?? '');
+if ($confirmRevision === '' || ! is_array($confirmProps['confirmation'] ?? null)) {
+    $fail('checkout_confirm', 'payment step shows no stored courier (step='.json_encode($confirmProps['step'] ?? null).' errors='.json_encode($confirmProps['errors'] ?? null).')');
+}
+$expectedTotal = (int) data_get($confirmProps, 'cartContext.total', 0) + (int) data_get($confirmProps, 'confirmation.shipping_total', 0);
+$ok('checkout_confirm', 'revision='.$confirmRevision.' expected_total='.$expectedTotal);
+
+$ordersBefore = $accountOrderIds();
+
 $place = $request('POST', '/checkout/place-order', [
-    'form' => ['payment_method_id' => $paymentMethod['id']],
+    'form' => [
+        'payment_method_id' => $paymentMethod['id'],
+        'expected_total' => $expectedTotal,
+        'checkout_revision' => $confirmRevision,
+    ],
 ]);
 $assertHttp($place, 'place_order');
 $location = (string) ($place->header('Location') ?? '');
@@ -485,19 +523,18 @@ if ($location === '' && $place->status() === 200) {
 }
 $ok('place_order', 'HTTP '.$place->status().' loc='.$location);
 
+// Only an order this run created: one the success redirect names, or else
+// the one order the account did not list before. Never an older order.
 $orderId = null;
 if (preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m)) {
     $orderId = (int) $m[1];
 }
 if (! $orderId) {
-    $orders = $request('GET', '/account/orders');
-    $ordersProps = $propsOf($orders);
-    $first = data_get($ordersProps, 'orders.data.0.id')
-        ?? data_get($ordersProps, 'orders.0.id');
-    $orderId = $first ? (int) $first : null;
+    $created = array_values(array_diff($accountOrderIds(), $ordersBefore));
+    $orderId = count($created) === 1 ? $created[0] : null;
 }
-if (! $orderId) {
-    $fail('order_id', 'could not resolve created order from '.$location);
+if (! $orderId || in_array($orderId, $ordersBefore, true)) {
+    $fail('order_id', 'no newly created order (loc='.$location.' errors='.json_encode($propsOf($place)['errors'] ?? null).')');
 }
 $ok('order_created', 'order_id='.$orderId);
 

@@ -95,6 +95,42 @@ final class SelectedRate
     }
 
     /**
+     * The shipping_option a delivery split over several packages stores: the
+     * sum of the package rates, as `price` (what web checkout and the order
+     * read) and `amount` (what the app reads), like every other pick.
+     *
+     * @return array<string, mixed>
+     */
+    public static function splitSummary(int $total): array
+    {
+        return [
+            'id' => 'split-shipment',
+            'name' => 'Split shipment',
+            'price' => $total,
+            'amount' => $total,
+            'service_code' => 'split-shipment',
+            'carrier_code' => 'multi',
+            'currency' => 'IDR',
+            'estimated_days' => null,
+        ];
+    }
+
+    /**
+     * A stored pick with both `price` and `amount`. Web split deliveries
+     * stored before splitSummary() kept only `price`, and the app reads
+     * `amount`: it showed them as free and its orders were refused.
+     *
+     * @param  array<string, mixed>  $rate
+     * @return array<string, mixed>
+     */
+    public static function priced(array $rate): array
+    {
+        $amount = (int) ($rate['amount'] ?? $rate['price'] ?? 0);
+
+        return [...$rate, 'price' => (int) ($rate['price'] ?? $amount), 'amount' => $amount];
+    }
+
+    /**
      * @param  array<string, mixed>  $row  One FetchDeliveryRates row
      * @return array<string, mixed>
      */

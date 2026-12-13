@@ -206,17 +206,26 @@ export function shippingOptionBody<
  * checkout version: once the revision moves on (another courier, address or coupon here, on the
  * website or on another device) the screen shows only what the server holds for the new version,
  * usually nothing, so a method picked for the previous delivery is never submitted for the new
- * one. The same version keeps the buyer's pick.
+ * one. Within one version the screen also follows a method the server changed (an order refused
+ * on another device remembers its method), and keeps the buyer's own tap only while the server
+ * answers the same method (`serverMethodId`: what the previous answer held) as before.
  */
 export function paymentSelectionAfter(
-  current: { methodId: number | null; revision: string | null | undefined },
+  current: {
+    methodId: number | null;
+    revision: string | null | undefined;
+    serverMethodId: number | null | undefined;
+  },
   next: Partial<Pick<CheckoutPayload, 'checkout_revision' | 'payment'>> &
     Pick<CheckoutPayload, 'payment_methods'>
 ): number | null {
-  if ((next.checkout_revision ?? null) === (current.revision ?? null)) {
+  const kept = next.payment?.id ?? null;
+  if (
+    (next.checkout_revision ?? null) === (current.revision ?? null) &&
+    kept === (current.serverMethodId ?? null)
+  ) {
     return current.methodId;
   }
-  const kept = next.payment?.id;
 
   return kept != null && next.payment_methods.some((method) => method.id === kept) ? kept : null;
 }

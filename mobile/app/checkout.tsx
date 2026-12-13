@@ -184,6 +184,8 @@ export default function CheckoutScreen() {
   const [selectedPayment, setSelectedPayment] = useState<number | null>(null);
   /** The checkout revision the screen shows: the courier and method shown are picked for it. */
   const shownRevision = useRef<string | null>(null);
+  /** The method the last checkout answer held for that revision (a local tap may differ). */
+  const shownServerMethod = useRef<number | null>(null);
   const [editingAddress, setEditingAddress] = useState(false);
   const [newAddressOpen, setNewAddressOpen] = useState(false);
   /**
@@ -226,11 +228,13 @@ export default function CheckoutScreen() {
       const courier = courierSelection(data);
       setSelectedRate(courier.rate);
       setSelectedRatesByShipment(courier.byShipment);
-      const previousRevision = shownRevision.current;
+      const previous = {
+        revision: shownRevision.current,
+        serverMethodId: shownServerMethod.current,
+      };
       shownRevision.current = data.checkout_revision ?? null;
-      setSelectedPayment((methodId) =>
-        paymentSelectionAfter({ methodId, revision: previousRevision }, data)
-      );
+      shownServerMethod.current = data.payment?.id ?? null;
+      setSelectedPayment((methodId) => paymentSelectionAfter({ methodId, ...previous }, data));
     },
     [applyCart, user]
   );

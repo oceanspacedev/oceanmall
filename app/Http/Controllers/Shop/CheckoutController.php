@@ -37,6 +37,7 @@ use App\Shipping\AddressRules;
 use App\Shipping\SelectedRate;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
+use App\Support\CartLock;
 use App\Support\OrderPaymentType;
 use App\Support\ShipmentItemValue;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -570,17 +571,7 @@ final class CheckoutController extends Controller
             $totalPrice += (int) $selected['amount'];
         }
 
-        $summary = [
-            'id' => 'split-shipment',
-            'name' => 'Split shipment',
-            'price' => $totalPrice,
-            'service_code' => 'split-shipment',
-            'carrier_code' => 'multi',
-            'currency' => 'IDR',
-            'estimated_days' => null,
-        ];
-
-        if (! $stored->pickDelivery([$summary], $selectedRates, $allocationPlan)) {
+        if (! $stored->pickDelivery([SelectedRate::splitSummary($totalPrice)], $selectedRates, $allocationPlan)) {
             return back()->withErrors(['rates' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
         }
 
@@ -903,7 +894,11 @@ final class CheckoutController extends Controller
             // A paid confirmation fires Shopper's OrderPaid (listeners run
             // after commit: customer notification, provider shipments).
             $order = DB::transaction(function () use ($confirmer, $attempt, $status): Order {
-                $order = resolve(CreateOrder::class)->handle((array) $attempt->purchase?->checkout, cartSession(), $attempt->amount, CheckoutSession::ended(...));
+                // The cart row first (CartLock): what CreateOrder reads and
+                // writes before its own transaction runs inside this one.
+                $cart = cartSession();
+                CartLock::hold($cart);
+                $order = resolve(CreateOrder::class)->handle((array) $attempt->purchase?->checkout, $cart, $attempt->amount, CheckoutSession::ended(...));
 
                 abort_unless($attempt->purchase?->linesMatch($order) === true, 422, __('Harga barang berubah setelah pembayaran kartu ini disiapkan.'));
 

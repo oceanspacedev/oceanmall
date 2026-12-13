@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Actions\Checkout\AttachCartShippingAddress;
 use App\DTO\AllocationPlan;
 use App\DTO\CheckoutPurchase;
+use App\Support\CartLock;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Shopper\Cart\Models\Cart;
@@ -19,8 +20,9 @@ use Shopper\Cart\Models\Cart;
  * address would put the old address back. This row is written in place.
  *
  * An address save (and the default address checkout applies) holds the
- * row while it compares and writes, then the cart's own address row, in
- * that order. Every other write applies only while the row is still at the
+ * cart row (App\Support\CartLock, the lock order every cart writer
+ * follows), then this row while it compares and writes, then the cart's own
+ * address row. Every other write applies only while the row is still at the
  * revision its writer read, and moves it on: a request that read an older
  * checkout changes nothing. A confirmation screen sends back the version()
  * it showed, so the order ships only what the buyer confirmed.
@@ -82,6 +84,7 @@ final class CartCheckout extends Model
     public static function saveAddress(Cart $cart, array $address): bool
     {
         return DB::transaction(static function () use ($cart, $address): bool {
+            CartLock::hold($cart);
             $stored = self::held($cart);
             $changed = CheckoutPurchase::address((array) $stored->shipping_address) !== CheckoutPurchase::address($address);
 
@@ -106,6 +109,7 @@ final class CartCheckout extends Model
     public function applyDefaultAddress(Cart $cart, array $address): bool
     {
         return DB::transaction(function () use ($cart, $address): bool {
+            CartLock::hold($cart);
             $stored = self::held($cart);
             $applied = $stored->shipping_address === null && $stored->writeIfUnchanged(['shipping_address' => $address, ...self::NO_DELIVERY]);
 

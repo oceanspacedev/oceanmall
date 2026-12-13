@@ -137,9 +137,11 @@ final class CheckoutController extends Controller
                         ? AddressDestination::forDriver($address, $capabilities->destinationDriverFamilyCodes())
                         : $address, freeTextFallback: $destinationDriver === null)
                     : null,
-                // Echoed as the key it was picked by (one of shipping_rates).
+                // Echoed as the key it was picked by (one of shipping_rates),
+                // with the `amount` the app reads also on picks stored before
+                // the website wrote it (split deliveries).
                 'shipping_option' => is_array($state['shipping_option'][0] ?? null)
-                    ? [...$state['shipping_option'][0], 'service_code' => SelectedRate::optionKeyOf($state['shipping_option'][0])]
+                    ? [...SelectedRate::priced($state['shipping_option'][0]), 'service_code' => SelectedRate::optionKeyOf($state['shipping_option'][0])]
                     : null,
                 'shipping_rates' => $rates,
                 'allocation' => $allocationPayload,
@@ -296,16 +298,7 @@ final class CheckoutController extends Controller
                 return $this->pickDelivery($request, $stored, [is_array($onlyRate) ? $onlyRate : []], [], $plan);
             }
 
-            return $this->pickDelivery($request, $stored, [[
-                'id' => 'split-shipment',
-                'name' => 'Split shipment',
-                'price' => $totalPrice,
-                'amount' => $totalPrice,
-                'service_code' => 'split-shipment',
-                'carrier_code' => 'multi',
-                'currency' => 'IDR',
-                'estimated_days' => null,
-            ]], $selectedByShipment, $plan);
+            return $this->pickDelivery($request, $stored, [SelectedRate::splitSummary($totalPrice)], $selectedByShipment, $plan);
         }
 
         $data = $request->validate([

@@ -11,6 +11,7 @@ declare(strict_types=1);
  * Usage: php cart-race-actor.php apply-coupon <cart id> <discount id>
  *        php cart-race-actor.php remove-coupon <cart id>
  *        php cart-race-actor.php remove-line <cart id> <line id>
+ *        php cart-race-actor.php save-address <cart id> <country id>   (a checkout address save)
  *        php cart-race-actor.php app-checkout <user id>     (the app's checkout page)
  *        php cart-race-actor.php login-merge <user id> <guest cart token>
  *        php cart-race-actor.php current-cart <user id>     (the app's cart, no guest token)
@@ -22,6 +23,7 @@ use App\Actions\Account\DeleteCustomerAccount;
 use App\Actions\Cart\ApplyCartCoupon;
 use App\Actions\Cart\ChangeCartLines;
 use App\Actions\Cart\RemoveCartCoupon;
+use App\Models\CartCheckout;
 use App\Models\User;
 use App\Support\CustomerCart;
 use Illuminate\Contracts\Console\Kernel;
@@ -83,6 +85,11 @@ try {
                 'apply-coupon' => resolve(ApplyCartCoupon::class)->handle($cart, Discount::query()->findOrFail($subjectId)),
                 'remove-coupon' => resolve(RemoveCartCoupon::class)->handle($cart),
                 'remove-line' => resolve(ChangeCartLines::class)->remove($cart, (int) $subjectId),
+                'save-address' => CartCheckout::saveAddress($cart, [
+                    'first_name' => 'Siti', 'last_name' => 'Santoso', 'street_address' => 'Jl. Merdeka 2',
+                    'postal_code' => '45153', 'city' => 'Cirebon', 'state' => 'Jawa Barat', 'phone_number' => '081234567890',
+                    'country_id' => (int) $subjectId,
+                ]),
             };
 
             return ['outcome' => $outcome instanceof UnitEnum ? $outcome->name : var_export($outcome, true)];

@@ -6,6 +6,7 @@ namespace App\Actions\Cart;
 
 use App\Models\CartCheckout;
 use App\Support\CartLock;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Shopper\Cart\CartManager;
 use Shopper\Cart\Models\Cart;
@@ -18,11 +19,18 @@ use Shopper\Cart\Models\CartLineAdjustment;
  */
 final class RemoveCartCoupon
 {
-    public function handle(Cart $cart): void
+    /**
+     * @param  (Closure(Cart): void)|null  $guard  Checks the cart once held and read again (ShownCart::confirmHeld()): throws to change nothing
+     */
+    public function handle(Cart $cart, ?Closure $guard = null): void
     {
-        DB::transaction(static function () use ($cart): void {
+        DB::transaction(static function () use ($cart, $guard): void {
             CartLock::hold($cart);
             $cart->refresh();
+
+            if ($guard !== null) {
+                $guard($cart);
+            }
 
             if ($cart->isCompleted()) {
                 return;

@@ -108,6 +108,32 @@ final class StaleAppCartWriteTest extends TestCase
     }
 
     /**
+     * The app sends `cart_id: null` when its screen showed no cart
+     * (withShownCart()). Before, the address save created the account's
+     * cart and then refused it as "another cart" (409).
+     */
+    public function test_a_screen_that_showed_no_cart_saves_the_address_of_an_account_without_one(): void
+    {
+        $buyer = User::factory()->create();
+        Sanctum::actingAs($buyer);
+
+        $this->postJson('/api/v1/checkout/shipping-address', [...$this->address(), 'cart_id' => null])->assertOk();
+
+        $cart = Cart::query()->where('customer_id', $buyer->id)->whereNull('completed_at')->sole();
+        $this->assertSame('Cirebon', CartCheckout::of($cart)->shipping_address['city'] ?? null);
+    }
+
+    public function test_a_screen_that_showed_no_cart_never_saves_onto_a_cart_with_lines(): void
+    {
+        [, $next, $buyer] = $this->screenShowingCartTheWebsiteOrdered();
+
+        $this->postJson('/api/v1/checkout/shipping-address', [...$this->address(), 'cart_id' => null])->assertStatus(409);
+
+        $this->assertNull(CartCheckout::of($next)->shipping_address);
+        $this->assertSame(0, $buyer->addresses()->count());
+    }
+
+    /**
      * The app shows cart A; the website orders A and fills cart B with three
      * units. The screen is not reloaded.
      *

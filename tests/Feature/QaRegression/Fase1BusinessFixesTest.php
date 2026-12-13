@@ -47,6 +47,7 @@ use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Price;
+use Shopper\Core\Models\Setting;
 use Shopper\Core\Models\Zone;
 use Shopper\Payment\Enum\TransactionStatus;
 use Shopper\Payment\Enum\TransactionType;
@@ -59,12 +60,18 @@ final class Fase1BusinessFixesTest extends TestCase
 {
     use RefreshDatabase;
 
+    /**
+     * Rupiah as the store's default currency, as in production: checkout
+     * sells in IDR only (CheckoutCurrency).
+     */
     private function idrCurrency(): Currency
     {
-        $code = shopper_currency();
+        $currency = Currency::query()->where('code', 'IDR')->first()
+            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        Setting::query()->updateOrCreate(['key' => 'default_currency_id'], ['value' => $currency->id]);
+        Cache::flush();
 
-        return Currency::query()->where('code', $code)->first()
-            ?? Currency::factory()->create(['code' => $code, 'name' => $code, 'symbol' => $code, 'format' => '1,234.56']);
+        return $currency;
     }
 
     private function seedIndonesiaZone(Currency $currency): array

@@ -22,7 +22,7 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
-import { withShownCart } from '@/lib/checkout-helpers';
+import { buyNowBody } from '@/lib/checkout-helpers';
 import { WEB_URL } from '@/lib/config';
 import { confirmAlert } from '@/lib/confirm';
 import {
@@ -234,20 +234,25 @@ export default function ProductScreen() {
     setBusy(next === 'checkout' ? 'buy' : 'cart');
     setError(null);
     try {
-      if (next === 'checkout') {
-        // Empties the cart the app shows, never one the website filled since.
-        await api('/cart', { method: 'DELETE', body: JSON.stringify(withShownCart({}, cart)) });
-      }
-      const res = await api<{ data: Cart }>('/cart/items', {
-        method: 'POST',
-        body: JSON.stringify({
-          product_id: product.id,
-          ...(variantId ? { variant_id: variantId } : {}),
-          quantity: qty,
-          // "Beli" buys exactly the chosen quantity instead of adding to the cart line.
-          ...(next === 'checkout' ? { replace: true } : {}),
-        }),
-      });
+      // "Beli" replaces the cart this screen shows with exactly this product and quantity in one
+      // server-side step: a refused buy (stock, price) keeps the cart, and a cart the website filled
+      // since is never emptied (buyNowBody()).
+      const res =
+        next === 'checkout'
+          ? await api<{ data: Cart }>('/cart/buy-now', {
+              method: 'POST',
+              body: JSON.stringify(
+                buyNowBody({ productId: product.id, variantId, quantity: qty }, cart)
+              ),
+            })
+          : await api<{ data: Cart }>('/cart/items', {
+              method: 'POST',
+              body: JSON.stringify({
+                product_id: product.id,
+                ...(variantId ? { variant_id: variantId } : {}),
+                quantity: qty,
+              }),
+            });
       applyCart(res.data);
       if (next === 'stay') {
         toast.show({

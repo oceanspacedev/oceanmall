@@ -8,6 +8,7 @@ use App\Models\CartCheckout;
 use App\Support\CartGone;
 use App\Support\CartLock;
 use App\Support\CartPricing;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Shopper\Cart\CartManager;
 use Shopper\Cart\Exceptions\CartCompletedException;
@@ -34,11 +35,13 @@ final readonly class ApplyCartCoupon
     ) {}
 
     /**
+     * @param  (Closure(Cart): void)|null  $guard  Checks the cart once held and read again (ShownCart::confirmHeld()): throws to change nothing
+     *
      * @throws InvalidDiscountException
      * @throws CartCompletedException
      * @throws CartGone
      */
-    public function handle(Cart $cart, Discount $discount): CouponOutcome
+    public function handle(Cart $cart, Discount $discount, ?Closure $guard = null): CouponOutcome
     {
         DB::beginTransaction();
 
@@ -47,6 +50,10 @@ final readonly class ApplyCartCoupon
             // coupon change on this cart waits here holding nothing.
             CartLock::hold($cart);
             $cart->refresh();
+
+            if ($guard !== null) {
+                $guard($cart);
+            }
 
             if ($cart->isCompleted()) {
                 throw new CartCompletedException;

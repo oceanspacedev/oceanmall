@@ -705,7 +705,11 @@ export default function CheckoutScreen() {
     setBusy('coupon');
     setOrderError(null);
     try {
-      await api<{ data: Cart }>('/cart/coupon', { method: 'DELETE' });
+      // Only on the cart this screen shows (withShownCart()).
+      await api<{ data: Cart }>('/cart/coupon', {
+        method: 'DELETE',
+        body: JSON.stringify(withShownCart({}, checkout?.cart)),
+      });
       await load();
       toast.show({ message: 'Kupon dihapus', tone: 'success', bottomOffset: TOAST_OFFSET });
     } catch (e) {

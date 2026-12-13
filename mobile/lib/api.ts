@@ -628,8 +628,9 @@ export const LEGACY_CAPABILITIES: ShippingCapabilities = {
   requires_coordinates: false,
 };
 
+/** checkout_currency: the cart is in a currency checkout does not sell in (IDR only). */
 export type ShippingRatesFailureReason =
-  'quota' | 'unavailable' | 'no_destination' | 'no_allocation';
+  'quota' | 'unavailable' | 'no_destination' | 'no_allocation' | 'checkout_currency';
 
 export type ShippingRatesFailure = {
   reason: ShippingRatesFailureReason;

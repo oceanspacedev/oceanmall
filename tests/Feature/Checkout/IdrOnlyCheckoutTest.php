@@ -115,7 +115,7 @@ final class IdrOnlyCheckoutTest extends TestCase
 
         // The dollar courier cannot be picked either.
         $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => CartCheckout::of($cart)->version(), 'service_code' => (string) $this->dollarOption->id])
-            ->assertSessionHasErrors(['shipping' => self::IDR_ONLY]);
+            ->assertSessionHasErrors(['service_code' => self::IDR_ONLY]);
         $this->assertNull(CartCheckout::of($cart)->shipping_option);
     }
 

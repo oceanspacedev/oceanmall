@@ -90,14 +90,15 @@ final readonly class FetchDeliveryRates
     public function ask(array $shippingAddress, array $packages, ?int $originInventoryId = null, ?int $itemValue = null, ?string $currency = null): ParcelQuote
     {
         $chains = $this->capabilities->quoteChains();
+        $currency = $currency !== null && $currency !== '' ? strtoupper($currency) : null;
 
         return new ParcelQuote(
             $shippingAddress,
             $packages,
             $itemValue,
             count($chains),
-            $chains !== [] ? $this->askProviders($chains, $shippingAddress, $packages, $originInventoryId, $itemValue) : [],
-            $currency !== null && $currency !== '' ? strtoupper($currency) : null,
+            $chains !== [] ? $this->askProviders($chains, $shippingAddress, $packages, $originInventoryId, $itemValue, $currency) : [],
+            $currency,
         );
     }
 
@@ -110,22 +111,13 @@ final readonly class FetchDeliveryRates
      * Only rates in the goods' currency (the quote's) are offered: freight
      * and goods are never added across currencies. A cart filled in one
      * zone and sent to an address of a zone with another currency is
-     * offered no courier there.
+     * offered no courier there. A provider answer with no rate in that
+     * currency counts as no answer: it neither wins over another answer nor
+     * keeps the zone-option fallback out.
      *
      * @return array<int, array<string, mixed>>
      */
     public function offer(ParcelQuote $quote): array
-    {
-        return array_values(array_filter(
-            $this->offerInAnyCurrency($quote),
-            static fn (array $rate): bool => $quote->currency === null || SelectedRate::currencyOf($rate) === $quote->currency,
-        ));
-    }
-
-    /**
-     * @return array<int, array<string, mixed>>
-     */
-    private function offerInAnyCurrency(ParcelQuote $quote): array
     {
         $countryId = $quote->shippingAddress['country_id'] ?? null;
         $zone = $countryId ? resolve(ResolveZoneForCountry::class)->handle($countryId) : null;
@@ -212,6 +204,7 @@ final readonly class FetchDeliveryRates
      * @param  array<string, list<ShippingDriver>>  $chains
      * @param  array<string, mixed>  $shippingAddress
      * @param  array<int, Package>  $packages
+     * @param  string|null  $currency  The goods' currency: an answer with no rate in it does not end the chain
      * @return list<array{owner: string, driver: string, rates: list<ShippingRate>, details: array<string, array<string, mixed>>}>
      */
     private function askProviders(
@@ -220,6 +213,7 @@ final readonly class FetchDeliveryRates
         array $packages,
         ?int $originInventoryId,
         ?int $itemValue,
+        ?string $currency,
     ): array {
         $countryId = $shippingAddress['country_id'] ?? null;
         $zone = $countryId ? resolve(ResolveZoneForCountry::class)->handle($countryId) : null;
@@ -260,7 +254,7 @@ final readonly class FetchDeliveryRates
                     $answer = $this->answer($owner, $driver, $rates);
                     $answers[] = $answer;
 
-                    if ($this->formatProviderRates($answer, $offered, $excluded, count($chains) > 1) !== []) {
+                    if (self::inCurrency($this->formatProviderRates($answer, $offered, $excluded, count($chains) > 1), $currency) !== []) {
                         $chainSucceeded = true;
 
                         break;
@@ -323,7 +317,7 @@ final readonly class FetchDeliveryRates
             }
 
             [$offered, $excluded] = $carriers[$owner] ??= $this->carriersOffered($owner, $zone);
-            $formatted = $this->formatProviderRates($answer, $offered, $excluded, $quote->quoteChains > 1);
+            $formatted = self::inCurrency($this->formatProviderRates($answer, $offered, $excluded, $quote->quoteChains > 1), $quote->currency);
 
             if ($formatted !== []) {
                 $sold[$owner] = true;
@@ -467,7 +461,23 @@ final readonly class FetchDeliveryRates
             }
         }
 
-        return $rows;
+        return self::inCurrency($rows, $quote->currency);
+    }
+
+    /**
+     * The rows priced in $currency; every row when no currency is given (a
+     * quote for no cart).
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array<int, array<string, mixed>>
+     */
+    private static function inCurrency(array $rows, ?string $currency): array
+    {
+        if ($currency === null) {
+            return $rows;
+        }
+
+        return array_values(array_filter($rows, static fn (array $rate): bool => SelectedRate::currencyOf($rate) === $currency));
     }
 
     private static function driverRegistered(Carrier $carrier): bool

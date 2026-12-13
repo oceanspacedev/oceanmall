@@ -12,6 +12,7 @@ use App\Models\User;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
 use Shopper\Cart\Models\Cart;
@@ -25,6 +26,7 @@ use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Price;
+use Shopper\Core\Models\Setting;
 use Shopper\Core\Models\Zone;
 use Tests\TestCase;
 
@@ -47,9 +49,12 @@ final class CouponCheckoutLockOrderTest extends TestCase
 
     public function test_the_order_transaction_locks_the_coupon_before_it_writes_coupon_adjustments(): void
     {
-        $code = shopper_currency();
-        $currency = Currency::query()->where('code', $code)->first()
-            ?? Currency::factory()->create(['code' => $code, 'name' => $code, 'symbol' => $code, 'format' => '1,234.56']);
+        // The store checks out in IDR only (CheckoutCurrency): the default
+        // currency is rupiah, as in production.
+        $currency = Currency::query()->where('code', 'IDR')->first()
+            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        Setting::query()->updateOrCreate(['key' => 'default_currency_id'], ['value' => $currency->id]);
+        Cache::flush();
         $country = Country::query()->where('cca2', 'ID')->first() ?? Country::factory()->create(['cca2' => 'ID']);
         $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
         $zone->countries()->attach($country->id);

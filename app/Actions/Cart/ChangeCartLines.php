@@ -113,27 +113,64 @@ final readonly class ChangeCartLines
     /**
      * Removes every line and the coupon.
      *
+     * @param  (Closure(Cart): void)|null  $guard  Checks the cart once held and read again (ShownCart::confirmHeld()): throws to change nothing
+     *
      * @throws CartCompletedException
      */
-    public function clear(Cart $cart): void
+    public function clear(Cart $cart, ?Closure $guard = null): void
     {
         $this->change($cart, function (Cart $cart): void {
             $this->manager->clear($cart);
             $cart->forceFill(['coupon_code' => null])->save();
-        });
+        }, $guard);
+    }
+
+    /**
+     * "Buy now": the cart holds only this product at exactly this quantity
+     * (its other lines and its coupon go), or nothing changes. One
+     * transaction holds the cart, checks it ($guard), the price in the
+     * cart's currency and the stock, and replaces the lines: a refused buy
+     * leaves the cart as it was.
+     *
+     * @param  (Closure(Cart): void)|null  $guard  Checks the cart once held and read again (ShownCart::confirmHeld()): throws to change nothing
+     *
+     * @throws NoPriceInCartCurrency
+     * @throws InvalidArgumentException
+     * @throws InsufficientStockException
+     * @throws CartCompletedException
+     */
+    public function replaceWith(Cart $cart, Model&Priceable $purchasable, int $quantity, ?Closure $guard = null): CartLine
+    {
+        return $this->change($cart, function (Cart $cart) use ($purchasable, $quantity): CartLine {
+            NoPriceInCartCurrency::guard($cart, $purchasable);
+
+            if ($quantity > CustomerCart::MAX_LINE_QUANTITY) {
+                throw new InvalidArgumentException('Maksimal '.CustomerCart::MAX_LINE_QUANTITY.' per produk dalam keranjang.');
+            }
+
+            $this->manager->clear($cart);
+            $cart->forceFill(['coupon_code' => null])->save();
+
+            return $this->manager->add($cart, $purchasable, $quantity);
+        }, $guard);
     }
 
     /**
      * @template T
      *
      * @param  Closure(Cart): T  $change
+     * @param  (Closure(Cart): void)|null  $guard
      * @return T
      */
-    private function change(Cart $cart, Closure $change): mixed
+    private function change(Cart $cart, Closure $change, ?Closure $guard = null): mixed
     {
-        return DB::transaction(function () use ($cart, $change): mixed {
+        return DB::transaction(function () use ($cart, $change, $guard): mixed {
             CartLock::hold($cart);
             $cart->refresh();
+
+            if ($guard !== null) {
+                $guard($cart);
+            }
 
             if ($cart->isCompleted()) {
                 throw new CartCompletedException;

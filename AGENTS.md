@@ -104,11 +104,25 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   throws `App\Support\CartChanged` (409 JSON, a `cart` error + toast on web), and a request WITHOUT
   `cart_id` (a page loaded before it) is refused with a reload prompt (`CartChanged::outdatedPage()`;
   `StaleCartPageWriteTest`). Web tests send `$this->shownCartId()`; the deploy / UAT scripts read
-  `shop.cart_id` first. The app's DELETE `/cart`, shipping address save and saved-address pick accept an
-  optional `cart_id` (`CartChanged::unlessShownBy()`, 409 on a mismatch, `StaleAppCartWriteTest`; the
-  app sends it via `withShownCart()` in `mobile/lib/checkout-helpers.ts`); app builds without it act on
-  the account's open cart, as before. The address book and the cart's checkout are written in one
-  transaction holding users → carts (`SaveCheckoutAddress`): a refused save changes neither. Courier picks and place order are covered by `checkout_revision`. **A cart
+  `shop.cart_id` first. The app's shipping address save and saved-address pick accept an optional
+  `cart_id` (`CartChanged::unlessShownBy()`, 409 on a mismatch, `StaleAppCartWriteTest`; `null` accepts
+  no cart or an empty one, never a cart with lines: `ShownCart::names()`, the rule below). The app's
+  DELETE `/cart`, coupon apply / remove (`POST` / `DELETE /cart/coupon`) and `POST /cart/buy-now` go
+  through `App\Support\ShownCart`: they find the cart read-only (`CustomerCart::open()` for an
+  account, `findGuest()` for a guest token: nothing is created or merged), compare it with the
+  `cart_id` the screen showed (null = no cart with lines), and the writer checks again once it holds
+  the cart row (`ShownCart::heldCheck()`: still that owner's, not ordered, still the shown one); a
+  mismatch is 409 and changes nothing (`AppCartWritePreconditionTest`). Buy now (`AppBuyNowTest`)
+  REQUIRES `cart_id` (an explicit null is refused while an open cart with lines exists) and replaces
+  the cart's lines and coupon in one `ChangeCartLines::replaceWith()` transaction only after the
+  product, its price in the cart currency and its stock pass; a refusal keeps the cart. The app sends
+  `cart_id` on every one of these via `withShownCart()` / `buyNowBody()` in
+  `mobile/lib/checkout-helpers.ts` (always, `null` when no cart was shown). App builds without
+  `cart_id` act on the account's open cart, as before (their `replace` flag on `POST /cart/items`
+  still works). The address book and the cart's checkout are written in one
+  transaction holding users → carts (`SaveCheckoutAddress`): a refused save changes neither, and a
+  cart ordered meanwhile (checked once held) is refused with `CartGone::ordered()` (409 JSON; web
+  redirects to the cart; `AddressSaveOnOrderedCartTest`). Courier picks and place order are covered by `checkout_revision`. **A cart
   deleted meanwhile** (pruned, account deleted) makes `CartLock::hold()` throw `App\Support\CartGone`
   (409 JSON; web redirects to the cart with a `cart` error), never an FK 500; the login merge, the zone
   sync and the prune use `CartLock::holdIfPresent()` and carry on (`CartGoneTest`). **An order takes a
@@ -217,6 +231,21 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   currency (`SelectedRate::currencyOf()`, IDR when unset) is the cart's, and web / app place order,
   prepare-payment and `offeredNow()` refuse a pick in another currency ("Opsi pengiriman tidak tersedia
   untuk mata uang keranjang ini", `FreightCurrencyTest`); amounts of two currencies are never added.
+  Rates in another currency are dropped BEFORE a quote chain counts as answered and before the zone
+  fallback is decided, so a provider answering only in a foreign currency falls back like one
+  answering nothing (`RateCurrencyBeforeFallbackTest`).
+  **Owner decision (2026-12-13, revisit before selling abroad): OceanMall checks out in IDR only.**
+  `App\Support\CheckoutCurrency` reads `shopper.cart.checkout_currency` (`config/shopper/cart.php`,
+  default `IDR`, no env var) and is the one check: web and API courier pick, prepare-payment and place
+  order, and `CreateOrder` (again under the cart lock) refuse a cart in another currency with 422
+  "Checkout hanya tersedia dalam mata uang IDR. Ganti wilayah belanja ...". Such a cart gets no
+  courier and no payment method on either checkout page; the hint carries the same text (API
+  `shipping_rates_failure.reason = checkout_currency`) and a stored pick is dropped. Browsing and
+  adding to the cart stay allowed in every zone (`IdrOnlyCheckoutTest`). Money display keeps each
+  currency's minor units: web `resources/js/lib/money.ts` (re-exported by `lib/format.ts`; node tests
+  `npm run test:js`), app `mobile/lib/format.ts` `formatMoney(amount, currency)` /
+  `currencyMinorUnits()`: IDR and Shopper's zero-decimal currencies print whole units, others two
+  decimals (USD 649 → "USD 6.49").
   The shipment stores the fresh quote row (`asQuoted()`: today's cashback / fees for Store Order).
   The order's address is written from the stored checkout, never from the request or the session. A
   web session the store lost while a checkout request ran (signed out in another tab, expired) is not
@@ -272,7 +301,13 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   warehouse credits each product to the warehouses whose live parcels shipped it, less earlier
   `rma_restock` credits of the order; when part of a product shipped from several warehouses comes back
   it refuses ("Pilih gudang penerima...") and staff pick one on the Returns page (its picker is optional;
-  the order panel button never picks one; `ReturnRestockOriginTest`).
+  the order panel button never picks one; `ReturnRestockOriginTest`). **Only delivered units come
+  back:** `App\Support\DeliveredUnits` counts a product's units on live parcels (not cancelled, not
+  superseded by a reship), per warehouse; units a cancelled parcel released are never returnable again.
+  The customer request (web and API, under the order row lock), staff approval (other approved or later
+  returns counted) and restock cap a product at those units less what was already returned / restocked,
+  and an explicit warehouse is capped at what IT shipped and has not had back. An order whose parcels
+  list no lines (legacy) falls back to the ordered quantity (`ReturnableQuantityTest`).
 - **Order money rules added by the QA fixes.** `orders:expire-unpaid` also cancels (a day after
   creation) unpaid orders with NO payment transaction whose method belongs to an expiring driver;
   `PaymentMethodCatalog::amountOutOfRange()` is checked by web and API before an order exists;

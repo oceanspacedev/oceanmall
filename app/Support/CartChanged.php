@@ -36,16 +36,23 @@ final class CartChanged extends HttpException
     }
 
     /**
-     * An app screen's cart-wide write (empty the cart, save or pick the
-     * shipping address) names the cart it showed as `cart_id` (null when it
-     * showed none): another cart than $cart is refused. App builds released
+     * An app screen's address write (save or pick the shipping address)
+     * names the cart it showed as `cart_id` (null when it showed none):
+     * another cart than $cart is refused, and so is a cart with lines when
+     * the screen showed none (ShownCart::names()). App builds released
      * before it send none and act on the account's open cart, as before.
      *
      * @throws self
      */
     public static function unlessShownBy(Request $request, ?Cart $cart): void
     {
-        if ($request->exists('cart_id') && (int) $request->input('cart_id') !== (int) $cart?->id) {
+        if (! $request->exists('cart_id')) {
+            return;
+        }
+
+        $id = $request->input('cart_id');
+
+        if (! ShownCart::names($id === null || $id === '' ? null : (int) $id, $cart)) {
             throw new self;
         }
     }

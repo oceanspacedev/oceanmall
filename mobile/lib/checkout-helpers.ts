@@ -168,17 +168,36 @@ export function placeOrderBody(
 }
 
 /**
- * A cart-wide write (empty the cart, save or pick the shipping address) names the cart the screen
- * shows as `cart_id` (null when it shows none): once the website or another device ordered or
- * replaced that cart, the server refuses the write (409) instead of applying it to the next one.
- * Before the cart was read (`cart` undefined or null) nothing is named and the server acts on the
- * account's open cart, as it does for builds released before `cart_id`.
+ * A cart-wide write (empty the cart, apply or remove a coupon, buy now, save or pick the shipping
+ * address) names the cart the screen shows as `cart_id`: once the website or another device
+ * ordered or replaced that cart, the server refuses the write (409) instead of applying it to the
+ * next one. A screen that shows no cart, or has not read one yet (after an order the app forgets
+ * its cart until the next read), sends `cart_id: null`: the server then never acts on a cart with
+ * lines the screen never showed. Leaving `cart_id` out is only for builds released before it.
  */
 export function withShownCart<T extends object>(
   body: T,
   cart: Pick<Cart, 'id'> | null | undefined
-): T & { cart_id?: number | null } {
-  return cart ? { ...body, cart_id: cart.id ?? null } : body;
+): T & { cart_id: number | null } {
+  return { ...body, cart_id: cart?.id ?? null };
+}
+
+/**
+ * "Beli sekarang" (POST /cart/buy-now): the server replaces the cart the screen shows with this
+ * product in one locked step, or changes nothing (a refused stock or price check keeps the cart).
+ */
+export function buyNowBody(
+  item: { productId: number; variantId?: number | null; quantity: number },
+  cart: Pick<Cart, 'id'> | null | undefined
+): { product_id: number; variant_id?: number; quantity: number; cart_id: number | null } {
+  return withShownCart(
+    {
+      product_id: item.productId,
+      ...(item.variantId ? { variant_id: item.variantId } : {}),
+      quantity: item.quantity,
+    },
+    cart
+  );
 }
 
 /**

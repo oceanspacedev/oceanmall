@@ -1,7 +1,10 @@
 // Node's built-in test runner (`npm run test:js`); Node strips the helper's TypeScript types.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { formatMoney, isNoDivisionCurrency } from '../../resources/js/lib/money.ts';
+import {
+    formatMoney,
+    isNoDivisionCurrency,
+} from '../../resources/js/lib/money.ts';
 
 describe('formatMoney: an amount in the minor units the server stores', () => {
     it('shows a dollar amount with its cents', () => {

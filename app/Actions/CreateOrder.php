@@ -29,6 +29,7 @@ use App\Support\CartGone;
 use App\Support\CartLock;
 use App\Support\CartPricing;
 use App\Support\CheckoutAllocationContext;
+use App\Support\CheckoutCurrency;
 use App\Support\CustomerCart;
 use App\Support\CustomerGone;
 use App\Support\OrderTotalSplit;
@@ -92,6 +93,10 @@ final class CreateOrder
             403,
         );
 
+        // Checkout sells in rupiah only (the payment rails, couriers and PPN
+        // are IDR): a cart in another currency is never ordered.
+        CheckoutCurrency::guard($cart);
+
         // The goods at today's catalog prices, in memory: each package is
         // quoted for the value the order charges for it, and the order's
         // transaction writes them (a refused order writes nothing).
@@ -119,6 +124,8 @@ final class CreateOrder
                 // cart deleted meanwhile stops here (CartGone).
                 self::hold($cart);
                 $cart->refresh();
+                // A country switch may have moved the cart to another currency meanwhile.
+                CheckoutCurrency::guard($cart);
                 $this->takeForBuyer($cart);
                 $this->lockCoupon($cart);
 

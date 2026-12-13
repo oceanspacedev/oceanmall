@@ -20,6 +20,7 @@ use App\Support\CartPricing;
 use App\Support\CustomerCart;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\CustomerCheckoutState;
+use App\Support\ShownCart;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Shopper\Cart\Exceptions\CartCompletedException;
@@ -62,28 +63,15 @@ final class CartController extends Controller
     public function add(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'product_id' => ['required', 'integer', 'exists:'.shopper_table('products').',id'],
-            'variant_id' => ['nullable', 'integer', 'exists:'.shopper_table('product_variants').',id'],
-            'quantity' => ['nullable', 'integer', 'min:1', 'max:'.CustomerCart::MAX_LINE_QUANTITY],
-            // "Buy now": set the line to exactly this quantity instead of adding to it.
+            ...self::productRules(),
+            // "Buy now" of app builds released before POST /cart/buy-now: set
+            // the line to exactly this quantity instead of adding to it.
             'replace' => ['nullable', 'boolean'],
         ]);
 
-        $product = Product::query()->scopes('publish')->findOrFail($data['product_id']);
-        $variant = isset($data['variant_id'])
-            ? ProductVariant::query()->where('product_id', $product->id)->find($data['variant_id'])
-            : null;
-
-        if (isset($data['variant_id']) && $variant === null) {
-            return response()->json(['message' => 'Varian tidak ditemukan untuk produk ini.'], 422);
-        }
-
-        if ($variant === null && $product->variants()->exists()) {
-            return response()->json(['message' => 'Pilih varian produk sebelum menambah ke keranjang.'], 422);
-        }
-
-        if ($product->type === ProductType::External) {
-            return response()->json(['message' => 'Produk eksternal tidak dapat dibeli melalui keranjang.'], 422);
+        $purchasable = $this->purchasable($data);
+        if ($purchasable instanceof JsonResponse) {
+            return $purchasable;
         }
 
         $cart = $this->writableCart($request);
@@ -91,9 +79,7 @@ final class CartController extends Controller
             return $this->missingCartToken();
         }
 
-        $purchasable = $variant ?? $product;
-        $price = method_exists($purchasable, 'getPrice') ? $purchasable->getPrice($cart->currency_code) : null;
-        if (! $price || (int) $price->amount <= 0) {
+        if (! self::pricedIn($purchasable, $cart)) {
             return response()->json(['message' => 'Harga produk belum tersedia.'], 422);
         }
         $quantity = (int) ($data['quantity'] ?? 1);
@@ -104,6 +90,60 @@ final class CartController extends Controller
             } else {
                 resolve(ChangeCartLines::class)->add($cart, $purchasable, $quantity);
             }
+        } catch (InsufficientStockException) {
+            return response()->json(['message' => 'Stok tidak mencukupi.'], 422);
+        } catch (CartCompletedException) {
+            return $this->cartOrdered();
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        $this->forgetPayment($request);
+
+        return $this->cartResponse($cart->refresh());
+    }
+
+    /**
+     * "Beli sekarang": the cart the screen showed (`cart_id`, null when it
+     * showed none) holds only this product at this quantity, or nothing
+     * changes (ChangeCartLines::replaceWith(), one locked transaction). The
+     * product, its price in the cart's currency and its stock are checked
+     * before any line goes: a refused buy keeps the cart. Another cart than
+     * the one shown, or a cart with lines when the screen showed none, is
+     * refused (409).
+     */
+    public function buyNow(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            ...self::productRules(),
+            'cart_id' => ['present', 'nullable', 'integer'],
+        ]);
+
+        $purchasable = $this->purchasable($data);
+        if ($purchasable instanceof JsonResponse) {
+            return $purchasable;
+        }
+
+        $user = $this->actor($request);
+        $guestToken = $this->customerCart->tokenFrom($request);
+        $shown = ShownCart::from($request, $user, $guestToken);
+
+        if (! $shown instanceof ShownCart || (! $user instanceof User && ! is_string($guestToken))) {
+            return $this->missingCartToken();
+        }
+
+        // A screen that showed no cart buys into a new one; the merge-free
+        // lookup found none (a cart created meanwhile is checked under its lock).
+        $cart = $shown->target($this->customerCart) ?? ($user instanceof User
+            ? $this->customerCart->current($user)
+            : $this->customerCart->forGuest((string) $guestToken));
+
+        if (! self::pricedIn($purchasable, $cart)) {
+            return response()->json(['message' => 'Harga produk belum tersedia.'], 422);
+        }
+
+        try {
+            resolve(ChangeCartLines::class)->replaceWith($cart, $purchasable, (int) ($data['quantity'] ?? 1), $shown->heldCheck());
         } catch (InsufficientStockException) {
             return response()->json(['message' => 'Stok tidak mencukupi.'], 422);
         } catch (CartCompletedException) {
@@ -167,10 +207,10 @@ final class CartController extends Controller
 
     public function clear(Request $request): JsonResponse
     {
-        $cart = $this->existingCart($request);
-
-        // Only the cart the screen showed, when the app names it.
-        CartChanged::unlessShownBy($request, $cart);
+        // Only the cart the screen showed, when the app names it: found
+        // without merging the guest cart, and checked again once held.
+        $shown = $this->shownCart($request);
+        $cart = $shown instanceof ShownCart ? $shown->target($this->customerCart) : $this->existingCart($request);
 
         if (! $cart instanceof Cart) {
             // Nothing to clear is still a successful "empty cart".
@@ -178,7 +218,7 @@ final class CartController extends Controller
         }
 
         try {
-            resolve(ChangeCartLines::class)->clear($cart);
+            resolve(ChangeCartLines::class)->clear($cart, $shown?->heldCheck());
         } catch (CartCompletedException) {
             return $this->cartOrdered();
         }
@@ -194,7 +234,9 @@ final class CartController extends Controller
             'code' => ['required', 'string', 'max:50'],
         ]);
         $code = strtoupper(trim($data['code']));
-        $cart = $this->existingCart($request);
+        // The cart the screen showed, when the app names it (ShownCart).
+        $shown = $this->shownCart($request);
+        $cart = $shown instanceof ShownCart ? $shown->target($this->customerCart) : $this->existingCart($request);
         if (! $cart instanceof Cart) {
             return $this->missingCart();
         }
@@ -218,10 +260,10 @@ final class CartController extends Controller
         }
 
         try {
-            $outcome = resolve(ApplyCartCoupon::class)->handle($cart, $discount);
+            $outcome = resolve(ApplyCartCoupon::class)->handle($cart, $discount, $shown?->heldCheck());
         } catch (InvalidDiscountException) {
             return response()->json(['message' => 'Kode kupon tidak valid.'], 422);
-        } catch (CartGone $e) {
+        } catch (CartGone|CartChanged $e) {
             throw $e;
         } catch (Throwable $e) {
             report($e);
@@ -245,12 +287,13 @@ final class CartController extends Controller
 
     public function removeCoupon(Request $request): JsonResponse
     {
-        $cart = $this->existingCart($request);
+        $shown = $this->shownCart($request);
+        $cart = $shown instanceof ShownCart ? $shown->target($this->customerCart) : $this->existingCart($request);
         if (! $cart instanceof Cart) {
             return $this->missingCart();
         }
 
-        resolve(RemoveCartCoupon::class)->handle($cart);
+        resolve(RemoveCartCoupon::class)->handle($cart, $shown?->heldCheck());
         $this->forgetPayment($request);
 
         return $this->cartResponse($cart->refresh());
@@ -286,6 +329,62 @@ final class CartController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * The cart the screen showed, when the request names it (`cart_id`);
+     * null from app builds released before it.
+     */
+    private function shownCart(Request $request): ?ShownCart
+    {
+        return ShownCart::from($request, $this->actor($request), $this->customerCart->tokenFrom($request));
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    private static function productRules(): array
+    {
+        return [
+            'product_id' => ['required', 'integer', 'exists:'.shopper_table('products').',id'],
+            'variant_id' => ['nullable', 'integer', 'exists:'.shopper_table('product_variants').',id'],
+            'quantity' => ['nullable', 'integer', 'min:1', 'max:'.CustomerCart::MAX_LINE_QUANTITY],
+        ];
+    }
+
+    /**
+     * The published product (or its variant) a cart line can be made of, or
+     * the refusal.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function purchasable(array $data): Product|ProductVariant|JsonResponse
+    {
+        $product = Product::query()->scopes('publish')->findOrFail($data['product_id']);
+        $variant = isset($data['variant_id'])
+            ? ProductVariant::query()->where('product_id', $product->id)->find($data['variant_id'])
+            : null;
+
+        if (isset($data['variant_id']) && $variant === null) {
+            return response()->json(['message' => 'Varian tidak ditemukan untuk produk ini.'], 422);
+        }
+
+        if ($variant === null && $product->variants()->exists()) {
+            return response()->json(['message' => 'Pilih varian produk sebelum menambah ke keranjang.'], 422);
+        }
+
+        if ($product->type === ProductType::External) {
+            return response()->json(['message' => 'Produk eksternal tidak dapat dibeli melalui keranjang.'], 422);
+        }
+
+        return $variant ?? $product;
+    }
+
+    private static function pricedIn(Product|ProductVariant $purchasable, Cart $cart): bool
+    {
+        $price = $purchasable->getPrice($cart->currency_code);
+
+        return $price !== null && (int) $price->amount > 0;
     }
 
     private function existingCart(Request $request): ?Cart

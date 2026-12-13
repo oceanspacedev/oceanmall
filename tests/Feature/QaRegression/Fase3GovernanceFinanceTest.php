@@ -263,14 +263,18 @@ final class Fase3GovernanceFinanceTest extends TestCase
         $zone = Zone::factory()->create(['is_enabled' => true]);
         $zone->countries()->attach($country->id);
 
+        // A rupiah store (PKP, PPN 11%): checkout sells in IDR only.
         $currency = Currency::query()->firstOrCreate(
-            ['code' => shopper_currency()],
+            ['code' => 'IDR'],
             [
-                'name' => shopper_currency(),
+                'name' => 'Rupiah',
                 'symbol' => 'Rp',
                 'format' => '1,234.56',
             ],
         );
+        Setting::query()->updateOrCreate(['key' => 'default_currency_id'], ['value' => $currency->id]);
+        $zone->update(['currency_id' => $currency->id]);
+        Cache::flush();
 
         $inventory = Inventory::factory()->create(['is_default' => true]);
         $product = Product::factory()->standard()->create(['published_at' => now()->subDay(), 'name' => 'Laptop Pro']);

@@ -34,6 +34,7 @@ use App\Shipping\ShippingQuoteContext;
 use App\Shipping\ShippingQuoteFailure;
 use App\Support\CartChanged;
 use App\Support\CartPricing;
+use App\Support\CheckoutCurrency;
 use App\Support\CustomerCart;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\CustomerCheckoutState;
@@ -72,7 +73,10 @@ final class CheckoutController extends Controller
         $allocationPayload = null;
         $ratesByShipment = [];
         $quotePlan = null;
-        if (is_array($address) && $cart->lines->isNotEmpty()) {
+        // Checkout sells in rupiah only (CheckoutCurrency): a cart in another
+        // currency is quoted no courier and listed no payment method.
+        $sellable = CheckoutCurrency::accepts($cart->currency_code);
+        if (is_array($address) && $cart->lines->isNotEmpty() && $sellable) {
             $quote = $this->quoteCart($cart, $address);
             $rates = $quote['rates'];
             $ratesByShipment = $quote['by_shipment'];
@@ -94,8 +98,8 @@ final class CheckoutController extends Controller
         // A courier whose price changed or that is no longer offered is
         // picked again, as on web checkout: the order charges the picked rate.
         $selectedRates = resolve(SelectedShipmentRates::class);
-        if ($hasSelectedShipping && $quotePlan instanceof AllocationPlan
-            && (! $selectedRates->coverPlan($quotePlan, $state) || ! $selectedRates->stillQuoted($quotePlan, $state, $ratesByShipment))) {
+        if ($hasSelectedShipping && (! $sellable || ($quotePlan instanceof AllocationPlan
+            && (! $selectedRates->coverPlan($quotePlan, $state) || ! $selectedRates->stillQuoted($quotePlan, $state, $ratesByShipment))))) {
             unset($state['shipping_option'], $state['shipping_options_by_shipment'], $state['allocation_plan']);
             $stored->dropDelivery();
         }
@@ -105,7 +109,7 @@ final class CheckoutController extends Controller
             $countryId = (int) ($this->defaultCountry()?->countryId ?? 0);
         }
 
-        $methods = $this->appPaymentMethods($countryId);
+        $methods = $sellable ? $this->appPaymentMethods($countryId) : [];
 
         // The cart as stored now, priced in memory: the answer writes no
         // pricing row, and shows the coupon and total an order is charged.
@@ -118,13 +122,13 @@ final class CheckoutController extends Controller
         $selectedByShipment = is_array($state['shipping_options_by_shipment'] ?? null)
             ? array_map(static fn ($r): int|string|null => is_array($r) ? SelectedRate::optionKeyOf($r) : null, $state['shipping_options_by_shipment'])
             : [];
-        $ratesFeedback = $this->shippingRatesFeedback(
+        $ratesFeedback = $sellable ? $this->shippingRatesFeedback(
             $address,
             $cart->lines->isEmpty(),
             $allocationPayload,
             $rates,
             $ratesByShipment,
-        );
+        ) : ['hint' => CheckoutCurrency::message(), 'failure' => ['reason' => 'checkout_currency', 'retry_at_wib' => null]];
 
         return response()->json([
             'data' => [
@@ -273,6 +277,10 @@ final class CheckoutController extends Controller
             return response()->json(['message' => 'Alamat pengiriman belum diisi.'], 422);
         }
 
+        if (! CheckoutCurrency::accepts($cart->currency_code)) {
+            return response()->json(['message' => CheckoutCurrency::message()], 422);
+        }
+
         ['plan' => $plan, 'by_shipment' => $ratesByShipment, 'rates' => $rates] = $this->quoteCart($cart, $address);
 
         if (! $plan instanceof AllocationPlan) {
@@ -415,6 +423,11 @@ final class CheckoutController extends Controller
         // Freight is added to the goods only in their currency.
         if (! resolve(SelectedShipmentRates::class)->inCurrency($checkout, (string) $cart->currency_code)) {
             return response()->json(['message' => SelectedShipmentRates::otherCurrencyMessage()], 422);
+        }
+
+        // Checkout sells in rupiah only (CreateOrder refuses it again).
+        if (! CheckoutCurrency::accepts($cart->currency_code)) {
+            return response()->json(['message' => CheckoutCurrency::message()], 422);
         }
 
         if (OrderPaymentType::methodIsCod($method)

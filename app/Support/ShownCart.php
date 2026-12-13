@@ -1,0 +1,117 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Support;
+
+use App\Models\User;
+use Closure;
+use Illuminate\Http\Request;
+use Shopper\Cart\Models\Cart;
+
+/**
+ * The cart an app screen showed, as a cart-wide write names it (`cart_id`;
+ * null when the screen showed no cart): emptying the cart, applying or
+ * removing a coupon, buy now. The cart the write acts on is found without
+ * creating or merging one (the customer's open cart, else the guest
+ * token's), compared with it before anything is written (target()), and
+ * compared again once the write holds it (confirmHeld()): a refused write
+ * changes neither the guest cart nor the account cart.
+ *
+ * A screen that showed no cart may act on an empty cart (or create one) but
+ * never on a cart with lines: the website or another device filled it, and
+ * the screen never showed it.
+ */
+final readonly class ShownCart
+{
+    private function __construct(
+        public ?int $id,
+        private ?User $user,
+        private ?string $guestToken,
+    ) {}
+
+    /**
+     * Null when the request names no cart: an app build released before
+     * `cart_id`, which acts on the account's open cart as before.
+     */
+    public static function from(Request $request, ?User $user, ?string $guestToken): ?self
+    {
+        if (! $request->exists('cart_id')) {
+            return null;
+        }
+
+        $id = $request->input('cart_id');
+
+        return new self($id === null || $id === '' ? null : (int) $id, $user, $guestToken);
+    }
+
+    /**
+     * The cart the write acts on, read only: never created, never merged.
+     * Null when there is none (a screen that showed no cart may then create
+     * one).
+     *
+     * @throws CartChanged It is not the cart the screen showed
+     */
+    public function target(CustomerCart $carts): ?Cart
+    {
+        $cart = match (true) {
+            $this->user instanceof User => $carts->open($this->user),
+            is_string($this->guestToken) => $carts->findGuest($this->guestToken),
+            default => null,
+        };
+
+        if (! $this->shows($cart)) {
+            throw new CartChanged;
+        }
+
+        return $cart;
+    }
+
+    /**
+     * The same comparison on the cart as the write holds it (CartLock), read
+     * again: still this customer's (or still the guest token's guest cart),
+     * still open, still the cart the screen showed.
+     *
+     * @throws CartChanged
+     */
+    public function confirmHeld(Cart $cart): void
+    {
+        $owned = $this->user instanceof User
+            ? (int) $cart->customer_id === (int) $this->user->getKey()
+            : $cart->customer_id === null && is_string($this->guestToken) && data_get($cart->metadata, 'guest_token') === $this->guestToken;
+
+        if (! $owned || $cart->isCompleted() || ! $this->shows($cart)) {
+            throw new CartChanged;
+        }
+    }
+
+    /**
+     * confirmHeld() for a cart writer to run once it holds the cart
+     * (ChangeCartLines, ApplyCartCoupon, RemoveCartCoupon).
+     *
+     * @return Closure(Cart): void
+     */
+    public function heldCheck(): Closure
+    {
+        return $this->confirmHeld(...);
+    }
+
+    /**
+     * Whether $cart is the cart a screen showed as $id: that cart, or for a
+     * screen that showed none (null) no cart or an empty one. Also the rule
+     * of the app's address writes (CartChanged::unlessShownBy()).
+     */
+    public static function names(?int $id, ?Cart $cart): bool
+    {
+        if ($id === null) {
+            return ! $cart instanceof Cart || $cart->lines()->doesntExist();
+        }
+
+        return $cart instanceof Cart && (int) $cart->getKey() === $id;
+    }
+
+    private function shows(?Cart $cart): bool
+    {
+        return self::names($this->id, $cart);
+    }
+}

@@ -42,6 +42,7 @@ use App\Shipping\ShippingQuoteContext;
 use App\Support\CartGone;
 use App\Support\CartPricing;
 use App\Support\CheckoutChanged;
+use App\Support\CheckoutCurrency;
 use App\Support\CustomerCart;
 use App\Support\CustomerGone;
 use App\Support\OrderPaymentType;
@@ -150,7 +151,20 @@ final class CheckoutController extends Controller
         $allocation = null;
         $deliveryOptionsByShipment = [];
 
-        if ($shippingAddress && $addressErrors === []) {
+        // Checkout sells in rupiah only (CheckoutCurrency): a cart in another
+        // currency is offered no courier and no payment method, and loses
+        // one stored before.
+        $sellable = CheckoutCurrency::accepts($cart->currency_code);
+
+        if (! $sellable && ($shippingOption || data_get($checkout, 'shipping_options_by_shipment'))) {
+            ConfirmFirstAttempts::dropForm();
+            $stored->dropDelivery();
+            $checkout = Arr::except($checkout, ['shipping_option', 'shipping_options_by_shipment', 'allocation_plan', 'payment']);
+            $shippingOption = null;
+            $payment = null;
+        }
+
+        if ($shippingAddress && $addressErrors === [] && $sellable) {
             resolve(ShippingQuoteContext::class)->restoreFailure(null);
 
             $packages = resolve(BuildShippingPackages::class)->handle($cart);
@@ -202,7 +216,7 @@ final class CheckoutController extends Controller
             }
         }
 
-        if ($countryId) {
+        if ($countryId && $sellable) {
             // confirm_in_page: the method is paid in an embedded form before
             // the order exists (paymentAction kind 'client_secret').
             $paymentOptions = array_map(
@@ -271,12 +285,12 @@ final class CheckoutController extends Controller
             // the embedded form registered for `driver`.
             'paymentAction' => $this->preparedPaymentAction($form),
             'shippingCapabilities' => resolve(ShippingCapabilities::class)->toInertia(),
-            'shippingRatesHint' => $this->shippingRatesHint(
+            'shippingRatesHint' => $sellable ? $this->shippingRatesHint(
                 is_array($shippingAddress) ? $shippingAddress : null,
                 $allocation,
                 $deliveryOptions,
                 $deliveryOptionsByShipment,
-            ),
+            ) : CheckoutCurrency::message(),
             'couponCode' => $cart->coupon_code,
         ]);
     }
@@ -483,6 +497,10 @@ final class CheckoutController extends Controller
         // nothing, and no delivery is stored without the plan it was quoted for.
         $field = $request->has('rates') ? 'rates' : 'service_code';
 
+        if (! CheckoutCurrency::accepts($cart->currency_code)) {
+            return back()->withErrors([$field => CheckoutCurrency::message()]);
+        }
+
         try {
             $allocationPlan = resolve(SuggestAllocation::class)->handle($cart, $shippingAddress);
         } catch (InsufficientStockException) {
@@ -614,6 +632,11 @@ final class CheckoutController extends Controller
 
         if ($cart !== null && ($merged = $this->mergeGuestCartIntoAccount($cart)) !== null) {
             return $merged;
+        }
+
+        // No method is remembered or prepared for a cart checkout does not sell in.
+        if ($cart !== null && ! CheckoutCurrency::accepts($cart->currency_code)) {
+            return back()->withErrors(['payment' => CheckoutCurrency::message()]);
         }
 
         $stored = $cart !== null ? CartCheckout::of($cart) : null;
@@ -755,6 +778,11 @@ final class CheckoutController extends Controller
             // Freight is added to the goods only in their currency.
             if (! resolve(SelectedShipmentRates::class)->inCurrency($checkoutState, (string) $cart->currency_code)) {
                 return back()->withErrors(['order' => SelectedShipmentRates::otherCurrencyMessage()]);
+            }
+
+            // Checkout sells in rupiah only (CreateOrder refuses it again).
+            if (! CheckoutCurrency::accepts($cart->currency_code)) {
+                return back()->withErrors(['order' => CheckoutCurrency::message()]);
             }
 
             $isCodMethod = strtolower(trim((string) ($selectedMethod['slug'] ?? ''))) === 'cod'

@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\Code128Svg;
 use App\Support\OrderPaymentType;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
 use Shopper\Core\Enum\OrderStatus;
@@ -26,6 +27,7 @@ use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Price;
+use Shopper\Core\Models\Setting;
 use Shopper\Core\Models\Zone;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -36,17 +38,16 @@ final class Fase2LogisticsAndCodTest extends TestCase
 
     private function seedStoreCatalog(): array
     {
-        $country = Country::factory()->create(['cca2' => 'ID']);
-        $zone = Zone::factory()->create(['is_enabled' => true]);
-        $zone->countries()->attach($country->id);
+        // The store checks out in IDR only (CheckoutCurrency): the default
+        // currency and the zone's are rupiah, as in production.
+        $currency = Currency::query()->where('code', 'IDR')->first()
+            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        Setting::query()->updateOrCreate(['key' => 'default_currency_id'], ['value' => $currency->id]);
+        Cache::flush();
 
-        $currency = Currency::query()->where('code', shopper_currency())->first()
-            ?? Currency::factory()->create([
-                'code' => shopper_currency(),
-                'name' => shopper_currency(),
-                'symbol' => shopper_currency(),
-                'format' => '1,234.56',
-            ]);
+        $country = Country::factory()->create(['cca2' => 'ID']);
+        $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
+        $zone->countries()->attach($country->id);
 
         $inventory = Inventory::factory()->create([
             'is_default' => true,

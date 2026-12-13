@@ -13,7 +13,9 @@ use Shopper\Core\Models\Order;
 /**
  * The order total as the buyer sees it on the account page, in the app and in the order e-mails.
  * Shipping is what the live parcels cost (a cancelled or reshipped parcel no longer counts), else
- * what the parcels were quoted, else the chosen shipping option.
+ * what the parcels were quoted, else the chosen shipping option. Whether the PPN sat inside the
+ * prices is what checkout recorded from the tax zone (OrderTotalSplit::recordedTaxInclusive());
+ * only orders placed before it was recorded are read from the sums.
  */
 final class OrderTotals
 {
@@ -45,7 +47,7 @@ final class OrderTotals
             'subtotal' => $subtotal,
             'discount' => $discount,
             'tax' => (int) ($order->tax_amount ?? 0),
-            'tax_inclusive' => ($subtotal - $discount + $shipping) === $total,
+            'tax_inclusive' => OrderTotalSplit::recordedTaxInclusive($order) ?? ($subtotal - $discount + $shipping) === $total,
             'shipping' => $shipping,
             'total' => $total,
         ];

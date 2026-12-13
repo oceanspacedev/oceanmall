@@ -29,7 +29,9 @@ use App\Support\CartPricing;
 use App\Support\CheckoutAllocationContext;
 use App\Support\OrderTotalSplit;
 use App\Support\ShipmentItemValue;
+use App\Support\StockLock;
 use Closure;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -40,6 +42,7 @@ use Shopper\Cart\Exceptions\DiscountLimitReachedException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
+use Shopper\Cart\Models\CartLineTaxLine;
 use Shopper\Core\Enum\ProductType;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\CarrierOption;
@@ -47,6 +50,7 @@ use Shopper\Core\Models\Contracts\Stockable;
 use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderTaxLine;
 use Shopper\Payment\Enum\TransactionStatus;
 use Shopper\Payment\Enum\TransactionType;
 use Shopper\Payment\Models\PaymentTransaction;
@@ -89,9 +93,10 @@ final class CreateOrder
             $cart->update(['customer_id' => Auth::id()]);
         }
 
-        // The goods at today's catalog prices (only unit prices are written),
-        // so each package is quoted for the value the order charges for it.
-        $this->validateAndRefreshCartLines($cart);
+        // The goods at today's catalog prices, in memory: each package is
+        // quoted for the value the order charges for it, and the order's
+        // transaction writes them (a refused order writes nothing).
+        $this->priceLinesNow($cart);
 
         // What the providers answer for the plan's packages now: the answer
         // they still cache, else a new one. Asked before the order lock and
@@ -134,7 +139,10 @@ final class CreateOrder
                         __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.'),
                     );
 
-                    $this->validateAndRefreshCartLines($cart);
+                    $this->priceLinesNow($cart);
+                    $cart->lines->each(static function (CartLine $line): void {
+                        $line->save();
+                    });
                     $droppedCoupon = $this->sanitizeCouponBeforeOrder($cart, $expectedTotal !== null);
 
                     $allocationPlan = $plannedForQuotes ?? $this->resolveAllocationPlan($cart, $checkout);
@@ -198,6 +206,9 @@ final class CreateOrder
                     // (or a refused order's rollback put back) never reaches the
                     // order, whose items Shopper prices from these rows.
                     $cartContext = resolve(CartPricing::class)->persistAdjustments($cart);
+                    $taxLines = $cartContext->cart->lines->mapWithKeys(static fn (CartLine $line): array => [
+                        $line->purchasable_type.':'.$line->purchasable_id => $line->taxLines,
+                    ]);
                     $shippingPrice = $this->shippingTotal($allocationPlan, $checkout, $shipmentRates);
 
                     // Shopper reserves the stock line by line in cart order,
@@ -259,10 +270,10 @@ final class CreateOrder
 
                 $this->storeShipments($order, $allocationPlan, $shipmentRates);
 
-                // Shopper's CreateOrderTaxLinesAction rewrites tax_amount from the
-                // country's tax zone and the pre-discount line subtotals; checkout
-                // taxed by the province, after discounts. The order keeps the tax
-                // the buyer was charged.
+                // Shopper's CreateOrderTaxLinesAction taxed the items again by the
+                // country's tax zone, before the coupon, whatever the pipeline;
+                // checkout taxed by the province, as the pipeline says. The
+                // order, its items and their tax lines keep the tax charged.
                 $order->update([
                     'customer_id' => $order->customer_id ?? Auth::id() ?? $cart->customer_id,
                     'shipping_option_id' => $this->shippingOptionId($checkout),
@@ -270,6 +281,7 @@ final class CreateOrder
                     'price_amount' => $total,
                     'tax_amount' => $cartContext->taxTotal,
                 ]);
+                $this->storeItemTax($order, $taxLines);
 
                 $this->storeCheckoutTotals($order, $shippingPrice, $cartContext->taxInclusive);
                 $this->storeShippingAddressMetadata($order, $checkout);
@@ -351,6 +363,35 @@ final class CreateOrder
                     ->where('id', $item->id)
                     ->update(['unit_cost_amount' => max(0, (int) $costAmount)]);
             }
+        }
+    }
+
+    /**
+     * Each item's tax and tax lines as checkout charged them: the tax lines
+     * CartPricing found for its cart line (one line per purchasable).
+     *
+     * @param  Collection<string, EloquentCollection<int, CartLineTaxLine>>  $taxLines  purchasable key => tax lines
+     */
+    private function storeItemTax(Order $order, Collection $taxLines): void
+    {
+        foreach ($order->items()->get() as $item) {
+            $lines = $taxLines->get($item->product_type.':'.$item->product_id, new EloquentCollection);
+
+            OrderTaxLine::query()->where('taxable_type', $item->getMorphClass())->where('taxable_id', $item->getKey())->delete();
+
+            foreach ($lines as $line) {
+                OrderTaxLine::query()->create([
+                    'taxable_type' => $item->getMorphClass(),
+                    'taxable_id' => $item->getKey(),
+                    'code' => $line->code,
+                    'name' => $line->name,
+                    'rate' => $line->rate,
+                    'amount' => $line->amount,
+                    'tax_rate_id' => $line->tax_rate_id,
+                ]);
+            }
+
+            $item->updateQuietly(['tax_amount' => (int) $lines->sum('amount')]);
         }
     }
 
@@ -763,7 +804,11 @@ final class CreateOrder
         return is_string($driver) && trim($driver) !== '' ? trim($driver) : 'manual';
     }
 
-    private function validateAndRefreshCartLines(Cart $cart): void
+    /**
+     * Refuses a line that can no longer be bought and gives every line
+     * today's catalog price, unsaved.
+     */
+    private function priceLinesNow(Cart $cart): void
     {
         $cart->load(['lines.purchasable']);
 
@@ -807,15 +852,11 @@ final class CreateOrder
                     abort(422, __('Harga produk tidak valid.'));
                 }
 
-                if ((int) $livePrice->amount !== (int) $line->unit_price_amount) {
-                    $line->update(['unit_price_amount' => (int) $livePrice->amount]);
-                }
+                $line->unit_price_amount = (int) $livePrice->amount;
             } elseif ((int) $line->unit_price_amount <= 0) {
                 abort(422, __('Harga produk belum tersedia.'));
             }
         }
-
-        $cart->refresh();
     }
 
     /**
@@ -840,29 +881,17 @@ final class CreateOrder
 
     /**
      * Holds the rows Shopper's LockingStockReserver locks for the cart's
-     * lines (each purchasable that tracks inventory, FOR UPDATE), by table
-     * and then by id. Shopper takes them line by line in cart order, so two
-     * orders of the same products added in opposite orders each held one
-     * the other needed (PostgreSQL 40P01). Held here first, the second order
-     * waits at the first row holding none; Shopper's locks then re-lock rows
-     * this transaction holds.
+     * lines (each purchasable that tracks inventory) in the store's stock
+     * lock order (StockLock). Shopper takes them line by line in cart order:
+     * two orders of the same products added in opposite orders, or an order
+     * and a staff allocation move, each held a row the other needed
+     * (PostgreSQL 40P01). Shopper's locks then re-lock rows held here.
      */
     private function holdStockRows(Cart $cart): void
     {
-        $cart->loadMissing('lines.purchasable')->lines
+        StockLock::hold($cart->loadMissing('lines.purchasable')->lines
             ->map(static fn (CartLine $line): mixed => $line->purchasable)
-            ->filter(static fn (mixed $purchasable): bool => $purchasable instanceof Model && $purchasable instanceof Stockable && $purchasable->tracksInventory())
-            ->groupBy(static fn (Model $purchasable): string => $purchasable->getTable())
-            ->sortKeys()
-            ->each(static function (Collection $purchasables): void {
-                $model = $purchasables->first();
-
-                $model->newQueryWithoutScopes()
-                    ->whereIn($model->getKeyName(), $purchasables->map(static fn (Model $purchasable): mixed => $purchasable->getKey())->unique()->sort()->values()->all())
-                    ->orderBy($model->getKeyName())
-                    ->lockForUpdate()
-                    ->pluck($model->getKeyName());
-            });
+            ->filter(static fn (mixed $purchasable): bool => $purchasable instanceof Model && $purchasable instanceof Stockable && $purchasable->tracksInventory()));
     }
 
     /**

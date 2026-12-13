@@ -65,15 +65,25 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   no coupon keeps them too). A split delivery stores its package sum as
   both `price` (web, order) and `amount` (app) (`SelectedRate::splitSummary()`); the API echoes
   `amount` also for picks stored with `price` only (`SelectedRate::priced()`).
-  **Cart lock order (PostgreSQL deadlocks).** Every transaction that writes a cart's coupon, its line
-  adjustments, its `cart_checkouts` row or its address takes the cart row FIRST (`App\Support\CartLock::hold()`,
-  `FOR UPDATE`; only `CustomerCart` holds the customer's `users` row before it, `FOR NO KEY UPDATE`, to
-  pick or create the customer's open cart), then discount rows (`CreateOrder::lockCoupon()` `FOR UPDATE`, `ApplyCartCoupon` `FOR SHARE`),
-  then the cart's own rows (checkout, lines, adjustments, tax lines, addresses), then order / stock / payment
-  rows (`CreateOrder::holdStockRows()` holds every product / variant row Shopper's reservation will lock,
-  by table then id, before Shopper reserves in cart order: two orders of A,B and B,A deadlocked). Holders: `ApplyCartCoupon`, `RemoveCartCoupon`, `CreateOrder` (its transaction, and the web
+  **Global lock order (PostgreSQL deadlocks): users → carts → discounts → cart-owned rows → stock → order /
+  payment.** The customer's `users` row comes first only where a transaction picks, creates or deletes the
+  customer's carts (`CartLock::holdCustomer()`, `FOR NO KEY UPDATE`, which an order's foreign key on the
+  customer never waits for): `CustomerCart` (login merge, `current()`) and `DeleteCustomerAccount` (which
+  then deletes the carts, takes the user `FOR UPDATE` to wait for any order still being written, and
+  checks again for an active order before the user row goes). Every transaction that writes a cart's coupon, its line
+  adjustments, its `cart_checkouts` row or its address takes the cart row next (`App\Support\CartLock::hold()`,
+  `FOR UPDATE`), then discount rows (`CreateOrder::lockCoupon()` `FOR UPDATE`, `ApplyCartCoupon` `FOR SHARE`),
+  then the cart's own rows (checkout, lines, adjustments, tax lines, addresses), then stock rows, then order /
+  payment rows. **Stock rows have one order: products by id, then variants by id**
+  (`App\Support\StockLock::hold()`, all of a transaction's rows in one go before it reads or writes stock):
+  `CreateOrder::holdStockRows()` before Shopper reserves in cart order, and `OverrideAllocation` (staff
+  move: its order row and shipments first, then every moved row) before it moves lines in the order staff
+  listed them. Two orders of A,B and B,A, and an order against a staff move of B,A or of a product then a
+  variant, deadlocked before. Stock release, restock and the staff stock forms lock no stock row (they only
+  insert stock history). A signed-in web session without a cart takes the customer's open cart
+  (`cartSession()` → `CustomerCart::current()`): web and app share ONE open cart. Holders: `ApplyCartCoupon`, `RemoveCartCoupon`, `CreateOrder` (its transaction, and the web
   confirm-first transaction around it), `CartCheckout::saveAddress()` / `applyDefaultAddress()`, the
-  country switch (`ZoneSessionManager::syncCartToZone()`: an ordered cart is left alone),
+  country switch (`ZoneSessionManager::syncCartToZone()`: an ordered cart, or one a login merged away, is left alone),
   `App\Actions\Cart\ChangeCartLines` (every line add, buy-now set, quantity change, removal and clear,
   web and API, with the delivery it voids; a cart ordered meanwhile throws `CartCompletedException`:
   409 in the API, a toast on web), `RefreshCartLines` (the page-load cleanup locks only when a line,
@@ -94,22 +104,33 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   model it is handed, and taxes a cart without a valid coupon with whatever adjustments are stored. Pages,
   amount-range checks and frozen purchases call `App\Support\CartPricing::quote()` (the configured
   `shopper.cart.pipelines.cart` steps, in their order, each by a read-only copy, on the cart as stored
-  now, nothing read from or written to adjustments / tax lines; a step it has no copy of throws
-  `LogicException`, so add one to `CartPricing` with any new step);
+  now, nothing read from or written to adjustments / tax lines; a step it has no copy of, or a pipeline
+  that does not start with `CalculateLines` and end with `Calculate` (each step once: a tax step after
+  the total records PPN the order never charged), throws `LogicException` (`CartPricing::refusal()`), so
+  add a copy to `CartPricing` with any new step);
   the writers above call `persistAdjustments()` on the cart they hold (coupon apply, line changes, the
   cleanup, and `CreateOrder` right before Shopper writes the order). `CartPricingParityTest` pins the copy
   to Shopper's pipeline as the order runs it (after `persistAdjustments()`), in the default pipeline and
-  with the tax step removed or moved; `ConfiguredCartPipelineCheckoutTest` places those orders. `CreateOrder` also refuses (422) an order whose items differ from the plan it
-  checked: nothing may change the lines once the cart is held.
-  Stock rows are locked only by the reservation, after the product row (`LockingStockReserver`, the
-  product rows held first by `CreateOrder::holdStockRows()`):
+  with the tax step removed or before the coupon; `ConfiguredCartPipelineCheckoutTest` places those orders.
+  **An order's tax records all come from that pricing:** `CreateOrder` writes the order's `tax_amount`, each
+  item's `tax_amount` and its `sh_order_tax_lines` from the lines `CartPricing` taxed (Shopper's
+  `CreateOrderTaxLinesAction` re-taxes items by the country zone before the coupon; its rows are replaced),
+  and `metadata.checkout_totals.tax_inclusive` from the tax zone. `OrderTotals` (order page, API, mails)
+  reads that flag and infers it from the sums only for orders placed before it was recorded. `CreateOrder` also refuses (422) an order whose items differ from the plan it
+  checked: nothing may change the lines once the cart is held. Place order prices the lines at today's
+  catalog prices in memory before the lock (for the provider quote) and saves them only in its
+  transaction, so a refused order changes nothing.
+  Stock history rows are locked only after their product / variant row (`LockingStockReserver`, the
+  rows held first by `StockLock`):
   `SuggestAllocation` reads stock without a lock (Shopper's `stockInventory()` locks history rows inside
   a transaction), so a plan suggested in the confirm-first return locks nothing early; a web courier pick
   for a cart no warehouse can ship now is refused, as in the API, and never stored without a plan.
   Before this, a coupon replacement or a line removal and an order deadlocked (40P01). New writers follow
-  the same order; `CartLockOrderTest` / `LoginMergeTest` / `SuggestedPlanTest` pin it and
+  the same order; `CartLockOrderTest` / `LoginMergeTest` / `SuggestedPlanTest` / `StockLockOrderTest` /
+  `OverrideAllocationLockOrderTest` / `AccountDeletionLockOrderTest` pin it and
   `CartChangesDuringOrderPostgresTest` / `PagePricingAndLoginMergePostgresTest` /
-  `StockLockOrderPostgresTest` / `CustomerCartPostgresTest` replay the races with a
+  `StockLockOrderPostgresTest` / `CustomerCartPostgresTest` / `StaffMoveDuringOrderPostgresTest` /
+  `AccountDeletionDuringLoginPostgresTest` replay the races with a
   second PHP runtime (`tests/Feature/Checkout/cart-race-actor.php`; lock waits are sampled from an
   autocommit observer session and attributed only when `pg_blocking_pids()` names the order). The replays
   EMPTY every table: `Tests\PostgresRaceTestCase` runs them only with `OCEANMALL_PG_CONCURRENCY_TEST=1`,

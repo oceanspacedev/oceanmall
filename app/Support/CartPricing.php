@@ -41,8 +41,9 @@ use Shopper\Core\Taxes\TaxLine;
  * call quote(): the steps of the store's cart pipeline
  * (config('shopper.cart.pipelines.cart'), in its order) on the cart as
  * stored now, each by a copy here that computes the adjustments and tax
- * lines and writes nothing. A configured step with no copy here stops the
- * quote (LogicException) rather than show a total the order does not charge;
+ * lines and writes nothing. A configured step with no copy here, or a
+ * pipeline that totals before it taxes, stops the quote (LogicException,
+ * refusal()) rather than show a total the order does not charge or record;
  * CartPricingParityTest covers the published config.
  *
  * persistAdjustments() stores the adjustments of that pricing. Only writers
@@ -64,16 +65,30 @@ final readonly class CartPricing
     private const array STEPS = [CalculateLines::class, ApplyDiscounts::class, CalculateTax::class, Calculate::class];
 
     /**
-     * The steps of a cart pipeline quote() has no read-only copy of.
+     * Why checkout cannot price with this cart pipeline; null when it can.
+     * A step quote() has no read-only copy of would show a total the order
+     * does not charge. A pipeline must start by pricing the lines and end by
+     * totalling them, each step once: a tax step after the total records PPN
+     * the order never charged, and the order's tax records (CreateOrder)
+     * follow the pricing of the steps this allows (the coupon, the tax, or
+     * both in either order, between the two).
      *
      * @param  array<array-key, mixed>  $pipeline
-     * @return list<string>
      */
-    public static function unsupportedSteps(array $pipeline): array
+    public static function refusal(array $pipeline): ?string
     {
+        $pipeline = array_values($pipeline);
         $unsupported = array_filter($pipeline, static fn (mixed $step): bool => ! in_array($step, self::STEPS, true));
 
-        return array_values(array_map(static fn (mixed $step): string => is_string($step) ? $step : get_debug_type($step), $unsupported));
+        if ($unsupported !== []) {
+            return 'CartPricing has no read-only copy of the cart pipeline step '.implode(', ', array_map(static fn (mixed $step): string => is_string($step) ? $step : get_debug_type($step), $unsupported)).': checkout would show a total the order does not charge.';
+        }
+
+        if (($pipeline[0] ?? null) !== CalculateLines::class || end($pipeline) !== Calculate::class || count(array_unique($pipeline)) !== count($pipeline)) {
+            return 'The cart pipeline starts with '.CalculateLines::class.', ends with '.Calculate::class.' and runs each step once: an order would record tax its total does not charge.';
+        }
+
+        return null;
     }
 
     /**
@@ -139,10 +154,10 @@ final readonly class CartPricing
     private function steps(): array
     {
         $pipeline = (array) config('shopper.cart.pipelines.cart', []);
-        $unsupported = self::unsupportedSteps($pipeline);
+        $refusal = self::refusal($pipeline);
 
-        if ($unsupported !== []) {
-            throw new LogicException('CartPricing has no read-only copy of the cart pipeline step '.implode(', ', $unsupported).': checkout would show a total the order does not charge.');
+        if ($refusal !== null) {
+            throw new LogicException($refusal);
         }
 
         return array_values($pipeline);

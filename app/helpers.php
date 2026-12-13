@@ -5,29 +5,45 @@ declare(strict_types=1);
 use App\Actions\ZoneSessionManager;
 use App\DTO\CountryByZoneData;
 use App\Models\Channel;
+use App\Models\User;
+use App\Support\CustomerCart;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\TaxZone;
 
 if (! function_exists('cartSession')) {
+    /**
+     * The web session's open cart. A signed-in customer's session without one
+     * takes the customer's open cart, the one the app shows
+     * (CustomerCart::current(): created under the customer lock only when
+     * there is none), so web and app never hold two.
+     */
     function cartSession(): Cart
     {
         $session = resolve(CartSessionManager::class);
         $cart = $session->current();
 
-        if (! $cart) {
-            $zone = ZoneSessionManager::getSession();
-            $defaultChannel = Channel::query()->scopes('default')->first();
-
-            $cart = $session->create([
-                'currency_code' => current_currency(),
-                'channel_id' => $defaultChannel?->id,
-                'zone_id' => $zone?->zoneId,
-                'customer_id' => auth()->id(),
-            ]);
+        if ($cart) {
+            return $cart;
         }
 
-        return $cart;
+        $user = auth()->user();
+
+        if ($user instanceof User) {
+            $cart = resolve(CustomerCart::class)->current($user);
+            $session->use($cart);
+
+            return $cart;
+        }
+
+        $zone = ZoneSessionManager::getSession();
+        $defaultChannel = Channel::query()->scopes('default')->first();
+
+        return $session->create([
+            'currency_code' => current_currency(),
+            'channel_id' => $defaultChannel?->id,
+            'zone_id' => $zone?->zoneId,
+        ]);
     }
 }
 

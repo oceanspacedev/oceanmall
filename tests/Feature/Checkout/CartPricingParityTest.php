@@ -76,7 +76,6 @@ final class CartPricingParityTest extends TestCase
         yield 'default pipeline' => [[CalculateLines::class, ApplyDiscounts::class, CalculateTax::class, Calculate::class]];
         yield 'tax step removed' => [[CalculateLines::class, ApplyDiscounts::class, Calculate::class]];
         yield 'tax before the coupon' => [[CalculateLines::class, CalculateTax::class, ApplyDiscounts::class, Calculate::class]];
-        yield 'total before the tax' => [[CalculateLines::class, ApplyDiscounts::class, Calculate::class, CalculateTax::class]];
     }
 
     /**
@@ -130,7 +129,7 @@ final class CartPricingParityTest extends TestCase
         $configured = (array) (require config_path('shopper/cart.php'))['pipelines']['cart'];
 
         $this->assertNotSame([], $configured);
-        $this->assertSame([], CartPricing::unsupportedSteps($configured));
+        $this->assertNull(CartPricing::refusal($configured));
     }
 
     public function test_a_step_without_a_read_only_counterpart_stops_the_quote(): void

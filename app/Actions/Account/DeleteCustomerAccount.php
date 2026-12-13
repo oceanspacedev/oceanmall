@@ -6,6 +6,7 @@ namespace App\Actions\Account;
 
 use App\Http\Middleware\EnsureCpanelIsStaffOnly;
 use App\Models\User;
+use App\Support\CartLock;
 use App\Support\CustomerCheckoutState;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -68,6 +69,10 @@ final readonly class DeleteCustomerAccount
         $email = (string) $user->email;
 
         DB::transaction(function () use ($user, $email): void {
+            // The customer first, as a login merge holds it before its carts:
+            // the two wait for each other there, holding nothing else.
+            CartLock::holdCustomer($user);
+
             // personal_access_tokens is a morph with no foreign key, so nothing cascades.
             $user->tokens()->delete();
             $user->notifications()->delete();
@@ -88,6 +93,13 @@ final readonly class DeleteCustomerAccount
                 ->where('customer_id', $user->getKey())
                 ->whereNull('completed_at')
                 ->delete();
+
+            // An order placed from one of those carts committed before the
+            // cart could be deleted. FOR UPDATE waits for any other order
+            // still being written for the customer (its foreign key holds the
+            // customer KEY SHARE), so this check counts it too.
+            $user->newQueryWithoutScopes()->whereKey($user->getKey())->lockForUpdate()->value($user->getKeyName());
+            $this->assertDeletable($user);
 
             DB::table((string) config('auth.passwords.users.table', 'password_reset_tokens'))
                 ->where('email', $email)

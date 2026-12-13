@@ -131,9 +131,9 @@ final class ConfiguredCartPipelineCheckoutTest extends TestCase
 
     public function test_a_pipeline_that_totals_before_it_taxes_is_refused(): void
     {
-        config(['shopper.cart.pipelines.cart' => [CalculateLines::class, ApplyDiscounts::class, Calculate::class, CalculateTax::class]]);
         Sanctum::actingAs(User::factory()->create());
         $this->postJson('/api/v1/cart/items', ['product_id' => $this->product->id, 'quantity' => 1])->assertOk();
+        config(['shopper.cart.pipelines.cart' => [CalculateLines::class, ApplyDiscounts::class, Calculate::class, CalculateTax::class]]);
 
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('ends with '.Calculate::class);

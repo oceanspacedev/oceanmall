@@ -139,15 +139,16 @@ final class ZoneSessionManager
      * new currency reprices the lines (a line without a price there goes).
      * One transaction holds the cart first (CartLock), like every writer of
      * its coupon and adjustments, and reads it again: a cart ordered
-     * meanwhile is left as its order priced it.
+     * meanwhile is left as its order priced it, and a cart a login merged
+     * away meanwhile is not there to move.
      */
-    private static function syncCartToZone(Cart $cart, CountryByZoneData $zone, bool $forgetAddress = false): void
+    private static function syncCartToZone(Cart $read, CountryByZoneData $zone, bool $forgetAddress = false): void
     {
-        DB::transaction(static function () use ($cart, $zone, $forgetAddress): void {
-            CartLock::hold($cart);
-            $cart->refresh();
+        DB::transaction(static function () use ($read, $zone, $forgetAddress): void {
+            CartLock::hold($read);
+            $cart = Cart::query()->find($read->getKey());
 
-            if ($cart->isCompleted()) {
+            if (! $cart instanceof Cart || $cart->isCompleted()) {
                 return;
             }
 

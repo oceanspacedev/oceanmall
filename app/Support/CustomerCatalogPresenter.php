@@ -104,7 +104,7 @@ final class CustomerCatalogPresenter
                 'subtotal' => (int) ($context->subtotal ?? 0),
                 'discount' => (int) ($context->discountTotal ?? 0),
                 'tax' => (int) ($context->taxTotal ?? 0),
-                'tax_inclusive' => ((int) ($context->subtotal ?? 0) - (int) ($context->discountTotal ?? 0)) === (int) ($context->total ?? 0),
+                'tax_inclusive' => (int) ($context->taxTotal ?? 0) === 0 || (bool) ($context->taxInclusive ?? false),
                 'total' => (int) ($context->total ?? 0),
             ] : [
                 'subtotal' => 0,

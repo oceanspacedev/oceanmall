@@ -96,7 +96,7 @@ final class CustomerCart
         }
 
         return $this->findCustomer($user) ?? DB::transaction(function () use ($user): Cart {
-            $this->holdCustomer($user);
+            CartLock::holdCustomer($user);
 
             return $this->findCustomer($user) ?? $this->createCart($user->id);
         });
@@ -202,9 +202,10 @@ final class CustomerCart
     /**
      * Puts the guest cart's lines into the customer's one open cart and
      * returns that cart. One transaction holds the customer first
-     * (holdCustomer(): another merge, or a first cart, of the same customer
-     * waits), picks the customer's open cart (findCustomer()), then holds
-     * both carts, the lower id first (CartLock), and reads them again:
+     * (CartLock::holdCustomer(): another merge, a first cart or an account
+     * deletion of the same customer waits), picks the customer's open cart
+     * (findCustomer()), then holds both carts, the lower id first
+     * (CartLock), and reads them again:
      *
      *   - The customer's cart was ordered meanwhile: nothing is written; the
      *     merge starts over and picks the customer's open cart again (one
@@ -257,7 +258,7 @@ final class CustomerCart
      */
     private function mergeOnce(User $user, Cart $source): ?array
     {
-        $this->holdCustomer($user);
+        CartLock::holdCustomer($user);
         $target = $this->findCustomer($user);
 
         if (! $target instanceof Cart || $target->id === $source->id) {
@@ -347,20 +348,6 @@ final class CustomerCart
         return $cart instanceof Cart
             && ! $cart->isCompleted()
             && ($cart->customer_id === null || (int) $cart->customer_id === $user->id);
-    }
-
-    /**
-     * Holds the customer's row until the transaction ends, before any cart:
-     * the customer's open cart is picked or created by one request at a
-     * time. FOR NO KEY UPDATE on PostgreSQL, so an order written for the
-     * customer (its foreign key takes KEY SHARE) never waits for it.
-     */
-    private function holdCustomer(User $user): void
-    {
-        $user->newQueryWithoutScopes()
-            ->whereKey($user->getKey())
-            ->lock(DB::getDriverName() === 'pgsql' ? 'for no key update' : true)
-            ->value($user->getKeyName());
     }
 
     /**

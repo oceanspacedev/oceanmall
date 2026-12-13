@@ -4,14 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Checkout;
 
-use App\Actions\CreateOrder;
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
-use App\Models\CartCheckout;
 use App\Models\Product;
 use App\Models\User;
-use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Shopper\Cart\Exceptions\CartCompletedException;
 use Shopper\Cart\Models\Cart;
@@ -27,7 +23,6 @@ use Shopper\Core\Models\Order;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Price;
 use Shopper\Core\Models\Zone;
-use Symfony\Component\Process\Process;
 use Tests\PostgresRaceTestCase;
 use Throwable;
 
@@ -79,55 +74,6 @@ final class CartChangesDuringOrderPostgresTest extends PostgresRaceTestCase
         $this->assertSame('LAMA10', $race['order']->discount_code);
         $this->assertTrue($line->newQuery()->whereKey($line->id)->exists(), 'The ordered cart keeps the line it was ordered with.');
         $this->assertSame(1, $race['order']->items()->count());
-    }
-
-    /**
-     * Places the order and, once its transaction ran the statement starting
-     * with $pauseAfter, starts the actor and holds the order until the
-     * actor's session waits on a lock.
-     *
-     * @param  array<string, mixed>  $checkout
-     * @param  list<string>  $actorArguments
-     * @return array{order: Order|null, error: Throwable|null, paused: bool, waited_at: string|null, actor: array<string, mixed>, actor_output: string}
-     */
-    private function orderWhile(string $pauseAfter, Cart $cart, array $checkout, array $actorArguments): array
-    {
-        $version = CartCheckout::of($cart)->version();
-        $this->assertSame(0, DB::transactionLevel(), 'Nothing wraps the order: the other session must see committed rows.');
-
-        $actor = new Process([PHP_BINARY, __DIR__.'/cart-race-actor.php', ...$actorArguments], base_path(), $this->actorEnvironment(), null, 60);
-        $waitedAt = null;
-        $paused = false;
-
-        DB::listen(function (QueryExecuted $query) use ($actor, $pauseAfter, &$waitedAt, &$paused): void {
-            if ($paused || DB::transactionLevel() < 1 || ! str_starts_with($query->sql, $pauseAfter)) {
-                return;
-            }
-
-            $paused = true;
-            $actor->start();
-            $waitedAt = $this->lockWaitOf($actor);
-        });
-
-        $order = null;
-        $error = null;
-
-        try {
-            $order = resolve(CreateOrder::class)->handle($checkout, $cart, null, null, $version);
-        } catch (Throwable $e) {
-            $error = $e;
-        }
-
-        $actor->wait();
-
-        return [
-            'order' => $order,
-            'error' => $error,
-            'paused' => $paused,
-            'waited_at' => $waitedAt,
-            'actor' => $this->lastJsonLine($actor->getOutput()),
-            'actor_output' => $actor->getOutput().$actor->getErrorOutput(),
-        ];
     }
 
     /**

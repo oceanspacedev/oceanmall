@@ -4,10 +4,17 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use App\Actions\CreateOrder;
+use App\Models\CartCheckout;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
+use Shopper\Cart\Models\Cart;
+use Shopper\Core\Models\Order;
 use Symfony\Component\Process\Process;
 use Tests\Support\DisposablePostgres;
+use Throwable;
 
 /**
  * A race replayed on PostgreSQL with two real sessions. DatabaseTruncation
@@ -21,6 +28,8 @@ use Tests\Support\DisposablePostgres;
 abstract class PostgresRaceTestCase extends TestCase
 {
     use DatabaseTruncation;
+
+    private const string OBSERVER = 'pgsql_race_observer';
 
     private bool $disposable = false;
 
@@ -59,6 +68,7 @@ abstract class PostgresRaceTestCase extends TestCase
             }
 
             $this->truncateTablesForAllConnections();
+            DB::purge(self::OBSERVER);
         }
 
         parent::tearDown();
@@ -90,11 +100,19 @@ abstract class PostgresRaceTestCase extends TestCase
     }
 
     /**
-     * The statement the actor's session waits on for a lock; null when it
-     * ended (or never waited) within the time allowed.
+     * The statement the actor's session waits on for a lock that $blocker
+     * (a backend pid, as backendPid() returns it) holds; null when the actor
+     * ended, or never waited on $blocker, within the time allowed.
+     *
+     * Sampled from an observer session of its own, in autocommit: a session
+     * inside a transaction sees pg_stat_activity as it was at its first read
+     * there, so a sample taken in the order's transaction could name a
+     * statement the actor already left. pg_blocking_pids() proves the wait
+     * is on $blocker before the statement is attributed to it.
      */
-    protected function lockWaitOf(Process $actor): ?string
+    protected function lockWaitOf(Process $actor, int $blocker): ?string
     {
+        $observer = $this->observer();
         $deadline = microtime(true) + 20;
         $pid = null;
 
@@ -102,9 +120,12 @@ abstract class PostgresRaceTestCase extends TestCase
             $pid ??= $this->lastJsonLine($actor->getOutput())['pid'] ?? null;
 
             if ($pid !== null) {
-                $row = DB::selectOne('select wait_event_type, query from pg_stat_activity where pid = ?', [$pid]);
+                $row = $observer->selectOne(
+                    'select wait_event_type, query, pg_blocking_pids(pid)::text as blockers from pg_stat_activity where pid = ?',
+                    [$pid],
+                );
 
-                if ($row !== null && $row->wait_event_type === 'Lock') {
+                if ($row !== null && $row->wait_event_type === 'Lock' && in_array($blocker, self::pids((string) $row->blockers), true)) {
                     return (string) $row->query;
                 }
             }
@@ -116,6 +137,75 @@ abstract class PostgresRaceTestCase extends TestCase
     }
 
     /**
+     * The backend pid of the test's own session (the default connection).
+     */
+    protected function backendPid(): int
+    {
+        return (int) DB::scalar('select pg_backend_pid()');
+    }
+
+    /**
+     * Places the order and, once its transaction ran the statement starting
+     * with $pauseAfter, starts the actor and holds the order until the
+     * actor's session waits on a lock the order holds (or the actor ends).
+     *
+     * @param  array<string, mixed>  $checkout
+     * @param  list<string>  $actorArguments
+     * @return array{order: Order|null, error: Throwable|null, paused: bool, waited_at: string|null, actor: array<string, mixed>, actor_output: string}
+     */
+    protected function orderWhile(string $pauseAfter, Cart $cart, array $checkout, array $actorArguments): array
+    {
+        $version = CartCheckout::of($cart)->version();
+        $this->assertSame(0, DB::transactionLevel(), 'Nothing wraps the order: the other session must see committed rows.');
+
+        $order = $this->backendPid();
+        $actor = $this->actor($actorArguments);
+        $waitedAt = null;
+        $paused = false;
+        $connection = DB::getDefaultConnection();
+
+        DB::listen(function (QueryExecuted $query) use ($actor, $pauseAfter, $order, $connection, &$waitedAt, &$paused): void {
+            if ($paused || $query->connectionName !== $connection || DB::transactionLevel() < 1 || ! str_starts_with($query->sql, $pauseAfter)) {
+                return;
+            }
+
+            $paused = true;
+            $actor->start();
+            $waitedAt = $this->lockWaitOf($actor, $order);
+        });
+
+        $placed = null;
+        $error = null;
+
+        try {
+            $placed = resolve(CreateOrder::class)->handle($checkout, $cart, null, null, $version);
+        } catch (Throwable $e) {
+            $error = $e;
+        }
+
+        $actor->wait();
+
+        return [
+            'order' => $placed,
+            'error' => $error,
+            'paused' => $paused,
+            'waited_at' => $waitedAt,
+            'actor' => $this->lastJsonLine($actor->getOutput()),
+            'actor_output' => $actor->getOutput().$actor->getErrorOutput(),
+        ];
+    }
+
+    /**
+     * The second session: cart-race-actor.php with these arguments, not started.
+     *
+     * @param  list<string>  $arguments
+     */
+    protected function actor(array $arguments): Process
+    {
+        return new Process([PHP_BINARY, base_path('tests/Feature/Checkout/cart-race-actor.php'), ...$arguments], base_path(), $this->actorEnvironment(), null, 60);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     protected function lastJsonLine(string $output): array
@@ -124,5 +214,25 @@ abstract class PostgresRaceTestCase extends TestCase
         $decoded = $lines === [] ? null : json_decode((string) end($lines), true);
 
         return is_array($decoded) ? $decoded : [];
+    }
+
+    /**
+     * A session of its own on the test database, outside every transaction.
+     */
+    private function observer(): Connection
+    {
+        $config = DB::connection()->getConfig();
+        unset($config['name']);
+        config(['database.connections.'.self::OBSERVER => $config]);
+
+        return DB::connection(self::OBSERVER);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function pids(string $array): array
+    {
+        return array_values(array_map(intval(...), array_filter(explode(',', trim($array, '{}')), is_numeric(...))));
     }
 }

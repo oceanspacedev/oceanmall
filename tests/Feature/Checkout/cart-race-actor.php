@@ -9,15 +9,24 @@ declare(strict_types=1);
  * happened, as JSON lines. Refuses any database the replay may not wipe.
  *
  * Usage: php cart-race-actor.php apply-coupon <cart id> <discount id>
+ *        php cart-race-actor.php remove-coupon <cart id>
  *        php cart-race-actor.php remove-line <cart id> <line id>
+ *        php cart-race-actor.php app-checkout <user id>     (the app's checkout page)
+ *        php cart-race-actor.php login-merge <user id> <guest cart token>
  */
 
 use App\Actions\Cart\ApplyCartCoupon;
 use App\Actions\Cart\ChangeCartLines;
+use App\Actions\Cart\RemoveCartCoupon;
+use App\Models\User;
+use App\Support\CustomerCart;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\Discount;
 use Tests\Support\DisposablePostgres;
@@ -36,17 +45,31 @@ if ($refusal !== null) {
 }
 
 Http::preventStrayRequests();
-[, $action, $cartId, $subjectId] = $argv;
+[, $action, $id] = $argv;
+$subjectId = $argv[3] ?? null;
 
 echo json_encode(['pid' => (int) DB::scalar('select pg_backend_pid()')]), PHP_EOL;
 
 try {
-    $cart = Cart::query()->findOrFail($cartId);
-    $outcome = match ($action) {
-        'apply-coupon' => resolve(ApplyCartCoupon::class)->handle($cart, Discount::query()->findOrFail($subjectId)),
-        'remove-line' => resolve(ChangeCartLines::class)->remove($cart, (int) $subjectId),
+    $result = match ($action) {
+        'app-checkout' => (static function (User $user) use ($app): array {
+            Sanctum::actingAs($user);
+            $response = $app->make(HttpKernel::class)->handle(Request::create('/api/v1/checkout', 'GET', server: ['HTTP_ACCEPT' => 'application/json']));
+            $cart = json_decode((string) $response->getContent(), true)['data']['cart'] ?? [];
+
+            return ['status' => $response->getStatusCode(), 'coupon_code' => $cart['coupon_code'] ?? null, 'total' => $cart['totals']['total'] ?? null];
+        })(User::query()->findOrFail($id)),
+        'login-merge' => ['outcome' => resolve(CustomerCart::class)->current(User::query()->findOrFail($id), (string) $subjectId)->id],
+        default => (static function (Cart $cart) use ($action, $subjectId): array {
+            $outcome = match ($action) {
+                'apply-coupon' => resolve(ApplyCartCoupon::class)->handle($cart, Discount::query()->findOrFail($subjectId)),
+                'remove-coupon' => resolve(RemoveCartCoupon::class)->handle($cart),
+                'remove-line' => resolve(ChangeCartLines::class)->remove($cart, (int) $subjectId),
+            };
+
+            return ['outcome' => $outcome instanceof UnitEnum ? $outcome->name : var_export($outcome, true)];
+        })(Cart::query()->findOrFail($id)),
     };
-    $result = ['outcome' => $outcome instanceof UnitEnum ? $outcome->name : var_export($outcome, true)];
 } catch (QueryException $e) {
     $result = ['error' => $e::class, 'sqlstate' => (string) ($e->errorInfo[0] ?? $e->getCode()), 'message' => $e->getMessage()];
 } catch (Throwable $e) {

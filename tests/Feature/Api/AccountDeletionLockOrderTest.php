@@ -62,6 +62,38 @@ final class AccountDeletionLockOrderTest extends TestCase
         $this->assertSame(0, Cart::query()->count());
     }
 
+    /**
+     * The carts next, all of them, in id order (CartLock::holdCustomerCarts()),
+     * before any row a cart owns: a delivery-address save holds its cart and
+     * then the address, so a deletion that deleted the address first and
+     * then waited for the cart deadlocked with it (PostgreSQL 40P01;
+     * AccountDeletionDuringAddressSavePostgresTest replays it).
+     */
+    public function test_the_deletion_holds_the_carts_in_id_order_before_any_row_they_own(): void
+    {
+        $user = User::factory()->create();
+        $ordered = Cart::query()->create(['currency_code' => 'IDR', 'customer_id' => $user->id, 'completed_at' => now()]);
+        $open = Cart::query()->create(['currency_code' => 'IDR', 'customer_id' => $user->id]);
+        $open->addresses()->create(['type' => 'shipping', 'first_name' => 'Budi', 'last_name' => 'Santoso', 'address_1' => 'Jl. Merdeka 1', 'city' => 'Cirebon', 'postal_code' => '45153']);
+
+        $statements = [];
+        Event::listen(QueryExecuted::class, static function (QueryExecuted $query) use (&$statements): void {
+            $statements[] = $query->sql;
+        });
+
+        resolve(DeleteCustomerAccount::class)->handle($user);
+
+        $held = collect($statements)->search(static fn (string $sql): bool => preg_match('/^select "id" from "'.shopper_table('carts').'" where "customer_id" = \? order by "id" asc( for update)?$/', $sql) === 1);
+        $owned = collect($statements)->search(static fn (string $sql): bool => preg_match('/^delete from "'.shopper_table('cart(s|_addresses|_lines|_line_adjustments)').'"|^delete from "cart_checkouts"/', $sql) === 1);
+
+        $this->assertIsInt($held, 'The deletion holds the customer\'s carts.');
+        $this->assertIsInt($owned, 'The deletion deleted the cart rows.');
+        $this->assertLessThan($owned, $held, 'The carts are held before any row they own is deleted.');
+        $this->assertModelMissing($user);
+        $this->assertModelMissing($open);
+        $this->assertSame(0, $ordered->addresses()->count());
+    }
+
     public function test_an_order_placed_while_the_deletion_waited_for_its_cart_keeps_the_account(): void
     {
         $user = User::factory()->create();

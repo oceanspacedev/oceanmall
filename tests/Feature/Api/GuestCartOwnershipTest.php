@@ -14,9 +14,15 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Cart\Models\Cart;
+use Shopper\Core\Enum\DiscountApplyTo;
+use Shopper\Core\Enum\DiscountEligibility;
+use Shopper\Core\Enum\DiscountRequirement;
+use Shopper\Core\Enum\DiscountType;
 use Shopper\Core\Models\Country;
 use Shopper\Core\Models\Currency;
+use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Price;
 use Shopper\Core\Models\Setting;
@@ -174,6 +180,89 @@ final class GuestCartOwnershipTest extends TestCase
     }
 
     /**
+     * @return array<string, array{string, string, bool}>
+     */
+    public static function couponRefusals(): array
+    {
+        return [
+            'an unknown code' => ['NOPE', 'Kode kupon tidak valid.', false],
+            'a coupon that takes nothing off' => ['NOLRUPIAH', 'Kupon tidak dapat digunakan untuk keranjang ini.', true],
+        ];
+    }
+
+    /**
+     * An app build released before `cart_id` sends a signed-in coupon
+     * without it: the write first merges the device's guest cart into the
+     * account (absorb), in the write's transaction. A coupon refused
+     * afterwards rolls the merge back with it: the guest cart stays the
+     * device's. Before (round-26 review, follow-up), the refusal was the
+     * callback's answer, the transaction committed, and the 422 still handed
+     * the guest cart to the account.
+     */
+    #[DataProvider('couponRefusals')]
+    public function test_a_signed_in_coupon_refused_without_cart_id_leaves_the_device_guest_cart_as_it_was(string $code, string $message, bool $exists): void
+    {
+        if ($exists) {
+            // Fifty units at least: ApplyCartCoupon applies it, finds nothing taken off and refuses it.
+            $this->coupon($code, minQuantity: 50);
+        }
+
+        $token = (string) Str::uuid();
+        $guest = $this->guestCartWith($token, [[$this->shirt, 1]]);
+        $buyer = User::factory()->create();
+        Sanctum::actingAs($buyer);
+
+        $this->withHeader('X-Cart-Token', $token)->postJson('/api/v1/cart/coupon', ['code' => $code])
+            ->assertStatus(422)
+            ->assertJsonPath('message', $message);
+
+        $this->assertGuestCartUntouched($guest, $token, [$this->shirt->id => 1]);
+        $this->assertSame(0, Cart::query()->where('customer_id', $buyer->id)->count(), 'The refused coupon leaves the account no cart.');
+    }
+
+    /**
+     * The same build's coupon from an account that has no cart: the write
+     * creates the account's cart to apply it to (as before), and the refusal
+     * (nothing in it) takes that empty cart back.
+     */
+    public function test_a_signed_in_coupon_refused_for_an_empty_new_cart_leaves_no_cart(): void
+    {
+        $buyer = User::factory()->create();
+        Sanctum::actingAs($buyer);
+
+        $this->postJson('/api/v1/cart/coupon', ['code' => 'NOPE'])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Keranjang masih kosong.');
+
+        $this->assertSame(0, Cart::query()->count(), 'The refused coupon leaves no empty cart behind.');
+    }
+
+    /**
+     * The same build's quantity change of an account line that can no
+     * longer be sold: the refusal rolls back the merge of the device's guest
+     * cart it made first.
+     */
+    public function test_a_signed_in_line_update_refused_as_unavailable_leaves_the_device_guest_cart_as_it_was(): void
+    {
+        $buyer = User::factory()->create();
+        $withdrawn = $this->product(stock: 5, price: 40000);
+        $account = Cart::query()->create(['currency_code' => 'IDR', 'zone_id' => $this->zone->id, 'customer_id' => $buyer->id]);
+        $this->fill($account, [[$withdrawn, 1]]);
+        $line = $account->lines()->sole();
+        $withdrawn->forceFill(['published_at' => now()->addWeek()])->save();
+        $token = (string) Str::uuid();
+        $guest = $this->guestCartWith($token, [[$this->shirt, 1]]);
+        Sanctum::actingAs($buyer);
+
+        $this->withHeader('X-Cart-Token', $token)->patchJson('/api/v1/cart/items/'.$line->id, ['quantity' => 2])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Produk dalam keranjang sudah tidak dipublikasikan.');
+
+        $this->assertGuestCartUntouched($guest, $token, [$this->shirt->id => 1]);
+        $this->assertSame([$withdrawn->id => 1], $this->contents($account->fresh()), 'The account cart is as it was.');
+    }
+
+    /**
      * A login in another tab of the same browser adopts the web guest's
      * session cart while a guest request of that session waits for it: the
      * request neither writes into the account's cart nor shows it. (A
@@ -226,6 +315,27 @@ final class GuestCartOwnershipTest extends TestCase
                 $then($guest);
             }
         });
+    }
+
+    /**
+     * @param  array<int, int>  $contents
+     */
+    private function assertGuestCartUntouched(Cart $guest, string $token, array $contents): void
+    {
+        $guest->refresh();
+        $this->assertNull($guest->customer_id, 'The refused write hands the guest cart to no account.');
+        $this->assertSame($token, data_get($guest->metadata, 'guest_token'), 'The guest cart still answers to the device\'s token.');
+        $this->assertSame($contents, $this->contents($guest));
+    }
+
+    private function coupon(string $code, int $minQuantity): Discount
+    {
+        return Discount::query()->create([
+            'code' => $code, 'is_active' => true, 'type' => DiscountType::Percentage, 'value' => 10,
+            'apply_to' => DiscountApplyTo::Order->value, 'min_required' => DiscountRequirement::Quantity->value, 'min_required_value' => $minQuantity,
+            'eligibility' => DiscountEligibility::Everyone->value, 'usage_limit' => 10, 'total_use' => 0,
+            'start_at' => now()->subDay(), 'end_at' => now()->addDay(),
+        ]);
     }
 
     /**

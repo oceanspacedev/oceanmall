@@ -21,6 +21,7 @@ declare(strict_types=1);
  *        php cart-race-actor.php guest-add <product id> <guest cart token> <quantity>   (a guest's add to cart)
  *        php cart-race-actor.php guest-buy-now <product id> <guest cart token>   (a guest's Beli sekarang, no cart shown)
  *        php cart-race-actor.php web-add <product id> <session id> <quantity>   (a web guest's add to cart, in that database session)
+ *        php cart-race-actor.php web-post-add <product id> <session id> <quantity>   (POST /cart from that browser session, its cookie as a browser sends it)
  *        php cart-race-actor.php web-login <session id> <email> <password>   (POST /login from that browser session)
  *        php cart-race-actor.php app-remove-coupon <user id> <shown cart id>   (the app's DELETE /api/v1/cart/coupon)
  */
@@ -121,6 +122,32 @@ try {
 
             return ['status' => 200, 'cart_id' => $session->get((string) config('shopper.cart.session.key', 'shopper_cart'))];
         })(),
+        'web-post-add' => (static function () use ($app, $id, $subjectId, $argv): array {
+            // The storefront's add (POST /cart), sent with the browser
+            // session's cookie as a browser sends it (encrypted), against
+            // database sessions as in production.
+            config(['session.driver' => 'database']);
+            $app['session']->forgetDrivers();
+            $app->forgetInstance('session.store');
+            $app['auth']->forgetGuards();
+            $cookie = (string) config('session.cookie');
+            $encrypter = $app['encrypter'];
+            $response = $app->make(HttpKernel::class)->handle(Request::create(
+                '/cart',
+                'POST',
+                ['product_id' => (int) $id, 'quantity' => (int) ($argv[4] ?? 1)],
+                cookies: [$cookie => $encrypter->encrypt(CookieValuePrefix::create($cookie, $encrypter->getKey()).$subjectId, false)],
+                server: ['HTTP_ACCEPT' => 'text/html'],
+            ));
+            $session = $app['session']->driver();
+            $errors = $session->get('errors');
+
+            return [
+                'status' => $response->getStatusCode(),
+                'errors' => is_object($errors) && method_exists($errors, 'getMessages') ? $errors->getMessages() : [],
+                'cart_id' => $session->get((string) config('shopper.cart.session.key', 'shopper_cart')),
+            ];
+        })(),
         'web-login' => (static function () use ($app, $id, $subjectId, $argv): array {
             // The storefront's sign-in (POST /login), sent with the browser
             // session's cookie as a browser sends it (encrypted), against
@@ -144,6 +171,8 @@ try {
                 'status' => $response->getStatusCode(),
                 'user_id' => $user?->getKey(),
                 'cart_id' => $user === null ? null : Cart::query()->where('customer_id', $user->getKey())->whereNull('completed_at')->value('id'),
+                // The signed-in session the browser holds from now on.
+                'session_id' => $app['session']->driver()->getId(),
             ];
         })(),
         'app-remove-coupon' => (static function (User $user) use ($app, $subjectId): array {

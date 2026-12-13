@@ -167,6 +167,175 @@ final class AppBuyNowTest extends TestCase
     }
 
     /**
+     * The app showed the account's cart empty (it has an id); the website
+     * then put three shirts in it. Before, Buy Now with that id replaced
+     * them: only the identity was compared. The screen sends the cart's
+     * content revision it showed (`cart_revision`).
+     */
+    public function test_lines_added_since_the_screen_showed_the_cart_empty_are_kept(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        $shown = $this->getJson('/api/v1/cart')->assertOk()->assertJsonCount(0, 'data.lines')->json('data');
+        $this->assertNotNull($shown['id']);
+        $this->assertIsString($shown['revision'] ?? null);
+        $this->postJson('/api/v1/cart/items', ['product_id' => $this->shirt->id, 'quantity' => 3])->assertOk();
+
+        $this->postJson('/api/v1/cart/buy-now', ['product_id' => $this->mug->id, 'quantity' => 1, 'cart_id' => $shown['id'], 'cart_revision' => $shown['revision']])
+            ->assertStatus(409);
+
+        $this->assertSame([$this->shirt->id => 3], $this->contents(Cart::query()->findOrFail($shown['id'])));
+    }
+
+    public function test_a_cart_changed_since_the_screen_showed_it_is_kept_until_it_is_shown_again(): void
+    {
+        $cart = $this->signedInCartWith([[$this->shirt, 1]]);
+        $shown = $this->getJson('/api/v1/cart')->assertOk()->json('data');
+        // Another device adds two more.
+        $this->postJson('/api/v1/cart/items', ['product_id' => $this->shirt->id, 'quantity' => 2])->assertOk();
+
+        $this->postJson('/api/v1/cart/buy-now', ['product_id' => $this->mug->id, 'quantity' => 1, 'cart_id' => $cart->id, 'cart_revision' => $shown['revision']])
+            ->assertStatus(409);
+        $this->assertSame([$this->shirt->id => 3], $this->contents($cart));
+
+        $again = $this->getJson('/api/v1/cart')->assertOk()->json('data');
+        $this->assertNotSame($shown['revision'], $again['revision']);
+        $this->postJson('/api/v1/cart/buy-now', ['product_id' => $this->mug->id, 'quantity' => 1, 'cart_id' => $cart->id, 'cart_revision' => $again['revision']])
+            ->assertOk();
+        $this->assertSame([$this->mug->id => 1], $this->contents($cart));
+    }
+
+    public function test_an_app_build_that_sends_no_revision_buys_as_before(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        $id = $this->getJson('/api/v1/cart')->assertOk()->json('data.id');
+        $this->postJson('/api/v1/cart/items', ['product_id' => $this->shirt->id, 'quantity' => 3])->assertOk();
+
+        $this->postJson('/api/v1/cart/buy-now', ['product_id' => $this->mug->id, 'quantity' => 1, 'cart_id' => $id])->assertOk();
+
+        $this->assertSame([$this->mug->id => 1], $this->contents(Cart::query()->findOrFail($id)));
+    }
+
+    /**
+     * The device still holds a guest cart (X-Cart-Token) beside the
+     * account's: the next cart read merges it in. Before, Buy Now left it,
+     * and GET /cart then turned the one shirt bought into four.
+     */
+    public function test_buy_now_absorbs_the_guest_cart_so_the_next_cart_read_keeps_the_quantity(): void
+    {
+        $token = (string) Str::uuid();
+        $guest = $this->guestCartWith($token, [[$this->shirt, 3]]);
+        $buyer = User::factory()->create();
+        $account = $this->accountCartWith($buyer, [[$this->shirt, 1]]);
+        Sanctum::actingAs($buyer);
+
+        $this->withHeader('X-Cart-Token', $token)
+            ->postJson('/api/v1/cart/buy-now', ['product_id' => $this->shirt->id, 'quantity' => 1, 'cart_id' => $account->id])
+            ->assertOk()
+            ->assertJsonPath('data.id', $account->id)
+            ->assertJsonPath('data.lines.0.quantity', 1);
+
+        $this->assertNull(Cart::query()->find($guest->id), 'The guest cart went with the account cart\'s other lines.');
+        $this->withHeader('X-Cart-Token', $token)->getJson('/api/v1/cart')
+            ->assertOk()
+            ->assertJsonPath('data.id', $account->id)
+            ->assertJsonCount(1, 'data.lines')
+            ->assertJsonPath('data.lines.0.quantity', 1);
+        $this->assertSame([$this->shirt->id => 1], $this->contents($account));
+    }
+
+    public function test_buy_now_without_an_account_cart_absorbs_the_guest_cart(): void
+    {
+        $token = (string) Str::uuid();
+        $guest = $this->guestCartWith($token, [[$this->shirt, 3]]);
+        Sanctum::actingAs($buyer = User::factory()->create());
+
+        $id = $this->withHeader('X-Cart-Token', $token)
+            ->postJson('/api/v1/cart/buy-now', ['product_id' => $this->mug->id, 'quantity' => 1, 'cart_id' => null])
+            ->assertOk()
+            ->json('data.id');
+
+        $this->assertNull(Cart::query()->find($guest->id));
+        $this->withHeader('X-Cart-Token', $token)->getJson('/api/v1/cart')->assertOk()->assertJsonPath('data.id', $id)->assertJsonCount(1, 'data.lines');
+        $this->assertSame([$id], Cart::query()->where('customer_id', $buyer->id)->whereNull('completed_at')->pluck('id')->all());
+        $this->assertSame([$this->mug->id => 1], $this->contents(Cart::query()->findOrFail($id)));
+    }
+
+    public function test_a_refused_buy_keeps_the_guest_cart_too(): void
+    {
+        $token = (string) Str::uuid();
+        $guest = $this->guestCartWith($token, [[$this->shirt, 3]]);
+        $buyer = User::factory()->create();
+        $account = $this->accountCartWith($buyer, [[$this->shirt, 1]]);
+        Sanctum::actingAs($buyer);
+
+        $this->withHeader('X-Cart-Token', $token)
+            ->postJson('/api/v1/cart/buy-now', ['product_id' => $this->mug->id, 'quantity' => 5, 'cart_id' => $account->id])
+            ->assertStatus(422);
+
+        $this->assertSame([$this->shirt->id => 3], $this->contents($guest));
+        $this->assertSame([$this->shirt->id => 1], $this->contents($account));
+    }
+
+    /**
+     * Before, the cart was created before the price and stock were
+     * checked: a refused first buy left an empty cart behind.
+     */
+    public function test_a_refused_first_buy_leaves_no_cart(): void
+    {
+        $dollar = Currency::query()->where('code', 'USD')->first()
+            ?? Currency::factory()->create(['code' => 'USD', 'name' => 'US Dollar', 'symbol' => '$', 'format' => '$1,234.56']);
+        $dollarOnly = $this->product(stock: 5, price: 699, currency: $dollar);
+        Sanctum::actingAs($buyer = User::factory()->create());
+
+        $this->postJson('/api/v1/cart/buy-now', ['product_id' => $dollarOnly->id, 'quantity' => 1, 'cart_id' => null])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Harga produk belum tersedia.');
+        $this->postJson('/api/v1/cart/buy-now', ['product_id' => $this->mug->id, 'quantity' => 5, 'cart_id' => null])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Stok tidak mencukupi.');
+        $this->assertSame(0, Cart::query()->where('customer_id', $buyer->id)->count(), 'No empty account cart.');
+
+        $token = (string) Str::uuid();
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('X-Cart-Token', $token)
+            ->postJson('/api/v1/cart/buy-now', ['product_id' => $dollarOnly->id, 'quantity' => 1, 'cart_id' => null])
+            ->assertStatus(422);
+        $this->assertSame(0, Cart::query()->whereNull('customer_id')->count(), 'No empty guest cart.');
+    }
+
+    /**
+     * @param  list<array{0: Product, 1: int}>  $lines
+     */
+    private function guestCartWith(string $token, array $lines): Cart
+    {
+        $cart = Cart::query()->create(['currency_code' => 'IDR', 'zone_id' => $this->zone->id, 'metadata' => ['guest_token' => $token]]);
+        $this->fill($cart, $lines);
+
+        return $cart;
+    }
+
+    /**
+     * @param  list<array{0: Product, 1: int}>  $lines
+     */
+    private function accountCartWith(User $buyer, array $lines): Cart
+    {
+        $cart = Cart::query()->create(['currency_code' => 'IDR', 'zone_id' => $this->zone->id, 'customer_id' => $buyer->id]);
+        $this->fill($cart, $lines);
+
+        return $cart;
+    }
+
+    /**
+     * @param  list<array{0: Product, 1: int}>  $lines
+     */
+    private function fill(Cart $cart, array $lines): void
+    {
+        foreach ($lines as [$product, $quantity]) {
+            $cart->lines()->create(['purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'quantity' => $quantity, 'unit_price_amount' => (int) $product->getPrice('IDR')?->amount]);
+        }
+    }
+
+    /**
      * @param  list<array{0: Product, 1: int}>  $lines
      */
     private function signedInCartWith(array $lines): Cart

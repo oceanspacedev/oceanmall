@@ -417,6 +417,29 @@ describe('checkout-helpers: buy now', () => {
     });
   });
 
+  it('sends the content revision of the cart the screen shows', () => {
+    // An empty cart with an id has a revision too: lines another device added since are kept.
+    assert.deepEqual(buyNowBody({ productId: 5, quantity: 1 }, { id: 41, revision: 'e3b0c442' }), {
+      product_id: 5,
+      quantity: 1,
+      cart_id: 41,
+      cart_revision: 'e3b0c442',
+    });
+  });
+
+  it('sends no revision for a cart read from an API that predates it', () => {
+    assert.deepEqual(buyNowBody({ productId: 5, quantity: 1 }, { id: 41, revision: null }), {
+      product_id: 5,
+      quantity: 1,
+      cart_id: 41,
+    });
+    assert.deepEqual(buyNowBody({ productId: 5, quantity: 1 }, { id: 41 }), {
+      product_id: 5,
+      quantity: 1,
+      cart_id: 41,
+    });
+  });
+
   it('says it showed no cart (null) when the screen has not read one', () => {
     assert.deepEqual(buyNowBody({ productId: 5, quantity: 1 }, null), {
       product_id: 5,

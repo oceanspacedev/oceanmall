@@ -17,6 +17,7 @@ declare(strict_types=1);
  *        php cart-race-actor.php current-cart <user id>     (the app's cart, no guest token)
  *        php cart-race-actor.php place-order <user id> <payment method id>   (the app's place order)
  *        php cart-race-actor.php delete-account <user id>   (the customer deletes the account)
+ *        php cart-race-actor.php buy-now <user id> <product id> <shown cart id|null> <guest cart token>   (the app's Beli sekarang)
  */
 
 use App\Actions\Account\DeleteCustomerAccount;
@@ -68,6 +69,19 @@ try {
         'login-merge' => ['outcome' => resolve(CustomerCart::class)->current(User::query()->findOrFail($id), (string) $subjectId)->id],
         'current-cart' => ['outcome' => resolve(CustomerCart::class)->current(User::query()->findOrFail($id))->id],
         'delete-account' => ['outcome' => var_export(resolve(DeleteCustomerAccount::class)->handle(User::query()->findOrFail($id)), true)],
+        'buy-now' => (static function (User $user) use ($app, $subjectId, $argv): array {
+            Sanctum::actingAs($user);
+            $shown = $argv[4] ?? 'null';
+            $response = $app->make(HttpKernel::class)->handle(Request::create(
+                '/api/v1/cart/buy-now',
+                'POST',
+                server: ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json', 'HTTP_X_CART_TOKEN' => (string) ($argv[5] ?? '')],
+                content: (string) json_encode(['product_id' => (int) $subjectId, 'quantity' => 1, 'cart_id' => $shown === 'null' ? null : (int) $shown]),
+            ));
+            $body = json_decode((string) $response->getContent(), true);
+
+            return ['status' => $response->getStatusCode(), 'cart_id' => $body['data']['id'] ?? null, 'message' => $body['message'] ?? null];
+        })(User::query()->findOrFail($id)),
         'place-order' => (static function (User $user) use ($app, $subjectId): array {
             Sanctum::actingAs($user);
             $response = $app->make(HttpKernel::class)->handle(Request::create(

@@ -172,6 +172,87 @@ final class ReturnableQuantityTest extends TestCase
     }
 
     /**
+     * A paid order still being shipped: the first warehouse's parcel of one
+     * unit arrived, the second warehouse's two units still wait to ship.
+     * Before, those two counted as delivered: the customer returned three,
+     * staff approved and restocked [1, 2], and the second warehouse got two
+     * saleable units that were still reserved for the parcel.
+     */
+    public function test_units_of_a_parcel_still_waiting_to_ship_are_not_returnable(): void
+    {
+        [$order, $line] = $this->partlyDeliveredOrder(secondStatus: 'pending');
+        Sanctum::actingAs($this->customer);
+
+        $this->postJson("/api/v1/orders/{$order->number}/returns", $this->returnForm($line, 3))
+            ->assertStatus(422)
+            ->assertJsonPath('message', __('Jumlah retur untuk :name melebihi sisa qty yang tersedia (:remaining).', ['name' => 'Kaos', 'remaining' => 1]));
+        $this->assertSame(0, OrderReturnRequest::query()->count());
+
+        $this->postJson("/api/v1/orders/{$order->number}/returns", $this->returnForm($line, 1))->assertCreated();
+    }
+
+    public function test_staff_cannot_approve_or_restock_units_of_a_parcel_still_waiting_to_ship(): void
+    {
+        [$order, $line] = $this->partlyDeliveredOrder(secondStatus: 'pending');
+        $staff = User::factory()->create();
+        $requested = $this->returnRequest($order, [[$line, 3]], OrderReturnRequest::STATUS_REQUESTED);
+
+        $this->assertRefused(fn () => resolve(ProcessReturnRequest::class)->approve($requested, $staff));
+        $this->assertSame(OrderReturnRequest::STATUS_REQUESTED, $requested->fresh()->status);
+
+        $approved = $this->returnRequest($order, [[$line, 3]]);
+        $this->assertRefused(fn () => resolve(ProcessReturnRequest::class)->restock($approved, $staff));
+        $this->assertRefused(fn () => resolve(ProcessReturnRequest::class)->restock($approved, $staff, $this->second->id), 'The pending parcel\'s warehouse is not credited either.');
+
+        $this->assertSame([0, 0], $this->stock(), 'Not [1, 2]: the two pending units are still reserved for shipment.');
+    }
+
+    public function test_units_on_their_way_or_sent_back_to_the_store_are_not_returnable(): void
+    {
+        foreach (['in_transit', 'returned', 'delivery_failed'] as $status) {
+            [$order, $line] = $this->partlyDeliveredOrder(secondStatus: $status);
+            $return = $this->returnRequest($order, [[$line, 3]], OrderReturnRequest::STATUS_REQUESTED);
+
+            $this->assertRefused(fn () => resolve(ProcessReturnRequest::class)->approve($return, User::factory()->create()), "A {$status} parcel did not reach the customer.");
+        }
+    }
+
+    /**
+     * A completed order was received: staff completed it (a parcel no
+     * provider tracks keeps its last status) or the customer confirmed it.
+     * Every parcel that left the warehouse counts.
+     */
+    public function test_a_completed_order_counts_every_parcel_that_shipped(): void
+    {
+        $order = $this->order();
+        $line = $this->line($order, 3);
+        $this->parcel($order, $this->first, 1, 'in_transit');
+        $this->parcel($order, $this->second, 2, 'labeled');
+        Sanctum::actingAs($this->customer);
+
+        $this->postJson("/api/v1/orders/{$order->number}/returns", $this->returnForm($line, 3))->assertCreated();
+        $return = OrderReturnRequest::query()->sole();
+        $staff = User::factory()->create();
+        resolve(ProcessReturnRequest::class)->approve($return, $staff);
+        resolve(ProcessReturnRequest::class)->restock($return, $staff);
+
+        $this->assertSame([1, 2], $this->stock());
+    }
+
+    /**
+     * @return array{0: Order, 1: OrderItem}
+     */
+    private function partlyDeliveredOrder(string $secondStatus): array
+    {
+        $order = $this->order(OrderStatus::Processing, ShippingStatus::PartiallyDelivered);
+        $line = $this->line($order, 3);
+        $this->parcel($order, $this->first, 1);
+        $this->parcel($order, $this->second, 2, $secondStatus);
+
+        return [$order, $line];
+    }
+
+    /**
      * One line of three units: $firstShips from the first warehouse (a
      * delivered parcel), the rest in a parcel from the second warehouse.
      *
@@ -187,16 +268,16 @@ final class ReturnableQuantityTest extends TestCase
         return [$order, $line];
     }
 
-    private function order(): Order
+    private function order(OrderStatus $status = OrderStatus::Completed, ShippingStatus $shipping = ShippingStatus::Delivered): Order
     {
         return Order::factory()->create([
             'number' => 'ORD-RET-'.uniqid(),
             'customer_id' => $this->customer->id,
             'currency_code' => 'IDR',
             'price_amount' => 150000,
-            'status' => OrderStatus::Completed,
+            'status' => $status,
             'payment_status' => PaymentStatus::Paid,
-            'shipping_status' => ShippingStatus::Delivered,
+            'shipping_status' => $shipping,
             'created_at' => now()->subDays(3),
             'updated_at' => now()->subDay(),
         ]);
@@ -243,14 +324,21 @@ final class ReturnableQuantityTest extends TestCase
         return ['reason' => 'damaged', 'description' => 'Rusak', 'items' => [['order_item_id' => $line->id, 'qty' => $qty]]];
     }
 
+    /**
+     * PHPUnit's own failure is a RuntimeException too: it is asserted
+     * outside the try, never caught as the refusal.
+     */
     private function assertRefused(callable $action, string $message = ''): void
     {
+        $refused = false;
+
         try {
             $action();
-            $this->fail($message !== '' ? $message : 'The return went through.');
         } catch (RuntimeException) {
-            $this->addToAssertionCount(1);
+            $refused = true;
         }
+
+        $this->assertTrue($refused, $message !== '' ? $message : 'The return went through.');
     }
 
     /**

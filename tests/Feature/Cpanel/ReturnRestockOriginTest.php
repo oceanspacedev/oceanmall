@@ -6,6 +6,7 @@ namespace Tests\Feature\Cpanel;
 
 use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Livewire\Shopper\OrderFinanceOpsPanel;
+use App\Livewire\Shopper\Pages\OrderReturns;
 use App\Models\OrderReturnRequest;
 use App\Models\OrderShipment;
 use App\Models\Product;
@@ -123,6 +124,121 @@ final class ReturnRestockOriginTest extends TestCase
             ->call('restockReturn', $return->id);
 
         $this->assertSame([1, 2], $this->stock(), 'Not all three units at the default warehouse.');
+    }
+
+    /**
+     * A and B each delivered two units of one variant; the customer returned
+     * three. Neither warehouse shipped three and three is not all four, so
+     * the restock cannot pick the warehouses itself: staff split it.
+     * Before, no selection, A and B were all refused and the approved
+     * return could never be restocked.
+     */
+    public function test_staff_split_a_partial_return_over_the_warehouses_that_shipped_it(): void
+    {
+        [$order, $line] = $this->orderOfFourUnitsTwoFromEachWarehouse();
+        $return = $this->approvedReturn($order, [[$line, 3]]);
+        $staff = User::factory()->create();
+
+        $this->assertRefusedWith(__('Barang retur ini dikirim dari beberapa gudang. Pilih gudang penerima untuk mengembalikan stoknya.'), fn () => resolve(ProcessReturnRequest::class)->restock($return, $staff));
+
+        resolve(ProcessReturnRequest::class)->restock($return, $staff, split: [$line->id => [$this->first->id => 2, $this->second->id => 1]]);
+
+        $this->assertSame([2, 1], $this->stock());
+        $this->assertSame(OrderReturnRequest::STATUS_RESTOCKED, $return->fresh()->status);
+    }
+
+    public function test_a_split_credits_each_warehouse_at_most_what_it_shipped_and_adds_up_to_the_return(): void
+    {
+        [$order, $line] = $this->orderOfFourUnitsTwoFromEachWarehouse();
+        $return = $this->approvedReturn($order, [[$line, 3]]);
+        $staff = User::factory()->create();
+
+        foreach ([
+            'more than A shipped' => [$this->first->id => 3],
+            'less than returned' => [$this->first->id => 1, $this->second->id => 1],
+            'more than returned' => [$this->first->id => 2, $this->second->id => 2],
+            'a warehouse that shipped none' => [$this->first->id => 2, Inventory::factory()->create(['country_id' => $this->first->country_id])->id => 1],
+        ] as $case => $split) {
+            $this->assertRefusedWith(null, fn () => resolve(ProcessReturnRequest::class)->restock($return, $staff, split: [$line->id => $split]), $case);
+        }
+
+        $this->assertSame([0, 0], $this->stock(), 'A refused split credits nothing.');
+        $this->assertSame(OrderReturnRequest::STATUS_APPROVED, $return->fresh()->status);
+
+        // A unit already back at A leaves one to split there.
+        resolve(ProcessReturnRequest::class)->restock($this->approvedReturn($order, [[$line, 1]]), $staff, $this->first->id);
+        $this->assertRefusedWith(null, fn () => resolve(ProcessReturnRequest::class)->restock($return, $staff, split: [$line->id => [$this->first->id => 2, $this->second->id => 1]]), 'A had one unit left');
+        resolve(ProcessReturnRequest::class)->restock($return, $staff, split: [$line->id => [$this->first->id => 1, $this->second->id => 2]]);
+        $this->assertSame([2, 2], $this->stock());
+    }
+
+    public function test_the_returns_page_restocks_the_split_staff_entered(): void
+    {
+        [$order, $line] = $this->orderOfFourUnitsTwoFromEachWarehouse();
+        $return = $this->approvedReturn($order, [[$line, 3]]);
+
+        Livewire::actingAs($this->admin())
+            ->test(OrderReturns::class)
+            ->set('statusFilter', OrderReturnRequest::STATUS_APPROVED)
+            ->callTableAction('restockReturn', $return, data: ['split' => [
+                'item_'.$line->id => ['inventory_'.$this->first->id => 2, 'inventory_'.$this->second->id => 1],
+            ]])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame([2, 1], $this->stock());
+        $this->assertSame(OrderReturnRequest::STATUS_RESTOCKED, $return->fresh()->status);
+    }
+
+    /**
+     * One line of four units of the variant: two shipped (and delivered)
+     * from each warehouse.
+     *
+     * @return array{0: Order, 1: OrderItem}
+     */
+    private function orderOfFourUnitsTwoFromEachWarehouse(): array
+    {
+        $order = Order::factory()->create([
+            'number' => 'ORD-RMA-'.uniqid(),
+            'customer_id' => User::factory()->create()->id,
+            'currency_code' => 'IDR',
+            'price_amount' => 200000,
+            'status' => OrderStatus::Completed,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Delivered,
+        ]);
+        $line = OrderItem::query()->create([
+            'order_id' => $order->id,
+            'product_type' => $this->variant->getMorphClass(),
+            'product_id' => $this->variant->id,
+            'name' => 'Kaos',
+            'sku' => 'KAOS-4',
+            'quantity' => 4,
+            'unit_price_amount' => 50000,
+        ]);
+
+        foreach ([$this->first->id, $this->second->id] as $inventoryId) {
+            $shipment = OrderShipment::query()->create(['order_id' => $order->id, 'inventory_id' => $inventoryId, 'status' => 'delivered', 'cost' => 15000]);
+            $shipment->lines()->create(['purchasable_type' => $this->variant->getMorphClass(), 'purchasable_id' => $this->variant->id, 'qty' => 2]);
+        }
+
+        return [$order, $line];
+    }
+
+    private function assertRefusedWith(?string $expected, callable $action, string $case = ''): void
+    {
+        $refusal = null;
+
+        try {
+            $action();
+        } catch (RuntimeException $e) {
+            $refusal = $e->getMessage();
+        }
+
+        $this->assertNotNull($refusal, 'The restock went through'.($case !== '' ? ': '.$case : '').'.');
+
+        if ($expected !== null) {
+            $this->assertSame($expected, $refusal);
+        }
     }
 
     /**

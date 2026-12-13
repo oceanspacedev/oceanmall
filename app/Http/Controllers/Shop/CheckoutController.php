@@ -40,6 +40,7 @@ use App\Shipping\SelectedRate;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
 use App\Support\CartGone;
+use App\Support\CartOwner;
 use App\Support\CartPricing;
 use App\Support\CheckoutChanged;
 use App\Support\CheckoutCurrency;
@@ -78,23 +79,49 @@ final class CheckoutController extends Controller
 
     public function index(Request $request): RedirectResponse|Response
     {
-        $cart = resolve(CartSessionManager::class)->current();
+        $persistAddress = resolve(PersistUserShippingAddress::class);
 
-        if (! $cart || $cart->lines->isEmpty()) {
-            return redirect()->route('shop.cart');
-        }
+        // The session's cart cleaned, priced and given the default address
+        // while it is held and checked as the session's (CartOwner::read()):
+        // the page shows the lines, coupon and address it held then. Quotes
+        // below read no line of it again.
+        [$cart, $notices, $context, $stored] = CartOwner::web()->read(static function (?Cart $cart) use ($persistAddress): array {
+            if (! $cart instanceof Cart || $cart->lines()->doesntExist()) {
+                return [null, [], null, null];
+            }
 
-        $notices = resolve(RefreshCartLines::class)->handle($cart);
+            $notices = resolve(RefreshCartLines::class)->handle($cart);
+            // The cart as stored now, priced in memory: the page writes no pricing row.
+            $pricing = resolve(CartPricing::class);
+            $context = $pricing->quote($cart);
+            $stored = CartCheckout::of($cart);
+
+            // Returning customers: reuse default saved address (incl. district)
+            // so they land on shipping rates instead of retyping the form.
+            if ($cart->lines->isNotEmpty() && $stored->shipping_address === null && ($user = Auth::user())) {
+                $defaultAddress = $user->addresses()
+                    ->where('shipping_default', true)
+                    ->orderByDesc('updated_at')
+                    ->first()
+                    ?? $user->addresses()->orderByDesc('updated_at')->first();
+                $applied = $defaultAddress !== null ? $persistAddress->toCheckoutShippingAddress($defaultAddress) : null;
+
+                if ($applied !== null) {
+                    $applied['country_id'] ??= ZoneSessionManager::ensureSession()?->countryId;
+                    $stored->applyDefaultAddress($cart, $applied);
+                    // The cart address drives the tax and the order address.
+                    $context = $pricing->quote($cart);
+                }
+            }
+
+            return [$cart, $notices, $context, $stored];
+        });
 
         if ($notices !== []) {
             Inertia::flash('toast', ['type' => 'info', 'message' => implode(' ', $notices)]);
         }
 
-        // The cart as stored now, priced in memory: the page writes no pricing row.
-        $pricing = resolve(CartPricing::class);
-        $context = $pricing->quote($cart);
-
-        if ($cart->lines->isEmpty()) {
+        if (! $cart instanceof Cart || $cart->lines->isEmpty() || ! $stored instanceof CartCheckout) {
             return redirect()->route('shop.cart');
         }
 
@@ -106,27 +133,6 @@ final class CheckoutController extends Controller
         }
 
         session()->put('checkout_cart_id', $cart->id);
-
-        $stored = CartCheckout::of($cart);
-        $persistAddress = resolve(PersistUserShippingAddress::class);
-
-        // Returning customers: reuse default saved address (incl. district)
-        // so they land on shipping rates instead of retyping the form.
-        if ($stored->shipping_address === null && ($user = Auth::user())) {
-            $defaultAddress = $user->addresses()
-                ->where('shipping_default', true)
-                ->orderByDesc('updated_at')
-                ->first()
-                ?? $user->addresses()->orderByDesc('updated_at')->first();
-            $applied = $defaultAddress !== null ? $persistAddress->toCheckoutShippingAddress($defaultAddress) : null;
-
-            if ($applied !== null) {
-                $applied['country_id'] ??= ZoneSessionManager::ensureSession()?->countryId;
-                $stored->applyDefaultAddress($cart, $applied);
-                // The cart address drives the tax and the order address.
-                $context = $pricing->quote($cart);
-            }
-        }
 
         $checkout = CheckoutSession::of($cart, $stored);
         $shippingAddress = data_get($checkout, 'shipping_address');
@@ -454,7 +460,7 @@ final class CheckoutController extends Controller
         // the previous address's rate. The same address saved again (a saved
         // address tapped once more) keeps what was picked for it. The
         // address book and the cart are written together, or neither.
-        if (resolve(SaveCheckoutAddress::class)->handle($user instanceof User ? $user : null, $cart, $data)) {
+        if (resolve(SaveCheckoutAddress::class)->handle($user instanceof User ? $user : null, $cart, $data, CartOwner::web()->confirmHeld(...))) {
             ConfirmFirstAttempts::dropForm();
             session()->forget(CheckoutSession::PAYMENT);
         }

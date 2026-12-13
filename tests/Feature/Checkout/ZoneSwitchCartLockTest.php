@@ -99,7 +99,14 @@ final class ZoneSwitchCartLockTest extends TestCase
         $this->assertGreaterThan($base, $events[$delete][1], 'The switch deleted the adjustments outside a transaction: nothing held the cart.');
 
         for ($begin = $delete; $begin >= 0 && ! ($events[$begin][0] === 'begin' && $events[$begin][1] === $base + 1); $begin--);
-        $statements = array_values(array_filter(array_slice($events, $begin + 1, $delete - $begin), static fn (array $event): bool => $event[0] === 'sql'));
+        // Only the owner (the customer's users row) and the lookup of its
+        // cart come before the cart lock (CartOwner).
+        $statements = array_values(array_filter(
+            array_slice($events, $begin + 1, $delete - $begin),
+            static fn (array $event): bool => $event[0] === 'sql'
+                && preg_match('/^select "id" from "users" where "users"\."id" = \? limit 1( for no key update| for update)?$/', $event[2]) !== 1
+                && ! (str_starts_with($event[2], 'select * from "sh_carts" where ') && ! str_contains($event[2], ' for update')),
+        ));
 
         $this->assertMatchesRegularExpression('/^select "id" from "sh_carts" where "sh_carts"\."id" = \? limit 1( for update)?$/', $statements[0][2] ?? '', 'The switch holds the cart before it writes.');
         $this->assertSame($cart->id, $statements[0][3][0] ?? null);
@@ -108,10 +115,12 @@ final class ZoneSwitchCartLockTest extends TestCase
 
     /**
      * A login on another tab merged the session's guest cart into the
-     * customer's cart and deleted it after the switch checked it was the
-     * page's cart (WebCart::shown()) and before the switch held it: the
-     * switch has no cart to move. Before, it answered 404
-     * (ModelNotFoundException).
+     * customer's cart and deleted it after the switch looked the session's
+     * cart up and before it held it (CartOwner::write()): the switch moves
+     * nothing and changes no zone; the page is sent back to reload (the
+     * cart it showed is gone). Before round 18 it answered 404
+     * (ModelNotFoundException); until round 24 it switched the zone of a
+     * session whose cart was no longer the one the page showed.
      */
     public function test_a_country_switch_whose_guest_cart_a_login_merged_meanwhile_moves_nothing(): void
     {
@@ -119,9 +128,9 @@ final class ZoneSwitchCartLockTest extends TestCase
         $guest->lines()->create(['purchasable_type' => $this->product->getMorphClass(), 'purchasable_id' => $this->product->id, 'quantity' => 1, 'unit_price_amount' => 50000]);
         $merged = false;
 
-        // The switch's transaction is the one that holds the cart.
-        Event::listen(TransactionBeginning::class, static function () use ($guest, &$merged): void {
-            if ($merged) {
+        // Right after the switch looked the session's cart up, before it holds it.
+        Event::listen(QueryExecuted::class, static function (QueryExecuted $query) use ($guest, &$merged): void {
+            if ($merged || ! str_starts_with($query->sql, 'select * from "sh_carts" where "completed_at" is null and "sh_carts"."id" = ?')) {
                 return;
             }
 
@@ -133,10 +142,13 @@ final class ZoneSwitchCartLockTest extends TestCase
         $this->withSession(['zone_country_code' => 'ID', (string) config('shopper.cart.session.key', 'shopper_cart') => $guest->id])
             ->patch(route('shop.zone.update'), ['cart_id' => $guest->id, 'country_code' => 'TL'])
             ->assertRedirect()
-            ->assertSessionHasNoErrors();
+            ->assertSessionHasErrors('cart');
 
         $this->assertTrue($merged, 'The switch read the session cart.');
-        $this->assertSame('TL', session('zone_country_code'));
-        $this->assertSame(0, Cart::query()->count());
+        $this->assertSame('ID', session('zone_country_code'));
+        // SQLite has one session: the stand-in merge ran inside the switch's
+        // transaction and rolled back with it. Nothing was moved.
+        $this->assertSame('IDR', Cart::query()->whereKey($guest->id)->value('currency_code'));
+        $this->assertNull(Cart::query()->whereKey($guest->id)->value('zone_id'));
     }
 }

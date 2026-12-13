@@ -140,6 +140,22 @@ final readonly class ShownCart
     }
 
     /**
+     * The same comparison for a write that holds the requester's cart
+     * (CartOwner::write()): $cart as held, or null when the requester has
+     * none, which only a screen that showed none may act on.
+     *
+     * @throws CartChanged
+     */
+    public function confirm(?Cart $cart): void
+    {
+        if ($cart instanceof Cart) {
+            $this->confirmHeld($cart);
+        } elseif (! $this->shows(null)) {
+            throw new CartChanged;
+        }
+    }
+
+    /**
      * confirmHeld() for a cart writer to run once it holds the cart
      * (ChangeCartLines, ApplyCartCoupon, RemoveCartCoupon).
      *

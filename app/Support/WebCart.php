@@ -23,8 +23,9 @@ use Shopper\Cart\Models\Cart;
  * Reading never creates a cart: the first add does (cartSession()).
  *
  * Reads bind on their own; a cart-wide write from a page (empty the cart,
- * a coupon, the address, a payment prepared, the country switch) acts
- * through shown(), only on the cart that page showed.
+ * a coupon, the address, a payment prepared, the country switch) acts only
+ * on the cart that page showed (shown(), or confirmShown() on the cart
+ * CartOwner::write() holds).
  */
 final readonly class WebCart
 {
@@ -77,11 +78,25 @@ final readonly class WebCart
         }
 
         $cart = $this->current();
+        self::confirmShown($request, $cart);
+
+        return $cart;
+    }
+
+    /**
+     * shown()'s comparison for a write that holds the session's cart
+     * (CartOwner::write()): $cart as held, null when the session has none.
+     *
+     * @throws CartChanged
+     */
+    public static function confirmShown(Request $request, ?Cart $cart): void
+    {
+        if (! $request->exists('cart_id')) {
+            throw CartChanged::outdatedPage();
+        }
 
         if ((int) $request->input('cart_id') !== (int) $cart?->id) {
             throw new CartChanged;
         }
-
-        return $cart;
     }
 }

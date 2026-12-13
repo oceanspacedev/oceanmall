@@ -17,6 +17,7 @@ use App\Models\ProductVariant;
 use App\Models\User;
 use App\Support\CartChanged;
 use App\Support\CartGone;
+use App\Support\CartOwner;
 use App\Support\CartPricing;
 use App\Support\CustomerCart;
 use App\Support\CustomerCatalogPresenter;
@@ -25,6 +26,7 @@ use App\Support\NoPriceInCartCurrency;
 use App\Support\ShownCart;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Shopper\Cart\Exceptions\CartCompletedException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Exceptions\InvalidDiscountException;
@@ -43,39 +45,36 @@ final class CartController extends Controller
     ) {}
 
     /**
-     * The cart the app shows. `read_only=1` (the read after a refused Buy
-     * Now) answers with the cart a cart-wide write acts on as stored
-     * (ShownCart::find()): the guest cart is not merged, no cart is created,
-     * and no line, price or coupon is cleaned, so the refusal still changed
-     * nothing after it. Otherwise the guest cart is merged into the
-     * account's, and the lines are cleaned (RefreshCartLines).
+     * The cart the app shows, serialized in the transaction that checked it
+     * as the requester's (CartOwner). `read_only=1` (the read after a refused
+     * Buy Now) answers with the cart a cart-wide write acts on as stored,
+     * from one snapshot (CartOwner::snapshot()): the guest cart is not
+     * merged, no cart is created, and no line, price or coupon is cleaned,
+     * so the refusal still changed nothing after it. Otherwise the guest
+     * cart is merged into the account's, and the lines are cleaned
+     * (RefreshCartLines) in CartOwner::read().
      */
     public function show(Request $request): JsonResponse
     {
         $user = $this->actor($request);
         $guestToken = $this->customerCart->tokenFrom($request);
+        $owner = CartOwner::app($user, $guestToken);
+
+        if (! $owner instanceof CartOwner) {
+            return $this->answer(null);
+        }
 
         if ($request->boolean('read_only')) {
-            $cart = ShownCart::find($this->customerCart, $user, $guestToken);
-
-            return $cart instanceof Cart
-                ? $this->cartResponse($cart, clean: false)
-                : response()->json(['data' => $this->presenter->emptyCart()]);
+            return $owner->snapshot(fn (?Cart $cart): JsonResponse => $this->answer($cart, clean: false));
         }
 
         if ($user instanceof User) {
-            return $this->cartResponse($this->customerCart->current($user, $guestToken));
+            $this->customerCart->absorbGuest($user, $guestToken);
+
+            return $owner->read(fn (?Cart $cart): JsonResponse => $this->answer($cart), create: []);
         }
 
-        if (is_string($guestToken)) {
-            $cart = $this->customerCart->findGuest($guestToken);
-
-            return $cart instanceof Cart
-                ? $this->cartResponse($cart)
-                : response()->json(['data' => $this->presenter->emptyCart()]);
-        }
-
-        return response()->json(['data' => $this->presenter->emptyCart()]);
+        return $owner->read(fn (?Cart $cart): JsonResponse => $this->answer($cart));
     }
 
     public function add(Request $request): JsonResponse
@@ -92,22 +91,30 @@ final class CartController extends Controller
             return $purchasable;
         }
 
-        $cart = $this->writableCart($request);
-        if (! $cart instanceof Cart) {
+        $owner = $this->owner($request, absorb: true);
+        if (! $owner instanceof CartOwner) {
             return $this->missingCartToken();
         }
 
-        if (! self::pricedIn($purchasable, $cart)) {
-            return response()->json(['message' => 'Harga produk belum tersedia.'], 422);
-        }
         $quantity = (int) ($data['quantity'] ?? 1);
+        $replace = (bool) ($data['replace'] ?? false);
 
+        // The token's (or customer's) cart is looked up, or created, and
+        // written in one transaction holding the owner and then the cart: a
+        // cart a login adopted meanwhile is refused (409), and a price or
+        // stock refusal rolls a cart created here back.
         try {
-            if ($data['replace'] ?? false) {
-                resolve(ChangeCartLines::class)->set($cart, $purchasable, $quantity);
-            } else {
-                resolve(ChangeCartLines::class)->add($cart, $purchasable, $quantity);
-            }
+            $response = $owner->write(function (Cart $cart) use ($purchasable, $quantity, $replace): JsonResponse {
+                NoPriceInCartCurrency::guard($cart, $purchasable);
+
+                if ($replace) {
+                    resolve(ChangeCartLines::class)->set($cart, $purchasable, $quantity);
+                } else {
+                    resolve(ChangeCartLines::class)->add($cart, $purchasable, $quantity);
+                }
+
+                return $this->cartResponse($cart->refresh());
+            }, create: []);
         } catch (InsufficientStockException) {
             return response()->json(['message' => 'Stok tidak mencukupi.'], 422);
         } catch (CartCompletedException) {
@@ -118,7 +125,7 @@ final class CartController extends Controller
 
         $this->forgetPayment($request);
 
-        return $this->cartResponse($cart->refresh());
+        return $response;
     }
 
     /**
@@ -153,7 +160,11 @@ final class CartController extends Controller
         }
 
         try {
-            $cart = resolve(BuyNow::class)->handle($user, $guestToken, $shown, $purchasable, (int) ($data['quantity'] ?? 1));
+            // The answer is serialized in Buy Now's transaction, from the
+            // cart it holds.
+            $response = DB::transaction(fn (): JsonResponse => $this->cartResponse(
+                resolve(BuyNow::class)->handle($user, $guestToken, $shown, $purchasable, (int) ($data['quantity'] ?? 1))->refresh(),
+            ));
         } catch (NoPriceInCartCurrency) {
             return response()->json(['message' => 'Harga produk belum tersedia.'], 422);
         } catch (InsufficientStockException) {
@@ -166,7 +177,7 @@ final class CartController extends Controller
 
         $this->forgetPayment($request);
 
-        return $this->cartResponse($cart->refresh());
+        return $response;
     }
 
     public function update(Request $request, int $line): JsonResponse
@@ -175,19 +186,27 @@ final class CartController extends Controller
             'quantity' => ['required', 'integer', 'min:1', 'max:'.CustomerCart::MAX_LINE_QUANTITY],
         ]);
 
-        $cart = $this->existingCart($request);
-        if (! $cart instanceof Cart) {
+        $owner = $this->owner($request, absorb: true);
+        if (! $owner instanceof CartOwner) {
             return $this->missingCart();
         }
 
-        $cartLine = $cart->lines()->with('purchasable')->findOrFail($line);
-        $unavailableReason = CustomerCart::unavailableReason($cartLine);
-        if ($unavailableReason !== null) {
-            return response()->json(['message' => $unavailableReason], 422);
-        }
-
         try {
-            resolve(ChangeCartLines::class)->update($cart, $line, (int) $data['quantity']);
+            $response = $owner->write(function (?Cart $cart) use ($line, $data): JsonResponse {
+                if (! $cart instanceof Cart) {
+                    return $this->missingCart();
+                }
+
+                $cartLine = $cart->lines()->with('purchasable')->findOrFail($line);
+                $unavailableReason = CustomerCart::unavailableReason($cartLine);
+                if ($unavailableReason !== null) {
+                    return response()->json(['message' => $unavailableReason], 422);
+                }
+
+                resolve(ChangeCartLines::class)->update($cart, $line, (int) $data['quantity']);
+
+                return $this->cartResponse($cart->refresh());
+            }, create: $this->legacyCreate($request));
         } catch (InsufficientStockException) {
             return response()->json(['message' => 'Stok tidak mencukupi.'], 422);
         } catch (CartCompletedException) {
@@ -196,48 +215,66 @@ final class CartController extends Controller
 
         $this->forgetPayment($request);
 
-        return $this->cartResponse($cart->refresh());
+        return $response;
     }
 
     public function destroy(Request $request, int $line): JsonResponse
     {
-        $cart = $this->existingCart($request);
-        if (! $cart instanceof Cart) {
+        $owner = $this->owner($request, absorb: true);
+        if (! $owner instanceof CartOwner) {
             return $this->missingCart();
         }
 
         try {
-            resolve(ChangeCartLines::class)->remove($cart, $line);
+            $response = $owner->write(function (?Cart $cart) use ($line): JsonResponse {
+                if (! $cart instanceof Cart) {
+                    return $this->missingCart();
+                }
+
+                resolve(ChangeCartLines::class)->remove($cart, $line);
+
+                return $this->cartResponse($cart->refresh());
+            }, create: $this->legacyCreate($request));
         } catch (CartCompletedException) {
             return $this->cartOrdered();
         }
 
         $this->forgetPayment($request);
 
-        return $this->cartResponse($cart->refresh());
+        return $response;
     }
 
     public function clear(Request $request): JsonResponse
     {
         // Only the cart the screen showed, when the app names it: found
-        // without merging the guest cart, and checked again once held.
+        // without merging the guest cart, and checked once held.
         $shown = $this->shownCart($request);
-        $cart = $shown instanceof ShownCart ? $shown->target($this->customerCart) : $this->existingCart($request);
+        $owner = $this->owner($request, absorb: ! $shown instanceof ShownCart);
 
-        if (! $cart instanceof Cart) {
-            // Nothing to clear is still a successful "empty cart".
-            return response()->json(['data' => $this->presenter->emptyCart()]);
+        if (! $owner instanceof CartOwner) {
+            return $this->answer(null);
         }
 
         try {
-            resolve(ChangeCartLines::class)->clear($cart, $shown?->heldCheck());
+            $response = $owner->write(function (?Cart $cart) use ($shown): JsonResponse {
+                $shown?->confirm($cart);
+
+                if (! $cart instanceof Cart) {
+                    // Nothing to clear is still a successful "empty cart".
+                    return $this->answer(null);
+                }
+
+                resolve(ChangeCartLines::class)->clear($cart);
+
+                return $this->cartResponse($cart->refresh());
+            }, create: $shown instanceof ShownCart ? null : $this->legacyCreate($request));
         } catch (CartCompletedException) {
             return $this->cartOrdered();
         }
 
         $this->forgetPayment($request);
 
-        return $this->cartResponse($cart->refresh());
+        return $response;
     }
 
     public function applyCoupon(Request $request): JsonResponse
@@ -248,44 +285,16 @@ final class CartController extends Controller
         $code = strtoupper(trim($data['code']));
         // The cart the screen showed, when the app names it (ShownCart).
         $shown = $this->shownCart($request);
-        $cart = $shown instanceof ShownCart ? $shown->target($this->customerCart) : $this->existingCart($request);
-        if (! $cart instanceof Cart) {
+        $owner = $this->owner($request, absorb: ! $shown instanceof ShownCart);
+        if (! $owner instanceof CartOwner) {
             return $this->missingCart();
         }
 
-        if ($cart->lines()->count() < 1) {
-            return response()->json(['message' => 'Keranjang masih kosong.'], 422);
-        }
-
-        $discount = Discount::query()->whereRaw('lower(code) = ?', [mb_strtolower($code)])->first();
-        if (! $discount instanceof Discount || ! $discount->is_active || $discount->status !== DiscountStatus::Active) {
-            return response()->json(['message' => 'Kode kupon tidak valid.'], 422);
-        }
-
-        if ($discount->hasReachedLimit()) {
-            return response()->json(['message' => 'Kuota kupon sudah habis.'], 422);
-        }
-
         $userEmail = $this->actor($request)?->email;
-        if ($discount->usage_limit_per_user && is_string($userEmail) && DiscountRedemption::hasActiveRedemption($discount->id, $userEmail)) {
-            return response()->json(['message' => 'Kupon ini hanya dapat digunakan satu kali per akun/email.'], 422);
-        }
-
-        try {
-            $outcome = resolve(ApplyCartCoupon::class)->handle($cart, $discount, $shown?->heldCheck());
-        } catch (InvalidDiscountException) {
-            return response()->json(['message' => 'Kode kupon tidak valid.'], 422);
-        } catch (CartGone|CartChanged $e) {
-            throw $e;
-        } catch (Throwable $e) {
-            report($e);
-
-            return response()->json(['message' => 'Kupon tidak bisa dipakai.'], 422);
-        }
-
-        if ($outcome === CouponOutcome::Refused) {
-            return response()->json(['message' => 'Kupon tidak dapat digunakan untuk keranjang ini.'], 422);
-        }
+        [$response, $outcome] = $owner->write(
+            fn (?Cart $cart): array => $this->applyCouponTo($cart, $shown, $code, $userEmail),
+            create: $shown instanceof ShownCart ? null : $this->legacyCreate($request),
+        );
 
         // ApplyCartCoupon voided the delivery with the new discount; the
         // method remembered for the old total goes with it. The same coupon
@@ -294,21 +303,92 @@ final class CartController extends Controller
             $this->forgetPayment($request);
         }
 
-        return $this->cartResponse($cart->refresh());
+        return $response;
     }
 
     public function removeCoupon(Request $request): JsonResponse
     {
         $shown = $this->shownCart($request);
-        $cart = $shown instanceof ShownCart ? $shown->target($this->customerCart) : $this->existingCart($request);
-        if (! $cart instanceof Cart) {
+        $owner = $this->owner($request, absorb: ! $shown instanceof ShownCart);
+        if (! $owner instanceof CartOwner) {
             return $this->missingCart();
         }
 
-        resolve(RemoveCartCoupon::class)->handle($cart, $shown?->heldCheck());
+        $response = $owner->write(function (?Cart $cart) use ($shown): JsonResponse {
+            $shown?->confirm($cart);
+
+            if (! $cart instanceof Cart) {
+                return $this->missingCart();
+            }
+
+            resolve(RemoveCartCoupon::class)->handle($cart);
+
+            return $this->cartResponse($cart->refresh());
+        }, create: $shown instanceof ShownCart ? null : $this->legacyCreate($request));
+
         $this->forgetPayment($request);
 
-        return $this->cartResponse($cart->refresh());
+        return $response;
+    }
+
+    /**
+     * The coupon on the cart the requester holds (CartOwner::write()), and
+     * the answer.
+     *
+     * @return array{0: JsonResponse, 1: CouponOutcome|null}
+     */
+    private function applyCouponTo(?Cart $cart, ?ShownCart $shown, string $code, ?string $userEmail): array
+    {
+        $shown?->confirm($cart);
+
+        if (! $cart instanceof Cart) {
+            return [$this->missingCart(), null];
+        }
+
+        if ($cart->lines()->count() < 1) {
+            return [response()->json(['message' => 'Keranjang masih kosong.'], 422), null];
+        }
+
+        $discount = Discount::query()->whereRaw('lower(code) = ?', [mb_strtolower($code)])->first();
+        if (! $discount instanceof Discount || ! $discount->is_active || $discount->status !== DiscountStatus::Active) {
+            return [response()->json(['message' => 'Kode kupon tidak valid.'], 422), null];
+        }
+
+        if ($discount->hasReachedLimit()) {
+            return [response()->json(['message' => 'Kuota kupon sudah habis.'], 422), null];
+        }
+
+        if ($discount->usage_limit_per_user && is_string($userEmail) && DiscountRedemption::hasActiveRedemption($discount->id, $userEmail)) {
+            return [response()->json(['message' => 'Kupon ini hanya dapat digunakan satu kali per akun/email.'], 422), null];
+        }
+
+        try {
+            $outcome = resolve(ApplyCartCoupon::class)->handle($cart, $discount);
+        } catch (InvalidDiscountException) {
+            return [response()->json(['message' => 'Kode kupon tidak valid.'], 422), null];
+        } catch (CartGone|CartChanged $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            report($e);
+
+            return [response()->json(['message' => 'Kupon tidak bisa dipakai.'], 422), null];
+        }
+
+        if ($outcome === CouponOutcome::Refused) {
+            return [response()->json(['message' => 'Kupon tidak dapat digunakan untuk keranjang ini.'], 422), $outcome];
+        }
+
+        return [$this->cartResponse($cart->refresh()), $outcome];
+    }
+
+    /**
+     * The answer for the cart the requester holds, an empty cart for none.
+     */
+    private function answer(?Cart $cart, bool $clean = true): JsonResponse
+    {
+        return $cart instanceof Cart
+            ? $this->cartResponse($cart, $clean)
+            : response()->json(['data' => $this->presenter->emptyCart()]);
     }
 
     /**
@@ -330,20 +410,34 @@ final class CartController extends Controller
         ]);
     }
 
-    private function writableCart(Request $request): ?Cart
+    /**
+     * Who the request acts for (CartOwner::app()): the customer, else the
+     * guest token; null with neither. With $absorb, a signed-in request
+     * merges the device's guest cart into the customer's first, as every
+     * account read and write did before it named the cart it showed.
+     */
+    private function owner(Request $request, bool $absorb): ?CartOwner
     {
         $user = $this->actor($request);
         $guestToken = $this->customerCart->tokenFrom($request);
 
-        if ($user instanceof User) {
-            return $this->customerCart->current($user, $guestToken);
+        if ($absorb && $user instanceof User) {
+            $this->customerCart->absorbGuest($user, $guestToken);
         }
 
-        if (is_string($guestToken)) {
-            return $this->customerCart->forGuest($guestToken);
-        }
+        return CartOwner::app($user, $guestToken);
+    }
 
-        return null;
+    /**
+     * A write that does not name the cart it showed acts on the customer's
+     * open cart, created when there is none, as before; a guest's only on
+     * the token's cart that exists.
+     *
+     * @return array{}|null
+     */
+    private function legacyCreate(Request $request): ?array
+    {
+        return $this->actor($request) instanceof User ? [] : null;
     }
 
     /**
@@ -393,25 +487,6 @@ final class CartController extends Controller
         }
 
         return $variant ?? $product;
-    }
-
-    private static function pricedIn(Product|ProductVariant $purchasable, Cart $cart): bool
-    {
-        $price = $purchasable->getPrice($cart->currency_code);
-
-        return $price !== null && (int) $price->amount > 0;
-    }
-
-    private function existingCart(Request $request): ?Cart
-    {
-        $user = $this->actor($request);
-        $guestToken = $this->customerCart->tokenFrom($request);
-
-        if ($user instanceof User) {
-            return $this->customerCart->current($user, $guestToken);
-        }
-
-        return is_string($guestToken) ? $this->customerCart->findGuest($guestToken) : null;
     }
 
     private function actor(Request $request): ?User

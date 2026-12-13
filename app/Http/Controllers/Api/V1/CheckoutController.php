@@ -33,6 +33,7 @@ use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
 use App\Shipping\ShippingQuoteFailure;
 use App\Support\CartChanged;
+use App\Support\CartOwner;
 use App\Support\CartPricing;
 use App\Support\CheckoutCurrency;
 use App\Support\CustomerCart;
@@ -44,6 +45,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\PaymentMethod;
@@ -61,9 +63,26 @@ final class CheckoutController extends Controller
     public function show(Request $request): JsonResponse
     {
         $user = $this->customer($request);
-        $cart = $this->customerCart->current($user);
-        $notices = resolve(RefreshCartLines::class)->handle($cart);
-        $stored = CartCheckout::of($cart);
+        // The customer's cart (created when there is none) cleaned, priced
+        // and loaded while it is held and checked as the customer's
+        // (CartOwner::read()): the answer shows the lines and coupon it held
+        // then. The quotes below read no line of it again.
+        [$cart, $notices, $context, $stored] = CartOwner::app($user, null)?->read(static function (?Cart $cart): array {
+            if (! $cart instanceof Cart) {
+                throw new LogicException('CartOwner::read() creates the customer\'s cart.');
+            }
+
+            $notices = resolve(RefreshCartLines::class)->handle($cart);
+            // The cart as stored now, priced in memory: the answer writes no
+            // pricing row, and shows the coupon and total an order is charged.
+            $context = resolve(CartPricing::class)->quote($cart);
+            $cart->lines->loadMorph('purchasable', [
+                ProductVariant::class => ['media', 'product.media'],
+                Product::class => ['media'],
+            ]);
+
+            return [$cart, $notices, $context, CartCheckout::of($cart)];
+        }, create: []) ?? throw new LogicException('A signed-in request has a cart owner.');
         $state = $stored->checkout();
         $address = is_array($state['shipping_address'] ?? null) ? $state['shipping_address'] : null;
         $capabilities = resolve(ShippingCapabilities::class);
@@ -111,13 +130,6 @@ final class CheckoutController extends Controller
 
         $methods = $sellable ? $this->appPaymentMethods($countryId) : [];
 
-        // The cart as stored now, priced in memory: the answer writes no
-        // pricing row, and shows the coupon and total an order is charged.
-        $context = resolve(CartPricing::class)->quote($cart);
-        $cart->lines->loadMorph('purchasable', [
-            ProductVariant::class => ['media', 'product.media'],
-            Product::class => ['media'],
-        ]);
         $context = $cart->lines->isEmpty() ? null : $context;
         $selectedByShipment = is_array($state['shipping_options_by_shipment'] ?? null)
             ? array_map(static fn ($r): int|string|null => is_array($r) ? SelectedRate::optionKeyOf($r) : null, $state['shipping_options_by_shipment'])
@@ -187,7 +199,7 @@ final class CheckoutController extends Controller
             ], 422);
         }
 
-        $this->saveAddress($user, $this->shownCart($request, $user), $mapped, CartChanged::heldCheck($request));
+        $this->saveAddress($user, $this->shownCart($request, $user), $mapped, $this->heldCheck($request, $user));
 
         return $this->show($request);
     }
@@ -247,7 +259,7 @@ final class CheckoutController extends Controller
 
         // The address book and the cart are written together, or neither.
         // Another receiver voids the delivery and payment picked for the previous one.
-        if (resolve(SaveCheckoutAddress::class)->handle($user, $cart, $data, CartChanged::heldCheck($request))) {
+        if (resolve(SaveCheckoutAddress::class)->handle($user, $cart, $data, $this->heldCheck($request, $user))) {
             $this->checkoutState->forget($user);
         }
 
@@ -773,6 +785,27 @@ final class CheckoutController extends Controller
         CartChanged::unlessShownBy($request, $cart);
 
         return $cart;
+    }
+
+    /**
+     * What an address write checks once it holds the cart
+     * (CartCheckout::holdOpen()): still the customer's (CartOwner), and the
+     * cart the screen named (CartChanged::heldCheck(), when it names one).
+     *
+     * @return \Closure(Cart): void
+     */
+    private function heldCheck(Request $request, User $user): \Closure
+    {
+        $owner = CartOwner::app($user, null);
+        $shown = CartChanged::heldCheck($request);
+
+        return static function (Cart $cart) use ($owner, $shown): void {
+            $owner?->confirmHeld($cart);
+
+            if ($shown !== null) {
+                $shown($cart);
+            }
+        };
     }
 
     private function customer(Request $request): User

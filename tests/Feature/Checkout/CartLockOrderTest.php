@@ -43,7 +43,9 @@ use Tests\TestCase;
 /**
  * Every transaction that writes a cart's coupon, its line adjustments, its
  * checkout row or its address takes the cart row first (App\Support\CartLock),
- * before any discount row, adjustment or checkout row. Two of them on one
+ * before any discount row, adjustment or checkout row; only its owner (the
+ * customer's users row, an owner key) and the lookup of the cart come
+ * before it (CartOwner). Two of them on one
  * cart then wait at that first statement, holding nothing the other needs.
  *
  * Before, a coupon replacement locked the new discount B, wrote the cart's
@@ -346,8 +348,12 @@ final class CartLockOrderTest extends TestCase
         $this->assertNotNull($begin);
         $first = null;
 
+        // Only the owner comes before the cart (CartLock, steps 0 and 1:
+        // the customer's users row, the owner key), and plain reads, which
+        // lock nothing (CartOwner's lookup, a page read of the customer's
+        // own cart): no write, no other lock.
         for ($index = $begin + 1; $index <= $target; $index++) {
-            if ($this->events[$index][0] === 'sql') {
+            if ($this->events[$index][0] === 'sql' && ! self::beforeTheCart($this->events[$index][2])) {
                 $first = $this->events[$index][2];
                 break;
             }
@@ -359,6 +365,23 @@ final class CartLockOrderTest extends TestCase
             (string) $first,
             "The transaction of {$what} takes the cart row before anything else.",
         );
+    }
+
+    /**
+     * A statement a transaction may run before it holds the cart: the owner
+     * held (the customer's users row, an owner key), or a plain read, which
+     * takes no row lock (not the cart's lock itself, a plain select on
+     * SQLite).
+     */
+    private static function beforeTheCart(string $sql): bool
+    {
+        if (preg_match('/^select "id" from "sh_carts" where "sh_carts"\."id" = \? limit 1( for update)?$/', $sql) === 1) {
+            return false;
+        }
+
+        return preg_match('/^select "id" from "users" where "users"\."id" = \? limit 1( for no key update| for update)?$/', $sql) === 1
+            || str_starts_with($sql, 'select pg_advisory_xact_lock(')
+            || (str_starts_with($sql, 'select ') && preg_match('/ for (update|share|no key update|key share)( |$)/', $sql) !== 1);
     }
 
     private function coupon(string $code, int $percent): void

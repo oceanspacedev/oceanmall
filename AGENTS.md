@@ -65,13 +65,22 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   no coupon keeps them too). A split delivery stores its package sum as
   both `price` (web, order) and `amount` (app) (`SelectedRate::splitSummary()`); the API echoes
   `amount` also for picks stored with `price` only (`SelectedRate::priced()`).
-  **Global lock order (PostgreSQL deadlocks): users → guest token → carts → discounts → cart-owned rows →
-  stock → order / payment.** The guest token (`CartLock::holdGuestToken()`, a transaction-scoped
-  `pg_advisory_xact_lock`, none on SQLite) is held only where a transaction looks up or creates an
-  X-Cart-Token's open guest cart: `CustomerCart::forGuest()` (the app's add) and `BuyNow`, before any cart,
-  so two first writes never each create one (`GuestCartTokenPostgresTest`); nothing that already holds a
-  cart asks for it (login merge, prune, account deletion), and it is a lock, not a unique index, because
-  carts the old race left may already share a token. The customer's `users` row comes first only where a
+  **Global lock order (PostgreSQL deadlocks): users → owner key (guest token / browser session) → carts →
+  discounts → cart-owned rows → stock → order / payment.** Every cart write, and every cart read that
+  answers with a cart's content, goes through `App\Support\CartOwner::write()` / `read()`: owner held,
+  cart resolved or created, held, checked again as the owner's and open, then written or serialized, in
+  ONE transaction (`CartLock`'s class doc lists every path). `read()` skips the cart lock for the
+  signed-in customer's own cart (it never changes hands, and a page load must wait for no order:
+  `PagePricingAndLoginMergePostgresTest`); a read that writes nothing (app `read_only`, header badge) uses
+  `snapshot()`: one REPEATABLE READ snapshot on PostgreSQL, no lock, owner checked before and after. The owner key (`CartLock::holdGuestToken()`
+  for an X-Cart-Token, `holdBrowserSession()` for a web guest, key `session:` + a keyed hash of the
+  session id; a transaction-scoped `pg_advisory_xact_lock`, none on SQLite) is held before any cart
+  wherever a guest's cart is looked up to be written or created, so two first writes never each create
+  one (`GuestCartTokenPostgresTest`, `WebGuestFirstAddPostgresTest`). A web guest cart stores that hash
+  as `metadata.session_key` (never the session id) so a second first add finds it before the session is
+  saved. An owner key or the users row asked for once a cart is held throws a LogicException
+  (`CartLockOrderGuardTest`). It is a lock, not a unique index, because carts the old race left may
+  already share a token. The customer's `users` row comes first only where a
   transaction picks, creates or deletes the
   customer's carts (`CartLock::holdCustomer()`, `FOR NO KEY UPDATE`, which an order's foreign key on the
   customer never waits for): `CustomerCart` (login merge, `current()`) and `DeleteCustomerAccount` (which

@@ -6,15 +6,21 @@ namespace App\Actions\Cart;
 
 use App\Models\Product;
 use App\Models\ProductVariant;
-use App\Support\WebCart;
-use Illuminate\Support\Facades\DB;
+use App\Support\CartOwner;
+use App\Support\NoPriceInCartCurrency;
 use InvalidArgumentException;
-use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Enum\ProductType;
-use Throwable;
 
+/**
+ * The web storefront's add to cart. The session's cart is looked up, or
+ * created (in the zone and currency the session selected), and the line
+ * written in one transaction that holds the owner first (CartOwner::web():
+ * the customer, or the guest's browser session), then the cart: two first
+ * adds of one session share the cart the first one created, and a refused
+ * add (no price, no stock) leaves no new cart behind.
+ */
 final readonly class AddToCart
 {
     public function __construct(
@@ -32,31 +38,11 @@ final readonly class AddToCart
         }
 
         $purchasable = $variant ?? $product;
-        $cart = resolve(WebCart::class)->current();
 
-        if ($cart instanceof Cart) {
-            return $this->addTo($cart, $purchasable, $quantity);
-        }
+        return CartOwner::web()->write(function (Cart $cart) use ($purchasable, $quantity): CartLine {
+            NoPriceInCartCurrency::guard($cart, $purchasable);
 
-        // The session's first cart is created with the line or not at all:
-        // a refused add leaves no empty cart for later adds to use.
-        try {
-            return DB::transaction(fn (): CartLine => $this->addTo(cartSession(), $purchasable, $quantity));
-        } catch (Throwable $e) {
-            resolve(CartSessionManager::class)->forget();
-
-            throw $e;
-        }
-    }
-
-    private function addTo(Cart $cart, Product|ProductVariant $purchasable, int $quantity): CartLine
-    {
-        $price = $purchasable->getPrice($cart->currency_code);
-
-        if (! $price || (int) $price->amount <= 0) {
-            throw new InvalidArgumentException('Harga produk belum tersedia.');
-        }
-
-        return $this->lines->add($cart, $purchasable, $quantity);
+            return $this->lines->add($cart, $purchasable, $quantity);
+        }, create: newWebCartAttributes());
     }
 }

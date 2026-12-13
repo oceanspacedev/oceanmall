@@ -5,46 +5,39 @@ declare(strict_types=1);
 use App\Actions\ZoneSessionManager;
 use App\DTO\CountryByZoneData;
 use App\Models\Channel;
-use App\Models\User;
-use App\Support\CustomerCart;
-use App\Support\WebCart;
-use Shopper\Cart\CartSessionManager;
+use App\Support\CartOwner;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\TaxZone;
 
 if (! function_exists('cartSession')) {
     /**
-     * The web session's cart, for a write (WebCart): created when there is
-     * none, in the zone and currency the session selected. A signed-in
-     * customer's is created as the customer's one open cart, the one the app
-     * shows (CustomerCart::current(), under the customer lock, only when
-     * there is none), so web and app never hold two.
+     * The web session's cart, created when there is none (CartOwner::web():
+     * the owner held, the cart looked up or created, held and checked, in
+     * one transaction). A signed-in customer's is the customer's one open
+     * cart, the one the app shows, so web and app never hold two. A write
+     * goes through CartOwner::web()->write() itself (AddToCart), so the line
+     * lands in the same transaction.
      */
     function cartSession(): Cart
     {
-        $cart = resolve(WebCart::class)->current();
+        return CartOwner::web()->write(static fn (Cart $cart): Cart => $cart, create: newWebCartAttributes());
+    }
+}
 
-        if ($cart instanceof Cart) {
-            return $cart;
-        }
-
-        $zone = ZoneSessionManager::getSession();
-        $attributes = [
+if (! function_exists('newWebCartAttributes')) {
+    /**
+     * The zone, currency and channel of a cart the web session creates: the
+     * ones the session selected.
+     *
+     * @return array{currency_code: string, channel_id: int|null, zone_id: int|null}
+     */
+    function newWebCartAttributes(): array
+    {
+        return [
             'currency_code' => current_currency(),
             'channel_id' => Channel::query()->scopes('default')->value('id'),
-            'zone_id' => $zone?->zoneId,
+            'zone_id' => ZoneSessionManager::getSession()?->zoneId,
         ];
-        $session = resolve(CartSessionManager::class);
-        $user = auth()->user();
-
-        if (! $user instanceof User) {
-            return $session->create($attributes);
-        }
-
-        $cart = resolve(CustomerCart::class)->current($user, newCart: $attributes);
-        $session->use($cart);
-
-        return $cart;
     }
 }
 

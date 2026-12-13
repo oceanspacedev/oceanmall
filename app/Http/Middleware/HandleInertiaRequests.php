@@ -10,6 +10,7 @@ use App\Models\Channel;
 use App\Payment\PaymentMethodCatalog;
 use App\Shipping\Contracts\PresentsCarriers;
 use App\Shipping\ShippingCapabilities;
+use App\Support\CartOwner;
 use App\Support\EnabledCarriers;
 use App\Support\LegalContent;
 use App\Support\StoreIdentity;
@@ -17,7 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
 use InvalidArgumentException;
-use Shopper\Cart\CartSessionManager;
+use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Category;
 use Shopper\Core\Models\PaymentMethod;
@@ -66,14 +67,19 @@ class HandleInertiaRequests extends Middleware
      */
     private function shopProps(): array
     {
-        $cart = resolve(CartSessionManager::class)->current();
+        // Counted from one snapshot, the cart checked as the session's
+        // (CartOwner::snapshot()): a page load waits for no cart lock.
+        [$cartId, $cartCount] = CartOwner::web()->snapshot(static fn (?Cart $cart): array => [
+            $cart?->getKey(),
+            (int) ($cart?->lines()->sum('quantity') ?? 0),
+        ]);
         $zone = ZoneSessionManager::ensureSession();
 
         return [
-            'cart_count' => $cart?->lines->sum('quantity') ?? 0,
+            'cart_count' => $cartCount,
             // The cart this page shows: the country switch sends it back
             // (WebCart::shown()), so a page left open moves no other cart.
-            'cart_id' => $cart?->id,
+            'cart_id' => $cartId,
             'zone' => $zone ? [
                 'country_code' => $zone->countryCode,
                 'country_name' => $zone->countryName,

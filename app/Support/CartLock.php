@@ -10,44 +10,111 @@ use LogicException;
 use Shopper\Cart\Models\Cart;
 
 /**
- * The one point where writes to a cart line up. Every transaction that
- * writes a cart's coupon, its line adjustments, its checkout row
- * (App\Models\CartCheckout) or its address holds the cart row first, and
- * only then locks anything else, in this order:
+ * The one point where writes to a cart line up.
  *
- *   0. the customer's users row (holdCustomer(), FOR NO KEY UPDATE), only
- *      where a transaction picks, creates or deletes the customer's carts:
- *      CustomerCart and DeleteCustomerAccount;
- *   0b. the guest token (holdGuestToken(), a transaction-scoped advisory
- *      lock), only where a transaction looks up or creates the token's
- *      guest cart: CustomerCart::forGuest() (the app's add to cart) and
- *      BuyNow. Nothing that holds a cart asks for it (the login merge,
- *      the prune and an account deletion never do), so it cannot close a
- *      cycle;
- *   1. the cart row (hold(), FOR UPDATE); a transaction that holds several
- *      carts holds them in id order (a login merge, holdCustomerCarts());
- *   2. discount rows (CreateOrder FOR UPDATE, ApplyCartCoupon FOR SHARE);
- *   3. the cart's own rows: cart_checkouts, lines, adjustments, tax lines,
- *      addresses (in any order: no other writer reaches them without step 1);
- *   4. stock rows (StockLock: products by id, then variants by id);
- *   5. order and payment rows.
+ * The invariant: every cart write, and every cart read that answers with a
+ * cart's content, resolves the cart (or creates it), holds it, checks it
+ * again as held (still its owner's: the customer, the guest token or the
+ * browser session; still open), then writes or serializes, in one
+ * transaction (CartOwner::write() and CartOwner::read()). A read that
+ * writes nothing may instead read the owner, coupon and lines from one
+ * snapshot without a lock (CartOwner::snapshot()), and a read of the
+ * signed-in customer's own cart skips the cart lock (that cart never
+ * changes hands; page loads wait for no order). A guest cart is created
+ * holding its owner key, before any lookup of it.
  *
- * A second writer on the same cart waits at step 1 holding nothing, so it
- * can never hold a row the first one needs. Shopper's CreateOrderFromCartAction
+ * Global lock order (PostgreSQL deadlocks):
+ *
+ *   0. the customer's users row (holdCustomer(), FOR NO KEY UPDATE), where a
+ *      transaction writes, picks, creates or deletes the customer's carts;
+ *   1. the owner key of a guest cart (holdGuestToken(), holdBrowserSession(),
+ *      a transaction-scoped advisory lock), where a transaction looks a
+ *      guest's cart up to write it or create it;
+ *   2. the cart row (hold(), FOR UPDATE); a transaction that holds several
+ *      carts holds them in id order (a login merge, Buy Now,
+ *      holdCustomerCarts());
+ *   3. discount rows (CreateOrder FOR UPDATE, ApplyCartCoupon FOR SHARE);
+ *   4. the cart's own rows: cart_checkouts, lines, adjustments, tax lines,
+ *      addresses (in any order: no other writer reaches them without step 2);
+ *   5. stock rows (StockLock: products by id, then variants by id);
+ *   6. order and payment rows.
+ *
+ * Steps 0 and 1 are never taken once a cart is held (an owner key after a
+ * cart closes a cycle with Buy Now, which holds the key and waits for the
+ * cart): this process refuses it (LogicException, guardPrefix()). A second
+ * writer on the same cart waits at step 2 holding at most its owner, so it
+ * never holds a row the first one needs. Shopper's CreateOrderFromCartAction
  * locks the cart row again later in the order transaction, which a
  * transaction that already holds it passes straight through.
+ *
+ * The paths, and how each keeps the invariant:
+ *
+ *   Web storefront (CartOwner::web(): the customer, or the browser session
+ *   for a guest; the session's guest cart is also found by its session key)
+ *   - first add, add (AddToCart, cartSession()): owner held, cart resolved
+ *     or created, held, checked, line written, session bound, one
+ *     transaction; a refused add rolls a new cart back;
+ *   - line quantity, line removal, empty cart, coupon on / off, country
+ *     switch (Shop\CartController, CartCouponController, ZoneController):
+ *     CartOwner::write(), the page's cart (WebCart::confirmShown()) checked
+ *     as held;
+ *   - cart page (Shop\CartController::index()): CartOwner::read(), cleaned
+ *     and loaded in it; a guest cart as held, the customer's own cart
+ *     unlocked (it never changes hands, and a page load waits for no order);
+ *   - header badge (HandleInertiaRequests): CartOwner::snapshot(), one
+ *     snapshot, no lock, the owner checked before and after the count;
+ *   - checkout page (Shop\CheckoutController::index()): the cart resolved,
+ *     cleaned and priced in CartOwner::read() (a customer's cart never
+ *     changes owner, so quotes read after it stay the customer's);
+ *     address save (SaveCheckoutAddress: customer, cart, CartOwner check as
+ *     held); courier pick (CartCheckout compare-and-set on the revision,
+ *     which every owner change moves on: forgetDelivery()); place order and
+ *     a card's return (CreateOrder::hold(): buyer, cart, owner checked as
+ *     held, a guest cart taken for the buyer);
+ *   - login (the Login listener, CustomerCart::mergeSessionCart()): the
+ *     merge below.
+ *
+ *   App API (CartOwner::app(): the customer, or the X-Cart-Token for a guest)
+ *   - GET /cart, add, line quantity, line removal, empty cart, coupon on /
+ *     off (Api\V1\CartController): CartOwner::write() or read(), the
+ *     answer serialized inside; a screen's cart (ShownCart) is checked as
+ *     held; a guest cart a login adopted while the write waited is refused
+ *     (409, CartChanged), never written as the account's;
+ *   - GET /cart?read_only=1: CartOwner::snapshot(), owner, coupon and lines
+ *     from one snapshot, the owner checked before and after the answer;
+ *   - Buy Now (BuyNow): customer, token, carts in id order, absorb, replace,
+ *     answer, one transaction;
+ *   - checkout read, address save, courier pick, place order
+ *     (Api\V1\CheckoutController): as on web, for the customer;
+ *   - login and register (AuthController), a signed-in request with a guest
+ *     token: CustomerCart::merge(), customer then both carts in id order,
+ *     each read again as held (the guest cart still a guest's, open), lines
+ *     and coupon moved, one transaction per attempt.
+ *
+ *   Neither (no owner: the cart is gone for everyone)
+ *   - carts:prune: one cart per transaction, held, still abandoned, deleted;
+ *   - account deletion (DeleteCustomerAccount): customer, every cart of the
+ *     customer in id order, then their rows.
  */
 final class CartLock
 {
-    /** The advisory lock space of guest tokens (holdGuestToken()); the token's hash is the key within it. */
-    private const int GUEST_TOKEN_LOCK = 41_001;
+    /** The advisory lock space of owner keys (holdGuestToken(), holdBrowserSession()); the key's hash is the key within it. */
+    private const int OWNER_KEY_LOCK = 41_001;
+
+    /**
+     * What this process holds in the transaction open on each connection,
+     * by transaction level: the guard of the order above.
+     *
+     * @var array<string, array<int, array{customers: array<int, true>, keys: array<string, true>, carts: bool}>>
+     */
+    private static array $held = [];
 
     /**
      * Holds the customer's users row until the transaction ends, before any
-     * cart: the customer's open cart is picked, created or deleted by one
-     * transaction at a time. FOR NO KEY UPDATE on PostgreSQL, so an order
-     * written for the customer (its foreign key takes KEY SHARE) never waits
-     * for it.
+     * owner key and any cart: the customer's carts are written, picked,
+     * created or deleted by one transaction at a time. FOR NO KEY UPDATE on
+     * PostgreSQL, so an order written for the customer (its foreign key
+     * takes KEY SHARE) never waits for it.
      *
      * @throws CustomerGone The account was deleted meanwhile
      */
@@ -55,6 +122,12 @@ final class CartLock
     {
         if (DB::transactionLevel() < 1) {
             throw new LogicException('CartLock::holdCustomer() runs inside the transaction it serializes.');
+        }
+
+        $id = (int) $user->getKey();
+
+        if (! self::holds('customers', $id)) {
+            self::guardPrefix('the customer', keys: true);
         }
 
         $held = $user->newQueryWithoutScopes()
@@ -67,30 +140,34 @@ final class CartLock
         if ($held === null) {
             throw new CustomerGone;
         }
+
+        self::record('customers', $id);
     }
 
     /**
-     * Holds the guest token until the transaction ends, after the customer
-     * (if any) and before any cart: one transaction at a time looks the
-     * token's open guest cart up and creates it when there is none, so two
-     * first writes (Buy Now and an add) never each create one. A row lock
-     * cannot do this, since there is no row yet; a unique index cannot
-     * either, since carts the old race left may already share a token.
-     *
-     * A PostgreSQL advisory lock (released at commit or rollback, taken
-     * again by the same session for free). SQLite (tests, local) has no
-     * advisory locks: its database lock lets one writer through at a time,
-     * and the race is replayed on PostgreSQL (GuestCartTokenPostgresTest).
+     * Holds the guest token (X-Cart-Token) until the transaction ends,
+     * after the customer (if any) and before any cart: one transaction at a
+     * time looks the token's open guest cart up and creates it when there
+     * is none, so two first writes (Buy Now and an add) never each create
+     * one. A row lock cannot do this, since there is no row yet; a unique
+     * index cannot either, since carts the old race left may already share
+     * a token. The token (a UUID) is the key, as in the release before.
      */
     public static function holdGuestToken(string $token): void
     {
-        if (DB::transactionLevel() < 1) {
-            throw new LogicException('CartLock::holdGuestToken() runs inside the transaction it serializes.');
-        }
+        self::holdOwnerKey($token);
+    }
 
-        if (DB::getDriverName() === 'pgsql') {
-            DB::select('select pg_advisory_xact_lock(?, hashtext(?))', [self::GUEST_TOKEN_LOCK, $token]);
-        }
+    /**
+     * Holds a web guest's browser session (its session key,
+     * CartOwner::sessionKey()) until the transaction ends, before any cart:
+     * two first adds of one session wait for each other there, and the
+     * second finds the cart the first created (by its session key) instead
+     * of creating another one the session would forget.
+     */
+    public static function holdBrowserSession(string $sessionKey): void
+    {
+        self::holdOwnerKey('session:'.$sessionKey);
     }
 
     /**
@@ -108,18 +185,22 @@ final class CartLock
             throw new LogicException('CartLock::holdCustomerCarts() runs inside the transaction it serializes.');
         }
 
-        return Cart::query()
+        $ids = Cart::query()
             ->where('customer_id', $user->getKey())
             ->orderBy('id')
             ->lockForUpdate()
             ->pluck('id')
             ->map(static fn (mixed $id): int => (int) $id)
             ->all();
+
+        self::record('carts', true);
+
+        return $ids;
     }
 
     /**
-     * Holds the cart row until the transaction ends. Call it as the first
-     * statement of the transaction.
+     * Holds the cart row until the transaction ends. Call it before any row
+     * the cart owns.
      *
      * @throws CartGone The cart was deleted meanwhile (an account deletion
      *                  or the prune committed while this waited): the write
@@ -144,6 +225,92 @@ final class CartLock
             throw new LogicException('CartLock::hold() runs inside the transaction it serializes.');
         }
 
-        return $cart->newQuery()->whereKey($cart->getKey())->lockForUpdate()->value($cart->getKeyName()) !== null;
+        $present = $cart->newQuery()->whereKey($cart->getKey())->lockForUpdate()->value($cart->getKeyName()) !== null;
+        self::record('carts', true);
+
+        return $present;
+    }
+
+    private static function holdOwnerKey(string $key): void
+    {
+        if (DB::transactionLevel() < 1) {
+            throw new LogicException('An owner key is held inside the transaction it serializes.');
+        }
+
+        if (self::holds('keys', $key)) {
+            return;
+        }
+
+        self::guardPrefix('an owner key', keys: false);
+
+        if (DB::getDriverName() === 'pgsql') {
+            DB::select('select pg_advisory_xact_lock(?, hashtext(?))', [self::OWNER_KEY_LOCK, $key]);
+        }
+
+        self::record('keys', $key);
+    }
+
+    /**
+     * Refuses to take a step of the global order after a later one: an
+     * owner key once a cart is held, the customer once an owner key or a
+     * cart is held (another customer's, or the first one).
+     */
+    private static function guardPrefix(string $what, bool $keys): void
+    {
+        foreach (self::$held[DB::connection()->getName()] ?? [] as $held) {
+            if ($held['carts'] || ($keys && $held['keys'] !== [])) {
+                throw new LogicException("CartLock: {$what} is held before any cart".($keys ? ' and any owner key' : '').' (the global lock order), never after.');
+            }
+        }
+    }
+
+    /**
+     * @param  'customers'|'keys'|'carts'  $kind
+     */
+    private static function holds(string $kind, int|string $id): bool
+    {
+        foreach (self::$held[DB::connection()->getName()] ?? [] as $held) {
+            if (isset($held[$kind][$id])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Notes what the transaction now holds, until it (or the savepoint it
+     * was taken in) ends. A transaction the test suite wraps every test in
+     * runs commit callbacks at once: nothing is noted for it.
+     *
+     * @param  'customers'|'keys'|'carts'  $kind
+     */
+    private static function record(string $kind, int|string|bool $id): void
+    {
+        $connection = DB::connection()->getName();
+        $level = DB::transactionLevel();
+
+        if (! isset(self::$held[$connection][$level])) {
+            $ranAtOnce = false;
+            DB::afterCommit(static function () use ($connection, &$ranAtOnce): void {
+                $ranAtOnce = true;
+                unset(self::$held[$connection]);
+            });
+
+            if ($ranAtOnce) {
+                return;
+            }
+
+            DB::afterRollBack(static function () use ($connection, $level): void {
+                unset(self::$held[$connection][$level]);
+            });
+            self::$held[$connection][$level] = ['customers' => [], 'keys' => [], 'carts' => false];
+        }
+
+        if ($kind === 'carts') {
+            self::$held[$connection][$level]['carts'] = true;
+        } else {
+            self::$held[$connection][$level][$kind][$id] = true;
+        }
     }
 }

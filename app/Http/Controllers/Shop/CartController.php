@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Payment\ConfirmFirstAttempts;
 use App\Support\CartChanged;
+use App\Support\CartOwner;
 use App\Support\CartPricing;
 use App\Support\CustomerCart;
 use App\Support\WebCart;
@@ -21,30 +22,36 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Exceptions\CartCompletedException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
+use Shopper\Cart\Models\Cart;
 
 final class CartController extends Controller
 {
     public function index(): Response
     {
-        $cart = resolve(CartSessionManager::class)->current();
+        // Cleaned, priced and loaded while the session's cart is held and
+        // checked as the session's (CartOwner::read()): the page shows what
+        // that cart held then.
+        [$cart, $context, $notices] = CartOwner::web()->read(static function (?Cart $cart): array {
+            if (! $cart instanceof Cart) {
+                return [null, null, []];
+            }
 
-        $notices = $cart ? resolve(RefreshCartLines::class)->handle($cart) : [];
+            $notices = resolve(RefreshCartLines::class)->handle($cart);
+            // The cart as stored now, priced in memory: the page writes no pricing row.
+            $context = resolve(CartPricing::class)->quote($cart);
+            $cart->lines->loadMorph('purchasable', [
+                ProductVariant::class => ['media', 'product.media'],
+                Product::class => ['media'],
+            ]);
+
+            return [$cart, $context, $notices];
+        });
 
         if ($notices !== []) {
             Inertia::flash('toast', ['type' => 'info', 'message' => implode(' ', $notices)]);
         }
-
-        // The cart as stored now, priced in memory: the page writes no pricing row.
-        $context = $cart
-            ? resolve(CartPricing::class)->quote($cart)
-            : null;
-        $cart?->lines->loadMorph('purchasable', [
-            ProductVariant::class => ['media', 'product.media'],
-            Product::class => ['media'],
-        ]);
 
         return Inertia::render('shop/cart', [
             'cart' => $cart,
@@ -106,26 +113,25 @@ final class CartController extends Controller
             'quantity' => ['required', 'integer', 'min:1', 'max:10'],
         ]);
 
-        $cart = resolve(CartSessionManager::class)->current();
-
-        if (! $cart) {
-            return back();
-        }
-
-        // A line of another cart: the page showed a cart the session no longer reads.
-        $cartLine = $cart->lines()->with('purchasable')->find($line) ?? throw new CartChanged;
-        $unavailableReason = CustomerCart::unavailableReason($cartLine);
-        if ($unavailableReason !== null) {
-            Inertia::flash('toast', [
-                'type' => 'error',
-                'message' => $unavailableReason,
-            ]);
-
-            return back()->withErrors(['cart' => $unavailableReason]);
-        }
-
         try {
-            resolve(ChangeCartLines::class)->update($cart, $line, (int) $data['quantity']);
+            // The refusal to show; false when the session holds no cart.
+            $refused = CartOwner::web()->write(static function (?Cart $cart) use ($line, $data): string|false|null {
+                if (! $cart instanceof Cart) {
+                    return false;
+                }
+
+                // A line of another cart: the page showed a cart the session no longer reads.
+                $cartLine = $cart->lines()->with('purchasable')->find($line) ?? throw new CartChanged;
+                $unavailableReason = CustomerCart::unavailableReason($cartLine);
+
+                if ($unavailableReason !== null) {
+                    return $unavailableReason;
+                }
+
+                resolve(ChangeCartLines::class)->update($cart, $line, (int) $data['quantity']);
+
+                return null;
+            });
         } catch (ModelNotFoundException) {
             throw new CartChanged;
         } catch (InsufficientStockException) {
@@ -137,6 +143,19 @@ final class CartController extends Controller
             return back()->withErrors(['cart' => 'Stok tidak mencukupi.']);
         } catch (CartCompletedException) {
             return $this->cartOrdered();
+        }
+
+        if ($refused === false) {
+            return back();
+        }
+
+        if (is_string($refused)) {
+            Inertia::flash('toast', [
+                'type' => 'error',
+                'message' => $refused,
+            ]);
+
+            return back()->withErrors(['cart' => $refused]);
         }
 
         $this->invalidateCheckoutSession();
@@ -151,19 +170,25 @@ final class CartController extends Controller
 
     public function destroy(int $line): RedirectResponse
     {
-        $cart = resolve(CartSessionManager::class)->current();
-
-        if (! $cart) {
-            return back();
-        }
-
         try {
-            resolve(ChangeCartLines::class)->remove($cart, $line);
+            $removed = CartOwner::web()->write(static function (?Cart $cart) use ($line): bool {
+                if (! $cart instanceof Cart) {
+                    return false;
+                }
+
+                resolve(ChangeCartLines::class)->remove($cart, $line);
+
+                return true;
+            });
         } catch (ModelNotFoundException) {
             // A line of another cart: the page showed a cart the session no longer reads.
             throw new CartChanged;
         } catch (CartCompletedException) {
             return $this->cartOrdered();
+        }
+
+        if (! $removed) {
+            return back();
         }
 
         $this->invalidateCheckoutSession();
@@ -178,15 +203,17 @@ final class CartController extends Controller
 
     public function clear(Request $request): RedirectResponse
     {
-        // Only the cart the page showed (WebCart::shown()).
-        $cart = resolve(WebCart::class)->shown($request);
+        // Only the cart the page showed, checked once held (WebCart::confirmShown()).
+        try {
+            CartOwner::web()->write(static function (?Cart $cart) use ($request): void {
+                WebCart::confirmShown($request, $cart);
 
-        if ($cart) {
-            try {
-                resolve(ChangeCartLines::class)->clear($cart);
-            } catch (CartCompletedException) {
-                return $this->cartOrdered();
-            }
+                if ($cart instanceof Cart) {
+                    resolve(ChangeCartLines::class)->clear($cart);
+                }
+            });
+        } catch (CartCompletedException) {
+            return $this->cartOrdered();
         }
 
         $this->invalidateCheckoutSession();

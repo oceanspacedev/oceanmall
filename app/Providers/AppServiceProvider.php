@@ -43,6 +43,8 @@ use App\Payment\Drivers\ConfirmFirstStripeDriver;
 use App\Shipping\ShippingQuoteContext;
 use App\Stock\AllocationPlanStockAllocator;
 use App\Support\CarrierLogos;
+use App\Support\CartLock;
+use App\Support\CartOwner;
 use App\Support\CheckoutAllocationContext;
 use App\Support\CustomerCart;
 use App\Support\PaymentLogos;
@@ -254,10 +256,22 @@ class AppServiceProvider extends ServiceProvider
                 return;
             }
 
-            $cartId = request()->session()->get((string) config('shopper.cart.session.key', 'shopper_cart'));
-            $sessionCart = $cartId ? Cart::query()->find($cartId) : null;
             $customers = resolve(CustomerCart::class);
-            $unpriced = $customers->mergeSessionCart($event->user, $sessionCart);
+            $session = request()->session();
+
+            // The customer, then the guest's browser session (CartLock), then
+            // the session's cart: a first add of this session creating its
+            // cart meanwhile is waited for, and its cart merged too (found
+            // by its session key before the session saved its id).
+            $unpriced = DB::transaction(static function () use ($customers, $session, $event): array {
+                CartLock::holdCustomer($event->user);
+                $sessionKey = CartOwner::sessionKey($session->getId());
+                CartLock::holdBrowserSession($sessionKey);
+                $cartId = $session->get((string) config('shopper.cart.session.key', 'shopper_cart'));
+                $sessionCart = ($cartId ? Cart::query()->find($cartId) : null) ?? $customers->findForSession($sessionKey);
+
+                return $customers->mergeSessionCart($event->user, $sessionCart);
+            });
 
             // Guest lines the account's cart cannot price stay on the guest cart.
             if ($unpriced !== []) {

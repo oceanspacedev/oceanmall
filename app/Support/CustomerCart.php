@@ -102,8 +102,24 @@ final class CustomerCart
         return $this->open($user) ?? DB::transaction(function () use ($user, $newCart): Cart {
             CartLock::holdCustomer($user);
 
-            return $this->open($user) ?? $this->createCart($user->id, attributes: $newCart);
+            return $this->open($user) ?? $this->create($user->id, attributes: $newCart);
         });
+    }
+
+    /**
+     * The device's guest cart (X-Cart-Token), merged into the customer's
+     * open cart when there is one (merge()): what a signed-in app request
+     * does before it reaches the customer's cart (CartOwner).
+     *
+     * @throws CustomerGone
+     */
+    public function absorbGuest(User $user, ?string $guestToken): void
+    {
+        $guest = is_string($guestToken) && $guestToken !== '' ? $this->findGuest($guestToken) : null;
+
+        if ($guest instanceof Cart) {
+            $this->merge($user, $guest);
+        }
     }
 
     /**
@@ -161,7 +177,7 @@ final class CustomerCart
         return DB::transaction(function () use ($guestToken): Cart {
             CartLock::holdGuestToken($guestToken);
 
-            return $this->findGuest($guestToken) ?? $this->createCart(null, $guestToken);
+            return $this->findGuest($guestToken) ?? $this->create(null, $guestToken);
         });
     }
 
@@ -171,6 +187,23 @@ final class CustomerCart
             ->whereNull('customer_id')
             ->whereNull('completed_at')
             ->where('metadata->guest_token', $guestToken)
+            ->latest('id')
+            ->first();
+
+        return $cart instanceof Cart ? $cart : null;
+    }
+
+    /**
+     * The open guest cart a web guest's first add created for the browser
+     * session (CartOwner::sessionKey()), for a request of that session that
+     * started before the session saved the cart's id.
+     */
+    public function findForSession(string $sessionKey): ?Cart
+    {
+        $cart = Cart::query()
+            ->whereNull('customer_id')
+            ->whereNull('completed_at')
+            ->where('metadata->session_key', $sessionKey)
             ->latest('id')
             ->first();
 
@@ -225,9 +258,13 @@ final class CustomerCart
     }
 
     /**
+     * A new open cart: the customer's, a guest token's or a browser
+     * session's (its session key). Only a transaction that holds that
+     * owner creates one (CartOwner, forGuest(), current()).
+     *
      * @param  array{currency_code?: string, channel_id?: int, zone_id?: int}  $attributes  The zone, currency and channel to create it in; the store default for any not given
      */
-    private function createCart(?int $customerId, ?string $guestToken = null, array $attributes = []): Cart
+    public function create(?int $customerId, ?string $guestToken = null, ?string $sessionKey = null, array $attributes = []): Cart
     {
         $attributes = array_filter($attributes, static fn (mixed $value): bool => $value !== null);
 
@@ -242,7 +279,7 @@ final class CustomerCart
             'channel_id' => $attributes['channel_id'] ?? Channel::query()->scopes('default')->value('id'),
             'zone_id' => $attributes['zone_id'],
             'customer_id' => $customerId,
-            'metadata' => $guestToken ? ['guest_token' => $guestToken] : null,
+            'metadata' => array_filter(['guest_token' => $guestToken, 'session_key' => $sessionKey]) ?: null,
         ]);
     }
 
@@ -414,7 +451,7 @@ final class CustomerCart
         self::confirmCheckout($guest, $checkoutVersion);
 
         if (! $this->mergeable($guest, $user)) {
-            return [$this->createCart($user->id), false];
+            return [$this->create($user->id), false];
         }
 
         if ((int) $guest->customer_id === $user->id) {
@@ -519,7 +556,7 @@ final class CustomerCart
     private function withoutGuestToken(mixed $metadata): ?array
     {
         $data = is_array($metadata) ? $metadata : [];
-        unset($data['guest_token']);
+        unset($data['guest_token'], $data['session_key']);
 
         return $data === [] ? null : $data;
     }

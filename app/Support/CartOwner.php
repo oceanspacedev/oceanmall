@@ -1,0 +1,362 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Support;
+
+use App\Models\User;
+use Closure;
+use Illuminate\Support\Facades\DB;
+use Shopper\Cart\CartSessionManager;
+use Shopper\Cart\Exceptions\CartCompletedException;
+use Shopper\Cart\Models\Cart;
+
+/**
+ * Who a request acts for on a cart, and the one way a request reaches the
+ * cart it acts on (CartLock lists the paths):
+ *
+ *   - a customer: the carts whose customer_id is the customer's; the open
+ *     one is CustomerCart::open();
+ *   - an app guest: the open guest cart whose metadata names the
+ *     X-Cart-Token (CustomerCart::findGuest());
+ *   - a web guest: the open cart the browser session holds (Shopper's
+ *     CartSessionManager), else the open guest cart created for the session
+ *     (metadata session_key, sessionKey(): a keyed hash, since the session
+ *     id itself is a credential).
+ *
+ * A signed-in browser session acts for the customer, and on a guest cart
+ * the session still holds (WebCart).
+ *
+ * write() resolves the cart, holds it (CartLock), reads it again and checks
+ * it is still the owner's and open, then hands it over, all in one
+ * transaction; read() does the same for a read that may clean the cart
+ * (a customer's own cart unlocked: it never changes hands), and snapshot()
+ * for a read that writes nothing, from one snapshot without a lock: what
+ * the request writes, and the answer it serializes from the cart, belong to
+ * the owner the request named. A guest cart a login adopted while the
+ * request waited is the account's: a write refuses it (CartChanged, 409), a
+ * read shows the owner's cart as it is now.
+ */
+final readonly class CartOwner
+{
+    /** How often read() looks the owner's cart up again after the one it found changed hands, was ordered or deleted. */
+    private const int READ_ATTEMPTS = 3;
+
+    private function __construct(
+        private ?User $user,
+        private ?string $guestToken = null,
+        private ?string $sessionKey = null,
+        private ?int $sessionCartId = null,
+    ) {}
+
+    /**
+     * The app's: the signed-in customer, else the device's guest token;
+     * null without either.
+     */
+    public static function app(?User $user, ?string $guestToken): ?self
+    {
+        return match (true) {
+            $user instanceof User => new self($user),
+            is_string($guestToken) && $guestToken !== '' => new self(null, guestToken: $guestToken),
+            default => null,
+        };
+    }
+
+    /**
+     * The web session's: the signed-in customer or the guest, with the cart
+     * the session holds.
+     */
+    public static function web(): self
+    {
+        $user = auth()->user();
+        $session = session();
+        $held = $session->get((string) config('shopper.cart.session.key', 'shopper_cart'));
+
+        return new self(
+            $user instanceof User ? $user : null,
+            sessionKey: self::sessionKey($session->getId()),
+            sessionCartId: is_numeric($held) ? (int) $held : null,
+        );
+    }
+
+    /**
+     * What a web guest cart stores (metadata session_key) and the browser
+     * session's owner key (CartLock::holdBrowserSession()) are made of.
+     */
+    public static function sessionKey(string $sessionId): string
+    {
+        return hash_hmac('sha256', 'cart-session|'.$sessionId, (string) config('app.key'));
+    }
+
+    /**
+     * Runs $use on the owner's open cart in one transaction: the owner held
+     * (the customer, the guest token or the browser session: CartLock steps
+     * 0 and 1), its cart looked up, or created with $create when it has
+     * none, held, read again and checked (still the owner's, still open).
+     * $use writes and builds its answer from the cart as held; a throw
+     * rolls everything back, a cart created here included. A web cart is
+     * bound to the session once $use returns.
+     *
+     * @template T
+     *
+     * @param  Closure(Cart|null): T  $use  Null: the owner has no open cart, and $create is null
+     * @param  array{currency_code?: string, channel_id?: int, zone_id?: int}|null  $create  The zone, currency and channel of a cart created here (CustomerCart::create()); null: none is created
+     * @return T
+     *
+     * @throws CartChanged The cart the owner named changed hands while this waited (a login adopted the guest cart)
+     * @throws CartCompletedException It was ordered while this waited
+     * @throws CartGone It was deleted while this waited
+     * @throws CustomerGone
+     */
+    public function write(Closure $use, ?array $create = null): mixed
+    {
+        return DB::transaction(function () use ($use, $create): mixed {
+            $this->hold();
+            $cart = $this->find() ?? ($create !== null ? $this->create($create) : null);
+
+            if (! $cart instanceof Cart) {
+                return $use(null);
+            }
+
+            CartLock::hold($cart);
+            $cart->refresh();
+            $this->confirmHeld($cart);
+
+            if ($cart->isCompleted()) {
+                throw new CartCompletedException;
+            }
+
+            $result = $use($cart);
+            $this->bindSession($cart);
+
+            return $result;
+        });
+    }
+
+    /**
+     * Runs $serialize on the owner's open cart in one transaction, for a
+     * read that may clean the cart (RefreshCartLines) or, with $create,
+     * create it (holding the owner first, as write() does). Nothing is
+     * merged. A guest cart is held (CartLock) and checked again as held, and
+     * the answer is serialized while it is held: a login adopting it waits,
+     * or has already made it the account's and the guest is shown nothing of
+     * it. The signed-in customer's own cart is read without its lock: it
+     * never changes hands, and a page load waits for no order being written
+     * on it (PagePricingAndLoginMergePostgresTest); it is checked as read in
+     * this transaction. A cart that changed hands, was ordered or deleted
+     * while this waited is looked up again; null when the owner has none.
+     *
+     * @template T
+     *
+     * @param  Closure(Cart|null): T  $serialize
+     * @param  array{currency_code?: string, channel_id?: int, zone_id?: int}|null  $create
+     * @return T
+     *
+     * @throws CustomerGone
+     */
+    public function read(Closure $serialize, ?array $create = null): mixed
+    {
+        return $this->attempts(function (array $passed) use ($serialize, $create): array {
+            return DB::transaction(function () use ($serialize, $create, $passed): array {
+                if ($create !== null) {
+                    $this->hold();
+                }
+
+                $cart = $this->find() ?? ($create !== null ? $this->create($create) : null);
+
+                if (! $cart instanceof Cart || in_array((int) $cart->getKey(), $passed, true)) {
+                    return [true, $serialize(null), null];
+                }
+
+                if (! $this->isCustomersOwn($cart)) {
+                    if (! CartLock::holdIfPresent($cart)) {
+                        return [false, null, (int) $cart->getKey()];
+                    }
+
+                    $cart->refresh();
+                }
+
+                return $this->owns($cart) && ! $cart->isCompleted()
+                    ? [true, $serialize($cart), null]
+                    : [false, null, (int) $cart->getKey()];
+            });
+        }, $serialize);
+    }
+
+    /**
+     * Runs $serialize, which writes nothing, on the owner's open cart from
+     * one snapshot of the database, holding no lock (the app's read after a
+     * refused Buy Now, the header badge): the owner, the coupon and the
+     * lines are read as of one moment (REPEATABLE READ on PostgreSQL, where
+     * this transaction is the outermost; SQLite reads one snapshot anyway),
+     * and the cart is checked as the owner's before and after the answer is
+     * built. A cart that is not the owner's open one any more is looked up
+     * again; null when the owner has none.
+     *
+     * @template T
+     *
+     * @param  Closure(Cart|null): T  $serialize
+     * @return T
+     */
+    public function snapshot(Closure $serialize): mixed
+    {
+        return $this->attempts(function (array $passed) use ($serialize): array {
+            $outermost = DB::transactionLevel() === 0;
+
+            return DB::transaction(function () use ($serialize, $passed, $outermost): array {
+                if ($outermost && DB::getDriverName() === 'pgsql') {
+                    DB::statement('set transaction isolation level repeatable read');
+                }
+
+                $cart = $this->find();
+
+                if (! $cart instanceof Cart || in_array((int) $cart->getKey(), $passed, true)) {
+                    return [true, $serialize(null), null];
+                }
+
+                if ($this->owns($cart) && ! $cart->isCompleted()) {
+                    $result = $serialize($cart);
+                    // The same snapshot on PostgreSQL; elsewhere (a read nested
+                    // in a caller's transaction) the cart as stored now.
+                    $after = $cart->newQuery()->whereKey($cart->getKey())->first();
+
+                    if ($after instanceof Cart && $this->owns($after) && ! $after->isCompleted()) {
+                        return [true, $result, null];
+                    }
+                }
+
+                return [false, null, (int) $cart->getKey()];
+            });
+        }, $serialize);
+    }
+
+    /**
+     * Whether $cart, as stored now, is this owner's: a customer's cart only
+     * its customer's; a guest cart only its guest token's, or the browser
+     * session's that holds it or that it was created for.
+     */
+    public function owns(Cart $cart): bool
+    {
+        if ($cart->customer_id !== null) {
+            return $this->user instanceof User && (int) $cart->customer_id === (int) $this->user->getKey();
+        }
+
+        return match (true) {
+            $this->guestToken !== null => data_get($cart->metadata, 'guest_token') === $this->guestToken,
+            $this->sessionKey !== null => (int) $cart->getKey() === $this->sessionCartId || data_get($cart->metadata, 'session_key') === $this->sessionKey,
+            default => false,
+        };
+    }
+
+    /**
+     * owns() for a writer that holds the cart (an address save, an order):
+     * throws to write nothing.
+     *
+     * @throws CartChanged
+     */
+    public function confirmHeld(Cart $cart): void
+    {
+        if (! $this->owns($cart)) {
+            throw new CartChanged;
+        }
+    }
+
+    /**
+     * The open cart this owner names now, read only (never created, never
+     * merged): the guest token's, else the browser session's guest cart,
+     * else the customer's.
+     */
+    public function find(): ?Cart
+    {
+        $carts = resolve(CustomerCart::class);
+
+        if ($this->guestToken !== null) {
+            return $carts->findGuest($this->guestToken);
+        }
+
+        $held = $this->sessionCartId !== null ? Cart::query()->whereNull('completed_at')->find($this->sessionCartId) : null;
+        $held = $held instanceof Cart ? $held : null;
+
+        if ($this->user instanceof User) {
+            // A guest cart the signed-in session still holds stays the session's (WebCart).
+            return $held instanceof Cart && $held->customer_id === null ? $held : $carts->open($this->user);
+        }
+
+        // The session's cart, as the session holds it (a login in another
+        // tab may have adopted it: write() refuses it then); else the one a
+        // first add created for the session while its id was not yet saved.
+        return $held ?? ($this->sessionKey !== null ? $carts->findForSession($this->sessionKey) : null);
+    }
+
+    /**
+     * Runs $attempt (given the ids of the carts already passed over) until
+     * it answers, at most READ_ATTEMPTS times, then answers for no cart.
+     *
+     * @template T
+     *
+     * @param  Closure(list<int>): array{0: bool, 1: T|null, 2: int|null}  $attempt
+     * @param  Closure(Cart|null): T  $serialize
+     * @return T
+     */
+    private function attempts(Closure $attempt, Closure $serialize): mixed
+    {
+        $passed = [];
+
+        for ($round = 1; $round <= self::READ_ATTEMPTS; $round++) {
+            [$done, $result, $cartId] = $attempt($passed);
+
+            if ($done) {
+                return $result;
+            }
+
+            $passed[] = $cartId;
+        }
+
+        return DB::transaction(static fn (): mixed => $serialize(null));
+    }
+
+    /** A customer's cart is never a guest's again, nor another customer's. */
+    private function isCustomersOwn(Cart $cart): bool
+    {
+        return $this->user instanceof User && $cart->customer_id !== null && (int) $cart->customer_id === (int) $this->user->getKey();
+    }
+
+    /**
+     * Holds the owner: the customer, else the guest token, else the browser
+     * session (CartLock steps 0 and 1), before any cart.
+     */
+    private function hold(): void
+    {
+        if ($this->user instanceof User) {
+            CartLock::holdCustomer($this->user);
+
+            return;
+        }
+
+        if ($this->guestToken !== null) {
+            CartLock::holdGuestToken($this->guestToken);
+        } elseif ($this->sessionKey !== null) {
+            CartLock::holdBrowserSession($this->sessionKey);
+        }
+    }
+
+    /**
+     * @param  array{currency_code?: string, channel_id?: int, zone_id?: int}  $attributes
+     */
+    private function create(array $attributes): Cart
+    {
+        return resolve(CustomerCart::class)->create(
+            $this->user?->getKey() !== null ? (int) $this->user->getKey() : null,
+            guestToken: $this->user instanceof User ? null : $this->guestToken,
+            sessionKey: $this->user instanceof User || $this->guestToken !== null ? null : $this->sessionKey,
+            attributes: $attributes,
+        );
+    }
+
+    private function bindSession(Cart $cart): void
+    {
+        if ($this->sessionKey !== null && (int) $cart->getKey() !== $this->sessionCartId) {
+            resolve(CartSessionManager::class)->use($cart);
+        }
+    }
+}

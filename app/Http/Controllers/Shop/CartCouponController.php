@@ -12,11 +12,13 @@ use App\Http\Controllers\Controller;
 use App\Models\DiscountRedemption;
 use App\Payment\ConfirmFirstAttempts;
 use App\Support\CartGone;
+use App\Support\CartOwner;
 use App\Support\WebCart;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Shopper\Cart\Exceptions\InvalidDiscountException;
+use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\DiscountStatus;
 use Shopper\Core\Models\Discount;
 use Throwable;
@@ -30,42 +32,15 @@ final class CartCouponController extends Controller
         ]);
 
         $code = strtoupper(trim($data['code']));
-        // Only the cart the page showed (WebCart::shown()).
-        $cart = resolve(WebCart::class)->shown($request);
-
-        if (! $cart || $cart->lines->isEmpty()) {
-            return back()->withErrors(['code' => 'Keranjang masih kosong.']);
-        }
-
-        $discount = Discount::query()->whereRaw('lower(code) = ?', [mb_strtolower($code)])->first();
-
-        if (! $discount instanceof Discount || ! $discount->is_active || $discount->status !== DiscountStatus::Active) {
-            return back()->withErrors(['code' => 'Kode kupon tidak valid.']);
-        }
-
-        if ($discount->hasReachedLimit()) {
-            return back()->withErrors(['code' => 'Kuota kupon sudah habis.']);
-        }
-
         $userEmail = $request->user()?->email;
-        if ($discount->usage_limit_per_user && is_string($userEmail) && DiscountRedemption::hasActiveRedemption($discount->id, $userEmail)) {
-            return back()->withErrors(['code' => 'Kupon ini hanya dapat digunakan satu kali per akun/email.']);
-        }
 
-        try {
-            $outcome = resolve(ApplyCartCoupon::class)->handle($cart, $discount);
-        } catch (InvalidDiscountException) {
-            return back()->withErrors(['code' => 'Kode kupon tidak valid.']);
-        } catch (CartGone $e) {
-            throw $e;
-        } catch (Throwable $e) {
-            report($e);
+        // Only the cart the page showed, checked once held (WebCart::confirmShown()).
+        [$refusal, $outcome, $discount] = CartOwner::web()->write(
+            static fn (?Cart $cart): array => self::applyTo($request, $cart, $code, $userEmail),
+        );
 
-            return back()->withErrors(['code' => 'Gagal menerapkan kupon. Coba lagi.']);
-        }
-
-        if ($outcome === CouponOutcome::Refused) {
-            return back()->withErrors(['code' => 'Kupon tidak dapat digunakan untuk keranjang ini.']);
+        if ($refusal !== null) {
+            return back()->withErrors(['code' => $refusal]);
         }
 
         // ApplyCartCoupon voided the delivery with the new discount; the
@@ -84,10 +59,19 @@ final class CartCouponController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
-        $cart = resolve(WebCart::class)->shown($request);
+        $removed = CartOwner::web()->write(static function (?Cart $cart) use ($request): bool {
+            WebCart::confirmShown($request, $cart);
 
-        if ($cart) {
+            if (! $cart instanceof Cart) {
+                return false;
+            }
+
             resolve(RemoveCartCoupon::class)->handle($cart);
+
+            return true;
+        });
+
+        if ($removed) {
             $this->forgetPayment();
         }
 
@@ -97,6 +81,52 @@ final class CartCouponController extends Controller
         ]);
 
         return back();
+    }
+
+    /**
+     * The coupon on the session's cart, held (CartOwner::write()).
+     *
+     * @return array{0: string|null, 1: CouponOutcome|null, 2: Discount|null} The refusal to show, the outcome and the discount applied
+     */
+    private static function applyTo(Request $request, ?Cart $cart, string $code, ?string $userEmail): array
+    {
+        WebCart::confirmShown($request, $cart);
+
+        if (! $cart instanceof Cart || $cart->lines()->doesntExist()) {
+            return ['Keranjang masih kosong.', null, null];
+        }
+
+        $discount = Discount::query()->whereRaw('lower(code) = ?', [mb_strtolower($code)])->first();
+
+        if (! $discount instanceof Discount || ! $discount->is_active || $discount->status !== DiscountStatus::Active) {
+            return ['Kode kupon tidak valid.', null, null];
+        }
+
+        if ($discount->hasReachedLimit()) {
+            return ['Kuota kupon sudah habis.', null, null];
+        }
+
+        if ($discount->usage_limit_per_user && is_string($userEmail) && DiscountRedemption::hasActiveRedemption($discount->id, $userEmail)) {
+            return ['Kupon ini hanya dapat digunakan satu kali per akun/email.', null, null];
+        }
+
+        try {
+            $outcome = resolve(ApplyCartCoupon::class)->handle($cart, $discount);
+        } catch (InvalidDiscountException) {
+            return ['Kode kupon tidak valid.', null, null];
+        } catch (CartGone $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            report($e);
+
+            return ['Gagal menerapkan kupon. Coba lagi.', null, null];
+        }
+
+        if ($outcome === CouponOutcome::Refused) {
+            return ['Kupon tidak dapat digunakan untuk keranjang ini.', $outcome, null];
+        }
+
+        return [null, $outcome, $discount];
     }
 
     /**

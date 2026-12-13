@@ -451,6 +451,8 @@ export async function fetchHome(): Promise<HomePayload> {
 
 export type Cart = {
   id: number | null;
+  /** What the cart held when read (lines and coupon); Buy Now sends it back. Absent from older APIs. */
+  revision?: string | null;
   currency: string;
   coupon_code?: string | null;
   /** What the server changed while reading the cart (a new price, a promo taken off). Told once. */

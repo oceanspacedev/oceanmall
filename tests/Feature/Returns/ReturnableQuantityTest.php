@@ -215,19 +215,30 @@ final class ReturnableQuantityTest extends TestCase
 
             $this->assertRefused(fn () => resolve(ProcessReturnRequest::class)->approve($return, User::factory()->create()), "A {$status} parcel did not reach the customer.");
         }
+
+        // Nor once the order is completed, for a parcel that failed or went back.
+        foreach (['returned', 'delivery_failed'] as $status) {
+            $order = $this->order();
+            $line = $this->line($order, 3);
+            $this->parcel($order, $this->first, 1);
+            $this->parcel($order, $this->second, 2, $status);
+            $return = $this->returnRequest($order, [[$line, 3]], OrderReturnRequest::STATUS_REQUESTED);
+
+            $this->assertRefused(fn () => resolve(ProcessReturnRequest::class)->approve($return, User::factory()->create()), "A {$status} parcel of a completed order did not reach the customer.");
+        }
     }
 
     /**
      * A completed order was received: staff completed it (a parcel no
-     * provider tracks keeps its last status) or the customer confirmed it.
-     * Every parcel that left the warehouse counts.
+     * provider tracks keeps its last status; one picked up at the store
+     * never got a label) or the customer confirmed it.
      */
-    public function test_a_completed_order_counts_every_parcel_that_shipped(): void
+    public function test_a_completed_order_counts_every_parcel_it_was_completed_with(): void
     {
         $order = $this->order();
         $line = $this->line($order, 3);
         $this->parcel($order, $this->first, 1, 'in_transit');
-        $this->parcel($order, $this->second, 2, 'labeled');
+        $this->parcel($order, $this->second, 2, 'pending');
         Sanctum::actingAs($this->customer);
 
         $this->postJson("/api/v1/orders/{$order->number}/returns", $this->returnForm($line, 3))->assertCreated();

@@ -9,16 +9,22 @@ use App\Models\OrderReturnRequest;
 use App\Models\OrderShipment;
 use App\Shipping\ShipmentMetadata;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
 
 /**
  * What an order's customer received of each product, read from its parcels:
- * the units its live parcels (not cancelled, not replaced by a reship)
- * shipped, per warehouse. Units a cancelled parcel held were released back
- * to stock and never delivered. A product no parcel of the order lists (an
- * order recorded before parcels listed their lines) counts what its order
- * lines ordered, from no known warehouse.
+ * the units its received parcels shipped, per warehouse. A parcel is
+ * received when it is live (not cancelled, not replaced by a reship) and
+ * delivered, or once the order is completed (the customer confirmed it,
+ * staff completed it) and it neither failed nor went back to the store
+ * (received()). Units a cancelled parcel held were released back to stock;
+ * on an order not completed, units still waiting to ship or on their way
+ * never reached the customer.
+ * A product no parcel of the order lists (an order recorded before parcels
+ * listed their lines) counts what its order lines ordered, from no known
+ * warehouse.
  *
  * A return is measured against it: the customer requests (SubmitReturnRequest),
  * staff approve and restock (ProcessReturnRequest) at most the units
@@ -27,7 +33,7 @@ use Shopper\Core\Models\OrderItem;
 final readonly class DeliveredUnits
 {
     /**
-     * @param  array<string, array<int, int>>  $shipped  Product key => [inventory id => units] in live parcels
+     * @param  array<string, array<int, int>>  $shipped  Product key => [inventory id => units] in received parcels
      * @param  array<string, true>  $recorded  Product keys a parcel of the order lists, cancelled ones included
      * @param  array<string, int>  $ordered  Product key => units the order lines ordered
      * @param  array<int, string>  $itemKeys  Order item id => product key
@@ -46,15 +52,17 @@ final readonly class DeliveredUnits
         $shipped = [];
         $recorded = [];
 
+        $completed = $order->status === OrderStatus::Completed;
+
         foreach ($shipments as $shipment) {
-            $live = strtolower(trim((string) $shipment->status)) !== NormalizeShipmentStatus::CANCELLED
+            $received = self::received($shipment, $completed)
                 && ! ShipmentMetadata::isSupersededByReship($shipment, $shipments);
 
             foreach ($shipment->lines as $line) {
                 $key = self::key((string) $line->purchasable_type, (int) $line->purchasable_id);
                 $recorded[$key] = true;
 
-                if ($live && (int) $line->qty > 0) {
+                if ($received && (int) $line->qty > 0) {
                     $shipped[$key][(int) $shipment->inventory_id] = ($shipped[$key][(int) $shipment->inventory_id] ?? 0) + (int) $line->qty;
                 }
             }
@@ -70,6 +78,25 @@ final readonly class DeliveredUnits
         }
 
         return new self($shipped, $recorded, $ordered, $itemKeys);
+    }
+
+    /**
+     * Whether the customer has the parcel: delivered; or, on a completed
+     * order, anything but failed, sent back or cancelled. Staff complete an
+     * order no provider tracks with its parcels as they stand: a manual
+     * courier's last status, or a parcel picked up at the store ("Ambil di
+     * toko") that never got a label.
+     */
+    private static function received(OrderShipment $shipment, bool $orderCompleted): bool
+    {
+        $status = strtolower(trim((string) $shipment->status));
+
+        return $status === NormalizeShipmentStatus::DELIVERED
+            || ($orderCompleted && ! in_array($status, [
+                NormalizeShipmentStatus::CANCELLED,
+                NormalizeShipmentStatus::DELIVERY_FAILED,
+                NormalizeShipmentStatus::RETURNED,
+            ], true));
     }
 
     /**
@@ -101,7 +128,7 @@ final readonly class DeliveredUnits
     }
 
     /**
-     * The units of the product each warehouse shipped in live parcels; null
+     * The units of the product each warehouse shipped in received parcels; null
      * when no parcel lists the product (its warehouse is unknown).
      *
      * @return array<int, int>|null

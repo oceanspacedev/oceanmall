@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Support\DeliveredUnits;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Core\Enum\ShippingStatus;
@@ -84,18 +85,21 @@ final readonly class ProcessReturnRequest
     }
 
     /**
-     * Receives the returned units back into stock: into $inventoryId when
-     * staff chose the receiving warehouse, else into the warehouses the
-     * order's parcels shipped them from (restockPlan()). Nothing is credited
-     * when that origin is ambiguous (staff choose the warehouse), nor when
-     * it would credit more than was delivered: a warehouse gets back at
-     * most the units it shipped and has not had back.
+     * Receives the returned units back into stock: a product staff split
+     * over warehouses ($split) into those, else into $inventoryId when staff
+     * chose the receiving warehouse, else into the warehouses the order's
+     * parcels shipped them from (restockPlan()). Nothing is credited when
+     * that origin is ambiguous (staff split it or choose the warehouse),
+     * nor when it would credit more than was delivered: a warehouse gets
+     * back at most the units it shipped and has not had back.
+     *
+     * @param  array<int, array<int, int>>  $split  Order item id => [inventory id => units]: the units of that item's product each warehouse receives, adding up to the units of it returned (splittable() lists the products to split)
      *
      * @throws RuntimeException
      */
-    public function restock(OrderReturnRequest $returnRequest, User $actor, ?int $inventoryId = null): OrderReturnRequest
+    public function restock(OrderReturnRequest $returnRequest, User $actor, ?int $inventoryId = null, array $split = []): OrderReturnRequest
     {
-        return DB::transaction(function () use ($returnRequest, $actor, $inventoryId): OrderReturnRequest {
+        return DB::transaction(function () use ($returnRequest, $actor, $inventoryId, $split): OrderReturnRequest {
             $locked = OrderReturnRequest::query()->lockForUpdate()->findOrFail($returnRequest->id);
 
             if ($locked->restocked_at !== null) {
@@ -109,7 +113,7 @@ final readonly class ProcessReturnRequest
             // Planned whole before any unit is credited: a refusal credits nothing.
             $credited = [];
 
-            foreach (self::restockPlan($locked, $order, $inventoryId) as [$purchasable, $credits]) {
+            foreach (self::restockPlan($locked, $order, $inventoryId, $split) as [$purchasable, $credits]) {
                 foreach ($credits as $targetInventory => $qty) {
                     $credited[$targetInventory] = ($credited[$targetInventory] ?? 0) + $qty;
                     $purchasable->mutateStock(
@@ -150,6 +154,44 @@ final readonly class ProcessReturnRequest
 
             return $locked->refresh();
         });
+    }
+
+    /**
+     * The returned products whose units came from more than one warehouse
+     * that has not had them all back, each with what every such warehouse
+     * shipped in received parcels and has not had back: what staff split on
+     * the Returns page. Read only; restock() checks the split again under
+     * the order lock.
+     *
+     * @return list<array{item_id: int, name: string, qty: int, warehouses: array<int, int>}>
+     */
+    public static function splittable(OrderReturnRequest $return): array
+    {
+        $order = Order::query()->with('items')->find($return->order_id);
+
+        if (! $order instanceof Order) {
+            return [];
+        }
+
+        $delivered = DeliveredUnits::of($order);
+        $products = [];
+
+        foreach (self::returnedProducts($return, $order) as $key => [$orderItem, $qty]) {
+            $shipped = $delivered->byWarehouse($key);
+            $purchasable = self::resolvePurchasable($orderItem->product_type, (int) $orderItem->product_id);
+
+            if ($shipped === null || ! $purchasable instanceof Model || ! method_exists($purchasable, 'inventoryHistories')) {
+                continue;
+            }
+
+            $left = self::unitsLeft($shipped, self::restockedOf($purchasable, $order));
+
+            if (count($left) > 1) {
+                $products[] = ['item_id' => (int) $orderItem->id, 'name' => (string) $orderItem->name, 'qty' => $qty, 'warehouses' => $left];
+            }
+        }
+
+        return $products;
     }
 
     public function refund(
@@ -243,26 +285,53 @@ final readonly class ProcessReturnRequest
     /**
      * Where each returned product goes back into stock: [purchasable,
      * [inventory id => units]]. Never more than the order delivered of it
-     * (DeliveredUnits: its live parcels, not cancelled, not replaced by a
-     * reship) less what earlier returns of the order put back. Each
-     * warehouse gets back at most the units its live parcels shipped and it
-     * has not had back:
+     * (DeliveredUnits: its received parcels, not cancelled, not replaced by
+     * a reship) less what earlier returns of the order put back. Each
+     * warehouse gets back at most the units its received parcels shipped
+     * and it has not had back:
      *
+     *   - staff's split: each warehouse its units, adding up to the return;
      *   - staff's warehouse takes the units when it shipped that many;
      *   - one warehouse with units left: they go there;
      *   - several, and every unit they have left comes back: each gets its own;
-     *   - several, and only part comes back: staff choose;
+     *   - several, and only part comes back: staff split or choose;
      *   - no parcel lists the product (an order recorded before parcels
-     *     listed their lines): staff's warehouse, the store's only
+     *     listed their lines): staff's split or warehouse, the store's only
      *     warehouse, or staff choose when it has several.
      *
+     * @param  array<int, array<int, int>>  $split  Order item id => [inventory id => units]
      * @return list<array{0: Model, 1: array<int, int>}>
      *
-     * @throws RuntimeException More than was delivered, or the origin is ambiguous: nothing is credited
+     * @throws RuntimeException More than was delivered, a split that does not hold, or the origin is ambiguous: nothing is credited
      */
-    private static function restockPlan(OrderReturnRequest $return, Order $order, ?int $inventoryId): array
+    private static function restockPlan(OrderReturnRequest $return, Order $order, ?int $inventoryId, array $split): array
     {
         $delivered = DeliveredUnits::of($order);
+        $splits = self::splitsByProduct($order, $split);
+        $plan = [];
+
+        foreach (self::returnedProducts($return, $order) as $key => [$orderItem, $qty]) {
+            $purchasable = self::resolvePurchasable($orderItem->product_type, (int) $orderItem->product_id);
+
+            // A product deleted since is not put back.
+            if ($purchasable === null || ! method_exists($purchasable, 'mutateStock') || ! method_exists($purchasable, 'inventoryHistories')) {
+                continue;
+            }
+
+            $plan[] = [$purchasable, self::origin($purchasable, $order, $delivered->units($key), $delivered->byWarehouse($key), $qty, $inventoryId, $splits[$key] ?? null)];
+        }
+
+        return $plan;
+    }
+
+    /**
+     * The units of each product the return brings back, with its first
+     * order line (two lines of one product are one product here).
+     *
+     * @return array<string, array{0: OrderItem, 1: int}>
+     */
+    private static function returnedProducts(OrderReturnRequest $return, Order $order): array
+    {
         $returned = [];
 
         foreach ((array) $return->items as $entry) {
@@ -278,32 +347,49 @@ final readonly class ProcessReturnRequest
             $returned[$key][1] += $qty;
         }
 
-        $plan = [];
-
-        foreach ($returned as $key => [$orderItem, $qty]) {
-            $purchasable = self::resolvePurchasable($orderItem->product_type, (int) $orderItem->product_id);
-
-            // A product deleted since is not put back.
-            if ($purchasable === null || ! method_exists($purchasable, 'mutateStock') || ! method_exists($purchasable, 'inventoryHistories')) {
-                continue;
-            }
-
-            $plan[] = [$purchasable, self::origin($purchasable, $order, $delivered->units($key), $delivered->byWarehouse($key), $qty, $inventoryId)];
-        }
-
-        return $plan;
+        return $returned;
     }
 
     /**
-     * @param  array<int, int>|null  $shipped  Units each warehouse shipped in live parcels; null when no parcel lists the product
-     * @return array<int, int> inventory id => units
+     * Staff's split keyed by product: the units of the lines of one product
+     * add up per warehouse. A line of another order is refused.
+     *
+     * @param  array<int, array<int, int>>  $split
+     * @return array<string, array<int, int>>
      *
      * @throws RuntimeException
      */
-    private static function origin(Model $purchasable, Order $order, int $delivered, ?array $shipped, int $qty, ?int $inventoryId): array
+    private static function splitsByProduct(Order $order, array $split): array
     {
-        // Units earlier returns of this order already put back, per warehouse.
-        $restocked = $purchasable->inventoryHistories()
+        $splits = [];
+
+        foreach ($split as $orderItemId => $warehouses) {
+            $orderItem = $order->items->firstWhere('id', (int) $orderItemId);
+
+            if (! $orderItem instanceof OrderItem) {
+                throw new RuntimeException(__('Pembagian gudang menyebut barang yang tidak ada di pesanan ini. Muat ulang halaman.'));
+            }
+
+            $key = DeliveredUnits::itemKey($orderItem);
+
+            foreach ($warehouses as $inventory => $units) {
+                if ((int) $units > 0) {
+                    $splits[$key][(int) $inventory] = ($splits[$key][(int) $inventory] ?? 0) + (int) $units;
+                }
+            }
+        }
+
+        return $splits;
+    }
+
+    /**
+     * Units earlier returns of this order already put back, per warehouse.
+     *
+     * @return Collection<int, int>
+     */
+    private static function restockedOf(Model $purchasable, Order $order): Collection
+    {
+        return $purchasable->inventoryHistories()
             ->where('event', self::RESTOCK_EVENT)
             ->where('reference_type', $order->getMorphClass())
             ->where('reference_id', $order->getKey())
@@ -311,11 +397,47 @@ final readonly class ProcessReturnRequest
             ->selectRaw('inventory_id, sum(quantity) as units')
             ->pluck('units', 'inventory_id')
             ->map(static fn (mixed $units): int => (int) $units);
+    }
 
+    /**
+     * What each warehouse shipped and has not had back; warehouses with
+     * nothing left are left out.
+     *
+     * @param  array<int, int>  $shipped
+     * @param  Collection<int, int>  $restocked
+     * @return array<int, int>
+     */
+    private static function unitsLeft(array $shipped, Collection $restocked): array
+    {
+        $left = [];
+
+        foreach ($shipped as $inventory => $units) {
+            if (($units -= (int) ($restocked[$inventory] ?? 0)) > 0) {
+                $left[$inventory] = $units;
+            }
+        }
+
+        return $left;
+    }
+
+    /**
+     * @param  array<int, int>|null  $shipped  Units each warehouse shipped in received parcels; null when no parcel lists the product
+     * @param  array<int, int>|null  $split  Staff's split of this product: inventory id => units
+     * @return array<int, int> inventory id => units
+     *
+     * @throws RuntimeException
+     */
+    private static function origin(Model $purchasable, Order $order, int $delivered, ?array $shipped, int $qty, ?int $inventoryId, ?array $split): array
+    {
+        $restocked = self::restockedOf($purchasable, $order);
         $returnable = $delivered - (int) $restocked->sum();
 
         if ($qty > $returnable) {
             throw new RuntimeException(__('Barang retur ini melebihi yang diterima pelanggan: tinggal :units unit yang bisa dikembalikan ke stok.', ['units' => max(0, $returnable)]));
+        }
+
+        if ($split !== null) {
+            return self::checkedSplit($split, $qty, $shipped === null ? null : self::unitsLeft($shipped, $restocked));
         }
 
         if ($shipped === null) {
@@ -332,13 +454,7 @@ final readonly class ProcessReturnRequest
             throw new RuntimeException(__('Barang retur ini dikirim dari beberapa gudang. Pilih gudang penerima untuk mengembalikan stoknya.'));
         }
 
-        $left = [];
-
-        foreach ($shipped as $inventory => $units) {
-            if (($units -= (int) ($restocked[$inventory] ?? 0)) > 0) {
-                $left[$inventory] = $units;
-            }
-        }
+        $left = self::unitsLeft($shipped, $restocked);
 
         if ($inventoryId !== null) {
             if ($qty > ($left[$inventoryId] ?? 0)) {
@@ -357,6 +473,36 @@ final readonly class ProcessReturnRequest
         }
 
         throw new RuntimeException(__('Barang retur ini dikirim dari beberapa gudang. Pilih gudang penerima untuk mengembalikan stoknya.'));
+    }
+
+    /**
+     * Staff's split, as long as it adds up to the units returned and gives
+     * each warehouse at most what it shipped and has not had back ($left;
+     * null for a product no parcel lists: any existing warehouse).
+     *
+     * @param  array<int, int>  $split
+     * @param  array<int, int>|null  $left
+     * @return array<int, int>
+     *
+     * @throws RuntimeException
+     */
+    private static function checkedSplit(array $split, int $qty, ?array $left): array
+    {
+        if (array_sum($split) !== $qty) {
+            throw new RuntimeException(__('Pembagian per gudang (:total unit) harus sama dengan jumlah barang retur (:qty unit).', ['total' => array_sum($split), 'qty' => $qty]));
+        }
+
+        foreach ($split as $inventory => $units) {
+            if ($left === null && Inventory::query()->whereKey($inventory)->doesntExist()) {
+                throw new RuntimeException(__('Gudang penerima tidak ditemukan. Muat ulang halaman.'));
+            }
+
+            if ($left !== null && $units > ($left[$inventory] ?? 0)) {
+                throw new RuntimeException(__('Gudang ini hanya mengirim :units unit barang retur ini yang belum kembali. Pilih gudang yang mengirimnya.', ['units' => $left[$inventory] ?? 0]));
+            }
+        }
+
+        return $split;
     }
 
     private static function resolvePurchasable(mixed $type, int $id): ?Model

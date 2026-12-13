@@ -12,7 +12,9 @@ use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Tables\Columns\TextColumn;
@@ -22,6 +24,7 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use RuntimeException;
@@ -155,7 +158,7 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                         && ! $record->restocked_at
                         && ($this->actor()->isAdmin() || Gate::allows('manage-order-fulfillment')))
                     ->modalHeading('Konfirmasi Barang Diterima & Kembalikan ke Stok')
-                    ->schema([
+                    ->schema(static fn (OrderReturnRequest $record): array => [
                         // Empty: back to the warehouses that shipped the units
                         // (ProcessReturnRequest::restock() asks for one when that is ambiguous).
                         Select::make('inventory_id')
@@ -163,6 +166,7 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                             ->options(static fn (): array => Inventory::query()->orderByDesc('is_default')->pluck('name', 'id')->all())
                             ->placeholder('Gudang asal pengiriman')
                             ->helperText('Kosongkan untuk mengembalikan stok ke gudang yang mengirim barangnya.'),
+                        ...self::splitFields($record),
                     ])
                     ->action(function (OrderReturnRequest $record, array $data): void {
                         $actor = $this->actor();
@@ -171,7 +175,7 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                         $inventoryId = filled($data['inventory_id'] ?? null) ? (int) $data['inventory_id'] : null;
 
                         try {
-                            resolve(ProcessReturnRequest::class)->restock($record, $actor, $inventoryId);
+                            resolve(ProcessReturnRequest::class)->restock($record, $actor, $inventoryId, self::split($data));
                         } catch (RuntimeException $e) {
                             self::notifyRefused($e);
 
@@ -245,6 +249,53 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
     private function canOpenEvidence(): bool
     {
         return $this->actor()->isAdmin() || Gate::allows('read_orders');
+    }
+
+    /**
+     * One fieldset per returned product that came from several warehouses
+     * (ProcessReturnRequest::splittable()): the units each warehouse takes
+     * back, at most what it shipped and has not had back. Left empty, the
+     * restock picks the warehouses itself when that is unambiguous.
+     *
+     * @return list<Fieldset>
+     */
+    private static function splitFields(OrderReturnRequest $record): array
+    {
+        $products = ProcessReturnRequest::splittable($record);
+        $names = $products === [] ? collect() : Inventory::query()->pluck('name', 'id');
+
+        return array_map(static fn (array $product): Fieldset => Fieldset::make(sprintf('%s × %d: unit per gudang', $product['name'], $product['qty']))
+            ->schema(array_map(
+                static fn (int $inventory, int $units): TextInput => TextInput::make(sprintf('split.item_%d.inventory_%d', $product['item_id'], $inventory))
+                    ->label(sprintf('%s (maks. %d)', $names[$inventory] ?? '#'.$inventory, $units))
+                    ->integer()
+                    ->minValue(0)
+                    ->maxValue($units),
+                array_keys($product['warehouses']),
+                $product['warehouses'],
+            )), $products);
+    }
+
+    /**
+     * The split the form holds, as ProcessReturnRequest::restock() takes it:
+     * order item id => [inventory id => units].
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<int, array<int, int>>
+     */
+    private static function split(array $data): array
+    {
+        $split = [];
+
+        foreach ((array) ($data['split'] ?? []) as $item => $warehouses) {
+            foreach ((array) $warehouses as $inventory => $units) {
+                if (filled($units)) {
+                    $split[(int) Str::after((string) $item, 'item_')][(int) Str::after((string) $inventory, 'inventory_')] = (int) $units;
+                }
+            }
+        }
+
+        return $split;
     }
 
     private static function notifyRefused(RuntimeException $e): void

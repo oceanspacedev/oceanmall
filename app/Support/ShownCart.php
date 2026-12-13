@@ -8,6 +8,7 @@ use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Shopper\Cart\Models\Cart;
+use Shopper\Cart\Models\CartLine;
 
 /**
  * The cart an app screen showed, as a cart-wide write names it (`cart_id`;
@@ -20,7 +21,10 @@ use Shopper\Cart\Models\Cart;
  *
  * A screen that showed no cart may act on an empty cart (or create one) but
  * never on a cart with lines: the website or another device filled it, and
- * the screen never showed it.
+ * the screen never showed it. A screen that sends the content revision it
+ * showed (`cart_revision`, revision(); Buy Now) is also refused once the
+ * cart holds anything else: lines added to a cart it showed empty, or a
+ * cart changed since it showed it. Without it only the cart is compared.
  */
 final readonly class ShownCart
 {
@@ -28,6 +32,7 @@ final readonly class ShownCart
         public ?int $id,
         private ?User $user,
         private ?string $guestToken,
+        private ?string $revision = null,
     ) {}
 
     /**
@@ -41,8 +46,31 @@ final readonly class ShownCart
         }
 
         $id = $request->input('cart_id');
+        $revision = $request->input('cart_revision');
 
-        return new self($id === null || $id === '' ? null : (int) $id, $user, $guestToken);
+        return new self(
+            $id === null || $id === '' ? null : (int) $id,
+            $user,
+            $guestToken,
+            is_string($revision) && $revision !== '' ? $revision : null,
+        );
+    }
+
+    /**
+     * What the cart holds as a screen shows it: its lines (product and
+     * quantity, in the order they were added) and its coupon. A line added,
+     * removed or changed, or a coupon applied or removed, gives another
+     * revision; prices and the delivery do not count.
+     */
+    public static function revision(Cart $cart): string
+    {
+        $lines = $cart->lines()
+            ->orderBy('id')
+            ->get(['purchasable_type', 'purchasable_id', 'quantity'])
+            ->map(static fn (CartLine $line): string => $line->purchasable_type.'#'.$line->purchasable_id.'x'.(int) $line->quantity)
+            ->implode(',');
+
+        return substr(hash('sha256', $lines.'|'.mb_strtoupper(trim((string) $cart->coupon_code))), 0, 20);
     }
 
     /**
@@ -112,6 +140,7 @@ final readonly class ShownCart
 
     private function shows(?Cart $cart): bool
     {
-        return self::names($this->id, $cart);
+        return self::names($this->id, $cart)
+            && ($this->revision === null || ! $cart instanceof Cart || hash_equals(self::revision($cart), $this->revision));
     }
 }

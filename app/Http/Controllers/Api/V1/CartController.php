@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Cart\ApplyCartCoupon;
+use App\Actions\Cart\BuyNow;
 use App\Actions\Cart\ChangeCartLines;
 use App\Actions\Cart\CouponOutcome;
 use App\Actions\Cart\RefreshCartLines;
@@ -20,6 +21,7 @@ use App\Support\CartPricing;
 use App\Support\CustomerCart;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\CustomerCheckoutState;
+use App\Support\NoPriceInCartCurrency;
 use App\Support\ShownCart;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -105,18 +107,20 @@ final class CartController extends Controller
 
     /**
      * "Beli sekarang": the cart the screen showed (`cart_id`, null when it
-     * showed none) holds only this product at this quantity, or nothing
-     * changes (ChangeCartLines::replaceWith(), one locked transaction). The
-     * product, its price in the cart's currency and its stock are checked
-     * before any line goes: a refused buy keeps the cart. Another cart than
-     * the one shown, or a cart with lines when the screen showed none, is
-     * refused (409).
+     * showed none; `cart_revision`, what it held) holds only this product
+     * at this quantity, or nothing changes (BuyNow, one locked transaction
+     * that also absorbs the device's guest cart). The product, its price in
+     * the cart's currency and its stock are checked before any line goes: a
+     * refused buy keeps the cart, and leaves no new one. Another cart than
+     * the one shown, a cart with lines when the screen showed none, or a
+     * cart that changed since the revision shown, is refused (409).
      */
     public function buyNow(Request $request): JsonResponse
     {
         $data = $request->validate([
             ...self::productRules(),
             'cart_id' => ['present', 'nullable', 'integer'],
+            'cart_revision' => ['nullable', 'string', 'max:64'],
         ]);
 
         $purchasable = $this->purchasable($data);
@@ -132,18 +136,10 @@ final class CartController extends Controller
             return $this->missingCartToken();
         }
 
-        // A screen that showed no cart buys into a new one; the merge-free
-        // lookup found none (a cart created meanwhile is checked under its lock).
-        $cart = $shown->target($this->customerCart) ?? ($user instanceof User
-            ? $this->customerCart->current($user)
-            : $this->customerCart->forGuest((string) $guestToken));
-
-        if (! self::pricedIn($purchasable, $cart)) {
-            return response()->json(['message' => 'Harga produk belum tersedia.'], 422);
-        }
-
         try {
-            resolve(ChangeCartLines::class)->replaceWith($cart, $purchasable, (int) ($data['quantity'] ?? 1), $shown->heldCheck());
+            $cart = resolve(BuyNow::class)->handle($user, $guestToken, $shown, $purchasable, (int) ($data['quantity'] ?? 1));
+        } catch (NoPriceInCartCurrency) {
+            return response()->json(['message' => 'Harga produk belum tersedia.'], 422);
         } catch (InsufficientStockException) {
             return response()->json(['message' => 'Stok tidak mencukupi.'], 422);
         } catch (CartCompletedException) {

@@ -113,16 +113,27 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `cart_id` the screen showed (null = no cart with lines), and the writer checks again once it holds
   the cart row (`ShownCart::heldCheck()`: still that owner's, not ordered, still the shown one); a
   mismatch is 409 and changes nothing (`AppCartWritePreconditionTest`). Buy now (`AppBuyNowTest`)
-  REQUIRES `cart_id` (an explicit null is refused while an open cart with lines exists) and replaces
-  the cart's lines and coupon in one `ChangeCartLines::replaceWith()` transaction only after the
-  product, its price in the cart currency and its stock pass; a refusal keeps the cart. The app sends
-  `cart_id` on every one of these via `withShownCart()` / `buyNowBody()` in
-  `mobile/lib/checkout-helpers.ts` (always, `null` when no cart was shown). App builds without
+  REQUIRES `cart_id` (an explicit null is refused while an open cart with lines exists) and also
+  takes `cart_revision`, the content revision the screen showed (`ShownCart::revision()`: lines and
+  coupon; every cart payload carries it as `revision`): lines added since, also to a cart shown empty,
+  are refused (409; the app reloads the cart); builds without it compare the cart only.
+  `App\Actions\Cart\BuyNow` runs ONE transaction: users (signed in) → the shown cart (or a new one
+  for a screen that showed none) and the device's guest cart (X-Cart-Token), lower id first → the
+  guest cart is absorbed (deleted: the next cart read would have merged it in, and buy now replaces
+  those lines anyway) → `ChangeCartLines::replaceWith()` once the product, its price in the cart
+  currency and its stock pass. A refusal rolls back all of it: the cart, the guest cart, and a cart
+  created for it (`BuyNowGuestAbsorbPostgresTest` replays it against place order and a login merge).
+  The app sends `cart_id` on every one of these via `withShownCart()` / `buyNowBody()` in
+  `mobile/lib/checkout-helpers.ts` (always, `null` when no cart was shown; `buyNowBody()` adds
+  `cart_revision` when the cart read carried one). App builds without
   `cart_id` act on the account's open cart, as before (their `replace` flag on `POST /cart/items`
   still works). The address book and the cart's checkout are written in one
   transaction holding users → carts (`SaveCheckoutAddress`): a refused save changes neither, and a
   cart ordered meanwhile (checked once held) is refused with `CartGone::ordered()` (409 JSON; web
-  redirects to the cart; `AddressSaveOnOrderedCartTest`). Courier picks and place order are covered by `checkout_revision`. **A cart
+  redirects to the cart; `AddressSaveOnOrderedCartTest`). Every address write checks the held cart
+  in `CartCheckout::holdOpen()` (the app's saved-address pick too), and the app's `cart_id` is
+  compared again there (`CartChanged::heldCheck()`): a line added while a `cart_id: null` save
+  waited is refused (409). Courier picks and place order are covered by `checkout_revision`. **A cart
   deleted meanwhile** (pruned, account deleted) makes `CartLock::hold()` throw `App\Support\CartGone`
   (409 JSON; web redirects to the cart with a `cart` error), never an FK 500; the login merge, the zone
   sync and the prune use `CartLock::holdIfPresent()` and carry on (`CartGoneTest`). **An order takes a
@@ -194,6 +205,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `CartChangesDuringOrderPostgresTest` / `PagePricingAndLoginMergePostgresTest` /
   `StockLockOrderPostgresTest` / `CustomerCartPostgresTest` / `StaffMoveDuringOrderPostgresTest` /
   `AccountDeletionDuringLoginPostgresTest` / `AccountDeletionDuringAddressSavePostgresTest` /
+  `BuyNowGuestAbsorbPostgresTest` /
   `LoginMergeAfterAccountDeletionPostgresTest` / `AddressSaveAfterAccountDeletionPostgresTest` /
   `GuestCartOrderDuringAccountDeletionPostgresTest` replay the races with a
   second PHP runtime (`tests/Feature/Checkout/cart-race-actor.php`; lock waits are sampled from an
@@ -298,12 +310,18 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   cooldown per shipment, final statuses never re-asked) plus the `shipment-track` limiter; staff,
   webhooks and the schedule call `handle()`.
 - **Returns restock where the units shipped from.** `ProcessReturnRequest::restock()` without a
-  warehouse credits each product to the warehouses whose live parcels shipped it, less earlier
+  warehouse credits each product to the warehouses whose received parcels shipped it, less earlier
   `rma_restock` credits of the order; when part of a product shipped from several warehouses comes back
-  it refuses ("Pilih gudang penerima...") and staff pick one on the Returns page (its picker is optional;
-  the order panel button never picks one; `ReturnRestockOriginTest`). **Only delivered units come
-  back:** `App\Support\DeliveredUnits` counts a product's units on live parcels (not cancelled, not
-  superseded by a reship), per warehouse; units a cancelled parcel released are never returnable again.
+  it refuses ("Pilih gudang penerima...") and staff split it on the Returns page (one number per
+  warehouse, `restock(..., split: [order item id => [inventory id => units]])`, each at most what that
+  warehouse shipped and has not had back, adding up to the units returned; `ProcessReturnRequest::splittable()`
+  lists the products to split) or pick one warehouse (the order panel button never picks one;
+  `ReturnRestockOriginTest`). **Only received units come back:** `App\Support\DeliveredUnits` counts a
+  product's units on received parcels, per warehouse: live (not cancelled, not superseded by a reship)
+  AND delivered, or on a Completed order any live parcel that did not fail or go back to the store
+  (staff complete manual / "Ambil di toko" orders with parcels as they stand). On an order not
+  completed, units still pending or in transit are not returnable; failed or sent-back units and units
+  a cancelled parcel released never are.
   The customer request (web and API, under the order row lock), staff approval (other approved or later
   returns counted) and restock cap a product at those units less what was already returned / restocked,
   and an explicit warehouse is capped at what IT shipped and has not had back. An order whose parcels

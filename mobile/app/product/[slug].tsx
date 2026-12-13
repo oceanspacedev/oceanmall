@@ -78,7 +78,7 @@ const DESCRIPTION_PREVIEW_LINES = 5;
 
 export default function ProductScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const { cart, applyCart } = useCart();
+  const { cart, applyCart, refresh } = useCart();
   const { user } = useAuth();
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -235,8 +235,8 @@ export default function ProductScreen() {
     setError(null);
     try {
       // "Beli" replaces the cart this screen shows with exactly this product and quantity in one
-      // server-side step: a refused buy (stock, price) keeps the cart, and a cart the website filled
-      // since is never emptied (buyNowBody()).
+      // server-side step: a refused buy (stock, price) keeps the cart, and a cart the website or
+      // another device changed since it was read is never emptied (buyNowBody()).
       const res =
         next === 'checkout'
           ? await api<{ data: Cart }>('/cart/buy-now', {
@@ -272,6 +272,10 @@ export default function ProductScreen() {
       }
     } catch (e) {
       setError(errorMessage(e, 'Gagal menambah ke keranjang'));
+      if (next === 'checkout') {
+        // Show what the cart holds now (another device may have changed it), so a retry names it.
+        refresh().catch(() => undefined);
+      }
     } finally {
       setBusy(null);
     }

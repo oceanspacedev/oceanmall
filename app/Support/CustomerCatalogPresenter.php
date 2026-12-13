@@ -59,6 +59,7 @@ final class CustomerCatalogPresenter
     {
         return [
             'id' => null,
+            'revision' => null,
             'currency' => shopper_currency(),
             'coupon_code' => null,
             'lines' => [],
@@ -82,6 +83,8 @@ final class CustomerCatalogPresenter
 
         return [
             'id' => $cart->id,
+            // What the screen shows, sent back by Buy Now (ShownCart).
+            'revision' => ShownCart::revision($cart),
             'currency' => $cart->currency_code,
             'coupon_code' => $cart->coupon_code,
             'notices' => $notices,

@@ -185,19 +185,31 @@ export function withShownCart<T extends object>(
 /**
  * "Beli sekarang" (POST /cart/buy-now): the server replaces the cart the screen shows with this
  * product in one locked step, or changes nothing (a refused stock or price check keeps the cart).
+ * Besides the cart, it names what the screen showed the cart holding (`cart_revision`): lines the
+ * website or another device added since, also to a cart shown empty, are refused (409) instead of
+ * replaced, and the screen reloads the cart. An API that predates the revision sends none.
  */
 export function buyNowBody(
   item: { productId: number; variantId?: number | null; quantity: number },
-  cart: Pick<Cart, 'id'> | null | undefined
-): { product_id: number; variant_id?: number; quantity: number; cart_id: number | null } {
-  return withShownCart(
-    {
-      product_id: item.productId,
-      ...(item.variantId ? { variant_id: item.variantId } : {}),
-      quantity: item.quantity,
-    },
-    cart
-  );
+  cart: Pick<Cart, 'id' | 'revision'> | null | undefined
+): {
+  product_id: number;
+  variant_id?: number;
+  quantity: number;
+  cart_id: number | null;
+  cart_revision?: string;
+} {
+  return {
+    ...withShownCart(
+      {
+        product_id: item.productId,
+        ...(item.variantId ? { variant_id: item.variantId } : {}),
+        quantity: item.quantity,
+      },
+      cart
+    ),
+    ...(cart?.id != null && cart.revision ? { cart_revision: cart.revision } : {}),
+  };
 }
 
 /**

@@ -187,7 +187,7 @@ final class CheckoutController extends Controller
             ], 422);
         }
 
-        $this->saveAddress($user, $this->shownCart($request, $user), $mapped);
+        $this->saveAddress($user, $this->shownCart($request, $user), $mapped, CartChanged::heldCheck($request));
 
         return $this->show($request);
     }
@@ -247,7 +247,7 @@ final class CheckoutController extends Controller
 
         // The address book and the cart are written together, or neither.
         // Another receiver voids the delivery and payment picked for the previous one.
-        if (resolve(SaveCheckoutAddress::class)->handle($user, $cart, $data)) {
+        if (resolve(SaveCheckoutAddress::class)->handle($user, $cart, $data, CartChanged::heldCheck($request))) {
             $this->checkoutState->forget($user);
         }
 
@@ -736,11 +736,14 @@ final class CheckoutController extends Controller
 
     /**
      * @param  array<string, mixed>  $address
+     * @param  (\Closure(Cart): void)|null  $heldCheck
      */
-    private function saveAddress(User $user, Cart $cart, array $address): void
+    private function saveAddress(User $user, Cart $cart, array $address, ?\Closure $heldCheck): void
     {
-        // Another receiver voids the delivery and payment picked for the previous one.
-        if (CartCheckout::saveAddress($cart, $address)) {
+        // Another receiver voids the delivery and payment picked for the
+        // previous one. An ordered cart, or another than the screen showed
+        // once held, is refused (CartCheckout::holdOpen()).
+        if (CartCheckout::saveAddress($cart, $address, $heldCheck)) {
             $this->checkoutState->forget($user);
         }
     }

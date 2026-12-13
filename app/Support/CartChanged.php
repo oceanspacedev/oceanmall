@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -55,6 +56,25 @@ final class CartChanged extends HttpException
         if (! ShownCart::names($id === null || $id === '' ? null : (int) $id, $cart)) {
             throw new self;
         }
+    }
+
+    /**
+     * unlessShownBy() for an address writer to run again once it holds the
+     * cart (CartCheckout::holdOpen()): a line added while the write waited
+     * makes a cart the screen showed empty one it never showed. Null for
+     * app builds released before `cart_id`.
+     *
+     * @return (Closure(Cart): void)|null
+     */
+    public static function heldCheck(Request $request): ?Closure
+    {
+        if (! $request->exists('cart_id')) {
+            return null;
+        }
+
+        return static function (Cart $cart) use ($request): void {
+            self::unlessShownBy($request, $cart);
+        };
     }
 
     public function render(Request $request): JsonResponse|RedirectResponse

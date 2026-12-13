@@ -7,7 +7,9 @@ namespace App\Models;
 use App\Actions\Checkout\AttachCartShippingAddress;
 use App\DTO\AllocationPlan;
 use App\DTO\CheckoutPurchase;
+use App\Support\CartGone;
 use App\Support\CartLock;
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Shopper\Cart\Models\Cart;
@@ -78,13 +80,19 @@ final class CartCheckout extends Model
      * tax from) says the same. Another receiver voids the delivery picked
      * for the previous one; the same receiver saved again keeps it.
      *
+     * Once the cart is held, a cart ordered meanwhile is refused, and so is
+     * one $heldCheck refuses (the app screen's cart: CartChanged::heldCheck()).
+     *
      * @param  array<string, mixed>  $address
+     * @param  (Closure(Cart): void)|null  $heldCheck  Throws to write nothing
      * @return bool Whether the receiver changed
+     *
+     * @throws CartGone The cart was deleted or ordered meanwhile
      */
-    public static function saveAddress(Cart $cart, array $address): bool
+    public static function saveAddress(Cart $cart, array $address, ?Closure $heldCheck = null): bool
     {
-        return DB::transaction(static function () use ($cart, $address): bool {
-            CartLock::hold($cart);
+        return DB::transaction(static function () use ($cart, $address, $heldCheck): bool {
+            self::holdOpen($cart, $heldCheck);
             $stored = self::held($cart);
             $changed = CheckoutPurchase::address((array) $stored->shipping_address) !== CheckoutPurchase::address($address);
 
@@ -97,6 +105,29 @@ final class CartCheckout extends Model
 
             return $changed;
         });
+    }
+
+    /**
+     * Holds the cart (CartLock) for an address write and checks it as held:
+     * not ordered meanwhile (place order won the cart while the write
+     * waited: the order ships to the address it was placed with), and
+     * whatever $heldCheck asks of it.
+     *
+     * @param  (Closure(Cart): void)|null  $heldCheck
+     *
+     * @throws CartGone
+     */
+    public static function holdOpen(Cart $cart, ?Closure $heldCheck = null): void
+    {
+        CartLock::hold($cart);
+
+        if ($cart->newQuery()->whereKey($cart->getKey())->whereNotNull('completed_at')->exists()) {
+            throw CartGone::ordered();
+        }
+
+        if ($heldCheck !== null) {
+            $heldCheck($cart);
+        }
     }
 
     /**

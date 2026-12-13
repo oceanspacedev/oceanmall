@@ -445,14 +445,22 @@ describe('checkout-helpers: the payment method the screen shows', () => {
     assert.equal(
       paymentSelectionAfter(
         { methodId: null, revision: null },
-        { checkout_revision: '41:4', payment: { id: 9 } as PaymentMethodOption, payment_methods: methods }
+        {
+          checkout_revision: '41:4',
+          payment: { id: 9 } as PaymentMethodOption,
+          payment_methods: methods,
+        }
       ),
       9
     );
     assert.equal(
       paymentSelectionAfter(
         { methodId: 7, revision: '41:3' },
-        { checkout_revision: '41:4', payment: { id: 11 } as PaymentMethodOption, payment_methods: methods }
+        {
+          checkout_revision: '41:4',
+          payment: { id: 11 } as PaymentMethodOption,
+          payment_methods: methods,
+        }
       ),
       null
     );
@@ -460,10 +468,7 @@ describe('checkout-helpers: the payment method the screen shows', () => {
 
   it('keeps the pick when the API predates the revision', () => {
     assert.equal(
-      paymentSelectionAfter(
-        { methodId: 7, revision: undefined },
-        { payment_methods: methods }
-      ),
+      paymentSelectionAfter({ methodId: 7, revision: undefined }, { payment_methods: methods }),
       7
     );
   });
@@ -483,7 +488,12 @@ describe('checkout-helpers: delivery review next to the order button', () => {
           state: 'DKI Jakarta',
           postal_code: '10110',
         },
-        shipping_option: { service_code: 'jne:REG', service_name: 'REG', carrier_name: 'JNE', amount: 12000 },
+        shipping_option: {
+          service_code: 'jne:REG',
+          service_name: 'REG',
+          carrier_name: 'JNE',
+          amount: 12000,
+        },
       }),
       {
         receiver: 'Budi Santoso',
@@ -497,12 +507,26 @@ describe('checkout-helpers: delivery review next to the order button', () => {
 
   it('names each package courier of a split shipment', () => {
     const review = deliveryReview({
-      shipping_address: { first_name: 'Budi', last_name: '', street_address: 'Jl. Baru No. 2', city: 'Bandung' },
+      shipping_address: {
+        first_name: 'Budi',
+        last_name: '',
+        street_address: 'Jl. Baru No. 2',
+        city: 'Bandung',
+      },
       shipping_option: { service_code: 'split-shipment', service_name: 'Split shipment' },
       shipping_options_by_shipment: { '3': 'jne:REG', '4': 'sicepat:BEST' },
       shipping_rates_by_shipment: {
-        '3': [{ service_code: 'jne:REG', service_name: 'REG', carrier_name: 'JNE', amount: 1 }] as ShippingRate[],
-        '4': [{ service_code: 'sicepat:BEST', service_name: 'SiCepat BEST', carrier_name: 'SiCepat', amount: 1 }] as ShippingRate[],
+        '3': [
+          { service_code: 'jne:REG', service_name: 'REG', carrier_name: 'JNE', amount: 1 },
+        ] as ShippingRate[],
+        '4': [
+          {
+            service_code: 'sicepat:BEST',
+            service_name: 'SiCepat BEST',
+            carrier_name: 'SiCepat',
+            amount: 1,
+          },
+        ] as ShippingRate[],
       },
     });
     assert.equal(review?.receiver, 'Budi');

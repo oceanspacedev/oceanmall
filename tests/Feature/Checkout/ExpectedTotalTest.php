@@ -97,7 +97,7 @@ final class ExpectedTotalTest extends TestCase
         $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
         $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
         $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
 
         $this->assertSame(115000, $this->webShownTotal());
 
@@ -120,7 +120,7 @@ final class ExpectedTotalTest extends TestCase
         $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
         $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
         $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
 
         // The page would show the new quote while the order charges the picked 15.000.
         $this->option->update(['price' => 20000]);
@@ -562,7 +562,7 @@ final class ExpectedTotalTest extends TestCase
         $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
         $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
         $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
     }
 
     private function webShownTotal(): int

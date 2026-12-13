@@ -205,7 +205,7 @@ final class PlaceOrderOrdersTheConfirmedCheckoutTest extends VendorPackageTierTe
         $this->assertDeliveryVoided($buyer);
 
         $this->actingAs($buyer)->from(route('shop.checkout.index', ['step' => 2]))
-            ->post(route('shop.checkout.shipping-option'), ['service_code' => 'jne:JNEFlat'])
+            ->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => 'jne:JNEFlat'])
             ->assertSessionHasNoErrors();
         $this->assertNotNull(CartCheckout::of(Cart::query()->sole())->shipping_option);
 

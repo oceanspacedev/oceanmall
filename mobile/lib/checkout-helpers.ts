@@ -1,6 +1,7 @@
 import type {
   Cart,
   CheckoutAllocationItem,
+  CheckoutPayload,
   OrderSummary,
   PaymentMethodOption,
   ShippingRate,
@@ -163,6 +164,121 @@ export function placeOrderBody(
     payment_method_id: paymentMethodId,
     expected_total: expectedTotal,
     ...(checkoutRevision ? { checkout_revision: checkoutRevision } : {}),
+  };
+}
+
+/**
+ * The courier the screen shows as picked: what the checkout answer stored, never the option the
+ * tap asked for. A pick from the website or another device can land between this pick and its
+ * answer; the radio then shows that courier, the one the answer's revision orders.
+ */
+export function courierSelection(
+  data: Pick<CheckoutPayload, 'shipping_option'> &
+    Partial<Pick<CheckoutPayload, 'shipping_options_by_shipment'>>
+): { rate: string | null; byShipment: Record<string, string> } {
+  const byShipment: Record<string, string> = {};
+  for (const [inventoryId, code] of Object.entries(data.shipping_options_by_shipment ?? {})) {
+    if (code != null && code !== '') {
+      byShipment[inventoryId] = String(code);
+    }
+  }
+  const code = data.shipping_option?.service_code;
+
+  return { rate: code != null ? String(code) : null, byShipment };
+}
+
+/**
+ * What a courier pick sends: the pick and the checkout the screen offered it on
+ * (`checkout_revision`), so the server refuses a pick for an address the website or another device
+ * saved meanwhile. An API that predates the revision sends none, and none is sent back.
+ */
+export function shippingOptionBody<
+  Selection extends { service_code: string | number } | { rates: Record<string, string> },
+>(
+  pick: Selection,
+  checkoutRevision: string | null | undefined
+): Selection & { checkout_revision?: string } {
+  return { ...pick, ...(checkoutRevision ? { checkout_revision: checkoutRevision } : {}) };
+}
+
+/**
+ * The payment method the screen shows after a checkout answer. A method is picked for one
+ * checkout version: once the revision moves on (another courier, address or coupon here, on the
+ * website or on another device) the screen shows only what the server holds for the new version,
+ * usually nothing, so a method picked for the previous delivery is never submitted for the new
+ * one. The same version keeps the buyer's pick.
+ */
+export function paymentSelectionAfter(
+  current: { methodId: number | null; revision: string | null | undefined },
+  next: Partial<Pick<CheckoutPayload, 'checkout_revision' | 'payment'>> &
+    Pick<CheckoutPayload, 'payment_methods'>
+): number | null {
+  if ((next.checkout_revision ?? null) === (current.revision ?? null)) {
+    return current.methodId;
+  }
+  const kept = next.payment?.id;
+
+  return kept != null && next.payment_methods.some((method) => method.id === kept) ? kept : null;
+}
+
+function courierLabel(
+  rate:
+    | { carrier_name?: string | null; carrier_code?: string | null; service_name?: string | null }
+    | null
+    | undefined
+): string | null {
+  const carrier = rate?.carrier_name || rate?.carrier_code?.toUpperCase() || '';
+  const service = rate?.service_name ?? '';
+  if (!carrier || service.toLowerCase().includes(carrier.toLowerCase())) {
+    return service || carrier || null;
+  }
+
+  return service ? `${carrier} - ${service}` : carrier;
+}
+
+/**
+ * Who and where the order ships to and with which courier, as the checkout stores it: shown next
+ * to "Buat pesanan" so the buyer confirms the delivery the order is placed for.
+ */
+export function deliveryReview(
+  data: Pick<CheckoutPayload, 'shipping_address' | 'shipping_option'> &
+    Partial<Pick<CheckoutPayload, 'shipping_options_by_shipment' | 'shipping_rates_by_shipment'>>
+): {
+  receiver: string;
+  phone: string | null;
+  street: string;
+  region: string;
+  courier: string | null;
+} | null {
+  const address = data.shipping_address;
+  if (!address) {
+    return null;
+  }
+  const packages = Object.entries(data.shipping_options_by_shipment ?? {}).filter(
+    ([, code]) => code != null && code !== ''
+  );
+  const courier =
+    packages.length > 1
+      ? packages
+          .map(([inventoryId, code]) =>
+            courierLabel(
+              (data.shipping_rates_by_shipment?.[inventoryId] ?? []).find(
+                (rate) => String(rate.service_code) === String(code)
+              )
+            )
+          )
+          .filter((label): label is string => Boolean(label))
+          .join(' + ') || null
+      : courierLabel(data.shipping_option);
+
+  return {
+    receiver: [address.first_name, address.last_name].filter(Boolean).join(' '),
+    phone: address.phone_number || null,
+    street: [address.street_address, address.street_address_plus].filter(Boolean).join(', '),
+    region: [address.city, [address.state, address.postal_code].filter(Boolean).join(' ')]
+      .filter(Boolean)
+      .join(', '),
+    courier,
   };
 }
 

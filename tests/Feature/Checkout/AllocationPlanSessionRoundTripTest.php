@@ -131,7 +131,7 @@ final class AllocationPlanSessionRoundTripTest extends TestCase
             'pin_point' => '-6.236425,106.791492',
         ]);
         $this->request('get', route('shop.checkout.index'));
-        $this->request('post', route('shop.checkout.shipping-option'), ['service_code' => 'jnt:EZ']);
+        $this->request('post', route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => 'jnt:EZ']);
 
         $goodsValue = 2 * self::UNIT_PRICE;
         $quotedValues = Http::recorded()
@@ -171,7 +171,7 @@ final class AllocationPlanSessionRoundTripTest extends TestCase
         $this->request('get', route('shop.checkout.index'));
 
         $this->withCookie(config('session.cookie'), session()->getId())
-            ->post(route('shop.checkout.shipping-option'), ['service_code' => 'jnt:EZ'])
+            ->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => 'jnt:EZ'])
             ->assertSessionHasErrors(['service_code' => __('Please select a delivery option for all packages.')]);
         $this->assertNull(data_get($this->cartCheckout(), 'shipping_option'));
     }

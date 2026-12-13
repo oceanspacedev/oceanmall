@@ -240,9 +240,19 @@ final class CheckoutController extends Controller
         $user = $this->customer($request);
         $cart = $this->customerCart->current($user);
 
-        // Quoted for the address the cart's checkout holds now, and stored
-        // only while it still holds that address.
+        // Picked on the screen that offered it, for the checkout that screen
+        // showed (checkout_revision): once the website saved another
+        // receiver, the courier is not stored for an address the buyer did
+        // not see. App builds released before it send none and pick for the
+        // address stored now. Quoted for that address, and stored only while
+        // the checkout still holds it.
         $stored = CartCheckout::of($cart);
+        $shown = $request->input('checkout_revision');
+
+        if ($shown !== null && $stored->version() !== $shown) {
+            return response()->json(['message' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')], 422);
+        }
+
         $address = $stored->shipping_address;
         if (! is_array($address)) {
             return response()->json(['message' => 'Alamat pengiriman belum diisi.'], 422);

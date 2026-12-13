@@ -258,7 +258,7 @@ final class ConfirmBeforeOrderTest extends TestCase
         $this->delete(route('shop.cart.destroy', ['line' => $first->id]))->assertSessionHasNoErrors();
         $this->post(route('shop.checkout.shipping-address'), [...self::ADDRESS, 'first_name' => 'Sari', 'last_name' => 'Utama', 'street_address' => 'Jl. Lain 10'])
             ->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
         $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
         $this->assertSame([65000, 65000], $this->driver->preparedAmounts);
 
@@ -409,7 +409,7 @@ final class ConfirmBeforeOrderTest extends TestCase
         $second = $this->product(70000);
         $this->post(route('shop.cart.add'), ['product_id' => $second->id, 'quantity' => 1])->assertSessionHasNoErrors();
         $this->get(route('shop.checkout.index'))->assertOk();
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
         $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
         $this->assertSame([135000], $this->driver->preparedAmounts);
 
@@ -434,7 +434,7 @@ final class ConfirmBeforeOrderTest extends TestCase
         session()->forget(CheckoutSession::KEY);
         $this->get(route('shop.checkout.index'))->assertOk();
         $applied = (array) data_get($this->cartCheckout(), 'shipping_address');
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
         $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
 
         // The buyer taps that address in the list: the form posts every field, blanks as ''.
@@ -467,7 +467,7 @@ final class ConfirmBeforeOrderTest extends TestCase
             CartCheckout::query()->delete();
             session()->forget(CheckoutSession::KEY);
             $this->get(route('shop.checkout.index'))->assertOk();
-            $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+            $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
         } else {
             $stored = CartCheckout::query()->sole();
             $stored->update(['shipping_address' => [...$stored->shipping_address, ...$destination]]);
@@ -654,7 +654,7 @@ final class ConfirmBeforeOrderTest extends TestCase
 
         $this->post(route('shop.checkout.shipping-address'), self::ADDRESS)->assertSessionHasNoErrors();
 
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])
             ->assertSessionHasNoErrors();
     }
 }

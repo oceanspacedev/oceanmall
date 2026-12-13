@@ -43,14 +43,18 @@ import {
   PIN_POINT_REGEX,
   allSelectedRatesSupportCod,
   cartNotice,
+  courierSelection,
+  deliveryReview,
   destinationResultScrollTarget,
   etaLabel,
   orderRefused,
   paymentDisabledReason,
+  paymentSelectionAfter,
   placeOrderBody,
   rateCodStatus,
   resolveDestinationSearchError,
   resolveEmptyShippingHint,
+  shippingOptionBody,
 } from '@/lib/checkout-helpers';
 import { formatMoney, mediaUrl } from '@/lib/format';
 import { isNetworkFailure, TimeoutError } from '@/lib/network';
@@ -178,6 +182,8 @@ export default function CheckoutScreen() {
     {}
   );
   const [selectedPayment, setSelectedPayment] = useState<number | null>(null);
+  /** The checkout revision the screen shows: the courier and method shown are picked for it. */
+  const shownRevision = useRef<string | null>(null);
   const [editingAddress, setEditingAddress] = useState(false);
   const [newAddressOpen, setNewAddressOpen] = useState(false);
   /**
@@ -216,20 +222,15 @@ export default function CheckoutScreen() {
           setDestination(null);
         }
       }
-      setSelectedRate(
-        data.shipping_option?.service_code != null
-          ? String(data.shipping_option.service_code)
-          : null
+      // The courier and the method come from this answer and its revision only.
+      const courier = courierSelection(data);
+      setSelectedRate(courier.rate);
+      setSelectedRatesByShipment(courier.byShipment);
+      const previousRevision = shownRevision.current;
+      shownRevision.current = data.checkout_revision ?? null;
+      setSelectedPayment((methodId) =>
+        paymentSelectionAfter({ methodId, revision: previousRevision }, data)
       );
-      const nextByShipment: Record<string, string> = {};
-      if (data.shipping_options_by_shipment) {
-        for (const [k, v] of Object.entries(data.shipping_options_by_shipment)) {
-          if (v != null && v !== '') {
-            nextByShipment[k] = String(v);
-          }
-        }
-      }
-      setSelectedRatesByShipment(nextByShipment);
     },
     [applyCart, user]
   );
@@ -631,13 +632,18 @@ export default function CheckoutScreen() {
     try {
       const res = await api<{ data: CheckoutPayload }>('/checkout/shipping-option', {
         method: 'POST',
-        body: JSON.stringify({ service_code: rate.service_code }),
+        body: JSON.stringify(
+          shippingOptionBody({ service_code: rate.service_code }, checkout?.checkout_revision)
+        ),
         timeoutMs: PROVIDER_TIMEOUT_MS,
       });
       applyCheckout(res.data);
-      setSelectedRate(code);
     } catch (e) {
       setOrderError(errorMessage(e, 'Gagal memilih kurir'));
+      if (orderRefused(e)) {
+        // Refused for a checkout the website or another device changed: show the current one.
+        await load();
+      }
     } finally {
       setBusy(null);
       setBusyRate(null);
@@ -665,18 +671,16 @@ export default function CheckoutScreen() {
     try {
       const res = await api<{ data: CheckoutPayload }>('/checkout/shipping-option', {
         method: 'POST',
-        body: JSON.stringify({ rates: nextRates }),
+        body: JSON.stringify(shippingOptionBody({ rates: nextRates }, checkout.checkout_revision)),
         timeoutMs: PROVIDER_TIMEOUT_MS,
       });
       applyCheckout(res.data);
-      setSelectedRate(
-        res.data.shipping_option?.service_code != null
-          ? String(res.data.shipping_option.service_code)
-          : 'split-shipment'
-      );
     } catch (e) {
       setSelectedRatesByShipment(previousRatesByShipment);
       setOrderError(errorMessage(e, 'Gagal memilih kurir'));
+      if (orderRefused(e)) {
+        await load();
+      }
     } finally {
       setBusy(null);
       setBusyRate(null);
@@ -843,6 +847,7 @@ export default function CheckoutScreen() {
     busy === null
   );
   const address = checkout.shipping_address;
+  const review = checkout.shipping_option ? deliveryReview(checkout) : null;
   const showAddressEditor = editingAddress || !address;
   const saved = checkout.saved_addresses ?? [];
   const showForm = showAddressEditor && (saved.length === 0 || newAddressOpen);
@@ -1489,6 +1494,26 @@ export default function CheckoutScreen() {
 
         {/* Breakdown */}
         <Section title="Rincian pembayaran" icon={Receipt}>
+          {review ? (
+            <View className="mb-2 rounded-sm border border-border px-2.5 py-2">
+              <Text className="text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Dikirim ke
+              </Text>
+              <Text className="mt-1 text-[13px] font-bold">
+                {review.receiver}
+                <Text className="text-[12px] font-normal text-muted-foreground">
+                  {review.phone ? ` · ${review.phone}` : ''}
+                </Text>
+              </Text>
+              <Text className="text-[12px] leading-5">{review.street}</Text>
+              {review.region ? (
+                <Text className="text-[12px] leading-5 text-muted-foreground">{review.region}</Text>
+              ) : null}
+              {review.courier ? (
+                <Text className="mt-1 text-[12px] leading-5">Kurir: {review.courier}</Text>
+              ) : null}
+            </View>
+          ) : null}
           {checkout.cart.coupon_code ? (
             <View className="mb-1 flex-row items-center justify-between rounded-sm border border-border bg-secondary/40 px-2.5 py-1.5">
               <Text className="flex-1 text-[12px] font-medium text-foreground" numberOfLines={1}>

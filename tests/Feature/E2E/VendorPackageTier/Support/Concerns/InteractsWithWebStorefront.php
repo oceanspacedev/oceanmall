@@ -96,6 +96,7 @@ trait InteractsWithWebStorefront
         return $this->actingAs($customer)
             ->from(route('shop.checkout.index', ['step' => 2]))
             ->post(route('shop.checkout.shipping-option'), [
+                'checkout_revision' => $this->checkoutRevision(),
                 'service_code' => (string) $serviceCode,
             ]);
     }
@@ -108,6 +109,7 @@ trait InteractsWithWebStorefront
         return $this->actingAs($customer)
             ->from(route('shop.checkout.index', ['step' => 2]))
             ->post(route('shop.checkout.shipping-option'), [
+                'checkout_revision' => $this->checkoutRevision(),
                 'rates' => array_map(static fn (string|int $code): string => (string) $code, $rates),
             ]);
     }

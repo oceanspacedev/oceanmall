@@ -65,7 +65,15 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   before anything is reserved, and `CreateOrder` checks it again under the lock. Web always requires
   it (a submit without it is refused). Old-app compatibility: an API submit WITHOUT `checkout_revision`
   (app builds released before it) orders the checkout stored at the submit, as before, still guarded
-  by `expected_total` when sent and by the under-lock delivery check.
+  by `expected_total` when sent and by the under-lock delivery check. The courier pick follows the same
+  rule: web sends the page's `checkout_revision` (required), the app sends it when it has one (an API
+  pick without it, from old builds, picks for the stored address); a pick for another version is
+  refused. The web payment step shows the stored receiver, address and couriers (`confirmation` prop)
+  next to the pay button, and both clients take the shown courier and payment method from the
+  checkout answer and its revision, never from the tap. A coupon refused as a replacement
+  (`ApplyCartCoupon`: one that takes nothing off) is rolled back: the previous coupon and the checkout
+  stay. Only a pre-versioning card form (`ConfirmFirstAttempts::adoptLegacyForm()`) may match a payment
+  method picked without a version (`CheckoutSession::unversionedPayment()`).
   `CreateOrder::planMatchesCart()` is the backstop: an order is refused (422 "Your cart
   changed...") unless the plan lists exactly the cart's products and quantities. Place order also
   refreshes unit prices, then asks the providers for every package (`FetchDeliveryRates::askForPlan()`,

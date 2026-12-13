@@ -93,7 +93,7 @@ final class CheckoutShowsWhatItOrdersTest extends VendorPackageTierTestCase
         $this->assertSame('Jl. Baru No. 2', data_get($props, 'confirmation.street_address'));
         $this->assertSame('Jakarta Pusat', data_get($props, 'confirmation.city'));
         $this->assertSame(data_get(CartCheckout::of(Cart::query()->sole())->shipping_address, 'phone_number'), data_get($props, 'confirmation.phone_number'));
-        $this->assertSame(['JNE', 'JNEFlat', 12000], [
+        $this->assertSame(['JNE Express', 'JNEFlat', 12000], [
             data_get($props, 'confirmation.shipping.0.carrier_name'),
             data_get($props, 'confirmation.shipping.0.service_name'),
             data_get($props, 'confirmation.shipping.0.amount'),

@@ -253,6 +253,9 @@ final class CheckoutController extends Controller
             // The checkout this page shows: place order sends it back, and
             // orders nothing once another tab or the app changed it.
             'checkoutRevision' => $stored->version(),
+            // Who and where that checkout ships to, with which couriers: the
+            // payment step shows it next to the pay button.
+            'confirmation' => $shippingOption ? self::confirmation($checkout) : null,
             'step' => $step,
             // Neutral payment action for a confirm-in-page method prepared
             // before the order exists (ConfirmsBeforeOrder): the page renders
@@ -267,6 +270,36 @@ final class CheckoutController extends Controller
             ),
             'couponCode' => $cart->coupon_code,
         ]);
+    }
+
+    /**
+     * The receiver, address and picked couriers of a checkout, as stored.
+     *
+     * @param  array<string, mixed>  $checkout
+     * @return array<string, mixed>
+     */
+    private static function confirmation(array $checkout): array
+    {
+        $address = (array) ($checkout['shipping_address'] ?? []);
+        $byShipment = array_filter((array) ($checkout['shipping_options_by_shipment'] ?? []), is_array(...));
+        $rates = $byShipment !== [] ? array_values($byShipment) : [(array) data_get($checkout, 'shipping_option.0')];
+
+        return [
+            'receiver' => trim((string) ($address['first_name'] ?? '').' '.(string) ($address['last_name'] ?? '')),
+            'phone_number' => $address['phone_number'] ?? null,
+            'street_address' => $address['street_address'] ?? null,
+            'street_address_plus' => $address['street_address_plus'] ?? null,
+            'city' => $address['city'] ?? null,
+            'state' => $address['state'] ?? null,
+            'postal_code' => $address['postal_code'] ?? null,
+            'shipping' => array_map(static fn (array $rate): array => [
+                'carrier_name' => $rate['carrier_name'] ?? null,
+                'service_name' => $rate['service_name'] ?? $rate['name'] ?? null,
+                'amount' => (int) ($rate['price'] ?? $rate['amount'] ?? 0),
+                'currency' => $rate['currency'] ?? 'IDR',
+            ], $rates),
+            'shipping_total' => (int) data_get($checkout, 'shipping_option.0.price', 0),
+        ];
     }
 
     /**
@@ -418,9 +451,17 @@ final class CheckoutController extends Controller
             return redirect()->route('shop.cart');
         }
 
-        // Quoted for the address the cart's checkout holds now, and stored
+        // Picked on the page that offered it, for the checkout that page
+        // showed (its checkoutRevision): once another tab or the app saved
+        // another receiver, the courier is not stored for an address the
+        // buyer did not see. Quoted for the address stored now, and stored
         // only while it still holds that address.
         $stored = CartCheckout::of($cart);
+
+        if ($stored->version() !== $request->input('checkout_revision')) {
+            return back()->withErrors([$request->has('rates') ? 'rates' : 'service_code' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+        }
+
         $shippingAddress = $stored->shipping_address;
 
         if (! $shippingAddress) {

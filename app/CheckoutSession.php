@@ -55,6 +55,21 @@ final class CheckoutSession
     }
 
     /**
+     * The payment method a session written before methods were bound to a
+     * checkout version holds: picked, with no version recorded. Only a card
+     * form that release prepared is matched with it
+     * (ConfirmFirstAttempts::adoptLegacyForm); it is never shown as picked.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function unversionedPayment(): ?array
+    {
+        $payment = session()->get(self::PAYMENT.'.0');
+
+        return is_array($payment) && $payment !== [] && ! session()->has(self::PAYMENT_FOR) ? $payment : null;
+    }
+
+    /**
      * @param  array<string, mixed>  $method
      */
     public static function rememberPayment(array $method, CartCheckout $pickedFor): void

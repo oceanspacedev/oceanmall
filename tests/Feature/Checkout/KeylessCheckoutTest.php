@@ -152,7 +152,7 @@ final class KeylessCheckoutTest extends TestCase
                 ->where('paymentOptions.0.id', $this->payment->id)
             );
 
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])
             ->assertSessionHasNoErrors()
             ->assertRedirect(route('shop.checkout.index'));
 

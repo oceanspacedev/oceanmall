@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Cart\ApplyCartCoupon;
 use App\Actions\Cart\RefreshCartLines;
 use App\Http\Controllers\Controller;
 use App\Models\CartCheckout;
@@ -211,8 +212,7 @@ final class CartController extends Controller
         }
 
         try {
-            resolve(CartManager::class)->applyCoupon($cart, $discount->code);
-            $context = resolve(CartManager::class)->calculate($cart->refresh());
+            $applied = resolve(ApplyCartCoupon::class)->handle($cart, $discount);
         } catch (InvalidDiscountException) {
             return response()->json(['message' => 'Kode kupon tidak valid.'], 422);
         } catch (Throwable $e) {
@@ -221,10 +221,7 @@ final class CartController extends Controller
             return response()->json(['message' => 'Kupon tidak bisa dipakai.'], 422);
         }
 
-        if ($context->discountTotal <= 0) {
-            resolve(CartManager::class)->removeCoupon($cart);
-            CartLineAdjustment::query()->whereIn('cart_line_id', $cart->lines()->select('id'))->delete();
-
+        if (! $applied) {
             return response()->json(['message' => 'Kupon tidak dapat digunakan untuk keranjang ini.'], 422);
         }
 

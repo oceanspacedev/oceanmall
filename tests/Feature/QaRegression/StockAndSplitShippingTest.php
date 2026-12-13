@@ -234,7 +234,7 @@ final class StockAndSplitShippingTest extends TestCase
         $this->get(route('shop.checkout.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->has('allocation', 2));
 
         // Legacy single-option post (old tab / crafted request) on a split cart.
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])
             ->assertSessionHasErrors('service_code');
         $this->assertNull(data_get($this->cartCheckout(), 'shipping_option'));
 
@@ -250,7 +250,7 @@ final class StockAndSplitShippingTest extends TestCase
         $this->webCartWithAddress(User::factory()->create(['email' => 'split-web-map@example.com']), [$first, $second]);
         $this->get(route('shop.checkout.index'))->assertOk();
 
-        $this->post(route('shop.checkout.shipping-option'), ['rates' => [
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'rates' => [
             $this->inventory->id => (string) $this->option->id,
             $this->second->id => (string) $this->option->id,
         ]])->assertSessionHasNoErrors();
@@ -366,7 +366,7 @@ final class StockAndSplitShippingTest extends TestCase
         $second = $this->product(stock: 5, price: 200000, inventory: $this->second, name: 'B');
         $this->webCartWithAddress(User::factory()->create(['email' => 'split-merge@example.com']), [$first, $second]);
         $this->get(route('shop.checkout.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->has('allocation', 2));
-        $this->post(route('shop.checkout.shipping-option'), ['rates' => [
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'rates' => [
             $this->inventory->id => (string) $this->option->id,
             $this->second->id => (string) $this->option->id,
         ]])->assertSessionHasNoErrors();
@@ -477,6 +477,6 @@ final class StockAndSplitShippingTest extends TestCase
     {
         $this->webCartWithAddress($user, $products, $qty);
         $this->get(route('shop.checkout.index'))->assertOk();
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
     }
 }

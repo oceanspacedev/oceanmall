@@ -121,7 +121,7 @@ final class VendorShopperPatchesTest extends TestCase
         $this->post(route('shop.cart.coupon.store'), ['code' => 'RACE'])->assertSessionHasNoErrors();
         $this->post(route('shop.checkout.shipping-address'), $this->address());
         $this->get(route('shop.checkout.index'));
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id]);
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id]);
 
         // Another buyer takes the last use between checkout and place-order.
         $discount->update(['total_use' => 1]);
@@ -419,7 +419,7 @@ final class VendorShopperPatchesTest extends TestCase
         $this->post(route('shop.cart.coupon.store'), ['code' => $code])->assertSessionHasNoErrors();
         $this->post(route('shop.checkout.shipping-address'), $this->address());
         $this->get(route('shop.checkout.index'));
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id]);
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id]);
 
         $shown = 0;
         $this->get(route('shop.checkout.index', ['step' => 3]))->assertInertia(

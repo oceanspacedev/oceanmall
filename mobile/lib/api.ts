@@ -701,6 +701,7 @@ export type CheckoutPayload = {
     service_name?: string;
     amount?: number;
     carrier_name?: string | null;
+    carrier_code?: string | null;
   } | null;
   shipping_rates: ShippingRate[];
   allocation?: CheckoutAllocationItem[] | null;
@@ -711,9 +712,14 @@ export type CheckoutPayload = {
   shipping_rates_hint?: string | null;
   shipping_rates_failure?: ShippingRatesFailure | null;
   payment_methods: PaymentMethodOption[];
+  /**
+   * The method the server holds for the checkout this answer shows (the one a refused place
+   * order named), or null. Absent on API versions older than the shared web and app checkout.
+   */
+  payment?: PaymentMethodOption | null;
   saved_addresses: SavedAddress[];
   /**
-   * The checkout this answer shows; place order sends it back. Absent on API versions older
+   * The checkout this answer shows; a courier pick and place order send it back. Absent on API versions older
    * than the shared web and app checkout.
    */
   checkout_revision?: string | null;

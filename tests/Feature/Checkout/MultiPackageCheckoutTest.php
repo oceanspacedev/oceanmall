@@ -310,6 +310,7 @@ final class MultiPackageCheckoutTest extends TestCase
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
             ])
             ->post(route('shop.checkout.shipping-option'), [
+                'checkout_revision' => $this->checkoutRevision(),
                 'rates' => [
                     $defaultInventory->id => 'jne:REG',
                     $secondaryInventory->id => 'jnt:EZ',
@@ -654,6 +655,7 @@ final class MultiPackageCheckoutTest extends TestCase
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
             ])
             ->post(route('shop.checkout.shipping-option'), [
+                'checkout_revision' => $this->checkoutRevision(),
                 'service_code' => 'jne:REG',
             ])
             ->assertRedirect(route('shop.checkout.index'));

@@ -85,6 +85,23 @@ type DestinationResult = {
 
 type RegionField = 'state' | 'city' | 'postal_code';
 
+type CheckoutConfirmation = {
+    receiver: string;
+    phone_number: string | null;
+    street_address: string | null;
+    street_address_plus: string | null;
+    city: string | null;
+    state: string | null;
+    postal_code: string | null;
+    shipping: Array<{
+        carrier_name: string | null;
+        service_name: string | null;
+        amount: number;
+        currency: string;
+    }>;
+    shipping_total: number;
+};
+
 const props = defineProps<{
     cart: Cart;
     cartContext: CartContext;
@@ -110,8 +127,10 @@ const props = defineProps<{
         confirm_in_page?: boolean;
     }>;
     selectedPaymentMethod: number | null;
-    /** The checkout this page shows; place order sends it back. */
+    /** The checkout this page shows; a courier pick and place order send it back. */
     checkoutRevision: string;
+    /** Who and where that checkout ships to, with which couriers (payment step). */
+    confirmation: CheckoutConfirmation | null;
     step: 1 | 2 | 3;
     paymentAction: PaymentAction | null;
     shippingCapabilities: ShippingCapabilities;
@@ -488,7 +507,10 @@ const allPackagesSelected = computed<boolean>(() =>
 function submitMultiShipping(): void {
     router.post(
         checkout.shippingOption.url(),
-        { rates: ratesByShipment.value },
+        {
+            rates: ratesByShipment.value,
+            checkout_revision: props.checkoutRevision,
+        },
         { preserveScroll: true },
     );
 }
@@ -496,6 +518,26 @@ function submitMultiShipping(): void {
 const paymentForm = useForm<{ payment_method_id: number | null }>({
     payment_method_id: props.selectedPaymentMethod ?? null,
 });
+
+// A POST answer keeps this page's state, so what it shows as picked is
+// taken from the server again whenever the checkout moves to another
+// version (a courier, address or coupon changed here, in another tab or in
+// the app) or the server no longer holds the method: a pick made for the
+// previous checkout is never shown, or submitted, for the new one.
+watch(
+    () => [props.checkoutRevision, props.selectedPaymentMethod] as const,
+    ([revision], [previousRevision]) => {
+        paymentForm.payment_method_id = props.selectedPaymentMethod ?? null;
+
+        if (revision !== previousRevision) {
+            shippingForm.service_code =
+                props.selectedDeliveryOption !== null
+                    ? String(props.selectedDeliveryOption)
+                    : '';
+            ratesByShipment.value = { ...props.selectedRatesByShipment };
+        }
+    },
+);
 
 // Server-side refusals that belong to no single field (sold out meanwhile,
 // a package without a delivery option, payment setup) arrive as page errors.
@@ -783,7 +825,39 @@ function submitAddress(): void {
 }
 
 function submitShipping(): void {
-    shippingForm.post(checkout.shippingOption.url(), { preserveScroll: true });
+    // Picked for the checkout this page offered the couriers for: refused
+    // once another tab or the app saved another address.
+    shippingForm
+        .transform((data) => ({
+            ...data,
+            checkout_revision: props.checkoutRevision,
+        }))
+        .post(checkout.shippingOption.url(), { preserveScroll: true });
+}
+
+const confirmationRegion = computed<string>(() => {
+    const c = props.confirmation;
+
+    if (!c) {
+        return '';
+    }
+
+    return [c.city, [c.state, c.postal_code].filter(Boolean).join(' ')]
+        .filter(Boolean)
+        .join(', ');
+});
+
+function confirmationCourier(
+    rate: CheckoutConfirmation['shipping'][number],
+): string {
+    const carrier = rate.carrier_name ?? '';
+    const service = rate.service_name ?? '';
+
+    if (!carrier || service.toLowerCase().includes(carrier.toLowerCase())) {
+        return service || carrier;
+    }
+
+    return service ? `${carrier} - ${service}` : carrier;
 }
 
 function placeOrder(): void {
@@ -1520,6 +1594,124 @@ const steps = [
                                     </p>
                                 </SelectableCard>
                             </RadioGroup>
+
+                            <section
+                                v-if="confirmation"
+                                aria-label="Periksa pengiriman"
+                                class="flex flex-col gap-3 rounded-md border border-border p-4 text-sm"
+                            >
+                                <div class="flex flex-col gap-1">
+                                    <div
+                                        class="flex items-center justify-between gap-4"
+                                    >
+                                        <h3
+                                            class="text-sm font-semibold text-foreground"
+                                        >
+                                            Dikirim ke
+                                        </h3>
+                                        <Button
+                                            type="button"
+                                            variant="link"
+                                            size="sm"
+                                            class="h-auto px-0 text-muted-foreground"
+                                            @click="goToStep(1)"
+                                        >
+                                            Ubah alamat
+                                        </Button>
+                                    </div>
+                                    <p class="font-medium text-foreground">
+                                        {{ confirmation.receiver }}
+                                        <span
+                                            v-if="confirmation.phone_number"
+                                            class="font-normal text-muted-foreground"
+                                            >·
+                                            {{
+                                                confirmation.phone_number
+                                            }}</span
+                                        >
+                                    </p>
+                                    <p class="text-foreground">
+                                        {{ confirmation.street_address
+                                        }}<template
+                                            v-if="
+                                                confirmation.street_address_plus
+                                            "
+                                            >,
+                                            {{
+                                                confirmation.street_address_plus
+                                            }}</template
+                                        >
+                                    </p>
+                                    <p
+                                        v-if="confirmationRegion"
+                                        class="text-muted-foreground"
+                                    >
+                                        {{ confirmationRegion }}
+                                    </p>
+                                </div>
+
+                                <Separator />
+
+                                <div class="flex flex-col gap-1">
+                                    <div
+                                        class="flex items-center justify-between gap-4"
+                                    >
+                                        <h3
+                                            class="text-sm font-semibold text-foreground"
+                                        >
+                                            Kurir
+                                        </h3>
+                                        <Button
+                                            type="button"
+                                            variant="link"
+                                            size="sm"
+                                            class="h-auto px-0 text-muted-foreground"
+                                            @click="goToStep(2)"
+                                        >
+                                            Ubah kurir
+                                        </Button>
+                                    </div>
+                                    <div
+                                        v-for="(
+                                            rate, index
+                                        ) in confirmation.shipping"
+                                        :key="index"
+                                        class="flex items-center justify-between gap-4"
+                                    >
+                                        <span
+                                            class="inline-flex items-center gap-2 text-foreground"
+                                        >
+                                            <Truck
+                                                class="size-4 shrink-0 text-muted-foreground"
+                                                aria-hidden="true"
+                                            />
+                                            <span
+                                                ><template
+                                                    v-if="
+                                                        confirmation.shipping
+                                                            .length > 1
+                                                    "
+                                                    >Paket
+                                                    {{ index + 1 }}: </template
+                                                >{{
+                                                    confirmationCourier(rate)
+                                                }}</span
+                                            >
+                                        </span>
+                                        <span
+                                            class="font-medium text-foreground"
+                                            >{{
+                                                rate.amount > 0
+                                                    ? formatMoney(
+                                                          rate.amount,
+                                                          rate.currency,
+                                                      )
+                                                    : 'Gratis'
+                                            }}</span
+                                        >
+                                    </div>
+                                </div>
+                            </section>
 
                             <div
                                 v-if="isInPageSelected && inPageAction"

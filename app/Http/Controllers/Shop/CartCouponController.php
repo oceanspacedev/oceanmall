@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Shop;
 
+use App\Actions\Cart\ApplyCartCoupon;
 use App\CheckoutSession;
 use App\Http\Controllers\Controller;
 use App\Models\CartCheckout;
@@ -52,8 +53,7 @@ final class CartCouponController extends Controller
         }
 
         try {
-            resolve(CartManager::class)->applyCoupon($cart, $discount->code);
-            $context = resolve(CartManager::class)->calculate($cart->refresh());
+            $applied = resolve(ApplyCartCoupon::class)->handle($cart, $discount);
         } catch (InvalidDiscountException) {
             return back()->withErrors(['code' => 'Kode kupon tidak valid.']);
         } catch (Throwable $e) {
@@ -62,10 +62,7 @@ final class CartCouponController extends Controller
             return back()->withErrors(['code' => 'Gagal menerapkan kupon. Coba lagi.']);
         }
 
-        if ($context->discountTotal <= 0) {
-            resolve(CartManager::class)->removeCoupon($cart);
-            CartLineAdjustment::query()->whereIn('cart_line_id', $cart->lines()->select('id'))->delete();
-
+        if (! $applied) {
             return back()->withErrors(['code' => 'Kupon tidak dapat digunakan untuk keranjang ini.']);
         }
 

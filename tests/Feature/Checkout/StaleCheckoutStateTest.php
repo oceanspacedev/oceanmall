@@ -354,7 +354,7 @@ final class StaleCheckoutStateTest extends TestCase
 
         $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
         $this->get(route('shop.checkout.index'))->assertOk();
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])
             ->assertSessionHasNoErrors();
 
         return $cart;

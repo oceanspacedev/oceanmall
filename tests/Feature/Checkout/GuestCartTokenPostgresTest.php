@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Checkout;
 
 use App\Models\Product;
+use App\Models\User;
+use App\Support\CustomerCart;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -13,7 +15,6 @@ use Shopper\Core\Models\Country;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Price;
 use Shopper\Core\Models\Zone;
-use Symfony\Component\Process\Process;
 use Tests\PostgresRaceTestCase;
 
 /**
@@ -29,6 +30,17 @@ use Tests\PostgresRaceTestCase;
  *
  * Before, each saw no cart and created one: the token then named only the
  * newer cart, and what Buy Now had put in the other was unreachable.
+ *
+ *   - An add that looked the token's cart up while a login adopted it waits
+ *     for the login at the cart, then finds it the account's: it is refused
+ *     (409) and writes nothing into the account's cart. Before, the add held
+ *     the token only while it looked the cart up, and then wrote the guest's
+ *     line into the account's cart (round-24 review, finding 3).
+ *   - GET /cart?read_only=1 answers from one snapshot (CartOwner::snapshot(),
+ *     REPEATABLE READ): an add committed after its lookup neither waits for
+ *     it nor shows in the answer. Before, the lookup and the lines were read
+ *     by separate statements, so the answer mixed the two moments (round-24
+ *     review, finding 2).
  */
 final class GuestCartTokenPostgresTest extends PostgresRaceTestCase
 {
@@ -90,42 +102,51 @@ final class GuestCartTokenPostgresTest extends PostgresRaceTestCase
         $this->assertSame($expected, $this->contents($cart));
     }
 
-    /**
-     * Runs $write in the test's session and, once it ran the statement
-     * $pauseHere accepts, starts $actor and holds the write there until the
-     * actor's session waits on a lock the write holds (or the actor ends).
-     *
-     * @param  \Closure(QueryExecuted): bool  $pauseHere
-     * @return array{paused: bool, waited_at: string|null, actor: array<string, mixed>, actor_output: string}
-     */
-    private function pausedAt(\Closure $pauseHere, Process $actor, \Closure $write): array
+    public function test_an_add_waits_for_the_login_adopting_the_token_cart_and_writes_nothing_into_the_account(): void
     {
-        $this->assertSame(0, DB::transactionLevel(), 'Nothing wraps the write: the other session must see committed rows.');
+        $this->catalog();
+        $token = (string) Str::uuid();
+        $guest = Cart::query()->create(['currency_code' => 'IDR', 'metadata' => ['guest_token' => $token]]);
+        $guest->lines()->create(['purchasable_type' => $this->shirt->getMorphClass(), 'purchasable_id' => $this->shirt->id, 'quantity' => 1, 'unit_price_amount' => 50000]);
+        $buyer = User::factory()->create();
+        $add = $this->actor(['guest-add', (string) $this->mug->id, $token, '3']);
 
-        $writer = $this->backendPid();
-        $connection = DB::getDefaultConnection();
-        $paused = false;
-        $waitedAt = null;
+        $race = $this->pausedAt(
+            static fn (QueryExecuted $query): bool => DB::transactionLevel() > 0 && str_starts_with($query->sql, 'update "sh_carts" set "customer_id"'),
+            $add,
+            static fn (): Cart => resolve(CustomerCart::class)->current($buyer, $token),
+        );
 
-        DB::listen(function (QueryExecuted $query) use ($actor, $pauseHere, $writer, $connection, &$paused, &$waitedAt): void {
-            if ($paused || $query->connectionName !== $connection || ! $pauseHere($query)) {
-                return;
-            }
+        $this->assertTrue($race['paused'], 'The login adopted the guest cart.');
+        $this->assertMatchesRegularExpression('/^select "id" from "sh_carts" where "sh_carts"\."id" = .+ for update$/', (string) $race['waited_at'], 'The add waits for the login at the cart: '.$race['actor_output']);
+        $this->assertSame(409, $race['actor']['status'] ?? null, 'The add is refused once the cart is the account\'s: '.$race['actor_output']);
+        $this->assertSame((int) $buyer->id, (int) $guest->fresh()->customer_id);
+        $this->assertSame([$this->shirt->id => 1], $this->contents($guest), 'Nothing the guest request sent is in the account\'s cart.');
+    }
 
-            $paused = true;
-            $actor->start();
-            $waitedAt = $this->lockWaitOf($actor, $writer);
-        });
+    public function test_a_read_only_read_answers_from_one_snapshot_and_waits_for_no_add(): void
+    {
+        $this->catalog();
+        $token = (string) Str::uuid();
+        $guest = Cart::query()->create(['currency_code' => 'IDR', 'metadata' => ['guest_token' => $token]]);
+        $guest->lines()->create(['purchasable_type' => $this->shirt->getMorphClass(), 'purchasable_id' => $this->shirt->id, 'quantity' => 1, 'unit_price_amount' => 50000]);
+        $add = $this->actor(['guest-add', (string) $this->mug->id, $token, '3']);
+        $response = null;
 
-        $write();
-        $actor->wait();
+        $race = $this->pausedAt(
+            static fn (QueryExecuted $query): bool => str_starts_with($query->sql, 'select * from "sh_carts" where "customer_id" is null') && str_contains($query->sql, 'guest_token'),
+            $add,
+            function () use ($token, &$response): void {
+                $response = $this->withHeader('X-Cart-Token', $token)->getJson('/api/v1/cart?read_only=1');
+            },
+        );
 
-        return [
-            'paused' => $paused,
-            'waited_at' => $waitedAt,
-            'actor' => $this->lastJsonLine($actor->getOutput()),
-            'actor_output' => $actor->getOutput().$actor->getErrorOutput(),
-        ];
+        $this->assertTrue($race['paused'], 'The read looked the token\'s cart up.');
+        $this->assertNull($race['waited_at'], 'The add waits for no lock of the read: '.$race['actor_output']);
+        $this->assertSame(200, $race['actor']['status'] ?? null, 'The add went through: '.$race['actor_output']);
+        $response->assertOk()->assertJsonPath('data.id', $guest->id)->assertJsonCount(1, 'data.lines');
+        $this->assertSame(1, (int) collect($response->json('data.lines'))->sum('quantity'), 'The answer shows the cart as of its lookup, without the mug added after it.');
+        $this->assertSame([$this->shirt->id => 1, $this->mug->id => 3], $this->contents($guest), 'The add is stored.');
     }
 
     private function catalog(): void

@@ -20,13 +20,16 @@ declare(strict_types=1);
  *        php cart-race-actor.php buy-now <user id> <product id> <shown cart id|null> <guest cart token>   (the app's Beli sekarang)
  *        php cart-race-actor.php guest-add <product id> <guest cart token> <quantity>   (a guest's add to cart)
  *        php cart-race-actor.php guest-buy-now <product id> <guest cart token>   (a guest's Beli sekarang, no cart shown)
+ *        php cart-race-actor.php web-add <product id> <session id> <quantity>   (a web guest's add to cart, in that database session)
  */
 
 use App\Actions\Account\DeleteCustomerAccount;
+use App\Actions\Cart\AddToCart;
 use App\Actions\Cart\ApplyCartCoupon;
 use App\Actions\Cart\ChangeCartLines;
 use App\Actions\Cart\RemoveCartCoupon;
 use App\Models\CartCheckout;
+use App\Models\Product;
 use App\Models\User;
 use App\Support\CustomerCart;
 use Illuminate\Contracts\Console\Kernel;
@@ -96,6 +99,24 @@ try {
             $body = json_decode((string) $response->getContent(), true);
 
             return ['status' => $response->getStatusCode(), 'cart_id' => $body['data']['id'] ?? null, 'message' => $body['message'] ?? null];
+        })(),
+        'web-add' => (static function () use ($app, $id, $subjectId, $argv): array {
+            // The web storefront's add, in the browser session the test
+            // opened (database sessions, as in production): the session is
+            // read when the request starts and saved when it ends.
+            config(['session.driver' => 'database']);
+            $app['session']->forgetDrivers();
+            $session = $app['session']->driver();
+            $session->setId((string) $subjectId);
+            $session->start();
+
+            try {
+                resolve(AddToCart::class)->handle(Product::query()->findOrFail($id), null, (int) ($argv[4] ?? 1));
+            } finally {
+                $session->save();
+            }
+
+            return ['status' => 200, 'cart_id' => $session->get((string) config('shopper.cart.session.key', 'shopper_cart'))];
         })(),
         'place-order' => (static function (User $user) use ($app, $subjectId): array {
             Sanctum::actingAs($user);

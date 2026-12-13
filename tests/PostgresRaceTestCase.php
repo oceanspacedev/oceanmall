@@ -203,6 +203,44 @@ abstract class PostgresRaceTestCase extends TestCase
     }
 
     /**
+     * Runs $write in the test's session and, once it ran the statement
+     * $pauseHere accepts, starts $actor and holds the write there until the
+     * actor's session waits on a lock the write holds (or the actor ends).
+     *
+     * @param  Closure(QueryExecuted): bool  $pauseHere
+     * @return array{paused: bool, waited_at: string|null, actor: array<string, mixed>, actor_output: string}
+     */
+    protected function pausedAt(Closure $pauseHere, Process $actor, Closure $write): array
+    {
+        $this->assertSame(0, DB::transactionLevel(), 'Nothing wraps the write: the other session must see committed rows.');
+
+        $writer = $this->backendPid();
+        $connection = DB::getDefaultConnection();
+        $paused = false;
+        $waitedAt = null;
+
+        DB::listen(function (QueryExecuted $query) use ($actor, $pauseHere, $writer, $connection, &$paused, &$waitedAt): void {
+            if ($paused || $query->connectionName !== $connection || ! $pauseHere($query)) {
+                return;
+            }
+
+            $paused = true;
+            $actor->start();
+            $waitedAt = $this->lockWaitOf($actor, $writer);
+        });
+
+        $write();
+        $actor->wait();
+
+        return [
+            'paused' => $paused,
+            'waited_at' => $waitedAt,
+            'actor' => $this->lastJsonLine($actor->getOutput()),
+            'actor_output' => $actor->getOutput().$actor->getErrorOutput(),
+        ];
+    }
+
+    /**
      * The second session: cart-race-actor.php with these arguments, not started.
      *
      * @param  list<string>  $arguments

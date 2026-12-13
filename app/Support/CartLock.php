@@ -60,10 +60,14 @@ use WeakMap;
  * The paths, and how each keeps the invariant:
  *
  *   Web storefront (CartOwner::web(): the customer, or the browser session
- *   for a guest; the session's guest cart is also found by its session key)
- *   - first add, add (AddToCart, cartSession()): owner held, cart resolved
- *     or created, held, checked, line written, session bound, one
- *     transaction; a refused add rolls a new cart back;
+ *   for a guest; the session's guest cart is also found by its session key,
+ *   which counts only while the session is a live guest session in the
+ *   session store: BrowserSession, checked once the key is held)
+ *   - first add, add (AddToCart, cartSession()): owner held, the guest's
+ *     session checked live, cart resolved or created, held, checked, line
+ *     written, session bound, one transaction; a refused add rolls a new
+ *     cart back, and an add whose session a login ended before it held the
+ *     key writes nothing (CartChanged::sessionEnded());
  *   - line quantity, line removal, empty cart, coupon on / off, country
  *     switch (Shop\CartController, CartCouponController, ZoneController):
  *     CartOwner::write(), the page's cart (WebCart::confirmShown()) checked
@@ -82,12 +86,14 @@ use WeakMap;
  *     a card's return (CreateOrder::hold(): buyer, cart, owner checked as
  *     held, a guest cart taken for the buyer);
  *   - login (the Login listener, CustomerCart::mergeSessionCart()):
- *     customer, then the browser session the request came with
- *     (CartOwner::requestSessionKey(): the cookie's session id, since
- *     Laravel gives the session a new id before it fires Login), then the
- *     session's open cart, else the guest cart created under that key (a
- *     first add of another tab, committed after the login read the
- *     session or waited for at the key); then the merge below;
+ *     customer, then the browser session the request loaded from the store
+ *     (CartOwner::loadedSessionKey(): its id before Laravel gave the session
+ *     a new id and destroyed this one, which happens before Login; none
+ *     when the store held no session for the cookie), then the session's
+ *     open cart, else the guest cart created under that key (a first add
+ *     of another tab, committed after the login read the session or waited
+ *     for at the key); then the merge below. An add that holds the key
+ *     after the login destroyed its session writes nothing (above);
  *   - payment confirmation pre-checks (Shop\CheckoutController::
  *     livePurchase()) and a quote asked without a goods value
  *     (FetchDeliveryRates::cartItemValue(), reached by no request path):

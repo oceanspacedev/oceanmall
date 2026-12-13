@@ -179,13 +179,18 @@ final class LoginMergeTest extends TestCase
      * (under its session key) after this login read the session: the login's
      * copy of the session names no cart, and SessionGuard gives the session
      * a new id before it fires Login. The merge finds the cart by the key of
-     * the session the browser sent (its cookie) and the account adopts it.
-     * Before (round-25 review, finding 1), it searched the new id and found
-     * nothing. WebLoginMergePostgresTest replays it with two processes.
+     * the live guest session the browser sent (as the store held it when the
+     * login began) and the account adopts it. Before (round-25 review,
+     * finding 1), it searched the new id and found nothing.
+     * WebLoginMergePostgresTest replays it with two processes;
+     * BrowserSessionCartKeyTest shows a session the store did not hold
+     * (expired, evicted) names nothing.
      */
     public function test_a_web_login_adopts_the_guest_cart_created_under_the_session_the_browser_sent(): void
     {
         $sessionId = Str::random(40);
+        // The browser's live guest session: a page load stored it.
+        $this->app['session']->driver()->getHandler()->write($sessionId, (string) json_encode(['_token' => Str::random(40)]));
         $guest = Cart::query()->create(['currency_code' => shopper_currency(), 'metadata' => ['session_key' => CartOwner::sessionKey($sessionId)]]);
         $guest->lines()->create(['purchasable_type' => $this->added->getMorphClass(), 'purchasable_id' => $this->added->id, 'quantity' => 2, 'unit_price_amount' => 50000]);
 

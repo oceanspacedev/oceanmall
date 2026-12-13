@@ -122,7 +122,7 @@ final class CartController extends Controller
                 $unavailableReason = CustomerCart::unavailableReason($cartLine);
 
                 if ($unavailableReason !== null) {
-                    return $unavailableReason;
+                    CartOwner::refuse($unavailableReason);
                 }
 
                 resolve(ChangeCartLines::class)->update($cart, $line, (int) $data['quantity']);

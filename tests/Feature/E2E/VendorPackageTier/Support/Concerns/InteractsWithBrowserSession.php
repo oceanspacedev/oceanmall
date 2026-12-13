@@ -82,7 +82,13 @@ trait InteractsWithBrowserSession
         $this->app['session']->forgetDrivers();
         $this->app->forgetInstance('session.store');
 
+        // The browser's session, as a first page load stored it: the store
+        // takes up no id it does not hold (App\Http\Middleware\StartSession).
         $this->browserSession = Str::random(40);
+        $payload = (string) json_encode(['_token' => Str::random(40)]);
+        $store === 'cache'
+            ? Cache::store('array')->put($this->browserSession, $payload, now()->addMinutes((int) config('session.lifetime')))
+            : DB::table('sessions')->insert(['id' => $this->browserSession, 'user_id' => null, 'payload' => base64_encode($payload), 'last_activity' => now()->getTimestamp()]);
         $this->withCookie((string) config('session.cookie'), $this->browserSession);
     }
 

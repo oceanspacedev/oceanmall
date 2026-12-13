@@ -22,7 +22,9 @@ use Shopper\Cart\Models\Cart;
  *   - a web guest: the open cart the browser session holds (Shopper's
  *     CartSessionManager), else the open guest cart created for the session
  *     (metadata session_key, sessionKey(): a keyed hash, since the session
- *     id itself is a credential).
+ *     id itself is a credential). The key counts only while its session is
+ *     a live guest session in the session store (BrowserSession): a write
+ *     that holds it checks that first (hold()).
  *
  * A signed-in browser session acts for the customer, and on a guest cart
  * the session still holds (WebCart). A signed-in app request may name the
@@ -31,7 +33,8 @@ use Shopper\Cart\Models\Cart;
  *
  * write() resolves the cart, holds it (CartLock), reads it again and checks
  * it is still the owner's and open, then hands it over, all in one
- * transaction; read() does the same for a read that may clean the cart
+ * transaction; a refusal of the write (refuse()) rolls all of it back. read()
+ * does the same for a read that may clean the cart
  * (a customer's own cart unlocked: it never changes hands), and snapshot()
  * for a read that writes nothing, from one snapshot without a lock: what
  * the request writes, and the answer it serializes from the cart, belong to
@@ -51,6 +54,7 @@ final readonly class CartOwner
         private ?string $sessionKey = null,
         private ?int $sessionCartId = null,
         private ?string $absorbToken = null,
+        private ?string $sessionId = null,
     ) {}
 
     /**
@@ -77,11 +81,13 @@ final readonly class CartOwner
         $user = auth()->user();
         $session = session();
         $held = $session->get((string) config('shopper.cart.session.key', 'shopper_cart'));
+        $id = $session->getId();
 
         return new self(
             $user instanceof User ? $user : null,
-            sessionKey: self::sessionKey($session->getId()),
+            sessionKey: self::sessionKey($id),
             sessionCartId: is_numeric($held) ? (int) $held : null,
+            sessionId: $id,
         );
     }
 
@@ -95,19 +101,34 @@ final readonly class CartOwner
     }
 
     /**
-     * The owner key of the browser session $request came with: the session
-     * id its cookie names, as StartSession took it. A login gives the
-     * session a new id before it fires Login (SessionGuard), while the
-     * browser's other tabs still send this one: a first add in one of them
-     * created and held its cart under this key. The session's id when the
-     * cookie named no valid one (a session opened by this request).
+     * The owner key of the browser session this request loaded, as the
+     * store held it when the request began: the session a login came with.
+     * SessionGuard gives the session a new id (and destroys this one) before
+     * it fires Login, while the browser's other tabs still send this one: a
+     * first add in one of them created and holds its cart under this key.
+     * Null when the store held no session for what the browser sent (none
+     * sent, expired, evicted, ended in another tab: App\Http\Middleware\StartSession
+     * gave the session a new id), so nothing named by the key of a session
+     * that was not live is taken up (BrowserSession::loadedId()).
      */
-    public static function requestSessionKey(Request $request): string
+    public static function loadedSessionKey(): ?string
     {
-        $session = $request->session();
-        $sent = $request->cookies->get($session->getName());
+        $id = BrowserSession::loadedId();
 
-        return self::sessionKey(is_string($sent) && strlen($sent) === 40 && ctype_alnum($sent) ? $sent : $session->getId());
+        return $id === null ? null : self::sessionKey($id);
+    }
+
+    /**
+     * Ends a write() callback with $answer as the write's answer, once the
+     * write's transaction rolled back: a refusal commits nothing the write
+     * did before it (the device's guest cart merged in: absorbing(), a cart
+     * created for the write, a coupon or a line the callback wrote).
+     *
+     * @throws CartWriteRefused
+     */
+    public static function refuse(mixed $answer): never
+    {
+        throw new CartWriteRefused($answer);
     }
 
     /**
@@ -117,7 +138,8 @@ final readonly class CartOwner
      * looked up, or created with $create when it has none, held, read again
      * and checked (still the owner's, still open). $use writes and builds
      * its answer from the cart as held; a throw rolls everything back, the
-     * merge and a cart created here included. A web cart is bound to the
+     * merge and a cart created here included, and so does a refusal
+     * (refuse()), whose answer write() returns. A web cart is bound to the
      * session once $use returns.
      *
      * @template T
@@ -126,11 +148,27 @@ final readonly class CartOwner
      * @param  array{currency_code?: string, channel_id?: int, zone_id?: int}|null  $create  The zone, currency and channel of a cart created here (CustomerCart::create()); null: none is created
      * @return T
      *
-     * @throws CartChanged The cart the owner named changed hands while this waited (a login adopted the guest cart)
+     * @throws CartChanged The cart the owner named changed hands while this waited (a login adopted the guest cart), or the web guest's browser session ended before this held it (CartChanged::sessionEnded())
      * @throws CartGone It was ordered (CartGone::ordered()) or deleted while this waited
      * @throws CustomerGone
      */
     public function write(Closure $use, ?array $create = null): mixed
+    {
+        try {
+            return $this->writeOnce($use, $create);
+        } catch (CartWriteRefused $refused) {
+            return $refused->answer;
+        }
+    }
+
+    /**
+     * @template T
+     *
+     * @param  Closure(Cart|null): T  $use
+     * @param  array{currency_code?: string, channel_id?: int, zone_id?: int}|null  $create
+     * @return T
+     */
+    private function writeOnce(Closure $use, ?array $create): mixed
     {
         return DB::transaction(function () use ($use, $create): mixed {
             $this->hold();
@@ -366,6 +404,21 @@ final readonly class CartOwner
     /**
      * Holds the owner: the customer, else the guest token, else the browser
      * session (CartLock steps 0 and 1), before any cart.
+     *
+     * A web guest's session must still be a live guest session once its key
+     * is held (BrowserSession::isLiveGuest()). A login in another tab ends
+     * the session the browser sent before its merge holds this key
+     * (SessionGuard), and its merge adopts what is stored under the key once
+     * it holds it, so a write holding the key sees one of the two:
+     *
+     *   - the session still live: whatever this write creates is committed
+     *     before the merge holds the key, and the merge adopts it;
+     *   - the session ended: the merge ran (or is waiting on this key) and
+     *     will not look again, so this write creates and writes nothing and
+     *     asks the buyer to try again (CartChanged::sessionEnded()); the
+     *     browser's next request comes with the signed-in session.
+     *
+     * @throws CartChanged
      */
     private function hold(): void
     {
@@ -379,6 +432,10 @@ final readonly class CartOwner
             CartLock::holdGuestToken($this->guestToken);
         } elseif ($this->sessionKey !== null) {
             CartLock::holdBrowserSession($this->sessionKey);
+
+            if ($this->sessionId !== null && ! BrowserSession::isLiveGuest($this->sessionId)) {
+                throw CartChanged::sessionEnded();
+            }
         }
     }
 

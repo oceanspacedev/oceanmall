@@ -78,7 +78,27 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   wherever a guest's cart is looked up to be written or created, so two first writes never each create
   one (`GuestCartTokenPostgresTest`, `WebGuestFirstAddPostgresTest`). A web guest cart stores that hash
   as `metadata.session_key` (never the session id) so a second first add finds it before the session is
-  saved. An owner key or the users row asked for once a cart is held throws a LogicException
+  saved. **The browser session key counts only while its session is a live guest session in the session
+  store** (`App\Support\BrowserSession::isLiveGuest()`, checked in `CartOwner::hold()` right after the key
+  is held): `database` driver = the row exists, `last_activity` within `session.lifetime`, `user_id` null;
+  every other driver (production: Redis) = the handler's `read()` (its own TTL / file age) returns a
+  payload with no `login_*` key; a session this request opened, and any code outside the web middleware,
+  counts as live. A login destroys the session the browser sent before its merge holds that key, so a
+  guest write that reaches the key afterwards writes nothing and answers `CartChanged::sessionEnded()`
+  (409 JSON; web: back with a `cart` error, "Coba lagi"); the login merge holds and searches
+  `CartOwner::loadedSessionKey()` (the session its request LOADED from the store, before
+  `SessionGuard` gave it a new id; null when the store held none) (`WebLoginMergePostgresTest`,
+  `BrowserSessionCartKeyTest`). `App\Http\Middleware\StartSession` (bound in place of Laravel's in
+  `AppServiceProvider::register()`, so the web group, Shopper's `/cpanel` routes and Livewire all use it)
+  gives the session a new id when the cookie names one the store does not hold (expired, evicted, never
+  issued): Laravel would take it up and write it back, and an expired guest session's id would name
+  its guest's cart for the next shopper of the browser. Tests that send a session cookie store that
+  session first (`InteractsWithBrowserSession`). The cookie session driver has no server store: the
+  check sees only what the request carried, so it is not supported for the storefront.
+  A `CartOwner::write()` callback refuses with `CartOwner::refuse($answer)` (it throws; `write()` returns
+  `$answer` once its transaction rolled back), never by returning an error answer: the app's absorbed
+  guest cart (`absorbing()`) and a cart created for the write must roll back with the refusal
+  (`GuestCartOwnershipTest`). An owner key or the users row asked for once a cart is held throws a LogicException
   (`CartLockOrderGuardTest`). It is a lock, not a unique index, because carts the old race left may
   already share a token. The customer's `users` row comes first only where a
   transaction picks, creates or deletes the
@@ -280,12 +300,14 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   decimals (USD 649 → "USD 6.49").
   The shipment stores the fresh quote row (`asQuoted()`: today's cashback / fees for Store Order).
   The order's address is written from the stored checkout, never from the request or the session. A
-  web session the store lost while a checkout request ran (signed out in another tab, expired) is not
+  web session the store lost while a web request ran (signed in or out in another tab, expired) is not
   stored again, and the answer carries no session or XSRF cookie, so the browser keeps the one it has
-  now (possibly a sign-in another tab made meanwhile): `KeepEndedSessionEnded` (checkout routes,
-  prioritised before `StartSession`) wraps the session handler in `App\Support\SessionLossGuard`,
+  now (possibly a sign-in another tab made meanwhile): `KeepEndedSessionEnded` (every web route, in the
+  web group, prioritised before `StartSession`) wraps the session handler in `App\Support\SessionLossGuard`,
   which records whether StartSession's own load found the session and skips the final write once the
-  store no longer holds it. Residual window: a loss between that write-time re-read and the write.
+  store no longer holds it. Residual window: a loss between that write-time re-read and the write (on
+  Redis, a guest session a login ended in exactly that window is stored again, and its cart key counts
+  again until the session expires).
   `NotifyOrderCustomer` is best effort and runs after commit: it never throws into its caller.
   A confirm-first card attempt (`App\Payment\ConfirmFirstAttempt`) freezes its `CheckoutPurchase`
   (cart id, lines, unit prices, coupon, address, rates, total, payment method) when prepared; the method

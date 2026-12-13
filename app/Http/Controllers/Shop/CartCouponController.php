@@ -84,7 +84,8 @@ final class CartCouponController extends Controller
     }
 
     /**
-     * The coupon on the session's cart, held (CartOwner::write()).
+     * The coupon on the session's cart, held (CartOwner::write()). A refusal
+     * ends the write (CartOwner::refuse()), so its transaction rolls back.
      *
      * @return array{0: string|null, 1: CouponOutcome|null, 2: Discount|null} The refusal to show, the outcome and the discount applied
      */
@@ -93,37 +94,37 @@ final class CartCouponController extends Controller
         WebCart::confirmShown($request, $cart);
 
         if (! $cart instanceof Cart || $cart->lines()->doesntExist()) {
-            return ['Keranjang masih kosong.', null, null];
+            CartOwner::refuse(['Keranjang masih kosong.', null, null]);
         }
 
         $discount = Discount::query()->whereRaw('lower(code) = ?', [mb_strtolower($code)])->first();
 
         if (! $discount instanceof Discount || ! $discount->is_active || $discount->status !== DiscountStatus::Active) {
-            return ['Kode kupon tidak valid.', null, null];
+            CartOwner::refuse(['Kode kupon tidak valid.', null, null]);
         }
 
         if ($discount->hasReachedLimit()) {
-            return ['Kuota kupon sudah habis.', null, null];
+            CartOwner::refuse(['Kuota kupon sudah habis.', null, null]);
         }
 
         if ($discount->usage_limit_per_user && is_string($userEmail) && DiscountRedemption::hasActiveRedemption($discount->id, $userEmail)) {
-            return ['Kupon ini hanya dapat digunakan satu kali per akun/email.', null, null];
+            CartOwner::refuse(['Kupon ini hanya dapat digunakan satu kali per akun/email.', null, null]);
         }
 
         try {
             $outcome = resolve(ApplyCartCoupon::class)->handle($cart, $discount);
         } catch (InvalidDiscountException) {
-            return ['Kode kupon tidak valid.', null, null];
+            CartOwner::refuse(['Kode kupon tidak valid.', null, null]);
         } catch (CartGone $e) {
             throw $e;
         } catch (Throwable $e) {
             report($e);
 
-            return ['Gagal menerapkan kupon. Coba lagi.', null, null];
+            CartOwner::refuse(['Gagal menerapkan kupon. Coba lagi.', null, null]);
         }
 
         if ($outcome === CouponOutcome::Refused) {
-            return ['Kupon tidak dapat digunakan untuk keranjang ini.', $outcome, null];
+            CartOwner::refuse(['Kupon tidak dapat digunakan untuk keranjang ini.', $outcome, null]);
         }
 
         return [null, $outcome, $discount];

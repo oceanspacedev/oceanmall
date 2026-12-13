@@ -191,15 +191,16 @@ final class CartController extends Controller
         }
 
         try {
+            // A refusal rolls back the guest cart merged in first (refuse()).
             $response = $owner->write(function (?Cart $cart) use ($line, $data): JsonResponse {
                 if (! $cart instanceof Cart) {
-                    return $this->missingCart();
+                    CartOwner::refuse($this->missingCart());
                 }
 
                 $cartLine = $cart->lines()->with('purchasable')->findOrFail($line);
                 $unavailableReason = CustomerCart::unavailableReason($cartLine);
                 if ($unavailableReason !== null) {
-                    return response()->json(['message' => $unavailableReason], 422);
+                    CartOwner::refuse(response()->json(['message' => $unavailableReason], 422));
                 }
 
                 resolve(ChangeCartLines::class)->update($cart, $line, (int) $data['quantity']);
@@ -224,7 +225,7 @@ final class CartController extends Controller
 
         $response = $owner->write(function (?Cart $cart) use ($line): JsonResponse {
             if (! $cart instanceof Cart) {
-                return $this->missingCart();
+                CartOwner::refuse($this->missingCart());
             }
 
             resolve(ChangeCartLines::class)->remove($cart, $line);
@@ -307,7 +308,7 @@ final class CartController extends Controller
             $shown?->confirm($cart);
 
             if (! $cart instanceof Cart) {
-                return $this->missingCart();
+                CartOwner::refuse($this->missingCart());
             }
 
             resolve(RemoveCartCoupon::class)->handle($cart);
@@ -322,7 +323,9 @@ final class CartController extends Controller
 
     /**
      * The coupon on the cart the requester holds (CartOwner::write()), and
-     * the answer.
+     * the answer. A refusal ends the write (CartOwner::refuse()): its
+     * transaction rolls back, the device's guest cart merged in and a cart
+     * created for the coupon included.
      *
      * @return array{0: JsonResponse, 1: CouponOutcome|null}
      */
@@ -331,40 +334,40 @@ final class CartController extends Controller
         $shown?->confirm($cart);
 
         if (! $cart instanceof Cart) {
-            return [$this->missingCart(), null];
+            CartOwner::refuse([$this->missingCart(), null]);
         }
 
         if ($cart->lines()->count() < 1) {
-            return [response()->json(['message' => 'Keranjang masih kosong.'], 422), null];
+            CartOwner::refuse([response()->json(['message' => 'Keranjang masih kosong.'], 422), null]);
         }
 
         $discount = Discount::query()->whereRaw('lower(code) = ?', [mb_strtolower($code)])->first();
         if (! $discount instanceof Discount || ! $discount->is_active || $discount->status !== DiscountStatus::Active) {
-            return [response()->json(['message' => 'Kode kupon tidak valid.'], 422), null];
+            CartOwner::refuse([response()->json(['message' => 'Kode kupon tidak valid.'], 422), null]);
         }
 
         if ($discount->hasReachedLimit()) {
-            return [response()->json(['message' => 'Kuota kupon sudah habis.'], 422), null];
+            CartOwner::refuse([response()->json(['message' => 'Kuota kupon sudah habis.'], 422), null]);
         }
 
         if ($discount->usage_limit_per_user && is_string($userEmail) && DiscountRedemption::hasActiveRedemption($discount->id, $userEmail)) {
-            return [response()->json(['message' => 'Kupon ini hanya dapat digunakan satu kali per akun/email.'], 422), null];
+            CartOwner::refuse([response()->json(['message' => 'Kupon ini hanya dapat digunakan satu kali per akun/email.'], 422), null]);
         }
 
         try {
             $outcome = resolve(ApplyCartCoupon::class)->handle($cart, $discount);
         } catch (InvalidDiscountException) {
-            return [response()->json(['message' => 'Kode kupon tidak valid.'], 422), null];
+            CartOwner::refuse([response()->json(['message' => 'Kode kupon tidak valid.'], 422), null]);
         } catch (CartGone|CartChanged $e) {
             throw $e;
         } catch (Throwable $e) {
             report($e);
 
-            return [response()->json(['message' => 'Kupon tidak bisa dipakai.'], 422), null];
+            CartOwner::refuse([response()->json(['message' => 'Kupon tidak bisa dipakai.'], 422), null]);
         }
 
         if ($outcome === CouponOutcome::Refused) {
-            return [response()->json(['message' => 'Kupon tidak dapat digunakan untuk keranjang ini.'], 422), $outcome];
+            CartOwner::refuse([response()->json(['message' => 'Kupon tidak dapat digunakan untuk keranjang ini.'], 422), $outcome]);
         }
 
         return [$this->cartResponse($cart->refresh()), $outcome];

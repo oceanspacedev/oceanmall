@@ -47,7 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->prependToPriorityList(AuthenticatesRequests::class, EndRevokedSession::class);
-        // Checkout routes: wraps the session handler before StartSession loads it.
+        // Wraps the session handler before StartSession loads it (web group below).
         $middleware->prependToPriorityList(StartSession::class, KeepEndedSessionEnded::class);
 
         $middleware->alias([
@@ -55,7 +55,13 @@ return Application::configure(basePath: dirname(__DIR__))
             'verified' => EnsureEmailIsVerified::class,
         ]);
 
-        $middleware->web(append: [
+        $middleware->web(prepend: [
+            // A session that ended while the request ran is not stored again
+            // (a cache store would), nor handed back to the browser. StartSession
+            // itself (App\Http\Middleware\StartSession) never takes up an id
+            // the store does not hold.
+            KeepEndedSessionEnded::class,
+        ], append: [
             // The session of a suspended, anonymized or deleted account ends
             // before `auth`, the cart or Inertia read it (after CSRF).
             EndRevokedSession::class,

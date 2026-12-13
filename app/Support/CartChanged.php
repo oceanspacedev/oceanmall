@@ -37,6 +37,17 @@ final class CartChanged extends HttpException
     }
 
     /**
+     * A web guest's write reached the browser session's cart key after the
+     * session ended (a sign-in in another tab, mostly: BrowserSession):
+     * nothing was written, and the browser's next request comes with the
+     * session it holds now.
+     */
+    public static function sessionEnded(): self
+    {
+        return new self(__('Sesi belanjamu baru saja berganti di tab lain, misalnya karena masuk akun. Coba lagi.'));
+    }
+
+    /**
      * An app screen's address write (save or pick the shipping address)
      * names the cart it showed as `cart_id` (null when it showed none):
      * another cart than $cart is refused, and so is a cart with lines when

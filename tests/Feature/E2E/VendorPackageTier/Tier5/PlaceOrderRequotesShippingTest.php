@@ -417,8 +417,9 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
     #[DataProvider('sessionEnds')]
     public function test_a_session_removed_while_checkout_answers_sells_nothing_and_stays_signed_out(string $store, string $during): void
     {
-        $this->inBrowserSession($store);
+        // The tier flushes the cache (a cache store's sessions with it): the browser's session comes after.
         $this->quoteThroughDelivery();
+        $this->inBrowserSession($store);
         $buyer = $this->buyerWhoPicked('web', 'jne:JNEFlat');
 
         // Signed in as a browser is: the session holds the sign-in.

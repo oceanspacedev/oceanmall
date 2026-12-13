@@ -8,10 +8,12 @@ use Illuminate\Session\ExistenceAwareInterface;
 use SessionHandlerInterface;
 
 /**
- * The session handler of a checkout request (KeepEndedSessionEnded). It
- * notes whether the store held the browser's session when StartSession
- * loaded it, and does not write that session back once the store no longer
- * holds it: a cache store (Redis) would store the sign-in again.
+ * The session handler of a web request (KeepEndedSessionEnded). It notes
+ * whether the store held the browser's session when StartSession loaded it
+ * (loadedId(): App\Http\Middleware\StartSession and BrowserSession read it), and does
+ * not write that session back once the store no longer holds it: a cache
+ * store (Redis) would store it again, a sign-in or a guest session a login
+ * ended included.
  */
 final class SessionLossGuard implements ExistenceAwareInterface, SessionHandlerInterface
 {
@@ -25,6 +27,16 @@ final class SessionLossGuard implements ExistenceAwareInterface, SessionHandlerI
     private bool $withheld = false;
 
     public function __construct(private readonly SessionHandlerInterface $handler) {}
+
+    /**
+     * The id of the session the store held when StartSession loaded it;
+     * null for a session the request opened (none sent, or one the store
+     * did not hold).
+     */
+    public function loadedId(): ?string
+    {
+        return $this->loaded;
+    }
 
     /**
      * Whether $id is the session this request loaded and the store no

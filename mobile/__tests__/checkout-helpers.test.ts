@@ -420,13 +420,61 @@ describe('checkout-helpers: courier pick body', () => {
 describe('checkout-helpers: the payment method the screen shows', () => {
   const methods = [{ id: 7 }, { id: 9 }] as PaymentMethodOption[];
 
-  it('keeps the buyer pick while the checkout is the same version', () => {
+  it('keeps the buyer pick while the checkout and the server method are unchanged', () => {
     assert.equal(
       paymentSelectionAfter(
-        { methodId: 7, revision: '41:3' },
+        { methodId: 7, revision: '41:3', serverMethodId: null },
         { checkout_revision: '41:3', payment: null, payment_methods: methods }
       ),
       7
+    );
+    // Tapped another method after the server remembered one: the tap stays.
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 9, revision: '41:3', serverMethodId: 7 },
+        {
+          checkout_revision: '41:3',
+          payment: { id: 7 } as PaymentMethodOption,
+          payment_methods: methods,
+        }
+      ),
+      9
+    );
+  });
+
+  it('follows a method the server changed for the same version', () => {
+    // An order refused on another device remembered method 9 without changing the delivery.
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: '41:3', serverMethodId: 7 },
+        {
+          checkout_revision: '41:3',
+          payment: { id: 9 } as PaymentMethodOption,
+          payment_methods: methods,
+        }
+      ),
+      9
+    );
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: '41:3', serverMethodId: null },
+        {
+          checkout_revision: '41:3',
+          payment: { id: 9 } as PaymentMethodOption,
+          payment_methods: methods,
+        }
+      ),
+      9
+    );
+  });
+
+  it('clears the pick once the server cleared its method for the same version', () => {
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: '41:3', serverMethodId: 7 },
+        { checkout_revision: '41:3', payment: null, payment_methods: methods }
+      ),
+      null
     );
   });
 
@@ -434,7 +482,7 @@ describe('checkout-helpers: the payment method the screen shows', () => {
     // The website saved another address: the reloaded checkout is a new version with no method.
     assert.equal(
       paymentSelectionAfter(
-        { methodId: 7, revision: '41:3' },
+        { methodId: 7, revision: '41:3', serverMethodId: null },
         { checkout_revision: '41:4', payment: null, payment_methods: methods }
       ),
       null
@@ -444,7 +492,7 @@ describe('checkout-helpers: the payment method the screen shows', () => {
   it('shows the method the server kept for the new version, if the screen still offers it', () => {
     assert.equal(
       paymentSelectionAfter(
-        { methodId: null, revision: null },
+        { methodId: null, revision: null, serverMethodId: null },
         {
           checkout_revision: '41:4',
           payment: { id: 9 } as PaymentMethodOption,
@@ -455,9 +503,21 @@ describe('checkout-helpers: the payment method the screen shows', () => {
     );
     assert.equal(
       paymentSelectionAfter(
-        { methodId: 7, revision: '41:3' },
+        { methodId: 7, revision: '41:3', serverMethodId: null },
         {
           checkout_revision: '41:4',
+          payment: { id: 11 } as PaymentMethodOption,
+          payment_methods: methods,
+        }
+      ),
+      null
+    );
+    // Same version, but the server's method is no longer offered.
+    assert.equal(
+      paymentSelectionAfter(
+        { methodId: 7, revision: '41:3', serverMethodId: 7 },
+        {
+          checkout_revision: '41:3',
           payment: { id: 11 } as PaymentMethodOption,
           payment_methods: methods,
         }
@@ -468,7 +528,10 @@ describe('checkout-helpers: the payment method the screen shows', () => {
 
   it('keeps the pick when the API predates the revision', () => {
     assert.equal(
-      paymentSelectionAfter({ methodId: 7, revision: undefined }, { payment_methods: methods }),
+      paymentSelectionAfter(
+        { methodId: 7, revision: undefined, serverMethodId: null },
+        { payment_methods: methods }
+      ),
       7
     );
   });

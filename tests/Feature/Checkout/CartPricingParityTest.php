@@ -6,13 +6,20 @@ namespace Tests\Feature\Checkout;
 
 use App\Models\Product;
 use App\Support\CartPricing;
+use Closure;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Cart\CartManager;
 use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
+use Shopper\Cart\Pipelines\ApplyDiscounts;
+use Shopper\Cart\Pipelines\Calculate;
+use Shopper\Cart\Pipelines\CalculateLines;
+use Shopper\Cart\Pipelines\CalculateTax;
 use Shopper\Cart\Pipelines\CartPipelineContext;
 use Shopper\Core\Enum\AddressType;
 use Shopper\Core\Enum\DiscountApplyTo;
@@ -29,10 +36,14 @@ use Tests\TestCase;
 
 /**
  * CartPricing::quote() prices a cart exactly as Shopper's cart pipeline
- * (CartManager::calculate()) does on the same stored cart, without writing a
- * row: the subtotal, the coupon's amount on every line, the tax on every
- * line, and the total. It is a copy of Shopper's steps, so this pins it to
- * them: a Shopper upgrade that prices otherwise fails here.
+ * (CartManager::calculate()) prices it when an order is written, without
+ * writing a row: the subtotal, the coupon's amount on every line, the tax on
+ * every line, and the total. The order writes the quote's adjustments
+ * (persistAdjustments()) right before Shopper prices the cart, so that is
+ * what this compares with. The quote copies Shopper's steps, so this pins it
+ * to them, in the default pipeline and in the ones config/shopper/cart.php
+ * allows (a step removed or moved): a Shopper upgrade that prices otherwise,
+ * or a store pipeline the quote does not follow, fails here.
  */
 final class CartPricingParityTest extends TestCase
 {
@@ -57,9 +68,36 @@ final class CartPricingParityTest extends TestCase
         yield 'province rate over the country rate' => ['percent', 'province'];
     }
 
-    #[DataProvider('carts')]
-    public function test_the_quote_prices_the_cart_as_shopper_does_and_writes_nothing(?string $coupon, ?string $tax): void
+    /**
+     * @return iterable<string, array{0: list<class-string>}>
+     */
+    public static function pipelines(): iterable
     {
+        yield 'default pipeline' => [[CalculateLines::class, ApplyDiscounts::class, CalculateTax::class, Calculate::class]];
+        yield 'tax step removed' => [[CalculateLines::class, ApplyDiscounts::class, Calculate::class]];
+        yield 'tax before the coupon' => [[CalculateLines::class, CalculateTax::class, ApplyDiscounts::class, Calculate::class]];
+        yield 'total before the tax' => [[CalculateLines::class, ApplyDiscounts::class, Calculate::class, CalculateTax::class]];
+    }
+
+    /**
+     * @return iterable<string, array{0: string|null, 1: string|null, 2: list<class-string>}>
+     */
+    public static function cartsInPipelines(): iterable
+    {
+        foreach (self::pipelines() as $pipeline => [$steps]) {
+            foreach (self::carts() as $cart => [$coupon, $tax]) {
+                yield "{$cart}, {$pipeline}" => [$coupon, $tax, $steps];
+            }
+        }
+    }
+
+    /**
+     * @param  list<class-string>  $pipeline
+     */
+    #[DataProvider('cartsInPipelines')]
+    public function test_the_quote_prices_the_cart_as_shopper_does_and_writes_nothing(?string $coupon, ?string $tax, array $pipeline): void
+    {
+        config(['shopper.cart.pipelines.cart' => $pipeline]);
         $cart = $this->cart($coupon, $tax);
         $writes = [];
         Event::listen(QueryExecuted::class, static function (QueryExecuted $query) use (&$writes): void {
@@ -71,11 +109,49 @@ final class CartPricingParityTest extends TestCase
         $quoted = resolve(CartPricing::class)->quote(Cart::query()->findOrFail($cart->id));
         $this->assertSame([], $writes, 'The quote wrote a row.');
 
+        // What the order does under the cart lock: the quote's adjustments
+        // written, then Shopper's pipeline on the cart as stored.
+        DB::transaction(static fn () => resolve(CartPricing::class)->persistAdjustments(Cart::query()->findOrFail($cart->id)));
         $calculated = resolve(CartManager::class)->calculate(Cart::query()->findOrFail($cart->id));
         // Shopper stores the tax lines without updating the relation it loaded.
         $calculated->cart->lines->load('taxLines');
 
         $this->assertSame($this->figures($calculated), $this->figures($quoted));
+    }
+
+    /**
+     * The quote follows the store's pipeline step by step: a step it has no
+     * read-only copy of would let checkout show one total while the order
+     * charges another. The published config's pipeline is covered here, so
+     * adding such a step fails this test before it reaches a buyer.
+     */
+    public function test_every_step_of_the_configured_cart_pipeline_has_a_read_only_counterpart(): void
+    {
+        $configured = (array) (require config_path('shopper/cart.php'))['pipelines']['cart'];
+
+        $this->assertNotSame([], $configured);
+        $this->assertSame([], CartPricing::unsupportedSteps($configured));
+    }
+
+    public function test_a_step_without_a_read_only_counterpart_stops_the_quote(): void
+    {
+        $cart = $this->cart('percent', 'exclusive');
+        // A store's own step (a fee, a rounding rule) the quote cannot copy.
+        $step = new class
+        {
+            public function handle(CartPipelineContext $context, Closure $next): mixed
+            {
+                $context->total += 1000;
+
+                return $next($context);
+            }
+        };
+        config(['shopper.cart.pipelines.cart' => [...config('shopper.cart.pipelines.cart'), $step::class]]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage($step::class);
+
+        resolve(CartPricing::class)->quote(Cart::query()->findOrFail($cart->id));
     }
 
     /**

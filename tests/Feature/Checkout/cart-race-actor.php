@@ -13,6 +13,8 @@ declare(strict_types=1);
  *        php cart-race-actor.php remove-line <cart id> <line id>
  *        php cart-race-actor.php app-checkout <user id>     (the app's checkout page)
  *        php cart-race-actor.php login-merge <user id> <guest cart token>
+ *        php cart-race-actor.php current-cart <user id>     (the app's cart, no guest token)
+ *        php cart-race-actor.php place-order <user id> <payment method id>   (the app's place order)
  */
 
 use App\Actions\Cart\ApplyCartCoupon;
@@ -60,6 +62,19 @@ try {
             return ['status' => $response->getStatusCode(), 'coupon_code' => $cart['coupon_code'] ?? null, 'total' => $cart['totals']['total'] ?? null];
         })(User::query()->findOrFail($id)),
         'login-merge' => ['outcome' => resolve(CustomerCart::class)->current(User::query()->findOrFail($id), (string) $subjectId)->id],
+        'current-cart' => ['outcome' => resolve(CustomerCart::class)->current(User::query()->findOrFail($id))->id],
+        'place-order' => (static function (User $user) use ($app, $subjectId): array {
+            Sanctum::actingAs($user);
+            $response = $app->make(HttpKernel::class)->handle(Request::create(
+                '/api/v1/checkout/place-order',
+                'POST',
+                server: ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json'],
+                content: (string) json_encode(['payment_method_id' => (int) $subjectId]),
+            ));
+            $body = json_decode((string) $response->getContent(), true);
+
+            return ['status' => $response->getStatusCode(), 'amount' => $body['data']['amount'] ?? null, 'message' => $body['message'] ?? null];
+        })(User::query()->findOrFail($id)),
         default => (static function (Cart $cart) use ($action, $subjectId): array {
             $outcome = match ($action) {
                 'apply-coupon' => resolve(ApplyCartCoupon::class)->handle($cart, Discount::query()->findOrFail($subjectId)),

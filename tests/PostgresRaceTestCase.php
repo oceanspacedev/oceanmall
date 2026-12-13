@@ -6,6 +6,7 @@ namespace Tests;
 
 use App\Actions\CreateOrder;
 use App\Models\CartCheckout;
+use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
@@ -146,15 +147,21 @@ abstract class PostgresRaceTestCase extends TestCase
 
     /**
      * Places the order and, once its transaction ran the statement starting
-     * with $pauseAfter, starts the actor and holds the order until the
-     * actor's session waits on a lock the order holds (or the actor ends).
+     * with $pauseAfter (or the first one it accepts), starts the actor and
+     * holds the order until the actor's session waits on a lock the order
+     * holds (or the actor ends).
      *
+     * @param  string|Closure(QueryExecuted): bool  $pauseAfter
      * @param  array<string, mixed>  $checkout
      * @param  list<string>  $actorArguments
      * @return array{order: Order|null, error: Throwable|null, paused: bool, waited_at: string|null, actor: array<string, mixed>, actor_output: string}
      */
-    protected function orderWhile(string $pauseAfter, Cart $cart, array $checkout, array $actorArguments): array
+    protected function orderWhile(string|Closure $pauseAfter, Cart $cart, array $checkout, array $actorArguments): array
     {
+        $pauseHere = is_string($pauseAfter)
+            ? static fn (QueryExecuted $query): bool => str_starts_with($query->sql, $pauseAfter)
+            : $pauseAfter;
+
         $version = CartCheckout::of($cart)->version();
         $this->assertSame(0, DB::transactionLevel(), 'Nothing wraps the order: the other session must see committed rows.');
 
@@ -164,8 +171,8 @@ abstract class PostgresRaceTestCase extends TestCase
         $paused = false;
         $connection = DB::getDefaultConnection();
 
-        DB::listen(function (QueryExecuted $query) use ($actor, $pauseAfter, $order, $connection, &$waitedAt, &$paused): void {
-            if ($paused || $query->connectionName !== $connection || DB::transactionLevel() < 1 || ! str_starts_with($query->sql, $pauseAfter)) {
+        DB::listen(function (QueryExecuted $query) use ($actor, $pauseHere, $order, $connection, &$waitedAt, &$paused): void {
+            if ($paused || $query->connectionName !== $connection || DB::transactionLevel() < 1 || ! $pauseHere($query)) {
                 return;
             }
 

@@ -92,7 +92,7 @@ final class PostgresRaceGuardTest extends TestCase
     {
         $log = (string) tempnam(sys_get_temp_dir(), 'pg-race-guard-');
         $run = new Process(
-            [PHP_BINARY, 'vendor/bin/phpunit', '--log-teamcity', $log, 'tests/Feature/Checkout/CartChangesDuringOrderPostgresTest.php', 'tests/Feature/Checkout/PagePricingAndLoginMergePostgresTest.php'],
+            [PHP_BINARY, 'vendor/bin/phpunit', '--log-teamcity', $log, 'tests/Feature/Checkout/CartChangesDuringOrderPostgresTest.php', 'tests/Feature/Checkout/PagePricingAndLoginMergePostgresTest.php', 'tests/Feature/Checkout/StockLockOrderPostgresTest.php', 'tests/Feature/Checkout/CustomerCartPostgresTest.php'],
             base_path(),
             [
                 DisposablePostgres::OPT_IN => '1',

@@ -69,6 +69,7 @@ final class ReusableShippingAddressTest extends TestCase
                 'zone_country_code' => 'ID',
             ])
             ->post(route('shop.checkout.shipping-address'), [
+                'cart_id' => $this->shownCartId(),
                 'first_name' => 'Budi',
                 'last_name' => 'Santoso',
                 'street_address' => 'Jl. Melawai Raya No. 1',
@@ -126,6 +127,7 @@ final class ReusableShippingAddressTest extends TestCase
                 'zone_country_code' => 'ID',
             ])
             ->post(route('shop.checkout.shipping-address'), [
+                'cart_id' => $this->shownCartId(),
                 'first_name' => 'Budi',
                 'last_name' => 'Santoso',
                 'street_address' => 'Jl. Melawai Raya No. 1',
@@ -248,6 +250,7 @@ final class ReusableShippingAddressTest extends TestCase
             ])
             ->from(route('shop.checkout.index'))
             ->post(route('shop.checkout.shipping-address'), [
+                'cart_id' => $this->shownCartId(),
                 'state' => str_repeat('x', 256),
             ])
             ->assertRedirect(route('shop.checkout.index'))

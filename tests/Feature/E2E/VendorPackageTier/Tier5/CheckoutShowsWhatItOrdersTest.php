@@ -172,7 +172,7 @@ final class CheckoutShowsWhatItOrdersTest extends VendorPackageTierTestCase
 
         $this->webPickPayment($buyer);
         $this->actingAs($buyer)->from(route('shop.checkout.index', ['step' => 3]))
-            ->post(route('shop.cart.coupon.store'), ['code' => 'HEMAT10'])
+            ->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'HEMAT10'])
             ->assertSessionHasNoErrors();
 
         $afterCoupon = $this->webProps($buyer);
@@ -206,14 +206,14 @@ final class CheckoutShowsWhatItOrdersTest extends VendorPackageTierTestCase
         $this->coupon('MORE10', minimum: 500000);
 
         $this->actingAs($buyer)->from(route('shop.checkout.index', ['step' => 3]))
-            ->post(route('shop.cart.coupon.store'), ['code' => 'VALID10'])
+            ->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'VALID10'])
             ->assertSessionHasNoErrors();
         $this->webPickOn($buyer, $this->webProps($buyer, 2), 'jne:JNEFlat')->assertSessionHasNoErrors();
         $before = CartCheckout::of(Cart::query()->sole());
 
         // A tab whose coupon field still offers a replacement below its minimum.
         $this->actingAs($buyer)->from(route('shop.checkout.index', ['step' => 3]))
-            ->post(route('shop.cart.coupon.store'), ['code' => 'MORE10'])
+            ->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'MORE10'])
             ->assertSessionHasErrors(['code' => self::REFUSED_COUPON]);
 
         $this->assertKeptCouponAndCheckout($before);
@@ -287,7 +287,7 @@ final class CheckoutShowsWhatItOrdersTest extends VendorPackageTierTestCase
     {
         $this->actingAs($buyer)
             ->from(route('shop.checkout.index', ['step' => 3]))
-            ->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->manual()])
+            ->post(route('shop.checkout.prepare-payment'), ['cart_id' => $this->shownCartId(), 'payment_method_id' => $this->manual()])
             ->assertSessionHasNoErrors();
     }
 

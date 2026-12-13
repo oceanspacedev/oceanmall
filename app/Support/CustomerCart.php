@@ -96,7 +96,7 @@ final class CustomerCart
             : null;
 
         if ($guest instanceof Cart) {
-            return $this->merge($user, $guest);
+            return $this->merge($user, $guest)[0];
         }
 
         return $this->open($user) ?? DB::transaction(function () use ($user, $newCart): Cart {
@@ -109,23 +109,45 @@ final class CustomerCart
     /**
      * Merge a web storefront session guest cart into the newly logged-in
      * user's open cart (merge()); the session then holds that cart.
+     *
+     * @param  string|null  $checkoutVersion  The guest cart's checkout the request confirmed (CartCheckout::version()): checked again once the merge holds the carts
+     * @return list<string> The products left on the guest cart: the customer's cart has no price for them
+     *
+     * @throws CheckoutChanged The guest cart's checkout is no longer $checkoutVersion: nothing merged
      */
-    public function mergeSessionCart(User $user, ?Cart $sessionCart): void
+    public function mergeSessionCart(User $user, ?Cart $sessionCart, ?string $checkoutVersion = null): array
     {
         if (! $sessionCart instanceof Cart || $sessionCart->completed_at !== null) {
             $this->useExistingCustomerCart($user);
 
-            return;
+            return [];
         }
 
         if ($sessionCart->customer_id !== null && (int) $sessionCart->customer_id !== (int) $user->id) {
             resolve(CartSessionManager::class)->forget();
             $this->useExistingCustomerCart($user);
 
-            return;
+            return [];
         }
 
-        resolve(CartSessionManager::class)->use($this->merge($user, $sessionCart));
+        [$cart, $unpriced] = $this->merge($user, $sessionCart, $checkoutVersion);
+        resolve(CartSessionManager::class)->use($cart);
+
+        return $unpriced;
+    }
+
+    /**
+     * What the buyer is told about guest lines a merge left behind
+     * (mergeSessionCart()).
+     *
+     * @param  list<string>  $products
+     */
+    public static function unpricedNotice(array $products, string $currency): string
+    {
+        return __(':products tidak dipindahkan ke keranjang akunmu karena belum punya harga dalam :currency.', [
+            'products' => implode(', ', array_unique($products)),
+            'currency' => $currency,
+        ]);
     }
 
     public function forGuest(string $guestToken): Cart
@@ -232,6 +254,8 @@ final class CustomerCart
      *   - Otherwise each line is added the way the storefront adds one
      *     (ChangeCartLines: the cart's adjustments written again and its
      *     delivery voided), clamped to the per-line limit and to the stock.
+     *     A product without a price in the customer's cart currency stays
+     *     on the guest cart, and is named in the result.
      *     The guest coupon follows when the customer's cart has none and it
      *     takes something off (ApplyCartCoupon, which voids the delivery).
      *     Only the lines that were copied (or had nothing left to buy) leave
@@ -242,17 +266,24 @@ final class CustomerCart
      * that transaction: a merge that moves nothing keeps the courier picked.
      * After a change, the payment picked in the app or this web session is
      * forgotten too.
+     *
+     * With $checkoutVersion, the guest cart's checkout is compared once the
+     * carts are held: another version merges nothing (CheckoutChanged).
+     *
+     * @return array{0: Cart, 1: list<string>} The customer's open cart, and the products left on the guest cart for want of a price
+     *
+     * @throws CheckoutChanged
      */
-    private function merge(User $user, Cart $source): Cart
+    private function merge(User $user, Cart $source, ?string $checkoutVersion = null): array
     {
         for ($attempt = 1; $attempt <= self::MERGE_ATTEMPTS; $attempt++) {
-            $merged = DB::transaction(fn (): ?array => $this->mergeOnce($user, $source));
+            $merged = DB::transaction(fn (): ?array => $this->mergeOnce($user, $source, $checkoutVersion));
 
             if ($merged === null) {
                 continue;
             }
 
-            [$cart, $changed] = $merged;
+            [$cart, $changed, $unpriced] = $merged;
 
             if ($changed) {
                 resolve(CustomerCheckoutState::class)->forget($user);
@@ -262,22 +293,24 @@ final class CustomerCart
                 }
             }
 
-            return $cart;
+            return [$cart, $unpriced];
         }
 
         throw new RuntimeException("The customer's open cart kept being ordered while the login merge waited for it.");
     }
 
     /**
-     * @return array{0: Cart, 1: bool}|null The customer's open cart and whether the merge changed it; null when the cart it picked was ordered before the merge held it
+     * @return array{0: Cart, 1: bool, 2: list<string>}|null The customer's open cart, whether the merge changed it and the products left on the guest cart; null when the cart it picked was ordered before the merge held it
+     *
+     * @throws CheckoutChanged
      */
-    private function mergeOnce(User $user, Cart $source): ?array
+    private function mergeOnce(User $user, Cart $source, ?string $checkoutVersion): ?array
     {
         CartLock::holdCustomer($user);
         $target = $this->open($user);
 
         if (! $target instanceof Cart || $target->id === $source->id) {
-            return $this->adopt($source, $user);
+            return [...$this->adopt($source, $user, $checkoutVersion), []];
         }
 
         // Either cart may be gone by now (ordered and pruned, deleted with
@@ -293,21 +326,30 @@ final class CustomerCart
         }
 
         $guest = Cart::query()->find($source->id);
+        self::confirmCheckout($guest, $checkoutVersion);
 
         if (! $this->mergeable($guest, $user)) {
-            return [$customer, false];
+            return [$customer, false, []];
         }
 
         $lines = resolve(ChangeCartLines::class);
         $leaving = [];
+        $unpriced = [];
         $changed = false;
 
         foreach ($guest->lines()->with('purchasable')->get() as $line) {
             $purchasable = $line->purchasable;
-            // A line with nothing left to buy is not carried over.
-            $added = $purchasable instanceof Model && $purchasable instanceof Priceable
-                ? $this->copyLine($lines, $customer, $purchasable, (int) $line->quantity)
-                : 0;
+
+            try {
+                // A line with nothing left to buy is not carried over.
+                $added = $purchasable instanceof Model && $purchasable instanceof Priceable
+                    ? $this->copyLine($lines, $customer, $purchasable, (int) $line->quantity)
+                    : 0;
+            } catch (NoPriceInCartCurrency) {
+                $unpriced[] = self::productName($purchasable);
+
+                continue;
+            }
 
             if ($added !== null) {
                 $leaving[] = $line->id;
@@ -324,7 +366,25 @@ final class CustomerCart
             $guest->delete();
         }
 
-        return [$customer->refresh(), $changed];
+        return [$customer->refresh(), $changed, $unpriced];
+    }
+
+    /**
+     * @throws CheckoutChanged The cart's checkout is no longer at the version confirmed (or the cart is gone)
+     */
+    private static function confirmCheckout(?Cart $cart, ?string $checkoutVersion): void
+    {
+        if ($checkoutVersion !== null && (! $cart instanceof Cart || CartCheckout::of($cart)->version() !== $checkoutVersion)) {
+            throw new CheckoutChanged;
+        }
+    }
+
+    private static function productName(Model $purchasable): string
+    {
+        $product = $purchasable instanceof ProductVariant ? $purchasable->product : $purchasable;
+        $name = (string) $product?->getAttribute('name');
+
+        return $purchasable instanceof ProductVariant && filled($purchasable->name) ? $name.' ('.$purchasable->name.')' : $name;
     }
 
     /**
@@ -333,12 +393,15 @@ final class CustomerCart
      * someone else's meanwhile leaves the customer a new cart.
      *
      * @return array{0: Cart, 1: bool}
+     *
+     * @throws CheckoutChanged
      */
-    private function adopt(Cart $source, User $user): array
+    private function adopt(Cart $source, User $user, ?string $checkoutVersion = null): array
     {
         // A guest cart gone meanwhile is not mergeable: the customer gets a new one.
         CartLock::holdIfPresent($source);
         $guest = Cart::query()->find($source->id);
+        self::confirmCheckout($guest, $checkoutVersion);
 
         if (! $this->mergeable($guest, $user)) {
             return [$this->createCart($user->id), false];
@@ -373,6 +436,8 @@ final class CustomerCart
      * limit and to the stock, so a merge never drops the whole line.
      *
      * @return int|null The quantity added (0: no room for it, the guest line goes anyway); null when the copy failed: the guest line stays where it is
+     *
+     * @throws NoPriceInCartCurrency The target cart cannot price it: the guest line stays where it is
      */
     private function copyLine(ChangeCartLines $lines, Cart $target, Model&Priceable $purchasable, int $quantity): ?int
     {
@@ -401,6 +466,8 @@ final class CustomerCart
 
                 return null;
             }
+        } catch (NoPriceInCartCurrency $e) {
+            throw $e;
         } catch (Throwable $e) {
             report($e);
 

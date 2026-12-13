@@ -55,6 +55,7 @@ import {
   resolveDestinationSearchError,
   resolveEmptyShippingHint,
   shippingOptionBody,
+  withShownCart,
 } from '@/lib/checkout-helpers';
 import { formatMoney, mediaUrl } from '@/lib/format';
 import { isNetworkFailure, TimeoutError } from '@/lib/network';
@@ -255,7 +256,7 @@ export default function CheckoutScreen() {
         try {
           const applied = await api<{ data: CheckoutPayload }>('/checkout/shipping-address/saved', {
             method: 'POST',
-            body: JSON.stringify({ address_id: primary.id }),
+            body: JSON.stringify(withShownCart({ address_id: primary.id }, res.data.cart)),
             timeoutMs: PROVIDER_TIMEOUT_MS,
           });
           applyCheckout(applied.data);
@@ -534,16 +535,22 @@ export default function CheckoutScreen() {
       const res = await api<{ data: CheckoutPayload }>('/checkout/shipping-address', {
         method: 'POST',
         timeoutMs: PROVIDER_TIMEOUT_MS,
-        body: JSON.stringify({
-          first_name: firstName.trim(),
-          last_name: lastName.trim(),
-          street_address: street.trim(),
-          ...(streetPlus.trim() ? { street_address_plus: streetPlus.trim() } : {}),
-          ...region,
-          phone_number: phone.trim(),
-          ...(picked ? { destination_id: picked.id, destination_label: picked.label } : {}),
-          ...(pinPoint.trim() ? { pin_point: pinPoint.trim() } : {}),
-        }),
+        // Only for the cart this screen shows (withShownCart()).
+        body: JSON.stringify(
+          withShownCart(
+            {
+              first_name: firstName.trim(),
+              last_name: lastName.trim(),
+              street_address: street.trim(),
+              ...(streetPlus.trim() ? { street_address_plus: streetPlus.trim() } : {}),
+              ...region,
+              phone_number: phone.trim(),
+              ...(picked ? { destination_id: picked.id, destination_label: picked.label } : {}),
+              ...(pinPoint.trim() ? { pin_point: pinPoint.trim() } : {}),
+            },
+            checkout?.cart
+          )
+        ),
       });
       applyCheckout(res.data);
       setEditingAddress(false);
@@ -612,7 +619,7 @@ export default function CheckoutScreen() {
     try {
       const res = await api<{ data: CheckoutPayload }>('/checkout/shipping-address/saved', {
         method: 'POST',
-        body: JSON.stringify({ address_id: address.id }),
+        body: JSON.stringify(withShownCart({ address_id: address.id }, checkout?.cart)),
         timeoutMs: PROVIDER_TIMEOUT_MS,
       });
       applyCheckout(res.data);

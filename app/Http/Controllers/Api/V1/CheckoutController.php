@@ -9,6 +9,7 @@ use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Checkout\FetchPaymentMethods;
 use App\Actions\Checkout\InitiateOrderPayment;
 use App\Actions\Checkout\PersistUserShippingAddress;
+use App\Actions\Checkout\SaveCheckoutAddress;
 use App\Actions\Checkout\SelectedShipmentRates;
 use App\Actions\CreateOrder;
 use App\Actions\GetCountriesByZone;
@@ -31,6 +32,7 @@ use App\Shipping\SelectedRate;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
 use App\Shipping\ShippingQuoteFailure;
+use App\Support\CartChanged;
 use App\Support\CartPricing;
 use App\Support\CustomerCart;
 use App\Support\CustomerCatalogPresenter;
@@ -171,6 +173,7 @@ final class CheckoutController extends Controller
         ]);
 
         $user = $this->customer($request);
+        CartChanged::unlessShownBy($request, $this->customerCart->open($user));
         $address = $user->addresses()->whereKey($data['address_id'])->firstOrFail();
         $mapped = resolve(PersistUserShippingAddress::class)->toCheckoutShippingAddress($address);
         if ($mapped === null) {
@@ -180,13 +183,16 @@ final class CheckoutController extends Controller
             ], 422);
         }
 
-        $this->saveAddress($user, $mapped);
+        $this->saveAddress($user, $this->shownCart($request, $user), $mapped);
 
         return $this->show($request);
     }
 
     public function saveShippingAddress(Request $request): JsonResponse
     {
+        // A screen of a cart ordered meanwhile saves nothing, not even to the
+        // address book (and creates no cart).
+        CartChanged::unlessShownBy($request, $this->customerCart->open($this->customer($request)));
         $capabilities = resolve(ShippingCapabilities::class);
         $destinationRule = $capabilities->requiresDestination()
             ? ['required', 'string', 'max:50']
@@ -224,18 +230,22 @@ final class CheckoutController extends Controller
 
         $user = $this->customer($request);
 
+        $cart = $this->shownCart($request, $user);
+
         // Builds released before shipping_capabilities reusing an address (no
         // destination driver) send no province: keep the one of that region.
-        $current = CartCheckout::of($this->customerCart->current($user))->shipping_address;
+        $current = CartCheckout::of($cart)->shipping_address;
         if (! $request->has('state') && is_array($current)
             && (string) ($current['postal_code'] ?? '') === (string) $data['postal_code']
             && (string) ($current['city'] ?? '') === (string) $data['city']) {
             $data['state'] = $current['state'] ?? null;
         }
 
-        $saved = resolve(PersistUserShippingAddress::class)->handle($user, $data);
-        $data['saved_address_id'] = $saved->id;
-        $this->saveAddress($user, $data);
+        // The address book and the cart are written together, or neither.
+        // Another receiver voids the delivery and payment picked for the previous one.
+        if (resolve(SaveCheckoutAddress::class)->handle($user, $cart, $data)) {
+            $this->checkoutState->forget($user);
+        }
 
         return $this->show($request);
     }
@@ -301,7 +311,7 @@ final class CheckoutController extends Controller
                 return $this->pickDelivery($request, $stored, [is_array($onlyRate) ? $onlyRate : []], [], $plan);
             }
 
-            return $this->pickDelivery($request, $stored, [SelectedRate::splitSummary($totalPrice)], $selectedByShipment, $plan);
+            return $this->pickDelivery($request, $stored, [SelectedRate::splitSummary($totalPrice, (string) $cart->currency_code)], $selectedByShipment, $plan);
         }
 
         $data = $request->validate([
@@ -400,6 +410,11 @@ final class CheckoutController extends Controller
 
         if (! is_array(data_get($checkout, 'shipping_option.0'))) {
             return response()->json(['message' => 'Pilih kurir pengiriman dulu.'], 422);
+        }
+
+        // Freight is added to the goods only in their currency.
+        if (! resolve(SelectedShipmentRates::class)->inCurrency($checkout, (string) $cart->currency_code)) {
+            return response()->json(['message' => SelectedShipmentRates::otherCurrencyMessage()], 422);
         }
 
         if (OrderPaymentType::methodIsCod($method)
@@ -709,10 +724,10 @@ final class CheckoutController extends Controller
     /**
      * @param  array<string, mixed>  $address
      */
-    private function saveAddress(User $user, array $address): void
+    private function saveAddress(User $user, Cart $cart, array $address): void
     {
         // Another receiver voids the delivery and payment picked for the previous one.
-        if (CartCheckout::saveAddress($this->customerCart->current($user), $address)) {
+        if (CartCheckout::saveAddress($cart, $address)) {
             $this->checkoutState->forget($user);
         }
     }
@@ -728,6 +743,20 @@ final class CheckoutController extends Controller
         }
 
         return $this->show($request);
+    }
+
+    /**
+     * The account's open cart, while it is the cart the screen named
+     * (`cart_id`, optional: CartChanged::unlessShownBy()).
+     *
+     * @throws CartChanged
+     */
+    private function shownCart(Request $request, User $user): Cart
+    {
+        $cart = $this->customerCart->current($user);
+        CartChanged::unlessShownBy($request, $cart);
+
+        return $cart;
     }
 
     private function customer(Request $request): User

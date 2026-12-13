@@ -91,7 +91,7 @@ final class CartGoneTest extends TestCase
         $this->actingAs($buyer)->withSession(['zone_country_code' => 'ID']);
         $this->deletedWhileTheSaveWaits($cart);
 
-        $this->post(route('shop.checkout.shipping-address'), $this->address())
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()])
             ->assertRedirect(route('shop.cart'))
             ->assertSessionHasErrors(['cart' => __('Keranjangmu sudah tidak ada. Sesi belanjamu mungkin sudah berakhir: muat ulang halaman.')]);
     }

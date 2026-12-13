@@ -22,6 +22,7 @@ import {
   resolveDestinationSearchError,
   resolveEmptyShippingHint,
   shippingOptionBody,
+  withShownCart,
 } from '@/lib/checkout-helpers';
 import {
   ApiError,
@@ -369,6 +370,22 @@ describe('checkout-helpers: place order body', () => {
       payment_method_id: 7,
       expected_total: 112000,
     });
+  });
+});
+
+describe('checkout-helpers: the cart a cart-wide write names', () => {
+  it('names the cart the screen shows', () => {
+    assert.deepEqual(withShownCart({ address_id: 3 }, { id: 41 }), { address_id: 3, cart_id: 41 });
+    assert.deepEqual(withShownCart({}, { id: 41 }), { cart_id: 41 });
+  });
+
+  it('names no cart (null) when the screen shows an empty cart without id', () => {
+    assert.deepEqual(withShownCart({}, { id: null }), { cart_id: null });
+  });
+
+  it('names nothing before the cart was read, as builds before cart_id', () => {
+    assert.deepEqual(withShownCart({ address_id: 3 }, null), { address_id: 3 });
+    assert.deepEqual(withShownCart({ address_id: 3 }, undefined), { address_id: 3 });
   });
 });
 

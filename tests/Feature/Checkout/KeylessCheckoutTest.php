@@ -61,8 +61,7 @@ final class KeylessCheckoutTest extends TestCase
             file_exists($manifest) ? hash_file('xxh128', $manifest) : '',
         );
 
-        $currency = Currency::query()->where('code', 'IDR')->first()
-            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        $currency = $this->sellInRupiah();
         $country = Country::factory()->create(['cca2' => 'ID']);
 
         $this->zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
@@ -106,7 +105,7 @@ final class KeylessCheckoutTest extends TestCase
             'purchasable_type' => $product->getMorphClass(),
             'purchasable_id' => $product->id,
             'quantity' => 1,
-            'unit_price_amount' => 50000,
+            'unit_price_amount' => 399000,
         ]);
 
         $this->actingAs($user)->withSession([
@@ -127,6 +126,7 @@ final class KeylessCheckoutTest extends TestCase
             );
 
         $this->post(route('shop.checkout.shipping-address'), [
+            'cart_id' => $this->shownCartId(),
             'first_name' => 'Budi',
             'last_name' => 'Santoso',
             'street_address' => 'Jl. Merdeka 1',
@@ -163,7 +163,7 @@ final class KeylessCheckoutTest extends TestCase
         $order = Order::query()->latest('id')->firstOrFail();
         $response->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
 
-        $this->assertSame(50000 + 15000, (int) $order->price_amount);
+        $this->assertSame(399000 + 15000, (int) $order->price_amount);
         $this->assertSame($this->option->id, (int) $order->shipping_option_id);
         $this->assertSame($this->payment->id, (int) $order->payment_method_id);
 
@@ -323,6 +323,7 @@ final class KeylessCheckoutTest extends TestCase
         ]);
 
         $this->post(route('shop.checkout.shipping-address'), [
+            'cart_id' => $this->shownCartId(),
             'first_name' => 'Budi',
             'last_name' => 'Santoso',
             'street_address' => 'Jl. Merdeka 1',

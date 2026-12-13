@@ -18,6 +18,7 @@ use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\CarrierOption;
+use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Setting;
 use Shopper\Core\Models\Zone;
 use Shopper\Database\Seeders\PermissionRoleTableSeeder;
@@ -94,6 +95,23 @@ abstract class TestCase extends BaseTestCase
         return $cart->lines->isEmpty()
             ? $shipping
             : (int) resolve(CartPricing::class)->quote($cart)->total + $shipping;
+    }
+
+    /**
+     * The store sells in rupiah, as production does (one zone, Indonesia,
+     * IDR): shopper_currency() is IDR from here on. Freight is offered only
+     * in the cart's currency, so a fixture of Indonesian couriers sells to
+     * rupiah carts.
+     */
+    protected function sellInRupiah(): Currency
+    {
+        $idr = Currency::query()->where('code', 'IDR')->first()
+            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        Setting::query()->updateOrCreate(['key' => 'default_currency_id'], ['value' => $idr->id]);
+        Cache::forget('shopper-setting.default_currency_id');
+        Cache::forget('shopper-setting.default_currency');
+
+        return $idr;
     }
 
     /**

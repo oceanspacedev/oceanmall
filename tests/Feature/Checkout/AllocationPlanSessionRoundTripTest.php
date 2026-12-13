@@ -117,8 +117,9 @@ final class AllocationPlanSessionRoundTripTest extends TestCase
     public function test_saving_the_courier_quotes_the_same_goods_value_as_the_rates_page_on_a_couponed_cart(): void
     {
         $this->cartWith([[$this->stockedProduct(), 2]]);
-        $this->request('post', route('shop.cart.coupon.store'), ['code' => 'OCEAN10']);
+        $this->request('post', route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'OCEAN10']);
         $this->request('post', route('shop.checkout.shipping-address'), [
+            'cart_id' => $this->shownCartId(),
             'first_name' => 'Pembeli',
             'last_name' => 'Satu',
             'street_address' => 'Jl. Senopati No. 10',
@@ -158,6 +159,7 @@ final class AllocationPlanSessionRoundTripTest extends TestCase
         $other->mutateStock($second->id, 5);
         $this->cartWith([[$this->stockedProduct(stock: 1), 1], [$other, 1]]);
         $this->request('post', route('shop.checkout.shipping-address'), [
+            'cart_id' => $this->shownCartId(),
             'first_name' => 'Pembeli',
             'last_name' => 'Dua',
             'street_address' => 'Jl. Senopati No. 10',

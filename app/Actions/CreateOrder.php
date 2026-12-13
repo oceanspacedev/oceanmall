@@ -186,10 +186,12 @@ final class CreateOrder
                     // again here), is picked again.
                     $quotes = array_map(resolve(FetchDeliveryRates::class)->offer(...), $asked);
                     $selectedRates = resolve(SelectedShipmentRates::class);
-                    $refusal = match ($selectedRates->offeredNow($allocationPlan, $checkout, $quotes)) {
+                    $refusal = match ($selectedRates->offeredNow($allocationPlan, $checkout, $quotes, (string) $cart->currency_code)) {
                         PickedRateStatus::Offered => null,
                         PickedRateStatus::Repriced => __('The shipping price changed. Please select the delivery option again.'),
                         PickedRateStatus::Withdrawn => __('Selected option is no longer available.'),
+                        // Freight is never added to goods of another currency.
+                        PickedRateStatus::OtherCurrency => SelectedShipmentRates::otherCurrencyMessage(),
                     };
                     abort_if($refusal !== null, 422, (string) $refusal);
 

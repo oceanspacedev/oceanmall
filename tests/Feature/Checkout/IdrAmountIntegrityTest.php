@@ -98,7 +98,7 @@ final class IdrAmountIntegrityTest extends TestCase
         ]);
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'komerce', 'is_enabled' => true]);
         $inventory = Inventory::factory()->create(['is_default' => true]);
-        $zone = Zone::factory()->create(['is_enabled' => true]);
+        $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $this->sellInRupiah()->id]);
         $zone->countries()->attach($inventory->country_id);
         $product = Product::factory()->standard()->create(['name' => 'Kopi Cirebon 500g']);
         $product->mutateStock($inventory->id, 5);

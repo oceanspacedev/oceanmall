@@ -67,6 +67,7 @@ final class TotalTaxLabelTest extends TestCase
             );
 
         $this->post(route('shop.checkout.shipping-address'), [
+            'cart_id' => $this->shownCartId(),
             'first_name' => 'Rina',
             'last_name' => 'Pratiwi',
             'street_address' => 'Jl. Sudirman 10',

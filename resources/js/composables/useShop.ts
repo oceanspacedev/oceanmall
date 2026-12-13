@@ -19,10 +19,12 @@ export function useShop() {
     const availableZones = computed(() => shop.value.available_zones);
     const taxLabel = computed<string>(() => shop.value.tax_label);
 
+    // Moves the cart this page shows (its id, null when it shows none):
+    // refused once another tab or the app replaced the session's cart.
     function changeZone(countryCode: string): void {
         router.patch(
             zone.update.url(),
-            { country_code: countryCode },
+            { country_code: countryCode, cart_id: shop.value.cart_id ?? null },
             { preserveScroll: true, preserveState: true },
         );
     }

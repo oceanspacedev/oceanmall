@@ -118,7 +118,7 @@ final class QaHttp
                 'PATCH' => isset($options['json'])
                     ? $pending->asJson()->patch($path, $options['json'])
                     : $pending->asForm()->patch($path, $options['form'] ?? []),
-                'DELETE' => $pending->delete($path),
+                'DELETE' => $pending->asForm()->delete($path, $options['form'] ?? []),
                 default => throw new InvalidArgumentException("Unsupported method {$method}"),
             };
         };
@@ -211,6 +211,18 @@ function propsOf($response): array
     }
 
     return is_array($json['props'] ?? null) ? $json['props'] : [];
+}
+
+/**
+ * The cart the storefront shows (shop.cart_id): a cart-wide write (empty the
+ * cart, a coupon, the address, a prepared payment, the country switch) sends
+ * it back as cart_id, as the page does; without it the write is refused.
+ */
+function shownCartId($http): string
+{
+    $id = data_get(propsOf($http->request('GET', '/cart')), 'shop.cart_id');
+
+    return is_numeric($id) ? (string) $id : '';
 }
 
 /**
@@ -717,7 +729,7 @@ $runCase('TC-CAT-012', static function () use ($assertOrFail, $http, $ctx, $reco
 
 // ── Guest cart + checkout gate ───────────────────────────────────────────────
 
-$http->request('DELETE', '/cart');
+$http->request('DELETE', '/cart', ['form' => ['cart_id' => shownCartId($http)]]);
 
 $runCase('TC-CART-001', static function () use ($assertOrFail, $http, $ctx): void {
     if ($ctx->productId < 1) {
@@ -772,7 +784,7 @@ $runCase('TC-AUTH-001', static function () use ($assertOrFail, $http): void {
 
 $runCase('TC-CHK-001', static function () use ($assertOrFail, $http): void {
     $zone = $http->htmlRequest('PATCH', '/zone', [
-        'form' => ['country_code' => 'ID'],
+        'form' => ['country_code' => 'ID', 'cart_id' => shownCartId($http)],
         'referer' => $GLOBALS['base'].'/',
     ]);
     $ok = in_array($zone->status(), [200, 302, 303], true) && $zone->status() < 500;
@@ -944,7 +956,7 @@ $runCase('TC-CART-006', static function () use ($assertOrFail, $http, $ctx): voi
 });
 
 $runCase('TC-CART-007', static function () use ($assertOrFail, $http, $couponCode): void {
-    $coupon = $http->request('POST', '/cart/coupon', ['form' => ['code' => $couponCode]]);
+    $coupon = $http->request('POST', '/cart/coupon', ['form' => ['code' => $couponCode, 'cart_id' => shownCartId($http)]]);
     $cart = $http->request('GET', '/cart');
     $props = propsOf($cart);
     $applied = data_get($props, 'couponCode') ?? data_get($props, 'cart.coupon_code');
@@ -963,8 +975,8 @@ $runCase('TC-CART-007', static function () use ($assertOrFail, $http, $couponCod
 });
 
 $runCase('TC-CART-008', static function () use ($assertOrFail, $http): void {
-    $http->request('DELETE', '/cart/coupon');
-    $coupon = $http->request('POST', '/cart/coupon', ['form' => ['code' => 'BOGUS-QA-INVALID']]);
+    $http->request('DELETE', '/cart/coupon', ['form' => ['cart_id' => shownCartId($http)]]);
+    $coupon = $http->request('POST', '/cart/coupon', ['form' => ['code' => 'BOGUS-QA-INVALID', 'cart_id' => shownCartId($http)]]);
     $ok = $coupon->status() < 500 && hasValidationSignal($coupon);
     $assertOrFail(
         'TC-CART-008',
@@ -1012,7 +1024,7 @@ $runCase('TC-CHK-002', static function () use ($assertOrFail, $http): void {
 });
 
 $runCase('TC-CHK-003', static function () use ($assertOrFail, $http): void {
-    $address = $http->request('POST', '/checkout/shipping-address', ['form' => []]);
+    $address = $http->request('POST', '/checkout/shipping-address', ['form' => ['cart_id' => shownCartId($http)]]);
     $ok = $address->status() < 500 && hasValidationSignal($address);
     $assertOrFail(
         'TC-CHK-003',
@@ -1035,6 +1047,7 @@ $runCase('TC-CHK-004', static function () use ($assertOrFail, $http, $recordSkip
 
     $address = $http->request('POST', '/checkout/shipping-address', [
         'form' => [
+            'cart_id' => shownCartId($http),
             'first_name' => 'QA',
             'last_name' => 'MissingDest',
             'street_address' => 'Jl. Test 1',
@@ -1121,7 +1134,7 @@ $runCase('TC-CHK-005', static function () use (
         $form['rajaongkir_destination_label'] = (string) $destination['label'];
     }
 
-    $address = $http->request('POST', '/checkout/shipping-address', ['form' => $form]);
+    $address = $http->request('POST', '/checkout/shipping-address', ['form' => ['cart_id' => shownCartId($http), ...$form]]);
     if (! in_array($address->status(), [200, 302, 303], true)) {
         $assertOrFail('TC-CHK-005', false, 'shipping address saved', 'HTTP '.$address->status(), $address, 'checkout');
 
@@ -1272,7 +1285,7 @@ $runCase('TC-CHK-008', static function () use ($assertOrFail, $http, &$checkoutS
 });
 
 $runCase('TC-CART-010', static function () use ($assertOrFail, $http): void {
-    $clear = $http->request('DELETE', '/cart');
+    $clear = $http->request('DELETE', '/cart', ['form' => ['cart_id' => shownCartId($http)]]);
     $ok = in_array($clear->status(), [200, 302, 303], true) && $clear->status() < 500;
     $assertOrFail('TC-CART-010', $ok, 'clear cart OK', 'HTTP '.$clear->status(), $clear, 'cart');
 });

@@ -141,7 +141,7 @@ final class CartLockOrderTest extends TestCase
         ]);
         $this->record();
 
-        $this->delete(route('shop.cart.coupon.destroy'))->assertRedirect();
+        $this->delete(route('shop.cart.coupon.destroy'), ['cart_id' => $this->shownCartId()])->assertRedirect();
 
         $this->assertNull($this->cart->fresh()->coupon_code);
         $this->assertCartLockedFirst('/^update "sh_carts" set "coupon_code"/', 'the coupon removal');
@@ -218,7 +218,7 @@ final class CartLockOrderTest extends TestCase
             'web-add' => $this->post(route('shop.cart.add'), ['product_id' => $this->product->id, 'quantity' => 1])->assertSessionHasNoErrors(),
             'web-update' => $this->patch(route('shop.cart.update', $line->id), ['quantity' => 2])->assertSessionHasNoErrors(),
             'web-remove' => $this->delete(route('shop.cart.destroy', $line->id))->assertSessionHasNoErrors(),
-            'web-clear' => $this->delete(route('shop.cart.clear'))->assertSessionHasNoErrors(),
+            'web-clear' => $this->delete(route('shop.cart.clear'), ['cart_id' => $this->shownCartId()])->assertSessionHasNoErrors(),
         };
 
         $this->assertCartLockedFirst($write, 'the line change');

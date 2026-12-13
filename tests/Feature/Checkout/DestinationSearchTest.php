@@ -76,6 +76,7 @@ final class DestinationSearchTest extends TestCase
 
         $this->actingAs($user)
             ->post(route('shop.checkout.shipping-address'), [
+                'cart_id' => $this->shownCartId(),
                 'first_name' => 'Budi',
                 'last_name' => 'Santoso',
                 'street_address' => 'Jl. Merdeka 1',
@@ -100,6 +101,7 @@ final class DestinationSearchTest extends TestCase
         $this->actingAs($user)
             ->withSession(['zone_country_code' => 'ID', config('shopper.cart.session.key', 'shopper_cart') => $cart->id])
             ->post(route('shop.checkout.shipping-address'), [
+                'cart_id' => $this->shownCartId(),
                 'first_name' => 'Budi',
                 'last_name' => 'Santoso',
                 'street_address' => 'Jl. Merdeka 1',

@@ -14,6 +14,7 @@ use App\Models\DiscountRedemption;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
+use App\Support\CartChanged;
 use App\Support\CartGone;
 use App\Support\CartPricing;
 use App\Support\CustomerCart;
@@ -167,6 +168,10 @@ final class CartController extends Controller
     public function clear(Request $request): JsonResponse
     {
         $cart = $this->existingCart($request);
+
+        // Only the cart the screen showed, when the app names it.
+        CartChanged::unlessShownBy($request, $cart);
+
         if (! $cart instanceof Cart) {
             // Nothing to clear is still a successful "empty cart".
             return response()->json(['data' => $this->presenter->emptyCart()]);

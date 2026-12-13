@@ -219,6 +219,7 @@ final class RajaOngkirRatesTest extends TestCase
                 'zone_country_code' => $country->cca2,
             ])
             ->post(route('shop.checkout.shipping-address'), [
+                'cart_id' => $this->shownCartId(),
                 'first_name' => 'Budi',
                 'last_name' => 'Santoso',
                 'street_address' => 'Jl. Merdeka 1',

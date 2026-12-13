@@ -22,6 +22,7 @@ final readonly class ParcelQuote
      * @param  int|null  $itemValue  The goods value the providers were asked to price
      * @param  int  $quoteChains  How many provider quote chains there are (0: zone options only)
      * @param  list<array{owner: string, driver: string, rates: list<ShippingRate>, details: array<string, array<string, mixed>>}>  $answers  Each provider asked, in the order asked
+     * @param  string|null  $currency  The currency of the goods (the cart's): only rates in it are offered; null offers every rate (a quote for no cart)
      */
     public function __construct(
         public array $shippingAddress,
@@ -29,5 +30,6 @@ final readonly class ParcelQuote
         public ?int $itemValue,
         public int $quoteChains,
         public array $answers,
+        public ?string $currency = null,
     ) {}
 }

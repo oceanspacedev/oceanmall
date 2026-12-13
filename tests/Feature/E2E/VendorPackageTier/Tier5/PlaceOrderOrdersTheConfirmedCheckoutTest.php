@@ -163,7 +163,7 @@ final class PlaceOrderOrdersTheConfirmedCheckoutTest extends VendorPackageTierTe
 
         $this->actingAs($buyer)
             ->from(route('shop.checkout.index', ['step' => 3]))
-            ->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $manual])
+            ->post(route('shop.checkout.prepare-payment'), ['cart_id' => $this->shownCartId(), 'payment_method_id' => $manual])
             ->assertSessionHasNoErrors();
         $this->assertSame($manual, $this->webProps($buyer)['selectedPaymentMethod']);
 
@@ -261,7 +261,7 @@ final class PlaceOrderOrdersTheConfirmedCheckoutTest extends VendorPackageTierTe
         $this->coupon('HEMAT10');
 
         $this->actingAs($buyer)->from(route('shop.cart'))
-            ->post(route('shop.cart.coupon.store'), ['code' => 'HEMAT10'])
+            ->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'HEMAT10'])
             ->assertSessionHasNoErrors();
 
         $this->assertDeliveryVoided($buyer);
@@ -272,7 +272,7 @@ final class PlaceOrderOrdersTheConfirmedCheckoutTest extends VendorPackageTierTe
         $this->assertNotNull(CartCheckout::of(Cart::query()->sole())->shipping_option);
 
         $this->actingAs($buyer)->from(route('shop.cart'))
-            ->delete(route('shop.cart.coupon.destroy'))
+            ->delete(route('shop.cart.coupon.destroy'), ['cart_id' => $this->shownCartId()])
             ->assertSessionHasNoErrors();
 
         $this->assertDeliveryVoided($buyer);

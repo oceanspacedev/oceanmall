@@ -55,8 +55,7 @@ final class SavedAddressCheckoutTest extends TestCase
         $manifest = public_path('build/manifest.json');
         $this->withHeader('X-Inertia-Version', file_exists($manifest) ? hash_file('xxh128', $manifest) : '');
 
-        $currency = Currency::query()->where('code', 'IDR')->first()
-            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        $currency = $this->sellInRupiah();
         $this->country = Country::factory()->create(['cca2' => 'ID']);
 
         $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);

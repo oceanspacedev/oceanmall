@@ -8,20 +8,46 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
+use Shopper\Cart\Models\Cart;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * A web page asked to change a cart the session no longer reads: a
- * cart-wide write that names another cart than the session's
- * (WebCart::shown()), or a line of another cart. The page was loaded
+ * cart-wide write that names another cart than the session's, or none
+ * (WebCart::shown()), or a line of another cart; or the app named another
+ * cart than the account's open one. The page was loaded
  * before the app ordered or replaced the cart it showed. Nothing changed;
  * the buyer is sent back to reload what the session reads now.
  */
 final class CartChanged extends HttpException
 {
-    public function __construct()
+    public function __construct(?string $message = null)
     {
-        parent::__construct(409, __('Keranjangmu berubah di perangkat atau tab lain. Muat ulang halaman untuk melihat isinya.'));
+        parent::__construct(409, $message ?? __('Keranjangmu berubah di perangkat atau tab lain. Muat ulang halaman untuk melihat isinya.'));
+    }
+
+    /**
+     * A page that names no cart (loaded before writes named one): it is
+     * reloaded, never acted on.
+     */
+    public static function outdatedPage(): self
+    {
+        return new self(__('Halaman ini perlu dimuat ulang sebelum mengubah keranjang. Muat ulang halaman lalu coba lagi.'));
+    }
+
+    /**
+     * An app screen's cart-wide write (empty the cart, save or pick the
+     * shipping address) names the cart it showed as `cart_id` (null when it
+     * showed none): another cart than $cart is refused. App builds released
+     * before it send none and act on the account's open cart, as before.
+     *
+     * @throws self
+     */
+    public static function unlessShownBy(Request $request, ?Cart $cart): void
+    {
+        if ($request->exists('cart_id') && (int) $request->input('cart_id') !== (int) $cart?->id) {
+            throw new self;
+        }
     }
 
     public function render(Request $request): JsonResponse|RedirectResponse

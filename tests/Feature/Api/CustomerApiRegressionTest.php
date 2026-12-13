@@ -328,7 +328,7 @@ final class CustomerApiRegressionTest extends TestCase
         config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
 
         $country = Country::factory()->create(['cca2' => 'ID']);
-        $zone = Zone::factory()->create(['is_enabled' => true]);
+        $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $this->sellInRupiah()->id]);
         $zone->countries()->attach($country->id);
         $method = PaymentMethod::factory()->create([
             'title' => 'QRIS',

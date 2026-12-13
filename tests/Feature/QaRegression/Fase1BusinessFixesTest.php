@@ -344,7 +344,7 @@ final class Fase1BusinessFixesTest extends TestCase
 
         $this->actingAs($user)
             ->withSession(['confirm_payment' => ['driver' => 'stripe', 'reference' => 'pi_old']])
-            ->post(route('shop.cart.coupon.store'), ['code' => $anyDiscount->code])
+            ->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => $anyDiscount->code])
             ->assertRedirect();
         $this->assertNull(session('confirm_payment'));
     }

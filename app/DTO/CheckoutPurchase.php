@@ -13,9 +13,10 @@ use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
 
 /**
- * What a checkout buys: the cart's lines (quantities and unit prices), its
- * coupon and currency, the shipping address and the picked rates, and the
- * total they come to. Two purchases are the same when their hashes are.
+ * What a checkout buys: the cart (by id), its lines (quantities and unit
+ * prices), its coupon and currency, the shipping address and the picked
+ * rates, and the total they come to. Two purchases are the same when their
+ * hashes are.
  * The payment method is not part of it: a card attempt brings its own.
  *
  * Lines are "purchasable type:id:quantity:unit price", sorted.
@@ -25,6 +26,7 @@ final readonly class CheckoutPurchase
     /**
      * @param  array<string, mixed>  $checkout  The checkout state an order is written from
      * @param  list<string>  $lines
+     * @param  int|null  $cartId  The cart it buys (part of the hash too); null for a purchase a session stored before it was recorded
      */
     public function __construct(
         public string $hash,
@@ -32,6 +34,7 @@ final readonly class CheckoutPurchase
         public string $currency,
         public array $checkout,
         public array $lines,
+        public ?int $cartId = null,
     ) {}
 
     /**
@@ -58,7 +61,7 @@ final readonly class CheckoutPurchase
             'currency' => $currency,
         ], JSON_THROW_ON_ERROR));
 
-        return new self($hash, $total, $currency, $checkout, $lines);
+        return new self($hash, $total, $currency, $checkout, $lines, (int) $cart->id);
     }
 
     /**

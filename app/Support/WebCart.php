@@ -23,8 +23,8 @@ use Shopper\Cart\Models\Cart;
  * Reading never creates a cart: the first add does (cartSession()).
  *
  * Reads bind on their own; a cart-wide write from a page (empty the cart,
- * a coupon, the address, a payment prepared) acts through shown(), only on
- * the cart that page showed.
+ * a coupon, the address, a payment prepared, the country switch) acts
+ * through shown(), only on the cart that page showed.
  */
 final readonly class WebCart
 {
@@ -64,17 +64,21 @@ final readonly class WebCart
      * The session's cart (current()) for a cart-wide write from a page,
      * only while it is the cart the page showed: the page sends that
      * cart's id as `cart_id` (null when it showed none). A page loaded
-     * before the app ordered or replaced its cart changes nothing. A
-     * request without `cart_id` (a page from before this check) acts on
-     * the session's cart, as before.
+     * before the app ordered or replaced its cart changes nothing, and
+     * neither does a request without `cart_id` (a page loaded before this
+     * check, open across the deploy): it is asked to reload.
      *
      * @throws CartChanged
      */
     public function shown(Request $request): ?Cart
     {
+        if (! $request->exists('cart_id')) {
+            throw CartChanged::outdatedPage();
+        }
+
         $cart = $this->current();
 
-        if ($request->exists('cart_id') && (int) $request->input('cart_id') !== (int) $cart?->id) {
+        if ((int) $request->input('cart_id') !== (int) $cart?->id) {
             throw new CartChanged;
         }
 

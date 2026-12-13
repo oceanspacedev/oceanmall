@@ -94,7 +94,7 @@ final class ShippingAddressRulesTest extends TestCase
     {
         $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
         $this->post(route('shop.cart.add'), ['product_id' => $this->stockedProduct()->id, 'quantity' => 1])->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.shipping-address'), $this->address(['phone_number' => $typed]))
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(['phone_number' => $typed]), 'cart_id' => $this->shownCartId()])
             ->assertSessionHasNoErrors();
 
         $this->assertSame($stored, data_get($this->cartCheckout(), 'shipping_address.phone_number'));
@@ -135,7 +135,7 @@ final class ShippingAddressRulesTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)->withSession(['zone_country_code' => 'ID'])
-            ->post(route('shop.checkout.shipping-address'), $this->address($override))
+            ->post(route('shop.checkout.shipping-address'), [...$this->address($override), 'cart_id' => $this->shownCartId()])
             ->assertSessionHasErrors($field);
 
         Sanctum::actingAs($user);

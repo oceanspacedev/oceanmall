@@ -61,6 +61,7 @@ final class RefusedWebOrderSessionTest extends TestCase
         $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
         $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
         $this->post(route('shop.checkout.shipping-address'), [
+            'cart_id' => $this->shownCartId(),
             'first_name' => 'Budi', 'last_name' => 'Santoso', 'street_address' => 'Jl. Merdeka 1',
             'postal_code' => '45153', 'city' => 'Cirebon', 'state' => 'Jawa Barat', 'phone_number' => '081234567890',
         ])->assertSessionHasNoErrors();

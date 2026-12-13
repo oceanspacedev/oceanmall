@@ -8,6 +8,7 @@ use App\Models\CartCheckout;
 use App\Support\CartLock;
 use App\Support\CartPricing;
 use App\Support\CustomerCart;
+use App\Support\NoPriceInCartCurrency;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -42,8 +43,10 @@ final readonly class ChangeCartLines
 
     /**
      * Adds the quantity to the cart's line of this product, at most
-     * CustomerCart::MAX_LINE_QUANTITY on the line.
+     * CustomerCart::MAX_LINE_QUANTITY on the line. A product without a
+     * price in the cart's currency is refused.
      *
+     * @throws NoPriceInCartCurrency
      * @throws InvalidArgumentException
      * @throws InsufficientStockException
      * @throws CartCompletedException
@@ -51,6 +54,8 @@ final readonly class ChangeCartLines
     public function add(Cart $cart, Model&Priceable $purchasable, int $quantity): CartLine
     {
         return $this->change($cart, function (Cart $cart) use ($purchasable, $quantity): CartLine {
+            NoPriceInCartCurrency::guard($cart, $purchasable);
+
             if ((int) $this->lineOf($cart, $purchasable)?->quantity + $quantity > CustomerCart::MAX_LINE_QUANTITY) {
                 throw new InvalidArgumentException('Maksimal '.CustomerCart::MAX_LINE_QUANTITY.' per produk dalam keranjang.');
             }
@@ -60,14 +65,18 @@ final readonly class ChangeCartLines
     }
 
     /**
-     * Sets the cart's line of this product to exactly this quantity ("buy now").
+     * Sets the cart's line of this product to exactly this quantity ("buy
+     * now"). A product without a price in the cart's currency is refused.
      *
+     * @throws NoPriceInCartCurrency
      * @throws InsufficientStockException
      * @throws CartCompletedException
      */
     public function set(Cart $cart, Model&Priceable $purchasable, int $quantity): CartLine
     {
         return $this->change($cart, function (Cart $cart) use ($purchasable, $quantity): CartLine {
+            NoPriceInCartCurrency::guard($cart, $purchasable);
+
             $line = $this->lineOf($cart, $purchasable);
 
             return $line instanceof CartLine

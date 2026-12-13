@@ -168,6 +168,20 @@ export function placeOrderBody(
 }
 
 /**
+ * A cart-wide write (empty the cart, save or pick the shipping address) names the cart the screen
+ * shows as `cart_id` (null when it shows none): once the website or another device ordered or
+ * replaced that cart, the server refuses the write (409) instead of applying it to the next one.
+ * Before the cart was read (`cart` undefined or null) nothing is named and the server acts on the
+ * account's open cart, as it does for builds released before `cart_id`.
+ */
+export function withShownCart<T extends object>(
+  body: T,
+  cart: Pick<Cart, 'id'> | null | undefined
+): T & { cart_id?: number | null } {
+  return cart ? { ...body, cart_id: cart.id ?? null } : body;
+}
+
+/**
  * The courier the screen shows as picked: what the checkout answer stored, never the option the
  * tap asked for. A pick from the website or another device can land between this pick and its
  * answer; the radio then shows that courier, the one the answer's revision orders.

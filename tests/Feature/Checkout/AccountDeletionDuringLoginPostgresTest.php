@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\Country;
 use Shopper\Core\Models\Currency;
+use Shopper\Core\Models\Price;
 use Shopper\Core\Models\Zone;
 use Tests\PostgresRaceTestCase;
 use Throwable;
@@ -39,6 +40,8 @@ final class AccountDeletionDuringLoginPostgresTest extends PostgresRaceTestCase
         $country = Country::query()->where('cca2', 'ID')->first() ?? Country::factory()->create(['cca2' => 'ID']);
         Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id])->countries()->attach($country->id);
         $product = Product::factory()->standard()->create(['published_at' => now()->subDay()]);
+        // Priced in the carts' currency: the merge moves no line it cannot price.
+        Price::query()->create(['priceable_type' => $product->getMorphClass(), 'priceable_id' => $product->id, 'amount' => 50000, 'currency_id' => $currency->id]);
 
         $buyer = User::factory()->create();
         $customer = Cart::query()->create(['currency_code' => shopper_currency(), 'customer_id' => $buyer->id]);

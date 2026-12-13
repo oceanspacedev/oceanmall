@@ -248,7 +248,7 @@ final class GuestCartOrderOwnershipTest extends TestCase
 
         $buyer = User::factory()->create();
         $this->actingAs($buyer);
-        $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()])->assertSessionHasNoErrors();
         $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
         $this->assertSame($guest->id, Cart::query()->sole()->id);
         $this->assertNull($guest->refresh()->customer_id, 'The session still holds the guest cart.');

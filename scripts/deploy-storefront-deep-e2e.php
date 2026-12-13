@@ -185,7 +185,7 @@ $send = static function (
             'PATCH' => isset($options['json'])
                 ? $pending->asJson()->patch($path, $options['json'])
                 : $pending->asForm()->patch($path, $options['form'] ?? []),
-            'DELETE' => $pending->delete($path),
+            'DELETE' => $pending->asForm()->delete($path, $options['form'] ?? []),
             default => throw new InvalidArgumentException("Unsupported method {$method}"),
         };
     };
@@ -226,6 +226,15 @@ $propsOf = static function ($response): array {
     }
 
     return is_array($json['props'] ?? null) ? $json['props'] : [];
+};
+
+// The cart the storefront shows (shop.cart_id): a cart-wide write (empty the
+// cart, a coupon, the address, a prepared payment, the country switch) sends
+// it back as cart_id, as the page does; without it the write is refused.
+$shownCartId = static function () use ($request, $propsOf): string {
+    $id = data_get($propsOf($request('GET', '/cart')), 'shop.cart_id');
+
+    return is_numeric($id) ? (string) $id : '';
 };
 
 $componentOf = static function ($response): ?string {
@@ -542,7 +551,7 @@ if ($xsrf === '') {
 $ok('auth_login', 'HTTP '.$login->status().' as '.$email);
 
 $zone = $htmlRequest('PATCH', '/zone', [
-    'form' => ['country_code' => 'ID'],
+    'form' => ['country_code' => 'ID', 'cart_id' => $shownCartId()],
     'referer' => $base.'/',
 ]);
 $assertHttp($zone, 'auth_zone');
@@ -608,7 +617,7 @@ foreach ($authGets as $name => [$path, $componentPrefix]) {
 }
 
 // ── Cart depth ───────────────────────────────────────────────────────────────
-$clear = $request('DELETE', '/cart');
+$clear = $request('DELETE', '/cart', ['form' => ['cart_id' => $shownCartId()]]);
 $assertHttp($clear, 'cart_clear');
 $ok('cart_clear', 'HTTP '.$clear->status());
 
@@ -663,7 +672,7 @@ if ($qty !== 2) {
 }
 $ok('cart_qty_verify', 'quantity='.$qty);
 
-$coupon = $request('POST', '/cart/coupon', ['form' => ['code' => $couponCode]]);
+$coupon = $request('POST', '/cart/coupon', ['form' => ['code' => $couponCode, 'cart_id' => $shownCartId()]]);
 $assertHttp($coupon, 'cart_coupon_apply', [200, 302, 303]);
 $couponCart = $request('GET', '/cart');
 $assertHttp($couponCart, 'cart_after_coupon');
@@ -676,7 +685,7 @@ if ($appliedCode !== $couponCode && $discountTotal <= 0) {
     $ok('cart_coupon_apply', 'code='.$couponCode.' discount='.$discountTotal);
 }
 
-$delCoupon = $request('DELETE', '/cart/coupon');
+$delCoupon = $request('DELETE', '/cart/coupon', ['form' => ['cart_id' => $shownCartId()]]);
 $assertHttp($delCoupon, 'cart_coupon_remove');
 $ok('cart_coupon_remove', 'HTTP '.$delCoupon->status());
 
@@ -739,6 +748,7 @@ $state = (string) ($destination['province_name'] ?? $destination['province'] ?? 
 
 $address = $request('POST', '/checkout/shipping-address', [
     'form' => [
+        'cart_id' => $shownCartId(),
         'first_name' => 'Deploy',
         'last_name' => 'DeepE2E',
         'street_address' => 'Jl. Melawai Raya No. 1',

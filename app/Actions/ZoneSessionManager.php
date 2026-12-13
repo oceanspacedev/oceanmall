@@ -136,7 +136,13 @@ final class ZoneSessionManager
         return 'ID';
     }
 
-    public static function setSessionForCountryCode(string $countryCode): ?CountryByZoneData
+    /**
+     * The buyer picks a country: the session shows its zone and the cart
+     * moves there (syncCartToZone()).
+     *
+     * @param  Cart|null  $cart  The cart the page showed (WebCart::shown()); the session's when not given
+     */
+    public static function setSessionForCountryCode(string $countryCode, ?Cart $cart = null): ?CountryByZoneData
     {
         $zone = resolve(GetCountriesByZone::class)
             ->handle()
@@ -147,7 +153,7 @@ final class ZoneSessionManager
         }
 
         $current = self::getSession();
-        $cart = resolve(CartSessionManager::class)->current();
+        $cart ??= resolve(CartSessionManager::class)->current();
 
         // Selecting the country already shown is a no-op only when the
         // session's cart is held there too: otherwise it moves the cart.

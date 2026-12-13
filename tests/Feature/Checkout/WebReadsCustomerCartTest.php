@@ -110,17 +110,17 @@ final class WebReadsCustomerCartTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('shop/checkout'));
 
-        $this->post(route('shop.cart.coupon.store'), ['code' => 'LAMA10'])->assertSessionHasNoErrors();
+        $this->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'LAMA10'])->assertSessionHasNoErrors();
         $this->assertSame('LAMA10', $appCart->refresh()->coupon_code, 'The coupon went on the app cart.');
 
         $line = $appCart->lines()->sole();
         $this->patch(route('shop.cart.update', $line->id), ['quantity' => 3])->assertSessionHasNoErrors();
         $this->assertSame(3, (int) $line->refresh()->quantity, 'The web update changed the app cart.');
 
-        $this->delete(route('shop.cart.coupon.destroy'))->assertSessionHasNoErrors();
+        $this->delete(route('shop.cart.coupon.destroy'), ['cart_id' => $this->shownCartId()])->assertSessionHasNoErrors();
         $this->assertNull($appCart->refresh()->coupon_code, 'The coupon came off the app cart.');
 
-        $this->delete(route('shop.cart.clear'))->assertSessionHasNoErrors();
+        $this->delete(route('shop.cart.clear'), ['cart_id' => $this->shownCartId()])->assertSessionHasNoErrors();
         $this->assertSame(0, $appCart->lines()->count(), 'The web clear emptied the app cart.');
         $this->assertSame([$appCart->id], Cart::query()->where('customer_id', $buyer->id)->whereNull('completed_at')->pluck('id')->all(), 'The customer has one open cart.');
     }

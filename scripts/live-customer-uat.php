@@ -169,7 +169,11 @@ if (! $countryId) {
 }
 
 // --- Save shipping address ---
+// The cart the page shows goes back as cart_id (WebCart::shown()), as the page sends it.
+$shownCart = data_get($withCsrf()->withHeaders(['X-Inertia' => 'true'])->get('/checkout')->json(), 'props.shop.cart_id');
+$refreshXsrf();
 $address = $withCsrf()->asForm()->post('/checkout/shipping-address', [
+    'cart_id' => is_numeric($shownCart) ? (string) $shownCart : '',
     'first_name' => 'Budi',
     'last_name' => 'Santoso',
     'street_address' => 'Jl. Melawai Raya No. 1',

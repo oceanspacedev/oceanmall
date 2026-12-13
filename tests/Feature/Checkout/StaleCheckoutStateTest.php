@@ -67,8 +67,7 @@ final class StaleCheckoutStateTest extends TestCase
         $manifest = public_path('build/manifest.json');
         $this->withHeader('X-Inertia-Version', file_exists($manifest) ? hash_file('xxh128', $manifest) : '');
 
-        $currency = Currency::query()->where('code', 'IDR')->first()
-            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        $currency = $this->sellInRupiah();
         $country = Country::factory()->create(['cca2' => 'ID']);
 
         $this->zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
@@ -101,7 +100,7 @@ final class StaleCheckoutStateTest extends TestCase
             CheckoutSession::PAYMENT => [['id' => $this->payment->id, 'driver' => 'manual']],
             'confirm_payment' => ['driver' => 'stripe', 'reference' => 'pi_old', 'data' => []],
         ])
-            ->post(route('shop.checkout.shipping-address'), $this->address(['city' => 'Jayapura', 'state' => 'Papua', 'postal_code' => '99111']))
+            ->post(route('shop.checkout.shipping-address'), [...$this->address(['city' => 'Jayapura', 'state' => 'Papua', 'postal_code' => '99111']), 'cart_id' => $this->shownCartId()])
             ->assertSessionHasNoErrors()
             ->assertRedirect(route('shop.checkout.index'));
 
@@ -352,7 +351,7 @@ final class StaleCheckoutStateTest extends TestCase
             'zone_country_code' => 'ID',
         ]);
 
-        $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()])->assertSessionHasNoErrors();
         $this->get(route('shop.checkout.index'))->assertOk();
         $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])
             ->assertSessionHasNoErrors();

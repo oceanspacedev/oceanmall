@@ -465,7 +465,7 @@ final class StockAndSplitShippingTest extends TestCase
             $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => $qty])->assertSessionHasNoErrors();
         }
 
-        $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()])->assertSessionHasNoErrors();
     }
 
     /**

@@ -60,8 +60,7 @@ final class ProviderSwapLegacyAppTest extends TestCase
         Shipping::extend('areaswap', static fn (): SwapAreaDriver => $driver);
         config()->set('shopper.shipping.drivers.areaswap.enabled', true);
 
-        $currency = Currency::query()->where('code', 'IDR')->first()
-            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        $currency = $this->sellInRupiah();
         $this->country = Country::factory()->create(['cca2' => 'ID']);
         $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
         $zone->countries()->attach($this->country->id);

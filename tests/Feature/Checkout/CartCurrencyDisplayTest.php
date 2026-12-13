@@ -124,7 +124,7 @@ final class CartCurrencyDisplayTest extends TestCase
         $this->actingAs($buyer)->withSession(['zone_country_code' => 'US']);
         $this->get(route('shop.cart'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('shop.zone.country_code', 'ID'));
 
-        $this->patch(route('shop.zone.update'), ['country_code' => 'US'])->assertSessionHasNoErrors();
+        $this->patch(route('shop.zone.update'), ['cart_id' => $this->shownCartId(), 'country_code' => 'US'])->assertSessionHasNoErrors();
 
         $cart->refresh();
         $this->assertSame(['USD', $this->america->id], [$cart->currency_code, (int) $cart->zone_id], 'The explicit switch moves the cart.');
@@ -156,7 +156,7 @@ final class CartCurrencyDisplayTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('shop.zone.country_code', 'US')->where('cart.currency_code', 'EUR'));
         $this->assertSame('EUR', $cart->refresh()->currency_code, 'Reading does not reprice it.');
 
-        $this->patch(route('shop.zone.update'), ['country_code' => 'US'])->assertSessionHasNoErrors();
+        $this->patch(route('shop.zone.update'), ['cart_id' => $this->shownCartId(), 'country_code' => 'US'])->assertSessionHasNoErrors();
 
         $cart->refresh();
         $this->assertSame(['USD', $this->america->id, 699], [$cart->currency_code, (int) $cart->zone_id, (int) $cart->lines()->sole()->unit_price_amount], 'Selecting the country shown moves the cart to it, at its prices.');

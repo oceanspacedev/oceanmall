@@ -28,7 +28,6 @@ use Livewire\Attributes\On;
 use Livewire\Component;
 use RuntimeException;
 use Shopper\Core\Enum\OrderRefundStatus;
-use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
 use Throwable;
@@ -197,10 +196,11 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         abort_unless($actor->isAdmin() || Gate::allows('manage-order-fulfillment'), 403);
 
         $returnRequest = OrderReturnRequest::query()->where('order_id', $this->order->id)->findOrFail($returnId);
-        $defaultInv = Inventory::query()->orderByDesc('is_default')->value('id');
 
+        // Back to the warehouses that shipped the units; when that is
+        // ambiguous, staff choose one on the Returns page.
         try {
-            resolve(ProcessReturnRequest::class)->restock($returnRequest, $actor, $defaultInv ? (int) $defaultInv : null);
+            resolve(ProcessReturnRequest::class)->restock($returnRequest, $actor);
         } catch (RuntimeException $e) {
             $this->returnRefused($e);
 

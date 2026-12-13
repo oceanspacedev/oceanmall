@@ -98,17 +98,30 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   but the cart is held elsewhere. `cart.vue` / `checkout.vue` / the Stripe form format cart money with
   `cart.currency_code`, order pages with the order's; `shop.currency` is the catalogue's currency
   (`CartCurrencyDisplayTest`). **Cart-wide web writes act only on the cart the page showed:** clearing
-  the cart, coupon apply / remove, the shipping address and prepare-payment send `cart_id`
-  (`WebCart::shown()`; a request without it acts on the session cart), and a mismatch, or a line id of
-  another cart, throws `App\Support\CartChanged` (409 JSON, a `cart` error + toast on web;
-  `StaleCartPageWriteTest`). Courier picks and place order are covered by `checkout_revision`. **A cart
+  the cart, coupon apply / remove, the shipping address, prepare-payment and the country switch send
+  `cart_id` (null when the page showed none; the switch reads the shared `shop.cart_id`) and
+  `WebCart::shown()` checks it before anything is written: a mismatch, or a line id of another cart,
+  throws `App\Support\CartChanged` (409 JSON, a `cart` error + toast on web), and a request WITHOUT
+  `cart_id` (a page loaded before it) is refused with a reload prompt (`CartChanged::outdatedPage()`;
+  `StaleCartPageWriteTest`). Web tests send `$this->shownCartId()`; the deploy / UAT scripts read
+  `shop.cart_id` first. The app's DELETE `/cart`, shipping address save and saved-address pick accept an
+  optional `cart_id` (`CartChanged::unlessShownBy()`, 409 on a mismatch, `StaleAppCartWriteTest`; the
+  app sends it via `withShownCart()` in `mobile/lib/checkout-helpers.ts`); app builds without it act on
+  the account's open cart, as before. The address book and the cart's checkout are written in one
+  transaction holding users → carts (`SaveCheckoutAddress`): a refused save changes neither. Courier picks and place order are covered by `checkout_revision`. **A cart
   deleted meanwhile** (pruned, account deleted) makes `CartLock::hold()` throw `App\Support\CartGone`
   (409 JSON; web redirects to the cart with a `cart` error), never an FK 500; the login merge, the zone
   sync and the prune use `CartLock::holdIfPresent()` and carry on (`CartGoneTest`). **An order takes a
   guest cart for the signed-in buyer only inside its transaction** (`CreateOrder::hold()`: the users row,
   then the cart; `takeForBuyer()`): a refused order leaves the cart the guest's, and a buyer who already
   has another open cart is refused (409) — web place order and prepare-payment first merge the guest cart
-  through the login merge and send the buyer back to the cart (`GuestCartOrderOwnershipTest`). The
+  through the login merge and send the buyer back to the cart (`GuestCartOrderOwnershipTest`). Place
+  order checks `checkout_revision` before that merge, and the merge checks it again once it holds both
+  carts (`App\Support\CheckoutChanged`, rolled back): a stale submit merges nothing. No cart line is
+  stored without a price in its cart's currency (`ChangeCartLines` add / set throw
+  `App\Support\NoPriceInCartCurrency`); the merge leaves such a guest line on the guest cart and names
+  it in the web notice / login toast (`CustomerCart::unpricedNotice()`; the app login merge has no notice;
+  `UnpricedLineTest`). The
   checkout page builds its parcels from the cart it renders (`BuildShippingPackages::handle($cart)`): a
   read never creates a cart. Two lines of one product reserve the plan once:
   `AllocationPlanStockAllocator` takes each call's quantity from what earlier calls left of the plan
@@ -200,6 +213,10 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   store's carrier / zone / zone-option terms read again (`FetchDeliveryRates::offer()`, no provider
   call), hold it with the same driver, carrier, COD terms and price (`SelectedShipmentRates::offeredNow()`):
   otherwise "Opsi pengiriman ... sudah tidak tersedia" or, for a price change, "Ongkos kirim ... berubah".
+  **Freight is only ever in the cart's currency:** `FetchDeliveryRates` offers a rate only when its
+  currency (`SelectedRate::currencyOf()`, IDR when unset) is the cart's, and web / app place order,
+  prepare-payment and `offeredNow()` refuse a pick in another currency ("Opsi pengiriman tidak tersedia
+  untuk mata uang keranjang ini", `FreightCurrencyTest`); amounts of two currencies are never added.
   The shipment stores the fresh quote row (`asQuoted()`: today's cashback / fees for Store Order).
   The order's address is written from the stored checkout, never from the request or the session. A
   web session the store lost while a checkout request ran (signed out in another tab, expired) is not
@@ -210,7 +227,10 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   store no longer holds it. Residual window: a loss between that write-time re-read and the write.
   `NotifyOrderCustomer` is best effort and runs after commit: it never throws into its caller.
   A confirm-first card attempt (`App\Payment\ConfirmFirstAttempt`) freezes its `CheckoutPurchase`
-  (lines, unit prices, coupon, address, rates, total, payment method) when prepared. Its return writes
+  (cart id, lines, unit prices, coupon, address, rates, total, payment method) when prepared; the method
+  is remembered in the session only once that preparation succeeded. The return holds the frozen cart
+  by its id (never the session's cart, never a new one) and checks the frozen purchase again under that
+  hold: a cart ordered, changed or deleted meanwhile is refused and the card paid back. Its return writes
   the order from that frozen checkout only while the session's purchase hash is the same and the
   written order holds exactly the frozen lines; otherwise it is reversed and the buyer told. The
   session is not the record of what a return decided: `confirm_first_outcomes` (unique driver +
@@ -248,6 +268,11 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   The customer's track endpoints go through `RefreshShipmentTracking::handleForCustomer()` (15 min
   cooldown per shipment, final statuses never re-asked) plus the `shipment-track` limiter; staff,
   webhooks and the schedule call `handle()`.
+- **Returns restock where the units shipped from.** `ProcessReturnRequest::restock()` without a
+  warehouse credits each product to the warehouses whose live parcels shipped it, less earlier
+  `rma_restock` credits of the order; when part of a product shipped from several warehouses comes back
+  it refuses ("Pilih gudang penerima...") and staff pick one on the Returns page (its picker is optional;
+  the order panel button never picks one; `ReturnRestockOriginTest`).
 - **Order money rules added by the QA fixes.** `orders:expire-unpaid` also cancels (a day after
   creation) unpaid orders with NO payment transaction whose method belongs to an expiring driver;
   `PaymentMethodCatalog::amountOutOfRange()` is checked by web and API before an order exists;
@@ -265,7 +290,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   "Upgrading: klaim mutasi bank"). Order mails (`OrderStatusMail`) and the verification mail
   (`QueuedVerifyEmail`) are QUEUED: a worker must run everywhere; `OrderStatusNotification` is the
   in-app (database) notification only.
-- **Test suite is green as of 2026-11-27 (1364 tests; older notes: 1045 on 2026-11-25, 538 on 2026-11-18).**
+- **Test suite is green as of 2026-12-13 (2187 tests on SQLite, the 14 skipped are PostgreSQL-only race tests; older notes: 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
+  Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
+  is offered only in the cart's currency, and Shopper's default without the setting is USD.
   `tests/Feature/E2E/VendorPackageTier/` runs every vendor module against each Komerce package tier
   (`applyTier()` presets: keyless, starter, delivery_only, qrisly_only, payment_and_qrisly, komship,
   quota_exhausted; HTTP faked by `Support/KomerceHttpFakeBuilder`): Tier1/Tier2 = features F1–F7 happy

@@ -6,24 +6,29 @@ namespace App\Actions\Cpanel;
 
 use App\Actions\Notify\NotifyOrderCustomer;
 use App\Actions\Orders\RecordOrderRefund;
+use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Enums\OrderNotificationType;
 use App\Models\OrderNote;
 use App\Models\OrderReturnRequest;
 use App\Models\OrderShipment;
 use App\Models\OrderShipmentLine;
 use App\Models\User;
+use App\Shipping\ShipmentMetadata;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Core\Enum\ShippingStatus;
+use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
 use Shopper\Core\Models\OrderRefund;
 
 final readonly class ProcessReturnRequest
 {
+    private const string RESTOCK_EVENT = 'rma_restock';
+
     public function __construct(
         private RecordOrderRefund $recordRefund,
         private NotifyOrderCustomer $notifyOrderCustomer,
@@ -79,6 +84,14 @@ final readonly class ProcessReturnRequest
         });
     }
 
+    /**
+     * Receives the returned units back into stock: into $inventoryId when
+     * staff chose the receiving warehouse, else into the warehouses the
+     * order's parcels shipped them from (restockPlan()). Nothing is credited
+     * when that origin is ambiguous: staff choose the warehouse.
+     *
+     * @throws RuntimeException
+     */
     public function restock(OrderReturnRequest $returnRequest, User $actor, ?int $inventoryId = null): OrderReturnRequest
     {
         return DB::transaction(function () use ($returnRequest, $actor, $inventoryId): OrderReturnRequest {
@@ -91,31 +104,18 @@ final readonly class ProcessReturnRequest
             self::refuseUnless($locked, OrderReturnRequest::STATUS_RESTOCKED);
 
             $order = Order::query()->with('items')->lockForUpdate()->findOrFail($locked->order_id);
-            $itemsById = $order->items->keyBy('id');
-            $shipments = OrderShipment::query()->with('lines')->where('order_id', $order->id)->get();
 
-            foreach ((array) $locked->items as $entry) {
-                $itemId = (int) ($entry['order_item_id'] ?? 0);
-                $qty = (int) ($entry['qty'] ?? 0);
-                /** @var OrderItem|null $orderItem */
-                $orderItem = $itemsById->get($itemId);
+            // Planned whole before any unit is credited: a refusal credits nothing.
+            $credited = [];
 
-                if ($orderItem === null || $qty <= 0) {
-                    continue;
-                }
-
-                $targetInventory = $inventoryId ?? self::resolveShipmentInventory($shipments, $orderItem);
-                if ($targetInventory <= 0) {
-                    throw new RuntimeException('Gudang tujuan restock tidak ditemukan.');
-                }
-
-                $purchasable = self::resolvePurchasable($orderItem->product_type, (int) $orderItem->product_id);
-                if ($purchasable !== null && method_exists($purchasable, 'mutateStock')) {
+            foreach (self::restockPlan($locked, $order, $inventoryId) as [$purchasable, $credits]) {
+                foreach ($credits as $targetInventory => $qty) {
+                    $credited[$targetInventory] = ($credited[$targetInventory] ?? 0) + $qty;
                     $purchasable->mutateStock(
                         $targetInventory,
                         $qty,
                         $qty,
-                        'rma_restock',
+                        self::RESTOCK_EVENT,
                         sprintf('Restock retur RMA #%d', $locked->id),
                         $actor->id,
                         $order,
@@ -142,7 +142,7 @@ final readonly class ProcessReturnRequest
                 'user_id' => $actor->id,
                 'type' => OrderNote::TYPE_AUDIT,
                 'body' => sprintf('Barang retur #%d diterima & dikembalikan ke stok gudang.', $locked->id),
-                'metadata' => ['return_request_id' => $locked->id, 'inventory_id' => $inventoryId],
+                'metadata' => ['return_request_id' => $locked->id, 'inventory_id' => $inventoryId, 'restocked' => $credited],
             ]);
 
             $this->notifyCustomer($locked, OrderNotificationType::ReturnReceived, []);
@@ -208,23 +208,111 @@ final readonly class ProcessReturnRequest
     }
 
     /**
-     * @param  Collection<int, OrderShipment>  $shipments
+     * Where each returned product goes back into stock: [purchasable,
+     * [inventory id => units]]. Staff's warehouse takes every unit. Else
+     * each product goes to the warehouses whose live parcels (not
+     * cancelled, not replaced by a reship) shipped it, less what earlier
+     * returns of the order already put back there:
+     *
+     *   - one such warehouse: every returned unit goes there;
+     *   - several, and every unit they shipped comes back: each gets its own;
+     *   - several, and only part comes back: staff choose;
+     *   - none (no live parcel recorded it): the store's only warehouse, or
+     *     staff choose when it has several.
+     *
+     * @return list<array{0: Model, 1: array<int, int>}>
+     *
+     * @throws RuntimeException The origin is ambiguous: staff choose the receiving warehouse
      */
-    private static function resolveShipmentInventory($shipments, OrderItem $orderItem): int
+    private static function restockPlan(OrderReturnRequest $return, Order $order, ?int $inventoryId): array
     {
-        foreach ($shipments as $shipment) {
-            /** @var OrderShipmentLine|null $match */
-            $match = $shipment->lines->first(
-                static fn (OrderShipmentLine $l): bool => (int) $l->purchasable_id === (int) $orderItem->product_id
-                    && (string) $l->purchasable_type === (string) $orderItem->product_type,
-            );
+        $returned = [];
 
-            if ($match !== null && (int) $shipment->inventory_id > 0) {
-                return (int) $shipment->inventory_id;
+        foreach ((array) $return->items as $entry) {
+            $qty = (int) ($entry['qty'] ?? 0);
+            $orderItem = $order->items->firstWhere('id', (int) ($entry['order_item_id'] ?? 0));
+
+            if (! $orderItem instanceof OrderItem || $qty <= 0) {
+                continue;
+            }
+
+            $key = $orderItem->product_type.'#'.$orderItem->product_id;
+            $returned[$key] ??= [$orderItem, 0];
+            $returned[$key][1] += $qty;
+        }
+
+        $shipments = OrderShipment::query()->with('lines')->where('order_id', $order->id)->get();
+        $live = $shipments->reject(static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
+            || ShipmentMetadata::isSupersededByReship($shipment, $shipments));
+        $plan = [];
+
+        foreach ($returned as [$orderItem, $qty]) {
+            $purchasable = self::resolvePurchasable($orderItem->product_type, (int) $orderItem->product_id);
+
+            // A product deleted since is not put back.
+            if ($purchasable === null || ! method_exists($purchasable, 'mutateStock') || ! method_exists($purchasable, 'inventoryHistories')) {
+                continue;
+            }
+
+            $plan[] = [$purchasable, $inventoryId !== null ? [$inventoryId => $qty] : self::origin($purchasable, $order, $live, $qty)];
+        }
+
+        return $plan;
+    }
+
+    /**
+     * @param  Collection<int, OrderShipment>  $live
+     * @return array<int, int> inventory id => units
+     *
+     * @throws RuntimeException
+     */
+    private static function origin(Model $purchasable, Order $order, Collection $live, int $qty): array
+    {
+        $shipped = [];
+
+        foreach ($live as $shipment) {
+            $units = (int) $shipment->lines
+                ->filter(static fn (OrderShipmentLine $line): bool => (string) $line->purchasable_type === $purchasable->getMorphClass()
+                    && (int) $line->purchasable_id === (int) $purchasable->getKey())
+                ->sum('qty');
+
+            if ($units > 0 && (int) $shipment->inventory_id > 0) {
+                $shipped[(int) $shipment->inventory_id] = ($shipped[(int) $shipment->inventory_id] ?? 0) + $units;
             }
         }
 
-        return (int) ($shipments->first()?->inventory_id ?? 0);
+        // Units earlier returns of this order already put back, per warehouse.
+        $restocked = $purchasable->inventoryHistories()
+            ->where('event', self::RESTOCK_EVENT)
+            ->where('reference_type', $order->getMorphClass())
+            ->where('reference_id', $order->getKey())
+            ->groupBy('inventory_id')
+            ->selectRaw('inventory_id, sum(quantity) as units')
+            ->pluck('units', 'inventory_id');
+
+        $left = [];
+
+        foreach ($shipped as $inventory => $units) {
+            if (($units -= (int) ($restocked[$inventory] ?? 0)) > 0) {
+                $left[$inventory] = $units;
+            }
+        }
+
+        if (count($left) === 1) {
+            return [array_key_first($left) => $qty];
+        }
+
+        if ($left !== [] && array_sum($left) === $qty) {
+            return $left;
+        }
+
+        $only = Inventory::query()->limit(2)->pluck('id');
+
+        if ($left === [] && $only->count() === 1) {
+            return [(int) $only->first() => $qty];
+        }
+
+        throw new RuntimeException(__('Barang retur ini dikirim dari beberapa gudang. Pilih gudang penerima untuk mengembalikan stoknya.'));
     }
 
     private static function resolvePurchasable(mixed $type, int $id): ?Model

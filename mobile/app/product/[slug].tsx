@@ -22,6 +22,7 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
+import { withShownCart } from '@/lib/checkout-helpers';
 import { WEB_URL } from '@/lib/config';
 import { confirmAlert } from '@/lib/confirm';
 import {
@@ -77,7 +78,7 @@ const DESCRIPTION_PREVIEW_LINES = 5;
 
 export default function ProductScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const { applyCart } = useCart();
+  const { cart, applyCart } = useCart();
   const { user } = useAuth();
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -234,7 +235,8 @@ export default function ProductScreen() {
     setError(null);
     try {
       if (next === 'checkout') {
-        await api('/cart', { method: 'DELETE' });
+        // Empties the cart the app shows, never one the website filled since.
+        await api('/cart', { method: 'DELETE', body: JSON.stringify(withShownCart({}, cart)) });
       }
       const res = await api<{ data: Cart }>('/cart/items', {
         method: 'POST',

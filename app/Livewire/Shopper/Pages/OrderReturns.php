@@ -156,17 +156,19 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                         && ($this->actor()->isAdmin() || Gate::allows('manage-order-fulfillment')))
                     ->modalHeading('Konfirmasi Barang Diterima & Kembalikan ke Stok')
                     ->schema([
+                        // Empty: back to the warehouses that shipped the units
+                        // (ProcessReturnRequest::restock() asks for one when that is ambiguous).
                         Select::make('inventory_id')
                             ->label('Gudang Penerima')
                             ->options(static fn (): array => Inventory::query()->orderByDesc('is_default')->pluck('name', 'id')->all())
-                            ->default(static fn (): ?int => Inventory::query()->orderByDesc('is_default')->value('id'))
-                            ->required(),
+                            ->placeholder('Gudang asal pengiriman')
+                            ->helperText('Kosongkan untuk mengembalikan stok ke gudang yang mengirim barangnya.'),
                     ])
                     ->action(function (OrderReturnRequest $record, array $data): void {
                         $actor = $this->actor();
                         abort_unless($actor->isAdmin() || Gate::allows('manage-order-fulfillment'), 403);
 
-                        $inventoryId = isset($data['inventory_id']) ? (int) $data['inventory_id'] : null;
+                        $inventoryId = filled($data['inventory_id'] ?? null) ? (int) $data['inventory_id'] : null;
 
                         try {
                             resolve(ProcessReturnRequest::class)->restock($record, $actor, $inventoryId);

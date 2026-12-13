@@ -62,6 +62,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Inertia\Inertia;
 use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
@@ -255,7 +256,13 @@ class AppServiceProvider extends ServiceProvider
 
             $cartId = request()->session()->get((string) config('shopper.cart.session.key', 'shopper_cart'));
             $sessionCart = $cartId ? Cart::query()->find($cartId) : null;
-            resolve(CustomerCart::class)->mergeSessionCart($event->user, $sessionCart);
+            $customers = resolve(CustomerCart::class);
+            $unpriced = $customers->mergeSessionCart($event->user, $sessionCart);
+
+            // Guest lines the account's cart cannot price stay on the guest cart.
+            if ($unpriced !== []) {
+                Inertia::flash('toast', ['type' => 'info', 'message' => CustomerCart::unpricedNotice($unpriced, (string) $customers->open($event->user)?->currency_code)]);
+            }
         });
     }
 

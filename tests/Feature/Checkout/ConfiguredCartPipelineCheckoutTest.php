@@ -190,10 +190,10 @@ final class ConfiguredCartPipelineCheckoutTest extends TestCase
         $this->post(route('shop.cart.add'), ['product_id' => $this->product->id, 'quantity' => 1])->assertSessionHasNoErrors();
 
         if ($coupon !== null) {
-            $this->post(route('shop.cart.coupon.store'), ['code' => $coupon])->assertSessionHasNoErrors();
+            $this->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => $coupon])->assertSessionHasNoErrors();
         }
 
-        $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()])->assertSessionHasNoErrors();
         $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
 
         $shown = null;

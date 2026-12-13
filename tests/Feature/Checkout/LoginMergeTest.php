@@ -70,7 +70,9 @@ final class LoginMergeTest extends TestCase
             Price::query()->create(['priceable_type' => $product->getMorphClass(), 'priceable_id' => $product->id, 'amount' => 50000, 'currency_id' => $currency->id]);
             $product->mutateStock($inventory->id, 10);
 
-            return $product;
+            // Read again: the prices relation loaded before the price existed
+            // would make getPrice() miss it, and no line is stored unpriced.
+            return $product->refresh();
         }, [1, 2, 3]);
 
         $this->user = User::factory()->create();

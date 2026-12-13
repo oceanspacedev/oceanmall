@@ -184,14 +184,14 @@ final class SameCouponKeepsTheCheckoutTest extends VendorPackageTierTestCase
     private function webApplyCoupon(User $buyer, string $code): TestResponse
     {
         return $this->actingAs($buyer)->from(route('shop.checkout.index', ['step' => 3]))
-            ->post(route('shop.cart.coupon.store'), ['code' => $code]);
+            ->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => $code]);
     }
 
     private function webPickPayment(User $buyer): void
     {
         $this->actingAs($buyer)
             ->from(route('shop.checkout.index', ['step' => 3]))
-            ->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->manual()])
+            ->post(route('shop.checkout.prepare-payment'), ['cart_id' => $this->shownCartId(), 'payment_method_id' => $this->manual()])
             ->assertSessionHasNoErrors();
     }
 

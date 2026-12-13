@@ -166,7 +166,7 @@ final class SplitShipmentOrderTest extends TestCase
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
         $defaultInventory = Inventory::factory()->create(['is_default' => true]);
         $secondaryInventory = Inventory::factory()->create(['is_default' => false]);
-        $zone = Zone::factory()->create(['is_enabled' => true]);
+        $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $this->sellInRupiah()->id]);
         $zone->countries()->attach($defaultInventory->country_id);
         $delivery = $this->pickedStoreOption($zone, $defaultInventory->country_id, 10000);
 

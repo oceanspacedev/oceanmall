@@ -289,7 +289,7 @@ final class CustomerApiTest extends TestCase
         config()->set('komerce.webhook_secret', 'webhook-secret');
 
         $country = Country::factory()->create(['cca2' => 'ID']);
-        $zone = Zone::factory()->create(['is_enabled' => true]);
+        $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $this->sellInRupiah()->id]);
         $zone->countries()->attach($country->id);
 
         $paymentMethod = PaymentMethod::factory()->create([

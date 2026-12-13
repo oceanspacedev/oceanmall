@@ -118,8 +118,8 @@ final class VendorShopperPatchesTest extends TestCase
         $product = $this->product(200000);
         $this->actingAs($user)->withSession(['zone_country_code' => 'ID']);
         $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
-        $this->post(route('shop.cart.coupon.store'), ['code' => 'RACE'])->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.shipping-address'), $this->address());
+        $this->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'RACE'])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()]);
         $this->get(route('shop.checkout.index'));
         $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id]);
 
@@ -416,8 +416,8 @@ final class VendorShopperPatchesTest extends TestCase
 
         $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
         $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
-        $this->post(route('shop.cart.coupon.store'), ['code' => $code])->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.shipping-address'), $this->address());
+        $this->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => $code])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()]);
         $this->get(route('shop.checkout.index'));
         $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id]);
 

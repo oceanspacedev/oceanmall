@@ -144,7 +144,7 @@ $send = static function (
                 ? $pending->asJson()->post($path, $options['json'])
                 : $pending->asForm()->post($path, $options['form'] ?? []),
             'PATCH' => $pending->asForm()->patch($path, $options['form'] ?? []),
-            'DELETE' => $pending->delete($path),
+            'DELETE' => $pending->asForm()->delete($path, $options['form'] ?? []),
             default => throw new InvalidArgumentException("Unsupported method {$method}"),
         };
     };
@@ -185,6 +185,15 @@ $propsOf = static function ($response): array {
     }
 
     return is_array($json['props'] ?? null) ? $json['props'] : [];
+};
+
+// The cart the storefront shows (shop.cart_id): a cart-wide write (empty the
+// cart, a coupon, the address, a prepared payment, the country switch) sends
+// it back as cart_id, as the page does; without it the write is refused.
+$shownCartId = static function () use ($request, $propsOf): string {
+    $id = data_get($propsOf($request('GET', '/cart')), 'shop.cart_id');
+
+    return is_numeric($id) ? (string) $id : '';
 };
 
 // The ids of the orders /account/orders lists now: an order counts as
@@ -264,7 +273,7 @@ $ok('login', 'HTTP '.$login->status().' as '.$email);
 
 // Ensure Indonesia shipping zone (required for RajaOngkir destination + rates)
 $zone = $htmlRequest('PATCH', '/zone', [
-    'form' => ['country_code' => 'ID'],
+    'form' => ['country_code' => 'ID', 'cart_id' => $shownCartId()],
     'referer' => $base.'/',
 ]);
 $assertHttp($zone, 'zone');
@@ -338,7 +347,7 @@ if (is_array($variantOptions) && ($variantOptions['hasStructuredAttributes'] ?? 
 $ok('pdp', 'product_id='.$productId.($variantId ? " variant_id={$variantId}" : ''));
 
 // Clear cart best-effort
-$request('DELETE', '/cart');
+$request('DELETE', '/cart', ['form' => ['cart_id' => $shownCartId()]]);
 
 $addPayload = [
     'product_id' => $productId,
@@ -400,6 +409,7 @@ $state = (string) ($destination['province_name'] ?? $destination['province'] ?? 
 
 $address = $request('POST', '/checkout/shipping-address', [
     'form' => [
+        'cart_id' => $shownCartId(),
         'first_name' => 'Deploy',
         'last_name' => 'E2E',
         'street_address' => 'Jl. Melawai Raya No. 1',

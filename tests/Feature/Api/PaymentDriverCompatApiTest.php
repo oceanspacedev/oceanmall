@@ -64,8 +64,7 @@ final class PaymentDriverCompatApiTest extends TestCase
         // One gateway sells at a time (App\Support\ActiveProvider).
         config()->set('shopper.payment.provider', 'hostedpay');
 
-        $currency = Currency::query()->where('code', 'IDR')->first()
-            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        $currency = $this->sellInRupiah();
         $country = Country::factory()->create(['cca2' => 'ID']);
         $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
         $zone->countries()->attach($country->id);

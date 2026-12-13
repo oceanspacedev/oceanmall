@@ -10,6 +10,7 @@ use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Checkout\FetchPaymentMethods;
 use App\Actions\Checkout\InitiateOrderPayment;
 use App\Actions\Checkout\PersistUserShippingAddress;
+use App\Actions\Checkout\SaveCheckoutAddress;
 use App\Actions\Checkout\SelectedShipmentRates;
 use App\Actions\CreateOrder;
 use App\Actions\Notify\NotifyOrderCustomer;
@@ -38,7 +39,9 @@ use App\Shipping\AddressRules;
 use App\Shipping\SelectedRate;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
+use App\Support\CartGone;
 use App\Support\CartPricing;
+use App\Support\CheckoutChanged;
 use App\Support\CustomerCart;
 use App\Support\CustomerGone;
 use App\Support\OrderPaymentType;
@@ -157,7 +160,7 @@ final class CheckoutController extends Controller
             if (count($deliveryOptionsByShipment) === 1) {
                 $deliveryOptions = reset($deliveryOptionsByShipment) ?: [];
             } elseif ($allocation !== null && count($deliveryOptionsByShipment) === 0) {
-                $deliveryOptions = resolve(FetchDeliveryRates::class)->handle($shippingAddress, $packages);
+                $deliveryOptions = resolve(FetchDeliveryRates::class)->handle($shippingAddress, $packages, currency: (string) $cart->currency_code);
             }
 
             // The plan is recomputed on every render: when it no longer
@@ -430,15 +433,14 @@ final class CheckoutController extends Controller
             ]);
         }
 
-        if ($user = Auth::user()) {
-            $data['saved_address_id'] = resolve(PersistUserShippingAddress::class)->handle($user, $data)->id;
-        }
+        $user = Auth::user();
 
         // A delivery option is quoted for one destination: after the address
         // changes the customer picks it again, so the order is never charged
         // the previous address's rate. The same address saved again (a saved
-        // address tapped once more) keeps what was picked for it.
-        if ($cart !== null && CartCheckout::saveAddress($cart, $data)) {
+        // address tapped once more) keeps what was picked for it. The
+        // address book and the cart are written together, or neither.
+        if (resolve(SaveCheckoutAddress::class)->handle($user instanceof User ? $user : null, $cart, $data)) {
             ConfirmFirstAttempts::dropForm();
             session()->forget(CheckoutSession::PAYMENT);
         }
@@ -513,6 +515,7 @@ final class CheckoutController extends Controller
             resolve(BuildShippingPackages::class)->handleFromLines($shipment->lines),
             $shipment->inventory_id,
             ShipmentItemValue::forCart($cart, $shipment->lines),
+            (string) $cart->currency_code,
         );
 
         $selected = SelectedRate::pick($deliveryOptions, $data['service_code']);
@@ -566,7 +569,7 @@ final class CheckoutController extends Controller
             }
 
             $shipmentPackages = $buildPackages->handleFromLines($shipmentDraft->lines);
-            $options = $fetchRates->handle($shippingAddress, $shipmentPackages, $inventoryId, ShipmentItemValue::forCart($cart, $shipmentDraft->lines));
+            $options = $fetchRates->handle($shippingAddress, $shipmentPackages, $inventoryId, ShipmentItemValue::forCart($cart, $shipmentDraft->lines), (string) $cart->currency_code);
             $selected = SelectedRate::pick($options, $serviceCode);
 
             if (! $selected) {
@@ -580,7 +583,7 @@ final class CheckoutController extends Controller
             $totalPrice += (int) $selected['amount'];
         }
 
-        if (! $stored->pickDelivery([SelectedRate::splitSummary($totalPrice)], $selectedRates, $allocationPlan)) {
+        if (! $stored->pickDelivery([SelectedRate::splitSummary($totalPrice, (string) $cart->currency_code)], $selectedRates, $allocationPlan)) {
             return back()->withErrors(['rates' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
         }
 
@@ -621,24 +624,26 @@ final class CheckoutController extends Controller
             return $error;
         }
 
-        if ($stored !== null) {
-            CheckoutSession::rememberPayment($selectedMethod, $stored);
-        }
-
         $code = (string) ($selectedMethod['driver'] ?? '');
         $driver = self::confirmFirstDriver($code);
 
         if ($driver === null) {
+            if ($stored !== null) {
+                CheckoutSession::rememberPayment($selectedMethod, $stored);
+            }
+
             ConfirmFirstAttempts::dropForm();
 
             return redirect()->route('shop.checkout.index', ['step' => 3]);
         }
 
-        if (! $cart || $cart->lines->isEmpty()) {
+        if (! $cart || ! $stored instanceof CartCheckout || $cart->lines->isEmpty()) {
             return redirect()->route('shop.cart');
         }
 
-        $checkout = CheckoutSession::of($cart, $stored);
+        // The method is remembered only once its payment is prepared: a
+        // refused preparation leaves the session's pick as it was.
+        $checkout = [...$stored->checkout(), 'payment' => [$selectedMethod]];
         $shippingOption = data_get($checkout, 'shipping_option.0');
 
         if (! is_array($shippingOption)) {
@@ -652,6 +657,11 @@ final class CheckoutController extends Controller
         $plan = AllocationPlan::from($checkout['allocation_plan'] ?? null);
         if ($plan instanceof AllocationPlan && ! resolve(SelectedShipmentRates::class)->coverPlan($plan, $checkout)) {
             return back()->withErrors(['shipping' => __('Please select a delivery option for all packages.')]);
+        }
+
+        // The card pays the goods and the freight in one currency.
+        if (! resolve(SelectedShipmentRates::class)->inCurrency($checkout, (string) $cart->currency_code)) {
+            return back()->withErrors(['shipping' => SelectedShipmentRates::otherCurrencyMessage()]);
         }
 
         // What this payment pays for, its method included, is frozen into it.
@@ -677,6 +687,7 @@ final class CheckoutController extends Controller
         }
 
         ConfirmFirstAttempts::add(ConfirmFirstAttempt::prepared($code, $prepared['reference'], $purchase), $prepared['data']);
+        CheckoutSession::rememberPayment($selectedMethod, $stored);
 
         return redirect()->route('shop.checkout.index', ['step' => 3]);
     }
@@ -708,15 +719,17 @@ final class CheckoutController extends Controller
             return back()->withErrors(['order' => __('Checkout session is incomplete or expired.')]);
         }
 
-        if (($merged = $this->mergeGuestCartIntoAccount($cart)) !== null) {
-            return $merged;
-        }
-
         $stored = CartCheckout::of($cart);
         $confirmed = (string) ($data['checkout_revision'] ?? '');
 
+        // A page that showed another checkout changes nothing, not even by
+        // merging a guest cart.
         if ($stored->version() !== $confirmed) {
             return back()->withErrors(['order' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+        }
+
+        if (($merged = $this->mergeGuestCartIntoAccount($cart, $confirmed)) !== null) {
+            return $merged;
         }
 
         $checkoutState = CheckoutSession::of($cart, $stored);
@@ -739,6 +752,11 @@ final class CheckoutController extends Controller
         $shippingOption = data_get($checkoutState, 'shipping_option.0');
 
         if ($cart->lines->isNotEmpty() && is_array($shippingOption)) {
+            // Freight is added to the goods only in their currency.
+            if (! resolve(SelectedShipmentRates::class)->inCurrency($checkoutState, (string) $cart->currency_code)) {
+                return back()->withErrors(['order' => SelectedShipmentRates::otherCurrencyMessage()]);
+            }
+
             $isCodMethod = strtolower(trim((string) ($selectedMethod['slug'] ?? ''))) === 'cod'
                 || strtolower(trim((string) ($selectedMethod['payment_type'] ?? ''))) === 'cod';
 
@@ -916,15 +934,32 @@ final class CheckoutController extends Controller
             return $this->refuseConfirmedPayment($confirmer, $attempt, $status, __('Isi checkout berubah setelah pembayaran kartu ini disiapkan.'), 'payment');
         }
 
+        $orderedCartId = null;
+
         try {
             // A paid confirmation fires Shopper's OrderPaid (listeners run
             // after commit: customer notification, provider shipments).
-            $order = DB::transaction(function () use ($confirmer, $attempt, $status): Order {
-                // What CreateOrder holds, in its order (the customer for a
-                // guest cart it takes, then the cart): what it reads and
-                // writes before its own transaction runs inside this one.
-                $cart = cartSession();
+            $order = DB::transaction(function () use ($confirmer, $attempt, $status, &$orderedCartId): Order {
+                // The cart this payment was prepared for, by its id, never
+                // the cart the session reads now (another tab or the app may
+                // have ordered it and left another open) nor one created
+                // here. Held as CreateOrder holds it (the customer for a
+                // guest cart it takes, then the cart), and only then checked
+                // against the frozen purchase: a cart ordered, changed or
+                // deleted after the check above is refused, and the card
+                // paid back.
+                $cart = $this->preparedCart($attempt);
+                $orderedCartId = (int) $cart->id;
                 CreateOrder::hold($cart);
+                $cart->refresh();
+
+                abort_if($cart->isCompleted(), 409, __('Keranjang ini sudah menjadi pesanan.'));
+                abort_unless(
+                    $attempt->paysFor(CheckoutPurchase::of($cart, CheckoutSession::of($cart), (int) resolve(CartPricing::class)->quote($cart)->total)),
+                    422,
+                    __('Isi checkout berubah setelah pembayaran kartu ini disiapkan.'),
+                );
+
                 $order = resolve(CreateOrder::class)->handle((array) $attempt->purchase?->checkout, $cart, $attempt->amount, CheckoutSession::ended(...));
 
                 abort_unless($attempt->purchase?->linesMatch($order) === true, 422, __('Harga barang berubah setelah pembayaran kartu ini disiapkan.'));
@@ -955,9 +990,34 @@ final class CheckoutController extends Controller
         ConfirmFirstAttempts::settle($attempt->reference);
         ConfirmFirstAttempts::dropForm();
         session()->forget([CheckoutSession::KEY, 'checkout_cart_id']);
-        resolve(CartSessionManager::class)->forget();
+
+        // The session lets go of the cart it ordered, not of another it holds now.
+        if ((int) session()->get(self::cartSessionKey()) === $orderedCartId) {
+            resolve(CartSessionManager::class)->forget();
+        }
 
         return redirect()->route('shop.checkout.success', ['order' => $order->id]);
+    }
+
+    /**
+     * The cart a card payment was prepared for: the one its purchase froze,
+     * or for a purchase a session stored before it recorded the cart, the
+     * cart the session names (the frozen hash names the cart too, so
+     * another cart never matches it). Never created.
+     *
+     * @throws CartGone The cart is gone
+     */
+    private function preparedCart(ConfirmFirstAttempt $attempt): Cart
+    {
+        $id = $attempt->purchase?->cartId ?? session()->get(self::cartSessionKey());
+        $cart = is_numeric($id) ? Cart::query()->find((int) $id) : null;
+
+        return $cart instanceof Cart ? $cart : throw new CartGone;
+    }
+
+    private static function cartSessionKey(): string
+    {
+        return (string) config('shopper.cart.session.key', 'shopper_cart');
     }
 
     /**
@@ -1080,8 +1140,13 @@ final class CheckoutController extends Controller
      * cart joins that cart through the login merge, and the buyer checks
      * the merged cart before ordering. An order never adopts a second open
      * cart (CreateOrder refuses it).
+     *
+     * A place order names the guest cart's checkout it confirmed
+     * ($checkoutVersion): the merge checks it again once it holds both
+     * carts, and another checkout merges nothing. Products the account's
+     * cart cannot price stay on the guest cart, named in the notice.
      */
-    private function mergeGuestCartIntoAccount(Cart $cart): ?RedirectResponse
+    private function mergeGuestCartIntoAccount(Cart $cart, ?string $checkoutVersion = null): ?RedirectResponse
     {
         $user = Auth::user();
 
@@ -1096,10 +1161,19 @@ final class CheckoutController extends Controller
             return null;
         }
 
-        $customers->mergeSessionCart($user, $cart);
+        try {
+            $unpriced = $customers->mergeSessionCart($user, $cart, $checkoutVersion);
+        } catch (CheckoutChanged $e) {
+            return back()->withErrors(['order' => $e->getMessage()]);
+        }
+
         ConfirmFirstAttempts::dropForm();
         session()->forget([CheckoutSession::KEY, 'checkout_cart_id']);
         $message = __('Isi keranjang ini sudah digabung dengan keranjang di akunmu. Periksa lagi keranjang dan pengirimanmu sebelum membuat pesanan.');
+
+        if ($unpriced !== []) {
+            $message .= ' '.CustomerCart::unpricedNotice($unpriced, (string) ($customers->open($user)?->currency_code ?? ''));
+        }
         Inertia::flash('toast', ['type' => 'info', 'message' => $message]);
 
         return redirect()->route('shop.cart')->withErrors(['order' => $message]);

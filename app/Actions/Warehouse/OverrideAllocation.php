@@ -483,6 +483,7 @@ final class OverrideAllocation
                 resolve(BuildShippingPackages::class)->handleFromLines($lines),
                 (int) $shipment->inventory_id,
                 ShipmentItemValue::forOrder($order, $lines),
+                (string) $order->currency_code,
             );
 
             $rate = $this->selectRate($rates, $shipment);

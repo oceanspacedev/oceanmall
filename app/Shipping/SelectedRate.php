@@ -97,11 +97,12 @@ final class SelectedRate
     /**
      * The shipping_option a delivery split over several packages stores: the
      * sum of the package rates, as `price` (what web checkout and the order
-     * read) and `amount` (what the app reads), like every other pick.
+     * read) and `amount` (what the app reads), like every other pick, in
+     * the currency of those rates (the cart's: only rates in it are offered).
      *
      * @return array<string, mixed>
      */
-    public static function splitSummary(int $total): array
+    public static function splitSummary(int $total, string $currency = 'IDR'): array
     {
         return [
             'id' => 'split-shipment',
@@ -110,9 +111,23 @@ final class SelectedRate
             'amount' => $total,
             'service_code' => 'split-shipment',
             'carrier_code' => 'multi',
-            'currency' => 'IDR',
+            'currency' => strtoupper($currency),
             'estimated_days' => null,
         ];
+    }
+
+    /**
+     * The currency a quoted or picked rate is priced in. Rates stored
+     * before they carried one were the rupiah of the Indonesian providers
+     * and store options (fromQuote() stored IDR for them).
+     *
+     * @param  array<string, mixed>  $rate
+     */
+    public static function currencyOf(array $rate): string
+    {
+        $currency = $rate['currency'] ?? $rate['currency_code'] ?? null;
+
+        return is_string($currency) && trim($currency) !== '' ? strtoupper(trim($currency)) : 'IDR';
     }
 
     /**

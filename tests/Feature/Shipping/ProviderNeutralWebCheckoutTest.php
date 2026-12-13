@@ -41,7 +41,7 @@ final class ProviderNeutralWebCheckoutTest extends TestCase
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
                 'zone_country_code' => 'ID',
             ])
-            ->post(route('shop.checkout.shipping-address'), $this->address())
+            ->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()])
             ->assertRedirect(route('shop.checkout.index'))
             ->assertSessionHasNoErrors();
 

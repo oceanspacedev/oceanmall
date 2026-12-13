@@ -91,7 +91,7 @@ final class ProviderCourierCheckoutChangesTest extends VendorPackageTierTestCase
         session()->forget(CheckoutSession::KEY);
         $this->webLoadCheckout($buyer)->assertOk();
         $this->webPickShippingOption($buyer, 'jne:JNEFlat')->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $method->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.prepare-payment'), ['cart_id' => $this->shownCartId(), 'payment_method_id' => $method->id])->assertSessionHasNoErrors();
 
         // The buyer taps that address: the form posts its district and pin point back.
         $this->webSaveShippingAddress($buyer)->assertSessionHasNoErrors();
@@ -214,7 +214,7 @@ final class ProviderCourierCheckoutChangesTest extends VendorPackageTierTestCase
         ['user' => $buyer] = $this->webCustomerWithCart($this->fixtures->createStockedProduct(100000, 10, 500), 1, 100000);
         $this->webSaveShippingAddress($buyer)->assertSessionHasNoErrors();
         $this->webPickShippingOption($buyer, 'jne:JNEFlat')->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $method->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.prepare-payment'), ['cart_id' => $this->shownCartId(), 'payment_method_id' => $method->id])->assertSessionHasNoErrors();
         $this->assertSame([112000], $card->preparedAmounts);
 
         return [$card, $buyer];

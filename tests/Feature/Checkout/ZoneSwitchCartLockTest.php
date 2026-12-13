@@ -76,7 +76,7 @@ final class ZoneSwitchCartLockTest extends TestCase
     {
         $this->actingAs($buyer = User::factory()->create())->withSession(['zone_country_code' => 'ID']);
         $this->post(route('shop.cart.add'), ['product_id' => $this->product->id, 'quantity' => 1])->assertSessionHasNoErrors();
-        $this->post(route('shop.cart.coupon.store'), ['code' => 'LAMA10'])->assertSessionHasNoErrors();
+        $this->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'LAMA10'])->assertSessionHasNoErrors();
         $cart = Cart::query()->where('customer_id', $buyer->id)->whereNull('completed_at')->sole();
         $this->assertSame(1, CartLineAdjustment::query()->count());
 
@@ -88,7 +88,7 @@ final class ZoneSwitchCartLockTest extends TestCase
             $events[] = ['sql', DB::transactionLevel(), $query->sql, $query->bindings];
         });
 
-        $this->patch(route('shop.zone.update'), ['country_code' => 'TL'])->assertSessionHasNoErrors();
+        $this->patch(route('shop.zone.update'), ['cart_id' => $this->shownCartId(), 'country_code' => 'TL'])->assertSessionHasNoErrors();
 
         $this->assertNull($cart->fresh()->coupon_code);
         $this->assertSame(0, CartLineAdjustment::query()->count());
@@ -108,18 +108,20 @@ final class ZoneSwitchCartLockTest extends TestCase
 
     /**
      * A login on another tab merged the session's guest cart into the
-     * customer's cart and deleted it after the switch read it: the switch
-     * has no cart to move. Before, it answered 404 (ModelNotFoundException).
+     * customer's cart and deleted it after the switch checked it was the
+     * page's cart (WebCart::shown()) and before the switch held it: the
+     * switch has no cart to move. Before, it answered 404
+     * (ModelNotFoundException).
      */
     public function test_a_country_switch_whose_guest_cart_a_login_merged_meanwhile_moves_nothing(): void
     {
         $guest = Cart::query()->create(['currency_code' => 'IDR']);
         $guest->lines()->create(['purchasable_type' => $this->product->getMorphClass(), 'purchasable_id' => $this->product->id, 'quantity' => 1, 'unit_price_amount' => 50000]);
         $merged = false;
-        $base = DB::transactionLevel();
 
-        Event::listen(QueryExecuted::class, static function (QueryExecuted $query) use ($guest, $base, &$merged): void {
-            if ($merged || DB::transactionLevel() > $base || ! str_starts_with($query->sql, 'select * from "sh_carts" where "sh_carts"."id" = ?')) {
+        // The switch's transaction is the one that holds the cart.
+        Event::listen(TransactionBeginning::class, static function () use ($guest, &$merged): void {
+            if ($merged) {
                 return;
             }
 
@@ -129,7 +131,7 @@ final class ZoneSwitchCartLockTest extends TestCase
         });
 
         $this->withSession(['zone_country_code' => 'ID', (string) config('shopper.cart.session.key', 'shopper_cart') => $guest->id])
-            ->patch(route('shop.zone.update'), ['country_code' => 'TL'])
+            ->patch(route('shop.zone.update'), ['cart_id' => $guest->id, 'country_code' => 'TL'])
             ->assertRedirect()
             ->assertSessionHasNoErrors();
 

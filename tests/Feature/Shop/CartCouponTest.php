@@ -74,14 +74,14 @@ final class CartCouponTest extends TestCase
         $this->createActiveDiscount();
 
         $this->from(route('shop.cart'))
-            ->post(route('shop.cart.coupon.store'), ['code' => 'ocean10'])
+            ->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'ocean10'])
             ->assertRedirect(route('shop.cart'));
 
         $cart = resolve(CartSessionManager::class)->current();
         $this->assertSame('OCEAN10', $cart?->coupon_code);
 
         $this->from(route('shop.cart'))
-            ->delete(route('shop.cart.coupon.destroy'))
+            ->delete(route('shop.cart.coupon.destroy'), ['cart_id' => $this->shownCartId()])
             ->assertRedirect(route('shop.cart'));
 
         $this->assertNull(resolve(CartSessionManager::class)->current()?->coupon_code);
@@ -92,7 +92,7 @@ final class CartCouponTest extends TestCase
         $this->seedCartWithProduct();
 
         $this->from(route('shop.cart'))
-            ->post(route('shop.cart.coupon.store'), ['code' => 'NOPE'])
+            ->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'NOPE'])
             ->assertRedirect(route('shop.cart'))
             ->assertSessionHasErrors('code');
     }
@@ -101,7 +101,7 @@ final class CartCouponTest extends TestCase
     {
         $country = Country::query()->where('cca2', 'ID')->first()
             ?? Country::factory()->create(['cca2' => 'ID', 'name' => 'Indonesia']);
-        $zone = Zone::factory()->create(['is_enabled' => true]);
+        $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $this->sellInRupiah()->id]);
         $zone->countries()->attach($country->id);
         $taxZone = TaxZone::query()->create([
             'country_id' => $country->id,
@@ -136,7 +136,7 @@ final class CartCouponTest extends TestCase
             'unit_price_amount' => 89_000,
         ]);
 
-        $this->post(route('shop.cart.coupon.store'), ['code' => 'OCEAN10'])->assertRedirect();
+        $this->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'OCEAN10'])->assertRedirect();
         $cart->refresh();
 
         $method = PaymentMethod::factory()->create([

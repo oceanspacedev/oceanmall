@@ -143,12 +143,18 @@ final class SelectedShipmentRates
      * The picks held against what checkout offers the plan's packages now,
      * for an order about to charge them. FetchDeliveryRates quotes provider
      * couriers even for an address no enabled zone serves: no order is
-     * written for one.
+     * written for one, nor for a pick priced in another currency than the
+     * goods (its amount is never added to theirs).
      *
      * @param  array<int|string, array<int, array<string, mixed>>>  $quotesByShipment  FetchDeliveryRates::forPlan()
+     * @param  string|null  $currency  The goods' currency (the cart's)
      */
-    public function offeredNow(AllocationPlan $plan, mixed $checkout, array $quotesByShipment): PickedRateStatus
+    public function offeredNow(AllocationPlan $plan, mixed $checkout, array $quotesByShipment, ?string $currency = null): PickedRateStatus
     {
+        if ($currency !== null && ! $this->inCurrency($checkout, $currency)) {
+            return PickedRateStatus::OtherCurrency;
+        }
+
         $countryId = data_get($checkout, 'shipping_address.country_id');
 
         if ($plan->shipments !== []
@@ -157,6 +163,34 @@ final class SelectedShipmentRates
         }
 
         return $this->compare($plan, $checkout, $quotesByShipment);
+    }
+
+    /**
+     * What a buyer is told when the delivery picked is priced in another
+     * currency than the cart.
+     */
+    public static function otherCurrencyMessage(): string
+    {
+        return __('Opsi pengiriman tidak tersedia untuk mata uang keranjang ini.');
+    }
+
+    /**
+     * Whether every picked rate is priced in the goods' currency: the rate
+     * of each package, else the single pick. Checkout refuses to add or
+     * charge any other.
+     */
+    public function inCurrency(mixed $checkout, string $currency): bool
+    {
+        $byShipment = array_filter((array) data_get($checkout, 'shipping_options_by_shipment', []), is_array(...));
+        $picks = $byShipment !== [] ? $byShipment : array_filter([data_get($checkout, 'shipping_option.0')], is_array(...));
+
+        foreach ($picks as $rate) {
+            if (SelectedRate::currencyOf($rate) !== strtoupper($currency)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

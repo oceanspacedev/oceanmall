@@ -18,4 +18,7 @@ enum PickedRateStatus
 
     /** No longer offered as picked. */
     case Withdrawn;
+
+    /** Priced in another currency than the goods: never added to them. */
+    case OtherCurrency;
 }

@@ -71,6 +71,9 @@ class HandleInertiaRequests extends Middleware
 
         return [
             'cart_count' => $cart?->lines->sum('quantity') ?? 0,
+            // The cart this page shows: the country switch sends it back
+            // (WebCart::shown()), so a page left open moves no other cart.
+            'cart_id' => $cart?->id,
             'zone' => $zone ? [
                 'country_code' => $zone->countryCode,
                 'country_name' => $zone->countryName,

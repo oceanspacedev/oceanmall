@@ -74,9 +74,9 @@ final readonly class FetchDeliveryRates
      * @param  array<int, Package>  $packages
      * @return array<int, array<string, mixed>>
      */
-    public function handle(array $shippingAddress, array $packages, ?int $originInventoryId = null, ?int $itemValue = null): array
+    public function handle(array $shippingAddress, array $packages, ?int $originInventoryId = null, ?int $itemValue = null, ?string $currency = null): array
     {
-        return $this->offer($this->ask($shippingAddress, $packages, $originInventoryId, $itemValue));
+        return $this->offer($this->ask($shippingAddress, $packages, $originInventoryId, $itemValue, $currency));
     }
 
     /**
@@ -85,8 +85,9 @@ final readonly class FetchDeliveryRates
      *
      * @param  array<string, mixed>  $shippingAddress
      * @param  array<int, Package>  $packages
+     * @param  string|null  $currency  The goods' currency (the cart's): offer() keeps only rates in it
      */
-    public function ask(array $shippingAddress, array $packages, ?int $originInventoryId = null, ?int $itemValue = null): ParcelQuote
+    public function ask(array $shippingAddress, array $packages, ?int $originInventoryId = null, ?int $itemValue = null, ?string $currency = null): ParcelQuote
     {
         $chains = $this->capabilities->quoteChains();
 
@@ -96,6 +97,7 @@ final readonly class FetchDeliveryRates
             $itemValue,
             count($chains),
             $chains !== [] ? $this->askProviders($chains, $shippingAddress, $packages, $originInventoryId, $itemValue) : [],
+            $currency !== null && $currency !== '' ? strtoupper($currency) : null,
         );
     }
 
@@ -105,9 +107,25 @@ final readonly class FetchDeliveryRates
      * taken out of the zone since the providers were asked are not offered,
      * and zone options are priced as they are now. Asks no provider.
      *
+     * Only rates in the goods' currency (the quote's) are offered: freight
+     * and goods are never added across currencies. A cart filled in one
+     * zone and sent to an address of a zone with another currency is
+     * offered no courier there.
+     *
      * @return array<int, array<string, mixed>>
      */
     public function offer(ParcelQuote $quote): array
+    {
+        return array_values(array_filter(
+            $this->offerInAnyCurrency($quote),
+            static fn (array $rate): bool => $quote->currency === null || SelectedRate::currencyOf($rate) === $quote->currency,
+        ));
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function offerInAnyCurrency(ParcelQuote $quote): array
     {
         $countryId = $quote->shippingAddress['country_id'] ?? null;
         $zone = $countryId ? resolve(ResolveZoneForCountry::class)->handle($countryId) : null;
@@ -160,6 +178,7 @@ final readonly class FetchDeliveryRates
                 $buildPackages->handleFromLines($shipment->lines),
                 $shipment->inventory_id,
                 ShipmentItemValue::forCart($cart, $shipment->lines),
+                (string) $cart->currency_code,
             );
         }
 

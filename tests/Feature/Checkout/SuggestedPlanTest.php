@@ -91,6 +91,7 @@ final class SuggestedPlanTest extends TestCase
     public function test_a_cart_no_warehouse_can_ship_now_picks_no_courier(): void
     {
         $this->post(route('shop.checkout.shipping-address'), [
+            'cart_id' => $this->shownCartId(),
             'first_name' => 'Budi', 'last_name' => 'Santoso', 'street_address' => 'Jl. Merdeka 1',
             'postal_code' => '45153', 'city' => 'Cirebon', 'phone_number' => '081234567890',
         ])->assertSessionHasNoErrors();
@@ -110,6 +111,7 @@ final class SuggestedPlanTest extends TestCase
     public function test_a_split_pick_for_a_cart_no_warehouse_can_ship_now_is_refused_too(): void
     {
         $this->post(route('shop.checkout.shipping-address'), [
+            'cart_id' => $this->shownCartId(),
             'first_name' => 'Budi', 'last_name' => 'Santoso', 'street_address' => 'Jl. Merdeka 1',
             'postal_code' => '45153', 'city' => 'Cirebon', 'phone_number' => '081234567890',
         ])->assertSessionHasNoErrors();

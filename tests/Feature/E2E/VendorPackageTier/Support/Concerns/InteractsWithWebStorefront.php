@@ -88,7 +88,7 @@ trait InteractsWithWebStorefront
 
         return $this->actingAs($customer)
             ->from(route('shop.checkout.index', ['step' => 1]))
-            ->post(route('shop.checkout.shipping-address'), $payload);
+            ->post(route('shop.checkout.shipping-address'), [...$payload, 'cart_id' => $this->shownCartId()]);
     }
 
     protected function webPickShippingOption(User $customer, string|int $serviceCode): TestResponse

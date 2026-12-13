@@ -8,6 +8,7 @@ use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\CartGone;
 use Laravel\Sanctum\Sanctum;
 use Shopper\Cart\Exceptions\CartCompletedException;
 use Shopper\Cart\Models\Cart;
@@ -45,6 +46,12 @@ use Throwable;
  * lock, holding nothing; the order commits; the change then finds the cart
  * ordered and changes nothing. No session is aborted.
  *
+ *   - The app's coupon removal (DELETE /api/v1/cart/coupon, naming the cart
+ *     it showed), from another device. It waits at the cart row the same
+ *     way, then is told the cart became an order (409, CartGone::ordered()).
+ *     Before (round-25 review, finding 2) CartOwner::write() threw Shopper's
+ *     CartCompletedException, which the coupon route did not catch: 500.
+ *
  * PostgreSQL only, opted in, against a disposable database
  * (PostgresRaceTestCase): SQLite takes no row locks (CartLockOrderTest pins
  * the statement order there).
@@ -74,6 +81,26 @@ final class CartChangesDuringOrderPostgresTest extends PostgresRaceTestCase
         $this->assertSame('LAMA10', $race['order']->discount_code);
         $this->assertTrue($line->newQuery()->whereKey($line->id)->exists(), 'The ordered cart keeps the line it was ordered with.');
         $this->assertSame(1, $race['order']->items()->count());
+    }
+
+    public function test_the_app_removing_the_coupon_while_the_order_is_written_is_told_the_cart_became_an_order(): void
+    {
+        [$cart, $checkout] = $this->cartReadyToOrder();
+
+        $race = $this->orderWhile('insert into "sh_cart_line_adjustments"', $cart, $checkout, ['app-remove-coupon', (string) $cart->customer_id, (string) $cart->id]);
+
+        $this->assertTrue($race['paused'], 'The order ran the statement inside its transaction.');
+        $this->assertNull($race['error'], 'The order was aborted: '.($race['error']?->getMessage() ?? ''));
+        $this->assertMatchesRegularExpression(
+            '/^select "id" from "sh_carts" where "sh_carts"\."id" = (\$1|\d+) limit 1 for update$/',
+            (string) $race['waited_at'],
+            'The coupon removal waits at the cart row. Actor: '.$race['actor_output'],
+        );
+        $this->assertSame(409, $race['actor']['status'] ?? null, 'The coupon removal is told the cart became an order: '.$race['actor_output']);
+        $this->assertSame(CartGone::ordered()->getMessage(), $race['actor']['message'] ?? null);
+        $this->assertSame('LAMA10', $race['order']->discount_code);
+        $this->assertSame('LAMA10', $cart->fresh()->coupon_code, 'The ordered cart keeps the coupon it was ordered with.');
+        $this->assertSame(1, Order::query()->count());
     }
 
     /**

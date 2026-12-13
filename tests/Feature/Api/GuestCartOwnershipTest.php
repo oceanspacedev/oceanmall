@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\Country;
 use Shopper\Core\Models\Currency;
@@ -143,6 +144,33 @@ final class GuestCartOwnershipTest extends TestCase
             ->assertJsonPath('message', 'Stok tidak mencukupi.');
 
         $this->assertSame(0, Cart::query()->count(), 'The refused add leaves no empty cart for the token.');
+    }
+
+    /**
+     * A signed-in app request still sends the device's X-Cart-Token; its
+     * write first merges that guest cart into the account (absorb). A write
+     * refused afterwards (no stock for it) rolls the merge back with it: the
+     * guest cart stays the device's, as it was. Before (round-25 review,
+     * finding 3) the merge committed on its own before the add began, so a
+     * 422 still handed the guest cart to the account.
+     */
+    public function test_a_signed_in_add_refused_for_its_stock_leaves_the_device_guest_cart_as_it_was(): void
+    {
+        $token = (string) Str::uuid();
+        $scarce = $this->product(stock: 5, price: 40000);
+        $guest = $this->guestCartWith($token, [[$scarce, 1]]);
+        $buyer = User::factory()->create();
+        Sanctum::actingAs($buyer);
+
+        $this->withHeader('X-Cart-Token', $token)->postJson('/api/v1/cart/items', ['product_id' => $scarce->id, 'quantity' => 9])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Stok tidak mencukupi.');
+
+        $guest->refresh();
+        $this->assertNull($guest->customer_id, 'The refused add hands the guest cart to no account.');
+        $this->assertSame($token, data_get($guest->metadata, 'guest_token'), 'The guest cart still answers to the device\'s token.');
+        $this->assertSame([$scarce->id => 1], $this->contents($guest));
+        $this->assertSame(0, Cart::query()->where('customer_id', $buyer->id)->count(), 'The refused add leaves the account no cart.');
     }
 
     /**

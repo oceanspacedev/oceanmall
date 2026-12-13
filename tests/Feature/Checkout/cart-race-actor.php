@@ -21,6 +21,8 @@ declare(strict_types=1);
  *        php cart-race-actor.php guest-add <product id> <guest cart token> <quantity>   (a guest's add to cart)
  *        php cart-race-actor.php guest-buy-now <product id> <guest cart token>   (a guest's Beli sekarang, no cart shown)
  *        php cart-race-actor.php web-add <product id> <session id> <quantity>   (a web guest's add to cart, in that database session)
+ *        php cart-race-actor.php web-login <session id> <email> <password>   (POST /login from that browser session)
+ *        php cart-race-actor.php app-remove-coupon <user id> <shown cart id>   (the app's DELETE /api/v1/cart/coupon)
  */
 
 use App\Actions\Account\DeleteCustomerAccount;
@@ -34,6 +36,7 @@ use App\Models\User;
 use App\Support\CustomerCart;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Cookie\CookieValuePrefix;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -118,6 +121,43 @@ try {
 
             return ['status' => 200, 'cart_id' => $session->get((string) config('shopper.cart.session.key', 'shopper_cart'))];
         })(),
+        'web-login' => (static function () use ($app, $id, $subjectId, $argv): array {
+            // The storefront's sign-in (POST /login), sent with the browser
+            // session's cookie as a browser sends it (encrypted), against
+            // database sessions as in production.
+            config(['session.driver' => 'database']);
+            $app['session']->forgetDrivers();
+            $app->forgetInstance('session.store');
+            $app['auth']->forgetGuards();
+            $cookie = (string) config('session.cookie');
+            $encrypter = $app['encrypter'];
+            $response = $app->make(HttpKernel::class)->handle(Request::create(
+                '/login',
+                'POST',
+                ['email' => (string) $subjectId, 'password' => (string) ($argv[4] ?? '')],
+                cookies: [$cookie => $encrypter->encrypt(CookieValuePrefix::create($cookie, $encrypter->getKey()).$id, false)],
+                server: ['HTTP_ACCEPT' => 'text/html'],
+            ));
+            $user = auth()->user();
+
+            return [
+                'status' => $response->getStatusCode(),
+                'user_id' => $user?->getKey(),
+                'cart_id' => $user === null ? null : Cart::query()->where('customer_id', $user->getKey())->whereNull('completed_at')->value('id'),
+            ];
+        })(),
+        'app-remove-coupon' => (static function (User $user) use ($app, $subjectId): array {
+            Sanctum::actingAs($user);
+            $response = $app->make(HttpKernel::class)->handle(Request::create(
+                '/api/v1/cart/coupon',
+                'DELETE',
+                server: ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json'],
+                content: (string) json_encode(['cart_id' => (int) $subjectId]),
+            ));
+            $body = json_decode((string) $response->getContent(), true);
+
+            return ['status' => $response->getStatusCode(), 'message' => $body['message'] ?? null];
+        })(User::query()->findOrFail($id)),
         'place-order' => (static function (User $user) use ($app, $subjectId): array {
             Sanctum::actingAs($user);
             $response = $app->make(HttpKernel::class)->handle(Request::create(

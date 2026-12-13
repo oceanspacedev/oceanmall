@@ -180,7 +180,8 @@ final class CheckoutController extends Controller
             if (count($deliveryOptionsByShipment) === 1) {
                 $deliveryOptions = reset($deliveryOptionsByShipment) ?: [];
             } elseif ($allocation !== null && count($deliveryOptionsByShipment) === 0) {
-                $deliveryOptions = resolve(FetchDeliveryRates::class)->handle($shippingAddress, $packages, currency: (string) $cart->currency_code);
+                // The goods value of the cart the page read (CartOwner::read()), never the session's cart read again.
+                $deliveryOptions = resolve(FetchDeliveryRates::class)->handle($shippingAddress, $packages, itemValue: ShipmentItemValue::ofCart($cart), currency: (string) $cart->currency_code);
             }
 
             // The plan is recomputed on every render: when it no longer
@@ -1155,7 +1156,14 @@ final class CheckoutController extends Controller
     }
 
     /**
-     * What the session's checkout buys now.
+     * What the session's checkout buys now, read without a lock for the
+     * checks before a confirmed card payment becomes an order: it picks a
+     * legacy form's purchase and refuses early a payment the session no
+     * longer matches. It writes nothing and shows nothing; the order's
+     * transaction holds the cart the payment was prepared for and compares
+     * the frozen purchase again as held (finalizeConfirmedPayment()), so a
+     * cart that changed, changed hands or was ordered after this read is
+     * refused there.
      */
     private function livePurchase(): ?CheckoutPurchase
     {

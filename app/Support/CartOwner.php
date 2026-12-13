@@ -6,9 +6,9 @@ namespace App\Support;
 
 use App\Models\User;
 use Closure;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Shopper\Cart\CartSessionManager;
-use Shopper\Cart\Exceptions\CartCompletedException;
 use Shopper\Cart\Models\Cart;
 
 /**
@@ -25,7 +25,9 @@ use Shopper\Cart\Models\Cart;
  *     id itself is a credential).
  *
  * A signed-in browser session acts for the customer, and on a guest cart
- * the session still holds (WebCart).
+ * the session still holds (WebCart). A signed-in app request may name the
+ * device's guest token too: a write merges that guest cart into the
+ * account's first, in the write's transaction (absorbing()).
  *
  * write() resolves the cart, holds it (CartLock), reads it again and checks
  * it is still the owner's and open, then hands it over, all in one
@@ -35,7 +37,8 @@ use Shopper\Cart\Models\Cart;
  * the request writes, and the answer it serializes from the cart, belong to
  * the owner the request named. A guest cart a login adopted while the
  * request waited is the account's: a write refuses it (CartChanged, 409), a
- * read shows the owner's cart as it is now.
+ * read shows the owner's cart as it is now. A cart ordered while a write
+ * waited is refused the same way for every caller (CartGone::ordered()).
  */
 final readonly class CartOwner
 {
@@ -47,16 +50,19 @@ final readonly class CartOwner
         private ?string $guestToken = null,
         private ?string $sessionKey = null,
         private ?int $sessionCartId = null,
+        private ?string $absorbToken = null,
     ) {}
 
     /**
      * The app's: the signed-in customer, else the device's guest token;
      * null without either.
+     *
+     * @param  bool  $absorb  A signed-in write merges the device's guest cart (the token's) into the customer's first, in the write's transaction (absorbing())
      */
-    public static function app(?User $user, ?string $guestToken): ?self
+    public static function app(?User $user, ?string $guestToken, bool $absorb = false): ?self
     {
         return match (true) {
-            $user instanceof User => new self($user),
+            $user instanceof User => new self($user, absorbToken: $absorb && is_string($guestToken) && $guestToken !== '' ? $guestToken : null),
             is_string($guestToken) && $guestToken !== '' => new self(null, guestToken: $guestToken),
             default => null,
         };
@@ -89,13 +95,30 @@ final readonly class CartOwner
     }
 
     /**
+     * The owner key of the browser session $request came with: the session
+     * id its cookie names, as StartSession took it. A login gives the
+     * session a new id before it fires Login (SessionGuard), while the
+     * browser's other tabs still send this one: a first add in one of them
+     * created and held its cart under this key. The session's id when the
+     * cookie named no valid one (a session opened by this request).
+     */
+    public static function requestSessionKey(Request $request): string
+    {
+        $session = $request->session();
+        $sent = $request->cookies->get($session->getName());
+
+        return self::sessionKey(is_string($sent) && strlen($sent) === 40 && ctype_alnum($sent) ? $sent : $session->getId());
+    }
+
+    /**
      * Runs $use on the owner's open cart in one transaction: the owner held
      * (the customer, the guest token or the browser session: CartLock steps
-     * 0 and 1), its cart looked up, or created with $create when it has
-     * none, held, read again and checked (still the owner's, still open).
-     * $use writes and builds its answer from the cart as held; a throw
-     * rolls everything back, a cart created here included. A web cart is
-     * bound to the session once $use returns.
+     * 0 and 1), the device's guest cart merged in (absorbing()), its cart
+     * looked up, or created with $create when it has none, held, read again
+     * and checked (still the owner's, still open). $use writes and builds
+     * its answer from the cart as held; a throw rolls everything back, the
+     * merge and a cart created here included. A web cart is bound to the
+     * session once $use returns.
      *
      * @template T
      *
@@ -104,14 +127,14 @@ final readonly class CartOwner
      * @return T
      *
      * @throws CartChanged The cart the owner named changed hands while this waited (a login adopted the guest cart)
-     * @throws CartCompletedException It was ordered while this waited
-     * @throws CartGone It was deleted while this waited
+     * @throws CartGone It was ordered (CartGone::ordered()) or deleted while this waited
      * @throws CustomerGone
      */
     public function write(Closure $use, ?array $create = null): mixed
     {
         return DB::transaction(function () use ($use, $create): mixed {
             $this->hold();
+            $this->absorbing();
             $cart = $this->find() ?? ($create !== null ? $this->create($create) : null);
 
             if (! $cart instanceof Cart) {
@@ -123,7 +146,7 @@ final readonly class CartOwner
             $this->confirmHeld($cart);
 
             if ($cart->isCompleted()) {
-                throw new CartCompletedException;
+                throw CartGone::ordered();
             }
 
             $result = $use($cart);
@@ -136,9 +159,11 @@ final readonly class CartOwner
     /**
      * Runs $serialize on the owner's open cart in one transaction, for a
      * read that may clean the cart (RefreshCartLines) or, with $create,
-     * create it (holding the owner first, as write() does). Nothing is
-     * merged. A guest cart is held (CartLock) and checked again as held, and
-     * the answer is serialized while it is held: a login adopting it waits,
+     * create it when the owner has none (holding the owner first, as
+     * write() does; an owner whose cart exists is not held, so a signed-in
+     * page waits for no other write of the account). Nothing is merged. A
+     * guest cart is held (CartLock) and checked again as held, and the
+     * answer is serialized while it is held: a login adopting it waits,
      * or has already made it the account's and the guest is shown nothing of
      * it. The signed-in customer's own cart is read without its lock: it
      * never changes hands, and a page load waits for no order being written
@@ -158,11 +183,13 @@ final readonly class CartOwner
     {
         return $this->attempts(function (array $passed) use ($serialize, $create): array {
             return DB::transaction(function () use ($serialize, $create, $passed): array {
-                if ($create !== null) {
-                    $this->hold();
-                }
+                $cart = $this->find();
 
-                $cart = $this->find() ?? ($create !== null ? $this->create($create) : null);
+                // Nothing is held yet: the owner comes before any cart (CartLock).
+                if (! $cart instanceof Cart && $create !== null) {
+                    $this->hold();
+                    $cart = $this->find() ?? $this->create($create);
+                }
 
                 if (! $cart instanceof Cart || in_array((int) $cart->getKey(), $passed, true)) {
                     return [true, $serialize(null), null];
@@ -319,6 +346,21 @@ final readonly class CartOwner
     private function isCustomersOwn(Cart $cart): bool
     {
         return $this->user instanceof User && $cart->customer_id !== null && (int) $cart->customer_id === (int) $this->user->getKey();
+    }
+
+    /**
+     * A signed-in app write naming the device's guest token merges that
+     * guest cart into the customer's (CustomerCart::absorbGuest()), right
+     * after the customer is held and before any cart: the merge holds the
+     * carts it moves in id order (CartLock step 2) inside this write's
+     * transaction, so a write refused afterwards (no stock, no price) rolls
+     * the merge back and leaves the guest cart the device's.
+     */
+    private function absorbing(): void
+    {
+        if ($this->user instanceof User && $this->absorbToken !== null) {
+            resolve(CustomerCart::class)->absorbGuest($this->user, $this->absorbToken);
+        }
     }
 
     /**

@@ -511,9 +511,13 @@ final readonly class FetchDeliveryRates
     }
 
     /**
-     * Item value of the session cart, for callers that did not pass one.
-     * Read-only: never create a cart here — on the stateless API
-     * cartSession() would mint a fresh empty cart and hide the real one.
+     * Item value of the session cart, for callers that did not pass one
+     * (every request path passes the value of the cart it read: checkout
+     * page, courier pick, order, staff reallocation). Read without a lock:
+     * it only sizes the courier tariff asked for, writes nothing and shows
+     * no cart content; the order quotes again from the cart it holds.
+     * Never creates a cart: on the stateless API cartSession() would mint a
+     * fresh empty cart and hide the real one.
      */
     private function cartItemValue(): int
     {
@@ -524,17 +528,7 @@ final readonly class FetchDeliveryRates
 
             $cart = resolve(CartSessionManager::class)->current();
 
-            if ($cart === null) {
-                return 0;
-            }
-
-            $total = 0;
-
-            foreach ($cart->lines as $line) {
-                $total += (int) $line->unit_price_amount * max(1, (int) $line->quantity);
-            }
-
-            return $total;
+            return $cart === null ? 0 : ShipmentItemValue::ofCart($cart);
         } catch (Throwable) {
             return 0;
         }

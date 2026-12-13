@@ -101,8 +101,9 @@ final class CartController extends Controller
 
         // The token's (or customer's) cart is looked up, or created, and
         // written in one transaction holding the owner and then the cart: a
-        // cart a login adopted meanwhile is refused (409), and a price or
-        // stock refusal rolls a cart created here back.
+        // cart a login adopted (CartChanged) or an order took (CartGone)
+        // meanwhile is refused (409), and a price or stock refusal rolls a
+        // cart created here, and the device's guest cart merged in, back.
         try {
             $response = $owner->write(function (Cart $cart) use ($purchasable, $quantity, $replace): JsonResponse {
                 NoPriceInCartCurrency::guard($cart, $purchasable);
@@ -117,8 +118,6 @@ final class CartController extends Controller
             }, create: []);
         } catch (InsufficientStockException) {
             return response()->json(['message' => 'Stok tidak mencukupi.'], 422);
-        } catch (CartCompletedException) {
-            return $this->cartOrdered();
         } catch (\InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -170,7 +169,7 @@ final class CartController extends Controller
         } catch (InsufficientStockException) {
             return response()->json(['message' => 'Stok tidak mencukupi.'], 422);
         } catch (CartCompletedException) {
-            return $this->cartOrdered();
+            throw CartGone::ordered();
         } catch (\InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -209,8 +208,6 @@ final class CartController extends Controller
             }, create: $this->legacyCreate($request));
         } catch (InsufficientStockException) {
             return response()->json(['message' => 'Stok tidak mencukupi.'], 422);
-        } catch (CartCompletedException) {
-            return $this->cartOrdered();
         }
 
         $this->forgetPayment($request);
@@ -225,19 +222,15 @@ final class CartController extends Controller
             return $this->missingCart();
         }
 
-        try {
-            $response = $owner->write(function (?Cart $cart) use ($line): JsonResponse {
-                if (! $cart instanceof Cart) {
-                    return $this->missingCart();
-                }
+        $response = $owner->write(function (?Cart $cart) use ($line): JsonResponse {
+            if (! $cart instanceof Cart) {
+                return $this->missingCart();
+            }
 
-                resolve(ChangeCartLines::class)->remove($cart, $line);
+            resolve(ChangeCartLines::class)->remove($cart, $line);
 
-                return $this->cartResponse($cart->refresh());
-            }, create: $this->legacyCreate($request));
-        } catch (CartCompletedException) {
-            return $this->cartOrdered();
-        }
+            return $this->cartResponse($cart->refresh());
+        }, create: $this->legacyCreate($request));
 
         $this->forgetPayment($request);
 
@@ -255,22 +248,18 @@ final class CartController extends Controller
             return $this->answer(null);
         }
 
-        try {
-            $response = $owner->write(function (?Cart $cart) use ($shown): JsonResponse {
-                $shown?->confirm($cart);
+        $response = $owner->write(function (?Cart $cart) use ($shown): JsonResponse {
+            $shown?->confirm($cart);
 
-                if (! $cart instanceof Cart) {
-                    // Nothing to clear is still a successful "empty cart".
-                    return $this->answer(null);
-                }
+            if (! $cart instanceof Cart) {
+                // Nothing to clear is still a successful "empty cart".
+                return $this->answer(null);
+            }
 
-                resolve(ChangeCartLines::class)->clear($cart);
+            resolve(ChangeCartLines::class)->clear($cart);
 
-                return $this->cartResponse($cart->refresh());
-            }, create: $shown instanceof ShownCart ? null : $this->legacyCreate($request));
-        } catch (CartCompletedException) {
-            return $this->cartOrdered();
-        }
+            return $this->cartResponse($cart->refresh());
+        }, create: $shown instanceof ShownCart ? null : $this->legacyCreate($request));
 
         $this->forgetPayment($request);
 
@@ -412,20 +401,14 @@ final class CartController extends Controller
 
     /**
      * Who the request acts for (CartOwner::app()): the customer, else the
-     * guest token; null with neither. With $absorb, a signed-in request
+     * guest token; null with neither. With $absorb, a signed-in write
      * merges the device's guest cart into the customer's first, as every
-     * account read and write did before it named the cart it showed.
+     * account write did before it named the cart it showed: in the write's
+     * transaction, so a refused write merges nothing.
      */
     private function owner(Request $request, bool $absorb): ?CartOwner
     {
-        $user = $this->actor($request);
-        $guestToken = $this->customerCart->tokenFrom($request);
-
-        if ($absorb && $user instanceof User) {
-            $this->customerCart->absorbGuest($user, $guestToken);
-        }
-
-        return CartOwner::app($user, $guestToken);
+        return CartOwner::app($this->actor($request), $this->customerCart->tokenFrom($request), $absorb);
     }
 
     /**
@@ -507,15 +490,6 @@ final class CartController extends Controller
         if ($user instanceof User) {
             $this->checkoutState->forget($user);
         }
-    }
-
-    /**
-     * The website or another device ordered this cart while the change
-     * waited for it: nothing changed.
-     */
-    private function cartOrdered(): JsonResponse
-    {
-        return response()->json(['message' => __('Keranjang ini sudah menjadi pesanan. Muat ulang halaman untuk melihat keranjangmu.')], 409);
     }
 
     private function missingCartToken(): JsonResponse

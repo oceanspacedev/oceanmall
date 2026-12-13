@@ -7,6 +7,7 @@ namespace Tests\Feature\Checkout;
 use App\Actions\Cart\ChangeCartLines;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\CartOwner;
 use App\Support\CustomerCart;
 use Closure;
 use Illuminate\Database\Events\QueryExecuted;
@@ -171,6 +172,32 @@ final class LoginMergeTest extends TestCase
         $this->assertSame([$this->kept->id => 1, $this->added->id => 2], $this->linesOf($customer), 'The item the other tab added was deleted with the session cart.');
         $this->assertFalse(Cart::query()->whereKey($session->id)->exists(), 'The merged session cart is gone.');
         $this->assertSame($customer->id, resolve(CartSessionManager::class)->current()?->id);
+    }
+
+    /**
+     * Another tab's first add created the guest cart for the browser session
+     * (under its session key) after this login read the session: the login's
+     * copy of the session names no cart, and SessionGuard gives the session
+     * a new id before it fires Login. The merge finds the cart by the key of
+     * the session the browser sent (its cookie) and the account adopts it.
+     * Before (round-25 review, finding 1), it searched the new id and found
+     * nothing. WebLoginMergePostgresTest replays it with two processes.
+     */
+    public function test_a_web_login_adopts_the_guest_cart_created_under_the_session_the_browser_sent(): void
+    {
+        $sessionId = Str::random(40);
+        $guest = Cart::query()->create(['currency_code' => shopper_currency(), 'metadata' => ['session_key' => CartOwner::sessionKey($sessionId)]]);
+        $guest->lines()->create(['purchasable_type' => $this->added->getMorphClass(), 'purchasable_id' => $this->added->id, 'quantity' => 2, 'unit_price_amount' => 50000]);
+
+        $this->withCookie((string) config('session.cookie'), $sessionId)
+            ->post('/login', ['email' => $this->user->email, 'password' => 'password'])
+            ->assertRedirect();
+
+        $this->assertAuthenticatedAs($this->user);
+        $this->assertNotSame($sessionId, session()->getId(), 'The login gave the session a new id.');
+        $this->assertSame($this->user->id, (int) $guest->fresh()->customer_id, 'The account adopted the guest cart.');
+        $this->assertSame([$this->added->id => 2], $this->linesOf($guest));
+        $this->assertSame($guest->id, resolve(CartSessionManager::class)->current()?->id, 'The signed-in session holds it.');
     }
 
     /**

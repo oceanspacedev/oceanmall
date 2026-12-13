@@ -232,6 +232,27 @@ final class CartLockOrderTest extends TestCase
         $this->assertCartLockedFirst('/^update "cart_checkouts"/', 'voiding the delivery for the old contents');
     }
 
+    /**
+     * A signed-in app read (GET /cart, the checkout read) of a cart that
+     * exists holds nothing of the account, so it waits for no other write
+     * of the customer; only a read that creates the cart holds the customer
+     * first (CartOwner::read()). Before (round-25 review, finding 5), both
+     * reads held the customer's users row on every call.
+     */
+    public function test_a_signed_in_app_read_of_an_existing_cart_holds_no_lock_of_the_account(): void
+    {
+        $statements = [];
+        DB::listen(static function (QueryExecuted $query) use (&$statements): void {
+            $statements[] = $query->sql;
+        });
+
+        $this->getJson('/api/v1/cart')->assertOk()->assertJsonPath('data.id', $this->cart->id);
+        $this->getJson('/api/v1/checkout')->assertOk()->assertJsonPath('data.cart.id', $this->cart->id);
+
+        $held = array_filter($statements, static fn (string $sql): bool => preg_match('/^select "id" from "users" where "users"\."id" = \? limit 1/', $sql) === 1);
+        $this->assertSame([], array_values($held), 'A read of the customer\'s existing cart holds the customer.');
+    }
+
     public function test_a_line_change_on_a_cart_ordered_meanwhile_changes_nothing(): void
     {
         $line = $this->cart->lines()->sole();

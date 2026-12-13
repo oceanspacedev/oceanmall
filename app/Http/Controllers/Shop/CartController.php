@@ -22,7 +22,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Shopper\Cart\Exceptions\CartCompletedException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
 
@@ -86,8 +85,6 @@ final class CartController extends Controller
             ]);
 
             return back()->withErrors(['cart' => 'Stok tidak mencukupi.']);
-        } catch (CartCompletedException) {
-            return $this->cartOrdered();
         } catch (\InvalidArgumentException $e) {
             Inertia::flash('toast', [
                 'type' => 'error',
@@ -141,8 +138,6 @@ final class CartController extends Controller
             ]);
 
             return back()->withErrors(['cart' => 'Stok tidak mencukupi.']);
-        } catch (CartCompletedException) {
-            return $this->cartOrdered();
         }
 
         if ($refused === false) {
@@ -183,8 +178,6 @@ final class CartController extends Controller
         } catch (ModelNotFoundException) {
             // A line of another cart: the page showed a cart the session no longer reads.
             throw new CartChanged;
-        } catch (CartCompletedException) {
-            return $this->cartOrdered();
         }
 
         if (! $removed) {
@@ -204,17 +197,13 @@ final class CartController extends Controller
     public function clear(Request $request): RedirectResponse
     {
         // Only the cart the page showed, checked once held (WebCart::confirmShown()).
-        try {
-            CartOwner::web()->write(static function (?Cart $cart) use ($request): void {
-                WebCart::confirmShown($request, $cart);
+        CartOwner::web()->write(static function (?Cart $cart) use ($request): void {
+            WebCart::confirmShown($request, $cart);
 
-                if ($cart instanceof Cart) {
-                    resolve(ChangeCartLines::class)->clear($cart);
-                }
-            });
-        } catch (CartCompletedException) {
-            return $this->cartOrdered();
-        }
+            if ($cart instanceof Cart) {
+                resolve(ChangeCartLines::class)->clear($cart);
+            }
+        });
 
         $this->invalidateCheckoutSession();
 
@@ -234,17 +223,5 @@ final class CartController extends Controller
     {
         ConfirmFirstAttempts::dropForm();
         session()->forget([CheckoutSession::KEY, 'stripe_order_number']);
-    }
-
-    /**
-     * Another tab or the app ordered this cart while the change waited for
-     * it: nothing changed.
-     */
-    private function cartOrdered(): RedirectResponse
-    {
-        $message = __('Keranjang ini sudah menjadi pesanan. Muat ulang halaman untuk melihat keranjangmu.');
-        Inertia::flash('toast', ['type' => 'error', 'message' => $message]);
-
-        return back()->withErrors(['cart' => $message]);
     }
 }

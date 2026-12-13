@@ -258,19 +258,23 @@ class AppServiceProvider extends ServiceProvider
 
             $customers = resolve(CustomerCart::class);
             $session = request()->session();
+            // The browser session the login came with: the session already
+            // has a new id here (SessionGuard gives it one before Login),
+            // but the browser's other tabs still send this one, and a first
+            // add in one of them created and holds its cart under it.
+            $sessionKey = CartOwner::requestSessionKey(request());
 
-            // The customer, then the guest's browser session (CartLock), then
-            // the session's cart: a first add of this session creating its
-            // cart meanwhile is waited for, and its cart merged too (found
-            // by its session key before the session saved its id).
-            $unpriced = DB::transaction(static function () use ($customers, $session, $event): array {
+            // The customer, then that browser session (CartLock), then the
+            // session's cart: a first add of the session still writing is
+            // waited for, and its cart is found by its session key, as is
+            // one committed after this request read the session.
+            $unpriced = DB::transaction(static function () use ($customers, $session, $sessionKey, $event): array {
                 CartLock::holdCustomer($event->user);
-                $sessionKey = CartOwner::sessionKey($session->getId());
                 CartLock::holdBrowserSession($sessionKey);
                 $cartId = $session->get((string) config('shopper.cart.session.key', 'shopper_cart'));
-                $sessionCart = ($cartId ? Cart::query()->find($cartId) : null) ?? $customers->findForSession($sessionKey);
+                $held = is_numeric($cartId) ? Cart::query()->whereNull('completed_at')->find((int) $cartId) : null;
 
-                return $customers->mergeSessionCart($event->user, $sessionCart);
+                return $customers->mergeSessionCart($event->user, $held ?? $customers->findForSession($sessionKey));
             });
 
             // Guest lines the account's cart cannot price stay on the guest cart.

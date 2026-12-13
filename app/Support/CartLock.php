@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Models\User;
+use Illuminate\Database\DatabaseTransactionRecord;
+use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 use Shopper\Cart\Models\Cart;
+use WeakMap;
 
 /**
  * The one point where writes to a cart line up.
@@ -20,8 +23,12 @@ use Shopper\Cart\Models\Cart;
  * writes nothing may instead read the owner, coupon and lines from one
  * snapshot without a lock (CartOwner::snapshot()), and a read of the
  * signed-in customer's own cart skips the cart lock (that cart never
- * changes hands; page loads wait for no order). A guest cart is created
- * holding its owner key, before any lookup of it.
+ * changes hands; page loads wait for no order) and, while the cart exists,
+ * the customer's lock too: only a read that creates the cart holds the
+ * owner. A guest cart is created holding its owner key, before any lookup
+ * of it. A write that finds its cart ordered once it holds it writes
+ * nothing and answers CartGone::ordered() (app 409; web, the cart page
+ * with the `cart` error), whichever route asked.
  *
  * Global lock order (PostgreSQL deadlocks):
  *
@@ -41,11 +48,14 @@ use Shopper\Cart\Models\Cart;
  *
  * Steps 0 and 1 are never taken once a cart is held (an owner key after a
  * cart closes a cycle with Buy Now, which holds the key and waits for the
- * cart): this process refuses it (LogicException, guardPrefix()). A second
- * writer on the same cart waits at step 2 holding at most its owner, so it
- * never holds a row the first one needs. Shopper's CreateOrderFromCartAction
- * locks the cart row again later in the order transaction, which a
- * transaction that already holds it passes straight through.
+ * cart): this process refuses it (LogicException, guardPrefix()). It notes
+ * what each transaction and savepoint holds as PostgreSQL keeps it: a
+ * savepoint's locks stay with the transaction once it commits and go when
+ * it rolls back (record(), heldFrames()). A second writer on the same cart
+ * waits at step 2 holding at most its owner, so it never holds a row the
+ * first one needs. Shopper's CreateOrderFromCartAction locks the cart row
+ * again later in the order transaction, which a transaction that already
+ * holds it passes straight through.
  *
  * The paths, and how each keeps the invariant:
  *
@@ -71,21 +81,39 @@ use Shopper\Cart\Models\Cart;
  *     which every owner change moves on: forgetDelivery()); place order and
  *     a card's return (CreateOrder::hold(): buyer, cart, owner checked as
  *     held, a guest cart taken for the buyer);
- *   - login (the Login listener, CustomerCart::mergeSessionCart()): the
- *     merge below.
+ *   - login (the Login listener, CustomerCart::mergeSessionCart()):
+ *     customer, then the browser session the request came with
+ *     (CartOwner::requestSessionKey(): the cookie's session id, since
+ *     Laravel gives the session a new id before it fires Login), then the
+ *     session's open cart, else the guest cart created under that key (a
+ *     first add of another tab, committed after the login read the
+ *     session or waited for at the key); then the merge below;
+ *   - payment confirmation pre-checks (Shop\CheckoutController::
+ *     livePurchase()) and a quote asked without a goods value
+ *     (FetchDeliveryRates::cartItemValue(), reached by no request path):
+ *     unlocked reads of the session's cart that write nothing and show
+ *     nothing; the order holds the cart and checks it again as held.
  *
  *   App API (CartOwner::app(): the customer, or the X-Cart-Token for a guest)
  *   - GET /cart, add, line quantity, line removal, empty cart, coupon on /
  *     off (Api\V1\CartController): CartOwner::write() or read(), the
  *     answer serialized inside; a screen's cart (ShownCart) is checked as
  *     held; a guest cart a login adopted while the write waited is refused
- *     (409, CartChanged), never written as the account's;
+ *     (409, CartChanged), never written as the account's; a signed-in
+ *     write merges the device's guest cart (its X-Cart-Token) into the
+ *     account's in the write's transaction, customer then carts in id
+ *     order, so a refused write merges nothing; a signed-in GET /cart
+ *     merges it first (CustomerCart::absorbGuest(), its own transaction:
+ *     customer, carts) only when the token still has a guest cart, and
+ *     its read holds the customer only to create the cart;
  *   - GET /cart?read_only=1: CartOwner::snapshot(), owner, coupon and lines
  *     from one snapshot, the owner checked before and after the answer;
  *   - Buy Now (BuyNow): customer, token, carts in id order, absorb, replace,
  *     answer, one transaction;
- *   - checkout read, address save, courier pick, place order
- *     (Api\V1\CheckoutController): as on web, for the customer;
+ *   - checkout read (CartOwner::read() with create: no lock while the
+ *     customer's cart exists, the customer held to create it), address
+ *     save, courier pick, place order (Api\V1\CheckoutController): as on
+ *     web, for the customer;
  *   - login and register (AuthController), a signed-in request with a guest
  *     token: CustomerCart::merge(), customer then both carts in id order,
  *     each read again as held (the guest cart still a guest's, open), lines
@@ -102,12 +130,16 @@ final class CartLock
     private const int OWNER_KEY_LOCK = 41_001;
 
     /**
-     * What this process holds in the transaction open on each connection,
-     * by transaction level: the guard of the order above.
+     * What this process holds, by the transaction or savepoint that took it
+     * (Laravel's record of it): the guard of the order above. A frame counts
+     * while its record is open or committed into a transaction still open
+     * (PostgreSQL keeps a released savepoint's locks in the transaction
+     * around it); a savepoint rolled back drops its record, and PostgreSQL
+     * its locks, with it.
      *
-     * @var array<string, array<int, array{customers: array<int, true>, keys: array<string, true>, carts: bool}>>
+     * @var WeakMap<DatabaseTransactionRecord, array{customers: array<int, true>, keys: array<string, true>, carts: bool}>|null
      */
-    private static array $held = [];
+    private static ?WeakMap $frames = null;
 
     /**
      * Holds the customer's users row until the transaction ends, before any
@@ -257,7 +289,7 @@ final class CartLock
      */
     private static function guardPrefix(string $what, bool $keys): void
     {
-        foreach (self::$held[DB::connection()->getName()] ?? [] as $held) {
+        foreach (self::heldFrames() as $held) {
             if ($held['carts'] || ($keys && $held['keys'] !== [])) {
                 throw new LogicException("CartLock: {$what} is held before any cart".($keys ? ' and any owner key' : '').' (the global lock order), never after.');
             }
@@ -269,7 +301,7 @@ final class CartLock
      */
     private static function holds(string $kind, int|string $id): bool
     {
-        foreach (self::$held[DB::connection()->getName()] ?? [] as $held) {
+        foreach (self::heldFrames() as $held) {
             if (isset($held[$kind][$id])) {
                 return true;
             }
@@ -279,38 +311,62 @@ final class CartLock
     }
 
     /**
-     * Notes what the transaction now holds, until it (or the savepoint it
-     * was taken in) ends. A transaction the test suite wraps every test in
-     * runs commit callbacks at once: nothing is noted for it.
+     * Notes what the innermost transaction or savepoint now holds. Nothing
+     * is noted outside a transaction Laravel runs callbacks for (the one the
+     * test suite wraps every test in).
      *
      * @param  'customers'|'keys'|'carts'  $kind
      */
     private static function record(string $kind, int|string|bool $id): void
     {
         $connection = DB::connection()->getName();
-        $level = DB::transactionLevel();
+        $current = self::transactions()->callbackApplicableTransactions()->last(
+            static fn (DatabaseTransactionRecord $record): bool => $record->connection === $connection,
+        );
 
-        if (! isset(self::$held[$connection][$level])) {
-            $ranAtOnce = false;
-            DB::afterCommit(static function () use ($connection, &$ranAtOnce): void {
-                $ranAtOnce = true;
-                unset(self::$held[$connection]);
-            });
-
-            if ($ranAtOnce) {
-                return;
-            }
-
-            DB::afterRollBack(static function () use ($connection, $level): void {
-                unset(self::$held[$connection][$level]);
-            });
-            self::$held[$connection][$level] = ['customers' => [], 'keys' => [], 'carts' => false];
+        if (! $current instanceof DatabaseTransactionRecord) {
+            return;
         }
+
+        self::$frames ??= new WeakMap;
+        $frame = self::$frames[$current] ?? ['customers' => [], 'keys' => [], 'carts' => false];
 
         if ($kind === 'carts') {
-            self::$held[$connection][$level]['carts'] = true;
+            $frame['carts'] = true;
         } else {
-            self::$held[$connection][$level][$kind][$id] = true;
+            $frame[$kind][$id] = true;
         }
+
+        self::$frames[$current] = $frame;
+    }
+
+    /**
+     * The frames of the connection's transaction and of its savepoints
+     * that still hold their locks: open, or committed into it (released).
+     *
+     * @return list<array{customers: array<int, true>, keys: array<string, true>, carts: bool}>
+     */
+    private static function heldFrames(): array
+    {
+        if (self::$frames === null) {
+            return [];
+        }
+
+        $connection = DB::connection()->getName();
+        $manager = self::transactions();
+        $held = [];
+
+        foreach ([...$manager->callbackApplicableTransactions(), ...$manager->getCommittedTransactions()] as $record) {
+            if ($record->connection === $connection && isset(self::$frames[$record])) {
+                $held[] = self::$frames[$record];
+            }
+        }
+
+        return $held;
+    }
+
+    private static function transactions(): DatabaseTransactionsManager
+    {
+        return app('db.transactions');
     }
 }

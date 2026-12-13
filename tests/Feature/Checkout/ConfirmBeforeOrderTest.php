@@ -12,7 +12,9 @@ use App\Payment\ConfirmFirstAttempts;
 use App\Payment\Contracts\ConfirmsBeforeOrder;
 use App\Payment\Drivers\ConfirmFirstStripeDriver;
 use App\Support\OrderPaymentType;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -32,6 +34,7 @@ use Shopper\Core\Models\Price;
 use Shopper\Core\Models\Zone;
 use Shopper\Payment\Facades\Payment;
 use Tests\Support\CardPayDriver;
+use Tests\Support\StockLocks;
 use Tests\TestCase;
 
 /**
@@ -604,6 +607,52 @@ final class ConfirmBeforeOrderTest extends TestCase
             ->assertSessionHasErrors('payment');
 
         $this->assertSame(0, Order::query()->count());
+    }
+
+    /**
+     * A courier the release before stored without its allocation plan (the
+     * plan could not be made then): the return plans the order inside its
+     * transaction, after the cart lock. A plan that locked the stock history
+     * there, before the order locked the product, took the two locks in the
+     * opposite order of another buyer's order of the same product, and
+     * PostgreSQL aborted one of them (40P01) with the card already charged.
+     * The return locks the stock only where every order does: after its item
+     * is written, under the product lock (LockingStockReserver).
+     */
+    public function test_a_card_return_for_a_delivery_stored_without_a_plan_locks_no_stock_before_the_product(): void
+    {
+        $this->checkoutUntilPayment();
+        CartCheckout::query()->sole()->update(['allocation_plan' => null]);
+        $this->post(route('shop.checkout.prepare-payment'), ['payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
+        $statements = [];
+        DB::listen(static function (QueryExecuted $query) use (&$statements): void {
+            $statements[] = $query->sql;
+        });
+
+        $response = $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']));
+
+        $order = Order::query()->sole();
+        $response->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
+        $item = $this->firstIndex($statements, '/^insert into "'.shopper_table('order_items').'"/');
+        $stockLock = $this->firstIndex($statements, StockLocks::pattern());
+        $this->assertIsInt($item);
+        $this->assertIsInt($stockLock, 'The order reserves the stock under its lock.');
+        $this->assertGreaterThan($item, $stockLock, 'No stock row is locked before the order locks the product: '.$statements[$stockLock]);
+        $this->assertSame(9, $order->items()->sole()->product->stockInventory($this->inventory->id));
+    }
+
+    /**
+     * @param  list<string>  $statements
+     */
+    private function firstIndex(array $statements, string $pattern): ?int
+    {
+        foreach ($statements as $index => $sql) {
+            if (preg_match($pattern, $sql) === 1) {
+                return $index;
+            }
+        }
+
+        return null;
     }
 
     private function setLinePrice(int $amount): void

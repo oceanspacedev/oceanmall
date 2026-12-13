@@ -20,6 +20,7 @@ use Shopper\Core\Models\Order;
 use Tests\Feature\E2E\VendorPackageTier\Support\Concerns\InteractsWithBrowserSession;
 use Tests\Feature\E2E\VendorPackageTier\Support\KomerceHttpFakeBuilder;
 use Tests\Feature\E2E\VendorPackageTier\Support\VendorPackageTierTestCase;
+use Tests\Support\LegacyCheckoutPayment;
 
 /**
  * Applying the coupon the cart already has, for the same discount, changes
@@ -106,12 +107,8 @@ final class SameCouponKeepsTheCheckoutTest extends VendorPackageTierTestCase
         $this->apiSaveShippingAddress($buyer)->assertOk();
         $this->apiAs($buyer)->postJson('/api/v1/cart/coupon', ['code' => 'A10'])->assertOk();
         $confirmed = $this->apiPickShippingOption($buyer, 'jne:JNEFlat')->assertOk()->json('data');
-        // Refused for a stale total: the app's method is remembered for this version.
-        $this->apiAs($buyer)->postJson('/api/v1/checkout/place-order', [
-            'payment_method_id' => $this->manual(),
-            'expected_total' => 1,
-            'checkout_revision' => $confirmed['checkout_revision'],
-        ])->assertUnprocessable();
+        // A method the previous release remembered for this version.
+        LegacyCheckoutPayment::remember($buyer, ['id' => $this->manual(), 'title' => 'Transfer Bank Manual'], CartCheckout::of(Cart::query()->sole()));
 
         $this->apiAs($buyer)->postJson('/api/v1/cart/coupon', ['code' => 'A10'])->assertOk()
             ->assertJsonPath('data.coupon_code', 'A10');

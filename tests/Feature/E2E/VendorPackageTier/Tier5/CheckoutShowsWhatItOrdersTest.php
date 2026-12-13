@@ -20,6 +20,7 @@ use Shopper\Core\Models\Discount;
 use Tests\Feature\E2E\VendorPackageTier\Support\Concerns\InteractsWithBrowserSession;
 use Tests\Feature\E2E\VendorPackageTier\Support\KomerceHttpFakeBuilder;
 use Tests\Feature\E2E\VendorPackageTier\Support\VendorPackageTierTestCase;
+use Tests\Support\LegacyCheckoutPayment;
 
 /**
  * The payment step offers only the checkout the buyer saw. A courier is
@@ -186,12 +187,8 @@ final class CheckoutShowsWhatItOrdersTest extends VendorPackageTierTestCase
         $shown = $this->apiPickShippingOption($buyer, 'jne:JNEFlat')->assertOk()->json('data');
         $this->coupon('HEMAT10');
 
-        // Refused for a total the cart no longer has: the method is remembered for this version.
-        $this->apiAs($buyer)->postJson('/api/v1/checkout/place-order', [
-            'payment_method_id' => $this->manual(),
-            'expected_total' => 1,
-            'checkout_revision' => $shown['checkout_revision'],
-        ])->assertUnprocessable();
+        // A method the previous release remembered for this version.
+        LegacyCheckoutPayment::remember($buyer, ['id' => $this->manual(), 'title' => 'Transfer Bank Manual'], CartCheckout::of(Cart::query()->sole()));
         $this->assertSame($this->manual(), $this->apiLoadCheckout($buyer)->assertOk()->json('data.payment.id'));
 
         $this->apiAs($buyer)->postJson('/api/v1/cart/coupon', ['code' => 'HEMAT10'])->assertOk();

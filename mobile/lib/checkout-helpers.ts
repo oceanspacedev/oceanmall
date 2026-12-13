@@ -206,9 +206,10 @@ export function shippingOptionBody<
  * checkout version: once the revision moves on (another courier, address or coupon here, on the
  * website or on another device) the screen shows only what the server holds for the new version,
  * usually nothing, so a method picked for the previous delivery is never submitted for the new
- * one. Within one version the screen also follows a method the server changed (an order refused
- * on another device remembers its method), and keeps the buyer's own tap only while the server
- * answers the same method (`serverMethodId`: what the previous answer held) as before.
+ * one. Within one version the screen also follows a method the server changed (servers before
+ * 2026-12 remembered the method of a refused order), and keeps the buyer's own tap while the
+ * server answers the same method (`serverMethodId`: what the previous answer held, now always
+ * none) as before.
  */
 export function paymentSelectionAfter(
   current: {

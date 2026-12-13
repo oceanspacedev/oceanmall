@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Cart\ApplyCartCoupon;
+use App\Actions\Cart\ChangeCartLines;
 use App\Actions\Cart\CouponOutcome;
 use App\Actions\Cart\RefreshCartLines;
 use App\Actions\Cart\RemoveCartCoupon;
 use App\Http\Controllers\Controller;
-use App\Models\CartCheckout;
 use App\Models\DiscountRedemption;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -20,6 +20,7 @@ use App\Support\CustomerCheckoutState;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Shopper\Cart\CartManager;
+use Shopper\Cart\Exceptions\CartCompletedException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Exceptions\InvalidDiscountException;
 use Shopper\Cart\Models\Cart;
@@ -94,30 +95,22 @@ final class CartController extends Controller
             return response()->json(['message' => 'Harga produk belum tersedia.'], 422);
         }
         $quantity = (int) ($data['quantity'] ?? 1);
-        $existing = $cart->lines()
-            ->where('purchasable_type', $purchasable->getMorphClass())
-            ->where('purchasable_id', $purchasable->getKey())
-            ->first();
-
-        if (! ($data['replace'] ?? false) && $existing && $existing->quantity + $quantity > CustomerCart::MAX_LINE_QUANTITY) {
-            return response()->json([
-                'message' => 'Maksimal '.CustomerCart::MAX_LINE_QUANTITY.' per produk dalam keranjang.',
-            ], 422);
-        }
 
         try {
-            if (($data['replace'] ?? false) && $existing) {
-                resolve(CartManager::class)->update($cart, $existing->id, ['quantity' => $quantity]);
+            if ($data['replace'] ?? false) {
+                resolve(ChangeCartLines::class)->set($cart, $purchasable, $quantity);
             } else {
-                resolve(CartManager::class)->add($cart, $purchasable, $quantity);
+                resolve(ChangeCartLines::class)->add($cart, $purchasable, $quantity);
             }
         } catch (InsufficientStockException) {
             return response()->json(['message' => 'Stok tidak mencukupi.'], 422);
+        } catch (CartCompletedException) {
+            return $this->cartOrdered();
         } catch (\InvalidArgumentException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        $this->forgetCheckout($request, $cart);
+        $this->forgetPayment($request);
 
         return $this->cartResponse($cart->refresh());
     }
@@ -140,12 +133,14 @@ final class CartController extends Controller
         }
 
         try {
-            resolve(CartManager::class)->update($cart, $line, ['quantity' => (int) $data['quantity']]);
+            resolve(ChangeCartLines::class)->update($cart, $line, (int) $data['quantity']);
         } catch (InsufficientStockException) {
             return response()->json(['message' => 'Stok tidak mencukupi.'], 422);
+        } catch (CartCompletedException) {
+            return $this->cartOrdered();
         }
 
-        $this->forgetCheckout($request, $cart);
+        $this->forgetPayment($request);
 
         return $this->cartResponse($cart->refresh());
     }
@@ -157,13 +152,13 @@ final class CartController extends Controller
             return $this->missingCart();
         }
 
-        resolve(CartManager::class)->remove($cart, $line);
-
-        if ($cart->lines()->count() === 0 && filled($cart->coupon_code)) {
-            $cart->forceFill(['coupon_code' => null])->save();
+        try {
+            resolve(ChangeCartLines::class)->remove($cart, $line);
+        } catch (CartCompletedException) {
+            return $this->cartOrdered();
         }
 
-        $this->forgetCheckout($request, $cart);
+        $this->forgetPayment($request);
 
         return $this->cartResponse($cart->refresh());
     }
@@ -176,9 +171,13 @@ final class CartController extends Controller
             return response()->json(['data' => $this->presenter->emptyCart()]);
         }
 
-        resolve(CartManager::class)->clear($cart);
-        $cart->forceFill(['coupon_code' => null])->save();
-        $this->forgetCheckout($request, $cart);
+        try {
+            resolve(ChangeCartLines::class)->clear($cart);
+        } catch (CartCompletedException) {
+            return $this->cartOrdered();
+        }
+
+        $this->forgetPayment($request);
 
         return $this->cartResponse($cart->refresh());
     }
@@ -252,11 +251,11 @@ final class CartController extends Controller
     private function cartResponse(Cart $cart): JsonResponse
     {
         $cart->load(['lines.purchasable']);
+        $notices = resolve(RefreshCartLines::class)->handle($cart);
         $cart->lines->loadMorph('purchasable', [
             ProductVariant::class => ['media', 'product.media'],
             Product::class => ['media'],
         ]);
-        $notices = resolve(RefreshCartLines::class)->handle($cart);
         $context = $cart->lines->isEmpty()
             ? null
             : resolve(CartManager::class)->calculate($cart);
@@ -302,20 +301,25 @@ final class CartController extends Controller
     }
 
     /**
-     * The cart changed: the delivery and payment picked for its old contents are void.
+     * The cart changed (a line change voided the delivery with it, see
+     * ChangeCartLines; a coupon change, ApplyCartCoupon): the payment method
+     * picked for its old total is void too.
      */
-    private function forgetCheckout(Request $request, Cart $cart): void
-    {
-        CartCheckout::forgetDelivery($cart);
-        $this->forgetPayment($request);
-    }
-
     private function forgetPayment(Request $request): void
     {
         $user = $this->actor($request);
         if ($user instanceof User) {
             $this->checkoutState->forget($user);
         }
+    }
+
+    /**
+     * The website or another device ordered this cart while the change
+     * waited for it: nothing changed.
+     */
+    private function cartOrdered(): JsonResponse
+    {
+        return response()->json(['message' => __('Keranjang ini sudah menjadi pesanan. Muat ulang halaman untuk melihat keranjangmu.')], 409);
     }
 
     private function missingCartToken(): JsonResponse

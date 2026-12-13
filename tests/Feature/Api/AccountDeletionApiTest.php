@@ -17,6 +17,7 @@ use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\Review;
+use Tests\Support\LegacyCheckoutPayment;
 use Tests\TestCase;
 
 final class AccountDeletionApiTest extends TestCase
@@ -117,7 +118,7 @@ final class AccountDeletionApiTest extends TestCase
             'type' => 'test',
             'data' => ['title' => 'Halo'],
         ]);
-        resolve(CustomerCheckoutState::class)->putPayment($user, ['id' => 1, 'title' => 'Transfer Bank'], CartCheckout::of($openCart));
+        LegacyCheckoutPayment::remember($user, ['id' => 1, 'title' => 'Transfer Bank'], CartCheckout::of($openCart));
 
         $this->withToken($token)
             ->deleteJson('/api/v1/auth/me', ['password' => 'password'])

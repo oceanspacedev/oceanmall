@@ -1261,15 +1261,12 @@ $runCase('TC-CHK-008', static function () use ($assertOrFail, $http, &$checkoutS
         ],
     ]);
 
-    // Only an order this run created counts: the one the success redirect
-    // names, or else the one order the account did not list before. A
-    // refused order redirects back to checkout and creates none.
+    // Only the order this submit created counts: the one its success
+    // redirect names. A refused order redirects back to checkout and creates
+    // none; an order another session put on the QA account meanwhile is not
+    // named by this answer and never counts.
     $location = (string) ($place->header('Location') ?? '');
     $orderId = preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m) ? (int) $m[1] : null;
-    if ($orderId === null) {
-        $created = array_values(array_diff(accountOrderIds($http) ?? [], $ordersBefore));
-        $orderId = count($created) === 1 ? $created[0] : null;
-    }
     $ok = in_array($place->status(), [200, 302, 303], true) && $orderId !== null && ! in_array($orderId, $ordersBefore, true);
     $assertOrFail('TC-CHK-008', $ok, 'new unpaid order placed', 'HTTP '.$place->status().' order_id='.json_encode($orderId).' loc='.$location, $place, 'checkout');
 });

@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Shop;
 
 use App\Actions\Cart\AddToCart;
+use App\Actions\Cart\ChangeCartLines;
 use App\Actions\Cart\RefreshCartLines;
 use App\CheckoutSession;
 use App\Http\Controllers\Controller;
-use App\Models\CartCheckout;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Payment\ConfirmFirstAttempts;
@@ -19,6 +19,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Shopper\Cart\CartManager;
 use Shopper\Cart\CartSessionManager;
+use Shopper\Cart\Exceptions\CartCompletedException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 
 final class CartController extends Controller
@@ -27,13 +28,12 @@ final class CartController extends Controller
     {
         $cart = resolve(CartSessionManager::class)->current();
 
-        $cart?->load(['lines.purchasable']);
+        $notices = $cart ? resolve(RefreshCartLines::class)->handle($cart) : [];
         $cart?->lines->loadMorph('purchasable', [
             ProductVariant::class => ['media', 'product.media'],
             Product::class => ['media'],
         ]);
 
-        $notices = $cart ? resolve(RefreshCartLines::class)->handle($cart) : [];
         if ($notices !== []) {
             Inertia::flash('toast', ['type' => 'info', 'message' => implode(' ', $notices)]);
         }
@@ -75,6 +75,8 @@ final class CartController extends Controller
             ]);
 
             return back()->withErrors(['cart' => 'Stok tidak mencukupi.']);
+        } catch (CartCompletedException) {
+            return $this->cartOrdered();
         } catch (\InvalidArgumentException $e) {
             Inertia::flash('toast', [
                 'type' => 'error',
@@ -118,9 +120,7 @@ final class CartController extends Controller
         }
 
         try {
-            resolve(CartManager::class)->update($cart, $line, [
-                'quantity' => (int) $data['quantity'],
-            ]);
+            resolve(ChangeCartLines::class)->update($cart, $line, (int) $data['quantity']);
         } catch (InsufficientStockException) {
             Inertia::flash('toast', [
                 'type' => 'error',
@@ -128,6 +128,8 @@ final class CartController extends Controller
             ]);
 
             return back()->withErrors(['cart' => 'Stok tidak mencukupi.']);
+        } catch (CartCompletedException) {
+            return $this->cartOrdered();
         }
 
         $this->invalidateCheckoutSession();
@@ -148,10 +150,10 @@ final class CartController extends Controller
             return back();
         }
 
-        resolve(CartManager::class)->remove($cart, $line);
-
-        if ($cart->lines()->count() === 0 && filled($cart->coupon_code)) {
-            $cart->forceFill(['coupon_code' => null])->save();
+        try {
+            resolve(ChangeCartLines::class)->remove($cart, $line);
+        } catch (CartCompletedException) {
+            return $this->cartOrdered();
         }
 
         $this->invalidateCheckoutSession();
@@ -169,8 +171,11 @@ final class CartController extends Controller
         $cart = resolve(CartSessionManager::class)->current();
 
         if ($cart) {
-            resolve(CartManager::class)->clear($cart);
-            $cart->forceFill(['coupon_code' => null])->save();
+            try {
+                resolve(ChangeCartLines::class)->clear($cart);
+            } catch (CartCompletedException) {
+                return $this->cartOrdered();
+            }
         }
 
         $this->invalidateCheckoutSession();
@@ -184,16 +189,24 @@ final class CartController extends Controller
     }
 
     /**
-     * The cart changed: the delivery and payment picked for its old contents
-     * are void. The address stays.
+     * The cart changed (ChangeCartLines voided the delivery picked for its
+     * old contents): so is the payment picked for them. The address stays.
      */
     private function invalidateCheckoutSession(): void
     {
         ConfirmFirstAttempts::dropForm();
         session()->forget([CheckoutSession::KEY, 'stripe_order_number']);
+    }
 
-        if ($cart = resolve(CartSessionManager::class)->current()) {
-            CartCheckout::forgetDelivery($cart);
-        }
+    /**
+     * Another tab or the app ordered this cart while the change waited for
+     * it: nothing changed.
+     */
+    private function cartOrdered(): RedirectResponse
+    {
+        $message = __('Keranjang ini sudah menjadi pesanan. Muat ulang halaman untuk melihat keranjangmu.');
+        Inertia::flash('toast', ['type' => 'error', 'message' => $message]);
+
+        return back()->withErrors(['cart' => $message]);
     }
 }

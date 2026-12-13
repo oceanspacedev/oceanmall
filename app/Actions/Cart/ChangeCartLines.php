@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Cart;
+
+use App\Models\CartCheckout;
+use App\Support\CartLock;
+use App\Support\CustomerCart;
+use Closure;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+use Shopper\Cart\CartManager;
+use Shopper\Cart\Exceptions\CartCompletedException;
+use Shopper\Cart\Exceptions\InsufficientStockException;
+use Shopper\Cart\Models\Cart;
+use Shopper\Cart\Models\CartLine;
+use Shopper\Core\Contracts\Priceable;
+
+/**
+ * Adds, changes and removes a cart's lines (web and app) in a transaction
+ * that holds the cart row first (CartLock), on the cart as stored then, and
+ * voids the delivery picked for its old contents in the same transaction.
+ *
+ * Removing a line deletes its coupon adjustments with it (the foreign key
+ * cascades), and an order or a coupon change rewrites those adjustments: a
+ * removal that locked the line before the cart could wait on an adjustment
+ * the order held while the order waited on that line (PostgreSQL 40P01).
+ * Here a line change on a cart being ordered waits for the order holding
+ * nothing, then finds the cart ordered and changes nothing.
+ */
+final readonly class ChangeCartLines
+{
+    public function __construct(
+        private CartManager $manager,
+    ) {}
+
+    /**
+     * Adds the quantity to the cart's line of this product, at most
+     * CustomerCart::MAX_LINE_QUANTITY on the line.
+     *
+     * @throws InvalidArgumentException
+     * @throws InsufficientStockException
+     * @throws CartCompletedException
+     */
+    public function add(Cart $cart, Model&Priceable $purchasable, int $quantity): CartLine
+    {
+        return $this->change($cart, function (Cart $cart) use ($purchasable, $quantity): CartLine {
+            if ((int) $this->lineOf($cart, $purchasable)?->quantity + $quantity > CustomerCart::MAX_LINE_QUANTITY) {
+                throw new InvalidArgumentException('Maksimal '.CustomerCart::MAX_LINE_QUANTITY.' per produk dalam keranjang.');
+            }
+
+            return $this->manager->add($cart, $purchasable, $quantity);
+        });
+    }
+
+    /**
+     * Sets the cart's line of this product to exactly this quantity ("buy now").
+     *
+     * @throws InsufficientStockException
+     * @throws CartCompletedException
+     */
+    public function set(Cart $cart, Model&Priceable $purchasable, int $quantity): CartLine
+    {
+        return $this->change($cart, function (Cart $cart) use ($purchasable, $quantity): CartLine {
+            $line = $this->lineOf($cart, $purchasable);
+
+            return $line instanceof CartLine
+                ? $this->manager->update($cart, $line->id, ['quantity' => $quantity])
+                : $this->manager->add($cart, $purchasable, $quantity);
+        });
+    }
+
+    /**
+     * @throws InsufficientStockException
+     * @throws CartCompletedException
+     */
+    public function update(Cart $cart, int $lineId, int $quantity): CartLine
+    {
+        return $this->change($cart, fn (Cart $cart): CartLine => $this->manager->update($cart, $lineId, ['quantity' => $quantity]));
+    }
+
+    /**
+     * Removes the line; the cart's coupon goes with its last line.
+     *
+     * @throws CartCompletedException
+     */
+    public function remove(Cart $cart, int $lineId): void
+    {
+        $this->change($cart, function (Cart $cart) use ($lineId): void {
+            $this->manager->remove($cart, $lineId);
+
+            if (! $cart->lines()->exists() && filled($cart->coupon_code)) {
+                $cart->forceFill(['coupon_code' => null])->save();
+            }
+        });
+    }
+
+    /**
+     * Removes every line and the coupon.
+     *
+     * @throws CartCompletedException
+     */
+    public function clear(Cart $cart): void
+    {
+        $this->change($cart, function (Cart $cart): void {
+            $this->manager->clear($cart);
+            $cart->forceFill(['coupon_code' => null])->save();
+        });
+    }
+
+    /**
+     * @template T
+     *
+     * @param  Closure(Cart): T  $change
+     * @return T
+     */
+    private function change(Cart $cart, Closure $change): mixed
+    {
+        return DB::transaction(static function () use ($cart, $change): mixed {
+            CartLock::hold($cart);
+            $cart->refresh();
+
+            if ($cart->isCompleted()) {
+                throw new CartCompletedException;
+            }
+
+            $result = $change($cart);
+            CartCheckout::forgetDelivery($cart);
+
+            return $result;
+        });
+    }
+
+    private function lineOf(Cart $cart, Model $purchasable): ?CartLine
+    {
+        $line = $cart->lines()
+            ->where('purchasable_type', $purchasable->getMorphClass())
+            ->where('purchasable_id', $purchasable->getKey())
+            ->first();
+
+        return $line instanceof CartLine ? $line : null;
+    }
+}

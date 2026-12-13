@@ -9,9 +9,11 @@ use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Models\User;
 use App\Shipping\SelectedRate;
+use App\Support\CustomerCheckoutState;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\AddressType;
 use Shopper\Core\Enum\DiscountApplyTo;
@@ -23,6 +25,7 @@ use Shopper\Core\Models\Order;
 use Tests\Feature\E2E\VendorPackageTier\Support\Concerns\InteractsWithBrowserSession;
 use Tests\Feature\E2E\VendorPackageTier\Support\KomerceHttpFakeBuilder;
 use Tests\Feature\E2E\VendorPackageTier\Support\VendorPackageTierTestCase;
+use Tests\Support\LegacyCheckoutPayment;
 
 /**
  * An order ships to the delivery the buyer's confirmation screen showed. The
@@ -174,15 +177,11 @@ final class PlaceOrderOrdersTheConfirmedCheckoutTest extends VendorPackageTierTe
 
     public function test_a_payment_the_app_remembered_is_forgotten_once_the_web_changes_the_delivery(): void
     {
-        [$buyer, $shown] = $this->appBuyerWhoPicked();
+        [$buyer] = $this->appBuyerWhoPicked();
         $manual = $this->fixtures->paymentMethods['manual']->id;
 
-        // Submitted for a total the cart no longer has: refused, the method is remembered.
-        $this->apiAs($buyer)->postJson('/api/v1/checkout/place-order', [
-            'payment_method_id' => $manual,
-            'expected_total' => $this->shownTotal($shown) + 1,
-            'checkout_revision' => $shown['checkout_revision'] ?? null,
-        ])->assertUnprocessable();
+        // A method the previous release remembered for this version.
+        LegacyCheckoutPayment::remember($buyer, ['id' => $manual, 'title' => 'Transfer Bank Manual'], CartCheckout::of(Cart::query()->sole()));
         $this->assertSame($manual, $this->apiLoadCheckout($buyer)->assertOk()->json('data.payment.id'));
 
         $this->webPicksAnotherStreet($buyer);
@@ -190,6 +189,69 @@ final class PlaceOrderOrdersTheConfirmedCheckoutTest extends VendorPackageTierTe
         $data = $this->apiLoadCheckout($buyer)->assertOk()->json('data');
         $this->assertSame('Jl. Baru No. 2', data_get($data, 'shipping_address.street_address'));
         $this->assertNull($data['payment'], 'Picked for the previous delivery.');
+    }
+
+    /**
+     * A refused app submit changes nothing another device or tab reads: the
+     * method remembered for this checkout stays, and so does the delivery.
+     */
+    #[DataProvider('refusedAppSubmits')]
+    public function test_a_refused_app_submit_leaves_the_remembered_method(string $refusal, string $message): void
+    {
+        [$buyer, $shown] = $this->appBuyerWhoPicked();
+        $cart = Cart::query()->sole();
+        $bca = ['id' => $this->fixtures->paymentMethods['bca']->id, 'title' => 'BCA Virtual Account'];
+        LegacyCheckoutPayment::remember($buyer, $bca, CartCheckout::of($cart));
+
+        $submit = [
+            'payment_method_id' => $this->fixtures->paymentMethods['manual']->id,
+            'expected_total' => $this->shownTotal($shown),
+            'checkout_revision' => $shown['checkout_revision'],
+        ];
+        $submit = match ($refusal) {
+            'total' => [...$submit, 'expected_total' => $submit['expected_total'] + 1],
+            'revision' => [...$submit, 'checkout_revision' => $cart->id.':0'],
+            'cod' => [...$submit, 'payment_method_id' => $this->fixtures->paymentMethods['cod']->id],
+        };
+        if ($refusal === 'cod') {
+            $this->storedCourierTakesNoCod($cart);
+        }
+        $before = CartCheckout::of($cart)->only(['revision', 'shipping_option', 'allocation_plan']);
+
+        $response = $this->apiAs($buyer)->postJson('/api/v1/checkout/place-order', $submit)->assertUnprocessable();
+
+        $this->assertStringStartsWith($message, (string) $response->json('message'));
+
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame($before, CartCheckout::of($cart)->only(['revision', 'shipping_option', 'allocation_plan']));
+        // What the next checkout load echoes while the checkout is at this
+        // version (loading it here would re-quote the COD case's courier).
+        $this->assertSame($bca, resolve(CustomerCheckoutState::class)->payment($buyer, CartCheckout::of($cart)));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function refusedAppSubmits(): array
+    {
+        return [
+            'a total the cart no longer has' => ['total', 'Harga di keranjangmu berubah. Total pesananmu sekarang'],
+            'a checkout revision moved on from' => ['revision', 'Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.'],
+            'COD for a courier without COD' => ['cod', 'Kurir yang dipilih tidak mendukung Cash on Delivery (COD). Pilih kurir atau metode pembayaran lain.'],
+        ];
+    }
+
+    public function test_a_refused_app_submit_remembers_no_method(): void
+    {
+        [$buyer, $shown] = $this->appBuyerWhoPicked();
+
+        $this->apiAs($buyer)->postJson('/api/v1/checkout/place-order', [
+            'payment_method_id' => $this->fixtures->paymentMethods['manual']->id,
+            'expected_total' => $this->shownTotal($shown) + 1,
+            'checkout_revision' => $shown['checkout_revision'],
+        ])->assertUnprocessable();
+
+        $this->assertNull($this->apiLoadCheckout($buyer)->assertOk()->json('data.payment'));
     }
 
     public function test_a_coupon_applied_or_removed_on_the_web_voids_the_picked_delivery(): void
@@ -346,6 +408,18 @@ final class PlaceOrderOrdersTheConfirmedCheckoutTest extends VendorPackageTierTe
         $props = $this->webLoadCheckout($buyer)->assertOk()->viewData('page')['props'];
         $this->assertSame(2, $props['step']);
         $this->assertNull($props['selectedDeliveryOption']);
+    }
+
+    /**
+     * The courier stored for the cart says it takes no COD, as a provider
+     * rate can; what ships and the revision stay as the app showed them.
+     */
+    private function storedCourierTakesNoCod(Cart $cart): void
+    {
+        $stored = CartCheckout::of($cart);
+        $option = $stored->shipping_option;
+        $option[0]['is_cod'] = false;
+        $stored->forceFill(['shipping_option' => $option])->saveQuietly();
     }
 
     private function orderedStreet(): ?string

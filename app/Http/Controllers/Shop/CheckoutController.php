@@ -53,6 +53,7 @@ use Inertia\Response;
 use RuntimeException;
 use Shopper\Cart\CartManager;
 use Shopper\Cart\CartSessionManager;
+use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Events\Orders\OrderPaid;
@@ -77,12 +78,12 @@ final class CheckoutController extends Controller
         }
 
         $cart->load(['lines.purchasable']);
+        $notices = resolve(RefreshCartLines::class)->handle($cart);
         $cart->lines->loadMorph('purchasable', [
             ProductVariant::class => ['media', 'product.media'],
             Product::class => ['media'],
         ]);
 
-        $notices = resolve(RefreshCartLines::class)->handle($cart);
         if ($notices !== []) {
             Inertia::flash('toast', ['type' => 'info', 'message' => implode(' ', $notices)]);
         }
@@ -469,7 +470,23 @@ final class CheckoutController extends Controller
             return redirect()->route('shop.checkout.index');
         }
 
-        $allocationPlan = rescue(static fn (): AllocationPlan => resolve(SuggestAllocation::class)->handle($cart, $shippingAddress), null, false);
+        // The page offers couriers only for the packages of a plan
+        // (resolveAllocationAndRates), and so does the app: a cart no
+        // warehouse can ship now (sold out since the page loaded) picks
+        // nothing, and no delivery is stored without the plan it was quoted for.
+        $field = $request->has('rates') ? 'rates' : 'service_code';
+
+        try {
+            $allocationPlan = resolve(SuggestAllocation::class)->handle($cart, $shippingAddress);
+        } catch (InsufficientStockException) {
+            return back()->withErrors([$field => __('Some items in your cart are no longer in stock. Please update your cart and try again.')]);
+        } catch (Throwable) {
+            return back()->withErrors([$field => __('Unable to determine shipment allocation.')]);
+        }
+
+        if ($allocationPlan->shipments === []) {
+            return back()->withErrors([$field => __('Unable to determine shipment allocation.')]);
+        }
 
         if ($request->has('rates') && is_array($request->input('rates'))) {
             return $this->saveShippingOptionsByShipment($request, $cart, $stored, $allocationPlan);
@@ -481,24 +498,17 @@ final class CheckoutController extends Controller
 
         // A cart split over several warehouses needs a rate per package
         // (the `rates` map): one service_code would leave the others unpaid.
-        if ($allocationPlan instanceof AllocationPlan && count($allocationPlan->shipments) > 1) {
+        if (count($allocationPlan->shipments) > 1) {
             return back()->withErrors(['service_code' => __('Please select a delivery option for all packages.')]);
         }
 
-        $singleShipment = ($allocationPlan instanceof AllocationPlan && count($allocationPlan->shipments) === 1)
-            ? $allocationPlan->shipments[0]
-            : null;
-
-        $buildPackages = resolve(BuildShippingPackages::class);
-        $packages = $singleShipment !== null
-            ? $buildPackages->handleFromLines($singleShipment->lines)
-            : $buildPackages->handle();
-
-        $originInventoryId = $singleShipment?->inventory_id;
-        $itemValue = $singleShipment !== null
-            ? ShipmentItemValue::forCart($cart, $singleShipment->lines)
-            : (int) resolve(CartManager::class)->calculate($cart)->total;
-        $deliveryOptions = resolve(FetchDeliveryRates::class)->handle($shippingAddress, $packages, $originInventoryId, $itemValue);
+        $shipment = $allocationPlan->shipments[0];
+        $deliveryOptions = resolve(FetchDeliveryRates::class)->handle(
+            $shippingAddress,
+            resolve(BuildShippingPackages::class)->handleFromLines($shipment->lines),
+            $shipment->inventory_id,
+            ShipmentItemValue::forCart($cart, $shipment->lines),
+        );
 
         $selected = SelectedRate::pick($deliveryOptions, $data['service_code']);
 
@@ -508,9 +518,7 @@ final class CheckoutController extends Controller
 
         // Generic fields plus whatever details the quoting driver attached,
         // and the package it was quoted for (a re-plan of it voids the rate).
-        $picked = $singleShipment !== null
-            ? resolve(SelectedShipmentRates::class)->stamp(SelectedRate::fromQuote($selected), $singleShipment)
-            : SelectedRate::fromQuote($selected);
+        $picked = resolve(SelectedShipmentRates::class)->stamp(SelectedRate::fromQuote($selected), $shipment);
 
         if (! $stored->pickDelivery([$picked], [], $allocationPlan)) {
             return back()->withErrors(['service_code' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
@@ -530,16 +538,12 @@ final class CheckoutController extends Controller
     /**
      * Save per-shipment rates (multi-package path).
      */
-    private function saveShippingOptionsByShipment(Request $request, Cart $cart, CartCheckout $stored, ?AllocationPlan $allocationPlan): RedirectResponse
+    private function saveShippingOptionsByShipment(Request $request, Cart $cart, CartCheckout $stored, AllocationPlan $allocationPlan): RedirectResponse
     {
         $data = $request->validate([
             'rates' => ['required', 'array'],
             'rates.*' => ['required', 'string'],
         ]);
-
-        if (! $allocationPlan instanceof AllocationPlan) {
-            return back()->withErrors(['rates' => __('Unable to determine shipment allocation.')]);
-        }
 
         $shippingAddress = (array) $stored->shipping_address;
         $buildPackages = resolve(BuildShippingPackages::class);

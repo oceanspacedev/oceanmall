@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature\Checkout;
 
 use App\Actions\Cart\ApplyCartCoupon;
+use App\Actions\Cart\ChangeCartLines;
+use App\Actions\Cart\CouponOutcome;
+use App\Actions\Cart\RefreshCartLines;
 use App\Actions\CreateOrder;
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
@@ -17,7 +20,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Shopper\Cart\CartManager;
+use Shopper\Cart\Exceptions\CartCompletedException;
 use Shopper\Cart\Models\Cart;
+use Shopper\Cart\Models\CartLineAdjustment;
 use Shopper\Core\Enum\DiscountApplyTo;
 use Shopper\Core\Enum\DiscountEligibility;
 use Shopper\Core\Enum\DiscountRequirement;
@@ -169,6 +176,116 @@ final class CartLockOrderTest extends TestCase
         $this->assertTrue(CartCheckout::of($this->cart)->applyDefaultAddress($this->cart, [...self::ADDRESS, 'country_id' => $this->country->id]));
 
         $this->assertCartLockedFirst('/^update "cart_checkouts"/', 'the checkout write');
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string}>
+     */
+    public static function lineChanges(): iterable
+    {
+        yield 'app: add to a line' => ['app-add', '/^update "sh_cart_lines" set "quantity"/'];
+        yield 'app: buy now sets a line' => ['app-set', '/^update "sh_cart_lines" set "quantity"/'];
+        yield 'app: change a quantity' => ['app-update', '/^update "sh_cart_lines" set "quantity"/'];
+        yield 'app: remove a line' => ['app-remove', '/^delete from "sh_cart_lines"/'];
+        yield 'app: empty the cart' => ['app-clear', '/^delete from "sh_cart_lines"/'];
+        yield 'web: add to a line' => ['web-add', '/^update "sh_cart_lines" set "quantity"/'];
+        yield 'web: change a quantity' => ['web-update', '/^update "sh_cart_lines" set "quantity"/'];
+        yield 'web: remove a line' => ['web-remove', '/^delete from "sh_cart_lines"/'];
+        yield 'web: empty the cart' => ['web-clear', '/^delete from "sh_cart_lines"/'];
+    }
+
+    /**
+     * Removing a discounted line cascades to its adjustments, which an order
+     * or a coupon change rewrites under the cart lock: the line change takes
+     * the cart row first too, and voids the delivery in the same transaction.
+     */
+    #[DataProvider('lineChanges')]
+    public function test_a_line_change_locks_the_cart_first(string $change, string $write): void
+    {
+        $line = $this->cart->lines()->sole();
+        $this->actingAs($this->buyer)->withSession([
+            config('shopper.cart.session.key', 'shopper_cart') => $this->cart->id,
+            'zone_country_code' => 'ID',
+        ]);
+        $this->record();
+
+        match ($change) {
+            'app-add' => $this->postJson('/api/v1/cart/items', ['product_id' => $this->product->id, 'quantity' => 1])->assertOk(),
+            'app-set' => $this->postJson('/api/v1/cart/items', ['product_id' => $this->product->id, 'quantity' => 3, 'replace' => true])->assertOk(),
+            'app-update' => $this->patchJson('/api/v1/cart/items/'.$line->id, ['quantity' => 2])->assertOk(),
+            'app-remove' => $this->deleteJson('/api/v1/cart/items/'.$line->id)->assertOk(),
+            'app-clear' => $this->deleteJson('/api/v1/cart')->assertOk(),
+            'web-add' => $this->post(route('shop.cart.add'), ['product_id' => $this->product->id, 'quantity' => 1])->assertSessionHasNoErrors(),
+            'web-update' => $this->patch(route('shop.cart.update', $line->id), ['quantity' => 2])->assertSessionHasNoErrors(),
+            'web-remove' => $this->delete(route('shop.cart.destroy', $line->id))->assertSessionHasNoErrors(),
+            'web-clear' => $this->delete(route('shop.cart.clear'))->assertSessionHasNoErrors(),
+        };
+
+        $this->assertCartLockedFirst($write, 'the line change');
+        $this->assertCartLockedFirst('/^update "cart_checkouts"/', 'voiding the delivery for the old contents');
+    }
+
+    public function test_a_line_change_on_a_cart_ordered_meanwhile_changes_nothing(): void
+    {
+        $line = $this->cart->lines()->sole();
+        $read = Cart::query()->findOrFail($this->cart->id);
+        $this->cart->forceFill(['completed_at' => now()])->save();
+
+        try {
+            resolve(ChangeCartLines::class)->remove($read, $line->id);
+            $this->fail('The ordered cart was changed.');
+        } catch (CartCompletedException) {
+        }
+
+        $this->assertTrue($line->newQuery()->whereKey($line->id)->exists());
+        $this->assertSame('LAMA10', $this->cart->fresh()->coupon_code);
+    }
+
+    public function test_a_lapsed_coupon_is_taken_off_on_page_load_with_the_cart_locked_first(): void
+    {
+        Discount::query()->where('code', 'LAMA10')->update(['end_at' => now()->subMinute()]);
+        $this->record();
+
+        $this->getJson('/api/v1/cart')->assertOk()->assertJsonPath('data.coupon_code', null);
+
+        $this->assertNull($this->cart->fresh()->coupon_code);
+        $this->assertSame(0, CartLineAdjustment::query()->count());
+        $this->assertCartLockedFirst('/^update "sh_carts" set "coupon_code"/', 'taking the lapsed coupon off');
+        $this->assertCartLockedFirst('/^delete from "sh_cart_line_adjustments"/', 'deleting its adjustments');
+    }
+
+    /**
+     * A cart page read the cart with coupon LAMA10, which has since ended,
+     * while another tab put BARU20 on the cart. The page's cleanup decides on
+     * the cart as stored once it holds it: BARU20 and its discount stay.
+     */
+    public function test_a_page_that_read_a_lapsed_coupon_keeps_the_coupon_another_tab_applied_since(): void
+    {
+        $page = Cart::query()->with('lines.purchasable')->findOrFail($this->cart->id);
+        Discount::query()->where('code', 'LAMA10')->update(['end_at' => now()->subMinute()]);
+        $this->assertSame(
+            CouponOutcome::Applied,
+            resolve(ApplyCartCoupon::class)->handle(Cart::query()->findOrFail($this->cart->id), Discount::query()->where('code', 'BARU20')->sole()),
+        );
+
+        $this->assertSame([], resolve(RefreshCartLines::class)->handle($page));
+
+        $this->assertSame('BARU20', $this->cart->fresh()->coupon_code);
+        $this->assertSame('BARU20', $page->coupon_code, 'The page shows the coupon the cart has.');
+        $this->assertSame(['BARU20'], CartLineAdjustment::query()->pluck('code')->unique()->values()->all());
+        $this->assertSame(10000, (int) resolve(CartManager::class)->calculate($this->cart->fresh())->discountTotal);
+    }
+
+    public function test_a_page_that_read_the_cart_before_it_was_ordered_leaves_the_order_s_coupon(): void
+    {
+        $page = Cart::query()->with('lines.purchasable')->findOrFail($this->cart->id);
+        Discount::query()->where('code', 'LAMA10')->update(['end_at' => now()->subMinute()]);
+        $this->cart->forceFill(['completed_at' => now()])->save();
+
+        $this->assertSame([], resolve(RefreshCartLines::class)->handle($page));
+
+        $this->assertSame('LAMA10', $this->cart->fresh()->coupon_code);
+        $this->assertGreaterThan(0, CartLineAdjustment::query()->count());
     }
 
     /**

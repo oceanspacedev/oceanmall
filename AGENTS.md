@@ -53,9 +53,11 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   the picked rates and the allocation plan. An address save and the default address checkout applies
   lock the cart row, then this row (`lockForUpdate`), then write the cart's own address row (tax, order
   address) in the same transaction, in that order; every other write (a pick, a stale pick dropped) is a compare-and-set on
-  `revision`, so a page or session that read an older checkout changes nothing. The web session and the
-  app cache (`CustomerCheckoutState`) keep only the payment method, bound to the `CartCheckout::version()`
-  (`cart_id:revision`) it was picked for: once the delivery changes on either surface it is not shown.
+  `revision`, so a page or session that read an older checkout changes nothing. The web session keeps
+  only the payment method, bound to the `CartCheckout::version()` (`cart_id:revision`) it was picked
+  for: once the delivery changes on either surface it is not shown. App place order sends its method
+  with the submit only, so a refused submit (total, revision, COD, amount range) changes nothing;
+  `CustomerCheckoutState` only echoes and voids methods the previous release remembered (2 h expiry).
   Saving another receiver (web and API), changing the cart (a coupon applied or removed included, web
   and API), and absorbing / adopting a guest cart forget the picked delivery option, allocation plan
   and payment (the same receiver saved again keeps them, and so does the coupon the cart has applied
@@ -67,12 +69,26 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `FOR UPDATE`), then discount rows (`CreateOrder::lockCoupon()` `FOR UPDATE`, `ApplyCartCoupon` `FOR SHARE`),
   then the cart's own rows (checkout, lines, adjustments, tax lines, addresses), then order / stock / payment
   rows. Holders: `ApplyCartCoupon`, `RemoveCartCoupon`, `CreateOrder` (its transaction, and the web
-  confirm-first transaction around it), `CartCheckout::saveAddress()` / `applyDefaultAddress()`. A second
-  writer on the same cart then waits at its first statement holding nothing (Shopper's own cart lock in
-  `CreateOrderFromCartAction` re-locks a row already held). Before this, a coupon replacement (new
-  discount B) and an order (old discount A) deadlocked (40P01). New writers follow the same order;
-  `CartLockOrderTest` pins it and `CouponReplacementDuringOrderPostgresTest` replays the race (pgsql only,
-  a second PHP runtime; skipped on SQLite).
+  confirm-first transaction around it), `CartCheckout::saveAddress()` / `applyDefaultAddress()`,
+  `App\Actions\Cart\ChangeCartLines` (every line add, buy-now set, quantity change, removal and clear,
+  web and API, with the delivery it voids; a cart ordered meanwhile throws `CartCompletedException`:
+  409 in the API, a toast on web) and `RefreshCartLines` (the page-load cleanup locks only when a line,
+  price or the coupon is outdated, then reloads and decides on the cart as stored: a coupon another tab
+  applied since stays, an ordered cart is left alone; `dropLapsedCoupon()` locks too). Never call
+  Shopper's `CartManager::add()` / `update()` / `remove()` from storefront code: its cascades reach the
+  adjustments without the cart lock. A second writer on the same cart then waits at its first statement
+  holding nothing (Shopper's own cart lock in `CreateOrderFromCartAction` re-locks a row already held).
+  Stock rows are locked only by the reservation, after the product row (`LockingStockReserver`):
+  `SuggestAllocation` reads stock without a lock (Shopper's `stockInventory()` locks history rows inside
+  a transaction), so a plan suggested in the confirm-first return locks nothing early; a web courier pick
+  for a cart no warehouse can ship now is refused, as in the API, and never stored without a plan.
+  Before this, a coupon replacement or a line removal and an order deadlocked (40P01). New writers follow
+  the same order; `CartLockOrderTest` / `SuggestedPlanTest` pin it and `CartChangesDuringOrderPostgresTest`
+  replays both races with a second PHP runtime (`tests/Feature/Checkout/cart-race-actor.php`). The replays
+  EMPTY every table: `Tests\PostgresRaceTestCase` runs them only with `OCEANMALL_PG_CONCURRENCY_TEST=1`,
+  `DB_CONNECTION=pgsql`, a loopback host and a database named `*_phpunit` or `*_test` (`DB_URL`
+  resolved), checked before any trait touches the database; otherwise they skip and nothing is
+  truncated (`PostgresRaceGuardTest`). New PostgreSQL race tests extend that class.
   **Place order orders only the checkout the buyer confirmed.** The web page (`checkoutRevision` prop)
   and the app (`checkout_revision` of `GET /api/v1/checkout`) send back the version they showed as
   `checkout_revision`; a submit for another version is refused (422 "Checkout Anda berubah...")
@@ -120,6 +136,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   later return settles it. Dropping its form never drops it
   (`ConfirmFirstAttempts`, at most 10 open per session, none evicted; a pre-deploy `confirm_payment`
   form is kept too).
+  The deploy / UAT scripts (`scripts/deploy-*.php`, `scripts/live-customer-uat.php`) take the order id
+  only from their own place-order redirect (`/checkout/success/{id}`, `/account/orders/{id}`) and fail
+  otherwise: the newest order may be another session's.
 - **Storefront pages pass Eloquent models to Inertia as-is: every serialised attribute is public.**
   `App\Models\Price` hides `cost_amount` (returned by `HasProductPricing::prices()` on Product and
   ProductVariant); read the attribute directly in staff code. Do not load prices for a storefront page

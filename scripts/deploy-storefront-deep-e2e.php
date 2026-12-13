@@ -872,17 +872,12 @@ if ($placeOrder) {
     }
     $ok('place_order', 'HTTP '.$place->status().' loc='.$location);
 
-    // Only an order this run created: the one the success redirect names, or
-    // else the one order the account did not list before. Never an older one.
-    if (preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m)) {
-        $orderId = (int) $m[1];
-    }
-    if (! $orderId) {
-        $created = array_values(array_diff($accountOrderIds(), $ordersBefore));
-        $orderId = count($created) === 1 ? $created[0] : null;
-    }
-    if (! $orderId || in_array($orderId, $ordersBefore, true)) {
-        $fail('order_id', 'no newly created order (loc='.$location.')');
+    // Only the order this submit created: the one its success redirect
+    // names. The QA account may get orders from other sessions meanwhile, so
+    // an order the account lists that this answer does not name never counts.
+    $orderId = preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m) ? (int) $m[1] : null;
+    if ($orderId === null || in_array($orderId, $ordersBefore, true)) {
+        $fail('order_id', 'the answer names no newly created order (loc='.$location.')');
     }
     $ok('order_created', 'order_id='.$orderId);
 

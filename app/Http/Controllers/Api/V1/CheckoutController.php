@@ -59,11 +59,11 @@ final class CheckoutController extends Controller
     {
         $user = $this->customer($request);
         $cart = $this->customerCart->current($user)->load(['lines.purchasable']);
+        $notices = resolve(RefreshCartLines::class)->handle($cart);
         $cart->lines->loadMorph('purchasable', [
             ProductVariant::class => ['media', 'product.media'],
             Product::class => ['media'],
         ]);
-        $notices = resolve(RefreshCartLines::class)->handle($cart);
         $stored = CartCheckout::of($cart);
         $state = $stored->checkout();
         $address = is_array($state['shipping_address'] ?? null) ? $state['shipping_address'] : null;
@@ -387,7 +387,8 @@ final class CheckoutController extends Controller
             return response()->json(['message' => 'Metode pembayaran ini hanya tersedia di website.'], 422);
         }
 
-        $this->checkoutState->putPayment($user, $selected, $stored);
+        // The method goes with this submit only: a refused submit leaves the
+        // checkout as another device or tab sees it.
         $checkout['payment'] = [$selected];
 
         if ($cart->lines->isEmpty()) {

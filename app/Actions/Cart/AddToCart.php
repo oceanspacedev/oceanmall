@@ -6,15 +6,13 @@ namespace App\Actions\Cart;
 
 use App\Models\Product;
 use App\Models\ProductVariant;
-use App\Support\CustomerCart;
-use Shopper\Cart\CartManager;
 use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Enum\ProductType;
 
 final readonly class AddToCart
 {
     public function __construct(
-        private CartManager $cartManager,
+        private ChangeCartLines $lines,
     ) {}
 
     public function handle(Product $product, ?ProductVariant $variant = null, int $quantity = 1): CartLine
@@ -35,15 +33,6 @@ final readonly class AddToCart
             throw new \InvalidArgumentException('Harga produk belum tersedia.');
         }
 
-        $existing = (int) $cart->lines()
-            ->where('purchasable_type', $purchasable->getMorphClass())
-            ->where('purchasable_id', $purchasable->getKey())
-            ->value('quantity');
-
-        if ($existing + $quantity > CustomerCart::MAX_LINE_QUANTITY) {
-            throw new \InvalidArgumentException('Maksimal '.CustomerCart::MAX_LINE_QUANTITY.' per produk dalam keranjang.');
-        }
-
-        return $this->cartManager->add($cart, $purchasable, $quantity);
+        return $this->lines->add($cart, $purchasable, $quantity);
     }
 }

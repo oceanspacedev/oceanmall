@@ -282,17 +282,13 @@ if ($location === '' && $place->status() !== 409) {
 }
 $ok('place_order', 'HTTP '.$place->status().' loc='.$location);
 
-// Follow redirect to success or account; only an order newer than this run's
-// start counts (a refused order redirects back to checkout and creates none).
-$orderId = null;
-if (preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m)) {
-    $orderId = (int) $m[1];
-}
-if (! $orderId && $customer) {
-    $orderId = (int) Order::query()->where('customer_id', $customer->id)->where('id', '>', $lastOrderBefore)->max('id') ?: null;
-}
-if (! $orderId || $orderId <= $lastOrderBefore) {
-    $fail('order_id', 'no newly created order (redirect '.$location.')');
+// Only the order this submit created: the one its success redirect names (a
+// refused order redirects back to checkout and creates none). The QA account
+// may get orders from other sessions meanwhile: an order this answer does not
+// name never counts, and one older than this run is not a new order.
+$orderId = preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m) ? (int) $m[1] : null;
+if ($orderId === null || $orderId <= $lastOrderBefore) {
+    $fail('order_id', 'the answer names no newly created order (redirect '.$location.')');
 }
 $ok('order_created', 'order_id='.$orderId);
 

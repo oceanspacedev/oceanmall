@@ -302,7 +302,7 @@ final class LoginMergeTest extends TestCase
 
     /**
      * Runs $meanwhile once, on the statement right after the login read the
-     * customer's open cart (CustomerCart::findCustomer()).
+     * customer's open cart (CustomerCart::open()).
      */
     private function onceTheCustomerCartWasRead(Closure $meanwhile): void
     {

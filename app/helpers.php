@@ -7,43 +7,44 @@ use App\DTO\CountryByZoneData;
 use App\Models\Channel;
 use App\Models\User;
 use App\Support\CustomerCart;
+use App\Support\WebCart;
 use Shopper\Cart\CartSessionManager;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\TaxZone;
 
 if (! function_exists('cartSession')) {
     /**
-     * The web session's open cart. A signed-in customer's session without one
-     * takes the customer's open cart, the one the app shows
-     * (CustomerCart::current(): created under the customer lock only when
+     * The web session's cart, for a write (WebCart): created when there is
+     * none, in the zone and currency the session selected. A signed-in
+     * customer's is created as the customer's one open cart, the one the app
+     * shows (CustomerCart::current(), under the customer lock, only when
      * there is none), so web and app never hold two.
      */
     function cartSession(): Cart
     {
-        $session = resolve(CartSessionManager::class);
-        $cart = $session->current();
+        $cart = resolve(WebCart::class)->current();
 
-        if ($cart) {
-            return $cart;
-        }
-
-        $user = auth()->user();
-
-        if ($user instanceof User) {
-            $cart = resolve(CustomerCart::class)->current($user);
-            $session->use($cart);
-
+        if ($cart instanceof Cart) {
             return $cart;
         }
 
         $zone = ZoneSessionManager::getSession();
-        $defaultChannel = Channel::query()->scopes('default')->first();
-
-        return $session->create([
+        $attributes = [
             'currency_code' => current_currency(),
-            'channel_id' => $defaultChannel?->id,
+            'channel_id' => Channel::query()->scopes('default')->value('id'),
             'zone_id' => $zone?->zoneId,
-        ]);
+        ];
+        $session = resolve(CartSessionManager::class);
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            return $session->create($attributes);
+        }
+
+        $cart = resolve(CustomerCart::class)->current($user, newCart: $attributes);
+        $session->use($cart);
+
+        return $cart;
     }
 }
 

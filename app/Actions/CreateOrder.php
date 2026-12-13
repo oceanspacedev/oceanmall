@@ -33,16 +33,15 @@ use App\Support\StockLock;
 use Closure;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 use Shopper\Cart\Actions\CreateOrderFromCartAction;
 use Shopper\Cart\Exceptions\DiscountLimitReachedException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
-use Shopper\Cart\Models\CartLineTaxLine;
 use Shopper\Core\Enum\ProductType;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\CarrierOption;
@@ -206,9 +205,8 @@ final class CreateOrder
                     // (or a refused order's rollback put back) never reaches the
                     // order, whose items Shopper prices from these rows.
                     $cartContext = resolve(CartPricing::class)->persistAdjustments($cart);
-                    $taxLines = $cartContext->cart->lines->mapWithKeys(static fn (CartLine $line): array => [
-                        $line->purchasable_type.':'.$line->purchasable_id => $line->taxLines,
-                    ]);
+                    // The lines as that pricing taxed them, each with its own tax lines.
+                    $pricedLines = $cartContext->cart->lines;
                     $shippingPrice = $this->shippingTotal($allocationPlan, $checkout, $shipmentRates);
 
                     // Shopper reserves the stock line by line in cart order,
@@ -281,7 +279,7 @@ final class CreateOrder
                     'price_amount' => $total,
                     'tax_amount' => $cartContext->taxTotal,
                 ]);
-                $this->storeItemTax($order, $taxLines);
+                $this->storeItemTax($order, $pricedLines, $cartContext->taxTotal);
 
                 $this->storeCheckoutTotals($order, $shippingPrice, $cartContext->taxInclusive);
                 $this->storeShippingAddressMetadata($order, $checkout);
@@ -367,32 +365,74 @@ final class CreateOrder
     }
 
     /**
-     * Each item's tax and tax lines as checkout charged them: the tax lines
-     * CartPricing found for its cart line (one line per purchasable).
+     * Each item's tax and tax lines as checkout charged them: those
+     * CartPricing found for the cart line Shopper wrote the item from.
+     * Shopper writes one item per line and keeps no line id on it, so an
+     * item is matched to an unmatched line with its purchasable, quantity
+     * and unit price (two such lines are taxed alike unless a coupon's
+     * rounding split them: then the one whose discount is the item's).
      *
-     * @param  Collection<string, EloquentCollection<int, CartLineTaxLine>>  $taxLines  purchasable key => tax lines
+     * The order commits only when every item and line matched and the
+     * items' tax and their tax lines, as stored, each add up to the tax the
+     * order charges.
+     *
+     * @param  EloquentCollection<int, CartLine>  $lines  The cart lines, with the tax lines the order's pricing found
      */
-    private function storeItemTax(Order $order, Collection $taxLines): void
+    private function storeItemTax(Order $order, EloquentCollection $lines, int $taxTotal): void
     {
-        foreach ($order->items()->get() as $item) {
-            $lines = $taxLines->get($item->product_type.':'.$item->product_id, new EloquentCollection);
+        $unmatched = $lines->keyBy('id');
+        $items = $order->items()->orderBy('id')->get();
 
+        foreach ($items as $item) {
+            $candidates = $unmatched->filter(static fn (CartLine $line): bool => $line->purchasable_type === $item->product_type
+                && (int) $line->purchasable_id === (int) $item->product_id
+                && (int) $line->quantity === (int) $item->quantity
+                && (int) $line->unit_price_amount === (int) $item->unit_price_amount);
+            $line = $candidates->first(static fn (CartLine $line): bool => (int) $line->adjustments->sum('amount') === (int) $item->discount_amount)
+                ?? $candidates->first();
+
+            if (! $line instanceof CartLine) {
+                $this->refuseTaxRecords($order, "item {$item->id} matches no cart line");
+            }
+
+            $unmatched->forget($line->id);
             OrderTaxLine::query()->where('taxable_type', $item->getMorphClass())->where('taxable_id', $item->getKey())->delete();
 
-            foreach ($lines as $line) {
+            foreach ($line->taxLines as $taxLine) {
                 OrderTaxLine::query()->create([
                     'taxable_type' => $item->getMorphClass(),
                     'taxable_id' => $item->getKey(),
-                    'code' => $line->code,
-                    'name' => $line->name,
-                    'rate' => $line->rate,
-                    'amount' => $line->amount,
-                    'tax_rate_id' => $line->tax_rate_id,
+                    'code' => $taxLine->code,
+                    'name' => $taxLine->name,
+                    'rate' => $taxLine->rate,
+                    'amount' => $taxLine->amount,
+                    'tax_rate_id' => $taxLine->tax_rate_id,
                 ]);
             }
 
-            $item->updateQuietly(['tax_amount' => (int) $lines->sum('amount')]);
+            $item->updateQuietly(['tax_amount' => (int) $line->taxLines->sum('amount')]);
         }
+
+        $itemTax = (int) $order->items()->sum('tax_amount');
+        $taxLineTotal = (int) OrderTaxLine::query()
+            ->where('taxable_type', $order->items()->getRelated()->getMorphClass())
+            ->whereIn('taxable_id', $items->modelKeys())
+            ->sum('amount');
+
+        if ($unmatched->isNotEmpty() || $itemTax !== $taxTotal || $taxLineTotal !== $taxTotal) {
+            $this->refuseTaxRecords($order, "lines left {$unmatched->count()}, item tax {$itemTax}, tax lines {$taxLineTotal}, order tax {$taxTotal}");
+        }
+    }
+
+    /**
+     * The order's tax records would not say what it charges: it is not
+     * placed (the transaction rolls back), and the mismatch is reported.
+     */
+    private function refuseTaxRecords(Order $order, string $mismatch): never
+    {
+        report(new LogicException("Order {$order->number}: its tax records do not match the tax charged ({$mismatch})."));
+
+        abort(422, __('Pajak pesananmu tidak dapat dicatat. Muat ulang checkout lalu coba lagi.'));
     }
 
     /**

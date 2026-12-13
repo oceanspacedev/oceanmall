@@ -18,7 +18,8 @@ use Shopper\Cart\Models\Cart;
  *   0. the customer's users row (holdCustomer(), FOR NO KEY UPDATE), only
  *      where a transaction picks, creates or deletes the customer's carts:
  *      CustomerCart and DeleteCustomerAccount;
- *   1. the cart row (hold(), FOR UPDATE);
+ *   1. the cart row (hold(), FOR UPDATE); a transaction that holds several
+ *      carts holds them in id order (a login merge, holdCustomerCarts());
  *   2. discount rows (CreateOrder FOR UPDATE, ApplyCartCoupon FOR SHARE);
  *   3. the cart's own rows: cart_checkouts, lines, adjustments, tax lines,
  *      addresses (in any order: no other writer reaches them without step 1);
@@ -38,6 +39,8 @@ final class CartLock
      * transaction at a time. FOR NO KEY UPDATE on PostgreSQL, so an order
      * written for the customer (its foreign key takes KEY SHARE) never waits
      * for it.
+     *
+     * @throws CustomerGone The account was deleted meanwhile
      */
     public static function holdCustomer(User $user): void
     {
@@ -45,10 +48,40 @@ final class CartLock
             throw new LogicException('CartLock::holdCustomer() runs inside the transaction it serializes.');
         }
 
-        $user->newQueryWithoutScopes()
+        $held = $user->newQueryWithoutScopes()
             ->whereKey($user->getKey())
             ->lock(DB::getDriverName() === 'pgsql' ? 'for no key update' : true)
             ->value($user->getKeyName());
+
+        // Deleted while this waited (DeleteCustomerAccount holds it first):
+        // nothing is picked, created or adopted for an account that is gone.
+        if ($held === null) {
+            throw new CustomerGone;
+        }
+    }
+
+    /**
+     * Holds every cart of the customer, open or ordered, in id order, right
+     * after the customer (holdCustomer()) and before any row a cart owns:
+     * an address save, a coupon or an order holds its cart before its
+     * address and lines, so a deletion that reached those rows first would
+     * wait for the cart while the other waited for them.
+     *
+     * @return list<int> The ids of the carts held
+     */
+    public static function holdCustomerCarts(User $user): array
+    {
+        if (DB::transactionLevel() < 1) {
+            throw new LogicException('CartLock::holdCustomerCarts() runs inside the transaction it serializes.');
+        }
+
+        return Cart::query()
+            ->where('customer_id', $user->getKey())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
     }
 
     /**

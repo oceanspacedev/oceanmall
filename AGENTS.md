@@ -69,8 +69,11 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   payment.** The customer's `users` row comes first only where a transaction picks, creates or deletes the
   customer's carts (`CartLock::holdCustomer()`, `FOR NO KEY UPDATE`, which an order's foreign key on the
   customer never waits for): `CustomerCart` (login merge, `current()`) and `DeleteCustomerAccount` (which
-  then deletes the carts, takes the user `FOR UPDATE` to wait for any order still being written, and
-  checks again for an active order before the user row goes). Every transaction that writes a cart's coupon, its line
+  then holds every cart of the customer in id order, `CartLock::holdCustomerCarts()`, before it deletes
+  any row a cart owns, deletes only those carts' rows, takes the user `FOR UPDATE` to wait for any order
+  still being written, and checks again for an active order before the user row goes). A customer row
+  gone when it is held (deleted meanwhile) throws `App\Support\CustomerGone`, an `AuthenticationException`
+  (401 in the API, the login page on web): nothing is adopted or created for it, a guest cart stays the guest's. Every transaction that writes a cart's coupon, its line
   adjustments, its `cart_checkouts` row or its address takes the cart row next (`App\Support\CartLock::hold()`,
   `FOR UPDATE`), then discount rows (`CreateOrder::lockCoupon()` `FOR UPDATE`, `ApplyCartCoupon` `FOR SHARE`),
   then the cart's own rows (checkout, lines, adjustments, tax lines, addresses), then stock rows, then order /
@@ -80,8 +83,15 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   move: its order row and shipments first, then every moved row) before it moves lines in the order staff
   listed them. Two orders of A,B and B,A, and an order against a staff move of B,A or of a product then a
   variant, deadlocked before. Stock release, restock and the staff stock forms lock no stock row (they only
-  insert stock history). A signed-in web session without a cart takes the customer's open cart
-  (`cartSession()` → `CustomerCart::current()`): web and app share ONE open cart. Holders: `ApplyCartCoupon`, `RemoveCartCoupon`, `CreateOrder` (its transaction, and the web
+  insert stock history). Web and app share ONE open cart: `BindCustomerWebCart` (web group, before
+  Inertia) binds a signed-in session to the customer's open cart (`App\Support\WebCart`, read only, never
+  creates; a guest cart the session holds stays) before any page, the badge or a cart action reads
+  `CartSessionManager`; the first add creates it (`cartSession()` → `CustomerCart::current()` in the
+  session's zone and currency; an existing cart keeps its own until the buyer switches zone, and
+  `ZoneSessionManager::ensureSession()` gives a session without a zone the zone of the cart it holds); a
+  refused first add leaves no cart, and a refused web place order remembers no payment. The nightly
+  prune is `carts:prune` (one abandoned cart per transaction, holding only it), not Shopper's bulk
+  `shopper:prune-carts`. Holders: `ApplyCartCoupon`, `RemoveCartCoupon`, `CreateOrder` (its transaction, and the web
   confirm-first transaction around it), `CartCheckout::saveAddress()` / `applyDefaultAddress()`, the
   country switch (`ZoneSessionManager::syncCartToZone()`: an ordered cart, or one a login merged away, is left alone),
   `App\Actions\Cart\ChangeCartLines` (every line add, buy-now set, quantity change, removal and clear,
@@ -113,7 +123,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   to Shopper's pipeline as the order runs it (after `persistAdjustments()`), in the default pipeline and
   with the tax step removed or before the coupon; `ConfiguredCartPipelineCheckoutTest` places those orders.
   **An order's tax records all come from that pricing:** `CreateOrder` writes the order's `tax_amount`, each
-  item's `tax_amount` and its `sh_order_tax_lines` from the lines `CartPricing` taxed (Shopper's
+  item's `tax_amount` and its `sh_order_tax_lines` from the cart line `CartPricing` taxed that the item was
+  written from (matched by purchasable, quantity and unit price: two lines of one product keep their own
+  tax), and refuses (422) an order whose stored item tax or tax lines do not add up to its tax (Shopper's
   `CreateOrderTaxLinesAction` re-taxes items by the country zone before the coupon; its rows are replaced),
   and `metadata.checkout_totals.tax_inclusive` from the tax zone. `OrderTotals` (order page, API, mails)
   reads that flag and infers it from the sums only for orders placed before it was recorded. `CreateOrder` also refuses (422) an order whose items differ from the plan it
@@ -130,7 +142,8 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `OverrideAllocationLockOrderTest` / `AccountDeletionLockOrderTest` pin it and
   `CartChangesDuringOrderPostgresTest` / `PagePricingAndLoginMergePostgresTest` /
   `StockLockOrderPostgresTest` / `CustomerCartPostgresTest` / `StaffMoveDuringOrderPostgresTest` /
-  `AccountDeletionDuringLoginPostgresTest` replay the races with a
+  `AccountDeletionDuringLoginPostgresTest` / `AccountDeletionDuringAddressSavePostgresTest` /
+  `LoginMergeAfterAccountDeletionPostgresTest` replay the races with a
   second PHP runtime (`tests/Feature/Checkout/cart-race-actor.php`; lock waits are sampled from an
   autocommit observer session and attributed only when `pg_blocking_pids()` names the order). The replays
   EMPTY every table: `Tests\PostgresRaceTestCase` runs them only with `OCEANMALL_PG_CONCURRENCY_TEST=1`,

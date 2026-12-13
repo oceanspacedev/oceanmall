@@ -46,6 +46,9 @@ final class ZoneSessionManager
     /**
      * Ensure a shipping zone is selected. OceanMall is Indonesia-first — if the
      * visitor never picked a country, default to the store country (or ID).
+     * A cart the session already holds in an enabled zone (a signed-in
+     * customer's, which the app shares) keeps it: the session takes that
+     * zone. Only switching zone (setSessionForCountryCode()) moves a cart.
      *
      * Unlike setSessionForCountryCode(), this does not wipe checkout state.
      */
@@ -62,8 +65,15 @@ final class ZoneSessionManager
         }
 
         $fallbackCountryCode ??= self::defaultCountryCode();
+        $cart = resolve(CartSessionManager::class)->current();
+        $cartZone = $cart instanceof Cart
+            ? $countries->filter(static fn (CountryByZoneData $country): bool => $country->zoneId === (int) $cart->zone_id
+                && strtoupper($country->currencyCode) === strtoupper((string) $cart->currency_code))
+            : collect();
 
-        $zone = $countries->firstWhere('countryCode', $fallbackCountryCode)
+        $zone = $cartZone->firstWhere('countryCode', $fallbackCountryCode)
+            ?? $cartZone->first()
+            ?? $countries->firstWhere('countryCode', $fallbackCountryCode)
             ?? $countries->first();
 
         if (! $zone instanceof CountryByZoneData) {
@@ -71,8 +81,6 @@ final class ZoneSessionManager
         }
 
         self::setSession($zone);
-
-        $cart = resolve(CartSessionManager::class)->current();
 
         if ($cart && ($cart->zone_id !== $zone->zoneId || strtoupper((string) $cart->currency_code) !== strtoupper($zone->currencyCode))) {
             self::syncCartToZone($cart, $zone);

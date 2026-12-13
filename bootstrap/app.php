@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\AuthenticateWebSession;
+use App\Http\Middleware\BindCustomerWebCart;
 use App\Http\Middleware\EndRevokedSession;
 use App\Http\Middleware\EnsureCpanelIsStaffOnly;
 use App\Http\Middleware\EnsureEmailIsVerified;
@@ -67,6 +68,9 @@ return Application::configure(basePath: dirname(__DIR__))
             // Staff routes in routes/web.php need the same second factor as Shopper's pages.
             EnsureStaffHasTwoFactor::class,
             HandleAppearance::class,
+            // A signed-in customer's session reads the customer's open cart,
+            // the one the app shows, before any page or cart action does.
+            BindCustomerWebCart::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);

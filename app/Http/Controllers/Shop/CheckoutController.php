@@ -41,6 +41,7 @@ use App\Support\CartLock;
 use App\Support\CartPricing;
 use App\Support\OrderPaymentType;
 use App\Support\ShipmentItemValue;
+use App\Support\WebCart;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -690,8 +691,14 @@ final class CheckoutController extends Controller
 
         // The checkout this submit orders: the cart's stored delivery, read
         // once, and only while it is the one the page showed. CreateOrder
-        // refuses it if another request changed it since.
-        $cart = cartSession();
+        // refuses it if another request changed it since. A refused submit
+        // changes nothing: no cart is created, no payment remembered.
+        $cart = resolve(WebCart::class)->current();
+
+        if (! $cart instanceof Cart) {
+            return back()->withErrors(['order' => __('Checkout session is incomplete or expired.')]);
+        }
+
         $stored = CartCheckout::of($cart);
         $confirmed = (string) ($data['checkout_revision'] ?? '');
 
@@ -733,8 +740,6 @@ final class CheckoutController extends Controller
                 return back()->withErrors(['payment' => $message]);
             }
         }
-
-        CheckoutSession::rememberPayment($selectedMethod, $stored);
 
         $order = null;
 

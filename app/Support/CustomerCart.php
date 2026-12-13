@@ -84,8 +84,12 @@ final class CustomerCart
      * into it first (merge()). Without an open cart, one is created once the
      * customer is held and still has none: a login adopting a guest cart
      * meanwhile is waited for, and its cart returned.
+     *
+     * @param  array{currency_code?: string, channel_id?: int, zone_id?: int}  $newCart  The zone, currency and channel of a cart created here (the web session's); the store default otherwise. An existing cart keeps its own.
+     *
+     * @throws CustomerGone The account was deleted meanwhile
      */
-    public function current(User $user, ?string $guestToken = null): Cart
+    public function current(User $user, ?string $guestToken = null, array $newCart = []): Cart
     {
         $guest = is_string($guestToken) && $guestToken !== ''
             ? $this->findGuest($guestToken)
@@ -95,10 +99,10 @@ final class CustomerCart
             return $this->merge($user, $guest);
         }
 
-        return $this->findCustomer($user) ?? DB::transaction(function () use ($user): Cart {
+        return $this->open($user) ?? DB::transaction(function () use ($user, $newCart): Cart {
             CartLock::holdCustomer($user);
 
-            return $this->findCustomer($user) ?? $this->createCart($user->id);
+            return $this->open($user) ?? $this->createCart($user->id, attributes: $newCart);
         });
     }
 
@@ -159,14 +163,18 @@ final class CustomerCart
         ConfirmFirstAttempts::dropForm();
         session()->forget([CheckoutSession::KEY, 'checkout_cart_id']);
 
-        $existing = $this->findCustomer($user);
+        $existing = $this->open($user);
 
         if ($existing instanceof Cart) {
             resolve(CartSessionManager::class)->use($existing);
         }
     }
 
-    private function findCustomer(User $user): ?Cart
+    /**
+     * The customer's one open cart, as the app and a signed-in browser show
+     * it; null when there is none. Read only: it holds nothing.
+     */
+    public function open(User $user): ?Cart
     {
         // Prefer the newest open cart that still has lines: a stray empty cart
         // (e.g. created by a session-only code path) must not hide the real one.
@@ -184,16 +192,23 @@ final class CustomerCart
         return $cart instanceof Cart ? $cart : null;
     }
 
-    private function createCart(?int $customerId, ?string $guestToken = null): Cart
+    /**
+     * @param  array{currency_code?: string, channel_id?: int, zone_id?: int}  $attributes  The zone, currency and channel to create it in; the store default for any not given
+     */
+    private function createCart(?int $customerId, ?string $guestToken = null, array $attributes = []): Cart
     {
-        $countries = resolve(GetCountriesByZone::class)->handle();
-        $zone = $countries->firstWhere('countryCode', 'ID') ?? $countries->first();
-        $defaultChannel = Channel::query()->scopes('default')->first();
+        $attributes = array_filter($attributes, static fn (mixed $value): bool => $value !== null);
+
+        if (! isset($attributes['zone_id'])) {
+            $countries = resolve(GetCountriesByZone::class)->handle();
+            $zone = $countries->firstWhere('countryCode', 'ID') ?? $countries->first();
+            $attributes += ['zone_id' => $zone?->zoneId, 'currency_code' => shopper_currency()];
+        }
 
         return Cart::query()->create([
-            'currency_code' => shopper_currency(),
-            'channel_id' => $defaultChannel?->id,
-            'zone_id' => $zone?->zoneId,
+            'currency_code' => $attributes['currency_code'] ?? shopper_currency(),
+            'channel_id' => $attributes['channel_id'] ?? Channel::query()->scopes('default')->value('id'),
+            'zone_id' => $attributes['zone_id'],
             'customer_id' => $customerId,
             'metadata' => $guestToken ? ['guest_token' => $guestToken] : null,
         ]);
@@ -204,7 +219,7 @@ final class CustomerCart
      * returns that cart. One transaction holds the customer first
      * (CartLock::holdCustomer(): another merge, a first cart or an account
      * deletion of the same customer waits), picks the customer's open cart
-     * (findCustomer()), then holds both carts, the lower id first
+     * (open()), then holds both carts, the lower id first
      * (CartLock), and reads them again:
      *
      *   - The customer's cart was ordered meanwhile: nothing is written; the
@@ -259,7 +274,7 @@ final class CustomerCart
     private function mergeOnce(User $user, Cart $source): ?array
     {
         CartLock::holdCustomer($user);
-        $target = $this->findCustomer($user);
+        $target = $this->open($user);
 
         if (! $target instanceof Cart || $target->id === $source->id) {
             return $this->adopt($source, $user);

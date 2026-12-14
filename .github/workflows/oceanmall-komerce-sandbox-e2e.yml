@@ -119,6 +119,9 @@ jobs:
           fi
           php artisan komerce:capabilities
           php artisan db:seed --force --ansi
+          # Delivery quotes require a mapped origin AND coordinates. The demo
+          # seeder maps the RajaOngkir id but does not set the warehouse pin.
+          php artisan tinker --execute='if (DB::getDriverName() !== "mysql" || DB::connection()->getDatabaseName() !== "oceanmall_komerce_test") { throw new \RuntimeException("Refusing non-QA database"); } $inventory = \Shopper\Core\Models\Inventory::query()->where("code", "oceanmall-cirebon")->firstOrFail(); $inventory->forceFill(["latitude" => -6.7366, "longitude" => 108.5414])->save(); resolve(\App\Shipping\InventoryOrigins::class)->put($inventory, "komerce", "17248"); dump(["origin_fixture" => "Cirebon QA", "pin_configured" => true]);'
           php artisan storage:link
           php artisan providers:status
           php artisan tinker --execute='$catalog = app(\App\Integrations\Komerce\Services\PaymentClient::class)->listMethods(); if (empty($catalog["data"])) { throw new \RuntimeException("Empty sandbox Payment API catalog"); } dump(["payment_methods" => count($catalog["data"])]);'
@@ -141,6 +144,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: oceanmall-komerce-sandbox-checkout
-          path: test-results/playwright-qa.json
+          path: |
+            test-results/playwright-qa.json
+            playwright-report/
+            test-results/artifacts/
           if-no-files-found: warn
           retention-days: 7

@@ -37,7 +37,7 @@ test.describe('TC-UI-CAT — Guest catalog (browser)', () => {
 
     test('TC-UI-CAT-004 search empty state is friendly', async ({ page }) => {
         await page.goto('/search?q=zzzznomatchqa');
-        await expect(page.getByText(/tidak ada|tidak ditemukan|hasil/i).first()).toBeVisible();
+        await expect(page.getByRole('main').getByText(/Tidak ada hasil untuk.*zzzznomatchqa/i)).toBeVisible();
         await expectNoCriticalA11y(page, 'search-empty');
     });
 

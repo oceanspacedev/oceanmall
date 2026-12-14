@@ -58,91 +58,92 @@ test.describe('TC-UI-CART — Cart & checkout (browser)', () => {
     });
 
     test('TC-UI-CHK-001 checkout address + rates happy path @smoke', async ({ page }) => {
-        test.setTimeout(120_000);
+        test.setTimeout(180_000);
         await loginAsCustomer(page);
+
+        // Both browser projects and retries use the same seeded QA account.
+        // Empty the old cart via the normal UI rather than reusing its checkout.
+        await page.goto('/cart');
+        const main = page.getByRole('main');
+        const clear = page.getByRole('button', { name: 'Kosongkan', exact: true })
+            .filter({ visible: true });
+
+        if (await clear.count()) {
+            page.once('dialog', (dialog) => dialog.accept());
+            await clear.first().click();
+        }
+
+        await expect(main.getByText(/keranjang masih kosong/i)).toBeVisible();
 
         await gotoFirstProduct(page);
         await selectFirstAvailableVariantIfNeeded(page);
-        const addBtn = page.locator('main').getByRole('button', {
-            name: /tambah ke keranjang/i,
-        }).first();
+        const addBtn = main.getByRole('button', { name: /tambah ke keranjang/i }).first();
         await expect(addBtn).toBeEnabled({ timeout: 15_000 });
         await addBtn.click();
         await expect(page.getByText('Produk ditambahkan ke keranjang.', { exact: true })).toBeVisible();
 
-        await page.goto('/checkout');
-        await expect(page).toHaveURL(/\/checkout/);
-        await expect(
-            page.getByRole('heading', {
-                name: /metode pengiriman|ringkasan pesanan|alamat pengiriman|lengkapi alamat/i,
-            }).first(),
-        ).toBeVisible();
-
-        // Select a shipping rate when already past address (saved address session).
-        const rate = page.locator('main').getByRole('radio').first();
-
-        if (await rate.isVisible().catch(() => false)) {
-            await chooseRate(rate);
-            await expect(
-                page.getByText(/pengiriman|kurir|ongkir|pembayaran|qris|transfer|lanjut/i).first(),
-            ).toBeVisible({ timeout: 15_000 });
-            await expectNoCriticalA11y(page, 'checkout');
-
-            return;
-        }
+        // Request step one explicitly; /checkout alone resumes a prior step.
+        await page.goto('/checkout?step=1');
+        await expect(main.getByRole('heading', { name: 'Alamat pengiriman', exact: true })).toBeVisible();
 
         for (const [selector, value] of [
             ['#first_name', 'QA'],
             ['#last_name', 'Customer'],
-            ['#street_address', 'Jl. Melawai Raya No. 1'],
+            ['#street_address', 'Jl. Merdeka No. 1'],
             ['#phone_number', '081234567890'],
         ]) {
-            const input = page.locator(selector);
-
-            if (!(await input.inputValue()).trim()) {
-                await input.fill(value);
-            }
+            await main.locator(selector).fill(value);
         }
 
-        const dest = page.getByRole('searchbox', { name: /kecamatan pengiriman/i });
+        const dest = main.getByRole('searchbox', { name: /kecamatan pengiriman/i });
 
-        if (await dest.isVisible().catch(() => false)) {
-            await dest.fill('Jakarta Selatan');
-            const suggestion = page.locator('main').getByRole('button').filter({
-                hasText: /jakarta/i,
-            }).first();
-            await expect(suggestion).toBeVisible({ timeout: 20_000 });
+        if (await dest.isVisible()) {
+            const change = main.getByRole('button', { name: 'Ganti', exact: true });
+
+            if (await change.isVisible()) {
+await change.click();
+}
+
+            // Known synthetic test route from Cirebon to Gambir.
+            await dest.fill('Gambir');
+            const suggestion = main.getByRole('button', { name: /GAMBIR.*JAKARTA PUSAT/i }).first();
+            await expect(suggestion).toBeVisible({ timeout: 30_000 });
             await suggestion.click();
-        } else {
-            const defaults: Array<[string, string]> = [
-                ['#state', 'Jawa Barat'],
-                ['#city', 'Cirebon'],
-                ['#postal_code', '45153'],
-            ];
-
-            for (const [selector, value] of defaults) {
-                const input = page.locator(selector);
-
-                if (await input.isVisible().catch(() => false)) {
-                    const current = await input.inputValue().catch(() => '');
-
-                    if (!current.trim()) {
-                        await input.fill(value);
-                    }
-                }
-            }
+            await expect(dest).toHaveValue(/GAMBIR/i);
         }
 
-        await page.getByRole('button', { name: 'Lanjut ke pengiriman', exact: true }).click();
+        for (const [selector, value] of [
+            ['#state', 'DKI Jakarta'], ['#city', 'Jakarta Pusat'], ['#postal_code', '10110'],
+        ]) {
+            const input = main.locator(selector);
 
-        await expect(
-            page.getByText(/pengiriman|kurir|ongkir|pembayaran|qris|transfer|metode pengiriman/i).first(),
-        ).toBeVisible({ timeout: 30_000 });
+            if (await input.isEditable() && !(await input.inputValue()).trim()) {
+await input.fill(value);
+}
+        }
 
-        // RajaOngkir quotes are fetched live and can take a while.
-        const shippingRate = page.locator('main').getByRole('radio').first();
-        await expect(shippingRate).toBeVisible({ timeout: 60_000 });
-        await chooseRate(shippingRate);
+        // Synthetic destination pin: avoid depending on IP geolocation or
+        // geocoding availability during a local QA run.
+        const location = main.getByRole('button', { name: /gunakan lokasi saya|perbarui lokasi/i });
+
+        if (await location.isVisible()) {
+            await page.context().grantPermissions(['geolocation']);
+            await page.context().setGeolocation({ latitude: -6.1754, longitude: 106.8272 });
+            await location.click();
+            await expect(main.getByText(/-6\.175400,106\.827200/)).toBeVisible();
+        }
+
+        await main.getByRole('button', { name: 'Lanjut ke pengiriman', exact: true }).click();
+        const rate = main.getByRole('radio').first();
+        // Do not pass if provider returned no rate. The screenshot and trace
+        // preserve the empty-rate state if the quote really is unavailable.
+        await expect(rate, 'Checkout must return a purchasable delivery rate').toBeVisible({ timeout: 90_000 });
+        await chooseRate(rate);
+        await expect(rate).toBeChecked();
+        const next = main.getByRole('button', { name: 'Lanjut ke pembayaran', exact: true });
+        await expect(next).toBeEnabled();
+        await next.click();
+        await expect(main.getByRole('heading', { name: 'Metode pembayaran', exact: true })).toBeVisible({ timeout: 30_000 });
 
         await expectNoCriticalA11y(page, 'checkout');
     });

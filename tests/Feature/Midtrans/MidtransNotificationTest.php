@@ -287,7 +287,7 @@ final class MidtransNotificationTest extends TestCase
         $this->assertSame([$type, 'ORD-2026-0001', $amount, 150000, $currency], [
             $dispute->type, $dispute->reference, $dispute->amount, $dispute->expected_amount, $dispute->currency_code,
         ]);
-        $this->assertSame($status, $dispute->provider_payload);
+        $this->assertSameJson($status, $dispute->provider_payload);
         Exceptions::assertReported(MidtransPaymentNeedsReview::class);
     }
 

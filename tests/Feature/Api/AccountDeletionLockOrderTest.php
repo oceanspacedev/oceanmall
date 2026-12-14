@@ -16,6 +16,7 @@ use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
+use Tests\Support\OwnerLocks;
 use Tests\TestCase;
 
 /**
@@ -54,9 +55,17 @@ final class AccountDeletionLockOrderTest extends TestCase
         $statements = array_values(array_filter(array_slice($events, (int) $begin + 1), static fn (array $event): bool => $event[0] === 'sql'));
         $carts = collect($statements)->search(static fn (array $statement): bool => preg_match('/^delete from "'.shopper_table('cart(s|_addresses)').'"/', $statement[2]) === 1);
 
+        // MySQL holds the customer's row of cart_owner_locks, then reads the users row (CartLock::holdCustomer()).
+        $customer = 0;
+
+        if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            $this->assertTrue(OwnerLocks::row($statements[0][2] ?? '', $statements[0][3] ?? [], customers: true), 'The first statement holds the customer.');
+            $customer = 1;
+        }
+
         $this->assertIsInt($begin, 'The deletion runs in a transaction.');
-        $this->assertMatchesRegularExpression('/^select "id" from "users" where "users"\."id" = \? limit 1( for no key update)?$/', $statements[0][2] ?? '', 'The first statement holds the customer.');
-        $this->assertSame([$user->id], $statements[0][3] ?? null);
+        $this->assertMatchesRegularExpression(OwnerLocks::customerRow(), $statements[$customer][2] ?? '', 'The first statement holds the customer.');
+        $this->assertSame([$user->id], $statements[$customer][3] ?? null);
         $this->assertIsInt($carts, 'The deletion deleted the carts.');
         $this->assertModelMissing($user);
         $this->assertSame(0, Cart::query()->count());

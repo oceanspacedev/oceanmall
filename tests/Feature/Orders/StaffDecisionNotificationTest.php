@@ -141,18 +141,21 @@ final class StaffDecisionNotificationTest extends TestCase
         $refunds = resolve(RecordOrderRefund::class);
 
         $first = $refunds->handle($order, 50_000, 'Barang kosong', $this->staff);
-        $refunds->handle($order, 30_000, 'Ongkir lebih', $this->staff);
+        $second = $refunds->handle($order, 30_000, 'Ongkir lebih', $this->staff);
         $this->assertRefused(fn () => $refunds->handle($order, 500_000, 'Melebihi', $this->staff));
 
-        $notices = $this->notices('refunded');
+        // By the refund each one names, not by position: both are written in
+        // the same second, and what orders rows of one created_at is the
+        // database's own business (MySQL returns them either way round).
+        $notices = collect($this->notices('refunded'))->keyBy('ref');
         $this->assertCount(2, $notices);
-        $this->assertSame('refund:'.$first->id, $notices[0]['ref']);
-        $this->assertSame('Pengembalian dana dicatat', $notices[0]['title']);
+        $this->assertEqualsCanonicalizing(['refund:'.$first->id, 'refund:'.$second->id], $notices->keys()->all());
+        $this->assertSame('Pengembalian dana dicatat', $notices['refund:'.$first->id]['title']);
         $this->assertMatchesRegularExpression(
             '/^Pengembalian dana Rp\s?50\.000 untuk pesanan ORD-NTF-1 sudah kami catat via transfer bank\. Hubungi kami jika dana belum Anda terima\.$/u',
-            $notices[0]['body'],
+            $notices['refund:'.$first->id]['body'],
         );
-        $this->assertMatchesRegularExpression('/Rp\s?30\.000/u', $notices[1]['body']);
+        $this->assertMatchesRegularExpression('/Rp\s?30\.000/u', $notices['refund:'.$second->id]['body']);
         $this->assertMailsQueued(2);
     }
 

@@ -53,7 +53,7 @@ final class LoginMergeAfterAccountDeletionPostgresTest extends PostgresRaceTestC
 
         // The deletion holds the customer; the buyer signs in on another device.
         DB::listen(function (QueryExecuted $query) use ($login, $deletion, $connection, &$paused, &$waitedAt): void {
-            if ($paused || $query->connectionName !== $connection || ! str_ends_with($query->sql, 'for no key update')) {
+            if ($paused || $query->connectionName !== $connection || ! self::customerHeld($query)) {
                 return;
             }
 
@@ -75,7 +75,7 @@ final class LoginMergeAfterAccountDeletionPostgresTest extends PostgresRaceTestC
 
         $this->assertTrue($paused, 'The deletion held the customer.');
         $this->assertNull($error, 'The deletion was aborted: '.($error?->getMessage() ?? ''));
-        $this->assertMatchesRegularExpression('/^select "id" from "users" where "users"\."id" = (\$1|\d+) limit 1 for no key update$/', (string) $waitedAt, 'The merge waits for the deletion at the customer, holding nothing.');
+        $this->assertWaitedAtCustomer($waitedAt, 'The merge waits for the deletion at the customer, holding nothing.');
         $this->assertModelMissing($buyer);
         $this->assertSame(CustomerGone::class, $merged['error'] ?? null, 'The merge stops for the deleted customer: '.$login->getOutput().$login->getErrorOutput());
         $this->assertArrayNotHasKey('sqlstate', $merged);

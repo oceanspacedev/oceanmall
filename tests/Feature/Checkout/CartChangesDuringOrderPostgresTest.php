@@ -9,6 +9,9 @@ use App\DTO\ShipmentDraft;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\CartGone;
+use Illuminate\Database\Connection;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Shopper\Cart\Exceptions\CartCompletedException;
 use Shopper\Cart\Models\Cart;
@@ -104,13 +107,66 @@ final class CartChangesDuringOrderPostgresTest extends PostgresRaceTestCase
     }
 
     /**
+     * MySQL only. A cart write of the signed-in buyer holds the customer
+     * while it waits for the cart the order holds. Held as a shared lock on
+     * the users row, that closed a circle of three: the cart write waits for
+     * the cart; an update of the account (a login's remember token) waits
+     * for the shared lock; and the order, whose foreign key on the customer
+     * reads the users row shared, waits behind that update (error 1213 for
+     * one of the three). The customer is held on a row of cart_owner_locks
+     * instead, so the update passes. On PostgreSQL the update waits for the
+     * cart write (FOR NO KEY UPDATE) and the order's foreign key for
+     * neither: no circle.
+     */
+    public function test_an_account_update_passes_while_a_cart_write_waits_for_the_order(): void
+    {
+        if (DB::getDriverName() !== 'mysql') {
+            $this->markTestSkipped('On PostgreSQL the account update waits for the cart write, and the order for neither of them.');
+        }
+
+        [$cart, $checkout] = $this->cartReadyToOrder();
+        $updated = null;
+
+        $race = $this->orderWhile(
+            'insert into "sh_cart_line_adjustments"',
+            $cart,
+            $checkout,
+            ['app-remove-coupon', (string) $cart->customer_id, (string) $cart->id],
+            static function (Connection $other) use ($cart, &$updated): void {
+                // A locked row fails the update after 3 s, not the default 50.
+                $other->statement('set session innodb_lock_wait_timeout = 3');
+
+                try {
+                    $updated = $other->table('users')->where('id', $cart->customer_id)->update(['remember_token' => 'another-device']);
+                } catch (QueryException $e) {
+                    $updated = $e->getMessage();
+                } finally {
+                    $other->statement('set session innodb_lock_wait_timeout = default');
+                }
+            },
+        );
+
+        $this->assertMatchesRegularExpression(
+            '/^select "id" from "sh_carts" where "sh_carts"\."id" = (\$1|\d+) limit 1 for update$/',
+            (string) $race['waited_at'],
+            'The coupon removal holds the customer and waits at the cart row. Actor: '.$race['actor_output'],
+        );
+        $this->assertSame(1, $updated, 'The account update waited for the cart write.');
+        $this->assertNull($race['error'], 'The order was aborted: '.($race['error']?->getMessage() ?? ''));
+        $this->assertNoDeadlock($race['actor'], 'The coupon removal deadlocked: '.$race['actor_output']);
+        $this->assertSame(409, $race['actor']['status'] ?? null, 'The coupon removal is told the cart became an order: '.$race['actor_output']);
+        $this->assertSame(1, Order::query()->count());
+        $this->assertSame('another-device', User::query()->whereKey($cart->customer_id)->value('remember_token'));
+    }
+
+    /**
      * @param  array{order: Order|null, error: Throwable|null, paused: bool, waited_at: string|null, actor: array<string, mixed>, actor_output: string}  $race
      */
     private function assertCartChangeWaitedForTheOrder(array $race): void
     {
         $this->assertTrue($race['paused'], 'The order ran the statement inside its transaction.');
         $this->assertNull($race['error'], 'The order was aborted: '.($race['error']?->getMessage() ?? ''));
-        $this->assertNotSame('40P01', $race['actor']['sqlstate'] ?? null, 'The cart change deadlocked with the order: '.($race['actor']['message'] ?? ''));
+        $this->assertNoDeadlock($race['actor'], 'The cart change deadlocked with the order: '.($race['actor']['message'] ?? ''));
         $this->assertMatchesRegularExpression(
             '/^select "id" from "sh_carts" where "sh_carts"\."id" = (\$1|\d+) limit 1 for update$/',
             (string) $race['waited_at'],

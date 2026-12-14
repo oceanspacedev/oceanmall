@@ -9,7 +9,7 @@ E-commerce storefront starter berbasis [Laravel](https://laravel.com) + [Shopper
 - Inertia.js 3 + Vue 3 + TypeScript
 - Tailwind CSS 4 + Vite 8
 - Laravel Fortify (auth + 2FA)
-- PostgreSQL (Production) / SQLite (Dev)
+- PostgreSQL atau MySQL (Production) / SQLite (Dev)
 
 ## Fitur bawaan
 
@@ -63,6 +63,44 @@ REDIS_PASSWORD=null
 REDIS_PORT=6379
 ```
 
+### Memakai MySQL sebagai pengganti PostgreSQL
+
+MySQL (InnoDB) bisa dipakai untuk production. Seluruh tes sudah dijalankan di MySQL 9.6; job CI `Web PHPUnit (MySQL 8.4)` menjalankannya di MySQL 8.4 pada setiap pull request. Ganti blok database di `.env`:
+
+```env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=oceanmall
+DB_USERNAME=oceanmall
+# Password database produksi: isi di server, jangan ditulis di dokumentasi.
+DB_PASSWORD=
+```
+
+Server butuh ekstensi `php8.4-mysql`. Hal yang perlu diketahui:
+
+- **Isolation level dikunci di READ COMMITTED** oleh `config/database.php` (bukan bawaan MySQL, yaitu REPEATABLE READ). Kunci keranjang, checkout, dan stok bergantung padanya: jangan diubah lewat konfigurasi server atau `SET SESSION`. Level ini butuh `binlog_format=ROW` (bawaan MySQL); dengan `STATEMENT` setiap penulisan gagal.
+- **Tabel `cart_owner_locks`** dipakai MySQL sebagai pengganti advisory lock PostgreSQL. Migrasinya mengisi 131.072 baris tetap (sekitar 4 MB) yang hanya dikunci, tidak pernah ditulis: tiap pemilik keranjang (pelanggan, token tamu, sesi browser) memakai satu baris. **Jangan dikosongkan** (`TRUNCATE`); kalau isinya hilang, aplikasi membuat ulang baris yang dibutuhkan, tetapi permintaan yang bersamaan bisa gagal sesaat.
+- Koneksi memakai zona waktu aplikasi (`DB_TIMEZONE`, bawaan `+07:00`), sama seperti PostgreSQL.
+- MariaDB memakai jalur kode yang sama, tetapi **belum diuji**: tes balapan kunci hanya berjalan di PostgreSQL dan MySQL.
+- Pindah dari PostgreSQL yang sudah berisi data ke MySQL butuh migrasi data tersendiri (tidak disediakan di sini).
+
+Tes di MySQL (database khusus tes: semua tabelnya dikosongkan):
+
+```bash
+# Suite biasa
+DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=oceanmall_test DB_USERNAME=root DB_PASSWORD= \
+  php -d memory_limit=1G vendor/bin/phpunit
+
+# Ditambah tes balapan kunci (dua proses PHP). Hanya jalan di host lokal
+# (lewat host dan port, bukan socket) dan database bernama *_test atau
+# *_phpunit; user-nya butuh hak PROCESS dan SELECT pada performance_schema.
+OCEANMALL_PG_CONCURRENCY_TEST=1 DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=oceanmall_test DB_USERNAME=root DB_PASSWORD= \
+  php -d memory_limit=1G vendor/bin/phpunit tests/Feature/Checkout
+```
+
+Job CI `Web PHPUnit (MySQL 8.4)` menjalankan keduanya.
+
 ### Menjalankan Server
 Build frontend assets, kemudian jalankan Laravel Octane:
 
@@ -70,6 +108,9 @@ Build frontend assets, kemudian jalankan Laravel Octane:
 # Clear configs
 php artisan config:clear
 php artisan route:cache
+
+# Sekali per server: gambar upload dilayani dari /storage
+php artisan storage:link
 
 # Build frontend
 npm run build
@@ -96,7 +137,7 @@ ADMIN_EMAIL=admin@domain-anda.id ADMIN_PASSWORD='password-panjang-dan-acak' php 
 ## Setup Development (Lokal)
 
 ```bash
-git clone https://github.com/kungfufafa/oceanmall.git
+git clone --branch staging https://github.com/oceanspacedev/oceanmall.git
 cd oceanmall
 
 composer install
@@ -109,6 +150,9 @@ php artisan migrate
 
 # Data awal + katalog demo (brand Minimo, Rapa, Oraimo; kategori, koleksi, produk + harga/promo)
 php artisan db:seed
+
+# Gambar produk, kategori, banner, dan brand dilayani dari /storage
+php artisan storage:link
 
 npm install
 npm run build
@@ -451,7 +495,7 @@ Stripe **dimatikan by default** (`PAYMENT_STRIPE_ENABLED=false`). Jangan set key
 
 | Command | Keterangan |
 | --- | --- |
-| `composer run setup` | Install deps, key, migrate, build assets |
+| `composer run setup` | Install deps, key, migrate, storage link, build assets |
 | `composer run dev` | Dev server full stack |
 | `composer test` | Jalankan PHPUnit |
 | `npm run lint` | ESLint (auto-fix) |

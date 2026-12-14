@@ -173,7 +173,7 @@ final class PagePricingAndLoginMergePostgresTest extends PostgresRaceTestCase
 
         $this->assertTrue($race['paused'], 'The order ran the statement inside its transaction.');
         $this->assertNull($race['error'], 'The order was aborted: '.($race['error']?->getMessage() ?? ''));
-        $this->assertNotSame('40P01', $race['actor']['sqlstate'] ?? null, 'The merge deadlocked with the order: '.($race['actor']['message'] ?? ''));
+        $this->assertNoDeadlock($race['actor'], 'The merge deadlocked with the order: '.($race['actor']['message'] ?? ''));
         $this->assertMatchesRegularExpression(
             '/^select "id" from "sh_carts" where "sh_carts"\."id" = (\$1|\d+) limit 1 for update$/',
             (string) $race['waited_at'],

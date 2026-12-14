@@ -56,7 +56,7 @@ final class BuyNowGuestAbsorbPostgresTest extends PostgresRaceTestCase
 
         $this->assertTrue($race['paused'], 'The order held the cart.');
         $this->assertNull($race['error'], 'The order was aborted: '.($race['error']?->getMessage() ?? ''));
-        $this->assertNotSame('40P01', $race['actor']['sqlstate'] ?? null, 'Buy Now deadlocked with the order: '.$race['actor_output']);
+        $this->assertNoDeadlock($race['actor'], 'Buy Now deadlocked with the order: '.$race['actor_output']);
         $this->assertMatchesRegularExpression('/^select "id" from "sh_carts" where "sh_carts"\."id" = (\$1|\d+) limit 1 for update$/', (string) $race['waited_at'], 'Buy Now waits for the order at the cart: '.$race['actor_output']);
         $this->assertSame(409, $race['actor']['status'] ?? null, 'Buy Now found the cart ordered: '.$race['actor_output']);
         $this->assertSame(1, Order::query()->count());
@@ -101,7 +101,7 @@ final class BuyNowGuestAbsorbPostgresTest extends PostgresRaceTestCase
         $merged = $this->lastJsonLine($login->getOutput());
 
         $this->assertTrue($paused, 'Buy Now held the carts.');
-        $this->assertMatchesRegularExpression('/^select "id" from "users" where "users"\."id" = (\$1|\d+) limit 1 for no key update$/', (string) $waitedAt, 'The login waits for Buy Now at the customer: '.$login->getOutput().$login->getErrorOutput());
+        $this->assertWaitedAtCustomer($waitedAt, 'The login waits for Buy Now at the customer: '.$login->getOutput().$login->getErrorOutput());
         $this->assertSame($account->id, $merged['outcome'] ?? null, 'The login shows the account cart: '.$login->getOutput().$login->getErrorOutput());
         $this->assertNull(Cart::query()->find($guest->id), 'Buy Now absorbed the guest cart.');
         $this->assertSame([$this->product->id => 1], $this->contents($account), 'The unit bought stays one unit.');

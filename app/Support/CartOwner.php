@@ -252,8 +252,9 @@ final readonly class CartOwner
      * Runs $serialize, which writes nothing, on the owner's open cart from
      * one snapshot of the database, holding no lock (the app's read after a
      * refused Buy Now, the header badge): the owner, the coupon and the
-     * lines are read as of one moment (REPEATABLE READ on PostgreSQL, where
-     * this transaction is the outermost; SQLite reads one snapshot anyway),
+     * lines are read as of one moment (REPEATABLE READ on PostgreSQL, MySQL
+     * and MariaDB, where this transaction is the outermost; SQLite reads one
+     * snapshot anyway),
      * and the cart is checked as the owner's before and after the answer is
      * built. A cart that is not the owner's open one any more is looked up
      * again; null when the owner has none.
@@ -267,9 +268,16 @@ final readonly class CartOwner
     {
         return $this->attempts(function (array $passed) use ($serialize): array {
             $outermost = DB::transactionLevel() === 0;
+            $driver = DB::getDriverName();
 
-            return DB::transaction(function () use ($serialize, $passed, $outermost): array {
-                if ($outermost && DB::getDriverName() === 'pgsql') {
+            // MySQL and MariaDB take the level for their next transaction
+            // only, and refuse it once that transaction is open.
+            if ($outermost && in_array($driver, ['mysql', 'mariadb'], true)) {
+                DB::unprepared('set transaction isolation level repeatable read');
+            }
+
+            return DB::transaction(function () use ($serialize, $passed, $outermost, $driver): array {
+                if ($outermost && $driver === 'pgsql') {
                     DB::statement('set transaction isolation level repeatable read');
                 }
 

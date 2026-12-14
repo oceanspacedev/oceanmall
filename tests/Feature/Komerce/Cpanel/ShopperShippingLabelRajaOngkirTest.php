@@ -47,7 +47,7 @@ final class ShopperShippingLabelRajaOngkirTest extends TestCase
     private function fakeDelivery(): void
     {
         config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         config()->set('komerce.pickup_time', '10:00:00');
         config()->set('komerce.pickup_vehicle', 'Motor');
     }
@@ -59,11 +59,11 @@ final class ShopperShippingLabelRajaOngkirTest extends TestCase
         [$order] = $this->paidOrderWithShipment();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['message' => 'Success Create New Order', 'code' => 201, 'status' => 'success'],
                 'data' => ['order_id' => 31001, 'order_no' => 'RO-SHOPPER-1'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['message' => 'Success Request Pickup', 'code' => 201, 'status' => 'success'],
                 'data' => [[
                     'status' => 'success',
@@ -71,9 +71,9 @@ final class ShopperShippingLabelRajaOngkirTest extends TestCase
                     'awb' => 'JNE-SHOPPER-1',
                 ]],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/print-label*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
-                'data' => ['path' => 'https://delivery.example.test/storage/label/RO-SHOPPER-1.pdf'],
+                'data' => ['path' => 'https://delivery.example.invalid/storage/label/RO-SHOPPER-1.pdf'],
             ]),
         ]);
 
@@ -202,7 +202,7 @@ final class ShopperShippingLabelRajaOngkirTest extends TestCase
         ]);
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'order_no' => 'RO-SHOPPER-DIPACKING',
@@ -218,6 +218,28 @@ final class ShopperShippingLabelRajaOngkirTest extends TestCase
             ->assertSee('Cek / Perbarui Resi Kurir', false)
             ->call('openShippingLabel')
             ->assertNoRedirect();
+    }
+
+    public function test_shopper_fulfillment_does_not_report_a_pickup_when_only_the_order_was_registered(): void
+    {
+        $this->fakeDelivery();
+        $admin = $this->admin();
+        [$order, $shipment] = $this->paidOrderWithShipment();
+        $shipment->update([
+            'metadata' => [
+                'komerce' => [
+                    'order_no' => 'RO-REGISTERED',
+                    'order_id' => '31003',
+                    'fulfillment_error' => 'The pickup request failed.',
+                ],
+            ],
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(OrderFulfillment::class, ['order' => $order])
+            ->assertSee('The pickup request failed.', false)
+            ->assertSee('Terbitkan Resi Komerce', false)
+            ->assertDontSee('Pickup kurir sudah dijadwalkan', false);
     }
 
     /**

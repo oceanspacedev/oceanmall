@@ -1,0 +1,194 @@
+
+Running 19 tests using 1 worker
+
+  ✓   1 [chromium] › e2e/readiness/l1/01-store-setup.readiness.ts:8:1 › L1-001 warehouse pin point is set in cpanel and stored (2.8s)
+  ✓   2 [chromium] › e2e/readiness/l1/02-va-order.readiness.ts:34:1 › L1-004..007 a new customer orders a multi-item variant cart with OCEAN10 and pays by BCA VA (10.6s)
+  ✓   3 [chromium] › e2e/readiness/l1/02-va-order.readiness.ts:116:1 › L1-008/009 the payment is received and the couponed order is booked automatically (17.0s)
+  ✓   4 [chromium] › e2e/readiness/l1/03-fulfilment.readiness.ts:36:1 › L1-009/010 the paid order is booked with Komerce and staff see it in cpanel (11.9s)
+  ✓   5 [chromium] › e2e/readiness/l1/03-fulfilment.readiness.ts:72:1 › L1-011 tracking is read from Komerce and the parcel reaches delivered (8.2s)
+  ✓   6 [chromium] › e2e/readiness/l1/03-fulfilment.readiness.ts:123:1 › L1-012/013 the customer confirms receipt and reviews a product (5.2s)
+  ✓   7 [chromium] › e2e/readiness/l1/03-fulfilment.readiness.ts:174:1 › L1-014 finance sees the paid order with the same money (2.6s)
+  ✘   8 [chromium] › e2e/readiness/l1/04-qris.readiness.ts:19:1 › L1-015 QRIS order is paid, booked, and confirmed received by the customer (1.6m)
+  ✓   9 [chromium] › e2e/readiness/l1/05-payment-recovery.readiness.ts:33:1 › L1-018 an unpaid BRI VA order expires: stock and coupon come back (10.3s)
+  ✓  10 [chromium] › e2e/readiness/l1/05-payment-recovery.readiness.ts:79:1 › L1-019 the customer cancels an unpaid Mandiri VA order (8.3s)
+  ✓  11 [chromium] › e2e/readiness/l1/05-payment-recovery.readiness.ts:103:1 › L1-021/022 status sync stays pending; after the QRIS expires at Komerce the customer pays again (5.2m)
+  ✓  12 [chromium] › e2e/readiness/l1/05-payment-recovery.readiness.ts:150:1 › L1-027 the payment provider fails while the order is placed; the customer pays from the order page (5.1s)
+  ✓  13 [chromium] › e2e/readiness/l1/05-payment-recovery.readiness.ts:190:1 › L1-023..026 payment callbacks: bad signature, unverified PAID, duplicate, stale, paid after cancel (7.4s)
+  ✓  14 [chromium] › e2e/readiness/l1/06-stale-checkout.readiness.ts:25:1 › L1-029 the cart changes in another tab after the courier was picked: no order at the old quote (5.8s)
+  ✓  15 [chromium] › e2e/readiness/l1/06-stale-checkout.readiness.ts:58:1 › L1-030 the address changes after the courier was picked: the courier is picked again for the new address (9.0s)
+  ✓  16 [chromium] › e2e/readiness/l1/06-stale-checkout.readiness.ts:90:1 › L1-031 signing in brings back the cart the customer left and merges the guest cart (7.1s)
+  ✘  17 [chromium] › e2e/readiness/l1/07-va-banks.readiness.ts:30:1 › L1-016 every VA bank offered at checkout issues a virtual account (28.0s)
+  ✘  18 [chromium] › e2e/readiness/l1/08-staff-cancel-refund.readiness.ts:16:1 › L1-020 staff cancel a paid, booked order and record the refund (5.0m)
+  ✘  19 [chromium] › e2e/readiness/l1/09-shipment-status-labels.readiness.ts:8:1 › D-L1-008 the order page names shipment statuses in Indonesian (20.4s)
+
+
+  1) [chromium] › e2e/readiness/l1/04-qris.readiness.ts:19:1 › L1-015 QRIS order is paid, booked, and confirmed received by the customer 
+
+    Error: expect(received).toBeTruthy()
+
+    Received: null
+
+    Call Log:
+    - Timeout 90000ms exceeded while waiting on the predicate
+
+      36 |
+      37 |     const paid = artisan('komerce:simulate-payment', number);
+    > 38 |     await expect.poll(() => probe(number).shipments[0]?.awb ?? null, { timeout: 90_000, intervals: [3_000] }).toBeTruthy();
+         |                                                                                                               ^
+      39 |     const booked = probe(number);
+      40 |
+      41 |     await page.goto(`/account/orders/${placed.order.id}`);
+        at /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/candidate/e2e/readiness/l1/04-qris.readiness.ts:38:111
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/readiness/l1-04-qris.readiness.ts-L1-e88a5-ed-received-by-the-customer-chromium/test-failed-3.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/readiness/l1-04-qris.readiness.ts-L1-e88a5-ed-received-by-the-customer-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/readiness/l1-04-qris.readiness.ts-L1-e88a5-ed-received-by-the-customer-chromium/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/readiness/l1-04-qris.readiness.ts-L1-e88a5-ed-received-by-the-customer-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/readiness/l1-04-qris.readiness.ts-L1-e88a5-ed-received-by-the-customer-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/readiness/l1-04-qris.readiness.ts-L1-e88a5-ed-received-by-the-customer-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium] › e2e/readiness/l1/07-va-banks.readiness.ts:30:1 › L1-016 every VA bank offered at checkout issues a virtual account 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('main')
+    Expected pattern: /Dibatalkan/
+    Received string:  "PesananKeluar Akun saya RingkasanPesananNotifikasiAlamatProfilRingkasanPesananNotifikasiAlamatProfil Keluar PesananAkunPesananDetail pesanan Detail pesanan  Dipesan 11 Des 2026 | Pesanan #ORD-20261211-000069MenungguBelum diproses Cetak Invoice  Menunggu pembayaran  Bayar dulu supaya pesanan bisa diproses & dikirim.  Total dibayar Rp 580.700 Belum dibayar  Bayar sebelum 12 Des 2026, 19.25 Cara bayar · Transfer VA BRI Nomor Virtual Account 1495750101938033 Salin1 Buka m-banking / ATM BRI2 Pilih Transfer → Virtual Account 3 Tempel nomor VA, konfirmasi nominal, lalu bayar  Buka halaman bayar online  Ref KPAY-99c4e643/KM/2026Sudah bayar? Cek status Batalkan pesanan Konfirmasi pembatalan pesananYa, batalkan pesananTutup Alamat pengiriman Pembeli Alamat BaruJl. Melawai Raya No. 5JAKARTA SELATAN 12160Indonesia Ringkasan pesanan ProdukRp 569.700 Ongkir Rp 11.000Pajak (termasuk PPN)Rp 56.457 Total Rp 580.700 Pengiriman / Paket  Lacak setiap paket dalam pesanan ini.  Paket 1  · OceanMall CirebonJNT / EZMenunggu AWBLabel menungguNomor resiLabel menungguBiaya ongkirRp 11.000Oraimo Cannon Charger 18W PD 2.0 OCW-E5184 SKU: ORAIMO-OCW-E5184 Jml: 2 · Rp 77.900Rp 155.800Oraimo Smart Trimmer 5W OPC-CL30 SKU: ORAIMO-OPC-CL30 Jml: 1 · Rp 413.900Rp 413.900"
+    Timeout: 15000ms
+
+    Call log:
+      - Expect "toContainText" with timeout 15000ms
+      - waiting for locator('main')
+        2 × locator resolved to <main class="flex-1 pb-[calc(var(--om-bottom-nav-height)+env(safe-area-inset-bottom,0px))] lg:pb-0">…</main>
+          - unexpected value "PesananKeluar Akun saya RingkasanPesananNotifikasiAlamatProfilRingkasanPesananNotifikasiAlamatProfil Keluar PesananAkunPesananDetail pesanan Detail pesanan  Dipesan 11 Des 2026 | Pesanan #ORD-20261211-000069MenungguBelum diproses Cetak Invoice  Menunggu pembayaran  Bayar dulu supaya pesanan bisa diproses & dikirim.  Total dibayar Rp 580.700 Belum dibayar  Bayar sebelum 12 Des 2026, 19.25 Cara bayar · Transfer VA BRI Nomor Virtual Account 1495750101938033 Salin1 Buka m-banking / ATM BRI2 Pilih Transfer → Virtual Account 3 Tempel nomor VA, konfirmasi nominal, lalu bayar  Buka halaman bayar online  Ref KPAY-99c4e643/KM/2026Sudah bayar? Cek status Batalkan pesanan Konfirmasi pembatalan pesananMembatalkan…Tutup Alamat pengiriman Pembeli Alamat BaruJl. Melawai Raya No. 5JAKARTA SELATAN 12160Indonesia Ringkasan pesanan ProdukRp 569.700 Ongkir Rp 11.000Pajak (termasuk PPN)Rp 56.457 Total Rp 580.700 Pengiriman / Paket  Lacak setiap paket dalam pesanan ini.  Paket 1  · OceanMall CirebonJNT / EZMenunggu AWBLabel menungguNomor resiLabel menungguBiaya ongkirRp 11.000Oraimo Cannon Charger 18W PD 2.0 OCW-E5184 SKU: ORAIMO-OCW-E5184 Jml: 2 · Rp 77.900Rp 155.800Oraimo Smart Trimmer 5W OPC-CL30 SKU: ORAIMO-OPC-CL30 Jml: 1 · Rp 413.900Rp 413.900"
+        31 × locator resolved to <main class="flex-1 pb-[calc(var(--om-bottom-nav-height)+env(safe-area-inset-bottom,0px))] lg:pb-0">…</main>
+           - unexpected value "PesananKeluar Akun saya RingkasanPesananNotifikasiAlamatProfilRingkasanPesananNotifikasiAlamatProfil Keluar PesananAkunPesananDetail pesanan Detail pesanan  Dipesan 11 Des 2026 | Pesanan #ORD-20261211-000069MenungguBelum diproses Cetak Invoice  Menunggu pembayaran  Bayar dulu supaya pesanan bisa diproses & dikirim.  Total dibayar Rp 580.700 Belum dibayar  Bayar sebelum 12 Des 2026, 19.25 Cara bayar · Transfer VA BRI Nomor Virtual Account 1495750101938033 Salin1 Buka m-banking / ATM BRI2 Pilih Transfer → Virtual Account 3 Tempel nomor VA, konfirmasi nominal, lalu bayar  Buka halaman bayar online  Ref KPAY-99c4e643/KM/2026Sudah bayar? Cek status Batalkan pesanan Konfirmasi pembatalan pesananYa, batalkan pesananTutup Alamat pengiriman Pembeli Alamat BaruJl. Melawai Raya No. 5JAKARTA SELATAN 12160Indonesia Ringkasan pesanan ProdukRp 569.700 Ongkir Rp 11.000Pajak (termasuk PPN)Rp 56.457 Total Rp 580.700 Pengiriman / Paket  Lacak setiap paket dalam pesanan ini.  Paket 1  · OceanMall CirebonJNT / EZMenunggu AWBLabel menungguNomor resiLabel menungguBiaya ongkirRp 11.000Oraimo Cannon Charger 18W PD 2.0 OCW-E5184 SKU: ORAIMO-OCW-E5184 Jml: 2 · Rp 77.900Rp 155.800Oraimo Smart Trimmer 5W OPC-CL30 SKU: ORAIMO-OPC-CL30 Jml: 1 · Rp 413.900Rp 413.900"
+
+
+      52 |         await page.getByRole('button', { name: 'Batalkan pesanan' }).click();
+      53 |         await page.getByRole('button', { name: 'Ya, batalkan pesanan' }).click();
+    > 54 |         await expect(page.locator('main')).toContainText(/Dibatalkan/);
+         |                                            ^
+      55 |         saveEvidence(`L1-016-va-banks${process.env.L1_BANKS ? '-rerun' : ''}.txt`, rows.join('\n'));
+      56 |     }
+      57 |
+        at /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/candidate/e2e/readiness/l1/07-va-banks.readiness.ts:54:44
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/readiness/l1-07-va-banks.readiness.t-6ba78-ut-issues-a-virtual-account-chromium/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/readiness/l1-07-va-banks.readiness.t-6ba78-ut-issues-a-virtual-account-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/readiness/l1-07-va-banks.readiness.t-6ba78-ut-issues-a-virtual-account-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/readiness/l1-07-va-banks.readiness.t-6ba78-ut-issues-a-virtual-account-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/readiness/l1-07-va-banks.readiness.t-6ba78-ut-issues-a-virtual-account-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [chromium] › e2e/readiness/l1/08-staff-cancel-refund.readiness.ts:16:1 › L1-020 staff cancel a paid, booked order and record the refund 
+
+    Test timeout of 300000ms exceeded.
+
+    Error: locator.click: Test timeout of 300000ms exceeded.
+    Call log:
+      - waiting for getByRole('button', { name: 'Batalkan Pesanan' })
+
+
+      29 |     const reason = page.getByLabel('Alasan Pembatalan');
+      30 |     await page.getByRole('button', { name: 'Tindakan lainnya' }).click();
+    > 31 |     await page.getByRole('button', { name: 'Batalkan Pesanan' }).click();
+         |                                                                  ^
+      32 |     await expect(reason).toBeVisible();
+      33 |     await reason.fill('Stok rusak saat dikemas, dana dikembalikan');
+      34 |     await expect(page.getByLabel(/Buat tiket refund/)).toBeChecked();
+        at /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/candidate/e2e/readiness/l1/08-staff-cancel-refund.readiness.ts:31:66
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/readiness/l1-08-staff-cancel-refund.-406e9-order-and-record-the-refund-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/readiness/l1-08-staff-cancel-refund.-406e9-order-and-record-the-refund-chromium/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/readiness/l1-08-staff-cancel-refund.-406e9-order-and-record-the-refund-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/readiness/l1-08-staff-cancel-refund.-406e9-order-and-record-the-refund-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [chromium] › e2e/readiness/l1/09-shipment-status-labels.readiness.ts:8:1 › D-L1-008 the order page names shipment statuses in Indonesian 
+
+    Error: expect(page).not.toHaveURL(expected) failed
+
+    Expected pattern: not /\/login/
+    Received string: "http://127.0.0.1:8180/login"
+    Timeout: 20000ms
+
+    Call log:
+      - Expect "not toHaveURL" with timeout 20000ms
+        4 × locator resolved to <html class="" lang="id">…</html>
+          - unexpected value "http://127.0.0.1:8180/login"
+        - locator resolved to <html lang="id" class="nprogress-busy">…</html>
+        39 × unexpected value "http://127.0.0.1:8180/login"
+           - locator resolved to <html class="" lang="id">…</html>
+        - unexpected value "http://127.0.0.1:8180/login"
+
+
+       at l1/helpers.ts:64
+
+      62 |     await page.locator('#password').fill(password);
+      63 |     await page.getByRole('button', { name: /masuk/i }).click();
+    > 64 |     await expect(page).not.toHaveURL(/\/login/, { timeout: 20_000 });
+         |                            ^
+      65 | }
+      66 |
+      67 | /** Last verification link mailed to an address (MAIL_MAILER=log writes mail to laravel.log). */
+        at loginCustomer (/Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/candidate/e2e/readiness/l1/helpers.ts:64:28)
+        at /Users/apriansyahrs/Documents/Code/oceanmall-qa-lanes/candidate/e2e/readiness/l1/09-shipment-status-labels.readiness.ts:10:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/readiness/l1-09-shipment-status-labe-42db8-ment-statuses-in-Indonesian-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/readiness/l1-09-shipment-status-labe-42db8-ment-statuses-in-Indonesian-chromium/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/readiness/l1-09-shipment-status-labe-42db8-ment-statuses-in-Indonesian-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/readiness/l1-09-shipment-status-labe-42db8-ment-statuses-in-Indonesian-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Slow test file: [chromium] › e2e/readiness/l1/05-payment-recovery.readiness.ts (5.7m)
+  Slow test file: [chromium] › e2e/readiness/l1/08-staff-cancel-refund.readiness.ts (5.0m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  4 failed
+    [chromium] › e2e/readiness/l1/04-qris.readiness.ts:19:1 › L1-015 QRIS order is paid, booked, and confirmed received by the customer 
+    [chromium] › e2e/readiness/l1/07-va-banks.readiness.ts:30:1 › L1-016 every VA bank offered at checkout issues a virtual account 
+    [chromium] › e2e/readiness/l1/08-staff-cancel-refund.readiness.ts:16:1 › L1-020 staff cancel a paid, booked order and record the refund 
+    [chromium] › e2e/readiness/l1/09-shipment-status-labels.readiness.ts:8:1 › D-L1-008 the order page names shipment statuses in Indonesian 
+  15 passed (14.5m)

@@ -12,6 +12,7 @@
     "lint": "eslint . --fix",
     "lint:check": "eslint .",
     "types:check": "vue-tsc --noEmit",
+    "test:js": "node --test \"tests/js/*.test.mjs\"",
     "test:e2e": "playwright test --project=chromium",
     "test:e2e:smoke": "playwright test --project=chromium --grep @smoke",
     "test:e2e:mobile": "playwright test --project=mobile-chrome",

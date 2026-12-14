@@ -144,7 +144,7 @@ $send = static function (
                 ? $pending->asJson()->post($path, $options['json'])
                 : $pending->asForm()->post($path, $options['form'] ?? []),
             'PATCH' => $pending->asForm()->patch($path, $options['form'] ?? []),
-            'DELETE' => $pending->delete($path),
+            'DELETE' => $pending->asForm()->delete($path, $options['form'] ?? []),
             default => throw new InvalidArgumentException("Unsupported method {$method}"),
         };
     };
@@ -185,6 +185,29 @@ $propsOf = static function ($response): array {
     }
 
     return is_array($json['props'] ?? null) ? $json['props'] : [];
+};
+
+// The cart the storefront shows (shop.cart_id): a cart-wide write (empty the
+// cart, a coupon, the address, a prepared payment, the country switch) sends
+// it back as cart_id, as the page does; without it the write is refused.
+$shownCartId = static function () use ($request, $propsOf): string {
+    $id = data_get($propsOf($request('GET', '/cart')), 'shop.cart_id');
+
+    return is_numeric($id) ? (string) $id : '';
+};
+
+// The ids of the orders /account/orders lists now: an order counts as
+// created by this run only when its id was not there before.
+$accountOrderIds = static function () use ($request, $propsOf, $assertHttp): array {
+    $orders = $request('GET', '/account/orders');
+    $assertHttp($orders, 'account_orders_before', [200]);
+    $props = $propsOf($orders);
+    $rows = data_get($props, 'orders.data') ?? data_get($props, 'orders') ?? [];
+
+    return array_values(array_filter(array_map(
+        static fn (mixed $row): int => is_array($row) ? (int) ($row['id'] ?? 0) : 0,
+        is_array($rows) ? $rows : [],
+    )));
 };
 
 echo "DEPLOY E2E base={$base} mode={$mode} host={$host}\n";
@@ -250,7 +273,7 @@ $ok('login', 'HTTP '.$login->status().' as '.$email);
 
 // Ensure Indonesia shipping zone (required for RajaOngkir destination + rates)
 $zone = $htmlRequest('PATCH', '/zone', [
-    'form' => ['country_code' => 'ID'],
+    'form' => ['country_code' => 'ID', 'cart_id' => $shownCartId()],
     'referer' => $base.'/',
 ]);
 $assertHttp($zone, 'zone');
@@ -324,7 +347,7 @@ if (is_array($variantOptions) && ($variantOptions['hasStructuredAttributes'] ?? 
 $ok('pdp', 'product_id='.$productId.($variantId ? " variant_id={$variantId}" : ''));
 
 // Clear cart best-effort
-$request('DELETE', '/cart');
+$request('DELETE', '/cart', ['form' => ['cart_id' => $shownCartId()]]);
 
 $addPayload = [
     'product_id' => $productId,
@@ -386,6 +409,7 @@ $state = (string) ($destination['province_name'] ?? $destination['province'] ?? 
 
 $address = $request('POST', '/checkout/shipping-address', [
     'form' => [
+        'cart_id' => $shownCartId(),
         'first_name' => 'Deploy',
         'last_name' => 'E2E',
         'street_address' => 'Jl. Melawai Raya No. 1',
@@ -457,8 +481,14 @@ $pickPayment = static function (array $options, string $prefer): array {
 $paymentMethod = $pickPayment($paymentOptions, $preferPayment);
 $ok('payment_methods', 'count='.count($paymentOptions).' selected='.($paymentMethod['title'] ?? $paymentMethod['id']));
 
+// The pick names the checkout the courier page showed (checkoutRevision).
+$pickRevision = (string) ($props['checkoutRevision'] ?? '');
+if ($pickRevision === '') {
+    $fail('checkout_rates', 'courier page carries no checkoutRevision');
+}
+
 if (is_array($allocation) && count($allocation) > 1) {
-    $payload = ['rates' => []];
+    $payload = ['rates' => [], 'checkout_revision' => $pickRevision];
     foreach ($allocation as $pkg) {
         $invId = $pkg['inventory_id'];
         $opts = $byShipment[$invId] ?? $byShipment[(string) $invId] ?? [];
@@ -468,14 +498,32 @@ if (is_array($allocation) && count($allocation) > 1) {
     $ship = $request('POST', '/checkout/shipping-option', ['form' => $payload]);
 } else {
     $ship = $request('POST', '/checkout/shipping-option', [
-        'form' => ['service_code' => $rate['service_code']],
+        'form' => ['service_code' => $rate['service_code'], 'checkout_revision' => $pickRevision],
     ]);
 }
 $assertHttp($ship, 'shipping_option');
 $ok('shipping_option', 'HTTP '.$ship->status());
 
+// Place order sends what the payment step shows: its checkout version and
+// total (the goods plus the stored freight).
+$confirm = $request('GET', '/checkout', ['query' => ['step' => 3]]);
+$assertHttp($confirm, 'checkout_confirm', [200]);
+$confirmProps = $propsOf($confirm);
+$confirmRevision = (string) ($confirmProps['checkoutRevision'] ?? '');
+if ($confirmRevision === '' || ! is_array($confirmProps['confirmation'] ?? null)) {
+    $fail('checkout_confirm', 'payment step shows no stored courier (step='.json_encode($confirmProps['step'] ?? null).' errors='.json_encode($confirmProps['errors'] ?? null).')');
+}
+$expectedTotal = (int) data_get($confirmProps, 'cartContext.total', 0) + (int) data_get($confirmProps, 'confirmation.shipping_total', 0);
+$ok('checkout_confirm', 'revision='.$confirmRevision.' expected_total='.$expectedTotal);
+
+$ordersBefore = $accountOrderIds();
+
 $place = $request('POST', '/checkout/place-order', [
-    'form' => ['payment_method_id' => $paymentMethod['id']],
+    'form' => [
+        'payment_method_id' => $paymentMethod['id'],
+        'expected_total' => $expectedTotal,
+        'checkout_revision' => $confirmRevision,
+    ],
 ]);
 $assertHttp($place, 'place_order');
 $location = (string) ($place->header('Location') ?? '');
@@ -485,19 +533,13 @@ if ($location === '' && $place->status() === 200) {
 }
 $ok('place_order', 'HTTP '.$place->status().' loc='.$location);
 
-$orderId = null;
-if (preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m)) {
-    $orderId = (int) $m[1];
-}
-if (! $orderId) {
-    $orders = $request('GET', '/account/orders');
-    $ordersProps = $propsOf($orders);
-    $first = data_get($ordersProps, 'orders.data.0.id')
-        ?? data_get($ordersProps, 'orders.0.id');
-    $orderId = $first ? (int) $first : null;
-}
-if (! $orderId) {
-    $fail('order_id', 'could not resolve created order from '.$location);
+// Only the order this submit created: the one its success redirect names.
+// The QA account may get orders from other sessions meanwhile, so an order
+// the account lists that this answer does not name is never counted, and an
+// answer naming an order the account already had is not a new order.
+$orderId = preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m) ? (int) $m[1] : null;
+if ($orderId === null || in_array($orderId, $ordersBefore, true)) {
+    $fail('order_id', 'the answer names no newly created order (loc='.$location.' errors='.json_encode($propsOf($place)['errors'] ?? null).')');
 }
 $ok('order_created', 'order_id='.$orderId);
 

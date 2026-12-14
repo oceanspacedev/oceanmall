@@ -6,11 +6,14 @@ namespace App\Actions\Checkout;
 
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
+use App\Shipping\PickedRateStatus;
+use App\Shipping\SelectedRate;
 use App\Support\OperatorSwitch;
+use App\Support\OrderPaymentType;
 
 /**
  * The shipping rate the customer picked for each package (shipment) of an
- * allocation plan, read from a checkout session / app checkout state.
+ * allocation plan, read from the cart's stored checkout (CartCheckout).
  *
  * A rate picked per package (shipping_options_by_shipment, keyed by
  * inventory id) wins. The single shipping_option is a package's rate only
@@ -122,6 +125,144 @@ final class SelectedShipmentRates
         }
 
         return true;
+    }
+
+    /**
+     * Whether every package's pick is still quoted as it was picked. A rate
+     * whose terms changed or that is no longer offered is picked again before
+     * an order charges it.
+     *
+     * @param  array<int|string, array<int, array<string, mixed>>>  $quotesByShipment  FetchDeliveryRates::forPlan()
+     */
+    public function stillQuoted(AllocationPlan $plan, mixed $checkout, array $quotesByShipment): bool
+    {
+        return $this->compare($plan, $checkout, $quotesByShipment) === PickedRateStatus::Offered;
+    }
+
+    /**
+     * The picks held against what checkout offers the plan's packages now,
+     * for an order about to charge them. FetchDeliveryRates quotes provider
+     * couriers even for an address no enabled zone serves: no order is
+     * written for one, nor for a pick priced in another currency than the
+     * goods (its amount is never added to theirs).
+     *
+     * @param  array<int|string, array<int, array<string, mixed>>>  $quotesByShipment  FetchDeliveryRates::forPlan()
+     * @param  string|null  $currency  The goods' currency (the cart's)
+     */
+    public function offeredNow(AllocationPlan $plan, mixed $checkout, array $quotesByShipment, ?string $currency = null): PickedRateStatus
+    {
+        if ($currency !== null && ! $this->inCurrency($checkout, $currency)) {
+            return PickedRateStatus::OtherCurrency;
+        }
+
+        $countryId = data_get($checkout, 'shipping_address.country_id');
+
+        if ($plan->shipments !== []
+            && (! is_numeric($countryId) || resolve(ResolveZoneForCountry::class)->handle((int) $countryId) === null)) {
+            return PickedRateStatus::Withdrawn;
+        }
+
+        return $this->compare($plan, $checkout, $quotesByShipment);
+    }
+
+    /**
+     * What a buyer is told when the delivery picked is priced in another
+     * currency than the cart.
+     */
+    public static function otherCurrencyMessage(): string
+    {
+        return __('Opsi pengiriman tidak tersedia untuk mata uang keranjang ini.');
+    }
+
+    /**
+     * Whether every picked rate is priced in the goods' currency: the rate
+     * of each package, else the single pick. Checkout refuses to add or
+     * charge any other.
+     */
+    public function inCurrency(mixed $checkout, string $currency): bool
+    {
+        $byShipment = array_filter((array) data_get($checkout, 'shipping_options_by_shipment', []), is_array(...));
+        $picks = $byShipment !== [] ? $byShipment : array_filter([data_get($checkout, 'shipping_option.0')], is_array(...));
+
+        foreach ($picks as $rate) {
+            if (SelectedRate::currencyOf($rate) !== strtoupper($currency)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Each package's pick on the terms its quote carries now: the provider's
+     * own tariff row (cashback, fees, estimate), for picks offeredNow() found
+     * offered (same service, driver, carrier, COD terms and price).
+     *
+     * @param  array<int|string, array<int, array<string, mixed>>>  $quotesByShipment  FetchDeliveryRates::forPlan()
+     * @return array<int, array<string, mixed>> Keyed by inventory id
+     */
+    public function asQuoted(AllocationPlan $plan, mixed $checkout, array $quotesByShipment): array
+    {
+        $rates = [];
+
+        foreach ($plan->shipments as $shipmentDraft) {
+            $picked = $this->forShipment($shipmentDraft, $checkout, count($plan->shipments));
+            $quote = $this->quoteOf($picked, $shipmentDraft, $quotesByShipment);
+
+            $rates[$shipmentDraft->inventory_id] = $quote === null ? $picked : [...$picked, ...SelectedRate::fromQuote($quote)];
+        }
+
+        return $rates;
+    }
+
+    /**
+     * Withdrawn when any package's pick is no longer quoted as picked (its
+     * service, the driver and store carrier quoting it, its COD terms),
+     * repriced when one is quoted at another price.
+     *
+     * @param  array<int|string, array<int, array<string, mixed>>>  $quotesByShipment
+     */
+    private function compare(AllocationPlan $plan, mixed $checkout, array $quotesByShipment): PickedRateStatus
+    {
+        $status = PickedRateStatus::Offered;
+
+        foreach ($plan->shipments as $shipmentDraft) {
+            $picked = $this->forShipment($shipmentDraft, $checkout, count($plan->shipments));
+            $quote = $this->quoteOf($picked, $shipmentDraft, $quotesByShipment);
+
+            if ($quote === null
+                || ($quote['driver'] ?? null) !== ($picked['driver'] ?? null)
+                || self::carrierId($quote) !== self::carrierId($picked)
+                || OrderPaymentType::rateSupportsCod($quote) !== OrderPaymentType::rateSupportsCod($picked)) {
+                return PickedRateStatus::Withdrawn;
+            }
+
+            if ((int) ($quote['amount'] ?? 0) !== (int) ($picked['amount'] ?? $picked['price'] ?? 0)) {
+                $status = PickedRateStatus::Repriced;
+            }
+        }
+
+        return $status;
+    }
+
+    /**
+     * The row of the package's quotes the pick was made from.
+     *
+     * @param  array<string, mixed>  $picked
+     * @param  array<int|string, array<int, array<string, mixed>>>  $quotesByShipment
+     * @return array<string, mixed>|null
+     */
+    private function quoteOf(array $picked, ShipmentDraft $shipmentDraft, array $quotesByShipment): ?array
+    {
+        return SelectedRate::pick($quotesByShipment[$shipmentDraft->inventory_id] ?? [], SelectedRate::optionKeyOf($picked));
+    }
+
+    /**
+     * @param  array<string, mixed>  $rate
+     */
+    private static function carrierId(array $rate): ?int
+    {
+        return is_numeric($rate['carrier_id'] ?? null) ? (int) $rate['carrier_id'] : null;
     }
 
     /**

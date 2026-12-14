@@ -6,11 +6,11 @@ namespace Tests\Support;
 
 use App\Actions\Checkout\FetchPaymentMethods;
 use App\Actions\CreateOrder;
-use App\CheckoutSession;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
+use Shopper\Core\Models\Country;
 use Shopper\Core\Models\Order;
 
 /**
@@ -71,8 +71,8 @@ trait PlacesHostedPaymentOrders
 
     protected function placeOrder(User $user, Order $order, bool $inertia): TestResponse
     {
-        $request = $this->actingAs($user)
-            ->withSession([CheckoutSession::SHIPPING_ADDRESS => ['country_id' => 1]]);
+        $request = $this->actingAs($user);
+        $this->storeCheckout(cartSession(), ['shipping_address' => ['country_id' => Country::factory()->create()->id]]);
 
         if ($inertia) {
             $request = $request->withHeaders([
@@ -82,6 +82,6 @@ trait PlacesHostedPaymentOrders
             ]);
         }
 
-        return $request->post(route('shop.checkout.place-order'), ['payment_method_id' => $order->payment_method_id]);
+        return $request->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $order->payment_method_id, 'expected_total' => (int) $order->price_amount]);
     }
 }

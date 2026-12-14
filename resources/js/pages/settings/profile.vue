@@ -18,33 +18,48 @@ const props = defineProps<{
 }>();
 
 const page = usePage();
-const user = page.props.auth.user as {
-    first_name?: string;
-    last_name?: string;
-    email?: string;
-    gender?: string | null;
-    email_verified_at?: string | null;
-} | null;
+const user = computed(
+    () =>
+        page.props.auth.user as {
+            first_name?: string;
+            last_name?: string;
+            email?: string;
+            gender?: string | null;
+            email_verified_at?: string | null;
+        } | null,
+);
 
 const form = useForm({
-    first_name: user?.first_name ?? '',
-    last_name: user?.last_name ?? '',
-    gender: user?.gender ?? '',
-    email: user?.email ?? '',
+    first_name: user.value?.first_name ?? '',
+    last_name: user.value?.last_name ?? '',
+    gender: user.value?.gender ?? '',
+    email: user.value?.email ?? '',
+    current_password: '',
 });
 
-const hasUnverifiedEmail = props.mustVerifyEmail && !user?.email_verified_at;
+const hasUnverifiedEmail = computed(
+    () => props.mustVerifyEmail && !user.value?.email_verified_at,
+);
+
+// A new email asks for the password: the server refuses the change without it.
+const emailChanged = computed(
+    () => form.email.trim().toLowerCase() !== (user.value?.email ?? ''),
+);
 
 const canSubmit = computed(
     () =>
         form.first_name.trim().length > 0 &&
         form.last_name.trim().length > 0 &&
         form.email.trim().length > 0 &&
+        (!emailChanged.value || form.current_password.length > 0) &&
         !form.processing,
 );
 
 function submit(): void {
-    form.patch(profileRoutes.update.url(), { preserveScroll: true });
+    form.patch(profileRoutes.update.url(), {
+        preserveScroll: true,
+        onFinish: () => form.reset('current_password'),
+    });
 }
 
 const deleteOpen = ref<boolean>(false);
@@ -118,6 +133,16 @@ function confirmDelete(): void {
             autocomplete="email"
             placeholder="Masukkan emailmu *"
             :error="form.errors.email"
+        />
+
+        <AuthPasswordField
+            v-if="emailChanged"
+            id="current_password"
+            v-model="form.current_password"
+            label="Password saat ini"
+            autocomplete="current-password"
+            placeholder="Masukkan password untuk mengganti email *"
+            :error="form.errors.current_password"
         />
 
         <div

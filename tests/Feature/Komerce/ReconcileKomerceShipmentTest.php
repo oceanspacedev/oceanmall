@@ -31,7 +31,7 @@ final class ReconcileKomerceShipmentTest extends TestCase
     private function fakeDelivery(): void
     {
         config()->set('komerce.shipping_delivery_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         config()->set('komerce.pickup_time', '10:00:00');
         config()->set('komerce.pickup_vehicle', 'Motor');
     }
@@ -71,7 +71,7 @@ final class ReconcileKomerceShipmentTest extends TestCase
         [, $shipment] = $this->registeredShipment();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'order_no' => 'RO-SYNC-1',
@@ -97,7 +97,7 @@ final class ReconcileKomerceShipmentTest extends TestCase
         [, $shipment] = $this->registeredShipment();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'order_no' => 'RO-SYNC-1',
@@ -117,18 +117,18 @@ final class ReconcileKomerceShipmentTest extends TestCase
         [, $shipment] = $this->registeredShipment();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'order_no' => 'RO-SYNC-1',
                     'awb' => 'JNE-ALREADY',
                 ],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/store' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/store' => Http::response([
                 'meta' => ['code' => 201, 'status' => 'success'],
                 'data' => ['order_id' => 99, 'order_no' => 'RO-SHOULD-NOT'],
             ]),
-            'https://delivery.example.test/order/api/v1/pickup/request' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
                 'meta' => ['code' => 201, 'status' => 'success'],
                 'data' => [['status' => 'success', 'order_no' => 'RO-SYNC-1', 'awb' => 'JNE-PICKUP']],
             ]),
@@ -153,7 +153,7 @@ final class ReconcileKomerceShipmentTest extends TestCase
         [, $shipment] = $this->registeredShipment();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'order_no' => 'RO-SYNC-1',
@@ -161,7 +161,7 @@ final class ReconcileKomerceShipmentTest extends TestCase
                     'last_status' => 'PICKED',
                 ],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'airway_bill' => 'JNE-POLL',
@@ -184,7 +184,7 @@ final class ReconcileKomerceShipmentTest extends TestCase
         [$order] = $this->registeredShipment();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/cancel' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/cancel' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => ['order_no' => 'RO-SYNC-1'],
             ]),
@@ -194,7 +194,7 @@ final class ReconcileKomerceShipmentTest extends TestCase
             ->handle(new OrderCancelled($order));
 
         Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT'
-            && $request->url() === 'https://delivery.example.test/order/api/v1/orders/cancel'
+            && $request->url() === 'https://delivery.example.invalid/order/api/v1/orders/cancel'
             && $request->data() === ['order_no' => 'RO-SYNC-1']);
 
         $this->assertSame(

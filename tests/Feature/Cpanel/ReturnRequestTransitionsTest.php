@@ -1,0 +1,170 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Cpanel;
+
+use App\Actions\Cpanel\ProcessReturnRequest;
+use App\Livewire\Shopper\OrderFinanceOpsPanel;
+use App\Livewire\Shopper\Pages\OrderReturns;
+use App\Models\OrderReturnRequest;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Exceptions\MethodNotFoundException;
+use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Enum\ShippingStatus;
+use Shopper\Core\Models\Inventory;
+use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderItem;
+use Shopper\Core\Models\Product;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+/**
+ * A-CP-03: a return moves forward only. Requested is approved or rejected,
+ * an approved return is restocked. A restocked return was "rejected" from a
+ * stale order page while its goods were back on sale, then approved again.
+ */
+final class ReturnRequestTransitionsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /** @return array<string, array{string, string}> */
+    public static function refusedMoves(): array
+    {
+        return [
+            'reject a restocked return' => [OrderReturnRequest::STATUS_RESTOCKED, 'reject'],
+            'approve a restocked return' => [OrderReturnRequest::STATUS_RESTOCKED, 'approve'],
+            'approve a rejected return' => [OrderReturnRequest::STATUS_REJECTED, 'approve'],
+            'reject an approved return' => [OrderReturnRequest::STATUS_APPROVED, 'reject'],
+            'approve an approved return' => [OrderReturnRequest::STATUS_APPROVED, 'approve'],
+            'restock a requested return' => [OrderReturnRequest::STATUS_REQUESTED, 'restock'],
+            'restock a rejected return' => [OrderReturnRequest::STATUS_REJECTED, 'restock'],
+        ];
+    }
+
+    #[DataProvider('refusedMoves')]
+    public function test_a_return_does_not_move_backwards_or_skip_review(string $from, string $move): void
+    {
+        [$return, $product, $inventory] = $this->returnRequest($from);
+        $staff = User::factory()->create();
+        $ops = resolve(ProcessReturnRequest::class);
+
+        $refused = false;
+
+        try {
+            match ($move) {
+                'approve' => $ops->approve($return, $staff),
+                'reject' => $ops->reject($return, $staff, 'Ditolak oleh CS.'),
+                'restock' => $ops->restock($return, $staff, $inventory->id),
+            };
+        } catch (RuntimeException) {
+            $refused = true;
+        }
+
+        $this->assertTrue($refused, "{$move} was allowed on a {$from} return.");
+        $this->assertSame($from, $return->fresh()->status);
+        $this->assertSame(5, $product->stockInventory($inventory->id));
+    }
+
+    public function test_stale_order_page_cannot_reject_a_restocked_return(): void
+    {
+        [$return, , $inventory] = $this->returnRequest(OrderReturnRequest::STATUS_APPROVED);
+        $admin = $this->admin();
+
+        $panel = Livewire::actingAs($admin)->test(OrderFinanceOpsPanel::class, ['order' => $return->order]);
+        resolve(ProcessReturnRequest::class)->restock($return, $admin, $inventory->id);
+
+        $panel->call('rejectReturn', $return->id)->assertNotified('Gagal memproses retur.');
+
+        $fresh = $return->fresh();
+        $this->assertSame(OrderReturnRequest::STATUS_RESTOCKED, $fresh->status);
+        $this->assertNotNull($fresh->restocked_at);
+    }
+
+    public function test_returns_queue_has_no_endpoints_outside_its_table_actions(): void
+    {
+        [$return] = $this->returnRequest(OrderReturnRequest::STATUS_RESTOCKED);
+        $queue = Livewire::actingAs($this->admin())->test(OrderReturns::class);
+
+        foreach (['approve', 'reject', 'restock'] as $method) {
+            $missing = false;
+
+            try {
+                $queue->call($method, $return->id);
+            } catch (MethodNotFoundException) {
+                $missing = true;
+            }
+
+            $this->assertTrue($missing, "The returns queue still exposes {$method}().");
+        }
+
+        $this->assertSame(OrderReturnRequest::STATUS_RESTOCKED, $return->fresh()->status);
+    }
+
+    public function test_requested_return_is_approved_then_restocked_once(): void
+    {
+        [$return, $product, $inventory] = $this->returnRequest(OrderReturnRequest::STATUS_REQUESTED);
+        $staff = User::factory()->create();
+        $ops = resolve(ProcessReturnRequest::class);
+
+        $ops->approve($return, $staff, 'Kirim balik ke gudang');
+        $ops->restock($return, $staff, $inventory->id);
+        $ops->restock($return, $staff, $inventory->id);
+
+        $this->assertSame(OrderReturnRequest::STATUS_RESTOCKED, $return->fresh()->status);
+        $this->assertSame(7, $product->stockInventory($inventory->id));
+    }
+
+    /** @return array{OrderReturnRequest, Product, Inventory} */
+    private function returnRequest(string $status): array
+    {
+        $inventory = Inventory::factory()->create(['is_default' => true]);
+        $product = Product::factory()->standard()->create(['published_at' => now()->subDay()]);
+        $product->mutateStock($inventory->id, 5);
+
+        $order = Order::factory()->create([
+            'number' => 'ORD-RMA-'.uniqid(),
+            'customer_id' => User::factory()->create()->id,
+            'currency_code' => 'IDR',
+            'price_amount' => 200000,
+            'status' => OrderStatus::Completed,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Delivered,
+        ]);
+        $item = OrderItem::query()->create([
+            'order_id' => $order->id,
+            'product_type' => $product->getMorphClass(),
+            'product_id' => $product->id,
+            'name' => $product->name,
+            'sku' => 'RMA-T-1',
+            'quantity' => 2,
+            'unit_price_amount' => 100000,
+        ]);
+
+        $return = OrderReturnRequest::query()->create([
+            'order_id' => $order->id,
+            'user_id' => $order->customer_id,
+            'status' => $status,
+            'reason' => 'damaged',
+            'items' => [['order_item_id' => $item->id, 'qty' => 2]],
+            'restocked_at' => $status === OrderReturnRequest::STATUS_RESTOCKED ? now() : null,
+        ]);
+
+        return [$return, $product, $inventory];
+    }
+
+    private function admin(): User
+    {
+        $this->configureShopperCpanel();
+        $admin = User::factory()->create();
+        Role::query()->firstOrCreate(['name' => config('shopper.admin.roles.admin'), 'guard_name' => 'web']);
+        $admin->assignRole(config('shopper.admin.roles.admin'));
+
+        return $admin;
+    }
+}

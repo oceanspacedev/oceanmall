@@ -1,0 +1,59 @@
+L7-006 | ORD-20261211-000053 | PostgreSQL 17 oceanmall_l7_parity | 2026-12-11 WIB
+
+Bukti 19 berakhir SEBELUM worker: order dari Chromium di Octane; A 200, B 403;
+simulate-payment lokal (bukan callback) menghasilkan paid/processing/unfulfilled.
+Itu belum membuktikan pengiriman atau stok. Tidak mengulangi checkout, simulasi
+pembayaran, shipping:fulfill-paid, retry failed job, atau dispatch job baru.
+
+Preflight sebelum worker:
+  SELECT id,number,status,payment_status,shipping_status FROM sh_orders WHERE id=53;
+  -> 53, ORD-20261211-000053, processing, paid, unfulfilled
+  Satu order_shipments: #4 pending, gudang 1, komerce, jnt:EZ. Metadata hanya
+  rate (provider=shipping_delivery), tidak ada order_no, external_reference,
+  store_order_pending, AWB atau tracking number. Fulfilment pertama, bukan retry.
+  Pada koneksi Redis queue lane (DB 10, prefix L7), LRANGE memuat dua
+  OrderStatusMail dan satu FulfillOrderShipment(orderShipmentId=4), attempts=0.
+  Delayed/reserved=0/0, tidak ada worker/scheduler lain di cwd L7. Mailer=log.
+  Tidak mencetak payload, kunci, nomor AWB, alamat atau tautan label.
+
+Perintah SATU KALI untuk job yang sudah ada; jangan jalankan ulang sebagai replay.
+Override sandbox pada bukti 20. Output storage/logs/qa/l7-worker-order53-r6.out:
+  php artisan queue:work redis --queue=default --stop-when-empty --max-jobs=3 --sleep=1 --timeout=120 --no-interaction
+  14:40:37 OrderStatusMail DONE x2; 14:40:51 FulfillOrderShipment DONE; worker stopped.
+Job lanjutan diverifikasi hanya satu OrderStatusMail; dengan mailer log:
+  php artisan queue:work redis --queue=default --once --timeout=120 --no-interaction
+  14:41:26 OrderStatusMail DONE. Ready/delayed/reserved akhir = 0/0/0.
+  failed_jobs tetap 1 (pickup pukul 13:41:27 yang sudah ada); 0 untuk shipment #4.
+
+Hasil booking aktual, bukan sekadar "job DONE":
+  order_shipments WHERE order_id=53: 1 row; id=4, status=labeled; external_reference
+  = metadata.komerce.order_no = pickup_response.data[0].order_no. Satu baris
+  dengan referensi itu di DB. Store Order meta.code=201, Pickup meta.code=201,
+  item status=success, awb terisi dan sama dengan tracking_number; Label
+  meta.code=200 dan label_url terisi. Tidak ada fulfillment_error.
+  sh_orders: processing / paid / shipped. Satu capture success IDR 100000,
+  sama dengan price_amount. Notifikasi awaiting_payment, paid, shipped: 1 masing-masing.
+
+Rekonsiliasi stok (sebelum dan sesudah worker):
+  SELECT product_type,product_id,quantity FROM sh_order_items WHERE order_id=53;
+  -> variant, 1, 1. order_shipment_lines untuk shipment 4 juga variant, 1, qty=1.
+  SELECT id,inventory_id,event,old_quantity,quantity,created_at FROM sh_inventory_histories
+    WHERE reference_type='order' AND reference_id=53;
+  -> hanya #856, gudang 1, Dipesan untuk pesanan, 18, -1, 14:32:27.
+  SELECT sum(quantity) FROM sh_inventory_histories
+    WHERE inventory_id=1 AND stockable_type='variant' AND stockable_id=1;
+  -> 17 sebelum worker, 17 sesudah worker. Sebelum reservasi #856: 20-1-1=18
+  (mutasi #1, #854, #855). Checkout mereservasi tepat 1; pembayaran dan booking
+  tidak boleh memotong lagi. Tidak ada release, penyesuaian manual atau double debit.
+
+Pengamatan layar setelah booking (Chromium, dua konteks login terpisah;
+tanpa menekan lacak, kirim ulang, cetak, atau terima):
+  /account/orders/53       pelanggan A HTTP 200 | nomor order dan AWB cocok DB | paid/shipped terlihat
+  /cpanel/orders/53/detail staf admin  HTTP 200 | nomor order dan AWB cocok DB | paid/shipped terlihat
+  Di /cpanel/orders nomor order ada, meski selector tautan pada TC-UI-CPANEL-003
+  menemukan 0. Detail diakses langsung untuk memastikan objeknya pesanan yang sama.
+
+PASS untuk skenario ini: reservasi, booking Delivery sandbox, tampilan kedua
+peran, dan antrean terbukti. "Shipped" adalah status aplikasi setelah label;
+tidak membuktikan barang dijemput/diterima, pembayaran sungguhan, atau email
+terkirim ke luar mesin. Tidak melakukan percobaan booking kedua untuk menguji dedup.

@@ -138,7 +138,7 @@ final class StoreWithoutKomerceModuleTest extends TestCase
             'zone_country_code' => 'ID',
         ]);
 
-        $this->post(route('shop.checkout.shipping-address'), $this->address())->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()])->assertSessionHasNoErrors();
 
         $this->get(route('shop.checkout.index'))
             ->assertOk()
@@ -149,8 +149,8 @@ final class StoreWithoutKomerceModuleTest extends TestCase
                 ->has('paymentOptions', 1)
                 ->where('paymentOptions.0.id', $cod->id));
 
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $option->id])->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $cod->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $option->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $cod->id, 'expected_total' => $this->checkoutTotal()])->assertSessionHasNoErrors();
 
         $order = Order::query()->sole();
         $this->assertSame(50000 + 15000, (int) $order->price_amount);
@@ -263,8 +263,7 @@ final class StoreWithoutKomerceModuleTest extends TestCase
      */
     private function store(): array
     {
-        $currency = Currency::query()->where('code', 'IDR')->first()
-            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        $currency = $this->sellInRupiah();
         $country = Country::factory()->create(['cca2' => 'ID']);
         $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
         $zone->countries()->attach($country->id);

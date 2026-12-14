@@ -1,0 +1,105 @@
+
+ INFO Preparing database. 
+
+ Creating migration table .. 1.51ms DONE
+
+ INFO Running migrations. 
+
+ 0001_01_01_000000_create_users_table .. 1.82ms DONE
+ 0001_01_01_000001_create_cache_table .. 0.96ms DONE
+ 0001_01_01_000002_create_jobs_table .. 1.65ms DONE
+ 2019_05_03_000001_create_customer_columns .. 3.98ms DONE
+ 2019_11_18_220125_create_permission_tables .. 3.64ms DONE
+ 2020_00_00_000001_create_countries_table .. 1.33ms DONE
+ 2020_00_00_000001_create_currencies_table .. 0.57ms DONE
+ 2020_00_00_000001_create_settings_table .. 0.56ms DONE
+ 2020_00_01_000000_create_user_addresses_table .. 0.93ms DONE
+ 2020_00_02_000001_add_two_factor_columns_to_users_table .. 0.60ms DONE
+ 2020_00_02_000001_create_channels_table .. 0.57ms DONE
+ 2020_00_02_000002_create_inventories_table .. 2.66ms DONE
+ 2020_00_02_000003_create_categories_table .. 0.92ms DONE
+ 2020_00_02_000004_create_brands_table .. 0.58ms DONE
+ 2020_00_02_000005_create_collections_table .. 1.19ms DONE
+ 2020_00_02_000006_create_products_table .. 1.97ms DONE
+ 2020_00_02_000007_create_attributes_table .. 4.73ms DONE
+ 2020_00_02_000007_create_carriers_table .. 0.66ms DONE
+ 2020_00_02_000008_create_payment_methods_table .. 0.66ms DONE
+ 2020_00_02_000009_create_discounts_table .. 1.52ms DONE
+ 2020_00_02_000010_create_reviews_table .. 0.87ms DONE
+ 2020_00_03_000001_create_orders_table .. 1.36ms DONE
+ 2020_00_03_000002_create_order_shippings_table .. 0.94ms DONE
+ 2020_00_03_000002_create_users_geolocation_history_table .. 0.89ms DONE
+ 2020_00_03_000003_create_order_items_table .. 1.42ms DONE
+ 2020_00_03_000004_create_order_refunds_table .. 0.77ms DONE
+ 2021_01_18_174504_create_legals_table .. 0.56ms DONE
+ 2021_02_10_153239_create_product_has_relations_table .. 0.81ms DONE
+ 2023_07_25_044432_add_icon_column .. 0.46ms DONE
+ 2023_07_28_095404_create_attribute_product_table .. 1.11ms DONE
+ 2023_09_21_063717_rename_requires_shipping_columns_on_products_table  1.42ms DONE
+ 2024_03_28_084412_add_metadata-fields_table .. 5.54ms DONE
+ 2024_04_23_104020_create_zones_table .. 2.15ms DONE
+ 2024_06_10_071333_create_carrier_options_table .. 0.62ms DONE
+ 2024_07_06_161600_create_order_addresses_table .. 0.67ms DONE
+ 2024_07_06_174243_add_columns_to_orders_table .. 21.43ms DONE
+ 2024_12_06_191438_add_zone_id_column_to_discounts_table .. 3.49ms DONE
+ 2024_12_07_142851_create_product_variants_table .. 15.07ms DONE
+ 2024_12_09_012530_create_prices_table .. 5.96ms DONE
+ 2024_12_09_012533_add_is_enable_column_channels_table .. 0.58ms DONE
+ 2024_12_28_164020_create_variant_attribute_value_table .. 0.85ms DONE
+ 2025_02_15_103103_add_is_enabled_column_to_currencies_table .. 5.42ms DONE
+ 2025_08_14_170933_add_two_factor_columns_to_users_table .. 1.42ms DONE
+ 2026_01_17_000001_update_carrier_options_unique_constraint .. 0.68ms DONE
+ 2026_01_19_000001_update_product_variants_sku_unique_constraint  0.60ms DONE
+ 2026_01_21_000001_add_driver_column_to_carriers_table .. 1.89ms DONE
+ 2026_01_22_000001_add_state_column_to_address_tables .. 1.42ms DONE
+ 2026_01_23_000001_add_archived_at_column_to_orders_table .. 0.47ms DONE
+ 2026_01_23_000002_update_attribute_values_key_unique_constraint  0.54ms DONE
+ 2026_01_25_000001_create_suppliers_table .. 0.69ms DONE
+ 2026_01_25_000002_add_supplier_id_column_to_products_table .. 4.75ms DONE
+ 2026_01_25_000003_add_fulfillment_status_column_to_order_items_table  0.50ms DONE
+ 2026_01_25_000004_add_order_shipping_id_column_to_order_items_table  3.77ms DONE
+ 2026_01_27_000001_update_zones_metadata_column_to_jsonb .. 3.33ms DONE
+ 2026_01_30_095257_rename_canceled_at_to_cancelled_at_on_orders_table  1.61ms DONE
+ 2026_02_11_000001_create_product_tags_table .. 0.57ms DONE
+ 2026_02_21_000001_create_payment_transactions_table .. 1.08ms DONE
+ 2026_02_21_000002_add_driver_column_to_payment_methods_table .. 0.49ms DONE
+ 2026_02_22_000001_add_payment_and_shipping_status_to_orders_table  1.29ms DONE
+ 2026_02_22_000001_add_status_to_order_shipping_and_create_events_table  4.13ms DONE
+ 2026_02_24_000001_create_tax_providers_table .. 0.80ms DONE
+ 2026_02_24_000002_create_tax_zones_table .. 1.55ms DONE
+ 2026_02_24_000003_create_tax_rates_table .. 1.54ms DONE
+ 2026_02_25_000001_add_tax_amount_to_orders_table .. 0.58ms DONE
+ 2026_02_25_000002_add_tax_columns_to_order_items_table .. 1.03ms DONE
+ 2026_02_25_000003_create_order_tax_lines_table .. 1.17ms DONE
+ 2026_02_25_000004_add_allow_backorder_to_products_table .. 0.55ms DONE
+ 2026_02_25_000005_make_user_id_nullable_on_inventory_histories_table  3.68ms DONE
+ 2026_02_26_000001_add_status_indexes_to_orders_table .. 0.59ms DONE
+ 2026_03_01_000001_create_carts_table .. 1.50ms DONE
+ 2026_03_01_000002_create_cart_lines_table .. 0.84ms DONE
+ 2026_03_01_000003_create_cart_addresses_table .. 2.64ms DONE
+ 2026_03_01_000004_create_cart_line_adjustments_table .. 0.93ms DONE
+ 2026_03_01_000005_create_cart_line_tax_lines_table .. 1.01ms DONE
+ 2026_03_10_000000_rename_two_factor_columns_on_users_table .. 0.29ms DONE
+ 2026_03_28_113115_make_gender_column_nullable .. 2.59ms DONE
+ 2026_05_06_000001_add_discount_columns_to_orders_table .. 8.70ms DONE
+ 2026_08_03_082424_create_media_table .. 1.41ms DONE
+ 2026_08_03_093940_add_rajaongkir_origin_id_to_inventories_table  0.82ms DONE
+ 2026_08_03_100000_create_order_shipments_tables .. 1.83ms DONE
+ 2026_08_03_101500_create_allocation_override_logs_table .. 0.83ms DONE
+ 2026_08_04_082009_create_notifications_table .. 0.62ms DONE
+ 2026_08_23_005924_create_personal_access_tokens_table .. 1.28ms DONE
+ 2026_10_12_000000_dedupe_countries_and_seed_indonesia_tax_zone . 0.54ms DONE
+ 2026_10_12_000100_fix_komerce_bri_channel_code .. 0.09ms DONE
+ 2026_10_14_000000_create_review_reports_table .. 0.60ms DONE
+ 2026_11_18_000100_create_inventory_shipping_origins_table .. 1.17ms DONE
+ 2026_11_18_000200_add_driver_and_external_reference_to_order_shipments_table  2.26ms DONE
+ 2026_11_18_000300_move_address_destination_metadata_to_neutral_keys  0.11ms DONE
+ 2026_11_18_000400_add_carrier_and_neutral_metadata_to_order_shipments  1.38ms DONE
+ 2026_11_19_000100_mirror_manual_shopper_shipping_to_order_shipments  0.91ms DONE
+ 2026_11_26_000100_assign_user_role_to_web_customers .. 3.33ms DONE
+ 2026_11_26_000200_add_business_process_finance_and_audit_columns  9.46ms DONE
+ 2026_11_26_000300_create_returns_refunds_disputes_proofs_notes_tables  13.31ms DONE
+ 2026_11_26_000400_seed_granular_order_and_finance_permissions .. 4.69ms DONE
+ 2026_12_10_000100_create_csa_sync_records_table .. 1.92ms DONE
+
+exit=0 in 1s

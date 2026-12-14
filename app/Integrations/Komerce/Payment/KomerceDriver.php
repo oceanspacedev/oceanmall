@@ -22,6 +22,7 @@ use App\Payment\Contracts\ProvidesPaymentAction;
 use App\Payment\Contracts\ProvidesPaymentCatalog;
 use App\Payment\Contracts\ReconcilesPayments;
 use App\Payment\Contracts\RetriesPayments;
+use App\Payment\PaymentMethodCatalog;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
@@ -47,7 +48,11 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
 
     public const QRISLY_MIN_AMOUNT = 1000;
 
-    public const QRISLY_MAX_AMOUNT = 100_000_000;
+    /** Bank Indonesia caps one QRIS payment at Rp10.000.000, through QRISLY or the Payment API. */
+    public const QRIS_MAX_AMOUNT = PaymentMethodCatalog::QRIS_MAX_AMOUNT;
+
+    /** The most QRISLY's unique code adds to an amount; its paid callback is matched within it. */
+    public const QRISLY_UNIQUE_CODE_MAX = 999;
 
     public const PAYMENT_API_MIN_AMOUNT = 10_000;
 
@@ -116,7 +121,7 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             return null;
         }
 
-        return Komerce::qrislyEnabled() ? $this->withQrislyCatalog($official) : $official;
+        return $this->withQrisCap(Komerce::qrislyEnabled() ? $this->withQrislyCatalog($official) : $official);
     }
 
     /**
@@ -134,14 +139,14 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             if (Komerce::qrislyEnabled()) {
                 return [
                     'min_amount' => self::QRISLY_MIN_AMOUNT,
-                    'max_amount' => self::QRISLY_MAX_AMOUNT,
+                    'max_amount' => Komerce::paymentEnabled() ? self::QRIS_MAX_AMOUNT : self::qrislyMaxAmount(),
                 ];
             }
 
             if (Komerce::paymentEnabled()) {
                 return [
                     'min_amount' => self::PAYMENT_API_QRIS_MIN_AMOUNT,
-                    'max_amount' => null,
+                    'max_amount' => self::QRIS_MAX_AMOUNT,
                 ];
             }
 
@@ -233,9 +238,9 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             : Komerce::paymentEnabled();
     }
 
-    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired'): Order
+    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired', bool $onlyWhileAwaitingPayment = true): Order
     {
-        return resolve(CancelUnpaidKomerceOrder::class)->handle($order, $reason);
+        return resolve(CancelUnpaidKomerceOrder::class)->handle($order, $reason, $onlyWhileAwaitingPayment);
     }
 
     public function name(): string
@@ -283,7 +288,14 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
 
         $order = $this->resolveOrder($context);
 
-        if ($paymentType === 'qris' && Komerce::qrislyEnabled() && ($amount <= self::QRISLY_MAX_AMOUNT || ! Komerce::paymentEnabled())) {
+        if ($paymentType === 'qris' && $amount > self::QRIS_MAX_AMOUNT) {
+            throw new RuntimeException('QRIS supports a maximum amount of Rp10,000,000.');
+        }
+
+        // QRISLY adds its unique code to the amount: an amount without room
+        // for it below the cap gets the Payment API's QR when there is one.
+        if ($paymentType === 'qris' && Komerce::qrislyEnabled()
+            && ($amount <= self::qrislyMaxAmount() || ! Komerce::paymentEnabled())) {
             try {
                 return $this->createViaQrisly($order, $amount, $currency);
             } catch (RequestException|KomerceNotConfiguredException|RuntimeException $e) {
@@ -599,8 +611,8 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             throw new RuntimeException('QRISLY requires a minimum amount of Rp1,000.');
         }
 
-        if ($amount > self::QRISLY_MAX_AMOUNT) {
-            throw new RuntimeException('QRISLY supports a maximum amount of Rp100,000,000.');
+        if ($amount > self::qrislyMaxAmount()) {
+            throw new RuntimeException('QRISLY needs room for its unique code below the QRIS maximum of Rp10,000,000.');
         }
 
         $response = $this->qrisly->generateQris([
@@ -632,6 +644,16 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             ?? data_get($response, 'data.original_amount')
             ?? data_get($response, 'final_amount')
             ?? $amount;
+
+        // The QR is never shown: no QRIS above the cap can be paid.
+        if ((int) $finalAmount > self::QRIS_MAX_AMOUNT) {
+            throw new RuntimeException('QRISLY returned a QR above the QRIS maximum of Rp10,000,000.');
+        }
+
+        // MarkOrderPaidFromKomerce settles only within this range: a wider unique code could never be marked paid.
+        if (abs((int) $finalAmount - $amount) > self::QRISLY_UNIQUE_CODE_MAX) {
+            throw new RuntimeException('QRISLY returned a unique code above Rp'.self::QRISLY_UNIQUE_CODE_MAX.'.');
+        }
 
         return new PaymentResult(
             success: true,
@@ -865,7 +887,6 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             if ($type === 'qris') {
                 $hasQris = true;
                 $row['min_amount'] = self::QRISLY_MIN_AMOUNT;
-                $row['max_amount'] = self::QRISLY_MAX_AMOUNT;
             }
 
             $updated[] = $row;
@@ -889,8 +910,35 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             'display_name' => null,
             'logo_url' => null,
             'min_amount' => self::QRISLY_MIN_AMOUNT,
-            'max_amount' => self::QRISLY_MAX_AMOUNT,
+            'max_amount' => self::qrislyMaxAmount(),
         ];
+    }
+
+    /**
+     * The highest amount QRISLY is asked for: the unique code it adds must
+     * keep the QR within the QRIS cap.
+     */
+    public static function qrislyMaxAmount(): int
+    {
+        return self::QRIS_MAX_AMOUNT - ((bool) config('komerce.qrisly_unique_amount', true) ? self::QRISLY_UNIQUE_CODE_MAX : 0);
+    }
+
+    /**
+     * The catalog's QRIS maximum, never above what Bank Indonesia allows.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function withQrisCap(array $rows): array
+    {
+        return array_map(static function (array $row): array {
+            if (strtolower(trim((string) ($row['payment_type'] ?? ''))) === 'qris') {
+                $max = (int) ($row['max_amount'] ?? 0);
+                $row['max_amount'] = $max > 0 ? min($max, self::QRIS_MAX_AMOUNT) : self::QRIS_MAX_AMOUNT;
+            }
+
+            return $row;
+        }, $rows);
     }
 
     private function shouldFallbackFromQrisly(Throwable $e): bool

@@ -22,6 +22,7 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
+import { buyNowBody, buyNowRefusalReloadsCart } from '@/lib/checkout-helpers';
 import { WEB_URL } from '@/lib/config';
 import { confirmAlert } from '@/lib/confirm';
 import {
@@ -77,7 +78,7 @@ const DESCRIPTION_PREVIEW_LINES = 5;
 
 export default function ProductScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const { applyCart } = useCart();
+  const { cart, applyCart, refreshShown } = useCart();
   const { user } = useAuth();
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -233,19 +234,25 @@ export default function ProductScreen() {
     setBusy(next === 'checkout' ? 'buy' : 'cart');
     setError(null);
     try {
-      if (next === 'checkout') {
-        await api('/cart', { method: 'DELETE' });
-      }
-      const res = await api<{ data: Cart }>('/cart/items', {
-        method: 'POST',
-        body: JSON.stringify({
-          product_id: product.id,
-          ...(variantId ? { variant_id: variantId } : {}),
-          quantity: qty,
-          // "Beli" buys exactly the chosen quantity instead of adding to the cart line.
-          ...(next === 'checkout' ? { replace: true } : {}),
-        }),
-      });
+      // "Beli" replaces the cart this screen shows with exactly this product and quantity in one
+      // server-side step: a refused buy (stock, price) keeps the cart, and a cart the website or
+      // another device changed since it was read is never emptied (buyNowBody()).
+      const res =
+        next === 'checkout'
+          ? await api<{ data: Cart }>('/cart/buy-now', {
+              method: 'POST',
+              body: JSON.stringify(
+                buyNowBody({ productId: product.id, variantId, quantity: qty }, cart)
+              ),
+            })
+          : await api<{ data: Cart }>('/cart/items', {
+              method: 'POST',
+              body: JSON.stringify({
+                product_id: product.id,
+                ...(variantId ? { variant_id: variantId } : {}),
+                quantity: qty,
+              }),
+            });
       applyCart(res.data);
       if (next === 'stay') {
         toast.show({
@@ -265,6 +272,12 @@ export default function ProductScreen() {
       }
     } catch (e) {
       setError(errorMessage(e, 'Gagal menambah ke keranjang'));
+      if (next === 'checkout' && buyNowRefusalReloadsCart(e)) {
+        // The cart changed since this screen showed it (409): show what it holds now, so a retry
+        // names it, through a read that merges and creates nothing. A stock or price refusal
+        // changed nothing, and the screen keeps the cart it shows.
+        refreshShown().catch(() => undefined);
+      }
     } finally {
       setBusy(null);
     }

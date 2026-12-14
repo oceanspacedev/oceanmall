@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Notifications\EmailChangedNotice;
 use App\Notifications\QueuedVerifyEmail;
 use App\Support\CustomerCheckoutState;
 use Database\Factories\UserFactory;
@@ -16,6 +17,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Sanctum\HasApiTokens;
@@ -51,13 +53,17 @@ final class User extends Authenticatable implements HasStoreAuthentication, HasS
 
     /**
      * A new password, suspension, or /cpanel anonymization revokes mobile tokens
-     * and active sessions so access cannot outlive account revocation.
+     * so access cannot outlive account revocation. Web sessions and remember-me
+     * cookies of a revoked account stop signing in through the user provider
+     * (App\Auth\ActiveAccountUserProvider), whatever stores them, and end on
+     * their next request (EndRevokedSession). A token issued later does not
+     * authenticate (AppServiceProvider, Sanctum::authenticateAccessTokensUsing).
      */
     protected static function booted(): void
     {
         self::updated(static function (User $user): void {
-            $anonymized = $user->wasChanged('email') && Str::endsWith(strtolower((string) $user->email), '@anonymized.local');
-            $suspended = $user->wasChanged('suspended_at') && $user->suspended_at !== null;
+            $anonymized = $user->wasChanged('email') && $user->isAnonymized();
+            $suspended = $user->wasChanged('suspended_at') && $user->isSuspended();
 
             if ($anonymized || $suspended) {
                 $user->tokens()->delete();
@@ -71,6 +77,12 @@ final class User extends Authenticatable implements HasStoreAuthentication, HasS
                 resolve(CustomerCheckoutState::class)->forget($user);
 
                 return;
+            }
+
+            $previousEmail = (string) $user->getOriginal('email');
+
+            if ($user->wasChanged('email') && self::normalizeEmail($previousEmail) !== $user->email) {
+                Notification::route('mail', $previousEmail)->notify(new EmailChangedNotice((string) $user->email));
             }
 
             if (! $user->wasChanged('password')) {
@@ -89,6 +101,17 @@ final class User extends Authenticatable implements HasStoreAuthentication, HasS
     public function isSuspended(): bool
     {
         return $this->suspended_at !== null;
+    }
+
+    /** Anonymized in /cpanel: Shopper rewrites the address to *@anonymized.local. */
+    public function isAnonymized(): bool
+    {
+        return Str::endsWith(strtolower((string) $this->email), '@anonymized.local');
+    }
+
+    public function accessRevoked(): bool
+    {
+        return $this->isSuspended() || $this->isAnonymized();
     }
 
     public function suspend(): void
@@ -142,6 +165,22 @@ final class User extends Authenticatable implements HasStoreAuthentication, HasS
             ->take(2)
             ->map(fn ($word): string => Str::substr($word, 0, 1))
             ->implode('');
+    }
+
+    /** @return Attribute<string, never> */
+    protected function rolesLabel(): Attribute
+    {
+        return Attribute::make(
+            get: function (): string {
+                $labels = $this->roles()
+                    ->get(['display_name', 'name'])
+                    ->map(static fn ($role): string => ucwords((string) ($role->display_name ?: $role->name)))
+                    ->filter(static fn (string $label): bool => $label !== '')
+                    ->all();
+
+                return $labels !== [] ? implode(', ', $labels) : 'N/A';
+            },
+        );
     }
 
     /** @return Attribute<string, string> */

@@ -57,7 +57,7 @@ final class KiriminAjaFulfillmentTest extends TestCase
         $this->assertSame('pending', $shipment->status);
         $this->assertSame('EPR-123456789', data_get($shipment->metadata, 'kiriminaja.pickup_number'));
         $this->assertSame('unpaid', data_get($shipment->metadata, 'kiriminaja.payment_status'));
-        $this->assertSame('https://pay.example.test/qr', data_get($shipment->metadata, 'kiriminaja.qr_url'));
+        $this->assertSame('https://pay.example.invalid/qr', data_get($shipment->metadata, 'kiriminaja.qr_url'));
         $this->assertTrue(ShipmentMetadata::pickupRequested($shipment));
         $this->assertNull(ShipmentMetadata::fulfillmentError($shipment));
 
@@ -341,7 +341,7 @@ final class KiriminAjaFulfillmentTest extends TestCase
             'status' => true,
             'text' => 'Request pickup berhasil',
             'method' => 'request_pickup',
-            'qr_url' => 'https://pay.example.test/qr',
+            'qr_url' => 'https://pay.example.invalid/qr',
             'payment_status' => 'unpaid',
             'details' => [['order_id' => $orderId, 'kj_order_id' => $orderId, 'awb' => null, 'service' => 'JNE', 'service_type' => 'REG23']],
             'pickup_number' => 'EPR-123456789',

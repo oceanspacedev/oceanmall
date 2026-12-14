@@ -64,7 +64,7 @@ final class F6FulfillmentAndLabelsTest extends VendorPackageTierTestCase
         $this->assertSame('RO-E2E-1', data_get($shipment->metadata, 'komerce.order_no'));
 
         $this->cpanelPrintLabel($admin, $order, $shipment->id)
-            ->assertRedirect('https://delivery.example.test/order/storage/label/RO-E2E-1.pdf');
+            ->assertRedirect('https://delivery.example.invalid/order/storage/label/RO-E2E-1.pdf');
 
         Http::assertSent(fn ($req): bool => str_contains($req->url(), '/order/api/v1/orders/store')
             && $req->hasHeader('x-api-key', 'delivery-key')
@@ -179,6 +179,6 @@ final class F6FulfillmentAndLabelsTest extends VendorPackageTierTestCase
 
         $this->assertSame('JNE-E2E-1', $shipment->fresh()->awb);
         $this->assertSame('RO-E2E-1', $shipment->fresh()->external_reference);
-        Http::assertNotSent(fn ($req): bool => str_contains($req->url(), 'cost.example.test'));
+        Http::assertNotSent(fn ($req): bool => str_contains($req->url(), 'cost.example.invalid'));
     }
 }

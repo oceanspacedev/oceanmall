@@ -21,6 +21,7 @@ use App\Shipping\ShippingCapabilities;
 use App\Support\CarrierLogos;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\OrderPaymentType;
+use App\Support\OrderTotals;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -33,6 +34,20 @@ use Shopper\Core\Models\OrderRefund;
 
 final class OrderController extends Controller
 {
+    /** Staff-only columns of sh_orders: internal notes, provider data, settlement. */
+    private const STAFF_ORDER_FIELDS = ['metadata', 'notes', 'gateway_fee', 'net_settlement', 'actual_shipping_cost', 'cod_remitted_at', 'cod_remitted_by'];
+
+    /**
+     * Inertia serialises the model as-is: drop what only staff may see, such
+     * as the store's unit cost of each item and the settlement figures.
+     */
+    private static function forCustomer(Order $order): Order
+    {
+        $order->items->each->makeHidden(['unit_cost_amount']);
+
+        return $order->makeHidden(self::STAFF_ORDER_FIELDS);
+    }
+
     public function index(Request $request): Response
     {
         $tab = (string) $request->string('tab', 'all');
@@ -86,7 +101,7 @@ final class OrderController extends Controller
                     $item->setAttribute('product_slug', $presenter->purchasableSlug($item->product));
                 }
 
-                return $order->makeHidden(['metadata', 'notes']);
+                return self::forCustomer($order);
             });
 
         return Inertia::render('account/orders', [
@@ -161,27 +176,6 @@ final class OrderController extends Controller
                 ];
             });
 
-        $grossSubtotal = (int) $order->items->sum(
-            static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity,
-        );
-        $discountTotal = (int) $order->items->sum(static fn ($item): int => (int) $item->discount_amount);
-        $liveShipments = $orderShipments->reject(
-            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
-                || ShipmentMetadata::isSupersededByReship($shipment, $orderShipments),
-        );
-        $activeCost = (int) $liveShipments->sum(
-            static fn (OrderShipment $shipment): int => ShipmentMetadata::effectiveCost($shipment, $orderShipments),
-        );
-        $shippingTotal = ($liveShipments->isNotEmpty() && $activeCost > 0)
-            ? $activeCost
-            : ($orderShipments->isNotEmpty()
-                ? (int) $orderShipments
-                    ->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $orderShipments))
-                    ->sum('cost')
-                : (int) ($order->shippingOption?->price ?? 0));
-        $taxTotal = (int) ($order->tax_amount ?? 0);
-        $taxInclusive = ($grossSubtotal - $discountTotal + $shippingTotal) === (int) $order->price_amount;
-
         $payments = resolve(PaymentActions::class);
         $proofs = OrderPaymentProof::query()
             ->where('order_id', $order->id)
@@ -212,6 +206,14 @@ final class OrderController extends Controller
                 'description' => $r->description,
                 'items' => $r->items,
                 'resolution_notes' => $r->resolution_notes,
+                'evidence_urls' => array_map(
+                    static fn (int $index): string => route('account.orders.returns.evidence', [
+                        'order' => $order->id,
+                        'returnRequest' => $r->id,
+                        'index' => $index,
+                    ]),
+                    array_keys(array_values((array) $r->evidence_paths)),
+                ),
                 'created_at' => optional($r->created_at)?->toIso8601String(),
             ])
             ->values()
@@ -222,7 +224,7 @@ final class OrderController extends Controller
             ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
             ->sum('amount');
 
-        $order->makeHidden(['metadata', 'notes']);
+        self::forCustomer($order);
 
         return Inertia::render('account/order-show', [
             'order' => $order,
@@ -236,14 +238,7 @@ final class OrderController extends Controller
             'paymentProofs' => $proofs,
             'returnRequests' => $returns,
             'refundedTotal' => $refundedTotal,
-            'summary' => [
-                'subtotal' => $grossSubtotal,
-                'discount' => $discountTotal,
-                'tax' => $taxTotal,
-                'tax_inclusive' => $taxInclusive,
-                'shipping' => $shippingTotal,
-                'total' => (int) $order->price_amount,
-            ],
+            'summary' => OrderTotals::of($order, $orderShipments),
         ]);
     }
 }

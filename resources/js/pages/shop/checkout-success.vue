@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { Check, Clock3 } from 'lucide-vue-next';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import AppPageHeader from '@/components/shop/app-page-header.vue';
 import Container from '@/components/shop/container.vue';
 import PaymentActionPanel from '@/components/shop/payment-action-panel.vue';
@@ -15,7 +15,15 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import {
+    usePaymentCountdown,
+    usePaymentStatusPolling,
+} from '@/composables/usePaymentDeadline';
 import { formatMoney } from '@/lib/format';
+import {
+    expiredPaymentMessage,
+    paymentActionDeadline,
+} from '@/lib/payment-deadline';
 import { show as ordersShow } from '@/routes/account/orders';
 import * as shop from '@/routes/shop';
 import type { PaymentAction } from '@/types/shop';
@@ -101,21 +109,25 @@ return 'Pesanan dibuat';
     return 'Pesanan dibuat';
 });
 
-const checkingPayment = ref(false);
-let pollTimer: ReturnType<typeof setInterval> | null = null;
-let pollCount = 0;
+const deadline = computed(() => paymentActionDeadline(props.paymentAction));
+const countdown = usePaymentCountdown(() => deadline.value);
+const expired = computed(() => countdown.value?.expired ?? false);
 
-function stopPolling(): void {
-    if (pollTimer) {
-        clearInterval(pollTimer);
-        pollTimer = null;
-    }
-}
+const checkingPayment = ref(false);
+let recheckQueued = false;
 
 function syncPayment(silent = false): void {
-    if (!canCheckStatus.value || checkingPayment.value) {
-return;
-}
+    if (!canCheckStatus.value) {
+        return;
+    }
+
+    if (checkingPayment.value) {
+        // The running check may have asked the provider before this moment (the buyer can pay
+        // in another app meanwhile), so ask again once it is done.
+        recheckQueued = recheckQueued || silent;
+
+        return;
+    }
 
     checkingPayment.value = true;
     router.post(
@@ -123,40 +135,28 @@ return;
         { silent: silent ? 1 : 0 },
         {
             preserveScroll: true,
-            onFinish: () => {
+            // An automatic check keeps the page (and its polling) as it is.
+            preserveState: silent,
+            onFinish: (visit) => {
                 checkingPayment.value = false;
+                // A cancelled or interrupted check means the buyer moved on (retry, another page).
+                const recheck =
+                    recheckQueued && !visit.cancelled && !visit.interrupted;
+                recheckQueued = false;
+
+                if (recheck) {
+                    syncPayment(true);
+                }
             },
         },
     );
 }
 
-onMounted(() => {
-    if (!canCheckStatus.value) {
-        return;
-    }
-
-    pollTimer = setInterval(() => {
-        pollCount += 1;
-
-        if (pollCount > 12 || !canCheckStatus.value) {
-            stopPolling();
-
-            return;
-        }
-
-        syncPayment(true);
-    }, 15000);
-});
-
-watch(canCheckStatus, (needs) => {
-    if (!needs) {
-stopPolling();
-}
-});
-
-onBeforeUnmount(() => {
-    stopPolling();
-});
+usePaymentStatusPolling(
+    () => syncPayment(true),
+    () => canCheckStatus.value,
+    () => deadline.value,
+);
 </script>
 
 <template>
@@ -217,7 +217,10 @@ onBeforeUnmount(() => {
                 </Alert>
 
                 <div class="mt-5">
-                    <PaymentActionPanel :action="paymentAction!" />
+                    <PaymentActionPanel
+                        :action="paymentAction!"
+                        :expired-message="expiredPaymentMessage(true, 'placed')"
+                    />
                 </div>
 
                 <Button
@@ -235,14 +238,17 @@ onBeforeUnmount(() => {
                     }}
                 </Button>
                 <p
-                    v-if="canCheckStatus"
+                    v-if="canCheckStatus && !expired"
                     class="mt-2 text-center text-[11px] text-muted-foreground"
                 >
-                    Status dicek otomatis tiap 15 detik. Atau ketuk tombol di
-                    atas setelah transfer/scan.
+                    Status dicek otomatis selama halaman ini terbuka. Atau
+                    ketuk tombol di atas setelah transfer/scan.
                 </p>
 
-                <p class="mt-4 text-center text-[11px] text-muted-foreground">
+                <p
+                    v-if="!expired"
+                    class="mt-4 text-center text-[11px] text-muted-foreground"
+                >
                     Belum sempat bayar? Instruksi tersimpan di
                     <Link
                         :href="ordersShow.url(order.id)"

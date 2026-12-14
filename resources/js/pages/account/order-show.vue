@@ -21,7 +21,15 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import {
+    usePaymentCountdown,
+    usePaymentStatusPolling,
+} from '@/composables/usePaymentDeadline';
 import { formatMoney } from '@/lib/format';
+import {
+    expiredPaymentMessage,
+    paymentActionDeadline,
+} from '@/lib/payment-deadline';
 import { dashboard } from '@/routes';
 import { orders as accountOrders } from '@/routes/account';
 import * as shop from '@/routes/shop';
@@ -120,6 +128,7 @@ type ReturnRequestItem = {
     description?: string | null;
     items: Array<{ order_item_id: number; name?: string; qty: number }>;
     resolution_notes?: string | null;
+    evidence_urls: string[];
     created_at?: string | null;
 };
 
@@ -156,6 +165,10 @@ const pendingPayment = computed<PaymentAction | null>(() =>
         ? props.paymentAction
         : null,
 );
+const paymentDeadline = computed(() =>
+    paymentActionDeadline(pendingPayment.value),
+);
+const paymentCountdown = usePaymentCountdown(() => paymentDeadline.value);
 const paymentNeedsRenewal = computed<boolean>(() => {
     const action = pendingPayment.value;
 
@@ -191,17 +204,7 @@ const paymentNeedsRenewal = computed<boolean>(() => {
         }
     }
 
-    const rawExpiry = data.expiry_date ?? data.expires_at;
-
-    if (typeof rawExpiry === 'string' && rawExpiry.trim() !== '') {
-        const expiresAt = Date.parse(rawExpiry);
-
-        if (!Number.isNaN(expiresAt) && expiresAt < Date.now()) {
-            return true;
-        }
-    }
-
-    return false;
+    return paymentCountdown.value?.expired ?? false;
 });
 const offlinePayment = computed<PaymentAction | null>(() =>
     props.order.status !== 'cancelled' &&
@@ -225,6 +228,7 @@ const canCheckStatus = computed(
         props.paymentAction?.kind === 'redirect',
 );
 const checkingPayment = ref(false);
+let recheckQueued = false;
 const shippingPrice = computed(() =>
     props.summary?.shipping ??
     (props.shipments.length > 0
@@ -253,6 +257,7 @@ const proofError = ref<string | null>(null);
 const showReturnForm = ref(false);
 const returnReason = ref('Barang rusak / cacat');
 const returnDescription = ref('');
+const returnEvidence = ref<File[]>([]);
 const returnSubmitting = ref(false);
 const returnError = ref<string | null>(null);
 const returnQuantities = ref<Record<number, number>>(
@@ -301,10 +306,40 @@ function formatDate(value: string): string {
     });
 }
 
+// Same customer wording as the app (mobile/lib/format.ts STATUS_LABELS).
+const SHIPMENT_STATUS_LABELS: Record<string, string> = {
+    pending: 'Menunggu',
+    labeled: 'Menunggu penjemputan',
+    picked_up: 'Dijemput kurir',
+    in_transit: 'Dalam perjalanan',
+    delivered: 'Tiba di tujuan',
+    delivery_failed: 'Pengiriman gagal',
+    returned: 'Dikembalikan',
+    cancelled: 'Dibatalkan',
+};
+
+const PROOF_STATUS_LABELS: Record<string, string> = {
+    pending: 'Menunggu verifikasi',
+    approved: 'Disetujui',
+    rejected: 'Ditolak',
+};
+
+const RETURN_STATUS_LABELS: Record<string, string> = {
+    requested: 'Diajukan',
+    approved: 'Disetujui',
+    rejected: 'Ditolak',
+    received: 'Diterima toko',
+    restocked: 'Diterima toko',
+    refunded: 'Dana dikembalikan',
+};
+
 function formatShipmentStatus(value: string): string {
-    return value
-        .replace(/[-_]/g, ' ')
-        .replace(/\b\w/g, (letter) => letter.toUpperCase());
+    return (
+        SHIPMENT_STATUS_LABELS[value.toLowerCase()] ??
+        value
+            .replace(/[-_]/g, ' ')
+            .replace(/\b\w/g, (letter) => letter.toUpperCase())
+    );
 }
 
 function shipmentCarrierService(shipment: Shipment): string | null {
@@ -398,19 +433,43 @@ function retryPayment(): void {
     );
 }
 
-function syncPayment(): void {
+function syncPayment(silent = false): void {
+    if (checkingPayment.value) {
+        // The running check may have asked the provider before this moment (the buyer can pay
+        // in another app meanwhile), so ask again once it is done.
+        recheckQueued = recheckQueued || silent;
+
+        return;
+    }
+
     checkingPayment.value = true;
     router.post(
         `/account/orders/${props.order.id}/sync-payment`,
-        {},
+        { silent: silent ? 1 : 0 },
         {
             preserveScroll: true,
-            onFinish: () => {
+            // An automatic check keeps the page (open forms, polling) as it is.
+            preserveState: silent,
+            onFinish: (visit) => {
                 checkingPayment.value = false;
+                // A cancelled or interrupted check means the buyer moved on (retry, another page).
+                const recheck =
+                    recheckQueued && !visit.cancelled && !visit.interrupted;
+                recheckQueued = false;
+
+                if (recheck) {
+                    syncPayment(true);
+                }
             },
         },
     );
 }
+
+usePaymentStatusPolling(
+    () => syncPayment(true),
+    () => pendingPayment.value !== null && canCheckStatus.value,
+    () => paymentDeadline.value,
+);
 
 function cancelOrder(): void {
     cancellingOrder.value = true;
@@ -488,15 +547,18 @@ function submitReturn(): void {
             reason: returnReason.value,
             description: returnDescription.value || null,
             items,
+            evidence: returnEvidence.value,
         },
         {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 showReturnForm.value = false;
+                returnEvidence.value = [];
                 returnDescription.value = '';
             },
             onError: (errors) => {
-                returnError.value = errors.return ?? errors.items ?? 'Gagal mengajukan retur.';
+                returnError.value = errors.return ?? Object.values(errors)[0] ?? 'Gagal mengajukan retur.';
             },
             onFinish: () => {
                 returnSubmitting.value = false;
@@ -624,6 +686,7 @@ function submitReturn(): void {
             <PaymentActionPanel
                 v-if="pendingPayment"
                 :action="pendingPayment"
+                :expired-message="expiredPaymentMessage(Boolean(canRetryPayment))"
             />
             <p
                 v-else-if="canRetryPayment"
@@ -639,7 +702,7 @@ function submitReturn(): void {
                     size="xl"
                     class="flex-1"
                     :disabled="checkingPayment"
-                    @click="syncPayment"
+                    @click="syncPayment()"
                 >
                     {{
                         checkingPayment
@@ -761,7 +824,7 @@ function submitReturn(): void {
                     class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs"
                 >
                     <div>
-                        <p class="font-medium">{{ proof.original_name }} · Status: {{ proof.status }}</p>
+                        <p class="font-medium">{{ proof.original_name }} · {{ PROOF_STATUS_LABELS[proof.status] ?? proof.status }}</p>
                         <p v-if="proof.verification_notes" class="text-muted-foreground">{{ proof.verification_notes }}</p>
                     </div>
                     <a :href="proof.file_url" target="_blank" class="underline text-primary">Lihat bukti</a>
@@ -789,8 +852,13 @@ function submitReturn(): void {
         <CardContent class="space-y-4 p-4 pt-2">
             <div v-if="returnRequests?.length" class="space-y-2">
                 <div v-for="ret in returnRequests" :key="ret.id" class="rounded-md border border-border px-3 py-2 text-xs">
-                    <p class="font-medium">RMA #{{ ret.id }} · {{ ret.reason }} ({{ ret.status }})</p>
+                    <p class="font-medium">RMA #{{ ret.id }} · {{ ret.reason }} ({{ RETURN_STATUS_LABELS[ret.status] ?? ret.status }})</p>
                     <p v-if="ret.resolution_notes" class="text-muted-foreground">{{ ret.resolution_notes }}</p>
+                    <ul v-if="ret.evidence_urls.length" class="mt-1 flex flex-wrap gap-2">
+                        <li v-for="(url, index) in ret.evidence_urls" :key="url">
+                            <a :href="url" target="_blank" rel="noopener" class="underline text-primary">Bukti retur {{ index + 1 }}</a>
+                        </li>
+                    </ul>
                 </div>
             </div>
             <div v-if="showReturnForm && canRequestReturn" class="space-y-3 border-t border-border pt-3">
@@ -799,6 +867,20 @@ function submitReturn(): void {
                 <div v-for="item in order.items" :key="item.id" class="flex items-center justify-between gap-2 text-xs">
                     <span class="truncate">{{ item.name }} (Maks {{ item.quantity }})</span>
                     <input v-model.number="returnQuantities[item.id]" type="number" min="0" :max="item.quantity" class="w-20 rounded border border-border px-2 py-1 text-right" />
+                </div>
+                <div class="flex flex-col gap-1 text-sm">
+                    <label for="return_evidence">Bukti retur (opsional)</label>
+                    <input
+                        id="return_evidence"
+                        type="file"
+                        accept=".jpg,.jpeg,.png,.webp,.pdf"
+                        multiple
+                        aria-describedby="return_evidence_limit"
+                        @change="(event) => returnEvidence = Array.from((event.target as HTMLInputElement).files ?? [])"
+                    />
+                    <p id="return_evidence_limit" class="text-xs text-muted-foreground">
+                        Maksimal 5 berkas, 5 MB per berkas.
+                    </p>
                 </div>
                 <p v-if="returnError" class="text-sm text-destructive">{{ returnError }}</p>
                 <Button type="button" size="sm" :disabled="returnSubmitting" @click="submitReturn">

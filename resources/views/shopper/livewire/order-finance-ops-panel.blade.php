@@ -22,7 +22,14 @@
                                 <span class="font-mono text-gray-500">({{ $dispute->reference }})</span>
                             </p>
                             <div class="flex flex-wrap items-center gap-2 text-gray-600 dark:text-gray-300">
-                                <span>Nominal: <strong>{{ shopper_money_format((int) ($dispute->amount ?? 0), (string) $dispute->currency_code) }}</strong></span>
+                                @if ($dispute->verifiedAmount() === null)
+                                    <strong>Nominal tidak diketahui</strong>
+                                    @if ($dispute->expected_amount !== null)
+                                        <span>· Nilai pesanan {{ shopper_money_format((int) $dispute->expected_amount, (string) $order->currency_code) }}</span>
+                                    @endif
+                                @else
+                                    <span>Nominal: <strong>{{ shopper_money_format($dispute->verifiedAmount(), (string) $dispute->currency_code) }}</strong></span>
+                                @endif
                                 <x-filament::badge size="sm" :color="$dispute->status === 'open' ? 'danger' : 'gray'">
                                     {{ $dispute->status }}
                                 </x-filament::badge>
@@ -34,6 +41,20 @@
 
                         @if ($dispute->status === 'open')
                             <div class="flex items-center gap-2">
+                                @if ($dispute->verifiedAmount() === null)
+                                    <div class="w-40">
+                                        <x-filament::input.wrapper :prefix="$order->currency_code" :valid="! $errors->has('disputeRefundAmounts.'.$dispute->id)">
+                                            <x-filament::input
+                                                type="number"
+                                                min="1"
+                                                step="1"
+                                                wire:model="disputeRefundAmounts.{{ $dispute->id }}"
+                                                placeholder="Nominal refund"
+                                                aria-label="Nominal refund sengketa"
+                                            />
+                                        </x-filament::input.wrapper>
+                                    </div>
+                                @endif
                                 <x-filament::button wire:click="resolveDisputeRefund({{ $dispute->id }})" size="xs" color="danger">
                                     Catat Refund Sengketa
                                 </x-filament::button>
@@ -41,6 +62,9 @@
                                     Tutup
                                 </x-filament::button>
                             </div>
+                            @error('disputeRefundAmounts.'.$dispute->id)
+                                <p class="w-full text-right text-danger-600 dark:text-danger-400">{{ $message }}</p>
+                            @enderror
                         @endif
                     </div>
                 @endforeach
@@ -96,7 +120,7 @@
                                 <div class="flex items-center gap-2">
                                     <div class="min-w-0 flex-1">
                                         <x-filament::input.wrapper>
-                                            <x-filament::input type="text" wire:model="proofBankRef" placeholder="Ref mutasi bank (opsional)" />
+                                            <x-filament::input type="text" wire:model="proofBankRef" placeholder="Ref mutasi bank (wajib)" />
                                         </x-filament::input.wrapper>
                                     </div>
                                     <x-filament::button wire:click="approveProof({{ $proof->id }})" size="xs" color="success">
@@ -169,6 +193,23 @@
                                 <li>{{ $item['name'] ?? 'Item' }} × {{ $item['qty'] ?? 1 }}</li>
                             @endforeach
                         </ul>
+
+                        @if (filled($ret->evidence_paths) && (auth()->user()?->isAdmin() || \Illuminate\Support\Facades\Gate::any(['read_orders', 'edit_orders'])))
+                            <ul class="flex flex-wrap gap-2">
+                                @foreach (array_keys($ret->evidence_paths) as $index)
+                                    <li>
+                                        <a
+                                            href="{{ route('shopper.orders.returns.evidence', ['order' => $order->id, 'returnRequest' => $ret->id, 'index' => $index]) }}"
+                                            target="_blank"
+                                            rel="noopener"
+                                            class="text-primary-600 underline dark:text-primary-400"
+                                        >
+                                            Bukti retur {{ $index + 1 }}
+                                        </a>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
                     </div>
                 @endforeach
             </div>

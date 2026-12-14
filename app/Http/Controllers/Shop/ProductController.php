@@ -11,6 +11,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Support\StorefrontSeo;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -182,7 +183,7 @@ final class ProductController extends Controller
                 'breakdown' => $breakdown,
             ],
             'canReview' => $canReview,
-        ]);
+        ])->withViewData(['seo' => StorefrontSeo::product($product)]);
     }
 
     private static function reviewerName(?string $firstName, ?string $lastName): string

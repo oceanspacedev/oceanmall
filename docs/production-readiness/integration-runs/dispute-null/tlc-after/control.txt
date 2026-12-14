@@ -1,0 +1,8 @@
+missing anchors: none
+guards: AutoCancelRefusesPaid=on, CancelHoldsPaymentLock=on, CancelLocksOrder=on, CouponReleaseChecksPaid=on, CouponReleaseOnce=on, ExpiryChecksEligibility=on, FulfilRechecksOrder=on, LateCaptureIsDisputed=on, MarkPaidKeepsRefunds=on, MarkPaidLocks=on, MarkPaidRefusesClosed=on, RetryCancelsPreviousCharge=on, RetryHoldsPaymentLock=on, RetryPersistRechecksOrder=on, RetryRechecksOrder=on
+  payment_api: all 12 rules hold (232321 distinct states)
+  qrisly: all 12 rules hold (4207055 distinct states)
+  manual: all 12 rules hold (3600 distinct states)
+broken under StrictTiming=FALSE: none
+python3 -B $S/tools/nonstrict_control.py $K/scripts $S/tlc-after/control  92.19s user 11.10s system 108% cpu 1:34.96 total
+control exit=0

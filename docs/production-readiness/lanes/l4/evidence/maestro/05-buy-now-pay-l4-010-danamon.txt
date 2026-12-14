@@ -1,0 +1,19 @@
+Running on oceanmall_l4
+ > Flow L4-010 Buy now with the saved address, J&T EZ and one payment method
+Launch app "id.oceanmall.app" without stopping app... COMPLETED
+Assert that "Promo hari ini" is visible... COMPLETED
+Open oceanmall://product/${PRODUCT_SLUG}... COMPLETED
+Assert that "Beli sekarang" is visible... COMPLETED
+Scrolling DOWN until "${VARIANT}" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "${VARIANT}"... COMPLETED
+Tap on "Beli sekarang"... COMPLETED
+Assert that "Pilih pengiriman" is visible... COMPLETED
+Assert that "${COURIER}" is visible... COMPLETED
+Tap on "${COURIER}"... COMPLETED
+Assert that "Pilih metode pembayaran untuk melanjutkan." is visible... COMPLETED
+Scrolling DOWN until "${METHOD}" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering enabled... COMPLETED
+Tap on "${METHOD}"... COMPLETED
+Take screenshot ${SHOT}-checkout... COMPLETED
+Tap on "Buat pesanan", enabled... COMPLETED
+Assert that "Pesanan (berhasil )?dibuat!?" is visible... COMPLETED
+Take screenshot ${SHOT}-placed... COMPLETED

@@ -73,7 +73,13 @@ final class ResolveKomercePaymentInstructions
 
         if ($paymentType === 'qris') {
             $amount = (int) ($order->price_amount ?? 0);
-            $qrislyOk = Komerce::qrislyEnabled() && ($amount <= 0 || ($amount >= 1000 && $amount <= 100_000_000));
+
+            // No QR above the cap can be paid: a retry would only fail.
+            if ($amount > KomerceDriver::QRIS_MAX_AMOUNT) {
+                return false;
+            }
+
+            $qrislyOk = Komerce::qrislyEnabled() && ($amount <= 0 || $amount >= KomerceDriver::QRISLY_MIN_AMOUNT) && $amount <= KomerceDriver::qrislyMaxAmount();
             $paymentApiOk = Komerce::paymentEnabled() && ($amount <= 0 || $amount >= KomerceDriver::PAYMENT_API_QRIS_MIN_AMOUNT);
 
             return $qrislyOk || $paymentApiOk;

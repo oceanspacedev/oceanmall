@@ -9,6 +9,7 @@ use App\Integrations\Xendit\Actions\ConfirmXenditInvoice;
 use App\Integrations\Xendit\Actions\CreateXenditInvoice;
 use App\Integrations\Xendit\Actions\RetryXenditPayment;
 use App\Integrations\Xendit\Services\XenditClient;
+use App\Integrations\Xendit\Support\XenditChannels;
 use App\Integrations\Xendit\Support\XenditOrderPayment;
 use App\Integrations\Xendit\Xendit;
 use App\Payment\Contracts\ExpiresPayments;
@@ -17,6 +18,7 @@ use App\Payment\Contracts\ReconcilesPayments;
 use App\Payment\Contracts\RetriesPayments;
 use App\Payment\Exceptions\PaymentRetryRefused;
 use App\Payment\PaymentActions;
+use App\Payment\PaymentMethodCatalog;
 use Carbon\CarbonInterface;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
@@ -83,6 +85,20 @@ final class XenditDriver extends Driver implements ExpiresPayments, ProvidesPaym
     public function supportsRefunds(): bool
     {
         return false;
+    }
+
+    /**
+     * An invoice opened on the QRIS channel alone takes at most Bank
+     * Indonesia's QRIS limit (PaymentMethodCatalog::amountBounds).
+     *
+     * @param  array<string, mixed>  $methodMetadata
+     * @return array{min_amount: int|null, max_amount: int|null}
+     */
+    public function amountLimitsFor(array $methodMetadata): array
+    {
+        $qrisOnly = XenditChannels::normalize($methodMetadata['channel_code'] ?? null) === 'QRIS';
+
+        return ['min_amount' => null, 'max_amount' => $qrisOnly ? PaymentMethodCatalog::QRIS_MAX_AMOUNT : null];
     }
 
     /**
@@ -253,9 +269,9 @@ final class XenditDriver extends Driver implements ExpiresPayments, ProvidesPaym
         return $this->isConfigured() && XenditOrderPayment::modeMatches($order);
     }
 
-    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired'): Order
+    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired', bool $onlyWhileAwaitingPayment = true): Order
     {
-        return resolve(CancelUnpaidXenditOrder::class)->handle($order, $reason);
+        return resolve(CancelUnpaidXenditOrder::class)->handle($order, $reason, $onlyWhileAwaitingPayment);
     }
 
     public function retrievePayment(string $reference): PaymentResult

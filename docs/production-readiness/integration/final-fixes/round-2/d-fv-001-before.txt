@@ -1,0 +1,3 @@
+# TotalTaxLabelTest with the 0% exclusive case, at aa37944 (before the round-2 D-FV-001 fix)
+failed: 4 tests, 3 passed, 1 failed
+FAIL test_the_total_label_matches_the_tax_inside_the_total with data set "0% exclusive": Property [totalTaxLabel] does not match the expected value. Failed asserting that two strings are identical. --- Expected +++ Actual @@ @@ -'' +'belum pajak'

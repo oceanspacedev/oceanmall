@@ -99,6 +99,9 @@ return [
 
     'webhook_secret' => env('KOMERCE_WEBHOOK_SECRET', ''),
 
+    // Callbacks accepted per minute and sender address, for each webhook on its own.
+    'webhook_per_minute' => (int) env('KOMERCE_WEBHOOK_PER_MINUTE', 600),
+
     'pickup_vehicle' => env('KOMERCE_PICKUP_VEHICLE', 'Motor'),
 
     'pickup_time' => env('KOMERCE_PICKUP_TIME', '10:00'),
@@ -114,4 +117,15 @@ return [
      * 86400; documented VA minimum is 3600. QRIS Payment expiry is provider-fixed.
      */
     'payment_expiry_duration' => max(3600, (int) env('KOMERCE_PAYMENT_EXPIRY_DURATION', 86400)),
+
+    /*
+     * Operational flags read by `komerce:uat` so `php artisan config:cache`
+     * preserves them instead of reading null from env() at runtime.
+     */
+    'uat' => [
+        'backup_disk' => env('BACKUP_DISK'),
+        'db_backup_path' => env('DB_BACKUP_PATH'),
+        'sentry_dsn' => env('SENTRY_LARAVEL_DSN'),
+        'nightwatch_enabled' => filter_var(env('NIGHTWATCH_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+    ],
 ];

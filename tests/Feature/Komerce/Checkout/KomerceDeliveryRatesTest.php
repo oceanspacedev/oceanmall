@@ -42,8 +42,8 @@ final class KomerceDeliveryRatesTest extends TestCase
         config()->set('komerce.enabled', true);
         config()->set('komerce.shipping_cost_api_key', 'cost-key');
         config()->set('komerce.shipping_delivery_api_key', 'delivery-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.test');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.invalid');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         Http::preventStrayRequests();
 
         Inventory::factory()->create([
@@ -57,7 +57,7 @@ final class KomerceDeliveryRatesTest extends TestCase
     public function test_checkout_quotes_from_komerce_delivery_tariff_and_keeps_the_official_row(): void
     {
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'calculate_reguler' => [
@@ -103,7 +103,7 @@ final class KomerceDeliveryRatesTest extends TestCase
     {
         Carrier::query()->create(['slug' => 'ide', 'name' => 'IDexpress', 'driver' => 'rajaongkir', 'is_enabled' => false]);
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'calculate_reguler' => [
@@ -126,7 +126,7 @@ final class KomerceDeliveryRatesTest extends TestCase
         config()->set('komerce.shipping_delivery_api_key', '');
         Carrier::query()->create(['slug' => 'jne', 'name' => 'JNE Express', 'driver' => 'rajaongkir', 'is_enabled' => true]);
         Http::fake([
-            'https://cost.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://cost.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [['code' => 'jne', 'name' => 'JNE', 'service' => 'REG', 'cost' => 12000, 'etd' => '2 day']],
             ]),
@@ -141,7 +141,7 @@ final class KomerceDeliveryRatesTest extends TestCase
     public function test_delivery_outage_is_reported_as_transport_failure_not_as_no_couriers(): void
     {
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response(['meta' => ['code' => 500, 'status' => 'error']], 500),
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response(['meta' => ['code' => 500, 'status' => 'error']], 500),
         ]);
 
         $options = resolve(FetchDeliveryRates::class)->handle($this->address, [new Package(10, 10, 10, 1.0)]);
@@ -160,7 +160,7 @@ final class KomerceDeliveryRatesTest extends TestCase
         resolve(InventoryOrigins::class)->put($inventory, 'komerce', '17248');
 
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'calculate_reguler' => [
@@ -197,7 +197,7 @@ final class KomerceDeliveryRatesTest extends TestCase
     {
         config()->set('komerce.shipping_cost_api_key', '');
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response(
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response(
                 ['meta' => ['code' => 429, 'status' => 'error', 'message' => 'Daily limit exceeded']],
                 429,
             ),
@@ -217,11 +217,11 @@ final class KomerceDeliveryRatesTest extends TestCase
         Carrier::query()->create(['slug' => 'jne', 'name' => 'JNE Express', 'driver' => 'rajaongkir', 'is_enabled' => true]);
 
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response(
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response(
                 ['meta' => ['code' => 401, 'status' => 'failed', 'message' => 'Invalid API Key']],
                 401,
             ),
-            'https://cost.example.test/api/v1/calculate/domestic-cost' => Http::response(
+            'https://cost.example.invalid/api/v1/calculate/domestic-cost' => Http::response(
                 ['meta' => ['code' => 429, 'status' => 'error', 'message' => 'Daily request limit exceeded']],
                 429,
             ),
@@ -263,11 +263,11 @@ final class KomerceDeliveryRatesTest extends TestCase
         Carrier::query()->create(['slug' => 'jne', 'name' => 'JNE Express', 'driver' => 'rajaongkir', 'is_enabled' => true]);
 
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response(
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response(
                 ['meta' => ['code' => 429, 'status' => 'error', 'message' => 'Daily limit exceeded']],
                 429,
             ),
-            'https://cost.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://cost.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [['code' => 'jne', 'name' => 'JNE', 'service' => 'REG', 'cost' => 12000, 'etd' => '2']],
             ]),

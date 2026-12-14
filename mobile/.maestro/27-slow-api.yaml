@@ -1,0 +1,16 @@
+appId: id.oceanmall.app
+name: L4-023 Slow API answers show the slow-connection error, never the offline strip
+tags:
+  - critical
+---
+# Run while the worktree backend artificially sleeps several seconds per API request.
+# Client requests time out first: the error must be the slow-connection message and the yellow
+# offline strip must NOT appear (a slow answer is not a lost connection).
+- launchApp:
+    stopApp: true
+- openLink: 'oceanmall://'
+- extendedWaitUntil:
+    visible: '.*[Ll]ambat.*'
+    timeout: 120000
+- assertNotVisible: 'Tidak ada koneksi internet'
+- takeScreenshot: l4-023-slow-api-error

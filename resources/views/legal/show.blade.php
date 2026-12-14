@@ -11,7 +11,7 @@
     <p class="muted">Terakhir diperbarui {{ \Illuminate\Support\Carbon::parse($updated)->locale('id')->translatedFormat('j F Y') }}</p>
 
     @foreach ($sections as $section)
-        <h2>{{ $section['heading'] }}</h2>
+        <h2 id="{{ $section['anchor'] }}">{{ $section['heading'] }}</h2>
         @foreach (preg_split("/\n\n/", $section['body']) as $paragraph)
             <p>{{ $paragraph }}</p>
         @endforeach

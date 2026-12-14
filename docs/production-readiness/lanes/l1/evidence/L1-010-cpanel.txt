@@ -1,0 +1,187 @@
+order detail (ORD-20261211-000074):
+Pesanan
+ORD-20261211-000074
+Diproses
+Dibayar
+Dikirim
+Arsipkan
+Tindakan lainnya
+Tanggal pesanan Des 11, 2026
+·
+Pesanan dari Pembeli L1 va
+·
+Dibeli melalui
+Web Store
+Pengiriman RajaOngkir / Komerce
+Terkirim ke Komerce
+
+Multi-gudang fulfillment, cetak resi thermal, & pelacakan kurir real-time.
+
+Lacak Status Kurir
+Cetak Semua Stiker Resi
+EKSPEDISI KURIR
+J&T Express
+EZ
+NOMOR RESI (AWB)
+JO9001540791
+STATUS PENGIRIMAN
+Resi terbit
+BIAYA ONGKOS KIRIM
+Rp 11.000
+RUTE PENGIRIMAN
+Gudang Asal Pengirim
+OceanMall Cirebon
+
+Jl. Tuparev No. 109F, Kertawinangun, Kedawung, Cirebon, 45153
+
+Tujuan Pengiriman
+Pembeli Satu
+081234567890
+
+Jl. Senopati No. 10, JAKARTA SELATAN, 12120
+
+BARANG & AKSI PENGIRIMAN
+ID Order Komerce
+KOM35256202612111346
+Terdaftar
+Item dalam Paket (2):
+Minimo Kabel Data 4 in 1 240W Crossbody Lanyard DSF04
+× 2
+Charger 20W + Cable 4 in 1
+× 1
+Cetak Stiker Resi
+Lacak Paket
+Simulasi Kurir Lapangan (Testing)
+
+Uji status kurir untuk memeriksa auto-complete status pesanan.
+
+1. Kurir Scan Jemput (Shipped)
+
+Gudang pengirim terkunci karena paket telah terdaftar atau nomor resi telah diterbitkan.
+
+Resi Komerce: JO9001540791
+
+Shopper hanya mencatat AWB resmi. Nomor resi tidak diketik manual.
+
+Cetak Stiker Komerce
+J&T Express (EZ) · Resi terbit · Ref: KOM35256202612111346
+Lacak
+
+Ekspedisi ke
+Pembeli Satu
+ID, Indonesia
+
+Baru
+Diproses
+Dikirim
+Selesai
+
+Semua item telah dipenuhi.
+
+Produk
+Per halaman
+3
+5
+10
+
+Minimo Kabel Data 4 in 1 240W Crossbody Lanyard DSF04
+
+× 2
+Dikirim
+Rp 187.200
+
+Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition / Charger 20W + Cable 4 in 1
+
+× 1
+Dikirim
+Rp 178.200
+Ringkasan pesanan
+Dibayar
+Subtotal (3 item)
+Rp 406.000
+Diskon Promo (OCEAN10)
+-Rp 40.600
+Pengiriman
+Rp 11.000
+Pajak (Inklusif)
+Rp 36.210
+Penyedia
+BCA Virtual Account
+Total
+Rp 376.400
+Net Settlement
+Rp 376.400
+HPP (COGS Snapshot)
+Rp 263.900
+Estimasi Laba Kotor
+Rp 112.500
+Invoice:
+INV-202612-00005
+Cetak Invoice
+Buku Besar Refund
+
+Catatan pengembalian dana pelanggan.
+
+Total Refund: Rp 0
+Nominal Refund*
+IDR
+Metode Refund*
+Transfer Bank Manual
+Referensi Transfer
+Alasan Refund*
+Catat Refund
+Riwayat Transaksi Pembayaran
+
+Log otorisasi, capture, refund, dan percobaan pembayaran.
+
+1 catatan
+1 result
+Waktu	Driver	Tipe	Status	Nominal	Referensi	Catatan
+
+11 Des 2026 13:46
+	
+komerce
+	
+CAPTURE
+	
+success
+	
+Rp 376.400
+	
+KPAY-94a369e1/KM/2026
+	
+
+-
+
+Pelanggan
+
+Pembeli L1 va
+
+Lihat
+
+Pelanggan sejak 26 detik yang lalu, telah membuat 1 pesanan
+
+INFORMASI KONTAK
+
+l1-va-1796971603418@mailinator.com
+
+Tidak ada nomor telepon
+
+ALAMAT TAGIHAN
+
+Pembeli Satu
+Jl. Senopati No. 10
+12120, JAKARTA SELATAN
+Indonesia
+081234567890
+
+CATATAN INTERNAL & AUDIT ORDER
+
+Hanya terlihat oleh tim internal (tidak tampil ke pelanggan).
+
+Catatan internal
+Simpan Catatan
+
+Belum ada catatan internal.
+label: HTTP 200 application/pdf 59615 bytes
+packing slip: HTTP 200

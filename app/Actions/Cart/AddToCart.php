@@ -6,44 +6,43 @@ namespace App\Actions\Cart;
 
 use App\Models\Product;
 use App\Models\ProductVariant;
-use App\Support\CustomerCart;
-use Shopper\Cart\CartManager;
+use App\Support\CartOwner;
+use App\Support\NoPriceInCartCurrency;
+use InvalidArgumentException;
+use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Enum\ProductType;
 
+/**
+ * The web storefront's add to cart. The session's cart is looked up, or
+ * created (in the zone and currency the session selected), and the line
+ * written in one transaction that holds the owner first (CartOwner::web():
+ * the customer, or the guest's browser session), then the cart: two first
+ * adds of one session share the cart the first one created, and a refused
+ * add (no price, no stock) leaves no new cart behind.
+ */
 final readonly class AddToCart
 {
     public function __construct(
-        private CartManager $cartManager,
+        private ChangeCartLines $lines,
     ) {}
 
     public function handle(Product $product, ?ProductVariant $variant = null, int $quantity = 1): CartLine
     {
         if ($variant === null && $product->variants()->exists()) {
-            throw new \InvalidArgumentException('Pilih varian produk sebelum menambah ke keranjang.');
+            throw new InvalidArgumentException('Pilih varian produk sebelum menambah ke keranjang.');
         }
 
         if ($product->type === ProductType::External) {
-            throw new \InvalidArgumentException('Produk eksternal tidak dapat dibeli melalui keranjang.');
+            throw new InvalidArgumentException('Produk eksternal tidak dapat dibeli melalui keranjang.');
         }
 
-        $cart = cartSession();
         $purchasable = $variant ?? $product;
-        $price = $purchasable->getPrice($cart->currency_code);
 
-        if (! $price || (int) $price->amount <= 0) {
-            throw new \InvalidArgumentException('Harga produk belum tersedia.');
-        }
+        return CartOwner::web()->write(function (Cart $cart) use ($purchasable, $quantity): CartLine {
+            NoPriceInCartCurrency::guard($cart, $purchasable);
 
-        $existing = (int) $cart->lines()
-            ->where('purchasable_type', $purchasable->getMorphClass())
-            ->where('purchasable_id', $purchasable->getKey())
-            ->value('quantity');
-
-        if ($existing + $quantity > CustomerCart::MAX_LINE_QUANTITY) {
-            throw new \InvalidArgumentException('Maksimal '.CustomerCart::MAX_LINE_QUANTITY.' per produk dalam keranjang.');
-        }
-
-        return $this->cartManager->add($cart, $purchasable, $quantity);
+            return $this->lines->add($cart, $purchasable, $quantity);
+        }, create: newWebCartAttributes());
     }
 }

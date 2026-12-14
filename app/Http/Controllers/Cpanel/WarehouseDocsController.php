@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Cpanel;
 
 use App\Http\Controllers\Controller;
+use App\Models\OrderShipment;
+use App\Shipping\ParcelHandover;
+use App\Support\OrderPaymentType;
 use App\Support\OrderShipmentOpsPresenter;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Shopper\Core\Models\Order;
@@ -17,37 +22,23 @@ use Shopper\Core\Models\Order;
  */
 final class WarehouseDocsController extends Controller
 {
+    public function __construct(private readonly ParcelHandover $handover) {}
+
     public function pickList(Request $request): View
     {
         Gate::authorize('print-shipment-label');
 
-        $ids = $this->parseOrderIds($request);
-        $orders = Order::query()
-            ->with(['items', 'shippingAddress', 'customer'])
-            ->whereIn('id', $ids)
+        [$orders, $skipped] = Order::query()
+            ->with(['items', 'shippingAddress', 'customer', 'paymentMethod'])
+            ->whereIn('id', $this->parseOrderIds($request))
             ->orderBy('id')
-            ->get();
-
-        $aggregatedItems = [];
-        foreach ($orders as $order) {
-            foreach ($order->items as $item) {
-                $key = ($item->sku ?: $item->name).'|'.$item->product_type.'|'.$item->product_id;
-                if (! isset($aggregatedItems[$key])) {
-                    $aggregatedItems[$key] = [
-                        'name' => $item->name,
-                        'sku' => $item->sku ?: '-',
-                        'qty' => 0,
-                        'orders' => [],
-                    ];
-                }
-                $aggregatedItems[$key]['qty'] += (int) $item->quantity;
-                $aggregatedItems[$key]['orders'][] = $order->number;
-            }
-        }
+            ->get()
+            ->partition(static fn (Order $order): bool => OrderPaymentType::canFulfill($order));
 
         return view('shopper.shipping.pick-list', [
             'orders' => $orders,
-            'items' => array_values($aggregatedItems),
+            'skipped' => $skipped,
+            'warehouses' => $this->pickListByWarehouse($orders),
             'generatedAt' => now(),
         ]);
     }
@@ -127,6 +118,93 @@ final class WarehouseDocsController extends Controller
         return view('shopper.shipping.bulk-labels', [
             'labels' => $labels,
         ]);
+    }
+
+    /**
+     * Goods to pick, per warehouse holding a live parcel the courier has not
+     * collected (ParcelHandover). Goods no live parcel covers are listed under
+     * "Gudang belum ditentukan", less the lines a collected Shopper shipment
+     * carried.
+     *
+     * @param  Collection<int, Order>  $orders
+     * @return list<array{inventory_id: int|null, name: string, items: list<array{name: string, sku: string, qty: int, orders: list<string>}>}>
+     */
+    private function pickListByWarehouse(Collection $orders): array
+    {
+        $shipmentsByOrder = OrderShipment::query()
+            ->with(['lines', 'inventory'])
+            ->whereIn('order_id', $orders->modelKeys())
+            ->orderBy('id')
+            ->get()
+            ->groupBy('order_id');
+
+        $picks = [];
+        $unassigned = [];
+
+        foreach ($orders as $order) {
+            $shipments = $shipmentsByOrder->get($order->id, new EloquentCollection);
+            $live = ParcelHandover::live($shipments);
+            $stillHere = $this->handover->stillHere($order, $live, ParcelHandover::stale($shipments));
+
+            if ($stillHere === null) {
+                continue;
+            }
+
+            $itemsByKey = $order->items->keyBy(static fn ($item): string => $item->product_type.':'.$item->product_id);
+            $uncovered = [];
+
+            foreach ($order->items as $item) {
+                $key = $item->product_type.':'.$item->product_id;
+                $carried = in_array((int) $item->id, $stillHere['items'], true);
+                $uncovered[$key] = ($uncovered[$key] ?? 0) + ($carried ? 0 : (int) $item->quantity);
+            }
+
+            foreach ($live as $shipment) {
+                foreach ($shipment->lines as $line) {
+                    $key = $line->purchasable_type.':'.$line->purchasable_id;
+
+                    if (array_key_exists($key, $uncovered)) {
+                        $uncovered[$key] -= (int) $line->qty;
+                    }
+                }
+            }
+
+            foreach ($stillHere['parcels'] as $shipment) {
+                foreach ($shipment->lines as $line) {
+                    $key = $line->purchasable_type.':'.$line->purchasable_id;
+
+                    if ($itemsByKey->has($key)) {
+                        $picks[] = [$shipment->inventory, $itemsByKey->get($key), (int) $line->qty, (string) $order->number];
+                    }
+                }
+            }
+
+            foreach ($uncovered as $key => $qty) {
+                if ($qty > 0) {
+                    $unassigned[] = [null, $itemsByKey->get($key), $qty, (string) $order->number];
+                }
+            }
+        }
+
+        $warehouses = [];
+
+        foreach ([...$picks, ...$unassigned] as [$inventory, $item, $qty, $orderNumber]) {
+            $group = $inventory?->id ?? 'unassigned';
+            $key = $item->product_type.':'.$item->product_id;
+            $warehouses[$group] ??= [
+                'inventory_id' => $inventory?->id,
+                'name' => $inventory !== null ? $inventory->name.' ('.$inventory->code.')' : 'Gudang belum ditentukan',
+                'items' => [],
+            ];
+            $warehouses[$group]['items'][$key] ??= ['name' => (string) $item->name, 'sku' => $item->sku ?: '-', 'qty' => 0, 'orders' => []];
+            $warehouses[$group]['items'][$key]['qty'] += $qty;
+            $warehouses[$group]['items'][$key]['orders'][] = $orderNumber;
+        }
+
+        return array_values(array_map(
+            static fn (array $warehouse): array => [...$warehouse, 'items' => array_values($warehouse['items'])],
+            $warehouses,
+        ));
     }
 
     /**

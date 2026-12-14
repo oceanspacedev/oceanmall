@@ -74,6 +74,11 @@ return [
     'unauthorized' => [
         'title' => 'Tidak Diizinkan',
         'body' => 'Anda tidak memiliki izin untuk melakukan tindakan ini.',
+        'administrator_role' => 'Hanya administrator yang dapat mengelola peran administrator.',
+        'customer_role' => 'Peran pelanggan tidak dapat dikelola dari pengaturan tim.',
+        'administrator_only' => 'Hanya administrator yang dapat membuat atau menghapus izin.',
+        'permission_scope' => 'Anda hanya dapat memberikan izin yang Anda miliki.',
+        'protected_permission' => 'Panel memerlukan izin ini sehingga izin tidak dapat dihapus.',
     ],
 
 ];

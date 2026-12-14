@@ -329,7 +329,7 @@ final class ShippingCapabilities
      */
     public function fulfillerForOrder(Order $order): ?ShippingDriver
     {
-        $shipments = OrderShipment::query()->where('order_id', $order->id)->get();
+        $shipments = OrderShipment::query()->where('order_id', $order->id)->orderBy('id')->get();
         $activeShipments = $shipments->reject(
             static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
                 || ShipmentMetadata::isSupersededByReship($shipment, $shipments),

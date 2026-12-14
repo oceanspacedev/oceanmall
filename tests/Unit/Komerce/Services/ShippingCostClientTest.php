@@ -18,11 +18,11 @@ final class ShippingCostClientTest extends TestCase
     public function test_calculate_posts_form_payload_with_shipping_key_header(): void
     {
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
         config()->set('komerce.timeout', 15);
 
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => [
                     'code' => 200,
                     'message' => 'Success',
@@ -53,7 +53,7 @@ final class ShippingCostClientTest extends TestCase
 
         Http::assertSent(function (Request $request): bool {
             return $request->method() === 'POST'
-                && $request->url() === 'https://shipping.example.test/api/v1/calculate/domestic-cost'
+                && $request->url() === 'https://shipping.example.invalid/api/v1/calculate/domestic-cost'
                 && $request->hasHeader('key', 'test-komerce-key')
                 && $request->hasHeader('Content-Type', 'application/x-www-form-urlencoded')
                 && $request['origin'] === 501
@@ -67,10 +67,10 @@ final class ShippingCostClientTest extends TestCase
     {
         config()->set('komerce.api_key', 'legacy-key-that-must-be-ignored');
         config()->set('komerce.shipping_cost_api_key', 'shipping-cost-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200],
                 'data' => [],
             ]),
@@ -89,10 +89,10 @@ final class ShippingCostClientTest extends TestCase
     public function test_search_domestic_fetches_destination_results(): void
     {
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         Http::fake([
-            'https://shipping.example.test/api/v1/destination/domestic-destination*' => Http::response([
+            'https://shipping.example.invalid/api/v1/destination/domestic-destination*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     [
@@ -126,10 +126,10 @@ final class ShippingCostClientTest extends TestCase
     public function test_calculate_sends_documented_price_filter(string $price): void
     {
         config()->set('komerce.shipping_cost_api_key', 'shipping-cost-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200],
                 'data' => [],
             ]),
@@ -203,10 +203,10 @@ final class ShippingCostClientTest extends TestCase
     public function test_track_waybill_posts_official_query_with_cost_key_header(): void
     {
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         Http::fake([
-            'https://shipping.example.test/api/v1/track/waybill*' => Http::response([
+            'https://shipping.example.invalid/api/v1/track/waybill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success', 'message' => 'Success Track Waybill'],
                 'data' => [
                     'delivered' => true,
@@ -225,7 +225,7 @@ final class ShippingCostClientTest extends TestCase
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
 
             return $request->method() === 'POST'
-                && str_starts_with($request->url(), 'https://shipping.example.test/api/v1/track/waybill')
+                && str_starts_with($request->url(), 'https://shipping.example.invalid/api/v1/track/waybill')
                 && $request->hasHeader('key', 'test-komerce-key')
                 && $request->hasHeader('Content-Type', 'application/x-www-form-urlencoded')
                 && ($query['awb'] ?? null) === 'JNE123'
@@ -240,10 +240,10 @@ final class ShippingCostClientTest extends TestCase
     public function test_search_provinces_gets_official_province_endpoint(): void
     {
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         Http::fake([
-            'https://shipping.example.test/api/v1/destination/province' => Http::response([
+            'https://shipping.example.invalid/api/v1/destination/province' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     ['id' => 9, 'name' => 'JAWA BARAT'],
@@ -256,7 +256,7 @@ final class ShippingCostClientTest extends TestCase
         $this->assertSame(9, $rows[0]['id']);
         Http::assertSent(function (Request $request): bool {
             return $request->method() === 'GET'
-                && $request->url() === 'https://shipping.example.test/api/v1/destination/province'
+                && $request->url() === 'https://shipping.example.invalid/api/v1/destination/province'
                 && $request->hasHeader('key', 'test-komerce-key');
         });
     }
@@ -264,10 +264,10 @@ final class ShippingCostClientTest extends TestCase
     public function test_search_international_gets_official_destination_endpoint(): void
     {
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         Http::fake([
-            'https://shipping.example.test/api/v1/destination/international-destination*' => Http::response([
+            'https://shipping.example.invalid/api/v1/destination/international-destination*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success', 'message' => 'Success Get International Destination'],
                 'data' => [
                     ['country_id' => 108, 'country_name' => 'JAPAN'],
@@ -291,10 +291,10 @@ final class ShippingCostClientTest extends TestCase
     public function test_calculate_international_posts_form_payload(): void
     {
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/international-cost' => Http::response([
+            'https://shipping.example.invalid/api/v1/calculate/international-cost' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     ['name' => 'JNE', 'code' => 'jne', 'service' => 'YES', 'cost' => 250000, 'currency' => 'IDR'],
@@ -314,7 +314,7 @@ final class ShippingCostClientTest extends TestCase
 
         Http::assertSent(function (Request $request): bool {
             return $request->method() === 'POST'
-                && $request->url() === 'https://shipping.example.test/api/v1/calculate/international-cost'
+                && $request->url() === 'https://shipping.example.invalid/api/v1/calculate/international-cost'
                 && $request->hasHeader('key', 'test-komerce-key')
                 && $request->hasHeader('Content-Type', 'application/x-www-form-urlencoded')
                 && $request['origin'] === 17248
@@ -328,10 +328,10 @@ final class ShippingCostClientTest extends TestCase
     public function test_search_domestic_throws_on_http_200_error_envelope_while_404_returns_empty(): void
     {
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         Http::fake([
-            'https://shipping.example.test/api/v1/destination/domestic-destination*' => Http::sequence()
+            'https://shipping.example.invalid/api/v1/destination/domestic-destination*' => Http::sequence()
                 ->push(['meta' => ['code' => 404, 'status' => 'error', 'message' => 'Not found']], 404)
                 ->push(['meta' => ['code' => 429, 'status' => 'error', 'message' => 'Daily limit exceeded'], 'data' => []], 200),
         ]);

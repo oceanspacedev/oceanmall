@@ -1,0 +1,19 @@
+== inject a temporary 9s sleep into the API pipeline (worktree only)
+No syntax errors detected in routes/api.php
+== proof the api is slow now
+slow_api_http=404
+
+real	0m9.060s
+user	0m0.002s
+sys	0m0.003s
+== run the slow-api flow
+Running on oceanmall_l4
+ > Flow L4-023 Slow API answers show the slow-connection error, never the offline strip
+Launch app "id.oceanmall.app"... COMPLETED
+Open oceanmall://... COMPLETED
+Assert that ".*[Ll]ambat.*" is visible... COMPLETED
+Assert that "Tidak ada koneksi internet" is not visible... COMPLETED
+Take screenshot l4-023-slow-api-error... COMPLETED
+slow_exit=0
+slow_done
+reverted: temporary_count=0

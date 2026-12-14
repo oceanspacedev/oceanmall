@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Copy } from 'lucide-vue-next';
+import { Clock3, Copy, Download } from 'lucide-vue-next';
 import QRCode from 'qrcode';
 import { computed, onMounted, ref, watch } from 'vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -12,7 +12,14 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { usePaymentCountdown } from '@/composables/usePaymentDeadline';
 import { formatMoney } from '@/lib/format';
+import {
+    expiredPaymentMessage,
+    formatPaymentDeadline,
+    parsePaymentDeadline,
+} from '@/lib/payment-deadline';
+import { qrisFileName, qrisMerchantName } from '@/lib/qris';
 
 // Neutral instructions payload of paymentAction kind 'instructions' / 'qr'
 // (shape documented on App\Payment\Contracts\ProvidesPaymentAction).
@@ -28,9 +35,14 @@ export type PaymentInstructions = {
     currency_code: string;
 };
 
-const props = defineProps<{
-    payment: PaymentInstructions;
-}>();
+const props = withDefaults(
+    defineProps<{
+        payment: PaymentInstructions;
+        /** Shown in place of the VA / QR once the deadline has passed. */
+        expiredMessage?: string;
+    }>(),
+    { expiredMessage: () => expiredPaymentMessage(true) },
+);
 
 const copied = ref(false);
 const qrDataUrl = ref<string | null>(null);
@@ -38,6 +50,9 @@ const qrError = ref(false);
 
 const isVa = computed(() => props.payment.payment_type === 'bank_transfer');
 const isQris = computed(() => props.payment.payment_type === 'qris');
+const merchantName = computed(() =>
+    qrisMerchantName(props.payment.qris_string),
+);
 
 const methodLabel = computed(() => {
     if (isVa.value) {
@@ -51,24 +66,18 @@ const methodLabel = computed(() => {
     return 'Pembayaran';
 });
 
+const deadline = computed(() =>
+    parsePaymentDeadline(props.payment.expiry_date),
+);
+const countdown = usePaymentCountdown(() => deadline.value);
+const expired = computed(() => countdown.value?.expired ?? false);
+
 const formattedExpiry = computed(() => {
-    if (!props.payment.expiry_date) {
-        return null;
+    if (deadline.value !== null) {
+        return formatPaymentDeadline(deadline.value);
     }
 
-    const date = new Date(props.payment.expiry_date);
-
-    if (Number.isNaN(date.getTime())) {
-        return String(props.payment.expiry_date);
-    }
-
-    return date.toLocaleString('id-ID', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    });
+    return props.payment.expiry_date ? String(props.payment.expiry_date) : null;
 });
 
 async function renderQr(value: string | null | undefined): Promise<void> {
@@ -80,9 +89,10 @@ async function renderQr(value: string | null | undefined): Promise<void> {
     }
 
     try {
+        // Twice the shown size: sharp on dense screens and in the saved PNG.
         qrDataUrl.value = await QRCode.toDataURL(value, {
-            width: 220,
-            margin: 1,
+            width: 440,
+            margin: 2,
             errorCorrectionLevel: 'M',
         });
     } catch {
@@ -129,16 +139,38 @@ watch(
                         {{ formatMoney(payment.amount, payment.currency_code) }}
                     </CardTitle>
                 </div>
-                <Badge variant="warning" class="shrink-0 rounded-md">
-                    Belum dibayar
+                <Badge
+                    :variant="expired ? 'destructive' : 'warning'"
+                    class="shrink-0 rounded-md"
+                >
+                    {{ expired ? 'Kedaluwarsa' : 'Belum dibayar' }}
                 </Badge>
             </div>
-            <p v-if="formattedExpiry" class="text-[12px] text-muted-foreground">
-                Bayar sebelum
-                <span class="font-semibold text-foreground">{{
-                    formattedExpiry
-                }}</span>
-            </p>
+            <div
+                v-if="formattedExpiry && !expired"
+                class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted-foreground"
+            >
+                <span>
+                    Bayar sebelum
+                    <span class="font-semibold text-foreground">{{
+                        formattedExpiry
+                    }}</span>
+                </span>
+                <span
+                    v-if="countdown"
+                    role="timer"
+                    :aria-label="`Sisa waktu pembayaran: ${countdown.spoken}`"
+                    class="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 font-bold tabular-nums"
+                    :class="
+                        countdown.urgent
+                            ? 'bg-[var(--om-sale-soft)] text-[var(--om-sale)]'
+                            : 'bg-[var(--om-navy)]/10 text-[var(--om-navy)]'
+                    "
+                >
+                    <Clock3 class="size-3" aria-hidden="true" />
+                    {{ countdown.text }}
+                </span>
+            </div>
         </CardHeader>
 
         <CardContent class="flex flex-col gap-4 p-4">
@@ -146,7 +178,14 @@ watch(
                 Cara bayar · {{ methodLabel }}
             </p>
 
-            <template v-if="isVa && payment.virtual_account_number">
+            <Alert v-if="expired" variant="destructive" class="py-2">
+                <Clock3 class="size-4" aria-hidden="true" />
+                <AlertDescription class="text-[12px] text-current">
+                    {{ expiredMessage }}
+                </AlertDescription>
+            </Alert>
+
+            <template v-else-if="isVa && payment.virtual_account_number">
                 <div class="flex flex-col gap-1.5">
                     <p class="text-[11px] font-medium text-muted-foreground">
                         Nomor Virtual Account
@@ -225,10 +264,20 @@ watch(
                     class="gap-0 rounded-md border-border bg-muted py-0 shadow-none"
                 >
                     <CardContent class="flex flex-col items-center gap-3 p-4">
+                        <p
+                            v-if="merchantName"
+                            class="text-center text-[13px] font-bold text-foreground"
+                        >
+                            {{ merchantName }}
+                        </p>
                         <img
                             v-if="qrDataUrl"
                             :src="qrDataUrl"
-                            alt="Kode QRIS"
+                            :alt="
+                                merchantName
+                                    ? `Kode QRIS ${merchantName}`
+                                    : 'Kode QRIS'
+                            "
                             class="size-[220px] rounded-md bg-white"
                             width="220"
                             height="220"
@@ -242,21 +291,51 @@ watch(
                         <p v-else class="text-[12px] text-muted-foreground">
                             Menyiapkan QR…
                         </p>
+                        <p class="text-lg font-bold text-[var(--om-navy)]">
+                            {{
+                                formatMoney(
+                                    payment.amount,
+                                    payment.currency_code,
+                                )
+                            }}
+                        </p>
                         <p
                             class="text-center text-[12px] text-muted-foreground"
                         >
                             Scan pakai GoPay, OVO, Dana, ShopeePay, atau
                             m-banking
                         </p>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            class="text-[12px] font-semibold text-[var(--om-navy)] hover:text-[var(--om-navy)]"
-                            @click="copy(payment.qris_string!)"
-                        >
-                            {{ copied ? 'Kode tersalin' : 'Salin kode QRIS' }}
-                        </Button>
+                        <div class="flex flex-wrap justify-center gap-2">
+                            <Button
+                                v-if="qrDataUrl"
+                                as-child
+                                variant="outline"
+                                size="sm"
+                                class="h-9 text-[12px] font-semibold text-[var(--om-navy)]"
+                            >
+                                <a
+                                    :href="qrDataUrl"
+                                    :download="qrisFileName(payment.payment_id)"
+                                >
+                                    <Download
+                                        class="size-3.5"
+                                        aria-hidden="true"
+                                    />
+                                    Simpan QRIS
+                                </a>
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                class="h-9 text-[12px] font-semibold text-[var(--om-navy)] hover:text-[var(--om-navy)]"
+                                @click="copy(payment.qris_string!)"
+                            >
+                                {{
+                                    copied ? 'Kode tersalin' : 'Salin kode QRIS'
+                                }}
+                            </Button>
+                        </div>
                     </CardContent>
                 </Card>
             </template>

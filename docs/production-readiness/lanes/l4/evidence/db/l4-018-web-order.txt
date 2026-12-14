@@ -1,0 +1,4 @@
+id,number,customer_id,status,payment_status,shipping_status,price_amount,payment_method_id,created_at
+66,ORD-20261211-000066,103,new,pending,unfulfilled,1598400,13,"2026-12-11 15:33:07"
+id,order_id,status,amount,driver,reference
+14,66,pending,1598400,komerce,KPAY-f8bec8b2/KM/2026

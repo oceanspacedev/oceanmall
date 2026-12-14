@@ -1,0 +1,10 @@
+# L3-030 run 2026-12-11T17:28:51.948Z: review marker "Ulasan uji akhir 1797010131948"
+precondition (fixture): buyer fv-6lhumurekqqj@example.com with completed order 596594 for Final Verification colfNBWF; second buyer fv-czcnkqxyaemp@example.com
+submitted on the PDP: {"id":8,"rating":4,"title":"Uji akhir","approved":false,"author_id":181}
+before approval: {"onPdp":false,"onApi":false,"pdpCount":0,"apiCount":0}
+cpanel list row before approval: Cici Permata Final Verification colfNBWF Ulasan uji akhir 1797010131948 Tertunda Des 12, 2026
+approved in /cpanel/reviews ReviewDetail: {"onPdp":true,"onApi":true,"pdpCount":1,"apiCount":1}
+reported from the second buyer's PDP: reports [{"id":1,"user_id":182,"reason":"Bahasa kasar atau tidak pantas"}]; review approved=false; {"onPdp":false,"onApi":false,"pdpCount":0,"apiCount":0}
+cpanel list row after the report: Cici Permata Final Verification colfNBWF Ulasan uji akhir 1797010131948 Tertunda Des 12, 2026
+ReviewDetail lists "Laporan Pelanggan (1)" with the reason "Bahasa kasar atau tidak pantas"
+reports cleared and re-approved: reports []; {"onPdp":true,"onApi":true,"pdpCount":1,"apiCount":1}

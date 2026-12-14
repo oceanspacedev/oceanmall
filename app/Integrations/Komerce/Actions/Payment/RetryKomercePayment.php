@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Integrations\Komerce\Actions\Payment;
 
+use App\Actions\Orders\MarkOrderPaid;
 use App\Integrations\Komerce\Komerce;
 use App\Integrations\Komerce\Support\KomercePaymentProvider;
 use App\Models\PaymentDispute;
@@ -62,8 +63,16 @@ final class RetryKomercePayment
             try {
                 $this->closePreviousCharge($order, (string) ($selected['payment_type'] ?? 'bank_transfer'));
 
-                if ($order->refresh()->payment_status === PaymentStatus::Paid) {
+                // A QRISLY QR stays payable while it is replaced: the order may
+                // have been paid, and even refunded, during the calls above.
+                $order->refresh();
+
+                if (MarkOrderPaid::holdsCapture($order)) {
                     throw PaymentRetryRefused::alreadyPaid();
+                }
+
+                if (MarkOrderPaid::isClosed($order)) {
+                    throw PaymentRetryRefused::notEligible('The order was closed while its payment was being replaced.');
                 }
 
                 return $this->createPayment->handle($order, $selected);

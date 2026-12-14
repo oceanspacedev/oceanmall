@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Shop;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Product;
+use App\Support\StorefrontSeo;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -44,10 +45,12 @@ final class CategoryController extends Controller
 
         $query = Product::applyCatalogSort($query, $sort);
 
+        $products = $query->paginate(12)->withQueryString();
+
         return Inertia::render('shop/category', [
             'category' => $category->load('media'),
-            'products' => $query->paginate(12)->withQueryString(),
+            'products' => $products,
             'filters' => ['sort' => $sort],
-        ]);
+        ])->withViewData(['seo' => StorefrontSeo::category($category, $products->currentPage())]);
     }
 }

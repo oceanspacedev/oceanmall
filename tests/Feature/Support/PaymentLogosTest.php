@@ -18,8 +18,8 @@ final class PaymentLogosTest extends TestCase
         $logos = new PaymentLogos;
 
         $this->assertSame(
-            'https://cdn.example.test/pay.png',
-            $logos->forMethod(new PaymentMethod(['slug' => 'cod', 'metadata' => ['logo_url' => 'https://cdn.example.test/pay.png']])),
+            'https://cdn.example.invalid/pay.png',
+            $logos->forMethod(new PaymentMethod(['slug' => 'cod', 'metadata' => ['logo_url' => 'https://cdn.example.invalid/pay.png']])),
         );
         $this->assertStringContainsString(
             'images/payments/bri.svg',
@@ -39,8 +39,8 @@ final class PaymentLogosTest extends TestCase
         $this->assertStringContainsString('images/payments/qris.svg', (string) $logos->forMethod($method));
 
         $remote = new PaymentLogos;
-        $remote->extend(static fn (): string => 'https://cdn.acme.test/wallet.svg');
-        $this->assertSame('https://cdn.acme.test/wallet.svg', $remote->forMethod($method));
+        $remote->extend(static fn (): string => 'https://cdn.acme.invalid/wallet.svg');
+        $this->assertSame('https://cdn.acme.invalid/wallet.svg', $remote->forMethod($method));
     }
 
     public function test_shopper_payment_logo_binding_uses_the_resolver(): void

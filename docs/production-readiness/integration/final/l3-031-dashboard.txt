@@ -1,0 +1,14 @@
+# L3-031 run 2026-12-11T17:35:25.372Z
+SQL at 2026-12-12T00:35:27+07:00: {"stats":{"7d":{"orders":6,"net_revenue":1079600,"gross_profit":444100,"margin_pct":41.1,"aov":179933},"30d":{"orders":6,"net_revenue":1079600,"gross_profit":444100,"margin_pct":41.1,"aov":179933},"mtd":{"orders":6,"net_revenue":1079600,"gross_profit":444100,"margin_pct":41.1,"aov":179933},"ytd":{"orders":9,"net_revenue":1604600,"gross_profit":969100,"margin_pct":60.4,"aov":178289}},"chart_total":1079600,"alerts":{"pending_proofs":12,"open_disputes":1,"pending_returns":10,"overdue_shipments":0}}
+OperationalAlerts on screen [proofs, disputes, returns, overdue]: [12,1,10,0]
+StatCards 7d: screen ["Rp 1.079.600","Rp 444.100","6","Rp 179.933","Margin 41.1%"] | SQL {"orders":6,"net_revenue":1079600,"gross_profit":444100,"margin_pct":41.1,"aov":179933}
+StatCards 30d: screen ["Rp 1.079.600","Rp 444.100","6","Rp 179.933","Margin 41.1%"] | SQL {"orders":6,"net_revenue":1079600,"gross_profit":444100,"margin_pct":41.1,"aov":179933}
+StatCards mtd: screen ["Rp 1.079.600","Rp 444.100","6","Rp 179.933","Margin 41.1%"] | SQL {"orders":6,"net_revenue":1079600,"gross_profit":444100,"margin_pct":41.1,"aov":179933}
+StatCards ytd: screen ["Rp 1.604.600","Rp 969.100","9","Rp 178.289","Margin 60.4%"] | SQL {"orders":9,"net_revenue":1604600,"gross_profit":969100,"margin_pct":60.4,"aov":178289}
+RevenueChart: screen "Total: Rp 1.079.600" | SQL Rp 1.079.600
+TopSellingProducts: 6 rows, each name and sales figure on screen: [["Minimo Kabel Data 4 in 1 240W Crossbody Lanyard DSF04",6,624000],["Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition / Charger 20W + Cable 4 in 1",1,198000],["Final Verification colfNBWF",1,175000],["Final Verification rslALcBm",1,175000],["Final Verification hvFCxof7",1,175000],["Oraimo Cannon Charger 18W PD 2.0 OCW-E5184",2,155800]]
+RecentOrders: the 8 latest numbers are on screen: ["767174","596594","825249","ORD-20261212-000079","ORD-20261212-000078","ORD-20261212-000077","ORD-20261212-000076","ORD-20261212-000075"]
+throwaway manager fv-staff-rq7svknj@example.com: can finance.view_dashboard=false
+manager GET /cpanel/dashboard -> 200 at /cpanel/dashboard; finance widgets on screen: 
+manager GET /cpanel/reports/finance -> 302 http://127.0.0.1:8180/cpanel/forbidden; /cpanel/reports/finance/export -> 302 http://127.0.0.1:8180/cpanel/forbidden; followed in the browser -> 200 at /cpanel/forbidden, finance figures shown: false
+delete manager: {"deleted":184,"user_rows":0,"role_rows":0}

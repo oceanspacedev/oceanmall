@@ -12,11 +12,17 @@ use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Table;
-use Shopper\Core\Models\Contracts\ShopperUser;
 use Mckenziearts\Icons\Untitledui\Enums\Untitledui;
+use Shopper\Models\Contracts\ShopperUser;
 
 class TeamIndex extends \Shopper\Livewire\Pages\Settings\Team\Index
 {
+    public function createRoleAction(): Action
+    {
+        return parent::createRoleAction()
+            ->authorize(static fn (): bool => (bool) shopper()->auth()->user()?->isAdmin())
+            ->visible(static fn (): bool => (bool) shopper()->auth()->user()?->isAdmin());
+    }
     public function table(Table $table): Table
     {
         $userModel = config('auth.providers.users.model');
@@ -40,7 +46,19 @@ class TeamIndex extends \Shopper\Livewire\Pages\Settings\Team\Index
                         : Untitledui::AlertCircle)
                     ->iconColor(static fn (ShopperUser $record): string => $record->email_verified_at ? 'success' : 'danger'),
                 TextColumn::make('roles_label')
-                    ->label(__('shopper::forms.label.role')),
+                    ->label(__('shopper::forms.label.role'))
+                    ->state(static function (ShopperUser $record): string {
+                        if (! $record instanceof User) {
+                            return 'N/A';
+                        }
+
+                        $labels = $record->roles
+                            ->map(static fn ($role): string => ucwords((string) ($role->display_name ?: $role->name)))
+                            ->filter(static fn (string $label): bool => $label !== '')
+                            ->all();
+
+                        return $labels !== [] ? implode(', ', $labels) : 'N/A';
+                    }),
                 TextColumn::make('two_factor_state')
                     ->label('2FA')
                     ->badge()
@@ -60,11 +78,14 @@ class TeamIndex extends \Shopper\Livewire\Pages\Settings\Team\Index
                 Action::make('toggle_suspend')
                     ->label(static fn (ShopperUser $record): string => $record instanceof User && $record->isSuspended() ? 'Aktifkan' : 'Suspend')
                     ->color(static fn (ShopperUser $record): string => $record instanceof User && $record->isSuspended() ? 'success' : 'warning')
-                    ->authorize('access_setting')
+                    ->authorize(static fn (ShopperUser $record): bool => (bool) shopper()->auth()->user()?->isAdmin()
+                        && (int) $record->getKey() !== (int) shopper()->auth()->id())
                     ->visible(static fn (ShopperUser $record): bool => (bool) shopper()->auth()->user()?->isAdmin()
                         && (int) $record->getKey() !== (int) shopper()->auth()->id())
                     ->requiresConfirmation()
                     ->action(static function (ShopperUser $record) use ($adminRole): void {
+                        abort_unless((bool) shopper()->auth()->user()?->isAdmin(), 403);
+
                         if (! $record instanceof User) {
                             return;
                         }
@@ -100,7 +121,7 @@ class TeamIndex extends \Shopper\Livewire\Pages\Settings\Team\Index
                     ->icon(Untitledui::Trash03)
                     ->iconButton()
                     ->label(__('shopper::forms.actions.delete'))
-                    ->authorize('access_setting')
+                    ->authorize(static fn (ShopperUser $record): bool => (bool) shopper()->auth()->user()?->isAdmin() && ! $record->isAdmin())
                     ->visible(static fn (ShopperUser $record): bool => (bool) shopper()->auth()->user()?->isAdmin() && ! $record->isAdmin())
                     ->successNotificationTitle(__('shopper::notifications.users_roles.admin_deleted')),
             ]);

@@ -1,0 +1,440 @@
+stock ORAIMO-OCW-E5184: before 18, after the cancel 18
+finance margin row: (no margin row)
+{
+  "before": {
+    "order": {
+      "id": 59,
+      "number": "ORD-20261211-000059",
+      "customer": "l1-recovery-1796969387326@mailinator.com",
+      "status": "processing",
+      "payment_status": "paid",
+      "shipping_status": "shipped",
+      "price_amount": 88900,
+      "tax_amount": 7720,
+      "discount_code": null,
+      "discount_id": null,
+      "discount_value_at_apply": null,
+      "payment_method_id": 13,
+      "invoice_number": "INV-202612-00004",
+      "paid_at": "2026-12-11 13:23:50",
+      "cancelled_at": null,
+      "gateway_fee": 0,
+      "net_settlement": 88900,
+      "actual_shipping_cost": null,
+      "created_at": "2026-12-11 13:18:41",
+      "metadata": {
+        "komerce": {
+          "provider": "payment_api",
+          "expiry_date": "2026-12-11T13:28:47.930922003+07:00",
+          "payment_ref": "KPAY-0636deda/KM/2026",
+          "payment_type": "qris",
+          "payment_instructions": {
+            "amount": 88900,
+            "provider": "payment_api",
+            "bank_code": "",
+            "payment_id": "KPAY-0636deda/KM/2026",
+            "expiry_date": "2026-12-11T13:28:47.930922003+07:00",
+            "payment_url": "https://pay-sandbox.komerce.my.id/7993a311a96e9d63a74a7afa65227e70",
+            "qris_string": "dummy-qr-openapi-c33aa0e87e6294492d9a35da37da900441fd4b56",
+            "payment_type": "qris",
+            "currency_code": "IDR",
+            "virtual_account_number": null
+          }
+        },
+        "payment": {
+          "driver": "komerce",
+          "payment_type": "qris"
+        },
+        "shipping_address": {
+          "city": "JAKARTA SELATAN",
+          "state": "DKI JAKARTA",
+          "last_name": "Lane L1",
+          "pin_point": "-6.236425,106.791492",
+          "country_id": 104,
+          "first_name": "Pembeli",
+          "postal_code": "12120",
+          "phone_number": "081234567890",
+          "destination_id": "17538",
+          "street_address": "Jl. Senopati No. 10",
+          "destination_label": "GUNUNG, KEBAYORAN BARU, JAKARTA SELATAN, DKI JAKARTA, 12120",
+          "destination_driver": "rajaongkir"
+        }
+      }
+    },
+    "shipments": [
+      {
+        "id": 9,
+        "order_id": 59,
+        "inventory_id": 1,
+        "carrier_code": "jnt",
+        "carrier_name": "JNT",
+        "service_code": "jnt:EZ",
+        "service_name": "EZ",
+        "cost": 11000,
+        "currency_code": "IDR",
+        "status": "labeled",
+        "awb": "JO9001517261",
+        "tracking_number": "JO9001517261",
+        "metadata": {
+          "rate": {
+            "service_code": "jnt:EZ",
+            "service_name": "EZ",
+            "amount": 11000,
+            "currency": "IDR",
+            "carrier_code": "jnt",
+            "estimated_days": null,
+            "carrier_name": "J&T Express",
+            "driver": "komerce",
+            "carrier_id": 2,
+            "provider": "shipping_delivery",
+            "group": "reguler",
+            "shipping_name": "JNT",
+            "shipping_cost": 11000,
+            "shipping_cashback": 2750,
+            "shipping_cost_net": 8250,
+            "service_fee": 0,
+            "grandtotal": 88900,
+            "is_cod": true,
+            "id": "jnt:EZ",
+            "name": "EZ",
+            "price": 11000,
+            "option_key": "jnt:EZ",
+            "inventory_id": 1
+          },
+          "komerce": {
+            "order_id": "24840",
+            "order_no": "KOM42908202612111323",
+            "store_order_response": {
+              "meta": {
+                "message": "Success Create New Order",
+                "code": 201,
+                "status": "success"
+              },
+              "data": {
+                "order_id": 24840,
+                "order_no": "KOM42908202612111323"
+              }
+            },
+            "awb": "JO9001517261",
+            "tracking_number": "JO9001517261",
+            "pickup_response": {
+              "meta": {
+                "message": "Success Request Pickup",
+                "code": 201,
+                "status": "success"
+              },
+              "data": [
+                {
+                  "status": "success",
+                  "order_no": "KOM42908202612111323",
+                  "awb": "JO9001517261"
+                }
+              ]
+            },
+            "label_response": {
+              "meta": {
+                "message": "Generate Print Label success",
+                "code": 200,
+                "status": "success"
+              },
+              "data": {
+                "path": "/storage/label-12-12-2026-17-07-01796970233.pdf",
+                "base_64": "<78588 chars>"
+              }
+            },
+            "label_url": "https://api-sandbox.collaborator.komerce.id/order/storage/label-12-12-2026-17-07-01796970233.pdf"
+          },
+          "pickup_requested_at": "2026-12-11T13:24:02+07:00"
+        },
+        "created_at": "2026-12-11 13:18:41",
+        "updated_at": "2026-12-11 13:24:02",
+        "driver": "komerce",
+        "external_reference": "KOM42908202612111323",
+        "carrier_id": 2
+      }
+    ]
+  },
+  "cancelled": {
+    "order": {
+      "id": 59,
+      "number": "ORD-20261211-000059",
+      "customer": "l1-recovery-1796969387326@mailinator.com",
+      "status": "cancelled",
+      "payment_status": "paid",
+      "shipping_status": "shipped",
+      "price_amount": 88900,
+      "tax_amount": 7720,
+      "discount_code": null,
+      "discount_id": null,
+      "discount_value_at_apply": null,
+      "payment_method_id": 13,
+      "invoice_number": "INV-202612-00004",
+      "paid_at": "2026-12-11 13:23:50",
+      "cancelled_at": "2026-12-11 13:41:55",
+      "gateway_fee": 0,
+      "net_settlement": 88900,
+      "actual_shipping_cost": null,
+      "created_at": "2026-12-11 13:18:41",
+      "metadata": {
+        "komerce": {
+          "provider": "payment_api",
+          "expiry_date": "2026-12-11T13:28:47.930922003+07:00",
+          "payment_ref": "KPAY-0636deda/KM/2026",
+          "payment_type": "qris",
+          "payment_instructions": {
+            "amount": 88900,
+            "provider": "payment_api",
+            "bank_code": "",
+            "payment_id": "KPAY-0636deda/KM/2026",
+            "expiry_date": "2026-12-11T13:28:47.930922003+07:00",
+            "payment_url": "https://pay-sandbox.komerce.my.id/7993a311a96e9d63a74a7afa65227e70",
+            "qris_string": "dummy-qr-openapi-c33aa0e87e6294492d9a35da37da900441fd4b56",
+            "payment_type": "qris",
+            "currency_code": "IDR",
+            "virtual_account_number": null
+          }
+        },
+        "payment": {
+          "driver": "komerce",
+          "payment_type": "qris"
+        },
+        "shipping_address": {
+          "city": "JAKARTA SELATAN",
+          "state": "DKI JAKARTA",
+          "last_name": "Lane L1",
+          "pin_point": "-6.236425,106.791492",
+          "country_id": 104,
+          "first_name": "Pembeli",
+          "postal_code": "12120",
+          "phone_number": "081234567890",
+          "destination_id": "17538",
+          "street_address": "Jl. Senopati No. 10",
+          "destination_label": "GUNUNG, KEBAYORAN BARU, JAKARTA SELATAN, DKI JAKARTA, 12120",
+          "destination_driver": "rajaongkir"
+        }
+      }
+    },
+    "shipments": [
+      {
+        "id": 9,
+        "order_id": 59,
+        "inventory_id": 1,
+        "carrier_code": "jnt",
+        "carrier_name": "JNT",
+        "service_code": "jnt:EZ",
+        "service_name": "EZ",
+        "cost": 11000,
+        "currency_code": "IDR",
+        "status": "cancelled",
+        "awb": "JO9001517261",
+        "tracking_number": "JO9001517261",
+        "metadata": {
+          "rate": {
+            "service_code": "jnt:EZ",
+            "service_name": "EZ",
+            "amount": 11000,
+            "currency": "IDR",
+            "carrier_code": "jnt",
+            "estimated_days": null,
+            "carrier_name": "J&T Express",
+            "driver": "komerce",
+            "carrier_id": 2,
+            "provider": "shipping_delivery",
+            "group": "reguler",
+            "shipping_name": "JNT",
+            "shipping_cost": 11000,
+            "shipping_cashback": 2750,
+            "shipping_cost_net": 8250,
+            "service_fee": 0,
+            "grandtotal": 88900,
+            "is_cod": true,
+            "id": "jnt:EZ",
+            "name": "EZ",
+            "price": 11000,
+            "option_key": "jnt:EZ",
+            "inventory_id": 1
+          },
+          "komerce": {
+            "order_id": "24840",
+            "order_no": "KOM42908202612111323",
+            "store_order_response": {
+              "meta": {
+                "message": "Success Create New Order",
+                "code": 201,
+                "status": "success"
+              },
+              "data": {
+                "order_id": 24840,
+                "order_no": "KOM42908202612111323"
+              }
+            },
+            "awb": "JO9001517261",
+            "tracking_number": "JO9001517261",
+            "pickup_response": {
+              "meta": {
+                "message": "Success Request Pickup",
+                "code": 201,
+                "status": "success"
+              },
+              "data": [
+                {
+                  "status": "success",
+                  "order_no": "KOM42908202612111323",
+                  "awb": "JO9001517261"
+                }
+              ]
+            },
+            "label_response": {
+              "meta": {
+                "message": "Generate Print Label success",
+                "code": 200,
+                "status": "success"
+              },
+              "data": {
+                "path": "/storage/label-12-12-2026-17-07-01796970233.pdf",
+                "base_64": "<78588 chars>"
+              }
+            },
+            "label_url": "https://api-sandbox.collaborator.komerce.id/order/storage/label-12-12-2026-17-07-01796970233.pdf",
+            "cancelled_at": "2026-12-11T13:41:55+07:00"
+          },
+          "pickup_requested_at": "2026-12-11T13:24:02+07:00"
+        },
+        "created_at": "2026-12-11 13:18:41",
+        "updated_at": "2026-12-11 13:41:55",
+        "driver": "komerce",
+        "external_reference": "KOM42908202612111323",
+        "carrier_id": 2
+      }
+    ],
+    "notifications": [
+      {
+        "created_at": "2026-12-11 13:18:41",
+        "type": "OrderStatusNotification",
+        "title": "Menunggu pembayaran",
+        "kind": "awaiting_payment"
+      },
+      {
+        "created_at": "2026-12-11 13:23:50",
+        "type": "OrderStatusNotification",
+        "title": "Pembayaran diterima",
+        "kind": "paid"
+      },
+      {
+        "created_at": "2026-12-11 13:24:02",
+        "type": "OrderStatusNotification",
+        "title": "Pesanan dikirim",
+        "kind": "shipped"
+      },
+      {
+        "created_at": "2026-12-11 13:41:55",
+        "type": "OrderStatusNotification",
+        "title": "Pesanan dibatalkan",
+        "kind": "cancelled"
+      }
+    ],
+    "mail": [
+      {
+        "at": "2026-12-11 13:18:41",
+        "to": "l1-recovery-1796969387326@mailinator.com",
+        "subject": "Menunggu pembayaran =?utf-8?Q?=E2=80=94?= ORD-20261211-000059"
+      },
+      {
+        "at": "2026-12-11 13:23:50",
+        "to": "l1-recovery-1796969387326@mailinator.com",
+        "subject": "Pembayaran diterima =?utf-8?Q?=E2=80=94?= ORD-20261211-000059"
+      },
+      {
+        "at": "2026-12-11 13:24:02",
+        "to": "l1-recovery-1796969387326@mailinator.com",
+        "subject": "Pesanan dikirim =?utf-8?Q?=E2=80=94?= ORD-20261211-000059"
+      },
+      {
+        "at": "2026-12-11 13:41:55",
+        "to": "l1-recovery-1796969387326@mailinator.com",
+        "subject": "Pesanan dibatalkan =?utf-8?Q?=E2=80=94?= ORD-20261211-000059"
+      }
+    ]
+  },
+  "refunded": {
+    "order": {
+      "id": 59,
+      "number": "ORD-20261211-000059",
+      "customer": "l1-recovery-1796969387326@mailinator.com",
+      "status": "cancelled",
+      "payment_status": "refunded",
+      "shipping_status": "shipped",
+      "price_amount": 88900,
+      "tax_amount": 7720,
+      "discount_code": null,
+      "discount_id": null,
+      "discount_value_at_apply": null,
+      "payment_method_id": 13,
+      "invoice_number": "INV-202612-00004",
+      "paid_at": "2026-12-11 13:23:50",
+      "cancelled_at": "2026-12-11 13:41:55",
+      "gateway_fee": 0,
+      "net_settlement": 88900,
+      "actual_shipping_cost": null,
+      "created_at": "2026-12-11 13:18:41",
+      "metadata": {
+        "komerce": {
+          "provider": "payment_api",
+          "expiry_date": "2026-12-11T13:28:47.930922003+07:00",
+          "payment_ref": "KPAY-0636deda/KM/2026",
+          "payment_type": "qris",
+          "payment_instructions": {
+            "amount": 88900,
+            "provider": "payment_api",
+            "bank_code": "",
+            "payment_id": "KPAY-0636deda/KM/2026",
+            "expiry_date": "2026-12-11T13:28:47.930922003+07:00",
+            "payment_url": "https://pay-sandbox.komerce.my.id/7993a311a96e9d63a74a7afa65227e70",
+            "qris_string": "dummy-qr-openapi-c33aa0e87e6294492d9a35da37da900441fd4b56",
+            "payment_type": "qris",
+            "currency_code": "IDR",
+            "virtual_account_number": null
+          }
+        },
+        "payment": {
+          "driver": "komerce",
+          "payment_type": "qris"
+        },
+        "shipping_address": {
+          "city": "JAKARTA SELATAN",
+          "state": "DKI JAKARTA",
+          "last_name": "Lane L1",
+          "pin_point": "-6.236425,106.791492",
+          "country_id": 104,
+          "first_name": "Pembeli",
+          "postal_code": "12120",
+          "phone_number": "081234567890",
+          "destination_id": "17538",
+          "street_address": "Jl. Senopati No. 10",
+          "destination_label": "GUNUNG, KEBAYORAN BARU, JAKARTA SELATAN, DKI JAKARTA, 12120",
+          "destination_driver": "rajaongkir"
+        }
+      }
+    },
+    "refunds": [
+      {
+        "amount": 88900,
+        "status": "awaiting",
+        "method": null,
+        "reference": null,
+        "reason": "Tiket refund otomatis pembatalan: Stok rusak saat dikemas, dana dikembalikan",
+        "driver": null,
+        "created_at": "2026-12-11 13:41:55"
+      },
+      {
+        "amount": 88900,
+        "status": "refunded",
+        "method": "manual_bank_transfer",
+        "reference": "TRF-L1-020",
+        "reason": "Pesanan dibatalkan toko setelah dibayar",
+        "driver": "komerce",
+        "created_at": "2026-12-11 13:41:57"
+      }
+    ]
+  }
+}

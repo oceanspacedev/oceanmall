@@ -48,11 +48,286 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   see `NotifyOrderCustomer::alreadySent()`), never use a select alias in HAVING (`havingRaw` with the
   aggregate), use `lower(col) like ?` for case-insensitive search, and constrain uuid route parameters
   (`whereUuid`). The pgsql connection sets the session time zone to the app's (`DB_TIMEZONE`).
-- **Checkout state is voided when what it was quoted for changes.** Saving the shipping address (web
-  and API), changing the cart, and absorbing / adopting a guest cart forget the picked delivery option,
-  allocation plan and payment. `CreateOrder::planMatchesCart()` is the backstop: an order is refused
-  (422 "Your cart changed...") unless the plan lists exactly the cart's products and quantities.
+- **Checkout state is voided when what it was quoted for changes.** Where a cart's order ships lives in
+  `cart_checkouts` (`App\Models\CartCheckout`, one row per cart, shared by web and app): the address,
+  the picked rates and the allocation plan. An address save and the default address checkout applies
+  lock the cart row, then this row (`lockForUpdate`), then write the cart's own address row (tax, order
+  address) in the same transaction, in that order; every other write (a pick, a stale pick dropped) is a compare-and-set on
+  `revision`, so a page or session that read an older checkout changes nothing. The web session keeps
+  only the payment method, bound to the `CartCheckout::version()` (`cart_id:revision`) it was picked
+  for: once the delivery changes on either surface it is not shown. App place order sends its method
+  with the submit only, so a refused submit (total, revision, COD, amount range) changes nothing;
+  `CustomerCheckoutState` only echoes and voids methods the previous release remembered (2 h expiry).
+  Saving another receiver (web and API), changing the cart (a coupon applied or removed included, web
+  and API), and absorbing / adopting a guest cart forget the picked delivery option, allocation plan
+  and payment (the same receiver saved again keeps them, and so does the coupon the cart has applied
+  again for the same discount: `CouponOutcome::Unchanged`; a login merge that adds no line and carries
+  no coupon keeps them too). A split delivery stores its package sum as
+  both `price` (web, order) and `amount` (app) (`SelectedRate::splitSummary()`); the API echoes
+  `amount` also for picks stored with `price` only (`SelectedRate::priced()`).
+  **Global lock order (PostgreSQL deadlocks): users → owner key (guest token / browser session) → carts →
+  discounts → cart-owned rows → stock → order / payment.** Every cart write, and every cart read that
+  answers with a cart's content, goes through `App\Support\CartOwner::write()` / `read()`: owner held,
+  cart resolved or created, held, checked again as the owner's and open, then written or serialized, in
+  ONE transaction (`CartLock`'s class doc lists every path). `read()` skips the cart lock for the
+  signed-in customer's own cart (it never changes hands, and a page load must wait for no order:
+  `PagePricingAndLoginMergePostgresTest`); a read that writes nothing (app `read_only`, header badge) uses
+  `snapshot()`: one REPEATABLE READ snapshot on PostgreSQL, no lock, owner checked before and after. The owner key (`CartLock::holdGuestToken()`
+  for an X-Cart-Token, `holdBrowserSession()` for a web guest, key `session:` + a keyed hash of the
+  session id; a transaction-scoped `pg_advisory_xact_lock`, none on SQLite) is held before any cart
+  wherever a guest's cart is looked up to be written or created, so two first writes never each create
+  one (`GuestCartTokenPostgresTest`, `WebGuestFirstAddPostgresTest`). A web guest cart stores that hash
+  as `metadata.session_key` (never the session id) so a second first add finds it before the session is
+  saved. **The browser session key counts only while its session is a live guest session in the session
+  store** (`App\Support\BrowserSession::isLiveGuest()`, checked in `CartOwner::hold()` right after the key
+  is held): `database` driver = the row exists, `last_activity` within `session.lifetime`, `user_id` null;
+  every other driver (production: Redis) = the handler's `read()` (its own TTL / file age) returns a
+  payload with no `login_*` key; a session this request opened, and any code outside the web middleware,
+  counts as live. A login destroys the session the browser sent before its merge holds that key, so a
+  guest write that reaches the key afterwards writes nothing and answers `CartChanged::sessionEnded()`
+  (409 JSON; web: back with a `cart` error, "Coba lagi"); the login merge holds and searches
+  `CartOwner::loadedSessionKey()` (the session its request LOADED from the store, before
+  `SessionGuard` gave it a new id; null when the store held none) (`WebLoginMergePostgresTest`,
+  `BrowserSessionCartKeyTest`). `App\Http\Middleware\StartSession` (bound in place of Laravel's in
+  `AppServiceProvider::register()`, so the web group, Shopper's `/cpanel` routes and Livewire all use it)
+  gives the session a new id when the cookie names one the store does not hold (expired, evicted, never
+  issued): Laravel would take it up and write it back, and an expired guest session's id would name
+  its guest's cart for the next shopper of the browser. Tests that send a session cookie store that
+  session first (`InteractsWithBrowserSession`). The cookie session driver has no server store: the
+  check sees only what the request carried, so it is not supported for the storefront.
+  A `CartOwner::write()` callback refuses with `CartOwner::refuse($answer)` (it throws; `write()` returns
+  `$answer` once its transaction rolled back), never by returning an error answer: the app's absorbed
+  guest cart (`absorbing()`) and a cart created for the write must roll back with the refusal
+  (`GuestCartOwnershipTest`). An owner key or the users row asked for once a cart is held throws a LogicException
+  (`CartLockOrderGuardTest`). It is a lock, not a unique index, because carts the old race left may
+  already share a token. The customer's `users` row comes first only where a
+  transaction picks, creates or deletes the
+  customer's carts (`CartLock::holdCustomer()`, `FOR NO KEY UPDATE`, which an order's foreign key on the
+  customer never waits for): `CustomerCart` (login merge, `current()`) and `DeleteCustomerAccount` (which
+  then holds every cart of the customer in id order, `CartLock::holdCustomerCarts()`, before it deletes
+  any row a cart owns, deletes only those carts' rows, takes the user `FOR UPDATE` to wait for any order
+  still being written, and checks again for an active order before the user row goes). A customer row
+  gone when it is held (deleted meanwhile) throws `App\Support\CustomerGone`, an `AuthenticationException`
+  (401 in the API, the login page on web): nothing is adopted or created for it, a guest cart stays the guest's. Every transaction that writes a cart's coupon, its line
+  adjustments, its `cart_checkouts` row or its address takes the cart row next (`App\Support\CartLock::hold()`,
+  `FOR UPDATE`), then discount rows (`CreateOrder::lockCoupon()` `FOR UPDATE`, `ApplyCartCoupon` `FOR SHARE`),
+  then the cart's own rows (checkout, lines, adjustments, tax lines, addresses), then stock rows, then order /
+  payment rows. **Stock rows have one order: products by id, then variants by id**
+  (`App\Support\StockLock::hold()`, all of a transaction's rows in one go before it reads or writes stock):
+  `CreateOrder::holdStockRows()` before Shopper reserves in cart order, and `OverrideAllocation` (staff
+  move: its order row and shipments first, then every moved row) before it moves lines in the order staff
+  listed them. Two orders of A,B and B,A, and an order against a staff move of B,A or of a product then a
+  variant, deadlocked before. Stock release, restock and the staff stock forms lock no stock row (they only
+  insert stock history). Web and app share ONE open cart: `BindCustomerWebCart` (web group, before
+  Inertia) binds a signed-in session to the customer's open cart (`App\Support\WebCart`, read only, never
+  creates; a guest cart the session holds stays) before any page, the badge or a cart action reads
+  `CartSessionManager`; the first add creates it (`cartSession()` → `CustomerCart::current()` in the
+  session's zone and currency; an existing cart keeps its own until the buyer switches zone); a
+  refused first add leaves no cart, and a refused web place order remembers no payment. **A session
+  holding a cart shows the cart's zone and currency:** `BindCustomerWebCart` also calls
+  `ZoneSessionManager::followCart()` (guests too), which points the session at an enabled country of the
+  cart's zone + currency (the session's own country if it is one, else the store country, else the
+  first) and never writes the cart; browsing without a cart keeps the selected zone, and so does a cart in
+  a zone no longer sold in. Reads (`followCart()`, `ensureSession()`) never move or reprice a cart; only
+  the explicit switch (`setSessionForCountryCode()`) does, also when the country picked is the one shown
+  but the cart is held elsewhere. `cart.vue` / `checkout.vue` / the Stripe form format cart money with
+  `cart.currency_code`, order pages with the order's; `shop.currency` is the catalogue's currency
+  (`CartCurrencyDisplayTest`). **Cart-wide web writes act only on the cart the page showed:** clearing
+  the cart, coupon apply / remove, the shipping address, prepare-payment and the country switch send
+  `cart_id` (null when the page showed none; the switch reads the shared `shop.cart_id`) and
+  `WebCart::shown()` checks it before anything is written: a mismatch, or a line id of another cart,
+  throws `App\Support\CartChanged` (409 JSON, a `cart` error + toast on web), and a request WITHOUT
+  `cart_id` (a page loaded before it) is refused with a reload prompt (`CartChanged::outdatedPage()`;
+  `StaleCartPageWriteTest`). Web tests send `$this->shownCartId()`; the deploy / UAT scripts read
+  `shop.cart_id` first. The app's shipping address save and saved-address pick accept an optional
+  `cart_id` (`CartChanged::unlessShownBy()`, 409 on a mismatch, `StaleAppCartWriteTest`; `null` accepts
+  no cart or an empty one, never a cart with lines: `ShownCart::names()`, the rule below). The app's
+  DELETE `/cart`, coupon apply / remove (`POST` / `DELETE /cart/coupon`) and `POST /cart/buy-now` go
+  through `App\Support\ShownCart`: they find the cart read-only (`CustomerCart::open()` for an
+  account, `findGuest()` for a guest token: nothing is created or merged), compare it with the
+  `cart_id` the screen showed (null = no cart with lines), and the writer checks again once it holds
+  the cart row (`ShownCart::heldCheck()`: still that owner's, not ordered, still the shown one); a
+  mismatch is 409 and changes nothing (`AppCartWritePreconditionTest`). Buy now (`AppBuyNowTest`)
+  REQUIRES `cart_id` (an explicit null is refused while an open cart with lines exists) and also
+  takes `cart_revision`, the content revision the screen showed (lines and coupon; every cart payload
+  carries it as `revision`, computed from exactly the lines and coupon it serializes,
+  `ShownCart::revisionOf()`, never from a second read; the held write compares it with the cart read
+  again under the lock, `ShownCart::revision()`): lines added since, also to a cart shown empty,
+  are refused (409); builds without it compare the cart only. After a 409 the app reloads through
+  `GET /cart?read_only=1` (`ShownCart::find()`: the cart buy now acts on, nothing merged, created or
+  cleaned) and after a 422 not at all, so a refusal changes nothing (`buyNowRefusalReloadsCart()`).
+  `App\Actions\Cart\BuyNow` runs ONE transaction: users (signed in) → the guest token → the shown cart
+  (or a new one
+  for a screen that showed none) and the device's guest cart (X-Cart-Token), lower id first → the
+  guest cart is absorbed (deleted: the next cart read would have merged it in, and buy now replaces
+  those lines anyway) → `ChangeCartLines::replaceWith()` once the product, its price in the cart
+  currency and its stock pass. A refusal rolls back all of it: the cart, the guest cart, and a cart
+  created for it (`BuyNowGuestAbsorbPostgresTest` replays it against place order and a login merge).
+  The app sends `cart_id` on every one of these via `withShownCart()` / `buyNowBody()` in
+  `mobile/lib/checkout-helpers.ts` (always, `null` when no cart was shown; `buyNowBody()` adds
+  `cart_revision` when the cart read carried one). App builds without
+  `cart_id` act on the account's open cart, as before (their `replace` flag on `POST /cart/items`
+  still works). The address book and the cart's checkout are written in one
+  transaction holding users → carts (`SaveCheckoutAddress`): a refused save changes neither, and a
+  cart ordered meanwhile (checked once held) is refused with `CartGone::ordered()` (409 JSON; web
+  redirects to the cart; `AddressSaveOnOrderedCartTest`). Every address write checks the held cart
+  in `CartCheckout::holdOpen()` (the app's saved-address pick too), and the app's `cart_id` is
+  compared again there (`CartChanged::heldCheck()`): a line added while a `cart_id: null` save
+  waited is refused (409). Courier picks and place order are covered by `checkout_revision`. **A cart
+  deleted meanwhile** (pruned, account deleted) makes `CartLock::hold()` throw `App\Support\CartGone`
+  (409 JSON; web redirects to the cart with a `cart` error), never an FK 500; the login merge, the zone
+  sync and the prune use `CartLock::holdIfPresent()` and carry on (`CartGoneTest`). **An order takes a
+  guest cart for the signed-in buyer only inside its transaction** (`CreateOrder::hold()`: the users row,
+  then the cart; `takeForBuyer()`): a refused order leaves the cart the guest's, and a buyer who already
+  has another open cart is refused (409) — web place order and prepare-payment first merge the guest cart
+  through the login merge and send the buyer back to the cart (`GuestCartOrderOwnershipTest`). Place
+  order checks `checkout_revision` before that merge, and the merge checks it again once it holds both
+  carts (`App\Support\CheckoutChanged`, rolled back): a stale submit merges nothing. No cart line is
+  stored without a price in its cart's currency (`ChangeCartLines` add / set throw
+  `App\Support\NoPriceInCartCurrency`); the merge leaves such a guest line on the guest cart and names
+  it in the web notice / login toast (`CustomerCart::unpricedNotice()`; the app login merge has no notice;
+  `UnpricedLineTest`). The
+  checkout page builds its parcels from the cart it renders (`BuildShippingPackages::handle($cart)`): a
+  read never creates a cart. Two lines of one product reserve the plan once:
+  `AllocationPlanStockAllocator` takes each call's quantity from what earlier calls left of the plan
+  entries (`CheckoutAllocationContext::taken()`; `SameProductStockReservationTest`). The nightly
+  prune is `carts:prune` (one abandoned cart per transaction, holding only it), not Shopper's bulk
+  `shopper:prune-carts`; a cart counts as active by its own `updated_at` (line changes and coupon
+  apply / remove touch it) and its `cart_checkouts.updated_at` (an address saved or a courier picked). Holders: `ApplyCartCoupon`, `RemoveCartCoupon`, `CreateOrder` (its transaction, and the web
+  confirm-first transaction around it), `CartCheckout::saveAddress()` / `applyDefaultAddress()`, the
+  country switch (`ZoneSessionManager::syncCartToZone()`: an ordered cart, or one a login merged away, is left alone),
+  `App\Actions\Cart\ChangeCartLines` (every line add, buy-now set, quantity change, removal and clear,
+  web and API, with the delivery it voids; a cart ordered meanwhile throws `CartCompletedException`:
+  409 in the API, a toast on web), `RefreshCartLines` (the page-load cleanup locks only when a line,
+  price or the coupon is outdated, then reloads and decides on the cart as stored: a coupon another tab
+  applied since stays, an ordered cart is left alone; `dropLapsedCoupon()` locks too) and the login merge
+  (`CustomerCart::merge()`, app token and web session alike: the customer first, then the customer's
+  open cart is picked, then both carts, the LOWER id first, re-read once held; emptiness is decided
+  there, never from the cart the login read; a customer cart ordered meanwhile makes the merge start
+  over and pick the customer's open cart again, adopting the guest cart only when there is none;
+  `current()` creates a cart only under the customer lock, so one open cart results; lines are copied
+  through `ChangeCartLines` and the coupon through `ApplyCartCoupon`, which void the delivery when they
+  change the cart, and a guest line that was not copied stays in the guest cart). Never call
+  Shopper's `CartManager::add()` / `update()` / `remove()` from storefront code: its cascades reach the
+  adjustments without the cart lock. A second writer on the same cart then waits at its first statement
+  holding nothing (Shopper's own cart lock in `CreateOrderFromCartAction` re-locks a row already held).
+  **Page pricing is read-only.** Never call Shopper's `CartManager::calculate()` outside
+  `CreateOrderFromCartAction`: it deletes and inserts the line adjustments (and tax lines) for the cart
+  model it is handed, and taxes a cart without a valid coupon with whatever adjustments are stored. Pages,
+  amount-range checks and frozen purchases call `App\Support\CartPricing::quote()` (the configured
+  `shopper.cart.pipelines.cart` steps, in their order, each by a read-only copy, on the cart as stored
+  now, nothing read from or written to adjustments / tax lines; a step it has no copy of, or a pipeline
+  that does not start with `CalculateLines` and end with `Calculate` (each step once: a tax step after
+  the total records PPN the order never charged), throws `LogicException` (`CartPricing::refusal()`), so
+  add a copy to `CartPricing` with any new step);
+  the writers above call `persistAdjustments()` on the cart they hold (coupon apply, line changes, the
+  cleanup, and `CreateOrder` right before Shopper writes the order). `CartPricingParityTest` pins the copy
+  to Shopper's pipeline as the order runs it (after `persistAdjustments()`), in the default pipeline and
+  with the tax step removed or before the coupon; `ConfiguredCartPipelineCheckoutTest` places those orders.
+  **An order's tax records all come from that pricing:** `CreateOrder` writes the order's `tax_amount`, each
+  item's `tax_amount` and its `sh_order_tax_lines` from the cart line `CartPricing` taxed that the item was
+  written from (matched by purchasable, quantity and unit price: two lines of one product keep their own
+  tax), and refuses (422) an order whose stored item tax or tax lines do not add up to its tax (Shopper's
+  `CreateOrderTaxLinesAction` re-taxes items by the country zone before the coupon; its rows are replaced),
+  and `metadata.checkout_totals.tax_inclusive` from the tax zone. `OrderTotals` (order page, API, mails)
+  reads that flag and infers it from the sums only for orders placed before it was recorded. `CreateOrder` also refuses (422) an order whose items differ from the plan it
+  checked: nothing may change the lines once the cart is held. Place order prices the lines at today's
+  catalog prices in memory before the lock (for the provider quote) and saves them only in its
+  transaction, so a refused order changes nothing.
+  Stock history rows are locked only after their product / variant row (`LockingStockReserver`, the
+  rows held first by `StockLock`):
+  `SuggestAllocation` reads stock without a lock (Shopper's `stockInventory()` locks history rows inside
+  a transaction), so a plan suggested in the confirm-first return locks nothing early; a web courier pick
+  for a cart no warehouse can ship now is refused, as in the API, and never stored without a plan.
+  Before this, a coupon replacement or a line removal and an order deadlocked (40P01). New writers follow
+  the same order; `CartLockOrderTest` / `LoginMergeTest` / `SuggestedPlanTest` / `StockLockOrderTest` /
+  `OverrideAllocationLockOrderTest` / `AccountDeletionLockOrderTest` pin it and
+  `CartChangesDuringOrderPostgresTest` / `PagePricingAndLoginMergePostgresTest` /
+  `StockLockOrderPostgresTest` / `CustomerCartPostgresTest` / `StaffMoveDuringOrderPostgresTest` /
+  `AccountDeletionDuringLoginPostgresTest` / `AccountDeletionDuringAddressSavePostgresTest` /
+  `BuyNowGuestAbsorbPostgresTest` /
+  `LoginMergeAfterAccountDeletionPostgresTest` / `AddressSaveAfterAccountDeletionPostgresTest` /
+  `GuestCartOrderDuringAccountDeletionPostgresTest` replay the races with a
+  second PHP runtime (`tests/Feature/Checkout/cart-race-actor.php`; lock waits are sampled from an
+  autocommit observer session and attributed only when `pg_blocking_pids()` names the order). The replays
+  EMPTY every table: `Tests\PostgresRaceTestCase` runs them only with `OCEANMALL_PG_CONCURRENCY_TEST=1`,
+  `DB_CONNECTION=pgsql`, a loopback host and a database named `*_phpunit` or `*_test` (`DB_URL`
+  resolved), checked before any trait touches the database; otherwise they skip and nothing is
+  truncated (`PostgresRaceGuardTest`). New PostgreSQL race tests extend that class.
+  **Place order orders only the checkout the buyer confirmed.** The web page (`checkoutRevision` prop)
+  and the app (`checkout_revision` of `GET /api/v1/checkout`) send back the version they showed as
+  `checkout_revision`; a submit for another version is refused (422 "Checkout Anda berubah...")
+  before anything is reserved, and `CreateOrder` checks it again under the lock. Web always requires
+  it (a submit without it is refused). Old-app compatibility: an API submit WITHOUT `checkout_revision`
+  (app builds released before it) orders the checkout stored at the submit, as before, still guarded
+  by `expected_total` when sent and by the under-lock delivery check. The courier pick follows the same
+  rule: web sends the page's `checkout_revision` (required), the app sends it when it has one (an API
+  pick without it, from old builds, picks for the stored address); a pick for another version is
+  refused. The web payment step shows the stored receiver, address and couriers (`confirmation` prop)
+  next to the pay button, and both clients take the shown courier and payment method from the
+  checkout answer and its revision, never from the tap. A coupon refused as a replacement
+  (`ApplyCartCoupon`: one that takes nothing off) is rolled back: the previous coupon and the checkout
+  stay. Only a pre-versioning card form (`ConfirmFirstAttempts::adoptLegacyForm()`) may match a payment
+  method picked without a version (`CheckoutSession::unversionedPayment()`).
+  `CreateOrder::planMatchesCart()` is the backstop: an order is refused (422 "Your cart
+  changed...") unless the plan lists exactly the cart's products and quantities. Place order also
+  refreshes unit prices, then asks the providers for every package (`FetchDeliveryRates::askForPlan()`,
+  before the order lock; a fresh cached answer is reused). Under the lock it refuses (422) a checkout
+  whose stored address or picks changed meanwhile, or whose web session ended meanwhile ("Checkout
+  Anda berubah...": `CartCheckout::lockedFor()`, `CheckoutSession::ended()`) or whose goods were repriced
+  meanwhile ("Harga di keranjangmu berubah..."), and sells a pick only when those answers, on the
+  store's carrier / zone / zone-option terms read again (`FetchDeliveryRates::offer()`, no provider
+  call), hold it with the same driver, carrier, COD terms and price (`SelectedShipmentRates::offeredNow()`):
+  otherwise "Opsi pengiriman ... sudah tidak tersedia" or, for a price change, "Ongkos kirim ... berubah".
+  **Freight is only ever in the cart's currency:** `FetchDeliveryRates` offers a rate only when its
+  currency (`SelectedRate::currencyOf()`, IDR when unset) is the cart's, and web / app place order,
+  prepare-payment and `offeredNow()` refuse a pick in another currency ("Opsi pengiriman tidak tersedia
+  untuk mata uang keranjang ini", `FreightCurrencyTest`); amounts of two currencies are never added.
+  Rates in another currency are dropped BEFORE a quote chain counts as answered and before the zone
+  fallback is decided, so a provider answering only in a foreign currency falls back like one
+  answering nothing (`RateCurrencyBeforeFallbackTest`).
+  **Owner decision (2026-12-13, revisit before selling abroad): OceanMall checks out in IDR only.**
+  `App\Support\CheckoutCurrency` reads `shopper.cart.checkout_currency` (`config/shopper/cart.php`,
+  default `IDR`, no env var) and is the one check: web and API courier pick, prepare-payment and place
+  order, and `CreateOrder` (again under the cart lock) refuse a cart in another currency with 422
+  "Checkout hanya tersedia dalam mata uang IDR. Ganti wilayah belanja ...". Such a cart gets no
+  courier and no payment method on either checkout page; the hint carries the same text (API
+  `shipping_rates_failure.reason = checkout_currency`) and a stored pick is dropped. Browsing and
+  adding to the cart stay allowed in every zone (`IdrOnlyCheckoutTest`). Money display keeps each
+  currency's minor units: web `resources/js/lib/money.ts` (re-exported by `lib/format.ts`; node tests
+  `npm run test:js`), app `mobile/lib/format.ts` `formatMoney(amount, currency)` /
+  `currencyMinorUnits()`: IDR and Shopper's zero-decimal currencies print whole units, others two
+  decimals (USD 649 → "USD 6.49").
+  The shipment stores the fresh quote row (`asQuoted()`: today's cashback / fees for Store Order).
+  The order's address is written from the stored checkout, never from the request or the session. A
+  web session the store lost while a web request ran (signed in or out in another tab, expired) is not
+  stored again, and the answer carries no session or XSRF cookie, so the browser keeps the one it has
+  now (possibly a sign-in another tab made meanwhile): `KeepEndedSessionEnded` (every web route, in the
+  web group, prioritised before `StartSession`) wraps the session handler in `App\Support\SessionLossGuard`,
+  which records whether StartSession's own load found the session and skips the final write once the
+  store no longer holds it. Residual window: a loss between that write-time re-read and the write (on
+  Redis, a guest session a login ended in exactly that window is stored again, and its cart key counts
+  again until the session expires).
   `NotifyOrderCustomer` is best effort and runs after commit: it never throws into its caller.
+  A confirm-first card attempt (`App\Payment\ConfirmFirstAttempt`) freezes its `CheckoutPurchase`
+  (cart id, lines, unit prices, coupon, address, rates, total, payment method) when prepared; the method
+  is remembered in the session only once that preparation succeeded. The return holds the frozen cart
+  by its id (never the session's cart, never a new one) and checks the frozen purchase again under that
+  hold: a cart ordered, changed or deleted meanwhile is refused and the card paid back. Its return writes
+  the order from that frozen checkout only while the session's purchase hash is the same and the
+  written order holds exactly the frozen lines; otherwise it is reversed and the buyer told. The
+  session is not the record of what a return decided: `confirm_first_outcomes` (unique driver +
+  reference, `App\Models\ConfirmFirstOutcome`) is, read under the per-reference lock before the
+  provider is asked. The order transaction inserts its row; a reversal claims its row before the
+  refund call, so an unanswered refund is never retried and no order follows it (a row with neither
+  `order_id` nor `reversed_at` is a payment staff check by hand). A return while the card is still
+  processing (Pending) and cannot become the order keeps the attempt open and claims nothing, so a
+  later return settles it. Dropping its form never drops it
+  (`ConfirmFirstAttempts`, at most 10 open per session, none evicted; a pre-deploy `confirm_payment`
+  form is kept too).
+  The deploy / UAT scripts (`scripts/deploy-*.php`, `scripts/live-customer-uat.php`) take the order id
+  only from their own place-order redirect (`/checkout/success/{id}`, `/account/orders/{id}`) and fail
+  otherwise: the newest order may be another session's.
 - **Storefront pages pass Eloquent models to Inertia as-is: every serialised attribute is public.**
   `App\Models\Price` hides `cost_amount` (returned by `HasProductPricing::prices()` on Product and
   ProductVariant); read the attribute directly in staff code. Do not load prices for a storefront page
@@ -61,19 +336,62 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   attempt limit `api-two-factor:{id}`); `User::booted()` deletes Sanctum tokens whenever the password
   changes (the API change-password request keeps its own token); `AuthenticateSession` signs out other
   web sessions; confirming 2FA deletes tokens; tokens expire after `sanctum.expiration` (90 days).
+  A suspended or anonymized account resolves to no user in the `users` provider
+  (`App\Auth\ActiveAccountUserProvider`, driver `active-eloquent`), so its open web sessions and
+  remember-me cookies stop signing in on any session driver (production runs Redis).
+  `EndRevokedSession` (web group, ahead of `auth` via the priority list) then invalidates such a
+  session, including a pending two-factor challenge (`login.id`), and expires the remember-me cookie,
+  so the old cookie no longer reaches the session cart. Web and API login refuse it (an anonymized
+  account fails like a wrong password, even while also suspended), and Sanctum rejects a token whose
+  owner is revoked. It also ends a guest session that holds a customer's cart. Shopper's `/cpanel`
+  login signs in before it asks the app, so `App\Livewire\Shopper\RefusePanelLoginEarly` (a Livewire
+  `call` hook on its `authenticate`) answers first for an account `CpanelStaffLoginResponse::refusal()`
+  turns away: no `Login` (the cart merge), no recovery code spent. The hook also owns the panel's
+  attempt limit (`cpanel-login:{ip}`).
   The customer's track endpoints go through `RefreshShipmentTracking::handleForCustomer()` (15 min
   cooldown per shipment, final statuses never re-asked) plus the `shipment-track` limiter; staff,
   webhooks and the schedule call `handle()`.
+- **Returns restock where the units shipped from.** `ProcessReturnRequest::restock()` without a
+  warehouse credits each product to the warehouses whose received parcels shipped it, less earlier
+  `rma_restock` credits of the order; when part of a product shipped from several warehouses comes back
+  it refuses ("Pilih gudang penerima...") and staff split it on the Returns page (one number per
+  warehouse, `restock(..., split: [order item id => [inventory id => units]])`, each at most what that
+  warehouse shipped and has not had back, adding up to the units returned; `ProcessReturnRequest::splittable()`
+  lists the products to split) or pick one warehouse (the order panel button never picks one;
+  `ReturnRestockOriginTest`). A split entered for a product counts with any field filled, 0 included:
+  it must add up (the Returns page shows a form error and does nothing); only fields left empty let the
+  restock place the units itself. A picked warehouse that did not ship a product's units is refused,
+  unless staff split another product of the return: that product then goes back where it shipped from.
+  **Only received units come back:** `App\Support\DeliveredUnits` counts a
+  product's units on received parcels, per warehouse: live (not cancelled, not superseded by a reship)
+  AND delivered, or on a Completed order any live parcel that did not fail or go back to the store
+  (staff complete manual / "Ambil di toko" orders with parcels as they stand). On an order not
+  completed, units still pending or in transit are not returnable; failed or sent-back units and units
+  a cancelled parcel released never are.
+  The customer request (web and API, under the order row lock), staff approval (other approved or later
+  returns counted) and restock cap a product at those units less what was already returned / restocked,
+  and an explicit warehouse is capped at what IT shipped and has not had back. An order whose parcels
+  list no lines (legacy) falls back to the ordered quantity (`ReturnableQuantityTest`).
 - **Order money rules added by the QA fixes.** `orders:expire-unpaid` also cancels (a day after
   creation) unpaid orders with NO payment transaction whose method belongs to an expiring driver;
   `PaymentMethodCatalog::amountOutOfRange()` is checked by web and API before an order exists;
   `ReleaseDiscountOnOrderCancelled` gives an unpaid cancelled order's coupon use back and clears
   `orders.discount_id` (kept in `metadata.released_discount_id`); the signed Komerce payment webhook
   answers 503 when the payment cannot be verified so it is delivered again; `ConfirmOrderReceived`
-  needs every non-cancelled parcel shipped. Order mails (`OrderStatusMail`) and the verification mail
+  needs every non-cancelled parcel shipped. Staff confirming a bank transfer (proof approval, the order
+  page's mark-paid) must enter the mutation reference and claim it, plus the proof file's SHA-256, in
+  `payment_claims` (unique; a reference is claimed as the SHA-256 of its canonical form, new input
+  is capped at 120 characters) through `ClaimBankTransfer`, inside the capture transaction after
+  locking the order; a COD remittance (its capture's `metadata.cod_remittance`, never the order's
+  current payment method) claims nothing. The `2026_12_12_000200` migration claims what staff confirmed
+  before, logging and skipping rows it cannot reconcile, so this release deploys stop-the-world: stop
+  every HTTP and queue worker of the previous release, migrate, then start the new ones (README
+  "Upgrading: klaim mutasi bank"). Order mails (`OrderStatusMail`) and the verification mail
   (`QueuedVerifyEmail`) are QUEUED: a worker must run everywhere; `OrderStatusNotification` is the
   in-app (database) notification only.
-- **Test suite is green as of 2026-11-27 (1364 tests; older notes: 1045 on 2026-11-25, 538 on 2026-11-18).**
+- **Test suite is green as of 2026-12-13 (2187 tests on SQLite, the 14 skipped are PostgreSQL-only race tests; older notes: 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
+  Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
+  is offered only in the cart's currency, and Shopper's default without the setting is USD.
   `tests/Feature/E2E/VendorPackageTier/` runs every vendor module against each Komerce package tier
   (`applyTier()` presets: keyless, starter, delivery_only, qrisly_only, payment_and_qrisly, komship,
   quota_exhausted; HTTP faked by `Support/KomerceHttpFakeBuilder`): Tier1/Tier2 = features F1–F7 happy

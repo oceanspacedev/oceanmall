@@ -1,0 +1,24 @@
+# L6-08  2026-12-11T06:03:27Z
+# commit efc983f
+# database oceanmall_l6_probe (PostgreSQL 17, container oceanmall-qa-pg), app http://127.0.0.1:8168, fake Komerce http://127.0.0.1:8169
+
+13:03:29.931  setup: order ORD-20261211-000059 placed through the API with BCA VA, charge L6PAY-13-34e649 (fake Komerce)
+13:03:30.181  1 ChargeExpires: the VA passes its expiry ({"ok":true,"status":"EXPIRED"}); expired at 2026-12-11 12:58:30
+13:03:30.195  2-4 ExpiryStarts, CancelReconciles, CancelRemote: orders:expire-unpaid reads the list, asks Komerce (EXPIRED) and calls cancel for L6PAY-13-34e649 (held)
+13:03:34.031  5-6 RetryStarts: the customer's POST /orders/ORD-20261211-000059/retry-payment passed canRetry (order still new/pending) and is reading charge L6PAY-13-34e649 (held)
+13:03:34.042  7 CancelRefresh, CancelLocal: the expiry's cancel call answers, the order is refreshed and cancelled under the row lock
+    expiry: Expired 1 order(s); skipped 1.
+13:03:34.243  8-11 RetryRetrievesPrev, RetryMarksFailed, RetryCreatesCharge, RetryPersists: the retry continues
+    retry: {"http":200,"payment_id":null,"message":null}
+13:03:34.546  consequence: the customer pays the VA the retry showed them (L6PAY-14-9bf45d: {"ok":true,"status":"PAID"}) and Komerce calls back
+    webhook: {"http":200,"body":{"status":"handled"}}
+13:03:34.898  fake Komerce calls during the replay:
+    06:03:29.941	82078	expire	L6PAY-13-34e649	EXPIRED
+    06:03:30.422	82078	status	L6PAY-13-34e649	EXPIRED
+    06:03:34.054	82091	cancel	L6PAY-13-34e649	400 EXPIRED
+    06:03:34.235	82087	status	L6PAY-13-34e649	EXPIRED
+    06:03:34.260	82087	create	L6PAY-14-9bf45d	PENDING
+    06:03:34.537	82091	pay	L6PAY-14-9bf45d	PAID
+    06:03:34.834	82086	status	L6PAY-14-9bf45d	PAID
+13:03:34.911  final state:
+{"order":"ORD-20261211-000059","status":"cancelled","payment_status":"voided","price_amount":115000,"discount_id":null,"payment_ref":"L6PAY-14-9bf45d","stock_released_at":"2026-12-11T13:03:34+07:00","transactions":[{"ref":"L6PAY-13-34e649","type":"initiate","status":"failed","amount":115000},{"ref":"L6PAY-14-9bf45d","type":"initiate","status":"pending","amount":115000}],"disputes":[{"type":"paid_after_cancellation","reference":"L6PAY-14-9bf45d","amount":115000}],"stock_movements":[{"stockable_id":124,"quantity":-1,"event":"Dipesan untuk pesanan"},{"stockable_id":124,"quantity":1,"event":"payment_expired"}],"invoice_number":null,"notifications":["awaiting_payment","cancelled"]}

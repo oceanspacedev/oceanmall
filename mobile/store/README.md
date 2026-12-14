@@ -145,10 +145,12 @@ Jalankan di build **Release** (bukan Metro dev) di perangkat fisik, iOS dan Andr
       memasang `EAS_BUILD_PROFILE`, jadi diperiksa seperti build toko.
 - [ ] Dengan host https sungguhan app jalan dan katalog termuat. Build Debug tetap jalan ke localhost.
 - [ ] iOS: Info.plist hasil archive berisi `UIUserInterfaceStyle=Light`, `ITSAppUsesNonExemptEncryption=false`,
-      hanya perangkat iPhone, dan `PrivacyInfo.xcprivacy` ikut terbundel dengan tujuh tipe data (termasuk
-      `NSPrivacyCollectedDataTypeOtherUserContent` untuk ulasan).
+      hanya perangkat iPhone, dan `PrivacyInfo.xcprivacy` ikut terbundel dengan delapan tipe data (termasuk
+      `NSPrivacyCollectedDataTypeOtherUserContent` untuk ulasan dan `NSPrivacyCollectedDataTypePhotosorVideos` untuk
+      foto retur). Info.plist memuat teks izin kamera dan foto (retur) serta simpan ke Foto (Simpan QRIS).
 - [ ] Android (APK atau AAB rilis): `aapt dump permissions app-release.apk` tidak memuat `SYSTEM_ALERT_WINDOW`,
-      `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`; manifest `allowBackup=false`.
+      `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `RECORD_AUDIO`; `CAMERA` ada (foto retur); manifest
+      `allowBackup=false`.
 - [ ] Splash Android 12+ (kunci layar ponsel ke tema terang lalu gelap): tanda putih utuh di dalam lingkaran, tidak
       terpotong, tidak ada kilatan putih.
 - [ ] Ikon aplikasi di launcher dan nama `OceanMall` benar di iOS dan Android (termasuk ikon monokrom Android 13+).

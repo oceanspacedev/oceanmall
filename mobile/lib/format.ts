@@ -16,8 +16,41 @@ export function formatIdr(amount: number | null | undefined): string {
 }
 
 /**
- * Formats an amount using its currency code. IDR delegates to formatIdr; other currencies
- * format cleanly without decimal division assumptions unless minor units are expected.
+ * Currencies the server stores in whole units: Shopper's zero-decimal list plus IDR
+ * (patches/shopper-core-idr-zero-decimal.patch). Every other currency is stored in hundredths.
+ */
+const ZERO_DECIMAL_CURRENCIES = [
+  'BIF',
+  'CLP',
+  'DJF',
+  'GNF',
+  'HTG',
+  'IDR',
+  'JPY',
+  'KMF',
+  'KRW',
+  'MGA',
+  'PYG',
+  'RWF',
+  'VND',
+  'VUV',
+  'XAF',
+  'XAG',
+  'XAU',
+  'XDR',
+  'XOF',
+  'XPF',
+];
+
+/** Decimals of a currency as the API sends its amounts: 0 for rupiah and yen, 2 for dollars. */
+export function currencyMinorUnits(currency?: string | null): 0 | 2 {
+  return ZERO_DECIMAL_CURRENCIES.includes((currency || 'IDR').toUpperCase()) ? 0 : 2;
+}
+
+/**
+ * An amount in the minor units the API sends, in its currency (the cart's or the order's):
+ * IDR delegates to formatIdr; others print the code and that currency's decimals, so 5000 in
+ * USD reads "USD 50.00" and 649 reads "USD 6.49". Hand-rolled for the same reason as formatIdr.
  */
 export function formatMoney(amount: number | null | undefined, currency = 'IDR'): string {
   const code = (currency || 'IDR').toUpperCase();
@@ -26,10 +59,13 @@ export function formatMoney(amount: number | null | undefined, currency = 'IDR')
   }
 
   const value = typeof amount === 'number' && Number.isFinite(amount) ? amount : 0;
-  const rounded = Math.round(Math.abs(value));
-  const grouped = String(rounded).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const minor = Math.round(Math.abs(value));
+  const digits = currencyMinorUnits(code);
+  const scale = digits === 0 ? 1 : 100;
+  const whole = String(Math.floor(minor / scale)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const fraction = digits === 0 ? '' : `.${String(minor % scale).padStart(digits, '0')}`;
 
-  return `${value < 0 && rounded > 0 ? '\u2212' : ''}${code} ${grouped}`;
+  return `${value < 0 && minor > 0 ? '\u2212' : ''}${code} ${whole}${fraction}`;
 }
 
 function shortDecimal(value: number): string {
@@ -240,6 +276,8 @@ export const STATUS_LABELS: Record<string, string> = {
   rejected: 'Ditolak',
   requested: 'Diajukan',
   under_review: 'Sedang ditinjau',
+  received: 'Diterima toko',
+  restocked: 'Diterima toko',
 };
 
 export function statusLabel(status?: string | null): string {

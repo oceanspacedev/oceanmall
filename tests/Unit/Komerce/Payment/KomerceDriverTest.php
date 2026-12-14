@@ -28,7 +28,7 @@ final class KomerceDriverTest extends TestCase
         parent::setUp();
 
         config()->set('komerce.payment_api_key', 'test-payment-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('komerce.webhook_secret', 'webhook-secret');
     }
 
@@ -47,7 +47,7 @@ final class KomerceDriverTest extends TestCase
     public function test_initiate_payment_creates_va_through_payment_api(): void
     {
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-1',
@@ -80,7 +80,7 @@ final class KomerceDriverTest extends TestCase
 
         Http::assertSent(function (ClientRequest $request): bool {
             return $request->method() === 'POST'
-                && $request->url() === 'https://payment.example.test/user/api/v1/user/payment/create'
+                && $request->url() === 'https://payment.example.invalid/user/api/v1/user/payment/create'
                 && $request->hasHeader('x-api-key', 'test-payment-key')
                 && $request['payment_type'] === 'bank_transfer'
                 && $request['channel_code'] === 'BCA';
@@ -121,7 +121,7 @@ final class KomerceDriverTest extends TestCase
     public function test_retrieve_payment_maps_paid_status_to_captured(): void
     {
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-1' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-1' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-1',
@@ -141,7 +141,7 @@ final class KomerceDriverTest extends TestCase
     public function test_cancel_payment_posts_to_payment_api(): void
     {
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/cancel' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/cancel' => Http::response([
                 'success' => true,
                 'data' => ['status' => 'CANCELED'],
             ]),
@@ -152,7 +152,7 @@ final class KomerceDriverTest extends TestCase
         $this->assertTrue($result->success);
         $this->assertSame('canceled', $result->status);
 
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://payment.example.test/user/api/v1/user/payment/cancel'
+        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://payment.example.invalid/user/api/v1/user/payment/cancel'
             && $request['payment_id'] === 'pay_123');
     }
 

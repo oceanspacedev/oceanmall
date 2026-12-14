@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Actions\Checkout;
 
+use App\DTO\AllocationPlan;
+use App\Shipping\ParcelQuote;
 use App\Shipping\SelectedRate;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
@@ -12,8 +14,10 @@ use App\Support\CarrierLogos;
 use App\Support\CourierServiceExplainer;
 use App\Support\EnabledCarriers;
 use App\Support\OperatorSwitch;
+use App\Support\ShipmentItemValue;
 use Illuminate\Support\Collection;
 use Shopper\Cart\CartSessionManager;
+use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Country;
 use Shopper\Core\Models\Inventory;
@@ -45,6 +49,11 @@ use Throwable;
  *    provider drivers existed; the store setting
  *    shopper.shipping.fallback_to_zone_options offers the zone options then.
  *
+ * Asking the providers (ask(), the only step that calls one) is kept apart
+ * from applying the store's own terms to their answers (offer(): carriers
+ * switched on and in the zone, zone options), so an order applies the terms
+ * again under its lock to the same answers without another provider call.
+ *
  * By default provider quotes and zone options are not mixed: zone options
  * are the keyless store's rates (the seeded "Reguler" flat rate) and would
  * undercut real courier quotes. A store that wants e.g. "Ambil di toko" next
@@ -65,22 +74,58 @@ final readonly class FetchDeliveryRates
      * @param  array<int, Package>  $packages
      * @return array<int, array<string, mixed>>
      */
-    public function handle(array $shippingAddress, array $packages, ?int $originInventoryId = null, ?int $itemValue = null): array
+    public function handle(array $shippingAddress, array $packages, ?int $originInventoryId = null, ?int $itemValue = null, ?string $currency = null): array
     {
-        $countryId = $shippingAddress['country_id'] ?? null;
-        $zone = $countryId ? resolve(ResolveZoneForCountry::class)->handle($countryId) : null;
-        $from = $this->buildOriginAddress();
-        $to = $this->buildDestinationAddress($shippingAddress);
+        return $this->offer($this->ask($shippingAddress, $packages, $originInventoryId, $itemValue, $currency));
+    }
 
+    /**
+     * What every configured provider answers for one parcel: the only step
+     * that calls a provider (or reads its own cache of an earlier answer).
+     *
+     * @param  array<string, mixed>  $shippingAddress
+     * @param  array<int, Package>  $packages
+     * @param  string|null  $currency  The goods' currency (the cart's): offer() keeps only rates in it
+     */
+    public function ask(array $shippingAddress, array $packages, ?int $originInventoryId = null, ?int $itemValue = null, ?string $currency = null): ParcelQuote
+    {
         $chains = $this->capabilities->quoteChains();
-        $providerQuotes = $chains !== [];
-        $providerRates = $providerQuotes
-            ? $this->providerRates($chains, $shippingAddress, $packages, $originInventoryId, $itemValue, $zone, $from, $to)
-            : [];
+        $currency = $currency !== null && $currency !== '' ? strtoupper($currency) : null;
+
+        return new ParcelQuote(
+            $shippingAddress,
+            $packages,
+            $itemValue,
+            count($chains),
+            $chains !== [] ? $this->askProviders($chains, $shippingAddress, $packages, $originInventoryId, $itemValue, $currency) : [],
+            $currency,
+        );
+    }
+
+    /**
+     * The delivery options checkout offers for the providers' answers, on the
+     * store's terms as the database holds them now: carriers switched off or
+     * taken out of the zone since the providers were asked are not offered,
+     * and zone options are priced as they are now. Asks no provider.
+     *
+     * Only rates in the goods' currency (the quote's) are offered: freight
+     * and goods are never added across currencies. A cart filled in one
+     * zone and sent to an address of a zone with another currency is
+     * offered no courier there. A provider answer with no rate in that
+     * currency counts as no answer: it neither wins over another answer nor
+     * keeps the zone-option fallback out.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function offer(ParcelQuote $quote): array
+    {
+        $countryId = $quote->shippingAddress['country_id'] ?? null;
+        $zone = $countryId ? resolve(ResolveZoneForCountry::class)->handle($countryId) : null;
+        $providerRates = $this->providerRates($quote, $zone);
 
         if ($providerRates !== []) {
             return self::combineZoneOptions() && $zone instanceof Zone
-                ? [...$providerRates, ...$this->zoneOptions($zone, $from, $to, $packages)]
+                ? [...$providerRates, ...$this->zoneOptions($zone, $quote)]
                 : $providerRates;
         }
 
@@ -88,11 +133,48 @@ final readonly class FetchDeliveryRates
         // explains why) unless the store opted into its zone options, as a
         // fallback or next to the couriers (then "Ambil di toko" must not
         // vanish exactly when the couriers fail).
-        if ($providerQuotes && ! self::fallbackToZoneOptions() && ! self::combineZoneOptions()) {
+        if ($quote->quoteChains > 0 && ! self::fallbackToZoneOptions() && ! self::combineZoneOptions()) {
             return [];
         }
 
-        return $zone instanceof Zone ? $this->zoneOptions($zone, $from, $to, $packages) : [];
+        return $zone instanceof Zone ? $this->zoneOptions($zone, $quote) : [];
+    }
+
+    /**
+     * What checkout offers each package of the plan, keyed by inventory id:
+     * quoted from the package's warehouse for its lines and their goods value.
+     *
+     * @param  array<string, mixed>  $shippingAddress
+     * @return array<int, array<int, array<string, mixed>>>
+     */
+    public function forPlan(AllocationPlan $plan, array $shippingAddress, Cart $cart): array
+    {
+        return array_map($this->offer(...), $this->askForPlan($plan, $shippingAddress, $cart));
+    }
+
+    /**
+     * What the providers answer for each package of the plan, keyed by
+     * inventory id (see forPlan()).
+     *
+     * @param  array<string, mixed>  $shippingAddress
+     * @return array<int, ParcelQuote>
+     */
+    public function askForPlan(AllocationPlan $plan, array $shippingAddress, Cart $cart): array
+    {
+        $buildPackages = resolve(BuildShippingPackages::class);
+        $quotes = [];
+
+        foreach ($plan->shipments as $shipment) {
+            $quotes[$shipment->inventory_id] = $this->ask(
+                $shippingAddress,
+                $buildPackages->handleFromLines($shipment->lines),
+                $shipment->inventory_id,
+                ShipmentItemValue::forCart($cart, $shipment->lines),
+                (string) $cart->currency_code,
+            );
+        }
+
+        return $quotes;
     }
 
     /**
@@ -116,31 +198,38 @@ final readonly class FetchDeliveryRates
     }
 
     /**
+     * Each chain asks its drivers in turn until one quotes a courier the
+     * store offers here; every answer is kept, in the order asked.
+     *
      * @param  array<string, list<ShippingDriver>>  $chains
      * @param  array<string, mixed>  $shippingAddress
      * @param  array<int, Package>  $packages
-     * @return array<int, array<string, mixed>>
+     * @param  string|null  $currency  The goods' currency: an answer with no rate in it does not end the chain
+     * @return list<array{owner: string, driver: string, rates: list<ShippingRate>, details: array<string, array<string, mixed>>}>
      */
-    private function providerRates(
+    private function askProviders(
         array $chains,
         array $shippingAddress,
         array $packages,
         ?int $originInventoryId,
         ?int $itemValue,
-        ?Zone $zone,
-        ShippingAddress $from,
-        ShippingAddress $to,
+        ?string $currency,
     ): array {
+        $countryId = $shippingAddress['country_id'] ?? null;
+        $zone = $countryId ? resolve(ResolveZoneForCountry::class)->handle($countryId) : null;
+        $from = $this->buildOriginAddress();
+        $to = $this->buildDestinationAddress($shippingAddress);
         $origin = $originInventoryId !== null
             ? Inventory::query()->find($originInventoryId)
             : (Inventory::query()->where('is_default', true)->first() ?? Inventory::query()->first());
 
         $this->context->begin($shippingAddress, $origin, $itemValue ?? $this->cartItemValue());
-        $rows = [];
+        $answers = [];
 
         try {
             foreach ($chains as $owner => $drivers) {
-                [$couriers, $excluded] = $this->courierCodes($owner, $zone);
+                [$offered, $excluded] = $this->carriersOffered($owner, $zone);
+                $couriers = $offered->map(static fn (Carrier $carrier): string => EnabledCarriers::courierCode($carrier))->all();
                 $previousFailure = $this->context->lastFailure();
                 $chainFailure = null;
                 $chainSucceeded = false;
@@ -162,11 +251,11 @@ final readonly class FetchDeliveryRates
                         continue;
                     }
 
-                    $formatted = $this->formatProviderRates($rates, $driver, $owner, count($chains) > 1);
+                    $answer = $this->answer($owner, $driver, $rates);
+                    $answers[] = $answer;
 
-                    if ($formatted !== []) {
+                    if (self::inCurrency($this->formatProviderRates($answer, $offered, $excluded, count($chains) > 1), $currency) !== []) {
                         $chainSucceeded = true;
-                        array_push($rows, ...$formatted);
 
                         break;
                     }
@@ -182,61 +271,106 @@ final readonly class FetchDeliveryRates
             $this->context->end();
         }
 
+        return $answers;
+    }
+
+    /**
+     * A driver's rates with the details it attached to each of them
+     * (ShippingQuoteContext::describe()), which the context forgets once
+     * the quote ends.
+     *
+     * @param  iterable<mixed>  $rates
+     * @return array{owner: string, driver: string, rates: list<ShippingRate>, details: array<string, array<string, mixed>>}
+     */
+    private function answer(string $owner, ShippingDriver $driver, iterable $rates): array
+    {
+        $kept = [];
+        $details = [];
+
+        foreach ($rates as $rate) {
+            if ($rate instanceof ShippingRate) {
+                $kept[] = $rate;
+                $details[(string) $rate->serviceCode] = $this->context->details($driver->code(), $rate->serviceCode);
+            }
+        }
+
+        return ['owner' => $owner, 'driver' => $driver->code(), 'rates' => $kept, 'details' => $details];
+    }
+
+    /**
+     * The rows of the first answer of each chain that quotes a courier the
+     * store offers here now.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function providerRates(ParcelQuote $quote, ?Zone $zone): array
+    {
+        $rows = [];
+        $sold = [];
+        $carriers = [];
+
+        foreach ($quote->answers as $answer) {
+            $owner = $answer['owner'];
+
+            if (isset($sold[$owner])) {
+                continue;
+            }
+
+            [$offered, $excluded] = $carriers[$owner] ??= $this->carriersOffered($owner, $zone);
+            $formatted = self::inCurrency($this->formatProviderRates($answer, $offered, $excluded, $quote->quoteChains > 1), $quote->currency);
+
+            if ($formatted !== []) {
+                $sold[$owner] = true;
+                array_push($rows, ...$formatted);
+            }
+        }
+
         return $rows;
     }
 
     /**
-     * Courier codes of the enabled carriers a driver owns (narrowed to the
-     * zone when it has a zone), and of the ones staff switched off.
+     * The enabled carriers a driver owns (narrowed to the zone when it has a
+     * zone), oldest first, and the courier codes it must not quote: switched
+     * off by staff, or not delivering in the zone.
      *
-     * @return array{0: list<string>, 1: list<string>}
+     * @return array{0: Collection<int, Carrier>, 1: list<string>}
      */
-    private function courierCodes(string $owner, ?Zone $zone): array
+    private function carriersOffered(string $owner, ?Zone $zone): array
     {
         $carriers = Carrier::query()->where('driver', $owner)->orderBy('id')->get();
         $zoneCarrierIds = $zone instanceof Zone ? $zone->carriers()->allRelatedIds()->all() : null;
 
-        $enabled = $carriers
-            ->filter(static fn (Carrier $carrier): bool => (bool) $carrier->is_enabled
-                && ($zoneCarrierIds === null || in_array($carrier->id, $zoneCarrierIds, false)))
-            ->map(static fn (Carrier $carrier): string => EnabledCarriers::courierCode($carrier))
-            ->values()
-            ->all();
+        [$offered, $withdrawn] = $carriers->partition(static fn (Carrier $carrier): bool => (bool) $carrier->is_enabled
+            && ($zoneCarrierIds === null || in_array($carrier->id, $zoneCarrierIds, false)));
+        $codes = static fn (Carrier $carrier): string => EnabledCarriers::courierCode($carrier);
 
-        $disabled = $carriers
-            ->reject(static fn (Carrier $carrier): bool => (bool) $carrier->is_enabled)
-            ->map(static fn (Carrier $carrier): string => EnabledCarriers::courierCode($carrier))
-            ->values()
-            ->all();
-
-        return [$enabled, $disabled];
+        return [$offered->values(), array_values(array_diff($withdrawn->map($codes)->all(), $offered->map($codes)->all()))];
     }
 
     /**
-     * @param  Collection<int, ShippingRate>|iterable<mixed>  $rates
+     * A rate is sold through the carrier that offers its courier here (the
+     * chain owner's, enabled and in the zone): never through another row of
+     * the same courier that staff switched off or took out of the zone.
+     *
+     * @param  array{owner: string, driver: string, rates: list<ShippingRate>, details: array<string, array<string, mixed>>}  $answer
+     * @param  Collection<int, Carrier>  $carriers  The chain owner's offered carriers, oldest first
+     * @param  list<string>  $excluded  Courier codes the store does not sell here
      * @return array<int, array<string, mixed>>
      */
-    private function formatProviderRates(iterable $rates, ShippingDriver $driver, string $owner, bool $namespaced = false): array
+    private function formatProviderRates(array $answer, Collection $carriers, array $excluded, bool $namespaced = false): array
     {
-        // Only the chain owner's carriers: another driver may own the same
-        // courier code (a namespaced 'rajaongkir-jne' next to 'jne').
-        $carriers = Carrier::query()->where('driver', $owner)->orderBy('id')->get();
         $logos = resolve(CarrierLogos::class);
         $formatted = [];
 
-        foreach ($rates as $rate) {
-            if (! $rate instanceof ShippingRate) {
-                continue;
-            }
-
+        foreach ($answer['rates'] as $rate) {
             $carrierCode = strtolower(trim($rate->carrierCode));
 
-            // Couriers switched off in cpanel stay hidden even when the provider offers them.
-            if ($this->context->isExcluded($carrierCode)) {
+            // Couriers switched off in cpanel, or outside the zone, stay hidden even when the provider offers them.
+            if (in_array($carrierCode, $excluded, true)) {
                 continue;
             }
 
-            $details = $this->context->details($driver->code(), $rate->serviceCode);
+            $details = $answer['details'][(string) $rate->serviceCode] ?? [];
             $lookup = strtolower(trim((string) ($details['carrier_slug'] ?? $carrierCode)));
             $carrier = $carriers->first(static fn (Carrier $carrier): bool => EnabledCarriers::courierCode($carrier) === $lookup)
                 ?? $carriers->first(static fn (Carrier $carrier): bool => strtolower((string) $carrier->slug) === $lookup);
@@ -248,7 +382,7 @@ final readonly class FetchDeliveryRates
                 // chain owner, so the customer's pick never lands on another
                 // provider. The driver's own code travels as
                 // provider_service_code (SelectedRate stores that one).
-                'service_code' => $namespaced ? SelectedRate::optionKey($owner, $rate->serviceCode) : $rate->serviceCode,
+                'service_code' => $namespaced ? SelectedRate::optionKey($answer['owner'], $rate->serviceCode) : $rate->serviceCode,
                 'provider_service_code' => $rate->serviceCode,
                 'service_name' => $rate->serviceName,
                 'amount' => $rate->amount,
@@ -261,7 +395,7 @@ final readonly class FetchDeliveryRates
                     ? $logos->forCarrier($carrier)
                     : ($logos->forCode($lookup) ?? $details['carrier_logo'] ?? null),
                 // Shopper shipping driver that quoted the rate (order_shipments.driver).
-                'driver' => $driver->code(),
+                'driver' => $answer['driver'],
                 // Shopper carrier of the rate (order_shipments.carrier_id).
                 'carrier_id' => $carrier?->id,
                 ...array_diff_key($details, array_flip(['carrier_slug', 'carrier_name', 'carrier_logo'])),
@@ -275,12 +409,13 @@ final readonly class FetchDeliveryRates
      * Shopper's own zone options (CarrierRateService manual rates) for manual
      * carriers and carriers whose provider driver is not configured.
      *
-     * @param  array<int, Package>  $packages
      * @return array<int, array<string, mixed>>
      */
-    private function zoneOptions(Zone $zone, ShippingAddress $from, ShippingAddress $to, array $packages): array
+    private function zoneOptions(Zone $zone, ParcelQuote $quote): array
     {
         $service = resolve(CarrierRateService::class);
+        $from = $this->buildOriginAddress();
+        $to = $this->buildDestinationAddress($quote->shippingAddress);
 
         $carriers = $zone->carriers()
             ->where('is_enabled', true)
@@ -300,7 +435,7 @@ final readonly class FetchDeliveryRates
 
         foreach ($carriers as $carrier) {
             try {
-                $rates = $service->getRatesForCarrier($carrier, $from, $to, $packages, $zone);
+                $rates = $service->getRatesForCarrier($carrier, $from, $to, $quote->packages, $zone);
             } catch (Throwable $e) {
                 report($e);
 
@@ -326,7 +461,23 @@ final readonly class FetchDeliveryRates
             }
         }
 
-        return $rows;
+        return self::inCurrency($rows, $quote->currency);
+    }
+
+    /**
+     * The rows priced in $currency; every row when no currency is given (a
+     * quote for no cart).
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array<int, array<string, mixed>>
+     */
+    private static function inCurrency(array $rows, ?string $currency): array
+    {
+        if ($currency === null) {
+            return $rows;
+        }
+
+        return array_values(array_filter($rows, static fn (array $rate): bool => SelectedRate::currencyOf($rate) === $currency));
     }
 
     private static function driverRegistered(Carrier $carrier): bool
@@ -360,9 +511,13 @@ final readonly class FetchDeliveryRates
     }
 
     /**
-     * Item value of the session cart, for callers that did not pass one.
-     * Read-only: never create a cart here — on the stateless API
-     * cartSession() would mint a fresh empty cart and hide the real one.
+     * Item value of the session cart, for callers that did not pass one
+     * (every request path passes the value of the cart it read: checkout
+     * page, courier pick, order, staff reallocation). Read without a lock:
+     * it only sizes the courier tariff asked for, writes nothing and shows
+     * no cart content; the order quotes again from the cart it holds.
+     * Never creates a cart: on the stateless API cartSession() would mint a
+     * fresh empty cart and hide the real one.
      */
     private function cartItemValue(): int
     {
@@ -373,17 +528,7 @@ final readonly class FetchDeliveryRates
 
             $cart = resolve(CartSessionManager::class)->current();
 
-            if ($cart === null) {
-                return 0;
-            }
-
-            $total = 0;
-
-            foreach ($cart->lines as $line) {
-                $total += (int) $line->unit_price_amount * max(1, (int) $line->quantity);
-            }
-
-            return $total;
+            return $cart === null ? 0 : ShipmentItemValue::ofCart($cart);
         } catch (Throwable) {
             return 0;
         }

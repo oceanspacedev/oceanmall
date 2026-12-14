@@ -14,6 +14,7 @@ use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderItem;
 use Shopper\Core\Models\PaymentMethod;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -70,9 +71,9 @@ final class FinanceExportTest extends TestCase
     public static function tabs(): array
     {
         return [
-            'margin' => ['margin', ['Invoice', 'No Order', 'Tanggal Bayar', 'Pelanggan', 'Bruto', 'Diskon', 'Ongkir', 'COGS', 'Refund', 'Biaya Gateway', 'Net Revenue', 'Gross Profit', 'Margin %'], ['INV-IN-1', 'INV-IN-2']],
+            'margin' => ['margin', ['Invoice', 'No Order', 'Tanggal Bayar', 'Pelanggan', 'Bruto', 'Diskon', 'Ongkir', 'PPN', 'COGS', 'Refund', 'Biaya Gateway', 'Net Revenue', 'Pendapatan Barang', 'Gross Profit', 'Margin %', 'Rincian PPN'], ['INV-IN-1', 'INV-IN-2']],
             'ppn' => ['ppn', ['Invoice', 'No Order', 'Tanggal Bayar', 'Pelanggan', 'DPP', 'PPN 11%', 'Total'], ['INV-IN-1', 'INV-IN-2']],
-            'promo' => ['promo', ['Kode Promo', 'Pesanan Dibayar', 'Total Diskon', 'GMV Teratribusi', 'Margin Bersih'], ['HEMAT10']],
+            'promo' => ['promo', ['Kode Promo', 'Pesanan Dibayar', 'Total Diskon', 'GMV Teratribusi', 'Margin Bersih', 'Pesanan Margin Perkiraan'], ['HEMAT10']],
             'settlement' => ['settlement', ['Driver', 'Metode Pembayaran', 'Pesanan', 'Bruto', 'Biaya Gateway', 'Net Settlement'], ['komerce']],
         ];
     }
@@ -298,7 +299,7 @@ final class FinanceExportTest extends TestCase
         $this->assertStringNotContainsString('999000', $flat);
 
         match ($tab) {
-            'promo' => $this->assertSame(['HEMAT10', '1', '0', '100000', '100000'], $dataRows[0]),
+            'promo' => $this->assertSame(['HEMAT10', '1', '0', '100000', '100000', '1'], $dataRows[0]),
             'settlement' => $this->assertSame(['komerce', 'BCA Virtual Account', '2', '150000', '0', '150000'], $dataRows[0]),
             default => null,
         };
@@ -306,7 +307,7 @@ final class FinanceExportTest extends TestCase
 
     private function paidOrder(string $number, string $invoice, string $paidAt, int $amount, int $methodId, ?int $discountId): Order
     {
-        return Order::factory()->create([
+        $order = Order::factory()->create([
             'number' => $number,
             'invoice_number' => $invoice,
             'price_amount' => $amount,
@@ -318,5 +319,16 @@ final class FinanceExportTest extends TestCase
             'paid_at' => $paidAt,
             'created_at' => $paidAt,
         ]);
+        OrderItem::query()->create([
+            'order_id' => $order->id,
+            'name' => 'Barang '.$number,
+            'sku' => 'SKU-'.$number,
+            'product_type' => 'product',
+            'product_id' => 1,
+            'quantity' => 1,
+            'unit_price_amount' => $amount,
+        ]);
+
+        return $order;
     }
 }

@@ -8,6 +8,7 @@ use App\Actions\GetCountriesByZone;
 use App\Actions\ZoneSessionManager;
 use App\Http\Controllers\Controller;
 use App\Shipping\AddressDestination;
+use App\Shipping\AddressRules;
 use App\Shipping\ShippingCapabilities;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -156,6 +157,7 @@ final class AddressController extends Controller
         }
 
         $request->merge(AddressDestination::fromRequest($request->all(), $currentDriver));
+        AddressRules::normalizePhone($request);
 
         $isShipping = (string) $request->input('type') === AddressType::Shipping->value;
 
@@ -164,10 +166,9 @@ final class AddressController extends Controller
             'last_name' => ['required', 'string', 'max:255'],
             'street_address' => ['required', 'string', 'max:255'],
             'street_address_plus' => ['nullable', 'string', 'max:255'],
-            'postal_code' => ['required', 'string', 'max:20'],
             'city' => ['required', 'string', 'max:255'],
             'state' => ['nullable', 'string', 'max:255'],
-            'phone_number' => [$isShipping ? 'required' : 'nullable', 'string', 'max:30'],
+            ...AddressRules::rules(phoneRequired: $isShipping),
             'country_id' => array_values(array_filter([
                 'required',
                 'integer',

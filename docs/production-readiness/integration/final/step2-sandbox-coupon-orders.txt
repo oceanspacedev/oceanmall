@@ -1,0 +1,9 @@
+$ QA_BASE_URL=http://127.0.0.1:8180 npx playwright test -c e2e/readiness/playwright.config.ts integration/sandbox-coupon-orders  (2026-12-11 23:53:35 WIB)
+
+Running 2 tests using 1 worker
+
+  ✓  1 [chromium] › e2e/readiness/integration/sandbox-coupon-orders.readiness.ts:71:1 › prepaid BCA VA order with OCEAN10 is paid and booked on the sandbox (16.8s)
+  ✓  2 [chromium] › e2e/readiness/integration/sandbox-coupon-orders.readiness.ts:89:1 › COD order with OCEAN10 is booked on the sandbox for the checkout total (17.1s)
+
+  2 passed (34.9s)
+exit=0

@@ -363,7 +363,7 @@ final class ProviderNeutralOpsTest extends TestCase
             'updated_at' => now(),
         ]);
         $cdn = Carrier::query()->create(['name' => 'JNE', 'slug' => 'jne', 'metadata' => ['logo_url' => 'https://storage.googleapis.com/komship-bucket/shipment/jne-logo.png', 'courier_code' => 'jne']]);
-        $own = Carrier::query()->create(['name' => 'Toko', 'slug' => 'toko', 'metadata' => ['logo_url' => 'https://cdn.example.test/toko.png']]);
+        $own = Carrier::query()->create(['name' => 'Toko', 'slug' => 'toko', 'metadata' => ['logo_url' => 'https://cdn.example.invalid/toko.png']]);
 
         (require database_path('migrations/2026_11_18_000400_add_carrier_and_neutral_metadata_to_order_shipments.php'))->up();
 
@@ -375,7 +375,7 @@ final class ProviderNeutralOpsTest extends TestCase
 
         $this->assertNull(data_get($cdn->refresh()->metadata, 'logo_url'));
         $this->assertSame('jne', data_get($cdn->metadata, 'courier_code'));
-        $this->assertSame('https://cdn.example.test/toko.png', data_get($own->refresh()->metadata, 'logo_url'));
+        $this->assertSame('https://cdn.example.invalid/toko.png', data_get($own->refresh()->metadata, 'logo_url'));
     }
 
     public function test_seeding_attaches_provider_contributed_rows_without_listing_them_in_zones_json(): void

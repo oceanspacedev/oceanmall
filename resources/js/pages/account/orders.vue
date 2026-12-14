@@ -135,10 +135,6 @@ return 'Terkirim';
         return 'Dikembalikan';
     }
 
-    if (order.status === 'cancelled') {
-return 'Dibatalkan';
-}
-
     if (order.status === 'completed') {
 return 'Selesai';
 }
@@ -225,9 +221,6 @@ return 'Selesai';
 
                 <CardContent class="px-3.5 py-3">
                     <div class="flex flex-wrap items-center gap-2">
-                        <p class="text-[13px] font-semibold text-foreground">
-                            {{ shippingLabel(order) }}
-                        </p>
                         <template v-if="order.status === 'cancelled'">
                             <OrderStatusBadge
                                 :status="order.status"
@@ -235,6 +228,9 @@ return 'Selesai';
                             />
                         </template>
                         <template v-else>
+                            <p class="text-[13px] font-semibold text-foreground">
+                                {{ shippingLabel(order) }}
+                            </p>
                             <OrderStatusBadge
                                 :status="order.payment_status"
                                 type="payment"

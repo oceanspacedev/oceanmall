@@ -1,0 +1,11 @@
+ORD-20261211-000057 (88.900 paid), after the D-L1-006 fix: cancel with ticket + one 88.900 refund recorded:
+--- cpanel order page lines mentioning refund ---
+Total Refund | -Rp 88.900 | Net Settlement
+Buku Besar Refund |  | Catatan pengembalian dana pelanggan.
+Total Refund: Rp 88.900 |  | Rp 88.900 · manual_bank_transfer (TRF-L1-020)
+refunded | Riwayat Transaksi Pembayaran | 
+Log otorisasi, capture, refund, dan percobaan pembayaran. |  | 2 catatan
+REFUND | 	 | success
+Refund Rp 88.900 dicatat via manual_bank_transfer (Ref: TRF-L1-020): Pesanan dibatalkan toko setelah dibayar |  | Admin OceanMall
+--- staff invoice ---
+Account Produk SKU Qty Harga Satuan Subtotal Oraimo Cannon Charger 18W PD 2.0 OCW-E5184 ORAIMO-OCW-E5184 1 Rp 77.900 Rp 77.900 Subtotal Produk Rp 77.900 Ongkos Kirim Rp 11.000 Total Tagihan Rp 88.900 Total Refund Disetujui -Rp 88.900 Net Dibayar Rp 0 

@@ -1,5 +1,6 @@
 import { api, ApiError, SESSION_EXPIRED_MESSAGE, type Cart } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { cartNotice, SHOWN_CART_READ } from '@/lib/checkout-helpers';
 import { useNetwork } from '@/lib/network';
 import { toast } from '@/lib/toast';
 import {
@@ -18,6 +19,11 @@ type CartContextValue = {
   itemCount: number;
   /** Re-reads the cart; rejects on failure. Dropped if a newer read or write starts meanwhile. */
   refresh: () => Promise<void>;
+  /**
+   * refresh() through the read that changes nothing (SHOWN_CART_READ): no guest cart merged, no
+   * cart created. The reload after a refused "Beli sekarang", whose refusal changed nothing.
+   */
+  refreshShown: () => Promise<void>;
   /** Sets the cart a write (or checkout) answered with. Always wins over reads still in flight. */
   applyCart: (next: Cart | null) => void;
 };
@@ -26,6 +32,14 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 export function cartItemCount(cart: Cart | null | undefined): number {
   return (cart?.lines ?? []).reduce((sum, line) => sum + line.quantity, 0);
+}
+
+/** The server tells a price change or a dropped promo once, on the read that made it. */
+function announce(cart: Cart | null): void {
+  const notice = cartNotice(cart);
+  if (notice) {
+    toast.show({ message: notice });
+  }
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
@@ -42,11 +56,13 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const applyCart = useCallback((next: Cart | null) => {
     versionRef.current += 1;
     setCart(next);
+    announce(next);
   }, []);
 
-  const refresh = useCallback(async () => {
+  const readCart = useCallback(async (path: string) => {
     const version = ++versionRef.current;
-    const read = api<{ data: Cart }>('/cart').then((res) => {
+    const read = api<{ data: Cart }>(path).then((res) => {
+      announce(res.data);
       if (versionRef.current === version) {
         setCart(res.data);
       }
@@ -67,6 +83,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const refresh = useCallback(() => readCart('/cart'), [readCart]);
+  const refreshShown = useCallback(() => readCart(SHOWN_CART_READ), [readCart]);
+
   useEffect(() => {
     if (!ready || !online) {
       return;
@@ -85,9 +104,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
       cart,
       itemCount: cartItemCount(cart),
       refresh,
+      refreshShown,
       applyCart,
     }),
-    [cart, refresh, applyCart]
+    [cart, refresh, refreshShown, applyCart]
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

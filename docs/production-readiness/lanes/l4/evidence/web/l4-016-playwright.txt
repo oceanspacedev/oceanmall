@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 [chromium] › e2e/readiness/l4/web-agreement.readiness.ts:133:5 › L4 Web agreement › L4-016 the app address is on the Web and a Web address is saved for the app (5.8s)
+
+  1 passed (8.7s)

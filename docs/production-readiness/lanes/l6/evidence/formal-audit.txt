@@ -1,0 +1,18 @@
+Direct audit of TLC 1.7.4 per-rule output, not only wrapper status.
+mutant-cancel-without-payment-lock: NoChargeForClosedOrder
+mutant-coupon-release-ignores-paid: PaidOrderKeepsCoupon
+mutant-coupon-released-twice: CouponReleasedOnce
+mutant-expiry-ignores-paid: ExpiryNeverCancelsPaid
+mutant-fulfil-without-recheck: CancelledGoodsNeverShip
+mutant-lost-capture-not-disputed: EveryCaptureAccounted
+mutant-mark-paid-accepts-closed: CancelledOrderNeverPaid
+mutant-no-row-lock-in-cancel: StockReleasedOnce
+mutant-no-row-lock-in-mark-paid: OrderPaidFiresOnce
+mutant-partial-refund-repaid: RefundedOrderNeverRepaid
+mutant-refund-inside-retry-gap: NoChargeForClosedOrder
+mutant-refund-repaid-twice-fired: OrderPaidFiresOnce
+mutant-refunded-order-repaid: RefundedOrderNeverRepaid
+mutant-retry-ignores-refund: NoChargeForClosedOrder
+mutant-retry-keeps-old-va-open: VoidedOrderHasNoPayableCharge
+mutant-retry-without-payment-lock: NoChargeForClosedOrder
+QRISLY: 10 of 11 rules hold; failing rule: NoChargeForClosedOrder

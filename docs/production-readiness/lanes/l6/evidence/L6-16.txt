@@ -1,0 +1,45 @@
+L6-16 | Serviceable expiry | SQLite :memory: + faked HTTP
+
+RED (application at bb0670b, before changing production code):
+  PHPUnit --filter test_serviceable_expiry: 5 tests, 11 assertions, exit 1.
+  Komerce full refund, partial refund, Processing/Pending and New/Refunded:
+  expected original order status, actual Cancelled (4 failures).
+  An order already refunded before candidate selection was not selected (pass).
+  These first tests substituted protected states at the fake status read.
+
+GREEN (application 85f6488):
+  Extended regressions: 7 serviceable tests, 47 assertions, exit 0.
+  The command uses real registered drivers. At Komerce readback, inject a
+  database-state fixture: for full refund, successful capture row with the
+  same reference plus PAID readback; for partial refund or processing with
+  pending payment, pending readback. Assert no cancellation, stock remains
+  3, shipment remains pending, coupon ID/use unchanged. Ineligible results
+  count as skipped. Pre-existing refund triggers no HTTP. Other providers:
+  Xendit full refund at invoice close; Midtrans partial at attempt close.
+  Existing pending-expiry cases continue to cancel; refunded staff
+  cancellation through Xendit still succeeds even with reason "Payment expired".
+  The focused run passed 113/113 with 624 assertions, then 113/113 with
+  628 assertions after adding the Stripe cumulative full-refund cleanup
+  positive control (4e06b277e55c2ffb41db107daa5414b9c1b1df9b).
+  See commands.md for the filter.
+  Final full suite: 1465/1465, 10657 assertions, exit 0 (163.7 s).
+
+FORMAL (4edba56):
+  Twelve rules. The expiry actor may start after the remote charge settled
+  but before local settlement. Only the automated actor has the final
+  New/Pending precondition. The new negative control keeps the older paid-only
+  check enabled: raw TLC states 9 and 12 still have pay="refunded", then
+  state 13 trips ExpiryOnlyWhileAwaitingPayment. 17/17 controls detected.
+  The old QRISLY replacement-issuance finding is separate.
+  Strict run exited 1: Payment API 12/12 (232321 distinct states at completion;
+  158246 was an intermediate TLC progress count), manual
+  12/12 (3600; no automated expiry actor runs on manual), QRISLY 11/12.
+  QRISLY's full per-rule search of ExpiryOnlyWhileAwaitingPayment exhausted
+  4347365 distinct states without a violation. NoChargeForClosedOrder
+  still failed. Statechart confirmed the same 10-step issuance failure.
+
+BOUNDS: No actual concurrent processes, callback/refund ledger creation,
+  live gateway, shared PostgreSQL database, or new D-L6-04 replay in this
+  run. The database fixtures model the results of settlement/refund; they
+  do not establish the timing of those operations in production. Xendit
+  and Midtrans have PHP coverage, not provider-specific TLC actors.

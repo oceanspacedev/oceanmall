@@ -140,32 +140,15 @@ final readonly class SyncMidtransPayment
             return self::LOOKUP_FAILED;
         }
 
-        if (MarkOrderPaid::isClosed($order)) {
-            if ($status->isPaid() && ! in_array($order->payment_status, [PaymentStatus::Paid, PaymentStatus::Refunded], true)) {
-                $this->needsReview($order, $midtransOrderId, 'paid after the order was cancelled');
-
-                return self::NEEDS_REVIEW;
-            }
-
-            return self::CANCELLED_ORDER;
-        }
-
-        if ($order->payment_status === PaymentStatus::Paid) {
+        if (MarkOrderPaid::isClosed($order) || MarkOrderPaid::holdsCapture($order)) {
             // A concurrent duplicate of the notification that just paid the
             // order (its transaction row was read before that commit): this
             // very attempt is the captured one, nothing is extra.
-            if ($this->isCaptured($midtransOrderId)) {
-                return self::ALREADY_PROCESSED;
-            }
-
             if ($status->isPaid()) {
-                // Another attempt paid the order first: this money is extra.
-                $this->needsReview($order, $midtransOrderId, 'a second attempt was paid after the order was already paid');
-
-                return self::NEEDS_REVIEW;
+                return $this->classifyVerifiedPayment($order, $midtransOrderId, $status);
             }
 
-            return self::ALREADY_PROCESSED;
+            return MarkOrderPaid::isClosed($order) ? self::CANCELLED_ORDER : self::ALREADY_PROCESSED;
         }
 
         if ($status->isClosedUnpaid()) {
@@ -206,9 +189,8 @@ final readonly class SyncMidtransPayment
 
         return match ($verdict) {
             MarkOrderPaid::HANDLED => $this->afterPaid($order, $midtransOrderId, $status),
-            MarkOrderPaid::ALREADY_PROCESSED => self::ALREADY_PROCESSED,
+            MarkOrderPaid::ALREADY_PROCESSED, MarkOrderPaid::CANCELLED_ORDER => $this->classifyVerifiedPayment($order->refresh(), $midtransOrderId, $status),
             MarkOrderPaid::AMOUNT_MISMATCH => $this->amountMismatch($order, $midtransOrderId, $status),
-            MarkOrderPaid::CANCELLED_ORDER => $this->cancelledMeanwhile($order, $midtransOrderId),
             default => self::NO_ORDER,
         };
     }
@@ -252,9 +234,32 @@ final readonly class SyncMidtransPayment
         return self::AMOUNT_MISMATCH;
     }
 
-    private function cancelledMeanwhile(Order $order, string $midtransOrderId): string
+    /**
+     * The dispute holds what Midtrans verified the customer paid (amount
+     * null when gross_amount is missing), never the order total.
+     */
+    private function classifyVerifiedPayment(Order $order, string $midtransOrderId, MidtransTransactionStatus $status): string
     {
-        $this->needsReview($order->refresh(), $midtransOrderId, 'paid while the order was being cancelled');
+        if (MarkOrderPaid::capturedReference($order, Midtrans::CODE, $midtransOrderId)) {
+            return MarkOrderPaid::isClosed($order) ? self::CANCELLED_ORDER : self::ALREADY_PROCESSED;
+        }
+
+        $double = MarkOrderPaid::holdsCapture($order) || $order->payment_status === PaymentStatus::Refunded;
+        $reason = $double ? 'a second attempt was paid after the order was already paid' : 'paid after the order was cancelled';
+        report(new MidtransPaymentNeedsReview((string) $order->number, $midtransOrderId, $reason));
+
+        $dispute = resolve(RecordPaymentDispute::class)->handle(
+            order: $order,
+            driver: Midtrans::CODE,
+            type: $double ? PaymentDispute::TYPE_DOUBLE_PAYMENT : PaymentDispute::TYPE_PAID_AFTER_CANCELLATION,
+            reference: $midtransOrderId,
+            amount: $status->amount,
+            expectedAmount: (int) $order->price_amount,
+            currencyCode: $status->currency ?? (string) $order->currency_code,
+            reason: $reason,
+            payload: $status->raw,
+        );
+        throw_if($dispute === null, RuntimeException::class, 'Could not record verified Midtrans payment dispute.');
 
         return self::NEEDS_REVIEW;
     }
@@ -275,26 +280,6 @@ final readonly class SyncMidtransPayment
         ])->save();
     }
 
-    private function needsReview(Order $order, string $midtransOrderId, string $reason): void
-    {
-        report(new MidtransPaymentNeedsReview((string) $order->number, $midtransOrderId, $reason));
-
-        $type = str_contains($reason, 'second')
-            ? PaymentDispute::TYPE_DOUBLE_PAYMENT
-            : PaymentDispute::TYPE_PAID_AFTER_CANCELLATION;
-
-        resolve(RecordPaymentDispute::class)->handle(
-            order: $order,
-            driver: Midtrans::CODE,
-            type: $type,
-            reference: $midtransOrderId,
-            amount: (int) $order->price_amount,
-            expectedAmount: (int) $order->price_amount,
-            currencyCode: (string) $order->currency_code,
-            reason: $reason,
-        );
-    }
-
     private function fetch(string $midtransOrderId): ?MidtransTransactionStatus
     {
         try {
@@ -304,16 +289,6 @@ final readonly class SyncMidtransPayment
 
             return null;
         }
-    }
-
-    private function isCaptured(string $midtransOrderId): bool
-    {
-        return $midtransOrderId !== '' && PaymentTransaction::query()
-            ->where('driver', Midtrans::CODE)
-            ->where('reference', $midtransOrderId)
-            ->where('type', TransactionType::Capture)
-            ->where('status', TransactionStatus::Success)
-            ->exists();
     }
 
     private function transaction(string $midtransOrderId): ?PaymentTransaction

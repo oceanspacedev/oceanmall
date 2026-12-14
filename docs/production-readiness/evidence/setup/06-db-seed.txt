@@ -1,0 +1,153 @@
+
+ INFO Seeding database. 
+
+ Shopper\Database\Seeders\AuthTableSeeder .. RUNNING 
+ Shopper\Database\Seeders\RolesTableSeeder .. RUNNING 
+ Shopper\Database\Seeders\RolesTableSeeder .. 4 ms DONE 
+
+ Shopper\Database\Seeders\PermissionsTableSeeder .. RUNNING 
+ Shopper\Database\Seeders\PermissionsTableSeeder .. 33 ms DONE 
+
+ Shopper\Database\Seeders\PermissionRoleTableSeeder .. RUNNING 
+ Shopper\Database\Seeders\PermissionRoleTableSeeder .. 32 ms DONE 
+
+ Shopper\Database\Seeders\AuthTableSeeder .. 71 ms DONE 
+
+ Shopper\Core\Database\Seeders\ShopperSeeder .. RUNNING 
+ Shopper\Core\Database\Seeders\CountriesTableSeeder .. RUNNING 
+ Shopper\Core\Database\Seeders\CountriesTableSeeder .. 2 ms DONE 
+
+ Shopper\Core\Database\Seeders\CurrenciesTableSeeder .. RUNNING 
+ Shopper\Core\Database\Seeders\CurrenciesTableSeeder .. 1 ms DONE 
+
+ Shopper\Core\Database\Seeders\LegalsPageTableSeeder .. RUNNING 
+ Shopper\Core\Database\Seeders\LegalsPageTableSeeder .. 2 ms DONE 
+
+ Shopper\Core\Database\Seeders\ChannelSeeder .. RUNNING 
+ Shopper\Core\Database\Seeders\ChannelSeeder .. 1 ms DONE 
+
+ Shopper\Core\Database\Seeders\CarrierSeeder .. RUNNING 
+ Shopper\Core\Database\Seeders\CarrierSeeder .. 1 ms DONE 
+
+ Shopper\Core\Database\Seeders\PaymentMethodSeeder .. RUNNING 
+ Shopper\Core\Database\Seeders\PaymentMethodSeeder .. 1 ms DONE 
+
+ Shopper\Core\Database\Seeders\ShopperSeeder .. 9 ms DONE 
+
+ Database\Seeders\StoreConfigSeeder .. RUNNING 
+
+Creating admin user..
+Admin user created (admin@oceanmall.test / password123).
+
+Creating customer user..
+Customer user created (customer@oceanmall.test / password123).
+
+Configuring store settings..
+Store settings configured.
+ Database\Seeders\StoreConfigSeeder .. 365 ms DONE 
+
+ Database\Seeders\BrandSeeder .. RUNNING 
+
+Creating brands..
+Brands created successfully.
+ Database\Seeders\BrandSeeder .. 19 ms DONE 
+
+ Database\Seeders\CategorySeeder .. RUNNING 
+
+Creating categories..
+Categories created successfully.
+ Database\Seeders\CategorySeeder .. 22 ms DONE 
+
+ Database\Seeders\CollectionSeeder .. RUNNING 
+
+Creating collections..
+Collections created successfully.
+ Database\Seeders\CollectionSeeder .. 17 ms DONE 
+
+ Database\Seeders\AttributeSeeder .. RUNNING 
+
+Creating attributes..
+Attributes created successfully.
+ Database\Seeders\AttributeSeeder .. 2 ms DONE 
+
+ Database\Seeders\ProductSeeder .. RUNNING 
+
+Creating products..
+Products created successfully.
+
+Attaching related products..
+Related products attached successfully.
+ Database\Seeders\ProductSeeder .. 1,695 ms DONE 
+
+ Database\Seeders\PaymentMethodSeeder .. RUNNING 
+
+Creating payment methods..
+ App\Integrations\Komerce\Database\KomercePaymentMethodSeeder .. RUNNING 
+ App\Integrations\Komerce\Database\KomercePaymentMethodSeeder .. 5 ms DONE 
+
+ App\Integrations\Xendit\Database\XenditPaymentMethodSeeder .. RUNNING 
+ App\Integrations\Xendit\Database\XenditPaymentMethodSeeder .. 10 ms DONE 
+
+ App\Integrations\Midtrans\Database\MidtransPaymentMethodSeeder .. RUNNING 
+ App\Integrations\Midtrans\Database\MidtransPaymentMethodSeeder .. 5 ms DONE 
+
+Payment methods created successfully.
+ Database\Seeders\PaymentMethodSeeder .. 23 ms DONE 
+
+ Database\Seeders\CarrierSeeder .. RUNNING 
+
+Creating carriers..
+ App\Integrations\Komerce\Database\KomerceCarrierSeeder .. RUNNING 
+ App\Integrations\Komerce\Database\KomerceCarrierSeeder .. 484 ms DONE 
+
+ App\Integrations\Biteship\Database\BiteshipCarrierSeeder .. RUNNING 
+ App\Integrations\Biteship\Database\BiteshipCarrierSeeder .. 14 ms DONE 
+
+ App\Integrations\KiriminAja\Database\KiriminAjaCarrierSeeder .. RUNNING 
+ App\Integrations\KiriminAja\Database\KiriminAjaCarrierSeeder .. 10 ms DONE 
+
+Carriers created successfully.
+ Database\Seeders\CarrierSeeder .. 512 ms DONE 
+
+ Database\Seeders\ZoneSeeder .. RUNNING 
+
+Creating zones..
+Zones created successfully.
+ Database\Seeders\ZoneSeeder .. 3 ms DONE 
+
+ Database\Seeders\TaxSeeder .. RUNNING 
+
+Creating tax zones and rates..
+Tax zones and rates created successfully.
+ Database\Seeders\TaxSeeder .. 2 ms DONE 
+
+ Database\Seeders\CustomerSeeder .. RUNNING 
+
+Creating customers..
+ 0/100 [>---------------------------] 0%
+ 10/100 [==>-------------------------] 10%
+ 30/100 [========>-------------------] 30%
+ 50/100 [==============>-------------] 50%
+ 70/100 [===================>--------] 70%
+ 90/100 [=========================>--] 90%
+ 100/100 [============================] 100%
+Customers created successfully.
+ Database\Seeders\CustomerSeeder .. 461 ms DONE 
+
+ Database\Seeders\DiscountSeeder .. RUNNING 
+
+Creating demo discount..
+Discount OCEAN10 (10%) created.
+ Database\Seeders\DiscountSeeder .. 1 ms DONE 
+
+ Database\Seeders\OrderSeeder .. RUNNING 
+
+Creating orders..
+ 0/50 [>---------------------------] 0%
+ 20/50 [===========>----------------] 40%
+ 40/50 [======================>-----] 80%
+ 50/50 [============================] 100%
+Orders created successfully.
+ Database\Seeders\OrderSeeder .. 161 ms DONE 
+
+exit=0 in 3s

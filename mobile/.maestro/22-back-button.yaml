@@ -1,0 +1,44 @@
+appId: id.oceanmall.app
+name: L4-027 Back button from a deep-linked product and after login
+tags:
+  - launch-critical
+env:
+  EMAIL: l4qa.register1@gmail.com
+  PASSWORD: Oceanmall#2026x
+---
+# 1. A deep link opened on its own stacks Beranda underneath: Back lands home, never exits cold.
+- launchApp:
+    stopApp: true
+- openLink: 'oceanmall://product/minimo-kabel-data-4-in-1-240w-crossbody-lanyard-dsf04'
+- extendedWaitUntil:
+    visible: 'Minimo Kabel Data 4 in 1 240W Crossbody Lanyard DSF04'
+    timeout: 120000
+- takeScreenshot: l4-027-deep-linked-product
+- back
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 30000
+- takeScreenshot: l4-027-back-from-product-home
+# 2. After signing in, Back never returns to the login form.
+- tapOn: 'Akun'
+- scrollUntilVisible:
+    element: 'Masuk'
+    direction: UP
+- tapOn: 'Masuk'
+- extendedWaitUntil:
+    visible: 'contoh@email.com'
+    timeout: 30000
+- tapOn: 'contoh@email.com'
+- inputText: ${EMAIL}
+- tapOn: 'Masukkan kata sandi'
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    text: 'Masuk'
+    enabled: true
+- extendedWaitUntil:
+    visible: '.*Buka profil'
+    timeout: 60000
+- back
+- assertNotVisible: 'contoh@email.com'
+- takeScreenshot: l4-027-back-after-login

@@ -55,8 +55,7 @@ final class SavedAddressCheckoutTest extends TestCase
         $manifest = public_path('build/manifest.json');
         $this->withHeader('X-Inertia-Version', file_exists($manifest) ? hash_file('xxh128', $manifest) : '');
 
-        $currency = Currency::query()->where('code', 'IDR')->first()
-            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        $currency = $this->sellInRupiah();
         $this->country = Country::factory()->create(['cca2' => 'ID']);
 
         $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
@@ -141,9 +140,9 @@ final class SavedAddressCheckoutTest extends TestCase
 
         // Returning customer: the default address is applied without posting the form.
         $this->get(route('shop.checkout.index'))->assertOk();
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id])
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])
             ->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasNoErrors();
 
         $this->assertOrderShipsTo(Order::query()->latest('id')->firstOrFail());

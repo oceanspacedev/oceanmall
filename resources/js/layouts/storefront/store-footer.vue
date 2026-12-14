@@ -9,7 +9,9 @@ import * as shop from '@/routes/shop';
 import type {
     FooterPaymentMethod,
     FooterShippingCourier,
+    LegalLinks,
     NavCategory,
+    StoreIdentity,
 } from '@/types/shop';
 
 const page = usePage();
@@ -26,6 +28,16 @@ const paymentMethods = computed<FooterPaymentMethod[]>(
 
 const shippingCouriers = computed<FooterShippingCourier[]>(
     () => page.props.shop?.shipping_couriers ?? [],
+);
+
+const legal = computed<LegalLinks | null>(() => page.props.shop?.legal ?? null);
+
+const seller = computed<StoreIdentity | null>(
+    () => page.props.shop?.seller ?? null,
+);
+
+const sellerContact = computed(() =>
+    [seller.value?.email, seller.value?.phone].filter(Boolean).join(' · '),
 );
 
 const footerGridClass = computed(() =>
@@ -90,24 +102,64 @@ const trustPoints = [
                         >
                     </p>
                 </div>
-                <div>
-                    <h3 class="text-sm font-bold text-foreground">Belanja</h3>
-                    <ul role="list" class="mt-4 space-y-2.5">
-                        <li>
-                            <Link
-                                :href="shop.index.url()"
-                                class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
-                                >Semua produk</Link
-                            >
-                        </li>
-                        <li>
-                            <Link
-                                :href="shop.categories.url()"
-                                class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
-                                >Kategori</Link
-                            >
-                        </li>
-                    </ul>
+                <div class="space-y-8">
+                    <div>
+                        <h3 class="text-sm font-bold text-foreground">
+                            Belanja
+                        </h3>
+                        <ul role="list" class="mt-4 space-y-2.5">
+                            <li>
+                                <Link
+                                    :href="shop.index.url()"
+                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
+                                    >Semua produk</Link
+                                >
+                            </li>
+                            <li>
+                                <Link
+                                    :href="shop.categories.url()"
+                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
+                                    >Kategori</Link
+                                >
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div v-if="legal">
+                        <h3 class="text-sm font-bold text-foreground">
+                            Informasi
+                        </h3>
+                        <ul role="list" class="mt-4 space-y-2.5">
+                            <li>
+                                <a
+                                    :href="legal.terms"
+                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
+                                    >Syarat &amp; Ketentuan</a
+                                >
+                            </li>
+                            <li>
+                                <a
+                                    :href="legal.privacy"
+                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
+                                    >Kebijakan Privasi</a
+                                >
+                            </li>
+                            <li>
+                                <a
+                                    :href="legal.returns"
+                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
+                                    >Kebijakan Pengembalian</a
+                                >
+                            </li>
+                            <li>
+                                <a
+                                    :href="legal.support"
+                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
+                                    >Bantuan &amp; Kontak</a
+                                >
+                            </li>
+                        </ul>
+                    </div>
                 </div>
 
                 <div v-if="footerCategories.length">
@@ -201,9 +253,21 @@ const trustPoints = [
             <div
                 class="flex flex-col gap-4 border-t border-border py-6 sm:flex-row sm:items-center sm:justify-between"
             >
-                <p class="text-sm text-muted-foreground">
-                    © {{ currentYear }} OceanMall. Hak cipta dilindungi.
-                </p>
+                <div class="space-y-1 text-sm text-muted-foreground">
+                    <p>© {{ currentYear }} OceanMall. Hak cipta dilindungi.</p>
+                    <address v-if="seller" class="text-xs not-italic">
+                        Penjual:
+                        <span class="font-semibold text-foreground">{{
+                            seller.legal_name ?? seller.name
+                        }}</span>
+                        <template v-if="seller.address">
+                            · {{ seller.address }}</template
+                        >
+                        <template v-if="sellerContact">
+                            · {{ sellerContact }}</template
+                        >
+                    </address>
+                </div>
                 <ul
                     class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground"
                 >

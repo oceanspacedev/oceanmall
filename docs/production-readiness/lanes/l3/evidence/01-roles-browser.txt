@@ -1,0 +1,9 @@
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › e2e/readiness/l3/01-roles-permissions.readiness.ts:41:5 › L3 Roles, Permissions & Staff Lifecycle (browser) › L3-001 guest and storefront customer cannot access /cpanel (7.4s)
+  ✓  2 [chromium] › e2e/readiness/l3/01-roles-permissions.readiness.ts:82:5 › L3 Roles, Permissions & Staff Lifecycle (browser) › L3-002 bare manager sees dashboard without finance or recent orders and gets forbidden on restricted routes (5.1s)
+  ✓  3 [chromium] › e2e/readiness/l3/01-roles-permissions.readiness.ts:108:5 › L3 Roles, Permissions & Staff Lifecycle (browser) › L3-003 scoped manager sees permitted views only and hidden admin actions are absent (3.2s)
+  ✓  4 [chromium] › e2e/readiness/l3/01-roles-permissions.readiness.ts:128:5 › L3 Roles, Permissions & Staff Lifecycle (browser) › L3-004 admin views /cpanel/setting/team, suspends and unsuspends staff, and suspended staff is blocked (7.2s)
+
+  4 passed (26.3s)

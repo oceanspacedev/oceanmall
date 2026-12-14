@@ -9,6 +9,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Shopper\Components\Section;
 use Shopper\Components\Separator;
 use Shopper\Core\Models\Setting;
@@ -75,30 +76,36 @@ class General extends \Shopper\Livewire\Pages\Settings\General
 
         $state = $this->form->getState();
         $taxKeys = ['is_pkp', 'company_npwp', 'pkp_name', 'pkp_address', 'invoice_prefix'];
-        $baseState = array_diff_key($state, array_flip($taxKeys));
 
-        $this->saveSettings($baseState);
+        // Shopper's store() writes the raw form, including these keys. Write the
+        // cleaned tax values after it, in one transaction, or the prefix keeps
+        // characters this form strips.
+        DB::transaction(function () use ($state, $taxKeys): void {
+            parent::store();
 
-        foreach ($taxKeys as $key) {
-            $value = $state[$key] ?? null;
-            if ($key === 'is_pkp') {
-                $value = $value ? 1 : 0;
-            } elseif ($key === 'invoice_prefix') {
-                $cleaned = strtoupper((string) preg_replace('/[^A-Za-z0-9\-]/', '', trim((string) $value)));
-                $value = $cleaned !== '' ? $cleaned : 'INV';
+            foreach ($taxKeys as $key) {
+                $value = $state[$key] ?? null;
+                if ($key === 'is_pkp') {
+                    $value = $value ? 1 : 0;
+                } elseif ($key === 'invoice_prefix') {
+                    $cleaned = strtoupper((string) preg_replace('/[^A-Za-z0-9\-]/', '', trim((string) $value)));
+                    $value = $cleaned !== '' ? $cleaned : 'INV';
+                }
+
+                Setting::query()->updateOrCreate(
+                    ['key' => $key],
+                    [
+                        'display_name' => ucwords(str_replace('_', ' ', $key)),
+                        'value' => $value,
+                        'locked' => true,
+                    ],
+                );
             }
+        });
 
-            Setting::query()->updateOrCreate(
-                ['key' => $key],
-                [
-                    'display_name' => ucwords(str_replace('_', ' ', $key)),
-                    'value' => $value,
-                    'locked' => true,
-                ],
-            );
+        // After the commit, so a read during the save cannot cache the old value.
+        foreach ($taxKeys as $key) {
             Cache::forget("shopper-setting.{$key}");
         }
-
-        parent::store();
     }
 }

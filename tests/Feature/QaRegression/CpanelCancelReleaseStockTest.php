@@ -18,6 +18,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShipmentStatus;
@@ -112,6 +113,25 @@ final class CpanelCancelReleaseStockTest extends TestCase
         $this->assertSame(10, $this->stock());
     }
 
+    public static function settledPayments(): array
+    {
+        return [[PaymentStatus::Paid], [PaymentStatus::PartiallyRefunded], [PaymentStatus::Refunded]];
+    }
+
+    #[DataProvider('settledPayments')]
+    public function test_local_expiry_does_not_release_stock_after_settlement(PaymentStatus $status): void
+    {
+        $order = $this->order('manual', PaymentStatus::Pending, OrderStatus::New);
+        $order->update(['payment_status' => $status, 'status' => OrderStatus::Processing]);
+
+        resolve(CancelOrderWithProviders::class)->expireLocally($order->refresh());
+
+        $this->assertSame(OrderStatus::Processing, $order->refresh()->status);
+        $this->assertSame($status, $order->payment_status);
+        $this->assertSame(8, $this->stock());
+        $this->assertSame(0, $this->cancelledNotifications($order));
+    }
+
     public function test_cpanel_archive_of_unpaid_manual_order_releases_stock_once(): void
     {
         $order = $this->order('manual', PaymentStatus::Pending, OrderStatus::New);
@@ -153,6 +173,19 @@ final class CpanelCancelReleaseStockTest extends TestCase
         $this->assertSame(OrderStatus::Cancelled, $order->refresh()->status);
         $this->assertSame(8, $this->stock(), 'a parcel with an AWB already left the warehouse');
         $this->assertSame('in_transit', OrderShipment::query()->where('order_id', $order->id)->value('status'));
+    }
+
+    public function test_cancel_keeps_the_stock_of_a_parcel_the_courier_already_has_without_a_resi(): void
+    {
+        $order = $this->order('manual', PaymentStatus::Paid, OrderStatus::Processing);
+        OrderShipment::query()->where('order_id', $order->id)->update(['status' => 'picked_up']);
+
+        $this->assertTrue(resolve(CancelOrderWithProviders::class)->hasShipped($order));
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertSame(8, $this->stock(), 'the courier picked the goods up');
+        $this->assertSame('picked_up', OrderShipment::query()->where('order_id', $order->id)->value('status'));
     }
 
     public function test_release_merges_into_order_metadata_instead_of_wiping_it(): void
@@ -384,8 +417,9 @@ final class CpanelCancelReleaseStockTest extends TestCase
     private function cancelledNotifications(Order $order): int
     {
         return $this->customer->notifications()
-            ->where('data->order_id', $order->id)
-            ->where('data->type', OrderNotificationType::Cancelled->value)
+            ->get()
+            ->filter(static fn ($notification): bool => ($notification->data['order_id'] ?? null) === (int) $order->id
+                && ($notification->data['type'] ?? null) === OrderNotificationType::Cancelled->value)
             ->count();
     }
 }
@@ -426,7 +460,7 @@ final class ExpiringPayDriver extends Driver implements ExpiresPayments, Reconci
         return true;
     }
 
-    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired'): Order
+    public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired', bool $onlyWhileAwaitingPayment = true): Order
     {
         $order->forceFill([
             'status' => OrderStatus::Cancelled,

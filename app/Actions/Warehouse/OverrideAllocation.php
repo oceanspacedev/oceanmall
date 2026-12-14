@@ -17,6 +17,7 @@ use App\Shipping\SelectedRate;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use App\Support\ShipmentItemValue;
+use App\Support\StockLock;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection;
@@ -46,6 +47,10 @@ final class OverrideAllocation
             $affectedShipmentIds = $this->affectedShipmentIds($order, $normalizedMoves);
 
             $this->ensureShipmentsCanBeChanged($affectedShipmentIds, $sourceShipmentIds);
+            // Every moved row at once, in the store's stock lock order, before
+            // any stock is read: an order of the same goods waits at the
+            // first one holding none (StockLock).
+            StockLock::hold(array_map(fn (array $move): Model => $this->purchasable($move['purchasable_type'], $move['purchasable_id']), $normalizedMoves));
             $this->ensureDestinationStock($order, $normalizedMoves);
 
             $cleanReason = is_string($reason) && trim($reason) !== '' ? trim($reason) : null;
@@ -340,7 +345,7 @@ final class OverrideAllocation
     private function purchasable(string $purchasableType, int $purchasableId): Model
     {
         $class = Relation::getMorphedModel($purchasableType) ?? $purchasableType;
-        $model = app($class)->newQuery()->lockForUpdate()->find($purchasableId);
+        $model = app($class)->newQuery()->find($purchasableId);
 
         if (! $model instanceof Model) {
             throw ValidationException::withMessages([
@@ -478,6 +483,7 @@ final class OverrideAllocation
                 resolve(BuildShippingPackages::class)->handleFromLines($lines),
                 (int) $shipment->inventory_id,
                 ShipmentItemValue::forOrder($order, $lines),
+                (string) $order->currency_code,
             );
 
             $rate = $this->selectRate($rates, $shipment);

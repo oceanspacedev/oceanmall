@@ -31,18 +31,18 @@ final class DirectRateCallTest extends TestCase
         parent::setUp();
 
         config()->set('komerce.shipping_cost_api_key', 'test-cost-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
         config()->set('shopper.shipping.drivers.rajaongkir.enabled', true);
 
         Http::fake([
-            'https://shipping.example.test/api/v1/destination/domestic-destination*' => Http::response([
+            'https://shipping.example.invalid/api/v1/destination/domestic-destination*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     ['id' => 17500, 'label' => 'KESAMBI, CIREBON', 'zip_code' => '45131'],
                     ['id' => 17547, 'label' => 'HARJAMUKTI, CIREBON', 'zip_code' => '45153'],
                 ],
             ]),
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200, 'message' => 'Success'],
                 'data' => [[
                     'name' => 'Jalur Nugraha Ekakurir (JNE)',
@@ -92,7 +92,7 @@ final class DirectRateCallTest extends TestCase
     {
         config()->set('komerce.shipping_cost_api_key', '');
         config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         config()->set('shopper.shipping.drivers.komerce.enabled', true);
 
         $inventory = Inventory::query()->where('is_default', true)->firstOrFail();
@@ -101,13 +101,13 @@ final class DirectRateCallTest extends TestCase
         resolve(InventoryOrigins::class)->put($inventory, 'komerce', '17248');
 
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/destination/search*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     ['id' => 17547, 'label' => 'HARJAMUKTI, CIREBON', 'zip_code' => '45153'],
                 ],
             ]),
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'calculate_reguler' => [

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Form, Head } from '@inertiajs/vue3';
+import { Form, Head, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import AuthPasswordField from '@/components/auth/auth-password-field.vue';
 import AuthSubmitButton from '@/components/auth/auth-submit-button.vue';
@@ -20,6 +20,8 @@ defineOptions({
         actionHref: login.url(),
     },
 });
+
+const legal = computed(() => usePage().props.shop?.legal ?? null);
 
 const firstName = ref('');
 const lastName = ref('');
@@ -116,5 +118,20 @@ const canSubmit = computed(
             :processing="processing"
             data-test="register-user-button"
         />
+
+        <p
+            v-if="legal"
+            class="text-center text-[12px] leading-5 text-muted-foreground"
+        >
+            Dengan mendaftar, kamu menyetujui
+            <a :href="legal.terms" class="font-semibold text-[var(--om-navy)]"
+                >Syarat &amp; Ketentuan</a
+            >
+            dan
+            <a :href="legal.privacy" class="font-semibold text-[var(--om-navy)]"
+                >Kebijakan Privasi</a
+            >
+            OceanMall.
+        </p>
     </Form>
 </template>

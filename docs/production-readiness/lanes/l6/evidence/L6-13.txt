@@ -1,0 +1,9 @@
+# L6-13  2026-12-11T07:19:07Z
+# commit 3bda2f1
+# database oceanmall_l6_probe (PostgreSQL 17, container oceanmall-qa-pg), cache redis, app http://127.0.0.1:8168, fake Komerce http://127.0.0.1:8169
+
+14:19:10.169  Loopback VA settled for ORD-20261211-000112: {"ok":true,"status":"PAID"}
+{"http":200,"body":{"status":"handled"}}
+{"refund":7}
+    reconcile: {"verdict":"cancelled_order"}
+{"order":"ORD-20261211-000112","status":"processing","payment_status":"refunded","price_amount":115000,"discount_id":null,"payment_ref":"L6PAY-73-16a105","stock_released_at":null,"transactions":[{"ref":"L6PAY-73-16a105","type":"capture","status":"success","amount":115000},{"ref":"refund-ORD-20261211-000112-1796973550","type":"refund","status":"success","amount":115000}],"disputes":[],"stock_movements":[{"stockable_id":175,"quantity":-1,"event":"Dipesan untuk pesanan"}],"invoice_number":"INV-202612-00021","notifications":["awaiting_payment","paid"]}

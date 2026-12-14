@@ -2,13 +2,25 @@
 
 namespace Tests;
 
+use App\Actions\Checkout\FetchDeliveryRates;
+use App\DTO\AllocationPlan;
 use App\Integrations\Komerce\KomerceAddon;
+use App\Models\CartCheckout;
+use App\Shipping\SelectedRate;
+use App\Support\CartPricing;
+use App\Support\WebCart;
+use Database\Seeders\GranularPermissionsSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Laravel\Fortify\Features;
+use Shopper\Cart\CartSessionManager;
+use Shopper\Cart\Models\Cart;
+use Shopper\Core\Models\Carrier;
+use Shopper\Core\Models\CarrierOption;
+use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Setting;
-use Database\Seeders\GranularPermissionsSeeder;
+use Shopper\Core\Models\Zone;
 use Shopper\Database\Seeders\PermissionRoleTableSeeder;
 use Shopper\Database\Seeders\PermissionsTableSeeder;
 use Spatie\Permission\Models\Role;
@@ -67,6 +79,126 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
+     * The total web checkout shows for this test's session, which place order
+     * posts as expected_total: the cart's total plus the picked delivery.
+     */
+    protected function checkoutTotal(): int
+    {
+        $cart = resolve(CartSessionManager::class)->current();
+
+        if ($cart === null) {
+            return 0;
+        }
+
+        $shipping = (int) data_get(CartCheckout::of($cart)->shipping_option, '0.price', 0);
+
+        return $cart->lines->isEmpty()
+            ? $shipping
+            : (int) resolve(CartPricing::class)->quote($cart)->total + $shipping;
+    }
+
+    /**
+     * The store sells in rupiah, as production does (one zone, Indonesia,
+     * IDR): shopper_currency() is IDR from here on. Freight is offered only
+     * in the cart's currency, so a fixture of Indonesian couriers sells to
+     * rupiah carts.
+     */
+    protected function sellInRupiah(): Currency
+    {
+        $idr = Currency::query()->where('code', 'IDR')->first()
+            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        Setting::query()->updateOrCreate(['key' => 'default_currency_id'], ['value' => $idr->id]);
+        Cache::forget('shopper-setting.default_currency_id');
+        Cache::forget('shopper-setting.default_currency');
+
+        return $idr;
+    }
+
+    /**
+     * The id of the cart a web page loaded now shows (null when it shows
+     * none), which a cart-wide write from that page sends as `cart_id`
+     * (WebCart::shown()).
+     */
+    protected function shownCartId(): ?int
+    {
+        return resolve(WebCart::class)->current()?->id;
+    }
+
+    /**
+     * The checkout version a checkout page loaded now shows for the
+     * session's cart (CartCheckout::version()), which place order sends back.
+     */
+    protected function checkoutRevision(): string
+    {
+        $cart = resolve(CartSessionManager::class)->current();
+
+        return $cart === null ? '' : CartCheckout::of($cart)->version();
+    }
+
+    /**
+     * The checkout stored for a cart (by default the session's, else the
+     * only open one): address, picked delivery and plan.
+     *
+     * @return array<string, mixed>
+     */
+    protected function cartCheckout(?Cart $cart = null): array
+    {
+        $cart ??= resolve(CartSessionManager::class)->current() ?? Cart::query()->whereNull('completed_at')->sole();
+
+        return CartCheckout::of($cart)->checkout();
+    }
+
+    /**
+     * Stores a checkout for the cart as checkout would: the address saved,
+     * then the delivery picked for it. Returns it with its payment, as place
+     * order hands it to CreateOrder.
+     *
+     * @param  array<string, mixed>  $checkout  shipping_address, shipping_option, shipping_options_by_shipment, allocation_plan, payment
+     * @return array<string, mixed>
+     */
+    protected function storeCheckout(Cart $cart, array $checkout): array
+    {
+        if (is_array($checkout['shipping_address'] ?? null)) {
+            CartCheckout::saveAddress($cart, $checkout['shipping_address']);
+        }
+
+        if (array_intersect_key($checkout, ['shipping_option' => true, 'shipping_options_by_shipment' => true, 'allocation_plan' => true]) !== []) {
+            $this->assertTrue(CartCheckout::of($cart)->pickDelivery(
+                $checkout['shipping_option'] ?? [],
+                $checkout['shipping_options_by_shipment'] ?? [],
+                AllocationPlan::from($checkout['allocation_plan'] ?? null),
+            ), 'The delivery is stored for the address.');
+        }
+
+        return [...CartCheckout::of($cart)->checkout(), ...array_intersect_key($checkout, ['payment' => true])];
+    }
+
+    /**
+     * A store delivery option (a manual carrier's zone option) at this price,
+     * as checkout stores the buyer's pick of it: the order places only a
+     * delivery checkout offers.
+     *
+     * @return array<string, mixed>
+     */
+    protected function pickedStoreOption(Zone $zone, int $countryId, int $price): array
+    {
+        $carrier = Carrier::query()->create(['slug' => 'kurir-toko', 'name' => 'Kurir Toko', 'driver' => 'manual', 'is_enabled' => true]);
+        $zone->carriers()->attach($carrier->id);
+        $option = CarrierOption::query()->create([
+            'carrier_id' => $carrier->id,
+            'zone_id' => $zone->id,
+            'name' => 'Reguler',
+            'price' => $price,
+            'is_enabled' => true,
+        ]);
+
+        $quoted = SelectedRate::pick(resolve(FetchDeliveryRates::class)->handle(['country_id' => $countryId], []), $option->id);
+        $this->assertIsArray($quoted, 'Checkout offers the store option.');
+
+        return SelectedRate::fromQuote($quoted);
+    }
+
+    /**
      * Seed Shopper settings + permissions so /cpanel Dashboard middleware passes
      * for admins and fails cleanly (403) for non-admins.
      */
@@ -96,7 +228,7 @@ abstract class TestCase extends BaseTestCase
     protected function fakeKomercePaymentHttp(array $routes = []): void
     {
         Http::fake(array_merge([
-            'https://payment.example.test/user/api/v1/user/methods' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/methods' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     [
@@ -104,7 +236,7 @@ abstract class TestCase extends BaseTestCase
                         'bank_code' => 'BCA',
                         'min_amount' => 10000,
                         'max_amount' => 999999999,
-                        'logo_url' => 'https://example.test/bca.png',
+                        'logo_url' => 'https://example.invalid/bca.png',
                     ],
                     [
                         'payment_type' => 'qris',

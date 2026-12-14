@@ -8,12 +8,15 @@ use App\Actions\Checkout\BuildShippingPackages;
 use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Checkout\FetchPaymentMethods;
 use App\Actions\CreateOrder;
+use App\CheckoutSession;
 use App\Integrations\Komerce\Actions\Payment\CreateKomercePayment;
 use App\Integrations\Komerce\Actions\Payment\MarkOrderPaidFromKomerce;
 use App\Integrations\Komerce\Exceptions\KomercePaidAfterCancellation;
 use App\Integrations\Komerce\Jobs\CreateRajaOngkirDeliveryForShipment;
 use App\Integrations\Komerce\Support\KomerceCapabilities;
 use App\Jobs\FulfillOrderShipment;
+use App\Models\CartCheckout;
+use App\Models\PaymentDispute;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
@@ -63,7 +66,7 @@ final class KomerceCheckoutTest extends TestCase
     private function komerceFakeConfig(): void
     {
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('komerce.webhook_secret', 'webhook-secret');
         config()->set('shopper.payment.drivers.stripe.enabled', false);
     }
@@ -87,7 +90,7 @@ final class KomerceCheckoutTest extends TestCase
         return [$country, $zone, $paymentMethod];
     }
 
-    private function makeCheckoutSession(int $countryId, int $paymentMethodId, array $extra = []): array
+    private function makeCheckout(int $countryId, int $paymentMethodId, array $extra = []): array
     {
         return [
             'shipping_address' => [
@@ -119,6 +122,25 @@ final class KomerceCheckoutTest extends TestCase
                     'title' => 'BCA Virtual Account',
                 ], $extra),
             ],
+        ];
+    }
+
+    /**
+     * Stores the checkout on the cart (the session's cart when none is given)
+     * and returns the session that picked its payment method.
+     *
+     * @param  array<string, mixed>  $checkout
+     * @return array<string, mixed>
+     */
+    private function withCheckout(?Cart $cart, array $checkout): array
+    {
+        $cart ??= cartSession();
+        $this->storeCheckout($cart, $checkout);
+
+        return [
+            config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
+            CheckoutSession::PAYMENT => $checkout['payment'],
+            CheckoutSession::PAYMENT_FOR => CartCheckout::of($cart)->version(),
         ];
     }
 
@@ -178,6 +200,8 @@ final class KomerceCheckoutTest extends TestCase
             'unit_price_amount' => 100000,
         ]);
 
+        $session = $this->withCheckout($cart, $this->makeCheckout($country->id, $paymentMethod->id));
+
         $this->app->instance(BuildShippingPackages::class, new class
         {
             public function handle(): array
@@ -205,9 +229,9 @@ final class KomerceCheckoutTest extends TestCase
         });
         $this->app->instance(CartManager::class, new class
         {
-            public function calculate(Cart $cart): array
+            public function calculate(Cart $cart): object
             {
-                return [
+                return (object) [
                     'total' => 100000,
                     'taxTotal' => 0,
                     'discountTotal' => 0,
@@ -216,10 +240,7 @@ final class KomerceCheckoutTest extends TestCase
         });
 
         $this->actingAs($user)
-            ->withSession([
-                config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
-                'checkout' => $this->makeCheckoutSession($country->id, $paymentMethod->id),
-            ])
+            ->withSession($session)
             ->get(route('shop.checkout.index', ['step' => 3]), ['X-Inertia' => 'true'])
             ->assertOk()
             ->assertHeader('X-Inertia', 'true')
@@ -263,7 +284,7 @@ final class KomerceCheckoutTest extends TestCase
         });
 
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-VA-001',
@@ -275,12 +296,14 @@ final class KomerceCheckoutTest extends TestCase
             ]),
         ]);
 
-        $session = ['checkout' => $this->makeCheckoutSession($country->id, $paymentMethod->id)];
+        $session = $this->withCheckout(null, $this->makeCheckout($country->id, $paymentMethod->id));
 
         $response = $this->actingAs($user)
             ->withSession($session)
             ->post(route('shop.checkout.place-order'), [
+                'checkout_revision' => $this->checkoutRevision(),
                 'payment_method_id' => $paymentMethod->id,
+                'expected_total' => $this->checkoutTotal(),
             ]);
 
         $response->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
@@ -339,7 +362,7 @@ final class KomerceCheckoutTest extends TestCase
         });
 
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-QRIS-001',
@@ -350,17 +373,17 @@ final class KomerceCheckoutTest extends TestCase
             ]),
         ]);
 
-        $session = [
-            'checkout' => $this->makeCheckoutSession($country->id, $paymentMethod->id, [
-                'payment_type' => 'qris',
-                'channel_code' => null,
-            ]),
-        ];
+        $session = $this->withCheckout(null, $this->makeCheckout($country->id, $paymentMethod->id, [
+            'payment_type' => 'qris',
+            'channel_code' => null,
+        ]));
 
         $response = $this->actingAs($user)
             ->withSession($session)
             ->post(route('shop.checkout.place-order'), [
+                'checkout_revision' => $this->checkoutRevision(),
                 'payment_method_id' => $paymentMethod->id,
+                'expected_total' => $this->checkoutTotal(),
             ]);
 
         $response->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
@@ -406,7 +429,7 @@ final class KomerceCheckoutTest extends TestCase
         });
 
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-E2E-001',
@@ -416,7 +439,7 @@ final class KomerceCheckoutTest extends TestCase
                     'amount' => 175000,
                 ],
             ]),
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-E2E-001' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-E2E-001' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-E2E-001',
@@ -428,8 +451,8 @@ final class KomerceCheckoutTest extends TestCase
 
         // Step 1: place order
         $this->actingAs($user)
-            ->withSession(['checkout' => $this->makeCheckoutSession($country->id, $paymentMethod->id)])
-            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $paymentMethod->id])
+            ->withSession($this->withCheckout(null, $this->makeCheckout($country->id, $paymentMethod->id)))
+            ->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $paymentMethod->id, 'expected_total' => $this->checkoutTotal()])
             ->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
 
         $this->assertDatabaseHas(
@@ -489,13 +512,13 @@ final class KomerceCheckoutTest extends TestCase
             'quantity' => 1,
             'unit_price_amount' => 5000,
         ]);
-        $session = $this->makeCheckoutSession($country->id, $paymentMethod->id);
+        $session = $this->makeCheckout($country->id, $paymentMethod->id);
         $session['shipping_option'][0]['price'] = 0;
 
         $this->actingAs($user)
-            ->withSession(['checkout' => $session, config('shopper.cart.session.key', 'shopper_cart') => $cart->id])
+            ->withSession($this->withCheckout($cart, $session))
             ->from(route('shop.checkout.index'))
-            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $paymentMethod->id])
+            ->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $paymentMethod->id, 'expected_total' => $this->checkoutTotal()])
             ->assertRedirect(route('shop.checkout.index'))
             ->assertSessionHasErrors('payment');
 
@@ -528,7 +551,7 @@ final class KomerceCheckoutTest extends TestCase
             'status' => TransactionStatus::Pending,
         ]);
 
-        $status = 'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-RETRY-1';
+        $status = 'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-RETRY-1';
         $callback = ['payment_id' => 'KOMPAY-RETRY-1', 'order_id' => 'ORD-TEST-RETRY', 'status' => 'PAID', 'amount' => 175000];
 
         // The status API is down: the callback must come again.
@@ -608,7 +631,7 @@ final class KomerceCheckoutTest extends TestCase
     public function test_fetch_payment_methods_includes_stripe_when_enabled(): void
     {
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('shopper.payment.drivers.stripe.enabled', true);
         config()->set('shopper.stripe.secret_key', 'sk_test_oceanmall');
         // One gateway sells at a time; next to a keyed Komerce, Stripe has to
@@ -665,7 +688,7 @@ final class KomerceCheckoutTest extends TestCase
         config()->set('shopper.stripe.secret_key', 'sk_test_oceanmall');
         config()->set('shopper.payment.provider', 'stripe');
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         $this->fakeKomercePaymentHttp();
 
         $user = User::factory()->create();
@@ -677,17 +700,15 @@ final class KomerceCheckoutTest extends TestCase
         $stripeMethod = PaymentMethod::factory()->create(['driver' => 'stripe', 'is_enabled' => true]);
         $zone->paymentMethods()->attach($stripeMethod->id);
 
-        $session = [
-            'checkout' => [
-                'shipping_address' => ['country_id' => $country->id, 'first_name' => 'Test', 'last_name' => 'User', 'street_address' => 'Jl. 1', 'postal_code' => '10110', 'city' => 'Jakarta'],
-                'shipping_option' => [['id' => 'JNE-REG', 'name' => 'JNE', 'price' => 15000]],
-                'payment' => [['id' => $stripeMethod->id, 'driver' => 'stripe', 'title' => 'Stripe']],
-            ],
-        ];
+        $session = $this->withCheckout(null, [
+            'shipping_address' => ['country_id' => $country->id, 'first_name' => 'Test', 'last_name' => 'User', 'street_address' => 'Jl. 1', 'postal_code' => '10110', 'city' => 'Jakarta'],
+            'shipping_option' => [['id' => 'JNE-REG', 'name' => 'JNE', 'price' => 15000]],
+            'payment' => [['id' => $stripeMethod->id, 'driver' => 'stripe', 'title' => 'Stripe']],
+        ]);
 
         $this->actingAs($user)
             ->withSession($session)
-            ->post(route('shop.checkout.place-order'), ['payment_method_id' => $stripeMethod->id])
+            ->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $stripeMethod->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasErrors('payment');
     }
 
@@ -711,7 +732,7 @@ final class KomerceCheckoutTest extends TestCase
         $this->makeOrderPayable($order);
 
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-ACTION-001',
@@ -786,7 +807,7 @@ final class KomerceCheckoutTest extends TestCase
         $this->makeOrderPayable($vaOrder);
 
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::sequence()
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::sequence()
                 ->push([
                     'meta' => ['message' => 'success create payment', 'code' => 200, 'status' => 'success'],
                     'data' => [
@@ -880,18 +901,20 @@ final class KomerceCheckoutTest extends TestCase
 
         // Komerce payment creation fails (e.g. gateway error)
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'meta' => ['status' => 'error', 'code' => 500, 'message' => 'Gateway unavailable.'],
                 'data' => ['payment_id' => ''],
             ], 200),
         ]);
 
-        $session = ['checkout' => $this->makeCheckoutSession($country->id, $paymentMethod->id)];
+        $session = $this->withCheckout(null, $this->makeCheckout($country->id, $paymentMethod->id));
 
         $response = $this->actingAs($user)
             ->withSession($session)
             ->post(route('shop.checkout.place-order'), [
+                'checkout_revision' => $this->checkoutRevision(),
                 'payment_method_id' => $paymentMethod->id,
+                'expected_total' => $this->checkoutTotal(),
             ]);
 
         // Order exists — send customer to account order so they can retry payment.
@@ -919,7 +942,7 @@ final class KomerceCheckoutTest extends TestCase
         $this->makeOrderPayable($order);
 
         $this->fakeKomercePaymentHttp([
-            'https://payment.example.test/user/api/v1/user/payment/create' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'meta' => [
                     'status' => 'error',
                     'code' => 400,
@@ -979,7 +1002,7 @@ final class KomerceCheckoutTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-LATE-PAID' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-LATE-PAID' => Http::response([
                 'success' => true,
                 'data' => ['payment_id' => 'KOMPAY-LATE-PAID', 'status' => 'EXPIRED', 'amount' => 100000],
             ]),
@@ -1019,7 +1042,7 @@ final class KomerceCheckoutTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-PAID-AFTER-CANCEL' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-PAID-AFTER-CANCEL' => Http::response([
                 'success' => true,
                 'data' => ['payment_id' => 'KOMPAY-PAID-AFTER-CANCEL', 'status' => 'PAID', 'amount' => 100000],
             ]),
@@ -1036,6 +1059,42 @@ final class KomerceCheckoutTest extends TestCase
             fn (KomercePaidAfterCancellation $e): bool => $e->orderNumber === 'ORD-PAID-AFTER-CANCEL'
                 && $e->paymentId === 'KOMPAY-PAID-AFTER-CANCEL',
         );
+    }
+
+    public function test_money_after_cancellation_without_a_verified_amount_is_recorded_as_unknown_not_the_order_total(): void
+    {
+        $this->komerceFakeConfig();
+        Bus::fake();
+        Exceptions::fake();
+
+        $order = Order::factory()->create([
+            'number' => 'ORD-PAID-AFTER-CANCEL-NO-AMOUNT',
+            'price_amount' => 100000,
+            'currency_code' => 'IDR',
+            'payment_status' => PaymentStatus::Voided,
+            'status' => OrderStatus::Cancelled,
+        ]);
+
+        PaymentTransaction::query()->create([
+            'order_id' => $order->id,
+            'driver' => 'komerce',
+            'type' => TransactionType::Initiate,
+            'status' => TransactionStatus::Failed,
+            'amount' => 100000,
+            'currency_code' => 'IDR',
+            'reference' => 'KOMPAY-NO-AMOUNT',
+        ]);
+
+        $answer = ['success' => true, 'data' => ['payment_id' => 'KOMPAY-NO-AMOUNT', 'status' => 'PAID']];
+        Http::fake([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-NO-AMOUNT' => Http::response($answer),
+        ]);
+
+        $this->assertSame('paid_after_cancel', resolve(MarkOrderPaidFromKomerce::class)->handle('KOMPAY-NO-AMOUNT'));
+
+        $dispute = PaymentDispute::query()->where('order_id', $order->id)->sole();
+        $this->assertSame([PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, null, 100000], [$dispute->type, $dispute->amount, $dispute->expected_amount]);
+        $this->assertSame($answer, $dispute->provider_payload);
     }
 
     public function test_401_and_403_payment_catalog_revocation_never_leaks_first_komerce_method(): void
@@ -1102,7 +1161,7 @@ final class KomerceCheckoutTest extends TestCase
 
             Http::swap(new Factory);
             Http::fake([
-                'https://payment.example.test/user/api/v1/user/methods' => Http::response($payload, $status),
+                'https://payment.example.invalid/user/api/v1/user/methods' => Http::response($payload, $status),
             ]);
 
             $methods = resolve(FetchPaymentMethods::class)->handle($country->id);
@@ -1122,10 +1181,7 @@ final class KomerceCheckoutTest extends TestCase
             Cache::flush();
             resolve(KomerceCapabilities::class)->forget();
             $this->actingAs($user)
-                ->withSession([
-                    config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
-                    'checkout' => $this->makeCheckoutSession($country->id, $manual->id),
-                ])
+                ->withSession($this->withCheckout($cart, $this->makeCheckout($country->id, $manual->id)))
                 ->get(route('shop.checkout.index', ['step' => 3]), ['X-Inertia' => 'true'])
                 ->assertOk()
                 ->assertJsonPath('props.paymentOptions.0.slug', 'cod')
@@ -1140,12 +1196,13 @@ final class KomerceCheckoutTest extends TestCase
                 ->assertJsonCount(1, 'data.payment_methods')
                 ->assertJsonPath('data.payment_methods.0.slug', 'cod');
 
-            // Case B: Payment API key set, QRISLY enabled -> VA #1 & #2 excluded, QRIS kept with 1k..100M bounds.
+            // Case B: Payment API key revoked, QRISLY enabled -> VA #1 & #2 excluded, QRIS kept through
+            // QRISLY with 1k..9,999,001 bounds (room for its unique code below the Rp10.000.000 cap).
             Cache::flush();
             resolve(KomerceCapabilities::class)->forget();
             config()->set('komerce.qrisly_api_key', 'qrisly-key');
             config()->set('komerce.qrisly_qris_id', '18');
-            config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+            config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
             $methodsWithQrisly = resolve(FetchPaymentMethods::class)->handle($country->id);
             $slugsWithQrisly = array_column($methodsWithQrisly, 'slug');
@@ -1153,7 +1210,7 @@ final class KomerceCheckoutTest extends TestCase
             $this->assertNotContains('komerce-va-bri', $slugsWithQrisly);
             $this->assertSame(['komerce-qris', 'cod'], $slugsWithQrisly);
             $this->assertSame(1000, $methodsWithQrisly[0]['min_amount']);
-            $this->assertSame(100_000_000, $methodsWithQrisly[0]['max_amount']);
+            $this->assertSame(9_999_001, $methodsWithQrisly[0]['max_amount']);
 
             Cache::flush();
             resolve(KomerceCapabilities::class)->forget();

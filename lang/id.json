@@ -27,7 +27,6 @@
     "No configured shipping provider can track this airway bill.": "Pelacakan otomatis tidak tersedia untuk pengiriman ini. Riwayat pengiriman diperbarui oleh toko.",
     "Not Found": "Tidak ditemukan",
     "of": "dari",
-    "Order creation failed after payment.": "Gagal membuat pesanan setelah pembayaran.",
     "Page Expired": "Halaman Kadaluwarsa",
     "Pagination Navigation": "Navigasi Paginasi",
     "Passkey not recognized. It may have been removed from your account.": "Passkey not recognized. It may have been removed from your account.",
@@ -47,6 +46,7 @@
     "Reset your password": "Setel ulang kata sandi Anda",
     "results": "hasil",
     "Selected option is no longer available.": "Opsi pengiriman yang dipilih sudah tidak tersedia.",
+    "The shipping price changed. Please select the delivery option again.": "Ongkos kirim kurir yang dipilih berubah. Pilih lagi opsi pengirimannya.",
     "Selected payment method is no longer available.": "Metode pembayaran yang dipilih sudah tidak tersedia.",
     "Server Error": "Terjadi Kesalahan Server",
     "Service Unavailable": "Layanan Tidak Tersedia",
@@ -98,5 +98,9 @@
     "You are receiving this email because we received a password reset request for your account.": "Anda menerima surel ini karena kami menerima permintaan pengaturan ulang kata sandi untuk akun anda.",
     "Your email address is not verified.": "Verifikasi alamat emailmu terlebih dahulu sebelum melanjutkan.",
     "Your order was placed but payment setup failed. You can retry payment from this order page.": "Pesanan sudah dibuat, tetapi pembayaran gagal disiapkan. Kamu bisa mencoba bayar lagi dari halaman pesanan ini.",
-    "Your payment is still being processed. Please wait a moment.": "Pembayaranmu masih diproses. Tunggu sebentar, ya."
+    "Your payment is still being processed. Please wait a moment.": "Pembayaranmu masih diproses. Tunggu sebentar, ya.",
+    "Please select a delivery option first.": "Pilih opsi pengiriman dulu.",
+    "Some products in your cart are no longer available. Please update your cart.": "Sebagian produk di keranjangmu sudah tidak tersedia. Perbarui keranjang lalu coba lagi.",
+    "Some products in your cart are no longer published. Please update your cart.": "Sebagian produk di keranjangmu sudah tidak dijual. Perbarui keranjang lalu coba lagi.",
+    "Unable to search destinations right now.": "Pencarian alamat tujuan sedang bermasalah. Coba lagi sebentar."
 }

@@ -1,0 +1,6 @@
+# scripts/qa/reconcile.php after the change, run on a scratch copy against oceanmall_candidate (pgsql, read-only)
+# with ORD-20261212-000079's price raised by 1 and one stderr line per order showing the tax classification.
+ORD-20261211-000061..078, 083, 084: added=no, expected == price (tax inside the prices, PPN-inclusive zone)
+ORD-20261212-000079 tax_amount=12210 added=yes expected=132210 price=132211
+ORDER_TOTAL order ORD-20261212-000079: price 132211 but items - discounts + shipping + tax 12210 = 132210 [app/Actions/CreateOrder.php:148]
+reconcile: 21 order(s) checked on pgsql, 1 violation(s)

@@ -280,11 +280,11 @@ final class ModuleCoexistenceTest extends TestCase
     public function test_local_logo_sources_of_every_module_win_over_a_provider_cdn(): void
     {
         $logos = new CarrierLogos;
-        $logos->extend(static fn (string $slug): ?string => 'https://cdn.example.test/'.$slug.'.png', remote: true);
+        $logos->extend(static fn (string $slug): ?string => 'https://cdn.example.invalid/'.$slug.'.png', remote: true);
         $logos->extend(static fn (string $slug): ?string => $slug === 'zz-courier' ? '/images/couriers/zz.svg' : null);
 
         $this->assertSame('/images/couriers/zz.svg', $logos->forCode('zz-courier'));
-        $this->assertSame('https://cdn.example.test/zz-other.png', $logos->forCode('zz-other'));
+        $this->assertSame('https://cdn.example.invalid/zz-other.png', $logos->forCode('zz-other'));
     }
 
     public function test_kiriminaja_tracks_another_providers_shipment_by_awb_only(): void

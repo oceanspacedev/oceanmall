@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Checkout;
 
-use App\CheckoutSession;
 use App\Models\Product;
 use App\Models\User;
 use App\Shipping\AddressDestination;
@@ -44,12 +43,12 @@ final class WebCheckoutParityTest extends TestCase
 
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
         config()->set('komerce.enabled', true);
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         $user = User::factory()->create();
 
         Http::fake([
-            'https://shipping.example.test/api/v1/destination/domestic-destination*' => Http::sequence()
+            'https://shipping.example.invalid/api/v1/destination/domestic-destination*' => Http::sequence()
                 ->push(['meta' => ['code' => 500, 'message' => 'Internal server error']], 500)
                 ->push(['meta' => ['code' => 429, 'message' => 'Daily limit exceeded']], 429),
         ]);
@@ -75,7 +74,7 @@ final class WebCheckoutParityTest extends TestCase
 
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
         config()->set('komerce.enabled', true);
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         $currency = Currency::query()->where('code', 'IDR')->first()
             ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
@@ -139,7 +138,7 @@ final class WebCheckoutParityTest extends TestCase
         resolve(ShippingQuoteContext::class)->markFailure('rajaongkir', ShippingQuoteFailure::QUOTA, 'Stale quota');
 
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::sequence()
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::sequence()
                 ->push([
                     'meta' => ['code' => 200, 'message' => 'Success'],
                     'data' => [
@@ -158,22 +157,26 @@ final class WebCheckoutParityTest extends TestCase
                 ], 500),
         ]);
 
+        $this->storeCheckout($cart, [
+            'shipping_address' => [
+                'first_name' => 'Budi',
+                'last_name' => 'Santoso',
+                'street_address' => 'Jl. Melawai 1',
+                'city' => 'Jakarta Selatan',
+                'postal_code' => '12190',
+                'state' => 'DKI Jakarta',
+                'phone_number' => '081234567890',
+                'country_id' => $country->id,
+                AddressDestination::ID => '152',
+                AddressDestination::LABEL => 'Senayan, Kebayoran Baru',
+                AddressDestination::DRIVER => 'rajaongkir',
+            ],
+        ]);
+
         $this->actingAs($user)
             ->withSession([
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
                 'zone_country_code' => 'ID',
-                CheckoutSession::SHIPPING_ADDRESS => [
-                    'first_name' => 'Budi',
-                    'last_name' => 'Santoso',
-                    'street_address' => 'Jl. Melawai 1',
-                    'city' => 'Jakarta Selatan',
-                    'postal_code' => '12190',
-                    'state' => 'DKI Jakarta',
-                    'country_id' => $country->id,
-                    AddressDestination::ID => '152',
-                    AddressDestination::LABEL => 'Senayan, Kebayoran Baru',
-                    AddressDestination::DRIVER => 'rajaongkir',
-                ],
             ])
             ->get(route('shop.checkout.index'))
             ->assertOk()

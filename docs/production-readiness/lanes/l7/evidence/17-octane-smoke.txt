@@ -1,0 +1,66 @@
+# L7-015 bounded smoke on Octane FrankenPHP --workers=1, PostgreSQL oceanmall_l7_parity, Redis
+# Not a load test. 4 in flight, 8 requests per path after one warmup each.
+# Search is throttled at 30/min; this stays under that.
+# Host load average at the end of the run: 19.92 16.79 12.31. One FrankenPHP worker.
+# Warmup (not in the percentiles): / 1131ms, category 415ms, product 151ms, search 82ms, cart 6ms. All 200.
+
+{
+  "base": "http://127.0.0.1:8171",
+  "workers": 1,
+  "concurrency": 4,
+  "per_path": 8,
+  "elapsed_s": 9.02,
+  "errors": 0,
+  "paths": [
+    {
+      "path": "/",
+      "n": 8,
+      "statuses": {
+        "200": 8
+      },
+      "p50_ms": 2023.2,
+      "p95_ms": 2108.1,
+      "max_ms": 2108.1
+    },
+    {
+      "path": "/categories/aksesoris",
+      "n": 8,
+      "statuses": {
+        "200": 8
+      },
+      "p50_ms": 1771.9,
+      "p95_ms": 1921.7,
+      "max_ms": 1921.7
+    },
+    {
+      "path": "/shop/minimo-kabel-data-4-in-1-240w-spiral-fragrance-edition",
+      "n": 8,
+      "statuses": {
+        "200": 8
+      },
+      "p50_ms": 461.4,
+      "p95_ms": 1339.8,
+      "max_ms": 1339.8
+    },
+    {
+      "path": "/search?q=minimo",
+      "n": 8,
+      "statuses": {
+        "200": 8
+      },
+      "p50_ms": 390.2,
+      "p95_ms": 430.0,
+      "max_ms": 430.0
+    },
+    {
+      "path": "/api/v1/cart",
+      "n": 8,
+      "statuses": {
+        "200": 8
+      },
+      "p50_ms": 4.2,
+      "p95_ms": 229.1,
+      "max_ms": 229.1
+    }
+  ]
+}

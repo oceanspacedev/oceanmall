@@ -1,0 +1,8 @@
+panel amount=NULL   shown="Nominal tidak diketahui"                     one-click-refund=none     payment_status=paid               dispute.amount=NULL errors={"disputeRefundAmounts.1":["Nominal refund wajib diisi."]}
+panel amount=0      shown="Nominal tidak diketahui"                     one-click-refund=none     payment_status=paid               dispute.amount=0 errors={"disputeRefundAmounts.1":["Nominal refund wajib diisi."]}
+panel amount=-1     shown="Nominal tidak diketahui"                     one-click-refund=none     payment_status=paid               dispute.amount=-1 errors={"disputeRefundAmounts.1":["Nominal refund wajib diisi."]}
+panel amount=150000 shown="Nominal: Rp 150.000"                         one-click-refund=150000   payment_status=refunded           dispute.amount=150000
+queue amount=NULL   shown="Nominal tidak diketahui Nilai pesanan Rp 150.000" one-click-refund=none     payment_status=paid               dispute.amount=NULL errors={"mountedActions.0.data.amount":["Nominal Refund wajib diisi."]}
+queue amount=0      shown="Nominal tidak diketahui Nilai pesanan Rp 150.000" one-click-refund=none     payment_status=paid               dispute.amount=0 errors={"mountedActions.0.data.amount":["Nominal Refund wajib diisi."]}
+queue amount=-1     shown="Nominal tidak diketahui Nilai pesanan Rp 150.000" one-click-refund=none     payment_status=paid               dispute.amount=-1 errors={"mountedActions.0.data.amount":["Nominal Refund wajib diisi."]}
+queue amount=150000 shown="Rp 150.000"                                  one-click-refund=150000   payment_status=refunded           dispute.amount=150000

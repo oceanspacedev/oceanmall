@@ -95,6 +95,57 @@ final class SelectedRate
     }
 
     /**
+     * The shipping_option a delivery split over several packages stores: the
+     * sum of the package rates, as `price` (what web checkout and the order
+     * read) and `amount` (what the app reads), like every other pick, in
+     * the currency of those rates (the cart's: only rates in it are offered).
+     *
+     * @return array<string, mixed>
+     */
+    public static function splitSummary(int $total, string $currency = 'IDR'): array
+    {
+        return [
+            'id' => 'split-shipment',
+            'name' => 'Split shipment',
+            'price' => $total,
+            'amount' => $total,
+            'service_code' => 'split-shipment',
+            'carrier_code' => 'multi',
+            'currency' => strtoupper($currency),
+            'estimated_days' => null,
+        ];
+    }
+
+    /**
+     * The currency a quoted or picked rate is priced in. Rates stored
+     * before they carried one were the rupiah of the Indonesian providers
+     * and store options (fromQuote() stored IDR for them).
+     *
+     * @param  array<string, mixed>  $rate
+     */
+    public static function currencyOf(array $rate): string
+    {
+        $currency = $rate['currency'] ?? $rate['currency_code'] ?? null;
+
+        return is_string($currency) && trim($currency) !== '' ? strtoupper(trim($currency)) : 'IDR';
+    }
+
+    /**
+     * A stored pick with both `price` and `amount`. Web split deliveries
+     * stored before splitSummary() kept only `price`, and the app reads
+     * `amount`: it showed them as free and its orders were refused.
+     *
+     * @param  array<string, mixed>  $rate
+     * @return array<string, mixed>
+     */
+    public static function priced(array $rate): array
+    {
+        $amount = (int) ($rate['amount'] ?? $rate['price'] ?? 0);
+
+        return [...$rate, 'price' => (int) ($rate['price'] ?? $amount), 'amount' => $amount];
+    }
+
+    /**
      * @param  array<string, mixed>  $row  One FetchDeliveryRates row
      * @return array<string, mixed>
      */

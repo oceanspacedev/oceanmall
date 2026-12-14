@@ -1,0 +1,80 @@
+=== 1. COST_AMOUNT HIDING AUDIT (Web HTML/Inertia & API v1) ===
+  WEB /               HTTP 200
+  COST_CHECK web:/                                        cost_amount_key=none secret_val=none
+  COST_CHECK web:/:var                                    cost_amount_key=none secret_val=none
+  WEB /shop           HTTP 200
+  COST_CHECK web:/shop                                    cost_amount_key=none secret_val=none
+  COST_CHECK web:/shop:var                                cost_amount_key=none secret_val=none
+  WEB /shop/std       HTTP 200
+  COST_CHECK web:/shop/std                                cost_amount_key=none secret_val=none
+  COST_CHECK web:/shop/std:var                            cost_amount_key=none secret_val=none
+  WEB /shop/var       HTTP 200
+  COST_CHECK web:/shop/var                                cost_amount_key=none secret_val=none
+  COST_CHECK web:/shop/var:var                            cost_amount_key=none secret_val=none
+  WEB /search         HTTP 200
+  COST_CHECK web:/search                                  cost_amount_key=none secret_val=none
+  COST_CHECK web:/search:var                              cost_amount_key=none secret_val=none
+  WEB /category       HTTP 200
+  COST_CHECK web:/category                                cost_amount_key=none secret_val=none
+  COST_CHECK web:/category:var                            cost_amount_key=none secret_val=none
+  WEB /collection     HTTP 200
+  COST_CHECK web:/collection                              cost_amount_key=none secret_val=none
+  COST_CHECK web:/collection:var                          cost_amount_key=none secret_val=none
+  API home            HTTP 200
+  COST_CHECK api:home                                     cost_amount_key=none secret_val=none
+  COST_CHECK api:home:var                                 cost_amount_key=none secret_val=none
+  API featured        HTTP 200
+  COST_CHECK api:featured                                 cost_amount_key=none secret_val=none
+  COST_CHECK api:featured:var                             cost_amount_key=none secret_val=none
+  API promo           HTTP 200
+  COST_CHECK api:promo                                    cost_amount_key=none secret_val=none
+  COST_CHECK api:promo:var                                cost_amount_key=none secret_val=none
+  API products        HTTP 200
+  COST_CHECK api:products                                 cost_amount_key=none secret_val=none
+  COST_CHECK api:products:var                             cost_amount_key=none secret_val=none
+  API std_pdp         HTTP 200
+  COST_CHECK api:std_pdp                                  cost_amount_key=none secret_val=none
+  COST_CHECK api:std_pdp:var                              cost_amount_key=none secret_val=none
+  API var_pdp         HTTP 200
+  COST_CHECK api:var_pdp                                  cost_amount_key=none secret_val=none
+  COST_CHECK api:var_pdp:var                              cost_amount_key=none secret_val=none
+  API search          HTTP 200
+  COST_CHECK api:search                                   cost_amount_key=none secret_val=none
+  COST_CHECK api:search:var                               cost_amount_key=none secret_val=none
+  API category        HTTP 200
+  COST_CHECK api:category                                 cost_amount_key=none secret_val=none
+  COST_CHECK api:category:var                             cost_amount_key=none secret_val=none
+  API collection      HTTP 200
+  COST_CHECK api:collection                               cost_amount_key=none secret_val=none
+  COST_CHECK api:collection:var                           cost_amount_key=none secret_val=none
+
+=== 2. ZERO-STOCK, LOW-STOCK, NO-PRICE, VARIANT PARENT GUARDS (API) ===
+  STD API price=175000 compare=225000 stock=5
+  NO_PRICE web HTTP 200, api HTTP 200
+  ADD NO_PRICE API: HTTP 422 {"message":"Harga produk belum tersedia."}
+  ADD ZERO_STOCK API: HTTP 422 {"message":"Stok tidak mencukupi."}
+  ADD VARIANT_PARENT_ONLY API: HTTP 422 {"message":"Pilih varian produk sebelum menambah ke keranjang."}
+  ADD LOW_STOCK(2) QTY=3 API: HTTP 422 {"message":"Stok tidak mencukupi."}
+  ADD LOW_STOCK(2) QTY=2 API: HTTP 200
+  ADD STD TO CART: HTTP 200 line_id=2
+  ADD STD WEB CART: HTTP 302
+
+=== 3. UNPUBLISH PRODUCT WHILE IN CART ===
+  UNPUBLISHED web PDP HTTP 404, api PDP HTTP 404, api search hits=0
+  CART AFTER UNPUBLISH: web HTTP 200, api HTTP 200
+  COST_CHECK web:/cart                                    cost_amount_key=none secret_val=none
+  COST_CHECK api:/cart                                    cost_amount_key=none secret_val=none
+  PATCH UNPUBLISHED LINE API (qty=2): HTTP 404 {
+    "message": "No query results for model [Shopper\\Cart\\Models\\CartLine] 2",
+    "exception": "Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException",
+    "file": 
+  UNPUBLISHED RELATED COUNT on std PDP API: 0
+DONE.
+=== 4. LIVE RE-VERIFICATION AFTER D-L3-008 + STORAGE + CATEGORY TOGGLE ===
+  PRODUCT IMAGE URL=http://127.0.0.1:8130/storage/25/minimo-kabel-data-4-in-1-240w-spiral-fragrance-edition-1.jpg HTTP=200
+  CLEAR CART: HTTP=200
+  ADD PUBLISHED STD TO API CART: HTTP=200 cart_id=7 line_id=8
+  PATCH UNPUBLISHED LINE API (qty=2): HTTP=422 body={"message":"Produk dalam keranjang sudah tidak dipublikasikan."}
+  CREATE_ORDER UNPUBLISHED: HTTP=422 msg=Some products in your cart are no longer published. Please update your cart.
+  DELETE UNPUBLISHED LINE API: HTTP=200
+  CATEGORY TOGGLE: enabled(web=200,api_listed=yes) disabled(web=404,api_listed=no)

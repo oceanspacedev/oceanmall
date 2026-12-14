@@ -35,6 +35,7 @@ Route::prefix('v1')->group(function (): void {
     Route::middleware('auth.optional')->group(function (): void {
         Route::get('cart', [CartController::class, 'show']);
         Route::post('cart/items', [CartController::class, 'add'])->middleware('throttle:mobile-cart');
+        Route::post('cart/buy-now', [CartController::class, 'buyNow'])->middleware('throttle:mobile-cart');
         Route::patch('cart/items/{line}', [CartController::class, 'update'])->middleware('throttle:mobile-cart')->whereNumber('line');
         Route::delete('cart/items/{line}', [CartController::class, 'destroy'])->whereNumber('line');
         Route::delete('cart', [CartController::class, 'clear']);
@@ -69,10 +70,10 @@ Route::prefix('v1')->group(function (): void {
             Route::post('orders/{number}/shipments/{shipment}/track', [OrderController::class, 'track'])
                 ->whereNumber('shipment')
                 ->middleware('throttle:shipment-track');
-            Route::post('orders/{number}/confirm-received', [OrderController::class, 'confirmReceived']);
-            Route::post('orders/{number}/cancel', [OrderController::class, 'cancel']);
-            Route::post('orders/{number}/returns', [OrderController::class, 'storeReturn']);
-            Route::post('orders/{number}/payment-proof', [OrderController::class, 'uploadProof']);
+            Route::post('orders/{number}/confirm-received', [OrderController::class, 'confirmReceived'])->middleware('throttle:order-action');
+            Route::post('orders/{number}/cancel', [OrderController::class, 'cancel'])->middleware('throttle:order-action');
+            Route::post('orders/{number}/returns', [OrderController::class, 'storeReturn'])->middleware('throttle:order-action');
+            Route::post('orders/{number}/payment-proof', [OrderController::class, 'uploadProof'])->middleware('throttle:order-action');
 
             Route::post('catalog/products/{slug}/reviews', [CatalogController::class, 'storeReview'])
                 ->middleware('throttle:mobile-review');

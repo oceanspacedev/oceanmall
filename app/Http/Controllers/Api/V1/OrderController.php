@@ -28,6 +28,7 @@ use App\Shipping\ShippingCapabilities;
 use App\Support\CarrierLogos;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\OrderPaymentType;
+use App\Support\OrderTotals;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -155,24 +156,7 @@ final class OrderController extends Controller
         $payments = resolve(PaymentActions::class);
         $paymentAction = $payments->forOrder($order);
         $presenter = resolve(CustomerCatalogPresenter::class);
-        $subtotal = (int) $order->items->sum(static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity);
-        $discountTotal = (int) $order->items->sum(static fn ($item): int => (int) $item->discount_amount);
-        $liveShipments = $orderShipments->reject(
-            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
-                || ShipmentMetadata::isSupersededByReship($shipment, $orderShipments),
-        );
-        $activeCost = (int) $liveShipments->sum(
-            static fn (OrderShipment $shipment): int => ShipmentMetadata::effectiveCost($shipment, $orderShipments),
-        );
-        $shippingTotal = ($liveShipments->isNotEmpty() && $activeCost > 0)
-            ? $activeCost
-            : ($orderShipments->isNotEmpty()
-                ? (int) $orderShipments
-                    ->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $orderShipments))
-                    ->sum('cost')
-                : (int) ($order->shippingOption?->price ?? 0));
-        $taxTotal = (int) ($order->tax_amount ?? 0);
-        $taxInclusive = ($subtotal - $discountTotal + $shippingTotal) === (int) $order->price_amount;
+        $totals = OrderTotals::of($order, $orderShipments);
 
         // Server-verified "already reviewed" flag per purchased product (resolves variants to parent Product id).
         $productIds = $order->items->map(static function ($item): ?int {
@@ -257,17 +241,17 @@ final class OrderController extends Controller
                 })->values()->all(),
                 'shipping_address' => $this->shippingAddressPayload($order),
                 'totals' => [
-                    'subtotal' => $subtotal,
-                    'shipping' => $shippingTotal,
-                    'adjustment' => (int) $order->price_amount - $subtotal - $shippingTotal,
-                    'total' => (int) $order->price_amount,
+                    'subtotal' => $totals['subtotal'],
+                    'shipping' => $totals['shipping'],
+                    'adjustment' => $totals['total'] - $totals['subtotal'] - $totals['shipping'],
+                    'total' => $totals['total'],
                 ],
                 'breakdown' => [
-                    'subtotal' => $subtotal,
-                    'discount' => $discountTotal,
-                    'tax' => $taxTotal,
-                    'tax_inclusive' => $taxInclusive,
-                    'shipping' => $shippingTotal,
+                    'subtotal' => $totals['subtotal'],
+                    'discount' => $totals['discount'],
+                    'tax' => $totals['tax'],
+                    'tax_inclusive' => $totals['tax_inclusive'],
+                    'shipping' => $totals['shipping'],
                     'refunded' => $refundedTotal,
                     'total' => (int) $order->price_amount,
                 ],

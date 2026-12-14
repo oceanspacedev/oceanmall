@@ -194,6 +194,24 @@ final class MidtransLifecycleTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_serviceable_expiry_preserves_partially_refunded_order_on_attempt_close(): void
+    {
+        $order = $this->initiatedOrder(expiresAt: now()->subMinute()->toIso8601String());
+        Http::fake([
+            self::API.'ORD-2026-0001/status' => Http::response($this->statusBody('ORD-2026-0001', 'pending')),
+            self::API.'ORD-2026-0001/expire' => function () use ($order) {
+                $order->forceFill(['status' => OrderStatus::Processing, 'payment_status' => PaymentStatus::PartiallyRefunded])->saveQuietly();
+
+                return Http::response($this->statusBody('ORD-2026-0001', 'expire', extra: ['status_code' => '200']));
+            },
+        ]);
+
+        $this->artisan('orders:expire-unpaid')->expectsOutputToContain('Expired 0 order(s); skipped 1.')->assertSuccessful();
+
+        $this->assertSame(OrderStatus::Processing, $order->refresh()->status);
+        $this->assertSame(PaymentStatus::PartiallyRefunded, $order->payment_status);
+    }
+
     public function test_expiry_settles_a_payment_that_landed_just_before(): void
     {
         $order = $this->initiatedOrder(expiresAt: now()->subMinutes(5)->toIso8601String());
@@ -216,6 +234,20 @@ final class MidtransLifecycleTest extends TestCase
 
         $this->assertSame(OrderStatus::New, $order->refresh()->status);
         $this->assertSame(PaymentStatus::Pending, $order->payment_status);
+    }
+
+    public function test_expiry_never_acts_on_a_status_answered_for_another_order_id(): void
+    {
+        Exceptions::fake();
+        $order = $this->initiatedOrder(expiresAt: now()->subMinutes(5)->toIso8601String());
+        Http::fake([self::API.'*' => Http::response($this->statusBody('ORD-2026-0002', 'settlement'))]);
+
+        $this->artisan('orders:expire-unpaid')->assertSuccessful();
+
+        $this->assertSame(OrderStatus::New, $order->refresh()->status);
+        $this->assertSame(PaymentStatus::Pending, $order->payment_status);
+        $this->assertSame(0, PaymentTransaction::query()->where('order_id', $order->id)->where('type', TransactionType::Capture)->count());
+        Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST');
     }
 
     public function test_staff_cancel_goes_through_midtrans_and_cancels_a_snap_page_without_transaction(): void

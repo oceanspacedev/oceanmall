@@ -1,0 +1,18 @@
+# L3-019 run 2026-12-11T17:04:56.658Z: code FV25KMXJ8KWGI
+FV25KMXJ8KWGI switched off
+# L3-019 run 2026-12-11T17:07:13.527Z: code FV25KMXJ8NU2F
+created in /cpanel/discounts with value 25000: {"id":3,"code":"FV25KMXJ8NU2F","type":"fixed_amount","value":25000,"total_use":0,"is_active":true,"start_at":"2026-12-11T17:09:00.000000Z","end_at":null,"apply_to":"order","eligibility":"everyone","min_required":"none"}
+discount list row: FV25KMXJ8NU2F fixed_amount Rp 25.000 Terjadwal Dari 12 Dec, 2026 0
+web cart, subtotal 100000: {"subtotal":100000,"discountTotal":25000,"total":75000}
+API cart, subtotal 100000: {"subtotal":100000,"discount":25000,"tax":0,"tax_inclusive":true,"total":75000}
+web cart, subtotal 10000: {"subtotal":10000,"discountTotal":10000,"total":0}
+API cart, subtotal 10000: {"subtotal":10000,"discount":10000,"tax":0,"tax_inclusive":true,"total":0}
+FV25KMXJ8NU2F switched off
+# L3-019 run 2026-12-11T17:11:10.524Z: code FV25KMXJ8SWXO
+created in /cpanel/discounts with value 25000: {"id":5,"code":"FV25KMXJ8SWXO","type":"fixed_amount","value":25000,"total_use":0,"is_active":true,"start_at":"2026-12-11T17:13:00.000000Z","end_at":null,"apply_to":"order","eligibility":"everyone","min_required":"none"}
+discount list row: FV25KMXJ8SWXO fixed_amount Rp 25.000 Terjadwal Dari 12 Dec, 2026 0
+web cart, subtotal 100000: {"subtotal":100000,"discountTotal":25000,"total":75000}
+API cart, subtotal 100000: {"subtotal":100000,"discount":25000,"tax":0,"tax_inclusive":true,"total":75000}
+web cart, subtotal 10000: {"subtotal":10000,"discountTotal":10000,"total":0}
+API cart, subtotal 10000: {"subtotal":10000,"discount":10000,"tax":0,"tax_inclusive":true,"total":0}
+FV25KMXJ8SWXO switched off

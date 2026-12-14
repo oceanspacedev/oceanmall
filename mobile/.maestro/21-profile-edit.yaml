@@ -1,0 +1,66 @@
+appId: id.oceanmall.app
+name: L4-015 Edit name and phone in the app
+tags:
+  - critical
+env:
+  LAST_NAME: AndroidL4
+  PHONE: "081234567899"
+---
+# Precondition: signed in as the main customer (Rani Android), after the checkout chain ran
+# (it asserts the old name). The shell harness reads the users row afterwards and the Web
+# settings/profile page must show the same values.
+- launchApp:
+    stopApp: false
+- openLink: 'oceanmall://'
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 180000
+- tapOn: 'Akun'
+- extendedWaitUntil:
+    visible: 'Daftar alamat'
+    timeout: 30000
+- tapOn: 'Ubah data diri dan kata sandi'
+- extendedWaitUntil:
+    visible: 'Nomor HP'
+    timeout: 30000
+- takeScreenshot: l4-015-profile-before
+# Rows are edited through their own 'Ubah' button: first row = Nama, third = Nomor HP.
+- tapOn:
+    text: 'Ubah'
+    index: 0
+# Name editor: Nama depan is autofocused and already holds 'Rani'. Erase then type; the
+# retype guards the first-keystroke drop seen while the keyboard opens.
+- extendedWaitUntil:
+    visible: 'Nama depan'
+    timeout: 10000
+- eraseText: 40
+- inputText: Rani
+- eraseText: 40
+- inputText: Rani
+- tapOn: 'Android.*'
+- eraseText: 40
+- inputText: ${LAST_NAME}
+- hideKeyboard
+- tapOn: 'Simpan'
+- extendedWaitUntil:
+    visible: 'Rani ${LAST_NAME}'
+    timeout: 30000
+- takeScreenshot: l4-015-profile-name-saved
+- tapOn:
+    text: 'Ubah'
+    index: 2
+- extendedWaitUntil:
+    visible: 'Nomor HP membantu kurir menghubungimu saat mengantar paket.'
+    timeout: 10000
+# The field is autofocused and its keyboard is already up, so a single erase+type is reliable;
+# hideKeyboard is avoided because on Android it can pop the screen when the keyboard is down.
+- tapOn: '08.*'
+- eraseText: 20
+- inputText: ${PHONE}
+- tapOn:
+    text: 'Simpan'
+    enabled: true
+- extendedWaitUntil:
+    visible: '${PHONE}'
+    timeout: 30000
+- takeScreenshot: l4-015-profile-phone-saved

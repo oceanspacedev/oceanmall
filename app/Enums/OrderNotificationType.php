@@ -12,6 +12,11 @@ enum OrderNotificationType: string
     case Shipped = 'shipped';
     case Delivered = 'delivered';
     case Cancelled = 'cancelled';
+    case ProofRejected = 'proof_rejected';
+    case ReturnApproved = 'return_approved';
+    case ReturnRejected = 'return_rejected';
+    case ReturnReceived = 'return_received';
+    case Refunded = 'refunded';
 
     public function title(): string
     {
@@ -22,18 +27,53 @@ enum OrderNotificationType: string
             self::Shipped => 'Pesanan dikirim',
             self::Delivered => 'Pesanan sampai',
             self::Cancelled => 'Pesanan dibatalkan',
+            self::ProofRejected => 'Bukti transfer ditolak',
+            self::ReturnApproved => 'Retur disetujui',
+            self::ReturnRejected => 'Retur ditolak',
+            self::ReturnReceived => 'Barang retur diterima',
+            self::Refunded => 'Pengembalian dana dicatat',
         };
     }
 
-    public function body(string $orderNumber): string
+    /**
+     * @param  array{reason?: string, notes?: string, return_id?: int, amount?: string, method?: string}  $context
+     */
+    public function body(string $orderNumber, array $context = []): string
     {
+        $reason = self::sentence('Alasan', $context['reason'] ?? '');
+        $notes = self::sentence('Catatan dari kami', $context['notes'] ?? '');
+        $return = isset($context['return_id']) ? "retur #{$context['return_id']}" : 'retur';
+        $amount = isset($context['amount']) ? " {$context['amount']}" : '';
+        $via = isset($context['method']) ? " via {$context['method']}" : '';
+
         return match ($this) {
-            self::AwaitingPayment => "Pesanan {$orderNumber} menunggu pembayaran. Selesaikan sebelum kadaluarsa.",
+            self::AwaitingPayment => "Pesanan {$orderNumber} menunggu pembayaran. Selesaikan sebelum batas waktunya.",
             self::OrderPlaced => "Pesanan {$orderNumber} berhasil dibuat dan segera kami proses.",
             self::Paid => "Pembayaran untuk pesanan {$orderNumber} sudah kami terima.",
             self::Shipped => "Pesanan {$orderNumber} sedang dalam pengiriman.",
             self::Delivered => "Pesanan {$orderNumber} sudah sampai. Silakan konfirmasi jika sudah diterima.",
             self::Cancelled => "Pesanan {$orderNumber} telah dibatalkan.",
+            self::ProofRejected => "Bukti transfer untuk pesanan {$orderNumber} ditolak.{$reason}"
+                .' Unggah ulang bukti transfer yang benar di halaman pesanan.'
+                .' Jika Anda sudah mentransfer sesuai tagihan, hubungi kami.',
+            self::ReturnApproved => "Permintaan {$return} untuk pesanan {$orderNumber} disetujui.{$notes} Lihat detailnya di halaman pesanan.",
+            self::ReturnRejected => "Permintaan {$return} untuk pesanan {$orderNumber} ditolak.{$reason} Hubungi kami jika ada pertanyaan.",
+            self::ReturnReceived => "Barang {$return} untuk pesanan {$orderNumber} sudah kami terima."
+                .' Jika retur ini disertai pengembalian dana, kami kabari lagi saat pengembaliannya kami catat.',
+            self::Refunded => "Pengembalian dana{$amount} untuk pesanan {$orderNumber} sudah kami catat{$via}."
+                .' Hubungi kami jika dana belum Anda terima.',
         };
+    }
+
+    /** " Label: text." with the text's own closing punctuation kept, or "" for no text. */
+    private static function sentence(string $label, string $text): string
+    {
+        $text = trim($text);
+
+        if ($text === '') {
+            return '';
+        }
+
+        return " {$label}: ".(preg_match('/[.!?]$/u', $text) === 1 ? $text : $text.'.');
     }
 }

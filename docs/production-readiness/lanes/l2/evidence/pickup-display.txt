@@ -1,0 +1,4 @@
+Before: cpanel displayed "Pickup kurir sudah dijadwalkan" while the sandbox detail showed Diajukan and the request returned failed. Regression test failed before the patch.
+Warehouse saw the pickup failure without a scheduled-pickup banner.
+  ✓  1 [chromium] › e2e/readiness/l2/commerce.readiness.ts:133:1 › L2-002 L2-003 L2-006 L2-016 L2-020 book and cancel a COD order (18.2s)
+{"tool":"phpunit","result":"passed","tests":40,"passed":40,"assertions":273,"duration_ms":11696}

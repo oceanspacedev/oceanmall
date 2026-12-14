@@ -5,17 +5,18 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper\Settings;
 
 use Filament\Notifications\Notification;
-use Shopper\Core\Models\Permission;
+use Shopper\Models\Permission;
 
 class TeamPermissions extends \Shopper\Livewire\Components\Settings\Team\Permissions
 {
     public function togglePermission(int $id): void
     {
         $this->authorize('access_setting');
+        abort_unless((bool) shopper()->auth()->user()?->isAdmin(), 403);
 
-        if ($this->isProtectedAdminRole()) {
+        if ($this->role->name === (string) config('shopper.admin.roles.user', 'user')) {
             Notification::make()
-                ->title('Hanya administrator yang dapat mengubah izin peran administrator.')
+                ->title('Peran pelanggan tidak dapat diberikan izin panel staf.')
                 ->danger()
                 ->send();
 
@@ -28,6 +29,7 @@ class TeamPermissions extends \Shopper\Livewire\Components\Settings\Team\Permiss
     public function removePermission(int $id): void
     {
         $this->authorize('access_setting');
+        abort_unless((bool) shopper()->auth()->user()?->isAdmin(), 403);
 
         $permission = Permission::query()->find($id);
         if ($permission !== null && ! $permission->can_be_removed) {
@@ -39,22 +41,6 @@ class TeamPermissions extends \Shopper\Livewire\Components\Settings\Team\Permiss
             return;
         }
 
-        if ($this->isProtectedAdminRole()) {
-            Notification::make()
-                ->title('Hanya administrator yang dapat menghapus izin ini.')
-                ->danger()
-                ->send();
-
-            return;
-        }
-
         parent::removePermission($id);
-    }
-
-    private function isProtectedAdminRole(): bool
-    {
-        $adminRole = (string) config('shopper.admin.roles.admin', 'administrator');
-
-        return $this->role->name === $adminRole && ! shopper()->auth()->user()?->isAdmin();
     }
 }

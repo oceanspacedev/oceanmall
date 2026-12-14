@@ -56,7 +56,7 @@ final class FulfilmentSafetyTest extends TestCase
         $readTimeout = $this->connectionFailure('POST', 'cURL error 28: Operation timed out after 30001 milliseconds with 0 bytes received');
         $emptyReply = $this->connectionFailure('POST', 'cURL error 52: Empty reply from server');
         $refused = $this->connectionFailure('POST', 'cURL error 7: Failed to connect to host port 443: Connection refused');
-        $dns = $this->connectionFailure('POST', 'cURL error 6: Could not resolve host: delivery.example.test');
+        $dns = $this->connectionFailure('POST', 'cURL error 6: Could not resolve host: delivery.example.invalid');
         $connectTimeout = $this->connectionFailure('POST', 'cURL error 28: Connection timed out after 5001 milliseconds');
         $sentThenTimeout = $this->connectionFailure('POST', 'cURL error 28: Connection timed out after 5001 milliseconds', ['errno' => 28, 'connect_time' => 0.12]);
 
@@ -77,7 +77,7 @@ final class FulfilmentSafetyTest extends TestCase
         $refused = $this->connectionFailure('POST', 'cURL error 7: Failed to connect to 127.0.0.1:1 after 0 ms: Could not connect to server', [
             'errno' => 7, 'connect_time' => 0.0, 'pretransfer_time' => 0.00048, 'request_size' => 0, 'size_upload' => 0.0,
         ]);
-        $dns = $this->connectionFailure('POST', 'cURL error 6: Could not resolve host: delivery.example.test', [
+        $dns = $this->connectionFailure('POST', 'cURL error 6: Could not resolve host: delivery.example.invalid', [
             'errno' => 6, 'connect_time' => 0.0, 'pretransfer_time' => 0.021829, 'request_size' => 0, 'size_upload' => 0.0,
         ]);
         $connectTimeout = $this->connectionFailure('POST', 'cURL error 28: Connection timed out after 2005 milliseconds', [

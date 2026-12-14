@@ -7,12 +7,16 @@ namespace App\Livewire\Shopper\Pages;
 use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Models\OrderReturnRequest;
 use App\Models\User;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Fieldset;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Tables\Columns\TextColumn;
@@ -22,8 +26,10 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
+use RuntimeException;
 use Shopper\Core\Models\Inventory;
 
 #[Layout('shopper::components.layouts.app')]
@@ -76,6 +82,22 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                         ->map(static fn (array $item): string => ($item['name'] ?? 'Item').' × '.($item['qty'] ?? 1))
                         ->implode(', '))
                     ->wrap(),
+                TextColumn::make('evidence')
+                    ->label('Bukti')
+                    ->visible(fn (): bool => $this->canOpenEvidence())
+                    ->state(static fn (OrderReturnRequest $record): string => collect(array_keys((array) $record->evidence_paths))
+                        ->map(static fn (int $index): string => sprintf(
+                            '<a href="%s" target="_blank" rel="noopener" class="text-primary-600 underline dark:text-primary-400">Bukti retur %d</a>',
+                            e(route('shopper.orders.returns.evidence', [
+                                'order' => $record->order_id,
+                                'returnRequest' => $record->id,
+                                'index' => $index,
+                            ])),
+                            $index + 1,
+                        ))
+                        ->implode('<br>'))
+                    ->html()
+                    ->placeholder('-'),
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
@@ -116,11 +138,18 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                         $actor = $this->actor();
                         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
-                        resolve(ProcessReturnRequest::class)->approve(
-                            $record,
-                            $actor,
-                            filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null,
-                        );
+                        try {
+                            resolve(ProcessReturnRequest::class)->approve(
+                                $record,
+                                $actor,
+                                filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null,
+                            );
+                        } catch (RuntimeException $e) {
+                            self::notifyRefused($e);
+
+                            return;
+                        }
+
                         Notification::make()->title('Retur disetujui.')->success()->send();
                     }),
                 Action::make('restockReturn')
@@ -131,19 +160,30 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                         && ! $record->restocked_at
                         && ($this->actor()->isAdmin() || Gate::allows('manage-order-fulfillment')))
                     ->modalHeading('Konfirmasi Barang Diterima & Kembalikan ke Stok')
-                    ->schema([
+                    ->schema(static fn (OrderReturnRequest $record): array => [
+                        // Empty: back to the warehouses that shipped the units
+                        // (ProcessReturnRequest::restock() asks for one when that is ambiguous).
                         Select::make('inventory_id')
                             ->label('Gudang Penerima')
                             ->options(static fn (): array => Inventory::query()->orderByDesc('is_default')->pluck('name', 'id')->all())
-                            ->default(static fn (): ?int => Inventory::query()->orderByDesc('is_default')->value('id'))
-                            ->required(),
+                            ->placeholder('Gudang asal pengiriman')
+                            ->helperText('Kosongkan untuk mengembalikan stok ke gudang yang mengirim barangnya.'),
+                        ...self::splitFields($record),
                     ])
                     ->action(function (OrderReturnRequest $record, array $data): void {
                         $actor = $this->actor();
                         abort_unless($actor->isAdmin() || Gate::allows('manage-order-fulfillment'), 403);
 
-                        $inventoryId = isset($data['inventory_id']) ? (int) $data['inventory_id'] : null;
-                        resolve(ProcessReturnRequest::class)->restock($record, $actor, $inventoryId);
+                        $inventoryId = filled($data['inventory_id'] ?? null) ? (int) $data['inventory_id'] : null;
+
+                        try {
+                            resolve(ProcessReturnRequest::class)->restock($record, $actor, $inventoryId, self::split($data));
+                        } catch (RuntimeException $e) {
+                            self::notifyRefused($e);
+
+                            return;
+                        }
+
                         Notification::make()->title('Stok retur dikembalikan.')->success()->send();
                     }),
                 Action::make('rejectReturn')
@@ -164,47 +204,23 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                         $actor = $this->actor();
                         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
-                        resolve(ProcessReturnRequest::class)->reject(
-                            $record,
-                            $actor,
-                            trim((string) ($data['notes'] ?? 'Ditolak oleh CS.')),
-                        );
+                        try {
+                            resolve(ProcessReturnRequest::class)->reject(
+                                $record,
+                                $actor,
+                                trim((string) ($data['notes'] ?? 'Ditolak oleh CS.')),
+                            );
+                        } catch (RuntimeException $e) {
+                            self::notifyRefused($e);
+
+                            return;
+                        }
+
                         Notification::make()->title('Retur ditolak.')->warning()->send();
                     }),
             ])
             ->emptyStateHeading('Belum ada pengajuan retur (RMA)')
             ->emptyStateDescription('Pengajuan retur barang dari pelanggan akan muncul di sini untuk ditinjau CS & gudang.');
-    }
-
-    public function approve(int $id): void
-    {
-        $actor = $this->actor();
-        abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
-
-        $row = OrderReturnRequest::query()->findOrFail($id);
-        resolve(ProcessReturnRequest::class)->approve($row, $actor);
-        Notification::make()->title('Retur disetujui.')->success()->send();
-    }
-
-    public function restock(int $id): void
-    {
-        $actor = $this->actor();
-        abort_unless($actor->isAdmin() || Gate::allows('manage-order-fulfillment'), 403);
-
-        $row = OrderReturnRequest::query()->findOrFail($id);
-        $defaultInv = Inventory::query()->orderByDesc('is_default')->value('id');
-        resolve(ProcessReturnRequest::class)->restock($row, $actor, $defaultInv ? (int) $defaultInv : null);
-        Notification::make()->title('Stok retur dikembalikan.')->success()->send();
-    }
-
-    public function reject(int $id): void
-    {
-        $actor = $this->actor();
-        abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
-
-        $row = OrderReturnRequest::query()->findOrFail($id);
-        resolve(ProcessReturnRequest::class)->reject($row, $actor, 'Ditolak oleh CS.');
-        Notification::make()->title('Retur ditolak.')->warning()->send();
     }
 
     public function render(): View
@@ -229,6 +245,86 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
         return view('shopper.livewire.pages.order-returns', [
             'tabs' => $tabs,
         ])->title('Daftar Retur & RMA');
+    }
+
+    /** The rule of the evidence route and the order page (OrderFileController::showReturnEvidence). */
+    private function canOpenEvidence(): bool
+    {
+        return $this->actor()->isAdmin() || Gate::allows('read_orders');
+    }
+
+    /**
+     * One fieldset per returned product that came from several warehouses
+     * (ProcessReturnRequest::splittable()): the units each warehouse takes
+     * back, at most what it shipped and has not had back. Left empty, the
+     * restock picks the warehouses itself when that is unambiguous; once
+     * any field of a product is entered (0 too), its fields must add up to
+     * the units returned, or the form shows the error and nothing is done.
+     *
+     * @return list<Fieldset>
+     */
+    private static function splitFields(OrderReturnRequest $record): array
+    {
+        $products = ProcessReturnRequest::splittable($record);
+        $names = $products === [] ? collect() : Inventory::query()->pluck('name', 'id');
+
+        return array_map(static fn (array $product): Fieldset => Fieldset::make(sprintf('%s × %d: unit per gudang', $product['name'], $product['qty']))
+            ->schema(array_map(
+                static fn (int $inventory, int $units): TextInput => TextInput::make(sprintf('split.item_%d.inventory_%d', $product['item_id'], $inventory))
+                    ->label(sprintf('%s (maks. %d)', $names[$inventory] ?? '#'.$inventory, $units))
+                    ->integer()
+                    ->minValue(0)
+                    ->maxValue($units)
+                    ->rule(static fn (Get $get): Closure => self::splitAddsUp($get, $product, $inventory)),
+                array_keys($product['warehouses']),
+                $product['warehouses'],
+            )), $products);
+    }
+
+    /**
+     * The rule ProcessReturnRequest::restock() applies to an entered split,
+     * on the form: the product's entered fields add up to the units
+     * returned. Reported once, on the first field entered.
+     *
+     * @param  array{item_id: int, qty: int}  $product
+     */
+    private static function splitAddsUp(Get $get, array $product, int $inventory): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail) use ($get, $product, $inventory): void {
+            $entered = array_filter((array) $get('split.item_'.$product['item_id']), filled(...));
+            $total = array_sum(array_map(intval(...), $entered));
+
+            if (array_key_first($entered) === 'inventory_'.$inventory && $total !== $product['qty']) {
+                $fail(__('Pembagian per gudang (:total unit) harus sama dengan jumlah barang retur (:qty unit).', ['total' => $total, 'qty' => $product['qty']]));
+            }
+        };
+    }
+
+    /**
+     * The split the form holds, as ProcessReturnRequest::restock() takes it:
+     * order item id => [inventory id => units].
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<int, array<int, int>>
+     */
+    private static function split(array $data): array
+    {
+        $split = [];
+
+        foreach ((array) ($data['split'] ?? []) as $item => $warehouses) {
+            foreach ((array) $warehouses as $inventory => $units) {
+                if (filled($units)) {
+                    $split[(int) Str::after((string) $item, 'item_')][(int) Str::after((string) $inventory, 'inventory_')] = (int) $units;
+                }
+            }
+        }
+
+        return $split;
+    }
+
+    private static function notifyRefused(RuntimeException $e): void
+    {
+        Notification::make()->title('Gagal memproses retur.')->body($e->getMessage())->danger()->send();
     }
 
     private function actor(): User

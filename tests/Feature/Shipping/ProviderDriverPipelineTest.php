@@ -109,11 +109,11 @@ final class ProviderDriverPipelineTest extends TestCase
         $this->requireModules('Komerce');
 
         config()->set('komerce.shipping_cost_api_key', 'cost-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.invalid');
         config()->set('komerce.couriers', []);
         Http::preventStrayRequests();
         Http::fake([
-            'https://cost.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://cost.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [['code' => 'jne', 'name' => 'JNE', 'service' => 'REG', 'cost' => 18000, 'etd' => '2-3']],
             ]),
@@ -159,11 +159,11 @@ final class ProviderDriverPipelineTest extends TestCase
         $this->requireModules('Komerce');
 
         config()->set('komerce.shipping_cost_api_key', 'cost-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.invalid');
         config()->set('komerce.couriers', []);
         Http::preventStrayRequests();
         Http::fake([
-            'https://cost.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://cost.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [['code' => 'jne', 'name' => 'JNE', 'service' => 'REG', 'cost' => 18000, 'etd' => '2-3']],
             ]),
@@ -239,17 +239,17 @@ final class ProviderDriverPipelineTest extends TestCase
 
         config()->set('komerce.shipping_cost_api_key', 'cost-key');
         config()->set('komerce.shipping_delivery_api_key', 'delivery-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.test');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.invalid');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         config()->set('komerce.couriers', []);
         $this->acme->configured = false;
         Http::preventStrayRequests();
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::response([
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => ['calculate_reguler' => [], 'calculate_cargo' => [], 'calculate_instant' => []],
             ]),
-            'https://cost.example.test/api/v1/calculate/domestic-cost' => Http::response([
+            'https://cost.example.invalid/api/v1/calculate/domestic-cost' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [['code' => 'jne', 'name' => 'JNE', 'service' => 'REG', 'cost' => 12000, 'etd' => '2']],
             ]),
@@ -302,7 +302,7 @@ final class ProviderDriverPipelineTest extends TestCase
         $shipment = $this->shipment($order, 'acme', ['awb' => 'ACME-AWB-1']);
 
         $label = resolve(PrintShipmentLabels::class)->handle($order);
-        $this->assertSame('https://labels.acme.test/ACME-AWB-1.pdf', $label['label_url']);
+        $this->assertSame('https://labels.acme.invalid/ACME-AWB-1.pdf', $label['label_url']);
 
         resolve(CancelShipmentsOnOrderCancelled::class)->handle(new OrderCancelled($order));
         $this->assertSame([$shipment->id], $this->acme->cancelled);
@@ -590,7 +590,7 @@ final class AcmeShippingDriver extends Driver implements CancelsShipments, Fulfi
             $awbs[] = (string) $shipment->awb;
         }
 
-        return ['label_url' => 'https://labels.acme.test/'.implode('-', $awbs).'.pdf', 'pdf' => null];
+        return ['label_url' => 'https://labels.acme.invalid/'.implode('-', $awbs).'.pdf', 'pdf' => null];
     }
 
     public function cancelShipment(OrderShipment $shipment): void

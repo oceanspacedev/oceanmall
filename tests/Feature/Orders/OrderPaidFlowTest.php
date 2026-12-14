@@ -102,7 +102,7 @@ final class OrderPaidFlowTest extends TestCase
             'reference' => 'KOMPAY-EVT-1',
         ]);
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-EVT-1' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-EVT-1' => Http::response([
                 'success' => true,
                 'data' => ['payment_id' => 'KOMPAY-EVT-1', 'status' => 'PAID', 'amount' => 120000],
             ]),
@@ -116,7 +116,10 @@ final class OrderPaidFlowTest extends TestCase
         $this->assertSame('handled', resolve(MarkOrderPaidFromKomerce::class)->handle('KOMPAY-EVT-1'));
 
         $this->assertSame([$order->id], $paid, 'Shopper OrderPaid fired once for the gateway payment.');
-        $this->assertSame(1, $user->notifications()->where('data->type', 'paid')->count());
+        $paidNotifications = $user->notifications()->get()->filter(
+            static fn ($notification): bool => ($notification->data['type'] ?? null) === 'paid',
+        );
+        $this->assertSame(1, $paidNotifications->count());
         Bus::assertDispatchedTimes(FulfillOrderShipment::class, 1);
         Bus::assertDispatched(FulfillOrderShipment::class, fn (FulfillOrderShipment $job): bool => $job->orderShipmentId === $shipment->id);
     }
@@ -170,10 +173,13 @@ final class OrderPaidFlowTest extends TestCase
         Livewire::actingAs($admin)
             ->test(OrderDetail::class, ['order' => $order])
             ->assertActionHasLabel('markPaid', __('shopper::forms.actions.mark_paid'))
-            ->callAction('markPaid');
+            ->callAction('markPaid', data: ['bank_reference' => 'MUTASI-TUNAI-1']);
 
         $this->assertSame(PaymentStatus::Paid, $order->refresh()->payment_status);
-        $this->assertSame(1, $customer->notifications()->where('data->type', 'paid')->count());
+        $paidNotifications = $customer->notifications()->get()->filter(
+            static fn ($notification): bool => ($notification->data['type'] ?? null) === 'paid',
+        );
+        $this->assertSame(1, $paidNotifications->count());
         Bus::assertNotDispatched(FulfillOrderShipment::class);
         Http::assertNothingSent();
     }
@@ -196,9 +202,9 @@ final class OrderPaidFlowTest extends TestCase
     private function komerceConfig(): void
     {
         config()->set('komerce.payment_api_key', 'test-payment-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
     }
 
     /**

@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Actions\Orders;
 
+use App\Actions\Notify\NotifyOrderCustomer;
+use App\Enums\OrderNotificationType;
 use App\Models\OrderNote;
 use App\Models\PaymentDispute;
 use App\Models\User;
 use App\Payment\Drivers\ConfirmFirstStripeDriver;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Core\Enum\OrderRefundStatus;
@@ -22,6 +23,17 @@ use Shopper\Payment\Models\PaymentTransaction;
 
 final class RecordOrderRefund
 {
+    /** order_refunds.amount is a 32-bit integer column. */
+    public const MAX_AMOUNT = 2_147_483_647;
+
+    /** How each refund method reads to the buyer. */
+    private const METHOD_LABELS = [
+        'manual_bank_transfer' => 'transfer bank',
+        'gateway' => 'metode pembayaran semula',
+    ];
+
+    public function __construct(private readonly NotifyOrderCustomer $notifyOrderCustomer) {}
+
     public function handle(
         Order $order,
         int $amount,
@@ -40,7 +52,7 @@ final class RecordOrderRefund
         $cleanReason = trim($reason) !== '' ? trim($reason) : 'Refund pesanan';
         $driverCode = (string) ($order->paymentMethod?->driver ?: 'manual');
 
-        return DB::transaction(static function () use (
+        return DB::transaction(function () use (
             $order,
             $amount,
             $cleanReason,
@@ -53,6 +65,15 @@ final class RecordOrderRefund
             $driverCode,
         ): OrderRefund {
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+
+            // A dispute refunds money the order never captured (paid after cancel, a second payment).
+            if ($dispute === null && ! in_array($lockedOrder->payment_status, [
+                PaymentStatus::Paid,
+                PaymentStatus::PartiallyRefunded,
+                PaymentStatus::Refunded,
+            ], true)) {
+                throw new RuntimeException('Pesanan belum dibayar sehingga tidak ada dana yang bisa direfund.');
+            }
 
             $alreadyRefunded = (int) OrderRefund::query()
                 ->where('order_id', $lockedOrder->id)
@@ -122,7 +143,19 @@ final class RecordOrderRefund
                 ], static fn (mixed $v): bool => $v !== null),
             ]);
 
-            $refund = OrderRefund::query()->create([
+            // Cancelling a paid order in cpanel opens an awaiting refund ticket:
+            // the money recorded here is that refund, not a second one.
+            $ticket = $returnRequestId === null && $dispute === null
+                ? OrderRefund::query()
+                    ->where('order_id', $lockedOrder->id)
+                    ->where('status', OrderRefundStatus::Awaiting->value)
+                    ->whereNull('return_request_id')
+                    ->whereNull('payment_dispute_id')
+                    ->oldest('id')
+                    ->first()
+                : null;
+
+            $refund = ($ticket ?? new OrderRefund)->fill([
                 'order_id' => $lockedOrder->id,
                 'user_id' => $lockedOrder->customer_id,
                 'reason' => $cleanReason,
@@ -141,6 +174,7 @@ final class RecordOrderRefund
                 'processed_at' => now(),
                 'metadata' => json_encode(['refunded_by' => $actor->id], JSON_THROW_ON_ERROR),
             ]);
+            $refund->save();
 
             if ($dispute === null || in_array($lockedOrder->payment_status, [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded], true)) {
                 $newTotal = $alreadyRefunded + $amount;
@@ -168,6 +202,16 @@ final class RecordOrderRefund
                     'amount' => $amount,
                 ],
             ]);
+
+            $this->notifyOrderCustomer->handle(
+                $lockedOrder,
+                OrderNotificationType::Refunded,
+                'refund:'.$refund->id,
+                array_filter([
+                    'amount' => shopper_money_format($amount, (string) $lockedOrder->currency_code),
+                    'method' => self::METHOD_LABELS[$method] ?? null,
+                ]),
+            );
 
             return $refund;
         });

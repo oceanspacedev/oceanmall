@@ -1,0 +1,184 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\ZzReviewProbe;
+
+use App\Actions\Cpanel\VerifyPaymentProof;
+use App\Actions\Orders\CancelOrderWithProviders;
+use App\Actions\Orders\RecordOrderRefund;
+use App\Models\OrderPaymentProof;
+use App\Models\OrderReturnRequest;
+use App\Models\User;
+use App\Support\FinanceReportService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Enum\ShippingStatus;
+use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderItem;
+use Shopper\Core\Models\PaymentMethod;
+use Shopper\Payment\Enum\TransactionType;
+use Shopper\Payment\Models\PaymentTransaction;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+final class ReviewProbeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function deliveredOrder(User $customer): Order
+    {
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'status' => OrderStatus::Completed,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Delivered,
+            'price_amount' => 200000,
+            'currency_code' => 'IDR',
+        ]);
+        $order->forceFill(['updated_at' => now(), 'created_at' => now()])->saveQuietly();
+        OrderItem::query()->create([
+            'order_id' => $order->id,
+            'name' => 'Kabel',
+            'sku' => 'KBL-1',
+            'quantity' => 2,
+            'unit_price_amount' => 100000,
+            'product_type' => 'product',
+            'product_id' => 1,
+        ]);
+
+        return $order;
+    }
+
+    public function test_evidence_access_matrix(): void
+    {
+        Storage::fake('local');
+        $this->configureShopperCpanel();
+        $owner = User::factory()->create(['email' => 'owner@example.com']);
+        $other = User::factory()->create(['email' => 'other@example.com']);
+        $order = $this->deliveredOrder($owner);
+        $item = $order->items()->first();
+
+        $this->actingAs($owner)->post(route('account.orders.returns.store', $order), [
+            'reason' => 'Rusak',
+            'items' => [['order_item_id' => $item->id, 'qty' => 1]],
+            'evidence' => [UploadedFile::fake()->image('a.png', 10, 10)],
+        ])->assertSessionHasNoErrors();
+        $ret = OrderReturnRequest::query()->firstOrFail();
+        $this->assertCount(1, (array) $ret->evidence_paths);
+        Storage::disk('local')->assertExists($ret->evidence_paths[0]);
+
+        $customerUrl = route('account.orders.returns.evidence', ['order' => $order->id, 'returnRequest' => $ret->id, 'index' => 0]);
+        $staffUrl = route('shopper.orders.returns.evidence', ['order' => $order->id, 'returnRequest' => $ret->id, 'index' => 0]);
+
+        $this->actingAs($owner)->get($customerUrl)->assertOk();
+        $r=$this->actingAs($other)->get($customerUrl); fwrite(STDERR, "\nother-customer: ".$r->status().' '.$r->headers->get('Location')."\n");
+        $r=$this->actingAs($other)->get($staffUrl); fwrite(STDERR, "other-staffurl: ".$r->status().' '.$r->headers->get('Location')."\n");
+
+        $browseOnly = User::factory()->create(['email' => 'browse@example.com']);
+        $browseOnly->givePermissionTo([Permission::findByName('access_dashboard'), Permission::findByName('browse_orders')]);
+        $r=$this->actingAs($browseOnly)->get($staffUrl); fwrite(STDERR, "browse-only: ".$r->status().' '.$r->headers->get('Location')."\n");
+
+        $reader = User::factory()->create(['email' => 'reader@example.com']);
+        $reader->givePermissionTo([Permission::findByName('access_dashboard'), Permission::findByName('read_orders')]);
+        $this->actingAs($reader)->get($staffUrl)->assertOk();
+
+        $this->actingAs($owner)->get(str_replace('/evidence/0', '/evidence/1', $customerUrl))->assertNotFound();
+
+        auth()->logout();
+        $this->get($customerUrl)->assertRedirect();
+        $this->get($staffUrl)->assertRedirect();
+
+        // Server-side validation of type / count
+        $this->actingAs($owner)->post(route('account.orders.returns.store', $order), [
+            'reason' => 'Rusak',
+            'items' => [['order_item_id' => $item->id, 'qty' => 1]],
+            'evidence' => [UploadedFile::fake()->createWithContent('x.html', '<script>alert(1)</script>')],
+        ])->assertSessionHasErrors('evidence.0');
+        $this->actingAs($owner)->post(route('account.orders.returns.store', $order), [
+            'reason' => 'Rusak',
+            'items' => [['order_item_id' => $item->id, 'qty' => 1]],
+            'evidence' => [UploadedFile::fake()->image('big.png')->size(6000)],
+        ])->assertSessionHasErrors('evidence.0');
+
+        // Storefront page exposes the link
+        $this->actingAs($owner)->get(route('account.orders.show', $order))
+            ->assertInertia(fn ($page) => $page->where('returnRequests.0.evidence_urls.0', $customerUrl));
+    }
+
+    public function test_staff_cancelled_then_refunded_paid_order_stays_in_reports(): void
+    {
+        $staff = User::factory()->create();
+        $manual = PaymentMethod::factory()->create(['slug' => 'bank-transfer', 'driver' => 'manual']);
+        $order = Order::factory()->create([
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Unfulfilled,
+            'payment_method_id' => $manual->id,
+            'price_amount' => 111000,
+            'paid_at' => now(),
+            'currency_code' => 'IDR',
+        ]);
+
+        resolve(CancelOrderWithProviders::class)->handle($order, true, 'Stok habis', $staff);
+        \Shopper\Core\Models\OrderRefund::query()->create(['order_id' => $order->id, 'status' => \Shopper\Core\Enum\OrderRefundStatus::Awaiting, 'amount' => 111000, 'currency' => 'IDR', 'reason' => 'Tiket refund otomatis pembatalan']);
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 111000, 'Full refund', $staff);
+        $order->refresh();
+        fwrite(STDERR, "\nstatus={$order->status->value} payment={$order->payment_status->value}\n");
+
+        $margin = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now());
+        fwrite(STDERR, 'margin='.json_encode($margin['summary'])."\n");
+        $this->assertSame(111000, $margin['summary']['gross'], 'paid sale missing from margin report');
+        $this->assertSame(111000, $margin['summary']['refunds']);
+    }
+
+    public function test_pending_proof_cannot_be_approved_after_partial_refund(): void
+    {
+        Storage::fake('local');
+        $this->configureShopperCpanel();
+        $customer = User::factory()->create(['email' => 'pc@example.com']);
+        $staff = User::factory()->create(['email' => 'ps@example.com']);
+        $staff->assignRole(config('shopper.admin.roles.admin'));
+        $manual = PaymentMethod::factory()->create([
+            'title' => 'Transfer Bank BCA', 'slug' => 'bank-transfer', 'driver' => 'manual', 'is_enabled' => true,
+            'metadata' => json_encode(['payment_type' => 'bank_transfer']),
+        ]);
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id, 'payment_method_id' => $manual->id,
+            'status' => OrderStatus::New, 'payment_status' => PaymentStatus::Pending,
+            'price_amount' => 250000, 'currency_code' => 'IDR',
+        ]);
+        foreach (['a.jpg', 'b.jpg'] as $name) {
+            $this->actingAs($customer)->post(route('account.orders.payment-proof.store', $order), [
+                'proof' => UploadedFile::fake()->image($name, 10, 10),
+                'transfer_amount' => 250000,
+            ])->assertRedirect();
+        }
+        [$first, $second] = OrderPaymentProof::query()->where('order_id', $order->id)->orderBy('id')->get()->all();
+
+        $verify = resolve(VerifyPaymentProof::class);
+        $verify->approve($first, $staff);
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 50000, 'Satu item kosong', $staff);
+        $this->assertSame(PaymentStatus::PartiallyRefunded, $order->refresh()->payment_status);
+
+        $error = '';
+        try {
+            $verify->approve($second, $staff);
+        } catch (RuntimeException $e) {
+            $error = $e->getMessage();
+        }
+        $order->refresh();
+        fwrite(STDERR, "\nerror='{$error}' payment={$order->payment_status->value} captures="
+            .PaymentTransaction::query()->where('order_id', $order->id)->where('type', TransactionType::Capture)->count()
+            ." second={$second->refresh()->status}\n");
+
+        $this->assertNotSame('', $error, 'second proof approved after capture');
+        $this->assertSame(PaymentStatus::PartiallyRefunded, $order->payment_status);
+        $this->assertSame(1, PaymentTransaction::query()->where('order_id', $order->id)->where('type', TransactionType::Capture)->count());
+    }
+}

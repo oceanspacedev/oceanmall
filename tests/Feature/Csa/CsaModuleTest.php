@@ -127,7 +127,7 @@ final class CsaModuleTest extends TestCase
     public function test_browse_orders_staff_cannot_mutate_csa_sync_or_settings_while_fulfillment_staff_can_sync(): void
     {
         $this->configureShopperCpanel();
-        config()->set('csa.base_url', 'https://csa.example.test');
+        config()->set('csa.base_url', 'https://csa.example.invalid');
         config()->set('csa.secret_key', 'secret-token');
         resolve(CsaSettings::class)->flush();
 

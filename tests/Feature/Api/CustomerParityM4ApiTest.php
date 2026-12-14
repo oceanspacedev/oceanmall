@@ -21,7 +21,6 @@ use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Country;
-use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\PaymentMethod;
@@ -37,9 +36,8 @@ final class CustomerParityM4ApiTest extends TestCase
     {
         $this->requireModules('Komerce');
 
-        $currencyCode = shopper_currency();
-        $currency = Currency::query()->where('code', $currencyCode)->first()
-            ?? Currency::factory()->create(['code' => $currencyCode, 'name' => $currencyCode, 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        $currency = $this->sellInRupiah();
+        $currencyCode = $currency->code;
         $country = Country::factory()->create(['cca2' => 'ID']);
         $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
         $zone->countries()->attach($country->id);
@@ -74,7 +72,7 @@ final class CustomerParityM4ApiTest extends TestCase
         // 1. no_allocation: drain stock after adding to cart
         config()->set('komerce.enabled', true);
         config()->set('komerce.shipping_cost_api_key', 'test-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
         config()->set('shopper.shipping.drivers.rajaongkir.enabled', true);
         config()->set('shopper.shipping.provider', null);
 
@@ -100,7 +98,7 @@ final class CustomerParityM4ApiTest extends TestCase
         // Restore stock and test quota -> 429 failure reason + retry_at_wib
         $product->mutateStock($inventory->id, 10);
         Http::fake([
-            'https://shipping.example.test/api/v1/calculate/domestic-cost' => Http::sequence()
+            'https://shipping.example.invalid/api/v1/calculate/domestic-cost' => Http::sequence()
                 ->push(['meta' => ['code' => 429, 'message' => 'Limit reached']], 429)
                 ->push(['meta' => ['code' => 500, 'message' => 'Server error']], 500)
                 ->push([
@@ -149,14 +147,13 @@ final class CustomerParityM4ApiTest extends TestCase
 
         config()->set('komerce.enabled', true);
         config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         config()->set('shopper.shipping.drivers.komerce.enabled', true);
         config()->set('shopper.shipping.drivers.rajaongkir.enabled', true);
         config()->set('shopper.shipping.provider', 'komerce');
 
-        $currencyCode = shopper_currency();
-        $currency = Currency::query()->where('code', $currencyCode)->first()
-            ?? Currency::factory()->create(['code' => $currencyCode, 'name' => $currencyCode, 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        $currency = $this->sellInRupiah();
+        $currencyCode = $currency->code;
         $country = Country::factory()->create(['cca2' => 'ID']);
         $zone = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $currency->id]);
         $zone->countries()->attach($country->id);
@@ -220,7 +217,7 @@ final class CustomerParityM4ApiTest extends TestCase
         Sanctum::actingAs($user);
 
         Http::fake([
-            'https://delivery.example.test/tariff/api/v1/calculate*' => Http::sequence()
+            'https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::sequence()
                 // First call: pkg A has JNE REG (is_cod: true), pkg B has JNE REG (is_cod: false)
                 ->push([
                     'meta' => ['code' => 200],
@@ -292,13 +289,13 @@ final class CustomerParityM4ApiTest extends TestCase
 
         config()->set('komerce.enabled', true);
         config()->set('komerce.shipping_cost_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
 
         $user = User::factory()->create();
         Sanctum::actingAs($user);
 
         Http::fake([
-            'https://shipping.example.test/api/v1/destination/domestic-destination*' => Http::sequence()
+            'https://shipping.example.invalid/api/v1/destination/domestic-destination*' => Http::sequence()
                 ->push([
                     'meta' => ['code' => 200],
                     'data' => [
@@ -336,7 +333,7 @@ final class CustomerParityM4ApiTest extends TestCase
         Cache::forget('komerce:capabilities:v1');
         $this->app->forgetScopedInstances();
         Http::fake([
-            'https://shipping.example.test/api/v1/destination/domestic-destination*' => Http::response([
+            'https://shipping.example.invalid/api/v1/destination/domestic-destination*' => Http::response([
                 'meta' => ['code' => 500, 'message' => 'Internal server error'],
             ], 500),
         ]);
@@ -356,7 +353,7 @@ final class CustomerParityM4ApiTest extends TestCase
         config()->set('komerce.enabled', true);
         config()->set('komerce.shipping_cost_api_key', 'test-key');
         config()->set('komerce.payment_api_key', 'test-pay-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid');
         config()->set('shopper.shipping.drivers.rajaongkir.enabled', true);
         config()->set('shopper.shipping.provider', null);
 

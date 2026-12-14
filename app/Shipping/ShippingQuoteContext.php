@@ -78,7 +78,7 @@ final class ShippingQuoteContext
      * means "whatever the provider offers".
      *
      * @param  list<string>  $couriers
-     * @param  list<string>  $excluded  Codes switched off in cpanel
+     * @param  list<string>  $excluded  Codes the store does not sell here (switched off in cpanel, or outside the zone)
      */
     public function forCouriers(array $couriers, array $excluded = []): void
     {

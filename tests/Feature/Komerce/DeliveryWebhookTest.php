@@ -24,7 +24,7 @@ final class DeliveryWebhookTest extends TestCase
     public function test_delivery_webhook_updates_shipment_status_from_komerce_payload(): void
     {
         config()->set('komerce.shipping_delivery_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
 
         $order = Order::factory()->create([
             'currency_code' => 'IDR',
@@ -49,7 +49,7 @@ final class DeliveryWebhookTest extends TestCase
         ]);
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'order_no' => 'RO-ORDER-WH-1',
@@ -57,7 +57,7 @@ final class DeliveryWebhookTest extends TestCase
                     'last_status' => 'Selesai',
                 ],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'airway_bill' => 'JNE-NEW-AWB',
@@ -90,9 +90,9 @@ final class DeliveryWebhookTest extends TestCase
     public function test_delivery_webhook_finds_the_shipment_by_its_indexed_external_reference(): void
     {
         config()->set('komerce.shipping_delivery_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'order_no' => 'RO-REF-1',
@@ -100,7 +100,7 @@ final class DeliveryWebhookTest extends TestCase
                     'last_status' => 'ON_PROCESS',
                 ],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => ['airway_bill' => 'JNE-REF-AWB', 'last_status' => 'ON_PROCESS', 'history' => []],
             ]),
@@ -180,9 +180,9 @@ final class DeliveryWebhookTest extends TestCase
     public function test_delivery_webhook_does_not_apply_unverified_reported_status(): void
     {
         config()->set('komerce.shipping_delivery_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'order_no' => 'RO-VERIFY',
@@ -190,7 +190,7 @@ final class DeliveryWebhookTest extends TestCase
                     'last_status' => 'ON_PROCESS',
                 ],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'airway_bill' => 'JNE-REAL-AWB',
@@ -229,10 +229,10 @@ final class DeliveryWebhookTest extends TestCase
     public function test_delivery_webhook_ignores_forged_cnote_and_cannot_mark_order_delivered(): void
     {
         config()->set('komerce.shipping_delivery_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'order_no' => 'RO-VICTIM-1',
@@ -240,7 +240,7 @@ final class DeliveryWebhookTest extends TestCase
                     'last_status' => 'ON_PROCESS',
                 ],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'airway_bill' => 'JNE-VICTIM-REAL',
@@ -282,7 +282,7 @@ final class DeliveryWebhookTest extends TestCase
     public function test_delivery_webhook_returns_503_with_retry_after_when_detail_lookup_fails(): void
     {
         config()->set('komerce.shipping_delivery_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
 
         $order = Order::factory()->create([
             'currency_code' => 'IDR',
@@ -301,7 +301,7 @@ final class DeliveryWebhookTest extends TestCase
 
         foreach ([401, 429, 500] as $status) {
             Http::fake([
-                'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response(
+                'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response(
                     ['meta' => ['code' => $status, 'status' => 'error', 'message' => "HTTP {$status}"]],
                     $status,
                 ),
@@ -324,7 +324,7 @@ final class DeliveryWebhookTest extends TestCase
     public function test_delivery_webhook_returns_503_when_tracking_refresh_fails_after_detail_succeeds(): void
     {
         config()->set('komerce.shipping_delivery_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
 
         $existingHistory = [['description' => 'Picked up', 'datetime' => '2026-08-12 09:00', 'location' => null]];
         $order = Order::factory()->create([
@@ -350,7 +350,7 @@ final class DeliveryWebhookTest extends TestCase
         ]);
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'order_no' => 'RO-TRK-FAIL',
@@ -358,7 +358,7 @@ final class DeliveryWebhookTest extends TestCase
                     'last_status' => 'ON_PROCESS',
                 ],
             ]),
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response(
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response(
                 ['meta' => ['code' => 429, 'status' => 'error', 'message' => 'Daily limit exceeded']],
                 429,
             ),
@@ -379,7 +379,7 @@ final class DeliveryWebhookTest extends TestCase
     public function test_delivery_webhook_does_not_persist_order_no_when_detail_verification_fails_but_adopts_when_verified(): void
     {
         config()->set('komerce.shipping_delivery_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
 
         $order = Order::factory()->create([
             'currency_code' => 'IDR',
@@ -400,7 +400,7 @@ final class DeliveryWebhookTest extends TestCase
         ]);
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/detail*' => Http::sequence()
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::sequence()
                 ->push([
                     'meta' => ['code' => 404, 'status' => 'error', 'message' => 'Order not found'],
                 ], 404)
@@ -412,7 +412,7 @@ final class DeliveryWebhookTest extends TestCase
                         'last_status' => 'ON_PROCESS',
                     ],
                 ], 200),
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'airway_bill' => 'JNE-VERIFY-ADOPT',

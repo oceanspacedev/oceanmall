@@ -451,8 +451,12 @@ export async function fetchHome(): Promise<HomePayload> {
 
 export type Cart = {
   id: number | null;
+  /** What the cart held when read (lines and coupon); Buy Now sends it back. Absent from older APIs. */
+  revision?: string | null;
   currency: string;
   coupon_code?: string | null;
+  /** What the server changed while reading the cart (a new price, a promo taken off). Told once. */
+  notices?: string[];
   lines: {
     id: number;
     quantity: number;
@@ -626,8 +630,9 @@ export const LEGACY_CAPABILITIES: ShippingCapabilities = {
   requires_coordinates: false,
 };
 
+/** checkout_currency: the cart is in a currency checkout does not sell in (IDR only). */
 export type ShippingRatesFailureReason =
-  'quota' | 'unavailable' | 'no_destination' | 'no_allocation';
+  'quota' | 'unavailable' | 'no_destination' | 'no_allocation' | 'checkout_currency';
 
 export type ShippingRatesFailure = {
   reason: ShippingRatesFailureReason;
@@ -699,6 +704,7 @@ export type CheckoutPayload = {
     service_name?: string;
     amount?: number;
     carrier_name?: string | null;
+    carrier_code?: string | null;
   } | null;
   shipping_rates: ShippingRate[];
   allocation?: CheckoutAllocationItem[] | null;
@@ -709,7 +715,17 @@ export type CheckoutPayload = {
   shipping_rates_hint?: string | null;
   shipping_rates_failure?: ShippingRatesFailure | null;
   payment_methods: PaymentMethodOption[];
+  /**
+   * The method the server holds for the checkout this answer shows (the one a refused place
+   * order named), or null. Absent on API versions older than the shared web and app checkout.
+   */
+  payment?: PaymentMethodOption | null;
   saved_addresses: SavedAddress[];
+  /**
+   * The checkout this answer shows; a courier pick and place order send it back. Absent on API versions older
+   * than the shared web and app checkout.
+   */
+  checkout_revision?: string | null;
 };
 
 /**

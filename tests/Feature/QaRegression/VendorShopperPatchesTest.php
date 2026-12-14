@@ -118,21 +118,22 @@ final class VendorShopperPatchesTest extends TestCase
         $product = $this->product(200000);
         $this->actingAs($user)->withSession(['zone_country_code' => 'ID']);
         $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
-        $this->post(route('shop.cart.coupon.store'), ['code' => 'RACE'])->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.shipping-address'), $this->address());
+        $this->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'RACE'])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()]);
         $this->get(route('shop.checkout.index'));
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id]);
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id]);
 
         // Another buyer takes the last use between checkout and place-order.
         $discount->update(['total_use' => 1]);
 
         Exceptions::fake();
 
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id])
-            ->assertSessionHasErrors(['order' => __('The promo code in your cart has just run out. Remove it from your cart and try again.')]);
+        $fullPrice = $this->checkoutTotal();
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $fullPrice])
+            ->assertSessionHasErrors(['order' => 'Kode promo RACE sudah tidak berlaku. Total pesananmu sekarang Rp'.number_format($fullPrice, 0, ',', '.').'. Periksa lagi sebelum membuat pesanan.']);
 
-        // The atomic reservation still guards the limit: no order, no extra use.
-        // The losing buyer gets a customer-facing 422, not an error report.
+        // No order, no extra use. The losing buyer is told the coupon is gone
+        // and what the order now costs, not sent an error report.
         Exceptions::assertNotReported(DiscountLimitReachedException::class);
         $this->assertSame(0, Order::query()->count());
         $this->assertSame(1, (int) $discount->fresh()->total_use);
@@ -415,10 +416,10 @@ final class VendorShopperPatchesTest extends TestCase
 
         $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
         $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
-        $this->post(route('shop.cart.coupon.store'), ['code' => $code])->assertSessionHasNoErrors();
-        $this->post(route('shop.checkout.shipping-address'), $this->address());
+        $this->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => $code])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()]);
         $this->get(route('shop.checkout.index'));
-        $this->post(route('shop.checkout.shipping-option'), ['service_code' => (string) $this->option->id]);
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id]);
 
         $shown = 0;
         $this->get(route('shop.checkout.index', ['step' => 3]))->assertInertia(
@@ -427,7 +428,7 @@ final class VendorShopperPatchesTest extends TestCase
             }
         );
 
-        $this->post(route('shop.checkout.place-order'), ['payment_method_id' => $this->payment->id])
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
             ->assertSessionHasNoErrors();
 
         return [$shown, $this->latestOrder()];

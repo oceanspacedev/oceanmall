@@ -5,17 +5,29 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper\SlideOvers;
 
 use App\Models\User;
+use Filament\Forms\Components\Radio;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 use Spatie\Permission\Models\Role;
 
+/**
+ * Inviting a team member is for administrators only: a manager holding
+ * access_setting could otherwise mint staff accounts.
+ */
 class CreateTeamMember extends \Shopper\Livewire\SlideOvers\CreateTeamMember
 {
+    public function mount(): void
+    {
+        parent::mount();
+        $this->ensureAdministrator();
+    }
+
     public function store(): void
     {
         $this->authorize('access_setting');
+        $this->ensureAdministrator();
 
         $data = $this->form->getState();
         $data['email'] = User::normalizeEmail((string) ($data['email'] ?? ''));
@@ -36,13 +48,10 @@ class CreateTeamMember extends \Shopper\Livewire\SlideOvers\CreateTeamMember
 
         /** @var Role $role */
         $role = Role::findById((int) $data['role_id']);
-        $adminRoleName = (string) config('shopper.admin.roles.admin');
-        $userRoleName = (string) config('shopper.admin.roles.user');
-        $actor = shopper()->auth()->user();
 
-        if ($role->name === $userRoleName || ($role->name === $adminRoleName && ! $actor?->isAdmin())) {
+        if ($role->name === (string) config('shopper.admin.roles.user')) {
             Notification::make()
-                ->title('Hanya administrator utama yang dapat menetapkan peran ini.')
+                ->title('Peran pelanggan tidak dapat diberikan kepada anggota tim.')
                 ->danger()
                 ->send();
 
@@ -78,6 +87,29 @@ class CreateTeamMember extends \Shopper\Livewire\SlideOvers\CreateTeamMember
 
     public function form(Schema $schema): Schema
     {
-        return parent::form($schema);
+        $schema = parent::form($schema);
+
+        $roleField = $schema->getFlatFields()['role_id'] ?? null;
+
+        if ($roleField instanceof Radio) {
+            $roleField->options(
+                Role::query()
+                    ->where('name', '<>', config('shopper.admin.roles.user'))
+                    ->get(['id', 'name', 'display_name'])
+                    ->mapWithKeys(static fn (Role $role): array => [
+                        $role->id => filled($role->display_name)
+                            ? (string) $role->display_name
+                            : ucwords(str_replace(['_', '-'], ' ', (string) $role->name)),
+                    ])
+                    ->all()
+            );
+        }
+
+        return $schema;
+    }
+
+    private function ensureAdministrator(): void
+    {
+        abort_unless((bool) shopper()->auth()->user()?->isAdmin(), 403);
     }
 }

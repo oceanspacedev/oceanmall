@@ -5,13 +5,18 @@ declare(strict_types=1);
 use App\Http\Controllers\Account\AddressController;
 use App\Http\Controllers\Account\ConfirmOrderReceivedController;
 use App\Http\Controllers\Account\NotificationController;
+use App\Http\Controllers\Account\OrderActionController;
 use App\Http\Controllers\Account\OrderController as AccountOrderController;
 use App\Http\Controllers\Account\RetryOrderPaymentController;
 use App\Http\Controllers\Account\SyncOrderPaymentController;
 use App\Http\Controllers\Account\TrackShipmentController;
 use App\Http\Controllers\Auth\VerifyEmailLinkController;
+use App\Http\Controllers\Cpanel\FinanceExportController;
+use App\Http\Controllers\Cpanel\OrderFileController;
 use App\Http\Controllers\Cpanel\OverrideAllocationController;
 use App\Http\Controllers\Cpanel\PrintShipmentLabelController;
+use App\Http\Controllers\Cpanel\StaffTwoFactorChallengeController;
+use App\Http\Controllers\Cpanel\WarehouseDocsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LegalPageController;
 use App\Http\Controllers\OrderInvoiceController;
@@ -27,12 +32,15 @@ use App\Http\Controllers\Shop\ProductController;
 use App\Http\Controllers\Shop\ProductReviewController;
 use App\Http\Controllers\Shop\SearchController;
 use App\Http\Controllers\Shop\ZoneController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Support\LegalContent;
 use Illuminate\Support\Facades\Route;
+use Shopper\Core\Models\Order;
 
 // Storefront
 Route::get('/', HomeController::class)->name('home');
+Route::get('sitemap.xml', SitemapController::class)->name('sitemap');
 
 // Public pages the store listings link to (privacy policy, terms, support, account deletion).
 Route::get('legal/{slug}', [LegalPageController::class, 'show'])
@@ -92,7 +100,8 @@ Route::middleware('throttle:60,1')->group(function (): void {
 // Zone
 Route::patch('zone', [ZoneController::class, 'update'])->middleware('throttle:30,1')->name('shop.zone.update');
 
-// Checkout
+// Checkout (a session lost while a provider answered is not stored again:
+// KeepEndedSessionEnded, on every web route)
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('checkout', [CheckoutController::class, 'index'])->name('shop.checkout.index');
     Route::get('checkout/destinations', DestinationSearchController::class)
@@ -113,7 +122,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('checkout/success/{order}', CheckoutSuccessController::class)->name('shop.checkout.success');
 });
 
-Route::get('payment/return/mobile/{order:number}', static function (\Shopper\Core\Models\Order $order) {
+Route::get('payment/return/mobile/{order:number}', static function (Order $order) {
     $deepLink = 'oceanmall://order/'.rawurlencode((string) $order->number);
 
     return response(
@@ -140,7 +149,7 @@ Route::post('webhooks/stripe', StripeWebhookController::class)
 Route::middleware(['auth', 'verified'])->prefix('account')->name('account.')->group(function (): void {
     Route::get('orders', [AccountOrderController::class, 'index'])->name('orders');
     Route::get('orders/{order}', [AccountOrderController::class, 'show'])->name('orders.show');
-    Route::get('orders/{order}/invoice', [\App\Http\Controllers\OrderInvoiceController::class, 'customer'])->name('orders.invoice');
+    Route::get('orders/{order}/invoice', [OrderInvoiceController::class, 'customer'])->name('orders.invoice');
     Route::post('orders/{order}/retry-payment', RetryOrderPaymentController::class)
         ->middleware('throttle:checkout-payment')
         ->name('orders.retry-payment');
@@ -151,19 +160,20 @@ Route::middleware(['auth', 'verified'])->prefix('account')->name('account.')->gr
         ->middleware('throttle:shipment-track')
         ->name('orders.shipments.track');
     Route::post('orders/{order}/confirm-received', ConfirmOrderReceivedController::class)
+        ->middleware('throttle:order-action')
         ->name('orders.confirm-received');
-    Route::post('orders/{order}/cancel', [\App\Http\Controllers\Account\OrderActionController::class, 'cancel'])
-        ->middleware('throttle:10,1')
+    Route::post('orders/{order}/cancel', [OrderActionController::class, 'cancel'])
+        ->middleware('throttle:order-action')
         ->name('orders.cancel');
-    Route::post('orders/{order}/returns', [\App\Http\Controllers\Account\OrderActionController::class, 'storeReturn'])
-        ->middleware('throttle:10,1')
+    Route::post('orders/{order}/returns', [OrderActionController::class, 'storeReturn'])
+        ->middleware('throttle:order-action')
         ->name('orders.returns.store');
-    Route::post('orders/{order}/payment-proof', [\App\Http\Controllers\Account\OrderActionController::class, 'uploadProof'])
-        ->middleware('throttle:10,1')
+    Route::post('orders/{order}/payment-proof', [OrderActionController::class, 'uploadProof'])
+        ->middleware('throttle:order-action')
         ->name('orders.payment-proof.store');
-    Route::get('orders/{order}/payment-proofs/{proof}', [\App\Http\Controllers\Account\OrderActionController::class, 'showProof'])
+    Route::get('orders/{order}/payment-proofs/{proof}', [OrderActionController::class, 'showProof'])
         ->name('orders.payment-proofs.show');
-    Route::get('orders/{order}/returns/{returnRequest}/evidence/{index}', [\App\Http\Controllers\Account\OrderActionController::class, 'showReturnEvidence'])
+    Route::get('orders/{order}/returns/{returnRequest}/evidence/{index}', [OrderActionController::class, 'showReturnEvidence'])
         ->whereNumber('index')
         ->name('orders.returns.evidence');
 
@@ -182,6 +192,17 @@ Route::middleware(['auth', 'verified'])->prefix('account')->name('account.')->gr
     Route::patch('addresses/{address}/default-billing', [AddressController::class, 'setDefaultBilling'])->name('addresses.default-billing');
 });
 
+// Second factor for a /cpanel staff session (EnsureStaffHasTwoFactor sends staff here).
+Route::middleware('auth')
+    ->prefix(config('shopper.admin.prefix', 'cpanel'))
+    ->group(function (): void {
+        Route::get('two-factor-challenge', [StaffTwoFactorChallengeController::class, 'show'])
+            ->name('cpanel.two-factor.show');
+        Route::post('two-factor-challenge', [StaffTwoFactorChallengeController::class, 'store'])
+            ->middleware('throttle:10,1')
+            ->name('cpanel.two-factor.store');
+    });
+
 // Warehouse fulfillment under Shopper /cpanel only — staff ops, not customer-facing.
 Route::middleware(['auth', 'verified'])
     ->prefix(config('shopper.admin.prefix', 'cpanel'))
@@ -190,19 +211,19 @@ Route::middleware(['auth', 'verified'])
             ->name('shopper.orders.fulfillment.print-label');
         Route::post('orders/{order}/fulfillment/override-allocation', OverrideAllocationController::class)
             ->name('shopper.orders.fulfillment.override-allocation');
-        Route::get('orders/{order}/packing-slip', [\App\Http\Controllers\Cpanel\WarehouseDocsController::class, 'packingSlip'])
+        Route::get('orders/{order}/packing-slip', [WarehouseDocsController::class, 'packingSlip'])
             ->name('shopper.orders.warehouse.packing-slip');
-        Route::get('orders/warehouse/pick-list', [\App\Http\Controllers\Cpanel\WarehouseDocsController::class, 'pickList'])
+        Route::get('orders/warehouse/pick-list', [WarehouseDocsController::class, 'pickList'])
             ->name('shopper.orders.warehouse.pick-list');
-        Route::get('orders/warehouse/bulk-labels', [\App\Http\Controllers\Cpanel\WarehouseDocsController::class, 'bulkLabels'])
+        Route::get('orders/warehouse/bulk-labels', [WarehouseDocsController::class, 'bulkLabels'])
             ->name('shopper.orders.warehouse.bulk-labels');
-        Route::get('orders/{order}/invoice', [\App\Http\Controllers\OrderInvoiceController::class, 'staff'])
+        Route::get('orders/{order}/invoice', [OrderInvoiceController::class, 'staff'])
             ->name('cpanel.orders.invoice');
-        Route::get('reports/finance/export', \App\Http\Controllers\Cpanel\FinanceExportController::class)
+        Route::get('reports/finance/export', FinanceExportController::class)
             ->name('cpanel.reports.finance.export');
-        Route::get('orders/{order}/payment-proofs/{proof}', [\App\Http\Controllers\Cpanel\OrderFileController::class, 'showProof'])
+        Route::get('orders/{order}/payment-proofs/{proof}', [OrderFileController::class, 'showProof'])
             ->name('shopper.orders.payment-proofs.show');
-        Route::get('orders/{order}/returns/{returnRequest}/evidence/{index}', [\App\Http\Controllers\Cpanel\OrderFileController::class, 'showReturnEvidence'])
+        Route::get('orders/{order}/returns/{returnRequest}/evidence/{index}', [OrderFileController::class, 'showReturnEvidence'])
             ->whereNumber('index')
             ->name('shopper.orders.returns.evidence');
     });

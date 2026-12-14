@@ -1,0 +1,5 @@
+npm warn deprecated uuid@7.0.3: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+npm warn deprecated text-encoding@0.7.0: no longer maintained
+
+added 717 packages in 8s
+mobile npm ci exit=0 in 8s

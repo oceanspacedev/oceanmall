@@ -1,0 +1,56 @@
+NOTICE:  database "oceanmall_l6_reconcile_scratch" does not exist, skipping
+== baseline (the copy as it is)
+OPEN_CHARGE order ORD-20261211-000054: payment voided, status cancelled, open charge(s) L6PAY-5-b30ab4 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:197]
+OPEN_CHARGE order ORD-20261211-000055: payment voided, status cancelled, open charge(s) L6PAY-7-0b4da4 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:197]
+OPEN_CHARGE order ORD-20261211-000057: payment paid, status processing, open charge(s) 90011 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:197]
+OPEN_CHARGE order ORD-20261211-000059: payment voided, status cancelled, open charge(s) L6PAY-14-9bf45d [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:197]
+OPEN_CHARGE order ORD-20261211-000060: payment paid, status processing, open charge(s) 90016 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:197]
+OPEN_CHARGE order ORD-20261211-000065: payment voided, status cancelled, open charge(s) L6PAY-24-e865b7 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:197]
+OPEN_CHARGE order ORD-20261211-000070: payment refunded, status processing, open charge(s) 90030 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:197]
+reconcile: 57 order(s) checked on pgsql, 7 violation(s)
+== rows to break: paid 107 99 90, unpaid 106 103, released 100, coupon 10, product 171, redemption 12
+== after breaking one row per check
+OPEN_CHARGE order ORD-20261211-000054: payment voided, status cancelled, open charge(s) L6PAY-5-b30ab4 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:197]
+OPEN_CHARGE order ORD-20261211-000055: payment voided, status cancelled, open charge(s) L6PAY-7-0b4da4 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:197]
+OPEN_CHARGE order ORD-20261211-000057: payment paid, status processing, open charge(s) 90011 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:197]
+OPEN_CHARGE order ORD-20261211-000059: payment voided, status cancelled, open charge(s) L6PAY-14-9bf45d [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:197]
+OPEN_CHARGE order ORD-20261211-000060: payment paid, status processing, open charge(s) 90016 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:197]
+OPEN_CHARGE order ORD-20261211-000065: payment voided, status cancelled, open charge(s) L6PAY-24-e865b7 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:197]
+OPEN_CHARGE order ORD-20261211-000070: payment refunded, status processing, open charge(s) 90030 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:197]
+PAID_INVOICED order ORD-20261211-000090: paid without paid_at or invoice_number [app/Listeners/RecordOrderPaidFinancials.php:13]
+REFUND_STATUS order ORD-20261211-000090: refunded 115000 of 115000 but payment paid [app/Actions/Orders/RecordOrderRefund.php:145]
+PAID_ONE_CAPTURE order ORD-20261211-000099: payment paid with 2 successful captures [app/Actions/Orders/MarkOrderPaid.php:100]
+REFUND_WITHIN_PAID order ORD-20261211-000099: refunded 230000 of an order of 115000, captured 230000, payment paid [app/Actions/Orders/RecordOrderRefund.php:62]
+REFUND_STATUS order ORD-20261211-000099: refunded 230000 of 115000 but payment paid [app/Actions/Orders/RecordOrderRefund.php:145]
+RELEASED_ONCE order ORD-20261211-000100: product#163: reserved 1, released 2 [app/Actions/Stock/ReleaseOrderShipmentStock.php:19]
+OPEN_CHARGE order ORD-20261211-000103: payment pending, status cancelled, open charge(s) L6PAY-62-d97ab6 [app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php:70, RetryKomercePayment.php:197]
+CANCELLED_VOIDED order ORD-20261211-000103: cancelled with payment pending [app/Actions/Orders/CancelOrderWithProviders.php:142]
+UNPAID_NO_CAPTURE order ORD-20261211-000106: payment pending but 1 successful capture(s) [app/Actions/Orders/MarkOrderPaid.php:65]
+CAPTURE_AMOUNT order ORD-20261211-000106: capture PROOF-CAPTURE of 1 for an order of 115000 [app/Actions/Orders/MarkOrderPaid.php:83]
+SHIPPED_PAID_OR_COD order ORD-20261211-000106: parcel 55 moved with payment pending [app/Support/OrderPaymentType.php:83, app/Shipping/ShipmentFulfillment.php:33]
+CAPTURE_AMOUNT order ORD-20261211-000107: capture 90067 of 115000 for an order of 116000 [app/Actions/Orders/MarkOrderPaid.php:83]
+ORDER_TOTAL order ORD-20261211-000107: price 116000 but items - discounts + shipping = 115000 [app/Actions/CreateOrder.php:146]
+RELEASE_ONLY_CANCELLED order ORD-20261211-000107: stock released while the order is processing [app/Actions/Orders/CancelOrderWithProviders.php:34]
+RELEASED_ONCE order ORD-20261211-000107: product#171: reserved 0, released 1 [app/Actions/Stock/ReleaseOrderShipmentStock.php:19]
+STOCK_NOT_NEGATIVE product #171: fell to -997 in inventory 1 [app/Stock/AllocationPlanStockAllocator.php:26]
+COUPON_USE coupon L6CPN13511023010: total_use 3 but 2 order(s) hold it [vendor/shopper/cart/src/Actions/CreateOrderFromCartAction.php:146, app/Listeners/ReleaseDiscountOnOrderCancelled.php:70]
+COUPON_LIMIT coupon L6CPN13511023010: total_use 3 above usage_limit 2 [vendor/shopper/cart/src/Actions/CreateOrderFromCartAction.php:146]
+REDEMPTION order #103: holds discount 10 but its redemption is released [app/Listeners/ReleaseDiscountOnOrderCancelled.php:75]
+reconcile: 57 order(s) checked on pgsql, 26 violation(s)
+exit code: 1
+caught ORDER_TOTAL
+caught CAPTURE_AMOUNT
+caught PAID_ONE_CAPTURE
+caught PAID_INVOICED
+caught REFUND_STATUS
+caught REFUND_WITHIN_PAID
+caught SHIPPED_PAID_OR_COD
+caught CANCELLED_VOIDED
+caught OPEN_CHARGE
+caught UNPAID_NO_CAPTURE
+caught RELEASED_ONCE
+caught RELEASE_ONLY_CANCELLED
+caught STOCK_NOT_NEGATIVE
+caught COUPON_USE
+caught COUPON_LIMIT
+caught REDEMPTION

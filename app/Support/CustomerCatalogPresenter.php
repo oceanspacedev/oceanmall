@@ -59,6 +59,7 @@ final class CustomerCatalogPresenter
     {
         return [
             'id' => null,
+            'revision' => null,
             'currency' => shopper_currency(),
             'coupon_code' => null,
             'lines' => [],
@@ -73,16 +74,21 @@ final class CustomerCatalogPresenter
     }
 
     /**
+     * @param  list<string>  $notices  What reading the cart changed (RefreshCartLines), told once
      * @return array<string, mixed>
      */
-    public function cart(Cart $cart, mixed $context): array
+    public function cart(Cart $cart, mixed $context, array $notices = []): array
     {
         $cart->loadMissing(['lines.purchasable.media']);
 
         return [
             'id' => $cart->id,
+            // What this answer shows, sent back by Buy Now (ShownCart): the
+            // lines and coupon serialized here, not a second read of them.
+            'revision' => ShownCart::revisionOf($cart->lines, $cart->coupon_code),
             'currency' => $cart->currency_code,
             'coupon_code' => $cart->coupon_code,
+            'notices' => $notices,
             'lines' => $cart->lines->map(function (CartLine $line): array {
                 $purchasable = $line->purchasable;
 
@@ -102,7 +108,7 @@ final class CustomerCatalogPresenter
                 'subtotal' => (int) ($context->subtotal ?? 0),
                 'discount' => (int) ($context->discountTotal ?? 0),
                 'tax' => (int) ($context->taxTotal ?? 0),
-                'tax_inclusive' => ((int) ($context->subtotal ?? 0) - (int) ($context->discountTotal ?? 0)) === (int) ($context->total ?? 0),
+                'tax_inclusive' => (int) ($context->taxTotal ?? 0) === 0 || (bool) ($context->taxInclusive ?? false),
                 'total' => (int) ($context->total ?? 0),
             ] : [
                 'subtotal' => 0,

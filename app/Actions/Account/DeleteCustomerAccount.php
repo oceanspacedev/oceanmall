@@ -6,7 +6,9 @@ namespace App\Actions\Account;
 
 use App\Http\Middleware\EnsureCpanelIsStaffOnly;
 use App\Models\User;
+use App\Support\CartLock;
 use App\Support\CustomerCheckoutState;
+use App\Support\CustomerGone;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -67,39 +69,49 @@ final readonly class DeleteCustomerAccount
 
         $email = (string) $user->email;
 
-        DB::transaction(function () use ($user, $email): void {
-            // personal_access_tokens is a morph with no foreign key, so nothing cascades.
-            $user->tokens()->delete();
-            $user->notifications()->delete();
+        try {
+            DB::transaction(function () use ($user, $email): void {
+                // The customer first, as a login merge holds it before its
+                // carts: the two wait for each other there, holding nothing
+                // else. Then every cart of the customer, in id order, before
+                // any row a cart owns: an address save holds its cart before
+                // the address, and waits for the deletion there, not inside.
+                CartLock::holdCustomer($user);
+                $carts = CartLock::holdCustomerCarts($user);
 
-            Review::query()
-                ->where('author_type', $user->getMorphClass())
-                ->where('author_id', $user->getKey())
-                ->delete();
+                // personal_access_tokens is a morph with no foreign key, so nothing cascades.
+                $user->tokens()->delete();
+                $user->notifications()->delete();
 
-            CartAddress::query()
-                ->whereIn(
-                    'cart_id',
-                    Cart::query()->where('customer_id', $user->getKey())->select('id'),
-                )
-                ->delete();
+                Review::query()
+                    ->where('author_type', $user->getMorphClass())
+                    ->where('author_id', $user->getKey())
+                    ->delete();
 
-            Cart::query()
-                ->where('customer_id', $user->getKey())
-                ->whereNull('completed_at')
-                ->delete();
+                CartAddress::query()->whereIn('cart_id', $carts)->delete();
+                Cart::query()->whereKey($carts)->whereNull('completed_at')->delete();
 
-            DB::table((string) config('auth.passwords.users.table', 'password_reset_tokens'))
-                ->where('email', $email)
-                ->delete();
+                // An order placed from one of those carts committed before the
+                // deletion held it. FOR UPDATE waits for any other order still
+                // being written for the customer (its foreign key holds the
+                // customer KEY SHARE), so this check counts it too.
+                $user->newQueryWithoutScopes()->whereKey($user->getKey())->lockForUpdate()->value($user->getKeyName());
+                $this->assertDeletable($user);
 
-            $sessions = (string) config('session.table', 'sessions');
-            if (config('session.driver') === 'database' && Schema::hasTable($sessions)) {
-                DB::table($sessions)->where('user_id', $user->getKey())->delete();
-            }
+                DB::table((string) config('auth.passwords.users.table', 'password_reset_tokens'))
+                    ->where('email', $email)
+                    ->delete();
 
-            $user->delete();
-        });
+                $sessions = (string) config('session.table', 'sessions');
+                if (config('session.driver') === 'database' && Schema::hasTable($sessions)) {
+                    DB::table($sessions)->where('user_id', $user->getKey())->delete();
+                }
+
+                $user->delete();
+            });
+        } catch (CustomerGone) {
+            // Deleted on another device while this one waited: nothing is left.
+        }
 
         $this->checkoutState->forget($user);
     }

@@ -1,0 +1,192 @@
+--- ORD-20261211-000070 (l1-cand-prepaid-1797001835609@mailinator.com) ---
+checkout summary: {"Pajak":"Rp 18.551","Ongkir":"Rp 11.000","Diskon":"−Rp 20.800","Total termasuk pajak":"Rp 198.200"}
+$ php artisan komerce:simulate-payment ORD-20261211-000070
+Result: handled
+Order ORD-20261211-000070: payment=paid, status=processing
+$ php docs/production-readiness/integration/tools/komerce-booking.php ORD-20261211-000070
+{
+  "order": "ORD-20261211-000070",
+  "payment_method": "BCA Virtual Account",
+  "status": "processing",
+  "payment_status": "paid",
+  "coupon": "OCEAN10",
+  "checkout_total": 198200,
+  "order_lines": 208000,
+  "shipping": 11000,
+  "shipments": [
+    {
+      "shipment": 20,
+      "status": "pending",
+      "cost": 11000,
+      "awb": null,
+      "fulfillment_error": null,
+      "komerce": {
+        "order_no": "KOM04587202612112210",
+        "awb": "JO9001620202",
+        "order_status": "Dipacking",
+        "shipping": "JNT",
+        "shipping_type": "EZ",
+        "payment_method": "BANK TRANSFER",
+        "shipping_cost": 11000,
+        "service_fee": 0,
+        "grand_total": 219000,
+        "cod_value": 0
+      }
+    }
+  ],
+  "komerce_grand_total": 219000,
+  "komerce_cod_value": 0,
+  "grand_total_equals_checkout_total": false
+}
+--- ORD-20261211-000071 (l1-cand-cod-1797001852326@mailinator.com) ---
+checkout summary: {"Pajak":"Rp 18.551","Ongkir":"Rp 11.000","Diskon":"−Rp 20.800","Total termasuk pajak":"Rp 198.200"}
+$ php docs/production-readiness/integration/tools/komerce-booking.php ORD-20261211-000071
+{
+  "order": "ORD-20261211-000071",
+  "payment_method": "Bayar di tempat (COD)",
+  "status": "new",
+  "payment_status": "pending",
+  "coupon": "OCEAN10",
+  "checkout_total": 198200,
+  "order_lines": 208000,
+  "shipping": 11000,
+  "shipments": [
+    {
+      "shipment": 21,
+      "status": "pending",
+      "cost": 11000,
+      "awb": null,
+      "fulfillment_error": "Komerce pickup failed for order [KOM19577202612112211] with item status [failed].",
+      "komerce": {
+        "order_no": "KOM19577202612112211",
+        "awb": "",
+        "order_status": "Diajukan",
+        "shipping": "JNT",
+        "shipping_type": "EZ",
+        "payment_method": "COD",
+        "shipping_cost": 11000,
+        "service_fee": 5550,
+        "grand_total": 198200,
+        "cod_value": 198200
+      }
+    }
+  ],
+  "komerce_grand_total": 198200,
+  "komerce_cod_value": 198200,
+  "grand_total_equals_checkout_total": true
+}
+--- reread after the booking job finished ---
+$ php docs/production-readiness/integration/tools/komerce-booking.php ORD-20261211-000070
+{
+    "order": "ORD-20261211-000070",
+    "payment_method": "BCA Virtual Account",
+    "status": "processing",
+    "payment_status": "paid",
+    "coupon": "OCEAN10",
+    "checkout_total": 198200,
+    "order_lines": 208000,
+    "shipping": 11000,
+    "shipments": [
+        {
+            "shipment": 20,
+            "status": "labeled",
+            "cost": 11000,
+            "awb": "JO9001620202",
+            "fulfillment_error": null,
+            "komerce": {
+                "order_no": "KOM04587202612112210",
+                "awb": "JO9001620202",
+                "order_status": "Dipacking",
+                "shipping": "JNT",
+                "shipping_type": "EZ",
+                "payment_method": "BANK TRANSFER",
+                "shipping_cost": 11000,
+                "service_fee": 0,
+                "grand_total": 219000,
+                "cod_value": 0
+            }
+        }
+    ],
+    "komerce_grand_total": 219000,
+    "komerce_cod_value": 0,
+    "grand_total_equals_checkout_total": false
+}
+
+=== final verification run, HEAD b15d47a, 2026-12-11 23:53:35 WIB ===
+--- ORD-20261211-000072 (l1-cand-prepaid-1797008016905@mailinator.com) ---
+checkout summary: {"Pajak":"Rp 18.551","Ongkir":"Rp 11.000","Diskon":"−Rp 20.800","Total termasuk pajak":"Rp 198.200"}
+$ php artisan komerce:simulate-payment ORD-20261211-000072
+Result: handled
+Order ORD-20261211-000072: payment=paid, status=processing
+$ php docs/production-readiness/integration/tools/komerce-booking.php ORD-20261211-000072
+{
+  "order": "ORD-20261211-000072",
+  "payment_method": "BCA Virtual Account",
+  "status": "processing",
+  "payment_status": "paid",
+  "coupon": "OCEAN10",
+  "checkout_total": 198200,
+  "order_lines": 208000,
+  "shipping": 11000,
+  "shipments": [
+    {
+      "shipment": 22,
+      "status": "pending",
+      "cost": 11000,
+      "awb": null,
+      "fulfillment_error": null,
+      "komerce": {
+        "order_no": "KOM18235202612112353",
+        "awb": "JO9001619561",
+        "order_status": "Dipacking",
+        "shipping": "JNT",
+        "shipping_type": "EZ",
+        "payment_method": "BANK TRANSFER",
+        "shipping_cost": 11000,
+        "service_fee": 0,
+        "grand_total": 219000,
+        "cod_value": 0
+      }
+    }
+  ],
+  "komerce_grand_total": 219000,
+  "komerce_cod_value": 0,
+  "grand_total_equals_checkout_total": false
+}
+--- ORD-20261211-000073 (l1-cand-cod-1797008033699@mailinator.com) ---
+checkout summary: {"Pajak":"Rp 18.551","Ongkir":"Rp 11.000","Diskon":"−Rp 20.800","Total termasuk pajak":"Rp 198.200"}
+$ php docs/production-readiness/integration/tools/komerce-booking.php ORD-20261211-000073
+{
+  "order": "ORD-20261211-000073",
+  "payment_method": "Bayar di tempat (COD)",
+  "status": "new",
+  "payment_status": "pending",
+  "coupon": "OCEAN10",
+  "checkout_total": 198200,
+  "order_lines": 208000,
+  "shipping": 11000,
+  "shipments": [
+    {
+      "shipment": 23,
+      "status": "labeled",
+      "cost": 11000,
+      "awb": null,
+      "fulfillment_error": "Komerce pickup failed for order [KOM37867202612112354] with item status [failed].",
+      "komerce": {
+        "order_no": "KOM37867202612112354",
+        "awb": "",
+        "order_status": "Diajukan",
+        "shipping": "JNT",
+        "shipping_type": "EZ",
+        "payment_method": "COD",
+        "shipping_cost": 11000,
+        "service_fee": 5550,
+        "grand_total": 198200,
+        "cod_value": 198200
+      }
+    }
+  ],
+  "komerce_grand_total": 198200,
+  "komerce_cod_value": 198200,
+  "grand_total_equals_checkout_total": true
+}

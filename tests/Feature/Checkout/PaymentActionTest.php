@@ -56,7 +56,7 @@ final class PaymentActionTest extends TestCase
         $this->assertSame([
             'driver' => 'hosted',
             'kind' => 'redirect',
-            'data' => ['url' => 'https://pay.example.test/session/'.$order->number],
+            'data' => ['url' => 'https://pay.example.invalid/session/'.$order->number],
         ], $action);
         $this->assertDatabaseHas((new PaymentTransaction)->getTable(), [
             'order_id' => $order->id,
@@ -138,7 +138,7 @@ final class PaymentActionTest extends TestCase
     {
         $user = User::factory()->create();
         $order = $this->order('hosted', [], ['customer_id' => $user->id]);
-        $url = 'https://pay.example.test/session/'.$order->number;
+        $url = 'https://pay.example.invalid/session/'.$order->number;
 
         resolve(InitiateOrderPayment::class)->handle($order);
 
@@ -291,7 +291,7 @@ final class HostedGatewayDriver extends Driver
             success: true,
             status: 'pending',
             reference: 'hosted_'.$context['order_number'],
-            redirectUrl: 'https://pay.example.test/session/'.$context['order_number'],
+            redirectUrl: 'https://pay.example.invalid/session/'.$context['order_number'],
             amount: $amount,
         );
     }

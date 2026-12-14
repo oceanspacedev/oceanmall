@@ -187,6 +187,8 @@ export type FooterShippingCourier = {
 
 export type ShopSharedProps = {
     cart_count: number;
+    /** The cart this page shows (null when none): the country switch sends it back. */
+    cart_id: number | null;
     zone: ZoneSession | null;
     currency: string;
     channels: Channel[];
@@ -196,6 +198,24 @@ export type ShopSharedProps = {
     footer_categories: NavCategory[];
     payment_methods: FooterPaymentMethod[];
     shipping_couriers: FooterShippingCourier[];
+    // Null while the legal pages are not published.
+    legal: LegalLinks | null;
+    seller: StoreIdentity;
+};
+
+export type LegalLinks = {
+    terms: string;
+    privacy: string;
+    returns: string;
+    support: string;
+};
+
+export type StoreIdentity = {
+    name: string;
+    legal_name: string | null;
+    address: string | null;
+    email: string | null;
+    phone: string | null;
 };
 
 export type StripePayment = {

@@ -55,8 +55,8 @@ final class RootAlignmentHoleTest extends TestCase
         config()->set('komerce.payment_api_key', 'test-payment-key');
         config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
         config()->set('komerce.webhook_secret', 'webhook-secret');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
     }
 
     public function test_cpanel_order_detail_uses_oceanmall_bridge_not_vendor_shopper_page(): void

@@ -15,9 +15,9 @@ return [
     |
     */
 
-    'middleware' => [
-        \App\Http\Middleware\EnsureStaffHasTwoFactor::class,
-    ],
+    // The staff second factor runs on every Shopper route, not only this
+    // group: see App\Http\Middleware\DispatchShopperForStaffOnly.
+    'middleware' => [],
 
     /*
     |--------------------------------------------------------------------------

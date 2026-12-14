@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Livewire\Shopper;
 
+use App\Actions\Cpanel\DismissPaymentDispute;
 use App\Actions\Cpanel\ProcessReturnRequest;
+use App\Actions\Cpanel\ResolveDisputeWithRefund;
 use App\Actions\Cpanel\VerifyPaymentProof;
 use App\Actions\Orders\RecordOrderRefund;
-use App\Models\OrderNote;
 use App\Models\OrderPaymentProof;
 use App\Models\OrderReturnRequest;
 use App\Models\PaymentDispute;
@@ -25,8 +26,8 @@ use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use RuntimeException;
 use Shopper\Core\Enum\OrderRefundStatus;
-use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
 use Throwable;
@@ -49,6 +50,9 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
     public string $proofBankRef = '';
 
     public string $proofRejectReason = '';
+
+    /** @var array<int, int|string|null> staff-entered refund per dispute whose amount the provider did not confirm */
+    public array $disputeRefundAmounts = [];
 
     public function mount(Order $order): void
     {
@@ -75,8 +79,9 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
                 proof: $proof,
                 actor: $actor,
                 verifiedAmount: $proof->transfer_amount ?? (int) $this->order->price_amount,
-                bankReference: $this->proofBankRef ?: null,
+                bankReference: $this->proofBankRef,
             );
+            $this->proofBankRef = '';
             $this->order->refresh();
             $this->dispatch('order.updated');
 
@@ -172,7 +177,15 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
         $returnRequest = OrderReturnRequest::query()->where('order_id', $this->order->id)->findOrFail($returnId);
-        resolve(ProcessReturnRequest::class)->approve($returnRequest, $actor);
+
+        try {
+            resolve(ProcessReturnRequest::class)->approve($returnRequest, $actor);
+        } catch (RuntimeException $e) {
+            $this->returnRefused($e);
+
+            return;
+        }
+
         $this->dispatch('order.updated');
         Notification::make()->title('Pengajuan retur disetujui.')->success()->send();
     }
@@ -183,8 +196,17 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         abort_unless($actor->isAdmin() || Gate::allows('manage-order-fulfillment'), 403);
 
         $returnRequest = OrderReturnRequest::query()->where('order_id', $this->order->id)->findOrFail($returnId);
-        $defaultInv = Inventory::query()->orderByDesc('is_default')->value('id');
-        resolve(ProcessReturnRequest::class)->restock($returnRequest, $actor, $defaultInv ? (int) $defaultInv : null);
+
+        // Back to the warehouses that shipped the units; when that is
+        // ambiguous, staff choose one on the Returns page.
+        try {
+            resolve(ProcessReturnRequest::class)->restock($returnRequest, $actor);
+        } catch (RuntimeException $e) {
+            $this->returnRefused($e);
+
+            return;
+        }
+
         $this->dispatch('order.updated');
         Notification::make()->title('Stok retur berhasil dikembalikan ke gudang.')->success()->send();
     }
@@ -195,7 +217,15 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
         $returnRequest = OrderReturnRequest::query()->where('order_id', $this->order->id)->findOrFail($returnId);
-        resolve(ProcessReturnRequest::class)->reject($returnRequest, $actor, 'Ditolak oleh tim CS.');
+
+        try {
+            resolve(ProcessReturnRequest::class)->reject($returnRequest, $actor, 'Ditolak oleh tim CS.');
+        } catch (RuntimeException $e) {
+            $this->returnRefused($e);
+
+            return;
+        }
+
         $this->dispatch('order.updated');
         Notification::make()->title('Pengajuan retur ditolak.')->warning()->send();
     }
@@ -206,31 +236,33 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
         $dispute = PaymentDispute::query()->where('order_id', $this->order->id)->findOrFail($disputeId);
+        $enteredAmount = null;
 
-        if ($dispute->status !== PaymentDispute::STATUS_OPEN) {
+        if ($dispute->status === PaymentDispute::STATUS_OPEN && $dispute->verifiedAmount() === null) {
+            $key = 'disputeRefundAmounts.'.$dispute->id;
+            $this->validate(
+                [$key => ['required', 'integer', 'min:1', 'max:'.RecordOrderRefund::MAX_AMOUNT]],
+                attributes: [$key => 'nominal refund'],
+            );
+            $enteredAmount = (int) $this->disputeRefundAmounts[$dispute->id];
+        }
+
+        $refund = resolve(ResolveDisputeWithRefund::class)->handle(
+            $dispute,
+            $actor,
+            $enteredAmount,
+            'dispute-'.$dispute->id,
+            'Diselesaikan dengan pencatatan refund.',
+        );
+
+        $this->dispatch('order.updated');
+
+        if ($refund === null) {
+            Notification::make()->title('Sengketa sudah diselesaikan sebelumnya.')->warning()->send();
+
             return;
         }
 
-        $amount = (int) ($dispute->amount ?? $this->order->price_amount);
-        $refund = resolve(RecordOrderRefund::class)->handle(
-            order: $this->order,
-            amount: max(1, $amount),
-            reason: 'Penyelesaian sengketa '.$dispute->type.' (ref: '.$dispute->reference.')',
-            actor: $actor,
-            method: 'manual_bank_transfer',
-            reference: 'dispute-'.$dispute->id,
-            dispute: $dispute,
-        );
-
-        $dispute->forceFill([
-            'status' => PaymentDispute::STATUS_RESOLVED_REFUNDED,
-            'resolved_by' => $actor->id,
-            'resolved_at' => now(),
-            'order_refund_id' => $refund->id,
-            'resolution_notes' => 'Diselesaikan dengan pencatatan refund.',
-        ])->save();
-
-        $this->dispatch('order.updated');
         Notification::make()->title('Sengketa diselesaikan & refund tercatat.')->success()->send();
     }
 
@@ -240,21 +272,16 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
         $dispute = PaymentDispute::query()->where('order_id', $this->order->id)->findOrFail($disputeId);
-        $dispute->forceFill([
-            'status' => PaymentDispute::STATUS_DISMISSED,
-            'resolved_by' => $actor->id,
-            'resolved_at' => now(),
-            'resolution_notes' => 'Ditutup oleh staf.',
-        ])->save();
-
-        OrderNote::query()->create([
-            'order_id' => $this->order->id,
-            'user_id' => $actor->id,
-            'type' => OrderNote::TYPE_AUDIT,
-            'body' => sprintf('Sengketa #%d (%s) ditutup.', $dispute->id, $dispute->type),
-        ]);
+        $dismissed = resolve(DismissPaymentDispute::class)->handle($dispute, $actor, 'Ditutup oleh staf.');
 
         $this->dispatch('order.updated');
+
+        if (! $dismissed) {
+            Notification::make()->title('Sengketa sudah diselesaikan sebelumnya.')->warning()->send();
+
+            return;
+        }
+
         Notification::make()->title('Sengketa ditutup.')->success()->send();
     }
 
@@ -270,6 +297,12 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
             'returns' => OrderReturnRequest::query()->where('order_id', $this->order->id)->latest('id')->get(),
             'refundedTotal' => $this->refundedTotal(),
         ]);
+    }
+
+    private function returnRefused(RuntimeException $e): void
+    {
+        $this->dispatch('order.updated');
+        Notification::make()->title('Gagal memproses retur.')->body($e->getMessage())->danger()->send();
     }
 
     private function refundedTotal(): int

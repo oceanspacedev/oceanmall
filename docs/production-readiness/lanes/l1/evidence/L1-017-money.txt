@@ -1,0 +1,32 @@
+order ORD-20261211-000074: hand-computed 2 x 104.000 + 198.000 = 406.000, OCEAN10 40.600, shipping 11.000, total 376.400, PPN included (goods) 365.400 x 11/111 = 36.210
+order row:      price_amount 376400, tax_amount 36210, items 406000, discount 40600, shipments 11000
+cpanel detail:  subtotal Rp 406.000, discount Rp 40.600, shipping Rp 11.000, tax Rp 36.210, total Rp 376.400
+staff invoice:  Subtotal Produk Rp 406.000 Diskon Promo -Rp 40.600 Ongkos Kirim Rp 11.000 Total Tagihan Rp 376.400 
+finance margin: INV-202612-00005,ORD-20261211-000074,"2026-12-11 13:46","Pembeli L1 va",376400,40600,11000,263900,0,0,376400,112500,29.9
+finance PPN:    INV-202612-00005,ORD-20261211-000074,"2026-12-11 13:46","Pembeli L1 va",339099,37301,376400
+--- Komerce Store Order money (payload the booking job builds) ---
+{
+    "shipment": 24,
+    "shipping": "JNT EZ",
+    "shipping_cost": 11000,
+    "shipping_cashback": 2750,
+    "service_fee": 0,
+    "grand_total": 417000,
+    "cod_value": 0,
+    "order_details": [
+        {
+            "product_variant_name": "MINIMO-DSF04",
+            "product_price": 104000,
+            "qty": 2,
+            "subtotal": 208000
+        },
+        {
+            "product_variant_name": "MINIMO-KABEL-DATA-4-02",
+            "product_price": 198000,
+            "qty": 1,
+            "subtotal": 198000
+        }
+    ]
+}
+
+--- storefront checkout and success page: see L1-007-va-order.txt ---

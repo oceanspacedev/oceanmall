@@ -153,6 +153,7 @@ final class BrowseAndCartTest extends TestCase
             'name' => 'RAPAtech Hybrid MagSafe Case',
             'slug' => 'rapatech-hybrid-case',
             'type' => ProductType::Variant,
+            'is_visible' => true,
             'published_at' => now()->subDay(),
         ]);
         $product->addMedia(UploadedFile::fake()->createWithContent('parent-thumb.png', (string) $pngBytes))

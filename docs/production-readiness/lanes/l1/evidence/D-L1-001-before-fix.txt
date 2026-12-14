@@ -1,0 +1,8 @@
+D-L1-001 reproduction before the fix (2026-12-11 12:16-12:30): customer l1-explore-1796966183942@mailinator.com signed in five times on the web;
+each sign-in showed an empty /cart and the next add opened another cart. Open carts left behind:
+cart 3 lines=1 completed=null created=2026-12-11 12:16:32
+cart 4 lines=1 completed=null created=2026-12-11 12:25:26
+cart 5 lines=1 completed=null created=2026-12-11 12:25:40
+cart 6 lines=1 completed=null created=2026-12-11 12:25:58
+cart 7 lines=1 completed=null created=2026-12-11 12:30:12
+cart 8 lines=1 completed=null created=2026-12-11 12:38:48

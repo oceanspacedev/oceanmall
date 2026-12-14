@@ -1,0 +1,17 @@
+appId: id.oceanmall.app
+name: L4-027 Back from the order-placed screen lands home, not the emptied checkout
+tags:
+  - launch-critical
+---
+# Run right after an order was placed, while the order-placed screen is still showing.
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: 'Pesanan (berhasil )?dibuat!?'
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 30000
+- assertNotVisible: 'Buat pesanan'
+- takeScreenshot: l4-027-back-from-order-placed-home

@@ -22,7 +22,7 @@ final class QrislyWebhookTest extends TestCase
     {
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
         $order = Order::factory()->create([
             'number' => 'ORD-QRISLY-WH',
@@ -51,7 +51,7 @@ final class QrislyWebhookTest extends TestCase
         ]);
 
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/payment-status/9001' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/9001' => Http::response([
                 'data' => [
                     'history_id' => 9001,
                     'payment_status' => 'paid',
@@ -97,7 +97,7 @@ final class QrislyWebhookTest extends TestCase
     {
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test/user');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
         $order = Order::factory()->create([
             'price_amount' => 10000,
@@ -116,7 +116,7 @@ final class QrislyWebhookTest extends TestCase
             'metadata' => ['komerce_provider' => 'qrisly'],
         ]);
         Http::fake([
-            'https://qrisly.example.test/user/api/v1/qrisly/payment-status/9001' => Http::response([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/9001' => Http::response([
                 'data' => ['history_id' => 9001, 'payment_status' => 'unpaid', 'amount' => 10000],
             ]),
         ]);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Api;
 
+use App\Models\CartCheckout;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\CustomerCheckoutState;
@@ -16,6 +17,7 @@ use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\Review;
+use Tests\Support\LegacyCheckoutPayment;
 use Tests\TestCase;
 
 final class AccountDeletionApiTest extends TestCase
@@ -116,7 +118,7 @@ final class AccountDeletionApiTest extends TestCase
             'type' => 'test',
             'data' => ['title' => 'Halo'],
         ]);
-        resolve(CustomerCheckoutState::class)->put($user, ['shipping_address' => ['first_name' => 'Hapus']]);
+        LegacyCheckoutPayment::remember($user, ['id' => 1, 'title' => 'Transfer Bank'], CartCheckout::of($openCart));
 
         $this->withToken($token)
             ->deleteJson('/api/v1/auth/me', ['password' => 'password'])
@@ -128,7 +130,7 @@ final class AccountDeletionApiTest extends TestCase
         $this->assertModelMissing($openCart);
         $this->assertSame(0, DB::table('notifications')->where('notifiable_id', $user->id)->count());
         $this->assertSame(0, DB::table('password_reset_tokens')->where('email', $user->email)->count());
-        $this->assertSame([], resolve(CustomerCheckoutState::class)->get($user));
+        $this->assertNull(resolve(CustomerCheckoutState::class)->payment($user, CartCheckout::of($openCart)));
 
         // The order is kept as a transaction record, no longer linked to any account.
         $this->assertNull($order->fresh()->customer_id);

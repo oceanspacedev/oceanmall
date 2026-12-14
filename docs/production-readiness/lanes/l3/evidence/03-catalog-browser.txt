@@ -1,0 +1,8 @@
+
+Running 3 tests using 1 worker
+
+  ✓  1 [chromium] › e2e/readiness/l3/02-catalog.readiness.ts:31:5 › L3 Catalog, Pricing (IDR), Cost Hiding & Storefront Visibility (browser) › L3-006 & L3-013 admin creates, prices (IDR), adds stock, edits standard product and customer sees it with no cost_amount leak (21.1s)
+  ✓  2 [chromium] › e2e/readiness/l3/02-catalog.readiness.ts:226:5 › L3 Catalog, Pricing (IDR), Cost Hiding & Storefront Visibility (browser) › L3-007, L3-010, L3-011 variant selection, zero-stock, low-stock, and no-price products on storefront (8.8s)
+  ✓  3 [chromium] › e2e/readiness/l3/02-catalog.readiness.ts:276:5 › L3 Catalog, Pricing (IDR), Cost Hiding & Storefront Visibility (browser) › L3-012 admin taxonomy screens (brands, categories, collections, attributes) load cleanly and category toggle reflects on storefront (12.4s)
+
+  3 passed (43.7s)

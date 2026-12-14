@@ -43,7 +43,7 @@ final class F4PaymentCatalogAndOrderPlacementTest extends VendorPackageTierTestC
                 $options = collect($page->toArray()['props']['paymentOptions']);
                 $bca = $options->firstWhere('slug', 'komerce-va-bca');
                 $this->assertNotNull($bca);
-                $this->assertSame('https://example.test/bca.png', $bca['logo']);
+                $this->assertSame('https://example.invalid/bca.png', $bca['logo']);
                 $this->assertSame(10000, $bca['min_amount']);
                 $this->assertNull($options->firstWhere('slug', 'komerce-va-bri'));
             });
@@ -70,7 +70,8 @@ final class F4PaymentCatalogAndOrderPlacementTest extends VendorPackageTierTestC
         $this->assertNotNull($qris);
         $this->assertNull($methods->firstWhere('slug', 'komerce-va-bca'));
         $this->assertSame(1000, $qris['min_amount']);
-        $this->assertSame(100000000, $qris['max_amount']);
+        // Rp10.000.000 QRIS cap less QRISLY's unique code (up to Rp999).
+        $this->assertSame(9999001, $qris['max_amount']);
 
         $placed = $this->apiPlaceOrder($apiUser, $this->fixtures->paymentMethods['qris']->id)
             ->assertCreated()
@@ -96,7 +97,7 @@ final class F4PaymentCatalogAndOrderPlacementTest extends VendorPackageTierTestC
                     'payment_type' => 'va',
                     'display_name' => 'Bank Central Asia',
                     'bank_code' => 'BCA',
-                    'logo_url' => 'https://example.test/bca.png',
+                    'logo_url' => 'https://example.invalid/bca.png',
                     'min_amount' => 10000,
                     'max_amount' => 999999999,
                 ],
@@ -104,7 +105,7 @@ final class F4PaymentCatalogAndOrderPlacementTest extends VendorPackageTierTestC
                     'payment_type' => 'qris',
                     'display_name' => 'QRIS',
                     'bank_code' => '',
-                    'logo_url' => 'https://example.test/qris.png',
+                    'logo_url' => 'https://example.invalid/qris.png',
                     'min_amount' => 10000,
                     'max_amount' => 10000000,
                 ],
@@ -124,7 +125,7 @@ final class F4PaymentCatalogAndOrderPlacementTest extends VendorPackageTierTestC
 
         $this->assertNotNull($qris);
         $this->assertSame(1000, $qris['min_amount']);
-        $this->assertSame(100000000, $qris['max_amount']);
+        $this->assertSame(10000000, $qris['max_amount']);
         $this->assertSame(10000, $bca['min_amount']);
 
         // Rp 5,000 QRIS order succeeds via QRISLY

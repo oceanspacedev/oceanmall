@@ -537,11 +537,15 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
         );
     }
 
+    /**
+     * Posting settings decide what reaches the books (PPN, customer, bank and
+     * warehouse codes): a store setting, not something a report viewer changes.
+     */
     private function canManageSettings(): bool
     {
         $user = auth()->user();
 
-        return $user !== null && ($user->isAdmin() || Gate::allows('finance-dashboard'));
+        return $user !== null && ($user->isAdmin() || Gate::allows('access_setting'));
     }
 
     private function fillFormFromSettings(CsaSettings $settings): void

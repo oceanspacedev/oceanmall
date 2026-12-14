@@ -1,0 +1,1 @@
+stalled baseline: 854 of 1438 tests finished in 13m39s before it was stopped; hosts *.example.test each took 30s to fail DNS on this machine

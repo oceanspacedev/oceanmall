@@ -9,7 +9,6 @@ use App\Actions\CreateOrder;
 use App\Actions\Orders\CancelOrderWithProviders;
 use App\Actions\Warehouse\OverrideAllocation;
 use App\Actions\ZoneSessionManager;
-use App\CheckoutSession;
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
 use App\Integrations\Komerce\Actions\Payment\CancelUnpaidKomerceOrder;
@@ -48,6 +47,7 @@ use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Price;
+use Shopper\Core\Models\Setting;
 use Shopper\Core\Models\Zone;
 use Shopper\Payment\Enum\TransactionStatus;
 use Shopper\Payment\Enum\TransactionType;
@@ -60,12 +60,18 @@ final class Fase1BusinessFixesTest extends TestCase
 {
     use RefreshDatabase;
 
+    /**
+     * Rupiah as the store's default currency, as in production: checkout
+     * sells in IDR only (CheckoutCurrency).
+     */
     private function idrCurrency(): Currency
     {
-        $code = shopper_currency();
+        $currency = Currency::query()->where('code', 'IDR')->first()
+            ?? Currency::factory()->create(['code' => 'IDR', 'name' => 'Rupiah', 'symbol' => 'Rp', 'format' => 'Rp1.234']);
+        Setting::query()->updateOrCreate(['key' => 'default_currency_id'], ['value' => $currency->id]);
+        Cache::flush();
 
-        return Currency::query()->where('code', $code)->first()
-            ?? Currency::factory()->create(['code' => $code, 'name' => $code, 'symbol' => $code, 'format' => '1,234.56']);
+        return $currency;
     }
 
     private function seedIndonesiaZone(Currency $currency): array
@@ -214,6 +220,12 @@ final class Fase1BusinessFixesTest extends TestCase
         $paidOrder->refresh();
         $this->assertSame(OrderStatus::Processing, $paidOrder->status);
         $this->assertSame(PaymentStatus::PartiallyRefunded, $paidOrder->payment_status);
+
+        $this->postStripeWebhook('charge.refunded', 'pi_str_2', 10000000, refund: true)
+            ->assertOk()
+            ->assertJsonPath('status', 'handled');
+        $this->assertSame(OrderStatus::Cancelled, $paidOrder->refresh()->status);
+        $this->assertSame(PaymentStatus::Refunded, $paidOrder->payment_status);
     }
 
     public function test_coupon_store_clears_confirm_payment_session_and_api_rejects_rp0_and_exhausted_coupons(): void
@@ -287,8 +299,9 @@ final class Fase1BusinessFixesTest extends TestCase
         ]);
 
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
+        $delivery = $this->pickedStoreOption($zone, $country->id, 10000);
 
-        $order = resolve(CreateOrder::class)->handle([
+        $order = resolve(CreateOrder::class)->handle($this->storeCheckout($apiCart->fresh(), [
             'shipping_address' => [
                 'first_name' => 'Budi',
                 'last_name' => 'Santoso',
@@ -298,7 +311,7 @@ final class Fase1BusinessFixesTest extends TestCase
                 'country_id' => $country->id,
                 'phone_number' => '081234567890',
             ],
-            'shipping_option' => [['id' => 1, 'name' => 'Reguler', 'price' => 10000, 'driver' => 'manual']],
+            'shipping_option' => [$delivery],
             'allocation_plan' => new AllocationPlan([
                 new ShipmentDraft($inventory->id, [[
                     'purchasable_type' => $product->getMorphClass(),
@@ -307,7 +320,7 @@ final class Fase1BusinessFixesTest extends TestCase
                 ]]),
             ]),
             'payment' => [['id' => $paymentMethod->id, 'driver' => 'manual', 'title' => 'COD']],
-        ], $apiCart->fresh());
+        ]), $apiCart->fresh());
 
         $this->assertNull($order->discount_id);
         $this->assertSame(0, $minOrderDiscount->fresh()->total_use);
@@ -338,7 +351,7 @@ final class Fase1BusinessFixesTest extends TestCase
 
         $this->actingAs($user)
             ->withSession(['confirm_payment' => ['driver' => 'stripe', 'reference' => 'pi_old']])
-            ->post(route('shop.cart.coupon.store'), ['code' => $anyDiscount->code])
+            ->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => $anyDiscount->code])
             ->assertRedirect();
         $this->assertNull(session('confirm_payment'));
     }
@@ -394,7 +407,7 @@ final class Fase1BusinessFixesTest extends TestCase
     public function test_unpriced_and_external_products_cannot_enter_cart_and_create_order_refuses_unpublished_and_refreshes_price(): void
     {
         $currency = $this->idrCurrency();
-        [$country] = $this->seedIndonesiaZone($currency);
+        [$country, $zone] = $this->seedIndonesiaZone($currency);
         $inventory = Inventory::factory()->create(['is_default' => true, 'country_id' => $country->id]);
 
         $unpriced = Product::factory()->standard()->create();
@@ -443,8 +456,9 @@ final class Fase1BusinessFixesTest extends TestCase
         $price->update(['amount' => 125000]);
 
         $paymentMethod = PaymentMethod::factory()->create(['driver' => 'manual', 'is_enabled' => true]);
+        $delivery = $this->pickedStoreOption($zone, $country->id, 10000);
 
-        $order = resolve(CreateOrder::class)->handle([
+        $order = resolve(CreateOrder::class)->handle($this->storeCheckout($cart->fresh(), [
             'shipping_address' => [
                 'first_name' => 'Budi',
                 'last_name' => 'Santoso',
@@ -454,7 +468,7 @@ final class Fase1BusinessFixesTest extends TestCase
                 'country_id' => $country->id,
                 'phone_number' => '081234567890',
             ],
-            'shipping_option' => [['id' => 1, 'name' => 'Reguler', 'price' => 10000, 'driver' => 'manual']],
+            'shipping_option' => [$delivery],
             'allocation_plan' => new AllocationPlan([
                 new ShipmentDraft($inventory->id, [[
                     'purchasable_type' => $live->getMorphClass(),
@@ -463,7 +477,7 @@ final class Fase1BusinessFixesTest extends TestCase
                 ]]),
             ]),
             'payment' => [['id' => $paymentMethod->id, 'driver' => 'manual', 'title' => 'COD']],
-        ], $cart->fresh());
+        ]), $cart->fresh());
 
         $this->assertSame(135000, (int) $order->price_amount);
 
@@ -497,7 +511,7 @@ final class Fase1BusinessFixesTest extends TestCase
                 'country_id' => $country->id,
                 'phone_number' => '081234567890',
             ],
-            'shipping_option' => [['id' => 1, 'name' => 'Reguler', 'price' => 10000, 'driver' => 'manual']],
+            'shipping_option' => [$delivery],
             'allocation_plan' => new AllocationPlan([
                 new ShipmentDraft($inventory->id, [[
                     'purchasable_type' => $draft->getMorphClass(),
@@ -637,10 +651,10 @@ final class Fase1BusinessFixesTest extends TestCase
 
         config()->set('komerce.payment_api_key', '');
         config()->set('komerce.qrisly_api_key', 'test-qrisly-key');
-        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.test');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid');
 
         Http::fake([
-            'https://qrisly.example.test/*' => Http::response([
+            'https://qrisly.example.invalid/*' => Http::response([
                 'data' => ['status' => 'UNPAID'],
             ]),
         ]);
@@ -724,19 +738,22 @@ final class Fase1BusinessFixesTest extends TestCase
             'unit_price_amount' => 50000,
         ]);
 
+        $this->storeCheckout($cart, [
+            'shipping_address' => [
+                'first_name' => 'Budi',
+                'last_name' => 'Santoso',
+                'street_address' => 'Jl. Merdeka 1',
+                'postal_code' => '10110',
+                'city' => 'Jakarta',
+                'country_id' => $country->id,
+                'phone_number' => '081234567890',
+            ],
+        ]);
+
         $this->actingAs($user)
             ->withSession([
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
                 'zone_country_code' => 'ID',
-                CheckoutSession::SHIPPING_ADDRESS => [
-                    'first_name' => 'Budi',
-                    'last_name' => 'Santoso',
-                    'street_address' => 'Jl. Merdeka 1',
-                    'postal_code' => '10110',
-                    'city' => 'Jakarta',
-                    'country_id' => $country->id,
-                    'phone_number' => '081234567890',
-                ],
             ])
             ->get(route('shop.checkout.index'))
             ->assertOk()

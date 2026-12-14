@@ -314,14 +314,14 @@ final class Iteration5AdversarialRemediationTest extends VendorPackageTierTestCa
             ->assertViewIs('shopper.shipping.thermal-label')
             ->assertSee('MANUAL-MIX-1', false)
             ->assertSee('KOM-AWB-2', false)
-            ->assertSee('https://delivery.example.test/order/storage/label/RO-E2E-1.pdf', false)
+            ->assertSee('https://delivery.example.invalid/order/storage/label/RO-E2E-1.pdf', false)
             ->assertDontSee('CANC-DROP-3', false);
 
         $this->assertSame(2, substr_count($bulkResponse->getContent(), 'class="label-container"'));
 
         // Single-shipment print for the Komerce parcel preserves 302 redirect to provider PDF
         $this->cpanelPrintLabel($admin, $order, $komerceShipment->id)
-            ->assertRedirect('https://delivery.example.test/order/storage/label/RO-E2E-1.pdf');
+            ->assertRedirect('https://delivery.example.invalid/order/storage/label/RO-E2E-1.pdf');
 
         // Single-shipment print for the manual parcel renders 200 thermal-label for MANUAL-MIX-1
         $singleManual = $this->cpanelPrintLabel($admin, $order, $manualShipment->id)

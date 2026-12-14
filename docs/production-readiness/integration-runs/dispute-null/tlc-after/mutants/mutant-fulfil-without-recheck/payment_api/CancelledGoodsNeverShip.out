@@ -1,0 +1,631 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 92 and seed 7891502783218104749 with 1 worker on 10 cores with 3641MB heap and 64MB offheap memory [pid: 85232] (Mac OS X 27.2.1 aarch64, JetBrains s.r.o. 21.0.9 x86_64, OffHeapDiskFPSet, DiskStateQueue).
+Parsing file /private/tmp/claude-501/-Users-apriansyahrs-Documents-Code-oceanmall/1f3a423b-4da4-48a3-b411-c88904733a1d/scratchpad/tlc-after/mutants/mutant-fulfil-without-recheck/payment_api/OrderPaymentRaces.tla
+Parsing file /private/var/folders/9l/w5p3p7l572ng055_ml2y82p40000gn/T/Naturals.tla
+Parsing file /private/var/folders/9l/w5p3p7l572ng055_ml2y82p40000gn/T/FiniteSets.tla
+Parsing file /private/var/folders/9l/w5p3p7l572ng055_ml2y82p40000gn/T/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module OrderPaymentRaces
+Starting... (2026-12-12 03:07:41)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-12 03:07:41.
+Error: Invariant CancelledGoodsNeverShip is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ stockReleases = 0
+/\ txn = <<"pending", "none">>
+/\ prevR = 0
+/\ pay = "pending"
+/\ pcC = [expiry |-> "idle", staff |-> "idle"]
+/\ pcF = "idle"
+/\ paidEvents = 0
+/\ snap = [expiry |-> 0, staff |-> 0]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "idle" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+/\ remote = <<"pending", "none">>
+/\ acked = {}
+/\ status = "new"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 2: <CustomerPays line 114, col 5 to line 120, col 71 of module OrderPaymentRaces>
+/\ stockReleases = 0
+/\ txn = <<"pending", "none">>
+/\ prevR = 0
+/\ pay = "pending"
+/\ pcC = [expiry |-> "idle", staff |-> "idle"]
+/\ pcF = "idle"
+/\ paidEvents = 0
+/\ snap = [expiry |-> 0, staff |-> 0]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "idle" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+/\ remote = <<"paid", "none">>
+/\ acked = {}
+/\ status = "new"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 3: <WebhookArrives line 175, col 5 to line 181, col 66 of module OrderPaymentRaces>
+/\ stockReleases = 0
+/\ txn = <<"pending", "none">>
+/\ prevR = 0
+/\ pay = "pending"
+/\ pcC = [expiry |-> "idle", staff |-> "idle"]
+/\ pcF = "idle"
+/\ paidEvents = 0
+/\ snap = [expiry |-> 0, staff |-> 0]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "read" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+/\ remote = <<"paid", "none">>
+/\ acked = {}
+/\ status = "new"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 4: <WebhookRead line 187, col 5 to line 196, col 66 of module OrderPaymentRaces>
+/\ stockReleases = 0
+/\ txn = <<"pending", "none">>
+/\ prevR = 0
+/\ pay = "pending"
+/\ pcC = [expiry |-> "idle", staff |-> "idle"]
+/\ pcF = "idle"
+/\ paidEvents = 0
+/\ snap = [expiry |-> 0, staff |-> 0]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "retrieve" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+/\ remote = <<"paid", "none">>
+/\ acked = {}
+/\ status = "new"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 5: <WebhookRetrieve line 202, col 5 to line 206, col 66 of module OrderPaymentRaces>
+/\ stockReleases = 0
+/\ txn = <<"pending", "none">>
+/\ prevR = 0
+/\ pay = "pending"
+/\ pcC = [expiry |-> "idle", staff |-> "idle"]
+/\ pcF = "idle"
+/\ paidEvents = 0
+/\ snap = [expiry |-> 0, staff |-> 0]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "lock" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+/\ remote = <<"paid", "none">>
+/\ acked = {}
+/\ status = "new"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 6: <WebhookLock line 212, col 5 to line 219, col 83 of module OrderPaymentRaces>
+/\ stockReleases = 0
+/\ txn = <<"captured", "none">>
+/\ prevR = 0
+/\ pay = "paid"
+/\ pcC = [expiry |-> "idle", staff |-> "idle"]
+/\ pcF = "idle"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 0]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "done" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+/\ remote = <<"paid", "none">>
+/\ acked = {1}
+/\ status = "processing"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 7: <StaffStarts line 271, col 5 to line 288, col 55 of module OrderPaymentRaces>
+/\ stockReleases = 0
+/\ txn = <<"captured", "none">>
+/\ prevR = 0
+/\ pay = "paid"
+/\ pcC = [expiry |-> "idle", staff |-> "lock"]
+/\ pcF = "idle"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 0]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "done" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+/\ remote = <<"paid", "none">>
+/\ acked = {1}
+/\ status = "processing"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 8: <CancelTakesLock line 295, col 5 to line 312, col 43 of module OrderPaymentRaces>
+/\ stockReleases = 0
+/\ txn = <<"captured", "none">>
+/\ prevR = 0
+/\ pay = "paid"
+/\ pcC = [expiry |-> "idle", staff |-> "paidcancel"]
+/\ pcF = "idle"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 1]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "done" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "staff"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+/\ remote = <<"paid", "none">>
+/\ acked = {1}
+/\ status = "processing"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 9: <FulfilStarts line 618, col 5 to line 623, col 66 of module OrderPaymentRaces>
+/\ stockReleases = 0
+/\ txn = <<"captured", "none">>
+/\ prevR = 0
+/\ pay = "paid"
+/\ pcC = [expiry |-> "idle", staff |-> "paidcancel"]
+/\ pcF = "storecheck"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 1]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "done" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "staff"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+/\ remote = <<"paid", "none">>
+/\ acked = {1}
+/\ status = "processing"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 10: <StaffCancelsPaid line 428, col 5 to line 435, col 77 of module OrderPaymentRaces>
+/\ stockReleases = 1
+/\ txn = <<"captured", "none">>
+/\ prevR = 0
+/\ pay = "paid"
+/\ pcC = [expiry |-> "idle", staff |-> "unlock"]
+/\ pcF = "storecheck"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 1]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "done" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 1
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "staff"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> TRUE]
+/\ remote = <<"paid", "none">>
+/\ acked = {1}
+/\ status = "cancelled"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 11: <CancelEnds line 418, col 5 to line 423, col 49 of module OrderPaymentRaces>
+/\ stockReleases = 1
+/\ txn = <<"captured", "none">>
+/\ prevR = 0
+/\ pay = "paid"
+/\ pcC = [expiry |-> "idle", staff |-> "done"]
+/\ pcF = "storecheck"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 1]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "done" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 1
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> TRUE]
+/\ remote = <<"paid", "none">>
+/\ acked = {1}
+/\ status = "cancelled"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 12: <OrderCancelledListeners line 442, col 5 to line 456, col 71 of module OrderPaymentRaces>
+/\ stockReleases = 1
+/\ txn = <<"captured", "none">>
+/\ prevR = 0
+/\ pay = "paid"
+/\ pcC = [expiry |-> "idle", staff |-> "done"]
+/\ pcF = "storecheck"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 1]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "done" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> TRUE]
+/\ remote = <<"paid", "none">>
+/\ acked = {1}
+/\ status = "cancelled"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 13: <FulfilStoreCheck line 627, col 5 to line 631, col 66 of module OrderPaymentRaces>
+/\ stockReleases = 1
+/\ txn = <<"captured", "none">>
+/\ prevR = 0
+/\ pay = "paid"
+/\ pcC = [expiry |-> "idle", staff |-> "done"]
+/\ pcF = "store"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 1]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "done" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> TRUE]
+/\ remote = <<"paid", "none">>
+/\ acked = {1}
+/\ status = "cancelled"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 14: <FulfilStores line 635, col 5 to line 640, col 66 of module OrderPaymentRaces>
+/\ stockReleases = 1
+/\ txn = <<"captured", "none">>
+/\ prevR = 0
+/\ pay = "paid"
+/\ pcC = [expiry |-> "idle", staff |-> "done"]
+/\ pcF = "storepersist"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 1]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "done" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "stored", extRef |-> FALSE, awb |-> FALSE, cancelled |-> TRUE]
+/\ remote = <<"paid", "none">>
+/\ acked = {1}
+/\ status = "cancelled"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 15: <FulfilStorePersists line 644, col 5 to line 649, col 66 of module OrderPaymentRaces>
+/\ stockReleases = 1
+/\ txn = <<"captured", "none">>
+/\ prevR = 0
+/\ pay = "paid"
+/\ pcC = [expiry |-> "idle", staff |-> "done"]
+/\ pcF = "pickupcheck"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 1]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "done" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "stored", extRef |-> TRUE, awb |-> FALSE, cancelled |-> TRUE]
+/\ remote = <<"paid", "none">>
+/\ acked = {1}
+/\ status = "cancelled"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 16: <FulfilPickupCheck line 653, col 5 to line 657, col 66 of module OrderPaymentRaces>
+/\ stockReleases = 1
+/\ txn = <<"captured", "none">>
+/\ prevR = 0
+/\ pay = "paid"
+/\ pcC = [expiry |-> "idle", staff |-> "done"]
+/\ pcF = "pickup"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 1]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "done" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "stored", extRef |-> TRUE, awb |-> FALSE, cancelled |-> TRUE]
+/\ remote = <<"paid", "none">>
+/\ acked = {1}
+/\ status = "cancelled"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 17: <FulfilPickup line 661, col 5 to line 669, col 66 of module OrderPaymentRaces>
+/\ stockReleases = 1
+/\ txn = <<"captured", "none">>
+/\ prevR = 0
+/\ pay = "paid"
+/\ pcC = [expiry |-> "idle", staff |-> "done"]
+/\ pcF = "pickuppersist"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 1]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "done" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "picked", extRef |-> TRUE, awb |-> FALSE, cancelled |-> TRUE]
+/\ remote = <<"paid", "none">>
+/\ acked = {1}
+/\ status = "cancelled"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 18: <FulfilPickupPersists line 673, col 5 to line 678, col 66 of module OrderPaymentRaces>
+/\ stockReleases = 1
+/\ txn = <<"captured", "none">>
+/\ prevR = 0
+/\ pay = "paid"
+/\ pcC = [expiry |-> "idle", staff |-> "done"]
+/\ pcF = "done"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 1]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "done" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "picked", extRef |-> TRUE, awb |-> TRUE, cancelled |-> FALSE]
+/\ remote = <<"paid", "none">>
+/\ acked = {1}
+/\ status = "cancelled"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+170167 states generated, 53872 distinct states found, 12720 states left on queue.
+The depth of the complete state graph search is 18.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 7 and the 95th percentile is 3).
+Finished in 00s at (2026-12-12 03:07:41)

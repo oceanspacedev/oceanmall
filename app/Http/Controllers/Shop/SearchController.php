@@ -22,6 +22,7 @@ final class SearchController extends Controller
         $query = trim((string) $request->string('q', ''));
         $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($query));
         $pattern = "%{$escaped}%";
+        $productsTable = shopper_table('products');
 
         $products = mb_strlen($query) < 2
             ? null
@@ -37,6 +38,11 @@ final class SearchController extends Controller
                             $category->whereRaw("lower(name) like ? escape '!'", [$pattern]);
                         });
                 })
+                // Name matches before SKU, brand and category matches, then A–Z, then id so
+                // pages never repeat or skip a product.
+                ->orderByRaw("case when lower({$productsTable}.name) like ? escape '!' then 0 else 1 end", [$pattern])
+                ->orderBy("{$productsTable}.name")
+                ->orderBy("{$productsTable}.id")
                 ->with(['media', 'brand'])
                 ->withCurrentPrices()
                 ->paginate(12)

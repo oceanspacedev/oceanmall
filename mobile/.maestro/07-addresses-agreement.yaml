@@ -1,0 +1,53 @@
+appId: id.oceanmall.app
+name: L4-016 Addresses agree between app and Web
+tags:
+  - launch-critical
+env:
+  APP_STREET: Jl. Senopati No. 10 RT 01/RW 02
+  WEB_STREET: Jl. Web Agreement L4 No. 2
+---
+# Precondition: signed in as the shared account and the Playwright L4-016 Web step has created
+# WEB_STREET. Exercises visibility, default switching and deletion on the Android surface.
+- launchApp:
+    stopApp: false
+- openLink: 'oceanmall://'
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 180000
+- tapOn: 'Akun'
+- extendedWaitUntil:
+    visible: '.*Buka profil'
+    timeout: 60000
+- tapOn: 'Daftar alamat'
+- extendedWaitUntil:
+    visible: 'Daftar alamat'
+    timeout: 60000
+- assertVisible: '.*Senopati.*'
+- assertVisible: '.*Web Agreement.*'
+- takeScreenshot: l4-016-app-addresses-before
+# Make the Web-created row primary, then put the original checkout address back.
+- tapOn:
+    text: 'Jadikan alamat Rani Web sebagai alamat utama'
+    optional: true
+- extendedWaitUntil:
+    visible: 'Jadikan alamat Rani Android sebagai alamat utama'
+    timeout: 30000
+- takeScreenshot: l4-016-app-web-address-default
+- tapOn: 'Jadikan alamat Rani Android sebagai alamat utama'
+- extendedWaitUntil:
+    visible: 'Jadikan alamat Rani Web sebagai alamat utama'
+    timeout: 30000
+# Delete only the Web-created row. The button's accessible name is unique; the visible label is not.
+- tapOn: 'Hapus alamat Rani Web'
+- extendedWaitUntil:
+    visible: 'Hapus alamat?'
+    timeout: 10000
+- takeScreenshot: l4-016-app-delete-confirm
+- tapOn:
+    id: 'android:id/button1'
+- extendedWaitUntil:
+    notVisible: '.*Web Agreement.*'
+    timeout: 30000
+- assertVisible: '.*Senopati.*'
+- assertNotVisible: '.*Web Agreement.*'
+- takeScreenshot: l4-016-app-addresses-after

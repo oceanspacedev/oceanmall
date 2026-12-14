@@ -193,9 +193,9 @@ final class ShippingCapabilitiesTest extends TestCase
         $this->requireModules('Komerce');
 
         config()->set('komerce.shipping_cost_api_key', 'cost-key');
-        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.test');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://shipping.example.invalid');
         Http::fake([
-            'https://shipping.example.test/api/v1/destination/domestic-destination*' => Http::response([
+            'https://shipping.example.invalid/api/v1/destination/domestic-destination*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [['id' => 17547, 'label' => 'MELAWAI, KEBAYORAN BARU']],
             ]),

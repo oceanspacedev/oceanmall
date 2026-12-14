@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Shop;
 
 use App\CheckoutSession;
 use App\Http\Controllers\Controller;
+use App\Payment\ConfirmFirstAttempts;
 use App\Payment\PaymentActions;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -30,8 +31,8 @@ final class CheckoutSuccessController extends Controller
         // Clear leftover checkout/payment session only — do NOT wipe the live cart.
         // Cart is already completed (or forgotten) at place-order time. Re-forgetting
         // here would destroy items added while the success page is still open (polls).
+        ConfirmFirstAttempts::dropForm();
         session()->forget([
-            ...CheckoutController::CONFIRM_PAYMENT_KEYS,
             'stripe_order_number',
             'checkout_cart_id',
             CheckoutSession::KEY,

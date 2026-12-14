@@ -1,0 +1,16 @@
+# L4-009 order placed in the app (adb-driven checkout), 2026-12-11 13:38:10 WIB
+id|number|customer_id|status|payment_status|shipping_status|price_amount|tax_amount|discount_code|discount_value_at_apply|payment_method_id|created_at
+51|ORD-20261211-000051|103|new|pending|unfulfilled|367400|35319|OCEAN10|10|3|2026-12-11 13:37:31
+product_type|product_id|sku|quantity|unit_price_amount|discount_amount|name
+variant|2|MINIMO-KABEL-DATA-4-02|2|198000|39600|Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition / Charger 20W + Cable 4 in 1
+id|inventory_id|carrier_code|carrier_name|service_code|cost|status|driver|awb
+1|1|jnt|JNT|jnt:EZ|11000|pending|komerce|
+id|status|amount|driver|reference|created_at
+1|pending|367400|komerce|KPAY-58ff436c/KM/2026|2026-12-11 13:37:32
+id|completed_at|coupon_code
+1|2026-12-11 13:37:31|OCEAN10
+code|total_use
+OCEAN10|1
+stockable_type|stockable_id|quantity|event|reference_type|reference_id|created_at
+variant|2|-2|Dipesan untuk pesanan|order|51|2026-12-11 13:37:31
+Hand check: 2 x 198000 = 396000; OCEAN10 10% = -39600; + J&T EZ 11000 = 367400 (app total, order price_amount, transaction amount)

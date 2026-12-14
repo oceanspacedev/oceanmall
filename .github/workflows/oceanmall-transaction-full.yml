@@ -1,0 +1,147 @@
+# Functional transaction lifecycle QA, only qa/<name> branches.
+# All orders, payments, labels, and deliveries are synthetic test fixtures.
+name: OceanMall QA (Full transaction and roles)
+on:
+  push:
+    branches:
+      - 'qa/*'
+permissions:
+  contents: read
+concurrency:
+  group: oceanmall-full-transaction-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  transaction:
+    name: "MySQL 8.4 / ${{ matrix.role }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - role: full-order-lifecycle
+            filter: 'Scenario1KeylessWebPurchaseTest|Scenario2StarterApiPurchaseTest|Scenario3DeliveryOnlyWebPurchaseTest|Scenario5FullKomshipEndToEndTest|RoleHandoffLifecycleTest|ConfirmOrderReceivedTest'
+          - role: customer-checkout
+            filter: 'BrowseAndCartTest|CartCouponTest|KomerceCheckoutTest|KomercePaymentInstructionsTest|KomerceDeliveryRatesTest|RajaOngkirRatesTest|SavedAddressCheckoutTest|ReconcileOrderTotalTest'
+          - role: payment-and-cod
+            filter: 'PaymentWebhookTest|VerifiedPaymentAmountTest|ExpireUnpaidKomerceOrderTest|F5PaymentLifecycleTest|Fase2LogisticsAndCodTest|OrderPaidFlowTest'
+          - role: warehouse-and-courier
+            filter: 'WarehouseOpsE2ETest|KomerceOrderShippingOpsTest|PickListTest|FulfilmentPermissionTest|PrintLabelTest|DeliveryWebhookTest|ReconcileKomerceShipmentTest|StockAndSplitShippingTest|SameProductStockReservationTest|OrderShipmentTrackingTest'
+          - role: finance-and-manager
+            filter: 'FinanceExportTest|MarginReportTest|Fase3GovernanceFinanceTest|StaffInvoicePermissionTest|RefundRequiresPaymentTest'
+          - role: customer-service-and-returns
+            filter: 'Fase2RefundRmaAndProofTest|CancelRefundTicketTest|CpanelCancelReleaseStockTest|ReturnRequestTransitionsTest|ReturnRestockOriginTest|ReturnableQuantityTest|StaffDecisionNotificationTest'
+          - role: admin-and-merchandising
+            filter: 'CpanelOrderDetailTest|OverrideAllocationTest|ProviderSwitchTest|CatalogSeederTest|ProductReviewTest|OperationalAlertsTest'
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: oceanmall_transaction_test
+          MYSQL_ROOT_PASSWORD: qa_disposable_root_only
+          TZ: Asia/Jakarta
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pqa_disposable_root_only"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      APP_ENV: testing
+      APP_DEBUG: 'false'
+      APP_URL: http://127.0.0.1
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: oceanmall_transaction_test
+      DB_USERNAME: root
+      DB_PASSWORD: qa_disposable_root_only
+      SESSION_DRIVER: array
+      CACHE_STORE: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      KOMERCE_ENABLED: 'false'
+      KOMERCE_PAYMENT_API_KEY: ''
+      KOMERCE_SHIPPING_DELIVERY_API_KEY: ''
+      KOMERCE_SHIPPING_COST_API_KEY: ''
+      KOMERCE_QRISLY_API_KEY: ''
+      KOMERCE_QRISLY_QRIS_ID: ''
+      KOMERCE_PAYMENT_BASE_URL: https://payment.example.invalid
+      RAJAONGKIR_COST_BASE_URL: https://cost.example.invalid
+      RAJAONGKIR_DELIVERY_BASE_URL: https://delivery.example.invalid
+      CSA_ENABLED: 'false'
+      PAYMENT_PROVIDER: ''
+      SHIPPING_PROVIDER: ''
+      PAYMENT_STRIPE_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mysqli, pdo_mysql, sqlite3, pdo_sqlite, intl, gd, bcmath, zip, mbstring, exif
+          ini-values: memory_limit=1G
+          coverage: none
+          tools: composer:v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Prepare app and verify disposable MySQL
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          composer install --no-interaction --prefer-dist --no-progress
+          php artisan key:generate --ansi
+          php artisan tinker --execute='if (DB::getDriverName() !== "mysql" || DB::connection()->getDatabaseName() !== "oceanmall_transaction_test") { throw new RuntimeException("Refusing non-QA database"); } dump(DB::selectOne("SELECT VERSION() AS mysql_version, DATABASE() AS database_name"));'
+          php artisan migrate --force --ansi
+      - name: Build storefront assets
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Run functional lifecycle and role tests (mock providers)
+        env:
+          QA_FILTER: ${{ matrix.filter }}
+        run: |
+          set -euo pipefail
+          mkdir -p test-results/full-transaction
+          if [[ "$QA_FILTER" == *RoleHandoffLifecycleTest* ]]; then
+            test -f tests/Feature/E2E/VendorPackageTier/Tier4/RoleHandoffLifecycleTest.php
+            export OCEANMALL_QA_HANDOFF=1
+            export OCEANMALL_QA_EVIDENCE_DIR="$PWD/test-results/full-transaction"
+          fi
+          php -d memory_limit=1G vendor/bin/phpunit --testsuite Feature --filter "$QA_FILTER" --list-tests > test-results/full-transaction/test-list.txt
+          cat test-results/full-transaction/test-list.txt
+          grep -q '::test_' test-results/full-transaction/test-list.txt
+          php -d memory_limit=1G vendor/bin/phpunit --testsuite Feature --filter "$QA_FILTER" --fail-on-empty-test-suite --log-junit test-results/full-transaction/junit.xml
+      - name: Publish role summary
+        if: always()
+        env:
+          QA_ROLE: ${{ matrix.role }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import os
+          import pathlib
+          import xml.etree.ElementTree as ET
+          print("### " + os.environ["QA_ROLE"])
+          path = pathlib.Path("test-results/full-transaction/junit.xml")
+          if not path.exists():
+              print("No JUnit result: setup or test execution did not complete.")
+          else:
+              root = ET.parse(path).getroot()
+              cases = list(root.iter("testcase"))
+              failed = sum(c.find("failure") is not None for c in cases)
+              errors = sum(c.find("error") is not None for c in cases)
+              skipped = sum(c.find("skipped") is not None for c in cases)
+              print(f"Tests: {len(cases)} | Passed: {len(cases)-failed-errors-skipped} | Failed: {failed} | Errors: {errors} | Skipped: {skipped}")
+          PY
+      - name: Preserve role evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-transaction-${{ matrix.role }}
+          path: test-results/full-transaction/
+          retention-days: 7
+          if-no-files-found: warn

@@ -1,0 +1,146 @@
+# Optional provider QA. Run only on isolated qa/<name> branches, with SANDBOX keys.
+name: OceanMall QA (Komerce sandbox)
+
+on:
+  push:
+    branches:
+      - 'qa/*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oceanmall-qa-komerce-sandbox-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  komerce-checkout:
+    name: MySQL 8.4 / Komerce sandbox checkout
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: oceanmall-qa-sandbox
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: oceanmall_komerce_test
+          MYSQL_USER: oceanmall_qa
+          MYSQL_PASSWORD: qa_disposable_only
+          MYSQL_ROOT_PASSWORD: qa_disposable_root_only
+          TZ: Asia/Jakarta
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pqa_disposable_root_only"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    env:
+      APP_ENV: local
+      APP_DEBUG: 'false'
+      APP_URL: http://127.0.0.1:8000
+      APP_FAKER_LOCALE: en_US
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: oceanmall_komerce_test
+      DB_USERNAME: oceanmall_qa
+      DB_PASSWORD: qa_disposable_only
+      SESSION_DRIVER: database
+      CACHE_STORE: database
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      BCRYPT_ROUNDS: 4
+      SHOPPER_REQUIRE_TWO_FACTOR: 'false'
+      KOMERCE_ENABLED: 'false'
+      PAYMENT_PROVIDER: none
+      SHIPPING_PROVIDER: none
+      PAYMENT_STRIPE_ENABLED: 'false'
+      CSA_ENABLED: 'false'
+      PLAYWRIGHT_BASE_URL: http://127.0.0.1:8000
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mysqli, pdo_mysql, sqlite3, pdo_sqlite, intl, gd, bcmath, zip, mbstring, exif
+          ini-values: memory_limit=1G
+          coverage: none
+          tools: composer:v2
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Initialize disposable MySQL
+        run: |
+          cp .env.example .env
+          composer install --no-interaction --prefer-dist --no-progress
+          php artisan key:generate --ansi
+          php artisan tinker --execute="dump(DB::selectOne('SELECT VERSION() AS mysql_version, @@transaction_isolation AS isolation_level, DATABASE() AS database_name'));"
+          php artisan migrate --force --ansi
+
+      - name: Build storefront and install Chromium
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npx playwright install --with-deps chromium
+
+      - name: Validate Komerce sandbox and browser checkout
+        env:
+          KOMERCE_ENABLED: 'true'
+          PAYMENT_PROVIDER: komerce
+          SHIPPING_PROVIDER: komerce
+          SHIPPING_DESTINATION_DRIVER: komerce
+          KOMERCE_PAYMENT_BASE_URL: https://api-sandbox.collaborator.komerce.id/user
+          RAJAONGKIR_DELIVERY_BASE_URL: https://api-sandbox.collaborator.komerce.id
+          # Shipping Cost uses the documented shared rate-lookup hostname.
+          RAJAONGKIR_COST_BASE_URL: https://rajaongkir.komerce.id
+          KOMERCE_PAYMENT_API_KEY: ${{ secrets.QA_KOMERCE_PAYMENT_API_KEY }}
+          KOMERCE_SHIPPING_DELIVERY_API_KEY: ${{ secrets.QA_KOMERCE_SHIPPING_DELIVERY_API_KEY }}
+          KOMERCE_SHIPPING_COST_API_KEY: ${{ secrets.QA_KOMERCE_SHIPPING_COST_API_KEY }}
+          # QRISLY intentionally off. QRIS uses the Payment API instead.
+          KOMERCE_QRISLY_API_KEY: ''
+          KOMERCE_QRISLY_QRIS_ID: ''
+        run: |
+          set -euo pipefail
+          if [[ -z "$KOMERCE_PAYMENT_API_KEY" || -z "$KOMERCE_SHIPPING_DELIVERY_API_KEY" ]]; then
+            echo "::error::Set QA_KOMERCE_PAYMENT_API_KEY and QA_KOMERCE_SHIPPING_DELIVERY_API_KEY as sandbox environment secrets."
+            exit 1
+          fi
+          php artisan komerce:capabilities
+          php artisan db:seed --force --ansi
+          php artisan storage:link
+          php artisan providers:status
+          php artisan tinker --execute='$catalog = app(\App\Integrations\Komerce\Services\PaymentClient::class)->listMethods(); if (empty($catalog["data"])) { throw new \RuntimeException("Empty sandbox Payment API catalog"); } dump(["payment_methods" => count($catalog["data"])]);'
+          php artisan serve --host=127.0.0.1 --port=8000 >"$RUNNER_TEMP/oceanmall-komerce-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/up >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8000/up >/dev/null
+          # The server retains sandbox configuration; the browser runner does not receive keys.
+          unset KOMERCE_PAYMENT_API_KEY KOMERCE_SHIPPING_DELIVERY_API_KEY KOMERCE_SHIPPING_COST_API_KEY
+          # Existing positive functional flow ends at selecting a shipping rate.
+          # Do not run live-order, payment settlement, AWB creation, or pickup scripts.
+          npx playwright test e2e/cart-checkout.spec.ts --project=chromium --project=mobile-chrome
+
+      - name: Preserve synthetic test summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oceanmall-komerce-sandbox-checkout
+          path: test-results/playwright-qa.json
+          if-no-files-found: warn
+          retention-days: 7

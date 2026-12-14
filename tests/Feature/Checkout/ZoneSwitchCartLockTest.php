@@ -26,6 +26,7 @@ use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Price;
 use Shopper\Core\Models\Setting;
 use Shopper\Core\Models\Zone;
+use Tests\Support\OwnerLocks;
 use Tests\TestCase;
 
 /**
@@ -104,7 +105,7 @@ final class ZoneSwitchCartLockTest extends TestCase
         $statements = array_values(array_filter(
             array_slice($events, $begin + 1, $delete - $begin),
             static fn (array $event): bool => $event[0] === 'sql'
-                && preg_match('/^select "id" from "users" where "users"\."id" = \? limit 1( for no key update| for update)?$/', $event[2]) !== 1
+                && ! OwnerLocks::holdsCustomer($event[2], $event[3])
                 && ! (str_starts_with($event[2], 'select * from "sh_carts" where ') && ! str_contains($event[2], ' for update')),
         ));
 

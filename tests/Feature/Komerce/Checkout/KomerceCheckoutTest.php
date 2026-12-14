@@ -1094,7 +1094,7 @@ final class KomerceCheckoutTest extends TestCase
 
         $dispute = PaymentDispute::query()->where('order_id', $order->id)->sole();
         $this->assertSame([PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, null, 100000], [$dispute->type, $dispute->amount, $dispute->expected_amount]);
-        $this->assertSame($answer, $dispute->provider_payload);
+        $this->assertSameJson($answer, $dispute->provider_payload);
     }
 
     public function test_401_and_403_payment_catalog_revocation_never_leaks_first_komerce_method(): void

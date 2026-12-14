@@ -10,13 +10,16 @@ use Tests\Support\DisposablePostgres;
 use Tests\TestCase;
 
 /**
- * The PostgreSQL race replays (Tests\PostgresRaceTestCase) empty every table
- * of their database. They run only against an opted-in, loopback database
- * named *_phpunit or *_test, and refuse anything else before a query.
+ * The race replays (Tests\PostgresRaceTestCase, on PostgreSQL or MySQL)
+ * empty every table of their database. They run only against an opted-in,
+ * loopback database named *_phpunit or *_test, and refuse anything else
+ * before a query.
  */
 final class PostgresRaceGuardTest extends TestCase
 {
     private const array TEST_DATABASE = ['driver' => 'pgsql', 'host' => '127.0.0.1', 'database' => 'oceanmall_candidate_phpunit'];
+
+    private const array MYSQL_TEST_DATABASE = ['driver' => 'mysql', 'host' => '127.0.0.1', 'database' => 'oceanmall_test'];
 
     /**
      * @return iterable<string, array{0: array<string, mixed>, 1: string|false|null, 2: string|null}>
@@ -34,6 +37,14 @@ final class PostgresRaceGuardTest extends TestCase
         yield 'a database not named for tests' => [[...self::TEST_DATABASE, 'database' => 'oceanmall'], '1', 'Refused database "oceanmall"'];
         yield 'test only inside the name' => [[...self::TEST_DATABASE, 'database' => 'oceanmall_test_backup'], '1', 'Refused database "oceanmall_test_backup"'];
         yield 'phpunit without the underscore' => [[...self::TEST_DATABASE, 'database' => 'oceanmallphpunit'], '1', 'Refused database "oceanmallphpunit"'];
+        yield 'mysql: opted-in loopback *_test' => [[...self::MYSQL_TEST_DATABASE], '1', null];
+        yield 'mysql: opted-in localhost *_phpunit' => [[...self::MYSQL_TEST_DATABASE, 'host' => 'localhost', 'database' => 'oceanmall_candidate_phpunit'], '1', null];
+        yield 'mysql: not opted in' => [self::MYSQL_TEST_DATABASE, null, 'Set OCEANMALL_PG_CONCURRENCY_TEST=1'];
+        yield 'mysql: remote host' => [[...self::MYSQL_TEST_DATABASE, 'host' => 'db.internal'], '1', 'Refused host "db.internal"'];
+        yield 'mysql: a database not named for tests' => [[...self::MYSQL_TEST_DATABASE, 'database' => 'oceanmall'], '1', 'Refused database "oceanmall"'];
+        yield 'mysql: a socket, which is used instead of the host' => [[...self::MYSQL_TEST_DATABASE, 'unix_socket' => '/tmp/mysql.sock'], '1', 'Refused socket "/tmp/mysql.sock"'];
+        yield 'mysql: no socket set' => [[...self::MYSQL_TEST_DATABASE, 'unix_socket' => ''], '1', null];
+        yield 'mariadb, which has no replay' => [[...self::MYSQL_TEST_DATABASE, 'driver' => 'mariadb'], '1', 'on PostgreSQL or MySQL only'];
     }
 
     /**
@@ -67,10 +78,35 @@ final class PostgresRaceGuardTest extends TestCase
     }
 
     /**
+     * MySQL's URL may name a socket too (?unix_socket=), which the
+     * connector uses instead of the host.
+     */
+    public function test_a_mysql_url_is_resolved_before_it_is_judged(): void
+    {
+        config([
+            'database.default' => 'mysql',
+            'database.connections.mysql.host' => '127.0.0.1',
+            'database.connections.mysql.database' => 'oceanmall_test',
+            'database.connections.mysql.unix_socket' => '',
+            'database.connections.mysql.url' => 'mysql://user:secret@db.internal:3306/oceanmall',
+        ]);
+
+        $resolved = DisposablePostgres::resolvedConnection();
+
+        $this->assertSame(['mysql', 'db.internal', 'oceanmall'], [$resolved['driver'], $resolved['host'], $resolved['database']]);
+        $this->assertStringContainsString('Refused host "db.internal"', (string) DisposablePostgres::refusal($resolved, '1'));
+
+        config(['database.connections.mysql.url' => 'mysql://user:secret@127.0.0.1:3306/oceanmall_test?unix_socket=/tmp/tunnel.sock']);
+
+        $this->assertStringContainsString('Refused socket "/tmp/tunnel.sock"', (string) DisposablePostgres::refusal(DisposablePostgres::resolvedConnection(), '1'));
+    }
+
+    /**
      * @return iterable<string, array{0: array<string, string>, 1: string}>
      */
     public static function databasesNotForTests(): iterable
     {
+        yield 'mysql: a database not named for tests' => [['DB_CONNECTION' => 'mysql', 'DB_DATABASE' => 'oceanmall_production'], 'Refused database "oceanmall_production"'];
         yield 'a database not named for tests' => [['DB_DATABASE' => 'oceanmall_production'], 'Refused database "oceanmall_production"'];
         yield 'a URL naming another database' => [
             ['DB_DATABASE' => 'oceanmall_candidate_phpunit', 'DB_URL' => 'pgsql://guard:guard@127.0.0.1:1/oceanmall_production'],

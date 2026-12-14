@@ -69,6 +69,6 @@ final class CustomerCartPostgresTest extends PostgresRaceTestCase
         $this->assertSame($guest->id, $adopted->id, 'The login adopted the guest cart.');
         $this->assertSame($guest->id, $shown['outcome'] ?? null, 'The other request returned a cart beside the adopted one: '.$other->getOutput().$other->getErrorOutput());
         $this->assertSame([$guest->id], Cart::query()->where('customer_id', $buyer->id)->whereNull('completed_at')->pluck('id')->all(), 'The customer has one open cart.');
-        $this->assertMatchesRegularExpression('/^select "id" from "users" where "users"\."id" = (\$1|\d+) limit 1 for no key update$/', (string) $waitedAt, 'The other request waits for the login at the customer.');
+        $this->assertWaitedAtCustomer($waitedAt, 'The other request waits for the login at the customer.');
     }
 }

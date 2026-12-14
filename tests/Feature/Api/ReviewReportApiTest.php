@@ -7,10 +7,12 @@ namespace Tests\Feature\Api;
 use App\Livewire\Shopper\SlideOvers\ReviewDetail;
 use App\Models\Product;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Core\Models\Review;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
@@ -55,6 +57,48 @@ final class ReviewReportApiTest extends TestCase
         $this->getJson('/api/v1/catalog/products/dilaporkan')
             ->assertOk()
             ->assertJsonPath('data.reviews.count', 0);
+    }
+
+    /**
+     * The report's foreign key reads the review with a shared lock on
+     * MySQL. Two customers reporting one review at once each held it and
+     * then each waited for the other to hide the review (error 1213, a 500
+     * for one of them; replayed by hand with two sessions). The review row
+     * is locked before the report is written, so the second waits there.
+     *
+     * @return iterable<string, array{0: bool}>
+     */
+    public static function surfaces(): iterable
+    {
+        yield 'app' => [false];
+        yield 'web' => [true];
+    }
+
+    #[DataProvider('surfaces')]
+    public function test_a_report_locks_the_review_before_it_writes(bool $web): void
+    {
+        $product = Product::factory()->standard()->create(['slug' => 'dilaporkan', 'published_at' => now()->subDay()]);
+        $review = $this->publishedReview(User::factory()->create(), $product);
+        $reporter = User::factory()->create();
+
+        $statements = [];
+        DB::listen(static function (QueryExecuted $query) use (&$statements): void {
+            if (preg_match('/"(review_reports|'.shopper_table('reviews').')"/', $query->sql) === 1 && ! str_starts_with($query->sql, 'select *')) {
+                $statements[] = strtok($query->sql, ' ').' '.(str_contains($query->sql, '"review_reports"') ? 'review_reports' : 'reviews').(str_ends_with($query->sql, ' for update') ? ' for update' : '');
+            }
+        });
+
+        if ($web) {
+            $this->actingAs($reporter)->post(route('shop.reviews.report', $review), ['reason' => 'Kata kasar'])->assertSessionHasNoErrors();
+        } else {
+            Sanctum::actingAs($reporter);
+            $this->postJson("/api/v1/catalog/reviews/{$review->id}/report", ['reason' => 'Kata kasar'])->assertOk();
+        }
+
+        $lock = DB::getDriverName() === 'sqlite' ? '' : ' for update';
+
+        $this->assertSame(['select reviews'.$lock, 'insert review_reports', 'update reviews'], $statements);
+        $this->assertFalse((bool) $review->fresh()->approved);
     }
 
     public function test_reporting_twice_is_harmless(): void

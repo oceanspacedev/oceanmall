@@ -20,6 +20,14 @@ $mysqlTimezone = (static function (): string {
     }
 })();
 
+// The cart, checkout and stock locks are written for READ COMMITTED, the
+// default of PostgreSQL: a row read again once its lock was waited for is the
+// committed row. InnoDB's default (REPEATABLE READ) answers such a read from
+// the snapshot the transaction took before it waited, so a cart ordered
+// meanwhile would still read as open (CartOwner::writeOnce(): find, hold,
+// refresh). Not an env setting: the locks are wrong at any other level.
+$mysqlIsolationLevel = 'READ COMMITTED';
+
 return [
 
     /*
@@ -80,6 +88,7 @@ return [
             'strict' => true,
             'engine' => null,
             'timezone' => $mysqlTimezone,
+            'isolation_level' => $mysqlIsolationLevel,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
@@ -101,6 +110,7 @@ return [
             'strict' => true,
             'engine' => null,
             'timezone' => $mysqlTimezone,
+            'isolation_level' => $mysqlIsolationLevel,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],

@@ -65,7 +65,7 @@ final class GuestCartTokenPostgresTest extends PostgresRaceTestCase
         $this->assertTrue($race['paused'], 'Buy Now created the token\'s cart.');
         $this->assertSame(200, $race['actor']['status'] ?? null, 'The add went through: '.$race['actor_output']);
         $cart = $this->soleCartOf($token);
-        $this->assertMatchesRegularExpression('/^select pg_advisory_xact_lock\(/', (string) $race['waited_at'], 'The add waits for Buy Now at the token: '.$race['actor_output']);
+        $this->assertWaitedAtOwnerKey($race['waited_at'], 'The add waits for Buy Now at the token: '.$race['actor_output']);
         $this->assertSame([$this->shirt->id => 3, $this->mug->id => 1], $this->contents($cart), 'Both writes landed in the one cart.');
         $this->withHeader('X-Cart-Token', $token)->getJson('/api/v1/cart')
             ->assertOk()
@@ -89,7 +89,7 @@ final class GuestCartTokenPostgresTest extends PostgresRaceTestCase
 
         $this->assertTrue($race['paused'], 'The add looked the token up.');
         $cart = $this->soleCartOf($token);
-        $this->assertMatchesRegularExpression('/^select pg_advisory_xact_lock\(/', (string) $race['waited_at'], 'Buy Now waits for the add at the token: '.$race['actor_output']);
+        $this->assertWaitedAtOwnerKey($race['waited_at'], 'Buy Now waits for the add at the token: '.$race['actor_output']);
         // Buy Now then meets the add's cart: before the add's line (it buys,
         // and the add's shirts join the cart), or after it (a cart with
         // lines it never showed: 409, the shirts stay).

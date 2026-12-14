@@ -319,7 +319,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
 
         $shipmentSingle->refresh();
         $this->assertSame(NormalizeShipmentStatus::IN_TRANSIT, $shipmentSingle->status);
-        $this->assertSame($cachedHistory, data_get($shipmentSingle->metadata, 'tracking_history'));
+        $this->assertSameJson($cachedHistory, data_get($shipmentSingle->metadata, 'tracking_history'));
     }
 
     public function test_refresh_tracking_surfaces_partial_batch_failure_and_reconcile_failure_without_masking(): void

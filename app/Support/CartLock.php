@@ -32,11 +32,14 @@ use WeakMap;
  *
  * Global lock order (PostgreSQL deadlocks):
  *
- *   0. the customer's users row (holdCustomer(), FOR NO KEY UPDATE), where a
- *      transaction writes, picks, creates or deletes the customer's carts;
+ *   0. the customer's users row (holdCustomer(), FOR NO KEY UPDATE; on
+ *      MySQL and MariaDB the customer's row of cart_owner_locks, and the
+ *      users row only read), where a transaction writes, picks, creates or
+ *      deletes the customer's carts;
  *   1. the owner key of a guest cart (holdGuestToken(), holdBrowserSession(),
- *      a transaction-scoped advisory lock), where a transaction looks a
- *      guest's cart up to write it or create it;
+ *      a transaction-scoped advisory lock; on MySQL and MariaDB the key's
+ *      row of cart_owner_locks), where a transaction looks a guest's cart up
+ *      to write it or create it;
  *   2. the cart row (hold(), FOR UPDATE); a transaction that holds several
  *      carts holds them in id order (a login merge, Buy Now,
  *      holdCustomerCarts());
@@ -136,12 +139,22 @@ final class CartLock
     private const int OWNER_KEY_LOCK = 41_001;
 
     /**
+     * How many rows of cart_owner_locks the customers share, and how many
+     * the owner keys (MySQL, MariaDB: holdRow()). The migration that fills
+     * the table inserts twice as many; raise it only with a migration that
+     * inserts the rows added.
+     */
+    public const int OWNER_LOCK_ROWS = 65_536;
+
+    /**
      * What this process holds, by the transaction or savepoint that took it
      * (Laravel's record of it): the guard of the order above. A frame counts
      * while its record is open or committed into a transaction still open
      * (PostgreSQL keeps a released savepoint's locks in the transaction
      * around it); a savepoint rolled back drops its record, and PostgreSQL
-     * its locks, with it.
+     * its locks, with it. InnoDB keeps the row locks of a savepoint rolled
+     * back until the transaction ends: it then holds more than is recorded
+     * here, never less.
      *
      * @var WeakMap<DatabaseTransactionRecord, array{customers: array<int, true>, keys: array<string, true>, carts: bool}>|null
      */
@@ -153,6 +166,23 @@ final class CartLock
      * created or deleted by one transaction at a time. FOR NO KEY UPDATE on
      * PostgreSQL, so an order written for the customer (its foreign key
      * takes KEY SHARE) never waits for it.
+     *
+     * MySQL and MariaDB have no such lock, and there the users row is not
+     * locked at all: a foreign key reads it with a shared lock, which waits
+     * for an exclusive one and makes an exclusive one wait. FOR UPDATE here
+     * deadlocked (error 1213) with an order that holds its cart and then
+     * writes a row for the customer, while the cart write holds the customer
+     * and waits for that cart. A shared lock here closed the same circle
+     * through any update of the account waiting in between (a login's
+     * remember token): the cart write waits for the order's cart, the order
+     * for its shared lock behind the update, the update for the cart write.
+     * So the holders wait for each other at the customer's row of
+     * cart_owner_locks (holdRow()), DeleteCustomerAccount among them, and
+     * the users row is read once that row is held: a customer deleted
+     * meanwhile is gone by then. What is not waited for there, unlike on
+     * PostgreSQL: an update of the account, and a deletion that does not
+     * hold the customer first (none exists; a row written for the customer
+     * after one would fail its foreign key).
      *
      * @throws CustomerGone The account was deleted meanwhile
      */
@@ -168,10 +198,15 @@ final class CartLock
             self::guardPrefix('the customer', keys: true);
         }
 
-        $held = $user->newQueryWithoutScopes()
-            ->whereKey($user->getKey())
-            ->lock(DB::getDriverName() === 'pgsql' ? 'for no key update' : true)
-            ->value($user->getKeyName());
+        $row = $user->newQueryWithoutScopes()->whereKey($user->getKey());
+
+        if (self::locksRowsOnly()) {
+            self::holdRow($id % self::OWNER_LOCK_ROWS);
+        } else {
+            $row->lock(DB::getDriverName() === 'pgsql' ? 'for no key update' : true);
+        }
+
+        $held = $row->value($user->getKeyName());
 
         // Deleted while this waited (DeleteCustomerAccount holds it first):
         // nothing is picked, created or adopted for an account that is gone.
@@ -283,9 +318,44 @@ final class CartLock
 
         if (DB::getDriverName() === 'pgsql') {
             DB::select('select pg_advisory_xact_lock(?, hashtext(?))', [self::OWNER_KEY_LOCK, $key]);
+        } elseif (self::locksRowsOnly()) {
+            // Masked: crc32() is negative for half the keys where PHP's integers have 32 bits.
+            self::holdRow(self::OWNER_LOCK_ROWS + (crc32($key) & 0x7FFFFFFF) % self::OWNER_LOCK_ROWS);
         }
 
         self::record('keys', $key);
+    }
+
+    /**
+     * Whether the only lock the database ends with the transaction is a
+     * row's, and a row's lock is shared or exclusive (MySQL, MariaDB).
+     */
+    private static function locksRowsOnly(): bool
+    {
+        return in_array(DB::getDriverName(), ['mysql', 'mariadb'], true);
+    }
+
+    /**
+     * Holds a row of cart_owner_locks until the transaction ends, as
+     * PostgreSQL's advisory lock holds the hash of a key: a customer's is
+     * the customer id modulo OWNER_LOCK_ROWS, an owner key's that many
+     * rows further on, at its CRC-32 (31 bits of it) modulo OWNER_LOCK_ROWS.
+     * Two owners that share a row wait for each other for nothing, and no
+     * more: a transaction holds one customer, then one owner key.
+     *
+     * The rows are there since the migration, and locked, never written:
+     * a transaction that inserted its row and rolled back would leave the
+     * transactions waiting for that row in a deadlock (1213). A row that is
+     * missing all the same (a table emptied by hand) is inserted, which
+     * holds it too. GET_LOCK() is no substitute: it outlives the transaction
+     * on a connection Octane keeps open, and InnoDB's deadlock detection
+     * does not see it.
+     */
+    private static function holdRow(int $row): void
+    {
+        if (DB::table('cart_owner_locks')->where('id', $row)->lockForUpdate()->value('id') === null) {
+            DB::table('cart_owner_locks')->upsert([['id' => $row]], ['id'], ['id']);
+        }
     }
 
     /**

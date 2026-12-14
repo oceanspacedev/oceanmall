@@ -69,11 +69,11 @@ final class GuestCartOrderDuringAccountDeletionPostgresTest extends PostgresRace
         $buyer = User::factory()->create();
         $this->actingAs($buyer);
 
-        $result = $this->orderWhile(static fn (QueryExecuted $query): bool => str_ends_with($query->sql, 'for no key update'), $guest, $checkout, ['delete-account', (string) $buyer->id]);
+        $result = $this->orderWhile(static fn (QueryExecuted $query): bool => self::customerHeld($query), $guest, $checkout, ['delete-account', (string) $buyer->id]);
 
         $this->assertTrue($result['paused'], 'The order held the customer.');
         $this->assertNull($result['error'], 'The order was refused: '.($result['error']?->getMessage() ?? ''));
-        $this->assertMatchesRegularExpression('/^select "id" from "users" where "users"\."id" = (\$1|\d+) limit 1 for no key update$/', (string) $result['waited_at'], 'The deletion waits for the order at the customer.');
+        $this->assertWaitedAtCustomer($result['waited_at'], 'The deletion waits for the order at the customer.');
         $this->assertSame(ValidationException::class, $result['actor']['error'] ?? null, 'The deletion refuses an account with an active order: '.$result['actor_output']);
         $order = Order::query()->sole();
         $this->assertSame($buyer->id, (int) $order->customer_id);

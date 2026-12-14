@@ -3,10 +3,11 @@
 declare(strict_types=1);
 
 /**
- * The second session of a PostgreSQL race replay (Tests\PostgresRaceTestCase):
- * a cart change in a PHP runtime of its own, so its PostgreSQL session can
- * wait on a row the test's session holds. Prints its backend pid, then what
- * happened, as JSON lines. Refuses any database the replay may not wipe.
+ * The second session of a race replay (Tests\PostgresRaceTestCase, on
+ * PostgreSQL or MySQL): a cart change in a PHP runtime of its own, so its
+ * database session can wait on a row the test's session holds. Prints its
+ * backend pid, then what happened, as JSON lines. Refuses any database the
+ * replay may not wipe.
  *
  * Usage: php cart-race-actor.php apply-coupon <cart id> <discount id>
  *        php cart-race-actor.php remove-coupon <cart id>
@@ -45,6 +46,7 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\Discount;
+use Tests\PostgresRaceTestCase;
 use Tests\Support\DisposablePostgres;
 
 require dirname(__DIR__, 3).'/vendor/autoload.php';
@@ -64,7 +66,7 @@ Http::preventStrayRequests();
 [, $action, $id] = $argv;
 $subjectId = $argv[3] ?? null;
 
-echo json_encode(['pid' => (int) DB::scalar('select pg_backend_pid()')]), PHP_EOL;
+echo json_encode(['pid' => (int) DB::scalar(PostgresRaceTestCase::backendPidQuery(DB::getDriverName()))]), PHP_EOL;
 
 try {
     $result = match ($action) {

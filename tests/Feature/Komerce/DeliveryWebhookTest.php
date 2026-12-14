@@ -373,7 +373,7 @@ final class DeliveryWebhookTest extends TestCase
             ->assertHeader('Retry-After', '30')
             ->assertJson(['status' => 'lookup_failed']);
 
-        $this->assertSame($existingHistory, data_get($shipment->refresh()->metadata, 'komerce.tracking_history'));
+        $this->assertSameJson($existingHistory, data_get($shipment->refresh()->metadata, 'komerce.tracking_history'));
     }
 
     public function test_delivery_webhook_does_not_persist_order_no_when_detail_verification_fails_but_adopts_when_verified(): void

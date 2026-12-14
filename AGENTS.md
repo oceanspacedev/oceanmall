@@ -43,11 +43,64 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
 - **Tests need built assets.** Feature tests render Inertia views and fail with "Vite manifest not
   found" unless `npm run build` has been run (or the Vite dev server is up). Run `npm run build`
   before `composer test`.
-- **Production is PostgreSQL, tests and CI are SQLite only.** Nothing here runs PostgreSQL, so write
-  portable SQL: never query a JSON path on a TEXT column (`notifications.data` is TEXT: filter in PHP,
-  see `NotifyOrderCustomer::alreadySent()`), never use a select alias in HAVING (`havingRaw` with the
+- **Production is PostgreSQL; MySQL (InnoDB) is supported as well; local dev and the default test run
+  are SQLite.** MySQL was run in full on 9.6 only; the CI job `web-mysql` targets 8.4. CI has a job for
+  each of the three (`web`, `web-pgsql`, `web-mysql`), so write portable SQL: never query a JSON
+  path on a TEXT column (`notifications.data` is TEXT: filter in PHP, see
+  `NotifyOrderCustomer::alreadySent()`), never use a select alias in HAVING (`havingRaw` with the
   aggregate), use `lower(col) like ?` for case-insensitive search, and constrain uuid route parameters
-  (`whereUuid`). The pgsql connection sets the session time zone to the app's (`DB_TIMEZONE`).
+  (`whereUuid`). The pgsql and mysql connections set the session time zone to the app's (`DB_TIMEZONE`).
+- **MySQL (InnoDB) rules; MariaDB shares the code paths but is untested.**
+  - `config/database.php` pins `isolation_level` to READ COMMITTED (not an env setting). The locks read a
+    row again once its lock was waited for (`CartOwner::writeOnce()`: find, hold, refresh) and need the
+    committed row; at InnoDB's default REPEATABLE READ that read comes from the snapshot taken before the
+    wait and a cart ordered meanwhile reads as open (`MysqlIsolationLevelTest`).
+  - MySQL has no transaction-scoped advisory lock and no `FOR NO KEY UPDATE`. `CartLock::holdOwnerKey()`
+    and `holdCustomer()` lock a row of `cart_owner_locks` `FOR UPDATE` instead (`CartLock::holdRow()`:
+    the customer id modulo `OWNER_LOCK_ROWS`, or that many rows further on the owner key's CRC-32 modulo
+    it, like PostgreSQL's `hashtext`; two owners sharing a row only wait for each other), and
+    `holdCustomer()` then READS the users row without a lock (a customer deleted while it waited is
+    gone by then: `DeleteCustomerAccount` holds the same row). **Never hold a lock on the users row,
+    exclusive or shared, in a transaction that then waits for a cart on MySQL.** InnoDB checks a foreign
+    key with a shared lock on the parent row, so an order that holds its cart and writes a row for the
+    customer deadlocked (1213) with a cart write holding users `FOR UPDATE`; with users held shared the
+    same circle closed through any account update queued in between (cart write waits for the cart,
+    the update for the shared lock, the order's foreign key behind the update;
+    `test_an_account_update_passes_while_a_cart_write_waits_for_the_order`). What MySQL therefore does
+    not wait for, unlike PostgreSQL: an update of the account during a cart transaction, and a customer
+    deletion that does not go through `CartLock::holdCustomer()` (there is none).
+    **The rows are inserted by the migration (131,072) and only ever locked:** a transaction that
+    inserts its lock row and rolls back leaves the transactions waiting for that row in a deadlock
+    (1213), which is why the rows are not created on demand, per owner. A missing row is inserted all
+    the same (never leave an owner unlocked); never empty the table, and a `schema:dump` would have to
+    carry its rows. Raise `OWNER_LOCK_ROWS` only with a migration that inserts the rows added.
+    `GET_LOCK()` is not used: it outlives the transaction (and leaks in an Octane worker) and InnoDB's
+    deadlock detection does not see it (`OwnerLockRowsTest`, MySQL only).
+  - **The same foreign-key lock makes "insert a child, then update its parent" a deadlock on MySQL**
+    when two transactions do it for one parent (each holds the parent shared, each waits for the other;
+    PostgreSQL's KEY SHARE does not block a plain update). Lock the parent `FOR UPDATE` first, as the
+    order, payment and stock paths do; the review reports did not (`ReviewReportController`,
+    `ProductReviewController::report()`, `test_a_report_locks_the_review_before_it_writes`).
+  - READ COMMITTED needs row-based binary logging (`binlog_format=ROW`, the default since MySQL 5.7.7;
+    with `STATEMENT` every write fails with error 1665).
+  - `CartOwner::snapshot()` sets REPEATABLE READ for its one transaction before it begins (MySQL scopes
+    `SET TRANSACTION` to the next transaction and refuses it inside one); PostgreSQL sets it inside.
+  - A JSON column comes back with its object keys reordered: tests compare with `assertSameJson()`,
+    and a checkout hash (`CheckoutPurchase`) is taken of the checkout as read from the database, never
+    of an array just written in the same request.
+  - Tests read executed SQL with identifiers in double quotes on every database (`tests/TestCase.php`
+    rewrites MySQL's backticks); `Tests\Support\OwnerLocks` recognises the owner statements as the
+    database of the run writes them (PostgreSQL: users `FOR NO KEY UPDATE`, never `FOR UPDATE`, and the
+    advisory lock; MySQL: the `cart_owner_locks` row, customers' half or owner keys' half) in
+    lock-order tests.
+  - The race replays (`Tests\PostgresRaceTestCase`, name kept) run on MySQL too with the same opt-in and
+    disposable-database guard (`cart_owner_locks` is kept through the truncation; a MySQL socket is
+    refused: the second session connects by host and port); lock waits are read from
+    `performance_schema.data_lock_waits` (the test user needs PROCESS and SELECT on
+    `performance_schema`; CI uses root). Use `self::customerHeld()`, `assertWaitedAtCustomer()`,
+    `assertWaitedAtOwnerKey()` and `assertNoDeadlock()` (40P01 on PostgreSQL, 40001 on MySQL) instead of
+    PostgreSQL statement text. The `web-mysql` CI job runs them; `web-pgsql` does not set the opt-in,
+    so nothing in CI replays the races on PostgreSQL.
 - **Checkout state is voided when what it was quoted for changes.** Where a cart's order ships lives in
   `cart_checkouts` (`App\Models\CartCheckout`, one row per cart, shared by web and app): the address,
   the picked rates and the allocation plan. An address save and the default address checkout applies
@@ -251,9 +304,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   second PHP runtime (`tests/Feature/Checkout/cart-race-actor.php`; lock waits are sampled from an
   autocommit observer session and attributed only when `pg_blocking_pids()` names the order). The replays
   EMPTY every table: `Tests\PostgresRaceTestCase` runs them only with `OCEANMALL_PG_CONCURRENCY_TEST=1`,
-  `DB_CONNECTION=pgsql`, a loopback host and a database named `*_phpunit` or `*_test` (`DB_URL`
+  `DB_CONNECTION=pgsql` or `mysql`, a loopback host and a database named `*_phpunit` or `*_test` (`DB_URL`
   resolved), checked before any trait touches the database; otherwise they skip and nothing is
-  truncated (`PostgresRaceGuardTest`). New PostgreSQL race tests extend that class.
+  truncated (`PostgresRaceGuardTest`). New row-lock race tests extend that class.
   **Place order orders only the checkout the buyer confirmed.** The web page (`checkoutRevision` prop)
   and the app (`checkout_revision` of `GET /api/v1/checkout`) send back the version they showed as
   `checkout_revision`; a submit for another version is refused (422 "Checkout Anda berubah...")
@@ -389,7 +442,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   "Upgrading: klaim mutasi bank"). Order mails (`OrderStatusMail`) and the verification mail
   (`QueuedVerifyEmail`) are QUEUED: a worker must run everywhere; `OrderStatusNotification` is the
   in-app (database) notification only.
-- **Test suite is green as of 2026-12-13 (2187 tests on SQLite, the 14 skipped are PostgreSQL-only race tests; older notes: 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
+- **Test suite is green as of 2026-12-14 (2349 tests; on SQLite 33 are skipped: the 26 race replays, which need PostgreSQL or MySQL, 6 MySQL-only tests and 1 PostgreSQL-only; on MySQL 9.6 with the race replays 2 are skipped; older notes: 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.
   `tests/Feature/E2E/VendorPackageTier/` runs every vendor module against each Komerce package tier

@@ -38,6 +38,7 @@ use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Price;
 use Shopper\Core\Models\Setting;
 use Shopper\Core\Models\Zone;
+use Tests\Support\OwnerLocks;
 use Tests\TestCase;
 
 /**
@@ -329,7 +330,7 @@ final class CartLockOrderTest extends TestCase
             $this->events[] = ['begin', DB::transactionLevel()];
         });
         Event::listen(QueryExecuted::class, function (QueryExecuted $query): void {
-            $this->events[] = ['sql', DB::transactionLevel(), $query->sql];
+            $this->events[] = ['sql', DB::transactionLevel(), $query->sql, $query->bindings];
         });
     }
 
@@ -374,13 +375,14 @@ final class CartLockOrderTest extends TestCase
         // lock nothing (CartOwner's lookup, a page read of the customer's
         // own cart): no write, no other lock.
         for ($index = $begin + 1; $index <= $target; $index++) {
-            if ($this->events[$index][0] === 'sql' && ! self::beforeTheCart($this->events[$index][2])) {
+            if ($this->events[$index][0] === 'sql' && ! self::beforeTheCart($this->events[$index][2], $this->events[$index][3])) {
                 $first = $this->events[$index][2];
                 break;
             }
         }
 
-        $lock = DB::getDriverName() === 'pgsql' ? ' for update' : '( for update)?';
+        // SQLite takes no row locks and writes none.
+        $lock = DB::getDriverName() === 'sqlite' ? '' : ' for update';
         $this->assertMatchesRegularExpression(
             '/^select "id" from "sh_carts" where "sh_carts"\."id" = \? limit 1'.$lock.'$/',
             (string) $first,
@@ -393,16 +395,17 @@ final class CartLockOrderTest extends TestCase
      * held (the customer's users row, an owner key), or a plain read, which
      * takes no row lock (not the cart's lock itself, a plain select on
      * SQLite).
+     *
+     * @param  array<int, mixed>  $bindings
      */
-    private static function beforeTheCart(string $sql): bool
+    private static function beforeTheCart(string $sql, array $bindings): bool
     {
         if (preg_match('/^select "id" from "sh_carts" where "sh_carts"\."id" = \? limit 1( for update)?$/', $sql) === 1) {
             return false;
         }
 
-        return preg_match('/^select "id" from "users" where "users"\."id" = \? limit 1( for no key update| for update)?$/', $sql) === 1
-            || str_starts_with($sql, 'select pg_advisory_xact_lock(')
-            || (str_starts_with($sql, 'select ') && preg_match('/ for (update|share|no key update|key share)( |$)/', $sql) !== 1);
+        return OwnerLocks::holds($sql, $bindings)
+            || (str_starts_with($sql, 'select ') && preg_match('/ (for (update|share|no key update|key share)|lock in share mode)( |$)/', $sql) !== 1);
     }
 
     private function coupon(string $code, int $percent): void

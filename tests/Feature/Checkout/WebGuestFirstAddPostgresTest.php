@@ -54,7 +54,7 @@ final class WebGuestFirstAddPostgresTest extends PostgresRaceTestCase
 
         $this->assertTrue($race['paused'], 'The first add created the session\'s cart.');
         $this->assertSame(200, $race['actor']['status'] ?? null, 'The second add went through: '.$race['actor_output']);
-        $this->assertMatchesRegularExpression('/^select pg_advisory_xact_lock\(/', (string) $race['waited_at'], 'The second add waits for the first at the browser session: '.$race['actor_output']);
+        $this->assertWaitedAtOwnerKey($race['waited_at'], 'The second add waits for the first at the browser session: '.$race['actor_output']);
 
         $carts = Cart::query()->whereNull('customer_id')->whereNull('completed_at')->get();
         $this->assertCount(1, $carts, 'One cart for the session: '.$race['actor_output']);

@@ -116,7 +116,7 @@ final class WebLoginMergePostgresTest extends PostgresRaceTestCase
         $add->assertSessionHasNoErrors();
         $this->assertSame(302, $race['actor']['status'] ?? null, 'The login went through: '.$race['actor_output']);
         $this->assertSame($this->buyer->id, $race['actor']['user_id'] ?? null);
-        $this->assertMatchesRegularExpression('/^select pg_advisory_xact_lock\(/', (string) $race['waited_at'], 'The login merge waits for the add at the browser session it came with: '.$race['actor_output']);
+        $this->assertWaitedAtOwnerKey($race['waited_at'], 'The login merge waits for the add at the browser session it came with: '.$race['actor_output']);
 
         $this->assertAccountHoldsTheAdd((int) ($race['actor']['cart_id'] ?? 0), $race['actor_output']);
     }

@@ -97,8 +97,8 @@ final class RefreshShipmentTrackingFailureTest extends TestCase
         // Existing history and status are preserved intact.
         $shipment->refresh();
         $this->assertSame('in_transit', $shipment->status);
-        $this->assertSame($existingHistory, data_get($shipment->metadata, 'komerce.tracking_history'));
-        $this->assertSame($existingHistory, data_get($shipment->metadata, ShipmentMetadata::TRACKING_HISTORY));
+        $this->assertSameJson($existingHistory, data_get($shipment->metadata, 'komerce.tracking_history'));
+        $this->assertSameJson($existingHistory, data_get($shipment->metadata, ShipmentMetadata::TRACKING_HISTORY));
 
         // Web customer route returns error (and does NOT consume the 15-min cooldown).
         $this->actingAs($customer)
@@ -259,7 +259,7 @@ final class RefreshShipmentTrackingFailureTest extends TestCase
             }
 
             $shipment->refresh();
-            $this->assertSame($existingHistory, data_get($shipment->metadata, 'komerce.tracking_history'));
+            $this->assertSameJson($existingHistory, data_get($shipment->metadata, 'komerce.tracking_history'));
             $this->assertFalse(Cache::has('shipment-track-cooldown:'.$shipment->getKey()));
         }
 

@@ -71,6 +71,9 @@ final class ProductReviewController extends Controller
         $userId = (int) $request->user()->getAuthIdentifier();
 
         DB::transaction(function () use ($review, $userId, $data): void {
+            // The review first: see Api\V1\ReviewReportController.
+            $review->newQueryWithoutScopes()->whereKey($review->getKey())->lockForUpdate()->value($review->getKeyName());
+
             $inserted = DB::table('review_reports')->insertOrIgnore([
                 'review_id' => $review->id,
                 'user_id' => $userId,

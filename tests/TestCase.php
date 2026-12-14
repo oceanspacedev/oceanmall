@@ -10,8 +10,10 @@ use App\Shipping\SelectedRate;
 use App\Support\CartPricing;
 use App\Support\WebCart;
 use Database\Seeders\GranularPermissionsSeeder;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Laravel\Fortify\Features;
 use Shopper\Cart\CartSessionManager;
@@ -34,6 +36,16 @@ abstract class TestCase extends BaseTestCase
         // Capability verdicts and request counters live in the cache; never let
         // one test's observed 401/429 leak into the next.
         Cache::flush();
+
+        // The suite matches executed statements as SQLite and PostgreSQL
+        // write them, identifiers in double quotes. MySQL and MariaDB quote
+        // with backticks: this listener runs before any a test adds, so each
+        // of those reads the same notation.
+        if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            DB::listen(static function (QueryExecuted $query): void {
+                $query->sql = strtr($query->sql, '`', '"');
+            });
+        }
 
         // Keep Feature tests hermetic: local UAT credentials in `.env` must not
         // enable a product-specific integration and change test behavior.
@@ -61,6 +73,32 @@ abstract class TestCase extends BaseTestCase
             // Prevent Inertia SSR from calling Vite dev server (public/hot) during HTTP-faked tests.
             'inertia.ssr.enabled' => false,
         ]);
+    }
+
+    /**
+     * assertSame() for a value read back from a JSON column: the same
+     * members with the same values and types, lists in the same order.
+     * MySQL stores a JSON object's keys in an order of its own, where
+     * PostgreSQL's json and SQLite keep the order written.
+     */
+    protected function assertSameJson(mixed $expected, mixed $actual, string $message = ''): void
+    {
+        $this->assertSame(self::membersByKey($expected), self::membersByKey($actual), $message);
+    }
+
+    private static function membersByKey(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+
+        $value = array_map(self::membersByKey(...), $value);
+
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        return $value;
     }
 
     /**

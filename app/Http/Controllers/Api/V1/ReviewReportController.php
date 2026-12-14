@@ -35,6 +35,11 @@ final class ReviewReportController extends Controller
         $userId = (int) $request->user()->getAuthIdentifier();
 
         DB::transaction(function () use ($model, $userId, $data): void {
+            // The review first. The report's foreign key reads it with a
+            // shared lock on MySQL: two customers reporting it at once each
+            // held that, and neither could hide the review (error 1213).
+            $model->newQueryWithoutScopes()->whereKey($model->getKey())->lockForUpdate()->value($model->getKeyName());
+
             $inserted = DB::table('review_reports')->insertOrIgnore([
                 'review_id' => $model->id,
                 'user_id' => $userId,

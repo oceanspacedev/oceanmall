@@ -57,7 +57,7 @@ final class AccountDeletionDuringLoginPostgresTest extends PostgresRaceTestCase
 
         // The merge holds the customer; the account is deleted on another device.
         DB::listen(function (QueryExecuted $query) use ($deletion, $login, $connection, &$paused, &$waitedAt): void {
-            if ($paused || $query->connectionName !== $connection || ! str_ends_with($query->sql, 'for no key update')) {
+            if ($paused || $query->connectionName !== $connection || ! self::customerHeld($query)) {
                 return;
             }
 
@@ -83,7 +83,7 @@ final class AccountDeletionDuringLoginPostgresTest extends PostgresRaceTestCase
         $this->assertSame($customer->id, $merged?->id, 'The guest cart was merged into the customer\'s cart.');
         $this->assertArrayNotHasKey('error', $deleted, 'The deletion was aborted: '.$deletion->getOutput().$deletion->getErrorOutput());
         $this->assertArrayHasKey('outcome', $deleted, 'The deletion finished: '.$deletion->getOutput().$deletion->getErrorOutput());
-        $this->assertMatchesRegularExpression('/^select "id" from "users" where "users"\."id" = (\$1|\d+) limit 1 for no key update$/', (string) $waitedAt, 'The deletion waits for the merge at the customer, holding nothing.');
+        $this->assertWaitedAtCustomer($waitedAt, 'The deletion waits for the merge at the customer, holding nothing.');
         $this->assertModelMissing($buyer);
         $this->assertSame(0, Cart::query()->whereKey([$customer->id, $guest->id])->count(), 'The account\'s carts went with it.');
     }

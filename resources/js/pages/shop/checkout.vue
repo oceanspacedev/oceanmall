@@ -1417,14 +1417,14 @@ const steps = [
                                 {{ pageErrors.rates }}
                             </p>
 
-                            <RadioGroup
-                                v-model="selectedShippingServiceValue"
-                                class="flex flex-col gap-2"
-                            >
+                            <fieldset class="flex flex-col gap-2">
+                                <legend class="sr-only">
+                                    Pilih metode pengiriman
+                                </legend>
                                 <label
                                     v-for="option in deliveryOptions"
                                     :key="option.service_code"
-                                    class="flex cursor-pointer items-center justify-between rounded-md border p-3 hover:bg-muted/50"
+                                    class="flex cursor-pointer items-center justify-between rounded-md border p-3 hover:bg-muted/50 focus-within:ring-2 focus-within:ring-ring"
                                     :class="
                                         selectedShippingServiceValue ===
                                         String(option.service_code)
@@ -1436,10 +1436,20 @@ const steps = [
                                         <input
                                             type="radio"
                                             class="sr-only"
-                                            v-model="
-                                                selectedShippingServiceValue
+                                            name="checkout_shipping_service"
+                                            :checked="
+                                                selectedShippingServiceValue ===
+                                                String(option.service_code)
                                             "
                                             :value="String(option.service_code)"
+                                            @change="
+                                                selectedShippingServiceValue =
+                                                    String(option.service_code)
+                                            "
+                                            @click="
+                                                selectedShippingServiceValue =
+                                                    String(option.service_code)
+                                            "
                                         />
                                         <div
                                             class="flex h-10 w-16 shrink-0 items-center justify-center rounded-md border border-border/60 bg-white p-1.5 shadow-2xs"
@@ -1512,7 +1522,7 @@ const steps = [
                                         )
                                     }}</span>
                                 </label>
-                            </RadioGroup>
+                            </fieldset>
 
                             <div class="flex">
                                 <Button

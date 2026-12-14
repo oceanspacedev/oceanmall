@@ -4,22 +4,26 @@ declare(strict_types=1);
 
 namespace App\Integrations\Xendit\Actions;
 
+use App\Actions\Orders\MarkOrderPaid;
 use App\Integrations\Xendit\Exceptions\XenditApiException;
 use App\Integrations\Xendit\Payment\XenditDriver;
 use App\Integrations\Xendit\Services\XenditClient;
 use App\Integrations\Xendit\Support\XenditOrderPayment;
 use App\Integrations\Xendit\Xendit;
 use App\Payment\Exceptions\PaymentRetryRefused;
+use App\Payment\PaymentActions;
 use App\Payment\PaymentReturnUrl;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Payment\Enum\TransactionStatus;
+use Shopper\Payment\Enum\TransactionType;
 use Shopper\Payment\Facades\Payment;
 use Shopper\Payment\Models\PaymentTransaction;
-use Shopper\Payment\Services\PaymentProcessingService;
+use Throwable;
 
 /**
  * Replace an unpaid order's Xendit invoice (expired, or never created because
@@ -30,14 +34,16 @@ use Shopper\Payment\Services\PaymentProcessingService;
  * the retry is refused (already paid); a still pending one is expired at
  * Xendit before the next is created, so the customer can never pay twice.
  * The new invoice gets external_id "{number}-{attempt}" and its own Initiate
- * PaymentTransaction (through Shopper's PaymentProcessingService).
+ * PaymentTransaction, written under the order row lock: settlement and
+ * refunds take that lock, not this one, so an invoice created for an order
+ * paid, refunded or closed meanwhile is expired again and never shown.
  */
 final readonly class RetryXenditPayment
 {
     public function __construct(
         private ConfirmXenditInvoice $confirm,
         private XenditClient $client,
-        private PaymentProcessingService $payments,
+        private PaymentActions $payments,
     ) {}
 
     public function handle(Order $order): void
@@ -57,34 +63,85 @@ final readonly class RetryXenditPayment
 
             $order->loadMissing('paymentMethod');
 
-            if (! $order->paymentMethod instanceof PaymentMethod || $order->paymentMethod->driver !== XenditDriver::CODE) {
+            if (! $order->paymentMethod instanceof PaymentMethod || $this->payments->driverCode($order) !== XenditDriver::CODE) {
                 throw PaymentRetryRefused::notEligible('Order has no Xendit payment method.');
             }
 
             $this->closePrevious($order);
-
-            if ($order->refresh()->payment_status === PaymentStatus::Paid) {
-                throw PaymentRetryRefused::alreadyPaid();
-            }
+            self::refuseSettled($order->refresh());
 
             $attempt = XenditOrderPayment::currentInvoiceId($order) === null ? 1 : XenditOrderPayment::attempt($order) + 1;
             $metadata = $order->paymentMethod->metadata;
             $metadata = is_string($metadata) ? json_decode($metadata, true) : $metadata;
+            $driver = Payment::driver(XenditDriver::CODE);
 
-            $result = $this->payments->initiate($order, array_filter([
+            $result = $driver->initiatePayment((int) $order->price_amount, (string) $order->currency_code, array_filter([
                 'order' => $order,
+                'order_id' => $order->id,
+                'order_number' => $order->number,
                 'channel_code' => data_get(is_array($metadata) ? $metadata : [], 'channel_code'),
                 'attempt' => $attempt,
                 'return_url' => PaymentReturnUrl::get($order),
             ], static fn (mixed $value): bool => $value !== null && $value !== ''));
 
-            if (! $result->success) {
+            if (! $result->success || ! is_string($result->reference) || $result->reference === '') {
                 throw new RuntimeException($result->message ?? 'Unable to create a new Xendit invoice.');
             }
 
-            Payment::driver(XenditDriver::CODE)->afterPaymentInitiated($order, $result);
+            try {
+                DB::transaction(static function () use ($order, $result, $driver): void {
+                    $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+                    self::refuseSettled($locked);
+
+                    PaymentTransaction::query()->create([
+                        'order_id' => $locked->id,
+                        'payment_method_id' => $locked->payment_method_id,
+                        'driver' => XenditDriver::CODE,
+                        'type' => TransactionType::Initiate,
+                        'status' => TransactionStatus::Success,
+                        'amount' => (int) $locked->price_amount,
+                        'currency_code' => $locked->currency_code,
+                        'reference' => $result->reference,
+                        'data' => $result->data ?: null,
+                        'notes' => $result->message,
+                    ]);
+
+                    $driver->afterPaymentInitiated($locked, $result);
+                });
+            } catch (PaymentRetryRefused $e) {
+                $this->expireUnused($order, $result->reference);
+
+                throw $e;
+            }
         } finally {
             $lock->release();
+        }
+    }
+
+    /**
+     * Paid, refunded or closed: no new invoice for it.
+     */
+    private static function refuseSettled(Order $order): void
+    {
+        if (MarkOrderPaid::holdsCapture($order)) {
+            throw PaymentRetryRefused::alreadyPaid();
+        }
+
+        if (MarkOrderPaid::isClosed($order)) {
+            throw PaymentRetryRefused::notEligible('The order was closed while its payment was being replaced.');
+        }
+    }
+
+    /**
+     * Best effort: the invoice was never recorded or shown, so nobody holds
+     * its link; it lapses at its own expiry if Xendit cannot be reached.
+     */
+    private function expireUnused(Order $order, string $invoiceId): void
+    {
+        try {
+            $this->client->expireInvoice($invoiceId);
+        } catch (Throwable $e) {
+            report(new RuntimeException("Could not expire unused Xendit invoice {$invoiceId} for order {$order->number}: {$e->getMessage()}", 0, $e));
         }
     }
 

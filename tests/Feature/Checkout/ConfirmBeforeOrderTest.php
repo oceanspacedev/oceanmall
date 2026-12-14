@@ -247,6 +247,77 @@ final class ConfirmBeforeOrderTest extends TestCase
         Event::assertDispatchedTimes(OrderPaid::class, 1);
     }
 
+    /**
+     * A card payment prepared for the cart is not left payable once the cart
+     * is ordered through another method: its provider cancels it, and one it
+     * cannot cancel stays open so its return is still reversed.
+     */
+    #[DataProvider('cardCancelAnswers')]
+    public function test_ordering_the_cart_by_bank_transfer_closes_its_open_card_payment(bool $cancels): void
+    {
+        $this->driver->cancels = $cancels;
+        $this->driver->refunds = true;
+        $transfer = PaymentMethod::factory()->create(['title' => 'Transfer BCA', 'slug' => 'transfer-bca', 'driver' => 'manual', 'is_enabled' => true]);
+        Zone::query()->sole()->paymentMethods()->attach($transfer->id);
+        $this->checkoutUntilPayment();
+
+        $this->post(route('shop.checkout.prepare-payment'), ['cart_id' => $this->shownCartId(), 'payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $transfer->id, 'expected_total' => 65000])
+            ->assertSessionHasNoErrors();
+        $order = Order::query()->sole();
+        $this->assertSame($transfer->id, (int) $order->payment_method_id);
+        $this->assertSame($cancels ? ['card_1'] : [], $this->driver->cancelled);
+
+        // The card is confirmed after all: it never becomes a second payment of the order.
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']))
+            ->assertSessionHasErrors();
+
+        $this->assertSame(1, Order::query()->count());
+        $this->assertSame(PaymentStatus::Pending, $order->refresh()->payment_status);
+        $this->assertSame([], $this->driver->attached);
+        $this->assertSame($cancels ? [] : ['card_1' => 65000], $this->driver->refunded);
+    }
+
+    /**
+     * Two tabs each prepared a card payment for the cart; the second one's
+     * return orders it. The first card is closed too: it would pay for goods
+     * already ordered, so it is cancelled or, confirmed after all, paid back.
+     */
+    #[DataProvider('cardCancelAnswers')]
+    public function test_ordering_the_cart_by_one_card_closes_the_card_payment_another_tab_prepared(bool $cancels): void
+    {
+        Event::fake([OrderPaid::class]);
+        $this->driver->cancels = $cancels;
+        $this->driver->refunds = true;
+        $otherCard = PaymentMethod::factory()->create(['title' => 'Kartu Lain', 'slug' => 'kartu-lain', 'driver' => 'cardpay', 'is_enabled' => true]);
+        Zone::query()->sole()->paymentMethods()->attach($otherCard->id);
+        $this->checkoutUntilPayment();
+
+        $this->post(route('shop.checkout.prepare-payment'), ['cart_id' => $this->shownCartId(), 'payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.prepare-payment'), ['cart_id' => $this->shownCartId(), 'payment_method_id' => $otherCard->id])->assertSessionHasNoErrors();
+
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_2']))
+            ->assertRedirect(route('shop.checkout.success', ['order' => Order::query()->sole()->id]));
+        $this->assertSame($cancels ? ['card_1'] : [], $this->driver->cancelled);
+
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']))
+            ->assertSessionHasErrors();
+
+        $this->assertSame(1, Order::query()->count());
+        $this->assertSame($cancels ? [] : ['card_1' => 65000], $this->driver->refunded);
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function cardCancelAnswers(): array
+    {
+        return [
+            'the provider cancels it' => [true],
+            'the provider cannot cancel it' => [false],
+        ];
+    }
+
     public function test_a_card_payment_never_pays_for_other_goods_or_another_receiver(): void
     {
         $this->driver->refunds = true;

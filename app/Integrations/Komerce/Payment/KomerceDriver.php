@@ -14,6 +14,8 @@ use App\Integrations\Komerce\Komerce;
 use App\Integrations\Komerce\Services\PaymentClient;
 use App\Integrations\Komerce\Services\QrislyClient;
 use App\Integrations\Komerce\Support\KomerceCallbackSignature;
+use App\Integrations\Komerce\Support\KomerceCapabilities;
+use App\Integrations\Komerce\Support\KomercePaymentAmount;
 use App\Integrations\Komerce\Support\KomercePaymentCatalog;
 use App\Integrations\Komerce\Support\KomercePaymentLookupContext;
 use App\Integrations\Komerce\Support\KomercePaymentProvider;
@@ -22,6 +24,7 @@ use App\Payment\Contracts\ProvidesPaymentAction;
 use App\Payment\Contracts\ProvidesPaymentCatalog;
 use App\Payment\Contracts\ReconcilesPayments;
 use App\Payment\Contracts\RetriesPayments;
+use App\Payment\Contracts\ServicesIssuedPayments;
 use App\Payment\PaymentMethodCatalog;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\RequestException;
@@ -42,7 +45,7 @@ use Throwable;
  * Checkout and account retry go through this driver so /cpanel payment
  * methods, logos, and webhooks share one Shopper contract (same shape as Stripe).
  */
-final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPaymentAction, ProvidesPaymentCatalog, ReconcilesPayments, RetriesPayments
+final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPaymentAction, ProvidesPaymentCatalog, ReconcilesPayments, RetriesPayments, ServicesIssuedPayments
 {
     public const CODE = 'komerce';
 
@@ -227,15 +230,28 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
     }
 
     /**
-     * Payment API orders are reconciled against the Payment API before they
-     * are cancelled, so they need that key. QRISLY has no status lookup used
-     * there and expires locally.
+     * One charge of the order can be read back at the sub-provider that
+     * issued it: the expiry reads every readable charge (a paid one settles
+     * the order) and waits out the local grace for the others
+     * (CancelUnpaidKomerceOrder). With none readable the order waits out the
+     * local grace without a read.
      */
     public function canExpireUnpaidOrder(Order $order): bool
     {
-        return KomercePaymentProvider::resolve($order) === 'qrisly'
-            ? Komerce::qrislyEnabled()
-            : Komerce::paymentEnabled();
+        $attempts = KomercePaymentProvider::attemptsToVerify($order);
+
+        if ($attempts === []) {
+            return KomercePaymentProvider::attempts($order) !== []
+                || KomercePaymentProvider::statusReady(KomercePaymentProvider::resolve($order));
+        }
+
+        foreach (array_unique(array_column($attempts, 'provider')) as $provider) {
+            if (KomercePaymentProvider::statusReady($provider)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired', bool $onlyWhileAwaitingPayment = true): Order
@@ -262,6 +278,22 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
     public function isConfigured(): bool
     {
         return Komerce::paymentEnabled() || Komerce::qrislyEnabled();
+    }
+
+    /**
+     * Issued charges stay readable and cancellable whenever a sub-provider's
+     * key is still configured: QRISLY QRs after KOMERCE_QRISLY_QRIS_ID is
+     * cleared, and Payment API charges while the plan probe reports the plan
+     * unentitled (cancel still checks the provider, selling stays off).
+     */
+    public function canServiceIssuedPayments(): bool
+    {
+        return $this->isConfigured() || Komerce::paymentConfigured() || Komerce::qrislyStatusConfigured();
+    }
+
+    public function paymentLockSeconds(Order $order): int
+    {
+        return KomercePaymentProvider::lockSeconds($order);
     }
 
     public function supportsWebhooks(): bool
@@ -339,7 +371,10 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
         $allowUnentitled = $lookup->allowUnentitled();
 
         if ($provider === 'qrisly') {
-            $ready = $allowUnentitled ? Komerce::qrislyConfigured() : Komerce::qrislyEnabled();
+            // Reading a QR back needs the key, not the QR id that creates new ones.
+            $ready = $allowUnentitled
+                ? Komerce::qrislyStatusConfigured()
+                : Komerce::qrislyStatusConfigured() && resolve(KomerceCapabilities::class)->entitled('qrisly');
 
             if (! $ready) {
                 throw PaymentException::notConfigured($this->code());
@@ -352,13 +387,12 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
                 ?? data_get($dataObj, 'status')
                 ?? 'pending'
             ));
-            $amount = data_get($dataObj, 'final_amount') ?? data_get($dataObj, 'original_amount') ?? data_get($dataObj, 'amount');
 
             return new PaymentResult(
                 success: $status !== 'failed',
                 status: $status,
                 reference: $reference,
-                amount: is_numeric($amount) ? (int) $amount : null,
+                amount: KomercePaymentAmount::fromStatus($response, 'qrisly'),
                 data: [
                     'provider' => 'qrisly',
                     'raw_response' => $response,
@@ -380,7 +414,7 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             success: $status !== 'failed',
             status: $status,
             reference: $reference,
-            amount: is_numeric(data_get($dataObj, 'amount')) ? (int) data_get($dataObj, 'amount') : null,
+            amount: KomercePaymentAmount::fromStatus($response, 'payment_api'),
             data: [
                 'provider' => 'payment_api',
                 'raw_response' => $response,
@@ -400,7 +434,7 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             ?? KomercePaymentProvider::resolveForReference($reference);
 
         if ($provider === 'qrisly') {
-            if (! Komerce::qrislyEnabled()) {
+            if (! Komerce::qrislyStatusConfigured()) {
                 throw PaymentException::notConfigured($this->code());
             }
 
@@ -415,23 +449,8 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             );
         }
 
-        if (! Komerce::paymentEnabled()) {
-            throw PaymentException::notConfigured($this->code());
-        }
-
-        $response = $this->payments->cancel($reference);
-        $dataObj = data_get($response, 'data', []);
-        $status = $this->normalizePaymentStatus((string) data_get($dataObj, 'status', 'canceled'));
-
-        return new PaymentResult(
-            success: in_array($status, ['canceled', 'cancelled'], true) || $status === 'pending',
-            status: $status === 'pending' ? 'canceled' : $status,
-            reference: $reference,
-            data: [
-                'provider' => 'payment_api',
-                'raw_response' => $response,
-            ],
-        );
+        // The Payment API has no documented endpoint for cancelling a charge.
+        return parent::cancelPayment($reference);
     }
 
     public function handleWebhook(array $payload, array $headers = []): WebhookResult
@@ -451,9 +470,11 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
         $body = is_array($decoded) ? $decoded : $payload;
         unset($body['_raw_body']);
 
-        $status = strtoupper(trim((string) ($body['status'] ?? $body['payment_status'] ?? '')));
-        $reference = trim((string) ($body['payment_id'] ?? $body['payment_reference'] ?? ''));
-        $amount = is_numeric($body['amount'] ?? null) ? (int) $body['amount'] : null;
+        $status = $body['status'] ?? $body['payment_status'] ?? null;
+        $reference = $body['payment_id'] ?? $body['payment_reference'] ?? null;
+        $status = is_string($status) ? strtoupper(trim($status)) : '';
+        $reference = is_string($reference) ? trim($reference) : '';
+        $amount = KomercePaymentAmount::rupiah($body['amount'] ?? null);
 
         return match ($status) {
             'PAID' => new WebhookResult(
@@ -615,11 +636,12 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             throw new RuntimeException('QRISLY needs room for its unique code below the QRIS maximum of Rp10,000,000.');
         }
 
+        $uniqueAmount = (bool) config('komerce.qrisly_unique_amount', true);
         $response = $this->qrisly->generateQris([
             'qris_id' => is_numeric($qrisId) ? (int) $qrisId : (string) $qrisId,
             'amount' => $amount,
             'output_type' => 'string',
-            'unique_amount' => (bool) config('komerce.qrisly_unique_amount', true),
+            'unique_amount' => $uniqueAmount,
         ]);
 
         $historyId = trim((string) (
@@ -640,18 +662,18 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             ?? data_get($response, 'expiry_time');
         $qrisString = data_get($response, 'data.qris_string')
             ?? data_get($response, 'qris_string');
-        $finalAmount = data_get($response, 'data.final_amount')
-            ?? data_get($response, 'data.original_amount')
-            ?? data_get($response, 'final_amount')
-            ?? $amount;
+        $finalAmount = KomercePaymentAmount::fromGeneratedQr($response);
+        if ($finalAmount === null || $finalAmount < $amount || (! $uniqueAmount && $finalAmount !== $amount)) {
+            throw new RuntimeException('QRISLY returned an invalid final amount.');
+        }
 
         // The QR is never shown: no QRIS above the cap can be paid.
-        if ((int) $finalAmount > self::QRIS_MAX_AMOUNT) {
+        if ($finalAmount > self::QRIS_MAX_AMOUNT) {
             throw new RuntimeException('QRISLY returned a QR above the QRIS maximum of Rp10,000,000.');
         }
 
         // MarkOrderPaidFromKomerce settles only within this range: a wider unique code could never be marked paid.
-        if (abs((int) $finalAmount - $amount) > self::QRISLY_UNIQUE_CODE_MAX) {
+        if ($finalAmount - $amount > self::QRISLY_UNIQUE_CODE_MAX) {
             throw new RuntimeException('QRISLY returned a unique code above Rp'.self::QRISLY_UNIQUE_CODE_MAX.'.');
         }
 
@@ -659,7 +681,7 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
             success: true,
             status: 'pending',
             reference: $historyId,
-            amount: (int) $finalAmount,
+            amount: $finalAmount,
             data: [
                 'payment_id' => $historyId,
                 'payment_type' => 'qris',
@@ -669,7 +691,7 @@ final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPay
                 'qris_string' => $qrisString,
                 'payment_url' => null,
                 'expiry_date' => $expiryDate,
-                'amount' => (int) $finalAmount,
+                'amount' => $finalAmount,
                 'currency_code' => $currency,
                 'raw_response' => $response,
             ],

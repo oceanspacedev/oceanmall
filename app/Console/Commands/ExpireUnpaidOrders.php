@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Actions\Orders\CancelOrderWithProviders;
 use App\Payment\Contracts\ExpiresPayments;
 use App\Payment\OrderPaymentLock;
+use App\Payment\PaymentActions;
 use App\Payment\PaymentMethodCatalog;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Command;
@@ -16,7 +17,6 @@ use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
 use Shopper\Payment\Contracts\PaymentDriver;
-use Shopper\Payment\Enum\TransactionStatus;
 use Shopper\Payment\Facades\Payment;
 use Throwable;
 
@@ -49,7 +49,7 @@ final class ExpireUnpaidOrders extends Command
 
     protected $description = 'Cancel unpaid orders past their payment expiry and release stock';
 
-    public function handle(CancelOrderWithProviders $cancel): int
+    public function handle(CancelOrderWithProviders $cancel, PaymentActions $payments): int
     {
         $drivers = self::expiringDrivers();
 
@@ -93,6 +93,14 @@ final class ExpireUnpaidOrders extends Command
                         continue;
                     }
 
+                    // An order with a transaction of this driver that pays
+                    // through another one now: its own driver expires it.
+                    if ($payments->driverCode($order) !== $code) {
+                        $skipped++;
+
+                        continue;
+                    }
+
                     $expiresAt = $this->expiresAt($driver, $order);
 
                     if ($ready && $driver->canExpireUnpaidOrder($order)) {
@@ -131,49 +139,63 @@ final class ExpireUnpaidOrders extends Command
                     $lock->release();
                 }
             }
+        }
 
-            // The gateway never issued a payment for these (it was down,
-            // refused the amount, timed out): nothing can be paid, so there
-            // is nothing to check at the provider and no grace period. A day
-            // after the order was placed the customer has not retried: the
-            // stock goes back on sale.
-            foreach (self::neverInitiated($code)->orderBy('id')->limit($limit)->get() as $order) {
-                $due = $order->created_at?->copy()->addDay();
+        // Orders whose gateway never issued a payment (down, refused amount,
+        // timed out): nothing can be paid, so nothing to check at the provider
+        // and no grace period. Selected by the order's own driverCode() so a
+        // method later switched to another gateway or deleted in cpanel never
+        // strands the order's reserved stock.
+        $expiringCodes = $drivers->keys()->all();
+        $processedNeverInitiated = 0;
 
-                if ($due === null || $due->gt($now)) {
+        foreach (self::neverInitiatedCandidates()->with('paymentMethod')->orderBy('id')->cursor() as $order) {
+            if ($processedNeverInitiated >= $limit) {
+                break;
+            }
+
+            if (! in_array($payments->driverCode($order), $expiringCodes, true)) {
+                continue;
+            }
+
+            $processedNeverInitiated++;
+            $due = $order->created_at?->copy()->addDay();
+
+            if ($due === null || $due->gt($now)) {
+                $skipped++;
+
+                continue;
+            }
+
+            $lock = OrderPaymentLock::for($order);
+
+            if (! $lock->get()) {
+                $skipped++;
+
+                continue;
+            }
+
+            try {
+                // The list was read a moment ago: a "pay again" that
+                // went through since gave the order a payment.
+                $order->refresh();
+
+                if ($order->paymentTransactions()->exists() || ! in_array($payments->driverCode($order), $expiringCodes, true)) {
                     $skipped++;
 
                     continue;
                 }
 
-                $lock = OrderPaymentLock::for($order);
-
-                if (! $lock->get()) {
+                if ($cancel->expireLocally($order)->status === OrderStatus::Cancelled) {
+                    $expired++;
+                } else {
                     $skipped++;
-
-                    continue;
                 }
-
-                try {
-                    // The list was read a moment ago: a "pay again" that
-                    // went through since gave the order a payment.
-                    if ($order->paymentTransactions()->where('status', '!=', TransactionStatus::Failed->value)->exists()) {
-                        $skipped++;
-
-                        continue;
-                    }
-
-                    if ($cancel->expireLocally($order)->status === OrderStatus::Cancelled) {
-                        $expired++;
-                    } else {
-                        $skipped++;
-                    }
-                } catch (Throwable $e) {
-                    report($e);
-                    $this->warn("Order #{$order->id}: {$e->getMessage()}");
-                } finally {
-                    $lock->release();
-                }
+            } catch (Throwable $e) {
+                report($e);
+                $this->warn("Order #{$order->id}: {$e->getMessage()}");
+            } finally {
+                $lock->release();
             }
         }
 
@@ -190,9 +212,23 @@ final class ExpireUnpaidOrders extends Command
     public static function hasWork(): bool
     {
         $catalog = new PaymentMethodCatalog;
+        $drivers = self::expiringDrivers();
 
-        foreach (self::expiringDrivers() as $code => $driver) {
-            if ($catalog->driverServiceable($code) || self::pendingOrders($code)->exists() || self::neverInitiated($code)->exists()) {
+        foreach ($drivers as $code => $driver) {
+            if ($catalog->driverServiceable($code) || self::pendingOrders($code)->exists()) {
+                return true;
+            }
+        }
+
+        if ($drivers->isEmpty()) {
+            return false;
+        }
+
+        $payments = resolve(PaymentActions::class);
+        $expiringCodes = $drivers->keys()->all();
+
+        foreach (self::neverInitiatedCandidates()->with('paymentMethod')->cursor() as $order) {
+            if (in_array($payments->driverCode($order), $expiringCodes, true)) {
                 return true;
             }
         }
@@ -239,23 +275,19 @@ final class ExpireUnpaidOrders extends Command
     }
 
     /**
-     * Unpaid orders picked to be paid through this driver for which no
-     * payment was ever recorded: the initiation failed after the order (and
-     * its stock reservation) was created.
+     * Unpaid orders for which no payment transaction was ever recorded.
+     * Callers filter by PaymentActions::driverCode($order) in PHP (portable
+     * across SQLite, PostgreSQL and MySQL) so an order whose payment method
+     * was later switched or deleted still expires under its owning gateway.
      *
      * @return Builder<Order>
      */
-    private static function neverInitiated(string $code): Builder
+    private static function neverInitiatedCandidates(): Builder
     {
         return Order::query()
             ->where('payment_status', PaymentStatus::Pending)
             ->where('status', OrderStatus::New)
-            ->whereDoesntHave('paymentTransactions', static function ($query): void {
-                $query->where('status', '!=', TransactionStatus::Failed->value);
-            })
-            ->whereHas('paymentMethod', static function ($query) use ($code): void {
-                $query->where('driver', $code);
-            });
+            ->whereDoesntHave('paymentTransactions');
     }
 
     /**

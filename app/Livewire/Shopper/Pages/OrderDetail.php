@@ -34,6 +34,7 @@ use Shopper\Core\Events\Orders\OrderCompleted;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
 use Shopper\Core\Models\OrderShipping;
+use Shopper\Core\Models\PaymentMethod;
 use Shopper\Livewire\Pages\Order\Detail as ShopperOrderDetail;
 use Throwable;
 
@@ -66,6 +67,31 @@ final class OrderDetail extends ShopperOrderDetail
         $reconciler = resolve(PaymentActions::class)->reconciler($this->order);
 
         if ($reconciler === null) {
+            // Only a manual transfer or COD is confirmed by hand. A gateway
+            // order (a card, or a gateway whose key is gone) is settled by
+            // its gateway, whatever its method's metadata says now: a
+            // reference typed here would let the gateway's own capture land
+            // on an order already marked paid. A method edited to COD since
+            // keeps its button, disabled, so staff see why it does not apply.
+            if (! self::paidByHand($this->order)) {
+                $method = $this->order->paymentMethod;
+
+                return $action
+                    ->label('Konfirmasi Dana COD Diterima')
+                    ->visible(($this->order->isPaymentPending() || $this->order->isPaymentAuthorized())
+                        && $method instanceof PaymentMethod
+                        && OrderPaymentType::methodIsCod($method))
+                    ->disabled()
+                    ->tooltip('Pesanan ini dibayar lewat penyedia pembayaran: lunas hanya dari konfirmasi penyedia tersebut.')
+                    ->action(static function (): void {
+                        Notification::make()
+                            ->title('Gagal menandai pesanan lunas.')
+                            ->body('Pesanan ini dibayar lewat penyedia pembayaran: lunas hanya dari konfirmasi penyedia tersebut.')
+                            ->danger()
+                            ->send();
+                    });
+            }
+
             if (OrderPaymentType::isCod($this->order)) {
                 return $action
                     ->label('Konfirmasi Dana COD Diterima')
@@ -81,12 +107,31 @@ final class OrderDetail extends ShopperOrderDetail
                     ->action(function (array $data): void {
                         $actor = Auth::user();
                         if ($actor instanceof User) {
-                            resolve(RemitCodOrder::class)->handle(
-                                $this->order,
-                                $actor,
-                                $data['reference'] ?? null,
-                                $data['notes'] ?? null,
-                            );
+                            try {
+                                DB::transaction(function () use ($actor, $data): void {
+                                    $order = Order::query()->lockForUpdate()->findOrFail($this->order->id);
+
+                                    if (! self::paidByHand($order)) {
+                                        throw new RuntimeException('Pesanan ini dibayar lewat penyedia pembayaran: lunas hanya dari konfirmasi penyedia tersebut.');
+                                    }
+
+                                    resolve(RemitCodOrder::class)->handle(
+                                        $order,
+                                        $actor,
+                                        $data['reference'] ?? null,
+                                        $data['notes'] ?? null,
+                                    );
+                                });
+                            } catch (RuntimeException $e) {
+                                Notification::make()
+                                    ->title('Gagal mengonfirmasi dana COD.')
+                                    ->body($e->getMessage())
+                                    ->danger()
+                                    ->send();
+
+                                return;
+                            }
+
                             $this->order->refresh();
                             $this->dispatch('order.updated');
                         }
@@ -122,6 +167,11 @@ final class OrderDetail extends ShopperOrderDetail
                     try {
                         DB::transaction(function () use ($data, $actor, $amount): void {
                             $order = Order::query()->lockForUpdate()->findOrFail($this->order->id);
+
+                            if (! self::paidByHand($order)) {
+                                throw new RuntimeException('Pesanan ini dibayar lewat penyedia pembayaran: lunas hanya dari konfirmasi penyedia tersebut.');
+                            }
+
                             $reference = ClaimBankTransfer::reference($data['bank_reference'] ?? null, $order);
                             resolve(ClaimBankTransfer::class)->handle($order, $reference);
 
@@ -193,6 +243,11 @@ final class OrderDetail extends ShopperOrderDetail
                         ->send(),
                 };
             });
+    }
+
+    private static function paidByHand(Order $order): bool
+    {
+        return resolve(PaymentActions::class)->driverCode($order) === 'manual';
     }
 
     public function markCompleteAction(): Action

@@ -279,11 +279,8 @@ Http::fake(function (Illuminate\Http\Client\Request $request) use ($paymentId, $
         ]);
     }
 
-    // Swallow delivery create / cancel / other calls during simulated post-paid path
-    if (str_contains($url, '/payment/cancel')) {
-        return Http::response(['success' => true, 'data' => ['status' => 'CANCELLED']]);
-    }
-
+    // Swallow delivery create / cancel / other calls during simulated post-paid path.
+    // The Payment API has no cancel endpoint, so none is stubbed here.
     return Http::response([
         'meta' => ['code' => 200, 'status' => 'success'],
         'data' => [

@@ -40,6 +40,12 @@ final class CardPayDriver extends Driver implements ConfirmsBeforeOrder
 
     public ?PaymentStatus $status = PaymentStatus::Paid;
 
+    /** Cancels an open payment when asked; off, cancelPayment() is not supported. */
+    public bool $cancels = false;
+
+    /** @var list<string> */
+    public array $cancelled = [];
+
     public function code(): string
     {
         return 'cardpay';
@@ -81,6 +87,17 @@ final class CardPayDriver extends Driver implements ConfirmsBeforeOrder
         $this->refunded[$reference] = $amount;
 
         return new PaymentResult(success: true, status: 'refunded', reference: $reference, amount: $amount);
+    }
+
+    public function cancelPayment(string $reference): PaymentResult
+    {
+        if (! $this->cancels) {
+            return parent::cancelPayment($reference);
+        }
+
+        $this->cancelled[] = $reference;
+
+        return new PaymentResult(success: true, status: 'canceled', reference: $reference);
     }
 
     public function initiatePayment(int $amount, string $currency, array $context = []): PaymentResult

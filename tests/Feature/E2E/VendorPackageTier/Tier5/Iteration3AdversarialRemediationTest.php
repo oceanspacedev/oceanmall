@@ -265,7 +265,6 @@ final class Iteration3AdversarialRemediationTest extends VendorPackageTierTestCa
     {
         $this->applyTier('payment_and_qrisly')
             ->withPaymentStatus('KOMPAY-EXP-1', 'PENDING', 112000)
-            ->withPaymentCancel(200)
             ->withQrislyStatus('QRIS-EXP-2', 'unpaid', 112000)
             ->apply();
 

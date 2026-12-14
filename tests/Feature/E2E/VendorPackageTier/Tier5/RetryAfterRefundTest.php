@@ -45,9 +45,9 @@ final class RetryAfterRefundTest extends VendorPackageTierTestCase
         $this->applyTier('qrisly_only')
             ->withQrislyGenerate(['history_id' => 9002])
             ->withRoute(KomerceHttpFakeBuilder::QRISLY_BASE.'/api/v1/qrisly/payment-status/9001', static function () use (&$order, $refunded) {
-                // The retry's read of the old QR answers "unpaid"; right after
-                // it the customer pays that QR, its callback settles the
-                // order, and staff refund it.
+                // While the retry reads the old QR the customer pays it, its
+                // callback settles the order, and staff refund it; the read
+                // still answers "unpaid", which refuses the retry on its own.
                 resolve(MarkOrderPaid::class)->handle($order, 'komerce', '9001', 50001, 999);
                 $order->refresh()->forceFill(['payment_status' => $refunded])->save();
 
@@ -82,12 +82,11 @@ final class RetryAfterRefundTest extends VendorPackageTierTestCase
         $orderId = null;
         $admin = $this->fixtures->createAdmin();
         $this->applyTier('qrisly_only')
-            ->withQrislyStatus(9001, 'unpaid', 50001)
+            ->withQrislyStatus(9001, 'expired', 50001)
             ->withRoute(KomerceHttpFakeBuilder::QRISLY_BASE.'/api/v1/qrisly/generate-qris', static function () use (&$orderId, $refund, $admin) {
-                // The old QR read "unpaid" and passed the retry's recheck.
-                // While Komerce generates the new QR the customer pays the
-                // old one, its callback settles the order, and staff may
-                // refund it.
+                // The old QR read "expired" and passed the retry's recheck.
+                // While Komerce generates the new QR a late callback of the
+                // old one settles the order, and staff may refund it.
                 resolve(MarkOrderPaid::class)->handle(Order::query()->findOrFail($orderId), 'komerce', '9001', 50001, 999);
 
                 if ($refund !== null) {

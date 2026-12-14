@@ -3,7 +3,9 @@
 #  a) the customer pays before staff's reconcile reads the payment: the
 #     cancel must settle the order instead of cancelling it;
 #  b) the customer pays after staff's reconcile read it unpaid and before
-#     staff's cancel call reaches Komerce: Komerce refuses the cancel.
+#     that status answer reaches the app: the Payment API has no cancel, so
+#     the order is cancelled locally and the late capture becomes a
+#     paid_after_cancellation dispute.
 scenario=L6-03
 . "$(dirname "$0")/../env.sh"
 . "$(dirname "$0")/lib.sh"
@@ -35,11 +37,11 @@ python3 -c 'import json,sys; s=json.load(sys.stdin); sys.exit(not (s["payment_st
 order=$(order_for b)
 charge=$(probe payment-id "$order")
 step "b) setup: order $order, BCA VA charge $charge"
-gate cancel "$charge"
+gate status-answer "$charge"
 bg staff probe staff-cancel "$order"
-arrived cancel "$charge"
-step "b) staff cancel read the payment (unpaid) and is calling Komerce cancel (held); the customer pays now: $(pay "$charge")"
-release cancel "$charge"
+arrived status-answer "$charge"
+step "b) staff cancel's GET status read the payment unpaid (its answer is held); the customer pays now: $(pay "$charge")"
+release status-answer "$charge"
 join staff
 step "b) Komerce calls back for the paid VA"
 probe webhook "$charge" | sed 's/^/    webhook: /' | tee -a "$evidence"

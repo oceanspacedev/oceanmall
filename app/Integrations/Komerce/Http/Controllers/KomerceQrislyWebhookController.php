@@ -25,7 +25,7 @@ final class KomerceQrislyWebhookController extends Controller
     {
         $ack = [
             'success' => true,
-            'message' => 'Webhook received successfully',
+            'message' => 'Webhook received and processed',
         ];
 
         // Disabled-product requests are acknowledged by AcknowledgeDisabledWebhook.

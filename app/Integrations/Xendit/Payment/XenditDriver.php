@@ -206,9 +206,7 @@ final class XenditDriver extends Driver implements ExpiresPayments, ProvidesPaym
             return false;
         }
 
-        $order->loadMissing('paymentMethod');
-
-        if ($order->paymentMethod?->driver !== self::CODE) {
+        if (resolve(PaymentActions::class)->driverCode($order) !== self::CODE) {
             return false;
         }
 

@@ -94,12 +94,14 @@ final class QrislyFallbackAndCrossProviderRetryTest extends VendorPackageTierTes
             ->assertJsonPath('data.payment_action.data.payment_id', 'KOMPAY-QRIS-5K-API-FB');
     }
 
-    public function test_cross_provider_qris_retry_both_directions_across_web_and_api_with_webhook_settlement(): void
+    public function test_cross_provider_qris_retry_both_directions_waits_for_the_old_qr_to_read_expired_then_settles_by_webhook(): void
     {
+        $this->requireModules('Komerce');
+
         $this->fixtures->manualOption->update(['price' => 0]);
         $product25k = $this->fixtures->createStockedProduct(25000, 10, 500);
 
-        // Direction 1 (Web): QRISLY -> Payment API on QRISLY 401 -> settled via signed Payment webhook
+        // Direction 1 (Web): QRISLY -> Payment API once the old QR reads expired -> settled via signed Payment webhook
         $this->applyTier('payment_and_qrisly')
             ->withQrislyGenerate(['history_id' => 9101, 'final_amount' => 25001])
             ->withPaymentCreate([
@@ -119,21 +121,33 @@ final class QrislyFallbackAndCrossProviderRetryTest extends VendorPackageTierTes
         $qrislyMeta = json_decode((string) $qrislyOrder->metadata, true) ?: [];
         $this->assertSame('qrisly', data_get($qrislyMeta, 'komerce.provider'));
 
-        // Revoke QRISLY mid-flight without flushing capability cache
+        // Revoke QRISLY mid-flight without flushing capability cache: the
+        // old QR cannot be read, so no Payment API QR is opened next to it.
         $this->resetTierState(flushCache: false);
-        KomerceHttpFakeBuilder::forTier('payment_and_qrisly')
+        $revokedQrisly = KomerceHttpFakeBuilder::forTier('payment_and_qrisly')
             ->withQrislyEntitled(false, 401, 'Invalid API Key')
             ->withPaymentCreate([
                 'payment_id' => 'KOMPAY-RETRY-1',
                 'qris_string' => '000201-RETRY-PAYMENT-API',
                 'amount' => 25000,
             ])
-            ->withPaymentStatus('KOMPAY-RETRY-1', 'PAID', 25000)
-            ->apply();
+            ->withPaymentStatus('KOMPAY-RETRY-1', 'PAID', 25000);
+        $revokedQrisly->apply();
+
+        $this->webRetryPayment($webUser, $qrislyOrder)->assertSessionHasErrors('payment');
+        Http::assertNotSent(fn ($req): bool => str_contains($req->url(), '/api/v1/user/payment/create'));
+        $this->assertSame('qrisly', data_get(json_decode((string) $qrislyOrder->fresh()->metadata, true), 'komerce.provider'));
+
+        // The owner clears the QR id and keeps the QRISLY key: QRISLY reads
+        // the old QR as expired, and the new QR comes from the Payment API.
+        config(['komerce.qrisly_qris_id' => '']);
+        $this->resetTierState(flushCache: false);
+        $revokedQrisly->withQrislyStatus('9101', 'expired', 25001)->apply();
 
         $this->webRetryPayment($webUser, $qrislyOrder)
             ->assertRedirect(route('account.orders.show', $qrislyOrder))
             ->assertSessionHas('success');
+        Http::assertSent(fn ($req): bool => str_contains($req->url(), '/qrisly/payment-status/9101'));
 
         $qrislyOrder->refresh();
         $retriedMeta = json_decode((string) $qrislyOrder->metadata, true) ?: [];
@@ -175,10 +189,22 @@ final class QrislyFallbackAndCrossProviderRetryTest extends VendorPackageTierTes
             $product25k,
         );
 
-        // Revoke Payment API mid-flight while QRISLY remains active
+        // Revoke Payment API mid-flight while QRISLY remains active: the old
+        // Payment API QR cannot be read, so no QRISLY QR is opened next to it.
         $this->resetTierState(flushCache: false);
         KomerceHttpFakeBuilder::forTier('payment_and_qrisly')
             ->withPaymentEntitled(false, 401, 'Invalid API key')
+            ->withQrislyGenerate(['history_id' => 9202, 'final_amount' => 25001])
+            ->withQrislyStatus('9202', 'paid', 25001)
+            ->apply();
+
+        $this->apiRetryPayment($apiUser, $paymentApiOrder->number)->assertStatus(422);
+        Http::assertNotSent(fn ($req): bool => str_contains($req->url(), '/qrisly/generate-qris'));
+
+        // The Payment API reads the old QR as expired: the new QR comes from QRISLY.
+        $this->resetTierState(flushCache: false);
+        KomerceHttpFakeBuilder::forTier('payment_and_qrisly')
+            ->withPaymentStatus('KOMPAY-ORIG-QRIS', 'EXPIRED', 25000)
             ->withQrislyGenerate(['history_id' => 9202, 'final_amount' => 25001])
             ->withQrislyStatus('9202', 'paid', 25001)
             ->apply();
@@ -198,8 +224,10 @@ final class QrislyFallbackAndCrossProviderRetryTest extends VendorPackageTierTes
         Http::assertSent(fn ($req): bool => str_contains($req->url(), '/qrisly/payment-status/9202'));
     }
 
-    public function test_staff_and_customer_can_cancel_unpaid_qrisly_order_when_qrisly_disabled_or_revoked_while_payment_enabled(): void
+    public function test_staff_and_customer_cancel_unpaid_qrisly_order_locally_only_once_its_qr_cannot_be_read_at_all(): void
     {
+        $this->requireModules('Komerce');
+
         // 1. Starter tier: Payment API enabled, QRISLY disabled (no key / unentitled)
         $this->applyTier('starter');
 
@@ -311,7 +339,8 @@ final class QrislyFallbackAndCrossProviderRetryTest extends VendorPackageTierTes
         }
         $this->assertSame(OrderStatus::New, $activeQrislyOrder->fresh()->status);
 
-        // 3. Mid-flight passive 401 revocation on QRISLY while Payment API remains active -> subsequent cancel succeeds locally
+        // 3. Mid-flight passive 401 revocation on QRISLY while Payment API remains active:
+        //    the QR may still be paid, so the cancel stays refused while its key is set.
         $this->applyTier('payment_and_qrisly')
             ->withQrislyEntitled(false, 401, 'Invalid API Key')
             ->apply();
@@ -319,6 +348,12 @@ final class QrislyFallbackAndCrossProviderRetryTest extends VendorPackageTierTes
         $this->apiCancelOrder($customer, $activeQrislyOrder->number)->assertStatus(422);
         $this->assertFalse($this->komerceProductEnabled('qrisly'));
         $this->assertTrue($this->komerceProductEnabled('payment'));
+
+        $this->apiCancelOrder($customer, $activeQrislyOrder->number)->assertStatus(422);
+        $this->assertSame(OrderStatus::New, $activeQrislyOrder->fresh()->status);
+
+        // Once the owner removes the QRISLY key nothing can read the QR: the cancel is local.
+        config(['komerce.qrisly_api_key' => '', 'komerce.qrisly_qris_id' => '']);
 
         $this->apiCancelOrder($customer, $activeQrislyOrder->number)
             ->assertOk()

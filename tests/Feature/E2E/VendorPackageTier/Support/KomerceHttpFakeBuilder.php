@@ -443,8 +443,7 @@ final class KomerceHttpFakeBuilder
         return $this
             ->withPaymentMethods()
             ->withPaymentCreate()
-            ->withPaymentStatus('KOMPAY-*', 'PAID', 100000)
-            ->withPaymentCancel();
+            ->withPaymentStatus('KOMPAY-*', 'PAID', 100000);
     }
 
     public function withPaymentEntitled(bool $entitled = true, int $failStatus = 401, string $message = 'Invalid API key', bool $topLevelMessage = false): self
@@ -550,18 +549,6 @@ final class KomerceHttpFakeBuilder
                 'amount' => $amount,
             ],
         ], 200);
-
-        return $this;
-    }
-
-    public function withPaymentCancel(int $httpStatus = 200): self
-    {
-        $this->routes[self::PAYMENT_BASE.'/api/v1/user/payment/cancel'] = Http::response(
-            $httpStatus >= 400
-                ? $this->errorBody($httpStatus, 'Cancel failed', false)
-                : ['success' => true, 'data' => ['status' => 'CANCELLED']],
-            $httpStatus,
-        );
 
         return $this;
     }

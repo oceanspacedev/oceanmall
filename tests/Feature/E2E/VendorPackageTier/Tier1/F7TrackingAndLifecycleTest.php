@@ -246,7 +246,7 @@ final class F7TrackingAndLifecycleTest extends VendorPackageTierTestCase
         $this->assertSame(NormalizeShipmentStatus::DELIVERED, $webShipment->fresh()->status);
     }
 
-    public function test_customer_cancel_pending_order_cancels_remote_payment_and_restores_stock(): void
+    public function test_customer_cancel_pending_order_reconciles_then_cancels_locally_and_restores_stock(): void
     {
         $this->applyTier('starter')
             ->withPaymentStatus('KOMPAY-CANCEL-1', 'PENDING', 112000)
@@ -277,10 +277,13 @@ final class F7TrackingAndLifecycleTest extends VendorPackageTierTestCase
             ->assertJsonPath('data.status', OrderStatus::Cancelled->value);
 
         $this->assertSame(OrderStatus::Cancelled, $order->fresh()->status);
+        $this->assertSame(PaymentStatus::Voided, $order->fresh()->payment_status);
         $this->assertSame(10, $product->fresh()->stockInventory($this->fixtures->inventory->id));
 
-        Http::assertSent(fn ($req): bool => str_contains($req->url(), '/user/payment/cancel')
-            && $req->hasHeader('x-api-key', 'payment-key')
-            && ($req->data()['payment_id'] ?? null) === 'KOMPAY-CANCEL-1');
+        // Komerce is asked first (a paid VA would be settled instead); there is no remote cancel.
+        Http::assertSent(fn ($req): bool => $req->method() === 'GET'
+            && str_contains($req->url(), '/user/payment/status/KOMPAY-CANCEL-1')
+            && $req->hasHeader('x-api-key', 'payment-key'));
+        Http::assertNotSent(fn ($req): bool => str_contains($req->url(), '/user/payment/') && $req->method() !== 'GET');
     }
 }

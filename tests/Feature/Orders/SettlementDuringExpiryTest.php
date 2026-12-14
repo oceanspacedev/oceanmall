@@ -83,7 +83,6 @@ class SettlementDuringExpiryTest extends TestCase
                     'amount' => 150000, 'paid_amount' => $remotePaid ? 150000 : 0, 'currency' => 'IDR',
                 ]),
                 $read && str_ends_with($path, "/$reference/status") => Http::response($this->statusBody($reference, $remotePaid ? 'settlement' : 'pending')),
-                ! $read && str_ends_with($path, '/payment/cancel') => Http::response(['success' => true, 'data' => ['status' => 'CANCELLED']]),
                 ! $read && str_ends_with($path, "/$reference/expire!") => Http::response(['id' => $reference, 'status' => 'EXPIRED']),
                 ! $read && str_ends_with($path, "/$reference/expire") => Http::response($this->statusBody($reference, 'expire')),
                 default => throw new \LogicException("Unexpected provider request: $path"),
@@ -110,7 +109,9 @@ class SettlementDuringExpiryTest extends TestCase
         $this->assertSame(in_array($state, ['partial', 'full'], true) ? 1 : 0, $success->where('type', TransactionType::Refund)->count());
         $this->assertSame($different ? [$reference => PaymentDispute::TYPE_DOUBLE_PAYMENT] : [],
             PaymentDispute::query()->where('order_id', $order->id)->pluck('type', 'reference')->all());
-        $this->assertSame($unpaid ? 1 : 0, Http::recorded(fn (Request $request) => $request->method() === 'POST')->count());
+        // Xendit and Midtrans expire the charge remotely; the Komerce Payment
+        // API publishes no cancel, so its unpaid charge is closed locally only.
+        $this->assertSame($unpaid && $driver !== 'komerce' ? 1 : 0, Http::recorded(fn (Request $request) => $request->method() === 'POST')->count());
 
         if ($remotePaid || $unpaid) {
             // A verified late payment after actual unpaid expiry is not a duplicate.

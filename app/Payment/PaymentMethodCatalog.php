@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Payment;
 
 use App\Payment\Contracts\ProvidesPaymentCatalog;
+use App\Payment\Contracts\ServicesIssuedPayments;
 use App\Support\OperatorSwitch;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Payment\Facades\Payment;
@@ -51,8 +52,9 @@ final class PaymentMethodCatalog
 
     /**
      * The driver can still FINISH payments it issued (status re-check,
-     * expire / cancel at the provider): switch on and configured, whichever
-     * gateway the store sells through now (App\Support\ActiveProvider).
+     * expire / cancel at the provider): switch on and configured, or able to
+     * read back what it issued (ServicesIssuedPayments), whichever gateway
+     * the store sells through now (App\Support\ActiveProvider).
      */
     public function driverServiceable(string $code): bool
     {
@@ -64,7 +66,17 @@ final class PaymentMethodCatalog
             return false;
         }
 
-        return Payment::isConfigured($code);
+        if (Payment::isConfigured($code)) {
+            return true;
+        }
+
+        try {
+            $driver = Payment::driver($code);
+
+            return $driver instanceof ServicesIssuedPayments && $driver->canServiceIssuedPayments();
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     public function available(PaymentMethod $method): bool

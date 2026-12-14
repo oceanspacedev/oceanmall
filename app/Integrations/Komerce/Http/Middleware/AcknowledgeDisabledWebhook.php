@@ -32,7 +32,8 @@ final class AcknowledgeDisabledWebhook
     private const KEYS = [
         'payment' => ['komerce.payment_api_key'],
         'shipping_delivery' => ['komerce.shipping_delivery_api_key'],
-        'qrisly' => ['komerce.qrisly_api_key', 'komerce.qrisly_qris_id'],
+        // The QR id only creates QRs: callbacks of issued ones need the key alone.
+        'qrisly' => ['komerce.qrisly_api_key'],
     ];
 
     public function handle(Request $request, Closure $next, string $product): Response

@@ -8,6 +8,8 @@ use App\Payment\Contracts\ConfirmsBeforeOrder;
 use App\Payment\Contracts\ProvidesPaymentAction;
 use App\Payment\Contracts\ReconcilesPayments;
 use App\Payment\Contracts\RetriesPayments;
+use App\Payment\Contracts\ServicesIssuedPayments;
+use App\Support\OperatorSwitch;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
@@ -23,7 +25,7 @@ use Throwable;
 /**
  * The one place generic code (checkout, account pages, mobile API, cpanel)
  * asks what the order's own payment driver can do. The driver is always the
- * order's payment method driver, never a global "provider is on" flag.
+ * one that owns the order (driverCode()), never a global "provider is on" flag.
  *
  * Neutral payment action shape (web prop `paymentAction`, API `payment_action`):
  *
@@ -43,17 +45,19 @@ final class PaymentActions
     public const TRANSACTION_KEY = 'payment_action';
 
     /**
-     * The payment driver that owns an order: the one that issued its latest
-     * payment (Shopper's Initiate PaymentTransaction), else its payment
-     * method's driver. Staff can switch a payment method to another driver
-     * in cpanel; an order already paying through the old one keeps being
-     * retried, checked and cancelled there, never by another module.
+     * The payment driver that owns an order, fixed once a payment exists:
+     * the driver of its latest payment (Shopper's Initiate, Authorize or
+     * Capture PaymentTransaction), else the driver recorded when it was
+     * placed (metadata.payment.driver), else its payment method's driver.
+     * Staff can switch a payment method to another driver in cpanel; an
+     * order already paying through the old one keeps being retried, checked
+     * and cancelled there, never by another module.
      */
     public function driverCode(Order $order): string
     {
         $issued = PaymentTransaction::query()
             ->where('order_id', $order->id)
-            ->where('type', TransactionType::Initiate)
+            ->whereIn('type', [TransactionType::Initiate, TransactionType::Authorize, TransactionType::Capture])
             ->whereNotNull('driver')
             ->where('driver', '!=', '')
             ->orderByDesc('id')
@@ -61,6 +65,14 @@ final class PaymentActions
 
         if (is_string($issued) && trim($issued) !== '') {
             return trim($issued);
+        }
+
+        $metadata = $order->getAttribute('metadata');
+        $metadata = is_string($metadata) ? json_decode($metadata, true) : $metadata;
+        $placed = data_get(is_array($metadata) ? $metadata : [], 'payment.driver');
+
+        if (is_string($placed) && trim($placed) !== '') {
+            return trim($placed);
         }
 
         $order->loadMissing('paymentMethod');
@@ -187,7 +199,8 @@ final class PaymentActions
      */
     public function canRetry(Order $order): bool
     {
-        if (! $this->awaitingPayment($order)) {
+        // An authorized card is captured or voided, never paid again.
+        if (! $this->awaitingPayment($order) || $order->payment_status === PaymentStatus::Authorized) {
             return false;
         }
 
@@ -198,7 +211,15 @@ final class PaymentActions
         }
 
         try {
-            return $driver->isConfigured() && $driver->canRetryPayment($order);
+            // Opening a new charge requires the driver switch ON and the
+            // driver configured to create charges (never ServicesIssuedPayments
+            // alone, which only reads and closes already-issued ones). A
+            // standby gateway still retries its own orders.
+            $code = $this->driverCode($order);
+
+            return OperatorSwitch::switchedOn(OperatorSwitch::PAYMENT, $code)
+                && $driver->isConfigured()
+                && $driver->canRetryPayment($order);
         } catch (Throwable $e) {
             report($e);
 
@@ -219,7 +240,10 @@ final class PaymentActions
         }
 
         try {
-            return $driver->isConfigured() ? $driver : null;
+            return $driver->isConfigured()
+                || ($driver instanceof ServicesIssuedPayments && $driver->canServiceIssuedPayments())
+                ? $driver
+                : null;
         } catch (Throwable) {
             return null;
         }

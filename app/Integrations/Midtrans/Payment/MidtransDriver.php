@@ -219,7 +219,9 @@ final class MidtransDriver extends Driver implements ExpiresPayments, ProvidesPa
         $state = MidtransOrderState::read($order);
         $url = is_string($state['redirect_url'] ?? null) ? trim($state['redirect_url']) : '';
 
-        if ($url === '' || $this->attemptIsOver($order)) {
+        // An attempt of the other Midtrans environment cannot be checked
+        // with this key: its pay link is not offered.
+        if ($url === '' || ! MidtransOrderState::environmentMatches($order) || $this->attemptIsOver($order)) {
             return null;
         }
 
@@ -247,14 +249,17 @@ final class MidtransDriver extends Driver implements ExpiresPayments, ProvidesPa
      */
     public function canRetryPayment(Order $order): bool
     {
-        if (! $this->isConfigured() || ! resolve(PaymentActions::class)->awaitingPayment($order)) {
+        $payments = resolve(PaymentActions::class);
+
+        if (! $this->isConfigured() || ! $payments->awaitingPayment($order) || $payments->driverCode($order) !== self::CODE) {
             return false;
         }
 
-        $order->loadMissing('paymentMethod');
-
-        if (($order->paymentMethod?->driver ?? null) !== self::CODE) {
-            return false;
+        if (! MidtransOrderState::environmentMatches($order)) {
+            // A production attempt can hold real money this (sandbox) key
+            // cannot see: never open a second one next to it. A sandbox
+            // attempt never carries real money: it is simply replaced.
+            return MidtransOrderState::environment($order) !== 'production';
         }
 
         return MidtransOrderState::currentOrderId($order) === null || $this->attemptIsOver($order);
@@ -281,9 +286,13 @@ final class MidtransDriver extends Driver implements ExpiresPayments, ProvidesPa
         return MidtransOrderState::expiresAt($order);
     }
 
+    /**
+     * An attempt of the other Midtrans environment cannot be verified: the
+     * order waits out the local grace period instead.
+     */
     public function canExpireUnpaidOrder(Order $order): bool
     {
-        return $this->isConfigured();
+        return $this->isConfigured() && MidtransOrderState::environmentMatches($order);
     }
 
     public function expireUnpaidOrder(Order $order, string $reason = 'Payment expired', bool $onlyWhileAwaitingPayment = true): Order

@@ -219,19 +219,75 @@ final class KomercePaymentInstructionsTest extends TestCase
             );
     }
 
-    public function test_customer_can_retry_komerce_payment_for_pending_order(): void
+    public function test_retry_refuses_while_the_previous_payment_api_charge_is_still_pending(): void
+    {
+        Http::fake([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-RETRY-OPEN' => Http::response([
+                'data' => [
+                    'payment_id' => 'KOMPAY-RETRY-OPEN',
+                    'status' => 'PENDING',
+                ],
+            ], 200),
+        ]);
+
+        $method = PaymentMethod::factory()->create([
+            'driver' => 'komerce',
+            'is_enabled' => true,
+            'metadata' => json_encode(['channel_code' => 'BCA', 'payment_type' => 'bank_transfer']),
+        ]);
+        $instructions = [
+            'payment_id' => 'KOMPAY-RETRY-OPEN',
+            'payment_type' => 'bank_transfer',
+            'provider' => 'payment_api',
+            'virtual_account_number' => '5555000011',
+            'bank_code' => 'BCA',
+            'amount' => 88000,
+            'currency_code' => 'IDR',
+        ];
+        $order = Order::factory()->create([
+            'customer_id' => User::factory()->create()->id,
+            'payment_method_id' => $method->id,
+            'payment_status' => PaymentStatus::Pending,
+            'status' => OrderStatus::New,
+            'price_amount' => 88000,
+            'currency_code' => 'IDR',
+            'metadata' => json_encode([
+                'komerce' => ['payment_ref' => 'KOMPAY-RETRY-OPEN', 'payment_instructions' => $instructions],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+        PaymentTransaction::query()->create([
+            'order_id' => $order->id,
+            'payment_method_id' => $method->id,
+            'driver' => 'komerce',
+            'reference' => 'KOMPAY-RETRY-OPEN',
+            'type' => TransactionType::Initiate,
+            'amount' => 88000,
+            'currency_code' => 'IDR',
+            'status' => TransactionStatus::Pending,
+        ]);
+
+        try {
+            resolve(RetryKomercePayment::class)->handle($order);
+            $this->fail('A still payable Komerce charge must not be replaced.');
+        } catch (PaymentRetryRefused $e) {
+            $this->assertSame(PaymentRetryRefused::NOT_ELIGIBLE, $e->reason);
+            $this->assertStringContainsString('Pembayaran sebelumnya masih aktif', $e->getMessage());
+        }
+
+        $order->refresh();
+        $this->assertSameJson($instructions, data_get(json_decode((string) $order->getAttribute('metadata'), true), 'komerce.payment_instructions'));
+        $this->assertSame(TransactionStatus::Pending, $order->paymentTransactions()->sole()->status);
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/user/payment/create'));
+        Http::assertSentCount(1);
+    }
+
+    public function test_customer_can_retry_komerce_payment_after_the_previous_charge_expired(): void
     {
         Http::fake([
             'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-RETRY-OLD' => Http::response([
                 'data' => [
                     'payment_id' => 'KOMPAY-RETRY-OLD',
-                    'status' => 'PENDING',
-                ],
-            ], 200),
-            'https://payment.example.invalid/user/api/v1/user/payment/cancel' => Http::response([
-                'data' => [
-                    'payment_id' => 'KOMPAY-RETRY-OLD',
-                    'status' => 'CANCELED',
+                    'status' => 'EXPIRED',
                 ],
             ], 200),
             'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
@@ -298,7 +354,8 @@ final class KomercePaymentInstructionsTest extends TestCase
             'reference' => 'KOMPAY-RETRY-OLD',
             'status' => TransactionStatus::Failed->value,
         ]);
-        Http::assertSentCount(3);
+        // Status read of the old charge, then create; nothing else.
+        Http::assertSentCount(2);
     }
 
     public function test_customer_can_sync_pending_komerce_payment_to_paid(): void
@@ -470,11 +527,14 @@ final class KomercePaymentInstructionsTest extends TestCase
         );
     }
 
-    public function test_qrisly_order_can_retry_via_payment_api_and_supports_sync_webhook_and_expiry(): void
+    public function test_qrisly_order_retries_via_payment_api_once_the_old_qr_reads_expired_and_supports_sync_webhook_and_expiry(): void
     {
+        // New QRISLY QRs are off (QR id cleared); the key stays so the QRs
+        // already issued can still be read.
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.qrisly_api_key', '');
+        config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '');
+        config()->set('komerce.qrisly_base_url', 'https://qrisly.example.invalid/user');
 
         $user = User::factory()->create(['first_name' => 'Rina', 'last_name' => 'Sari', 'email' => 'rina@example.com', 'phone_number' => '081234567890']);
         $qrisMethod = PaymentMethod::factory()->create([
@@ -550,7 +610,33 @@ final class KomercePaymentInstructionsTest extends TestCase
 
         $this->assertTrue(resolve(ResolveKomercePaymentInstructions::class)->canRetry($order));
 
+        // Without the QRISLY key the old QR cannot be read: no second QR.
+        config()->set('komerce.qrisly_api_key', '');
+        Http::fake();
+        $this->actingAs($user)
+            ->post(route('account.orders.retry-payment', $order))
+            ->assertSessionHasErrors('payment');
+        Http::assertNothingSent();
+        config()->set('komerce.qrisly_api_key', 'qrisly-key');
+
+        // The old QR still reads unpaid: it can be paid, so no second QR either.
+        Http::swap(new Factory);
         Http::fake([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/9001' => Http::response([
+                'data' => ['history_id' => 9001, 'payment_status' => 'unpaid', 'amount' => 50001],
+            ], 200),
+        ]);
+        $this->actingAs($user)
+            ->post(route('account.orders.retry-payment', $order))
+            ->assertSessionHasErrors('payment');
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/user/payment/create'));
+        $this->assertSame('qrisly', data_get(json_decode((string) $order->fresh()->getAttribute('metadata'), true), 'komerce.provider'));
+
+        Http::swap(new Factory);
+        Http::fake([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/9001' => Http::response([
+                'data' => ['history_id' => 9001, 'payment_status' => 'expired', 'amount' => 50001],
+            ], 200),
             'https://payment.example.invalid/user/api/v1/user/payment/create' => Http::response([
                 'success' => true,
                 'data' => [
@@ -626,16 +712,15 @@ final class KomercePaymentInstructionsTest extends TestCase
                 'success' => true,
                 'data' => ['payment_id' => 'KOMPAY-QRIS-EXP', 'status' => 'UNPAID', 'amount' => 50000],
             ], 200),
-            'https://payment.example.invalid/user/api/v1/user/payment/cancel' => Http::response([
-                'success' => true,
-                'data' => ['payment_id' => 'KOMPAY-QRIS-EXP', 'status' => 'CANCELED'],
-            ], 200),
         ]);
         $cancelled = resolve(CancelUnpaidKomerceOrder::class)->handle($expireOrder);
         $this->assertSame(OrderStatus::Cancelled, $cancelled->status);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+            && str_ends_with($request->url(), '/user/payment/status/KOMPAY-QRIS-EXP'));
+        Http::assertSentCount(1);
     }
 
-    public function test_payment_api_qris_can_retry_via_qrisly_and_blocks_va_when_only_qrisly_enabled(): void
+    public function test_payment_api_qris_retries_via_qrisly_once_the_old_qr_reads_expired_and_blocks_va_when_only_qrisly_enabled(): void
     {
         config()->set('komerce.payment_api_key', '');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
@@ -668,7 +753,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         ]);
         $this->assertFalse(resolve(ResolveKomercePaymentInstructions::class)->canRetry($vaOrder));
 
-        // Payment API QRIS order CAN retry via QRISLY, skipping Payment API retrieve/cancel.
+        // Payment API QRIS order retries via QRISLY once the Payment API reads the old QR as expired.
         $qrisOrder = Order::factory()->create([
             'customer_id' => $user->id,
             'payment_method_id' => $qrisMethod->id,
@@ -707,7 +792,21 @@ final class KomercePaymentInstructionsTest extends TestCase
 
         $this->assertTrue(resolve(ResolveKomercePaymentInstructions::class)->canRetry($qrisOrder));
 
+        // Without the Payment API key the old QR cannot be read: no QRISLY QR next to it.
+        Http::fake();
+        $this->actingAs($user)
+            ->post(route('account.orders.retry-payment', $qrisOrder))
+            ->assertSessionHasErrors('payment');
+        Http::assertNothingSent();
+
+        // With the Payment API key back, the Payment API reads the old QR as expired.
+        config()->set('komerce.payment_api_key', 'test-komerce-key');
+        Http::swap(new Factory);
         Http::fake([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-OLD-QRIS' => Http::response([
+                'success' => true,
+                'data' => ['payment_id' => 'KOMPAY-OLD-QRIS', 'status' => 'EXPIRED', 'amount' => 75000],
+            ], 200),
             'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
                 'success' => true,
                 'data' => [
@@ -731,7 +830,8 @@ final class KomercePaymentInstructionsTest extends TestCase
             ->assertRedirect(route('account.orders.show', $qrisOrder))
             ->assertSessionHas('success');
 
-        Http::assertNotSent(fn (Request $req): bool => str_contains($req->url(), 'payment.example.invalid'));
+        Http::assertSent(fn (Request $req): bool => str_ends_with($req->url(), '/user/payment/status/KOMPAY-OLD-QRIS'));
+        Http::assertNotSent(fn (Request $req): bool => str_contains($req->url(), '/user/payment/create'));
         $qrisOrder->refresh();
         $meta = json_decode((string) $qrisOrder->getAttribute('metadata'), true);
         $this->assertSame('qrisly', data_get($meta, 'komerce.provider'));
@@ -751,6 +851,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         $this->assertSame(PaymentStatus::Paid, $qrisOrder->refresh()->payment_status);
 
         // Failed initial QRIS initiation (no metadata.komerce) in QRISLY-only mode can retry cleanly.
+        config()->set('komerce.payment_api_key', '');
         $failedInitOrder = Order::factory()->create([
             'customer_id' => $user->id,
             'payment_method_id' => $qrisMethod->id,
@@ -775,7 +876,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         $this->assertSame('9003', data_get(json_decode((string) $failedInitOrder->refresh()->getAttribute('metadata'), true), 'komerce.payment_ref'));
     }
 
-    public function test_retry_handles_mid_call_401_during_close_previous_charge_and_paid_refusal(): void
+    public function test_retry_refuses_when_the_previous_charge_cannot_be_read_and_on_a_paid_order(): void
     {
         $user = User::factory()->create(['first_name' => 'Dina', 'last_name' => 'Putri', 'email' => 'dina@example.com', 'phone_number' => '081234567890']);
         $qrisMethod = PaymentMethod::factory()->create([
@@ -801,7 +902,7 @@ final class KomercePaymentInstructionsTest extends TestCase
             $this->assertSame(PaymentRetryRefused::ALREADY_PAID, $e->reason);
         }
 
-        // Scenario A: QRISLY starts enabled, status check returns 401 -> switches to Payment API.
+        // Scenario A: QRISLY starts enabled, status check returns 401 -> refused, no Payment API charge.
         config()->set('komerce.payment_api_key', 'test-komerce-key');
         config()->set('komerce.qrisly_api_key', 'qrisly-key');
         config()->set('komerce.qrisly_qris_id', '18');
@@ -845,17 +946,22 @@ final class KomercePaymentInstructionsTest extends TestCase
             ], 200),
         ]);
 
-        $resultA = resolve(RetryKomercePayment::class)->handle($orderQrisly401);
-        $this->assertSame('payment_api', $resultA['provider']);
-        $this->assertSame('KOMPAY-MID-401', $resultA['payment_id']);
+        try {
+            resolve(RetryKomercePayment::class)->handle($orderQrisly401);
+            $this->fail('A QR that cannot be read was replaced.');
+        } catch (RuntimeException $e) {
+            $this->assertNotInstanceOf(PaymentRetryRefused::class, $e);
+        }
         $this->assertFalse(Komerce::qrislyEnabled());
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/user/payment/create'));
         $this->assertDatabaseHas((new PaymentTransaction)->getTable(), [
             'order_id' => $orderQrisly401->id,
             'reference' => '9010',
-            'status' => TransactionStatus::Failed->value,
+            'status' => TransactionStatus::Pending->value,
         ]);
+        $this->assertSame('9010', data_get(json_decode((string) $orderQrisly401->fresh()->getAttribute('metadata'), true), 'komerce.payment_ref'));
 
-        // Scenario B: Payment API starts enabled, status check returns 401 -> switches to QRISLY.
+        // Scenario B: Payment API starts enabled, status check returns 401 -> refused, no QRISLY charge.
         Cache::flush();
         resolve(KomerceCapabilities::class)->forget();
         config()->set('komerce.payment_api_key', 'test-komerce-key');
@@ -899,14 +1005,18 @@ final class KomercePaymentInstructionsTest extends TestCase
             ], 200),
         ]);
 
-        $resultB = resolve(RetryKomercePayment::class)->handle($orderPayApi401);
-        $this->assertSame('qrisly', $resultB['provider']);
-        $this->assertSame('9020', $resultB['payment_id']);
+        try {
+            resolve(RetryKomercePayment::class)->handle($orderPayApi401);
+            $this->fail('A Payment API QR that cannot be read was replaced.');
+        } catch (RuntimeException $e) {
+            $this->assertNotInstanceOf(PaymentRetryRefused::class, $e);
+        }
         $this->assertFalse(Komerce::paymentEnabled());
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/qrisly/generate-qris'));
         $this->assertDatabaseHas((new PaymentTransaction)->getTable(), [
             'order_id' => $orderPayApi401->id,
             'reference' => 'KOMPAY-MID-OLD',
-            'status' => TransactionStatus::Failed->value,
+            'status' => TransactionStatus::Pending->value,
         ]);
 
         // Scenario C: Payment API 500 during closePreviousCharge() still aborts (no double charge).
@@ -1508,11 +1618,18 @@ final class KomercePaymentInstructionsTest extends TestCase
 
         try {
             resolve(RetryKomercePayment::class)->handle($refundedOrder->fresh());
-            $this->fail('Expected PaymentRetryRefused::alreadyPaid() for new reference KOMPAY-9051.');
+            $this->fail('Expected PaymentRetryRefused for new reference KOMPAY-9051 paid with the wrong amount.');
         } catch (PaymentRetryRefused $e) {
-            $this->assertSame(PaymentRetryRefused::ALREADY_PAID, $e->reason);
+            $this->assertSame(PaymentRetryRefused::NOT_ELIGIBLE, $e->reason);
+            $this->assertStringContainsString('selisih nominal', $e->getMessage());
         }
         Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/user/payment/create'));
+        $this->assertDatabaseHas((new PaymentDispute)->getTable(), [
+            'order_id' => $refundedOrder->id,
+            'reference' => 'KOMPAY-9051',
+            'type' => PaymentDispute::TYPE_AMOUNT_MISMATCH,
+            'status' => PaymentDispute::STATUS_OPEN,
+        ]);
 
         // Case 2: STATUS_DISMISSED on payment_api also allows retry cleanly.
         $dismissedOrder = Order::factory()->create([
@@ -1742,7 +1859,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         $this->assertSame('handled', resolve(SyncKomercePaymentStatus::class)->handle($paidOrder));
         $this->assertSame(PaymentStatus::Paid, $paidOrder->fresh()->payment_status);
 
-        // Case 3: Unpaid integer qrisly_history_id reconciles cleanly and retries to a new charge.
+        // Case 3: Integer qrisly_history_id still unpaid refuses the retry; once it reads expired the retry opens a new charge.
         $unpaidOrder = Order::factory()->create([
             'customer_id' => $user->id,
             'payment_method_id' => $qrisMethod->id,
@@ -1767,6 +1884,36 @@ final class KomercePaymentInstructionsTest extends TestCase
                 'data' => [
                     'history_id' => 9085,
                     'payment_status' => 'unpaid',
+                    'final_amount' => 50_000,
+                ],
+            ], 200),
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
+                'success' => true,
+                'data' => [
+                    'history_id' => 9086,
+                    'qris_string' => 'NEW-QRISLY-9086',
+                    'final_amount' => 50_001,
+                    'expiry_time' => '2026-08-05T19:00:00+07:00',
+                ],
+            ], 200),
+        ]);
+
+        try {
+            resolve(RetryKomercePayment::class)->handle($unpaidOrder);
+            $this->fail('An unpaid QR was replaced.');
+        } catch (PaymentRetryRefused $e) {
+            $this->assertSame(PaymentRetryRefused::NOT_ELIGIBLE, $e->reason);
+            $this->assertStringContainsString('masih aktif', $e->getMessage());
+        }
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/qrisly/generate-qris'));
+
+        Http::swap(new Factory);
+        Http::fake([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/payment-status/9085' => Http::response([
+                'success' => true,
+                'data' => [
+                    'history_id' => 9085,
+                    'payment_status' => 'expired',
                     'final_amount' => 50_000,
                 ],
             ], 200),

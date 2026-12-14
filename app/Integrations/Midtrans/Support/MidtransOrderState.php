@@ -64,6 +64,54 @@ final class MidtransOrderState
         $order->forceFill(['metadata' => json_encode($metadata, JSON_THROW_ON_ERROR)])->save();
     }
 
+    /**
+     * The Midtrans environment ('sandbox' / 'production') the current attempt
+     * was created in, or null for attempts recorded before it was kept.
+     */
+    public static function environment(Order $order): ?string
+    {
+        $environment = self::read($order)['environment'] ?? null;
+
+        return in_array($environment, ['sandbox', 'production'], true) ? $environment : null;
+    }
+
+    /**
+     * Whether the configured server key can see the order's current attempt.
+     * Sandbox and production are separate Midtrans accounts: after
+     * MIDTRANS_IS_PRODUCTION was flipped the Core API does not know the old
+     * attempt, so it must not be read, closed or replaced as if it were unpaid.
+     */
+    public static function environmentMatches(Order $order): bool
+    {
+        $environment = self::environment($order);
+
+        return $environment === null || $environment === Midtrans::environment();
+    }
+
+    /**
+     * The Midtrans environment recorded on this attempt's transaction, else
+     * the order's current environment (null for legacy untagged rows).
+     */
+    public static function attemptEnvironment(Order $order, ?PaymentTransaction $transaction): ?string
+    {
+        $environment = data_get(is_array($transaction?->metadata) ? $transaction->metadata : [], 'environment');
+
+        return in_array($environment, ['sandbox', 'production'], true)
+            ? $environment
+            : self::environment($order);
+    }
+
+    /**
+     * Whether the configured server key can see this attempt: the
+     * environment its transaction recorded, else the order's current one.
+     */
+    public static function attemptEnvironmentMatches(Order $order, ?PaymentTransaction $transaction): bool
+    {
+        $environment = self::attemptEnvironment($order, $transaction);
+
+        return $environment === null || $environment === Midtrans::environment();
+    }
+
     public static function expiresAt(Order $order): ?CarbonInterface
     {
         $value = self::read($order)['expires_at'] ?? null;

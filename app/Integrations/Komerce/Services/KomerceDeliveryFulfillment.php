@@ -431,10 +431,10 @@ final class KomerceDeliveryFulfillment
             'additional_cost' => $additionalCost,
             // A COD parcel is booked at the checkout amount, its lines priced to
             // match. Otherwise Komerce checks it against the goods these lines
-            // declare plus the shipping cost (its tariff answers item_value +
-            // shipping_cost), so it is never taken from a checkout quote made for
-            // another goods value.
-            'grand_total' => $codValue ?? array_sum(array_column($orderDetails, 'subtotal')) + $shippingCost,
+            // declare plus the shipping and additional cost (Store Order:
+            // "product total + shipping cost + additional cost"), so it is never
+            // taken from a checkout quote made for another goods value.
+            'grand_total' => $codValue ?? array_sum(array_column($orderDetails, 'subtotal')) + $shippingCost + $additionalCost,
             'cod_value' => $codValue ?? 0,
             'insurance_value' => $this->requiredNonNegativeInteger(
                 $deliveryRate['insurance_value'] ?? 0,
@@ -786,14 +786,10 @@ final class KomerceDeliveryFulfillment
 
     private function pickupDate(string $pickupTime): string
     {
-        $wib = now('Asia/Jakarta')->toImmutable();
-        $todayPickup = $wib->setTimeFromTimeString($pickupTime);
+        $earliest = now('Asia/Jakarta')->toImmutable()->addMinutes(90);
+        $slot = $earliest->setTimeFromTimeString($pickupTime);
 
-        if ($wib->addMinutes(90)->lessThanOrEqualTo($todayPickup)) {
-            return $wib->format('Y-m-d');
-        }
-
-        return $wib->addDay()->format('Y-m-d');
+        return ($slot->lt($earliest) ? $slot->addDay() : $slot)->toDateString();
     }
 
     private function persistFulfillmentError(OrderShipment $shipment, string $message): void

@@ -64,14 +64,14 @@ final class QrislyWebhookTest extends TestCase
             'event' => 'payment.success',
             'timestamp' => '2026-08-04T10:00:00Z',
             'data' => [
-                'history_id' => '9001',
+                'qris_history_id' => '9001',
                 'status' => 'paid',
             ],
         ])
             ->assertOk()
             ->assertJson([
                 'success' => true,
-                'message' => 'Webhook received successfully',
+                'message' => 'Webhook received and processed',
             ]);
 
         $order->refresh();
@@ -131,7 +131,7 @@ final class QrislyWebhookTest extends TestCase
             ->assertOk()
             ->assertJson([
                 'success' => true,
-                'message' => 'Webhook received successfully',
+                'message' => 'Webhook received and processed',
             ]);
 
         $this->assertSame(PaymentStatus::Pending, $order->refresh()->payment_status);

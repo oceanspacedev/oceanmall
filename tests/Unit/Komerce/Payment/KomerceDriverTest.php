@@ -138,22 +138,18 @@ final class KomerceDriverTest extends TestCase
         $this->assertSame('payment_api', $result->data['provider']);
     }
 
-    public function test_cancel_payment_posts_to_payment_api(): void
+    public function test_cancel_payment_is_unsupported_for_the_payment_api_and_sends_nothing(): void
     {
-        Http::fake([
-            'https://payment.example.invalid/user/api/v1/user/payment/cancel' => Http::response([
-                'success' => true,
-                'data' => ['status' => 'CANCELED'],
-            ]),
-        ]);
+        Http::fake();
 
-        $result = Payment::driver('komerce')->cancelPayment('pay_123');
+        try {
+            Payment::driver('komerce')->cancelPayment('pay_123');
+            $this->fail('The Payment API publishes no cancel endpoint.');
+        } catch (PaymentException $e) {
+            $this->assertSame('The [cancelPayment] method is not supported by the [komerce] driver.', $e->getMessage());
+        }
 
-        $this->assertTrue($result->success);
-        $this->assertSame('canceled', $result->status);
-
-        Http::assertSent(fn (ClientRequest $request): bool => $request->url() === 'https://payment.example.invalid/user/api/v1/user/payment/cancel'
-            && $request['payment_id'] === 'pay_123');
+        Http::assertNothingSent();
     }
 
     private function order(): Order

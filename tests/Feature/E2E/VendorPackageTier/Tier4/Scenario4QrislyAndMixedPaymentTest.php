@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\E2E\VendorPackageTier\Tier4;
 
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -15,6 +16,8 @@ final class Scenario4QrislyAndMixedPaymentTest extends VendorPackageTierTestCase
 {
     public function test_qrisly_only_and_mixed_payment_qrisly_with_amount_tolerance_and_cross_provider_retry(): void
     {
+        $this->requireModules('Komerce');
+
         $this->fixtures->manualOption->update(['price' => 0]);
         $product5k = $this->fixtures->createStockedProduct(5000, 10, 500);
         $product15k = $this->fixtures->createStockedProduct(15000, 10, 500);
@@ -93,18 +96,26 @@ final class Scenario4QrislyAndMixedPaymentTest extends VendorPackageTierTestCase
                 ->where('paymentAction.data.payment_id', '9403')
             );
 
-        // 4. Mid-flight QRISLY revocation (401) -> Rp 15,000 retries onto Payment API QRIS & settles via signed webhook,
-        //    while unpaid Rp 5,000 QRISLY order drops to can_retry_payment=false
+        // 4. Mid-flight QRISLY revocation (401): the Rp 15,000 QR cannot be read, so the retry is
+        //    refused; once QRISLY reads it expired (QR id cleared, key kept) the retry moves onto
+        //    Payment API QRIS & settles via signed webhook.
         $this->resetTierState(flushCache: false);
-        KomerceHttpFakeBuilder::forTier('payment_and_qrisly')
+        $revoked = KomerceHttpFakeBuilder::forTier('payment_and_qrisly')
             ->withQrislyEntitled(false, 401, 'Invalid API Key')
             ->withPaymentCreate([
                 'payment_id' => 'KOMPAY-QRIS-15K',
                 'qris_string' => '000201-PAYMENT-API-15K',
                 'amount' => 15000,
             ])
-            ->withPaymentStatus('KOMPAY-QRIS-15K', 'PAID', 15000)
-            ->apply();
+            ->withPaymentStatus('KOMPAY-QRIS-15K', 'PAID', 15000);
+        $revoked->apply();
+
+        $this->webRetryPayment($webUser, $order15k)->assertSessionHasErrors('payment');
+        Http::assertNotSent(fn ($req): bool => str_contains($req->url(), '/api/v1/user/payment/create'));
+
+        config(['komerce.qrisly_qris_id' => '']);
+        $this->resetTierState(flushCache: false);
+        $revoked->withQrislyStatus('9403', 'expired', 15001)->apply();
 
         $this->webRetryPayment($webUser, $order15k)
             ->assertRedirect(route('account.orders.show', $order15k))

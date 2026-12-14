@@ -21,8 +21,6 @@ final class PaymentClient
 
     private const STATUS_ENDPOINT = '/api/v1/user/payment/status';
 
-    private const CANCEL_ENDPOINT = '/api/v1/user/payment/cancel';
-
     private const METHODS_CACHE_KEY = 'komerce:payment-methods';
 
     private const METHODS_UNAVAILABLE_CACHE_KEY = 'komerce:payment-methods:unavailable';
@@ -155,32 +153,6 @@ final class PaymentClient
                 return $json;
             },
         );
-
-        return $response;
-    }
-
-    /**
-     * Cancel a pending Komerce payment.
-     *
-     * @return array<string, mixed>
-     */
-    public function cancel(string $paymentId, string $reason = 'Order payment expired'): array
-    {
-        $response = $this->paymentHttp()
-            ->post(self::CANCEL_ENDPOINT, [
-                'payment_id' => $paymentId,
-                'reason' => $reason,
-            ])
-            ->throw()
-            ->json();
-
-        if (! is_array($response)) {
-            throw new RuntimeException('Komerce payment cancel returned an invalid response.');
-        }
-
-        if ($this->isErrorEnvelope($response)) {
-            throw new RuntimeException($this->envelopeMessage($response, 'Komerce payment cancel returned an error response.'));
-        }
 
         return $response;
     }

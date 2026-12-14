@@ -812,6 +812,10 @@ final class CheckoutController extends Controller
         try {
             $order = resolve(CreateOrder::class)->handle([...$checkoutState, 'payment' => [$selectedMethod]], $cart, (int) $data['expected_total'], CheckoutSession::ended(...), $confirmed);
 
+            // A card form another tab still shows for this cart would pay for
+            // goods now ordered through this payment.
+            ConfirmFirstAttempts::cancelForOrderedCart((int) $cart->id);
+
             // A notification that cannot be stored or mailed never stops the
             // checkout: the cart is still cleared and the payment initiated.
             // A manual / COD order has nothing to pay online: it is "placed",
@@ -1024,6 +1028,9 @@ final class CheckoutController extends Controller
 
         ConfirmFirstAttempts::settle($attempt->reference);
         ConfirmFirstAttempts::dropForm();
+        // A card form another tab prepared for this cart would pay for goods
+        // now ordered through this payment.
+        ConfirmFirstAttempts::cancelForOrderedCart((int) $orderedCartId);
         session()->forget([CheckoutSession::KEY, 'checkout_cart_id']);
 
         // The session lets go of the cart it ordered, not of another it holds now.

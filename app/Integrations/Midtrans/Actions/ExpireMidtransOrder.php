@@ -100,7 +100,8 @@ final readonly class ExpireMidtransOrder
     {
         return MidtransOrderState::transactions($order)
             ->filter(static fn (PaymentTransaction $transaction): bool => $transaction->type === TransactionType::Initiate
-                && $transaction->status !== TransactionStatus::Failed)
+                && $transaction->status !== TransactionStatus::Failed
+                && MidtransOrderState::attemptEnvironmentMatches($order, $transaction))
             ->values();
     }
 }

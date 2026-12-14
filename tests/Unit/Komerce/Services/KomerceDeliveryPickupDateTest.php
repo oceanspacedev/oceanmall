@@ -63,4 +63,17 @@ final class KomerceDeliveryPickupDateTest extends TestCase
             Date::setTestNow();
         }
     }
+
+    public function test_early_pickup_still_needs_ninety_minutes_across_midnight(): void
+    {
+        Date::setTestNow(CarbonImmutable::parse('2026-12-10 23:50:00', 'Asia/Jakarta'));
+
+        try {
+            $this->assertSame('2026-12-12', $this->invokePickupDate('00:10'));
+            $this->assertSame('2026-12-12', $this->invokePickupDate('01:19'));
+            $this->assertSame('2026-12-11', $this->invokePickupDate('01:20'));
+        } finally {
+            Date::setTestNow();
+        }
+    }
 }

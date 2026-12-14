@@ -107,6 +107,102 @@ final class ExpireUnpaidOrdersTest extends TestCase
         $this->assertSame([], $this->driver->expired, 'Nothing was issued at the provider: nothing to expire there.');
     }
 
+    public function test_an_order_placed_through_another_driver_is_not_expired_because_its_method_now_names_this_one(): void
+    {
+        $method = PaymentMethod::factory()->create(['driver' => 'expiring', 'is_enabled' => true]);
+        // A manual transfer placed two days ago; its method row was moved to the gateway since.
+        $manual = Order::factory()->create([
+            'customer_id' => User::factory()->create()->id,
+            'status' => OrderStatus::New,
+            'payment_status' => PaymentStatus::Pending,
+            'payment_method_id' => $method->id,
+            'price_amount' => 10000,
+            'currency_code' => 'IDR',
+            'metadata' => json_encode(['payment' => ['driver' => 'manual', 'payment_type' => 'bank_transfer']]),
+            'created_at' => now()->subDays(2),
+        ]);
+
+        $this->artisan('orders:expire-unpaid')->assertSuccessful();
+
+        $this->assertSame(OrderStatus::New, $manual->fresh()->status, 'Staff confirm its transfer; the gateway never owned it.');
+    }
+
+    public function test_a_never_initiated_order_expires_even_after_its_payment_method_is_switched_or_deleted(): void
+    {
+        Payment::extend('othergate', static fn (): ExpiringGatewayDriver => new ExpiringGatewayDriver);
+        config()->set('shopper.payment.drivers.expiring.enabled', false);
+        config()->set('shopper.payment.drivers.othergate.enabled', false);
+
+        $switchedMethod = PaymentMethod::factory()->create(['driver' => 'othergate', 'is_enabled' => true]);
+        $switched = Order::factory()->create([
+            'customer_id' => User::factory()->create()->id,
+            'status' => OrderStatus::New,
+            'payment_status' => PaymentStatus::Pending,
+            'payment_method_id' => $switchedMethod->id,
+            'price_amount' => 10000,
+            'currency_code' => 'IDR',
+            'metadata' => json_encode(['payment' => ['driver' => 'expiring']]),
+            'created_at' => now()->subDays(2),
+        ]);
+
+        $deletedMethod = PaymentMethod::factory()->create(['driver' => 'expiring', 'is_enabled' => true]);
+        $deleted = Order::factory()->create([
+            'customer_id' => User::factory()->create()->id,
+            'status' => OrderStatus::New,
+            'payment_status' => PaymentStatus::Pending,
+            'payment_method_id' => $deletedMethod->id,
+            'price_amount' => 10000,
+            'currency_code' => 'IDR',
+            'metadata' => json_encode(['payment' => ['driver' => 'expiring']]),
+            'created_at' => now()->subDays(2),
+        ]);
+        $deletedMethod->delete();
+
+        $this->assertTrue(ExpireUnpaidOrders::hasWork());
+        $this->artisan('orders:expire-unpaid')->assertSuccessful();
+
+        $this->assertSame(OrderStatus::Cancelled, $switched->fresh()->status);
+        $this->assertSame(PaymentStatus::Voided, $switched->fresh()->payment_status);
+        $this->assertSame(OrderStatus::Cancelled, $deleted->fresh()->status);
+        $this->assertSame(PaymentStatus::Voided, $deleted->fresh()->payment_status);
+    }
+
+    public function test_an_order_whose_only_charge_failed_is_not_cancelled_as_one_never_issued(): void
+    {
+        // The gateway cannot read the charge back (key removed).
+        $this->driver->configured = false;
+        $method = PaymentMethod::factory()->create(['driver' => 'expiring', 'is_enabled' => true]);
+        $order = Order::factory()->create([
+            'customer_id' => User::factory()->create()->id,
+            'status' => OrderStatus::New,
+            'payment_status' => PaymentStatus::Pending,
+            'payment_method_id' => $method->id,
+            'price_amount' => 10000,
+            'currency_code' => 'IDR',
+            'created_at' => now()->subDays(2),
+        ]);
+        // Marked failed by a "pay again" whose new charge was then refused: the
+        // first one was issued and may still be paid until an hour ago.
+        PaymentTransaction::query()->create([
+            'order_id' => $order->id,
+            'payment_method_id' => $method->id,
+            'reference' => 'exp_failed_'.$order->id,
+            'driver' => 'expiring',
+            'type' => TransactionType::Initiate,
+            'amount' => 10000,
+            'currency_code' => 'IDR',
+            'status' => TransactionStatus::Failed,
+            'metadata' => ['expires_at' => now()->subHour()->toIso8601String()],
+        ]);
+
+        $this->artisan('orders:expire-unpaid')->assertSuccessful();
+        $this->assertSame(OrderStatus::New, $order->fresh()->status, 'It waits out the grace past its charge\'s expiry.');
+
+        $this->travel(ExpireUnpaidOrders::LOCAL_GRACE_HOURS)->hours();
+        $this->artisan('orders:expire-unpaid')->assertSuccessful();
+        $this->assertSame(OrderStatus::Cancelled, $order->fresh()->status);
+    }
+
     public function test_a_switched_off_driver_is_never_asked_and_its_orders_expire_locally_after_the_grace_period(): void
     {
         config()->set('shopper.payment.drivers.expiring.enabled', false);

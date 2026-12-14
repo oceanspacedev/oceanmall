@@ -7,6 +7,8 @@ namespace App\Payment;
 use App\CheckoutSession;
 use App\DTO\CheckoutPurchase;
 use Illuminate\Support\Arr;
+use Shopper\Payment\Contracts\PaymentDriver;
+use Throwable;
 
 /**
  * The confirm-first payments a session prepared and has not settled yet
@@ -113,6 +115,41 @@ final class ConfirmFirstAttempts
 
         if (data_get(session()->get(self::FORM), 'reference') === $reference) {
             session()->forget(self::FORM_KEYS);
+        }
+    }
+
+    /**
+     * The cart was ordered through another payment: card payments still open
+     * for it would pay for goods already ordered. Each is cancelled at its
+     * provider (best effort) and settled only once the provider confirms; one
+     * it cannot cancel (already confirmed, processing, provider unreachable)
+     * stays open, so its return is still read and the payment reversed.
+     */
+    public static function cancelForOrderedCart(int $cartId): void
+    {
+        foreach (self::open() as $stored) {
+            $attempt = ConfirmFirstAttempt::fromSession(is_array($stored) ? $stored : []);
+
+            if ($attempt?->purchase?->cartId !== $cartId) {
+                continue;
+            }
+
+            $driver = PaymentActions::confirmFirstDriver($attempt->driver, servicing: true);
+
+            if (! $driver instanceof PaymentDriver) {
+                continue;
+            }
+
+            try {
+                $cancelled = $driver->cancelPayment($attempt->reference)->success;
+            } catch (Throwable $e) {
+                report($e);
+                $cancelled = false;
+            }
+
+            if ($cancelled) {
+                self::settle($attempt->reference);
+            }
         }
     }
 

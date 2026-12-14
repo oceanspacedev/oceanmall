@@ -7,12 +7,10 @@ namespace App\Integrations\Komerce\Actions\Payment;
 use App\Integrations\Komerce\Support\KomercePaymentProvider;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
-use Shopper\Payment\Models\PaymentTransaction;
 
 final class SyncKomercePaymentStatus
 {
     public function __construct(
-        private readonly ResolveKomercePaymentInstructions $resolveInstructions,
         private readonly MarkOrderPaidFromKomerce $markOrderPaid,
     ) {}
 
@@ -41,64 +39,52 @@ final class SyncKomercePaymentStatus
      * Same lookup as handle(), but returns MarkOrderPaidFromKomerce's raw verdict
      * so callers can tell "not paid" apart from "Komerce unreachable"
      * ('lookup_failed') or 'amount_mismatch'.
+     *
+     * Every charge of the order is read back at the sub-provider that issued
+     * it, newest first: a "pay again" or a switch between QRISLY and the
+     * Payment API leaves the earlier charges payable. A charge whose
+     * sub-provider has no key cannot be read and is not counted; an order
+     * with charges none of which could be read is 'lookup_failed'. A charge
+     * whose amount mismatch staff already closed is not read; an order with
+     * only such charges is 'not_paid'.
+     * $verifyEvenIfUnentitled reads a charge also while the plan probe
+     * reports its sub-provider revoked: a cancel must know, a status check
+     * respects the probe.
      */
-    public function reconcile(Order $order): string
+    public function reconcile(Order $order, bool $verifyEvenIfUnentitled = false): string
     {
-        $paymentId = $this->resolvePaymentId($order);
-
-        if ($paymentId === null) {
+        if (KomercePaymentProvider::attempts($order) === []) {
             return 'no_payment';
         }
 
-        return $this->markOrderPaid->handle($paymentId, $this->resolveProvider($order), $order);
-    }
+        $attempts = KomercePaymentProvider::attemptsToVerify($order);
 
-    private function resolvePaymentId(Order $order): ?string
-    {
-        $instructions = $this->resolveInstructions->handle($order);
-        $fromInstructions = data_get($instructions, 'payment_id');
-
-        if ((is_string($fromInstructions) || is_int($fromInstructions)) && trim((string) $fromInstructions) !== '') {
-            return trim((string) $fromInstructions);
+        if ($attempts === []) {
+            return 'not_paid';
         }
 
-        $transaction = PaymentTransaction::query()
-            ->where('order_id', $order->id)
-            ->where('driver', 'komerce')
-            ->latest('id')
-            ->first();
+        $checked = false;
+        $lookupFailed = false;
 
-        if (is_string($transaction?->reference) && trim($transaction->reference) !== '') {
-            return trim($transaction->reference);
-        }
+        foreach ($attempts as ['reference' => $reference, 'provider' => $provider]) {
+            $canCheck = $verifyEvenIfUnentitled
+                ? KomercePaymentProvider::statusConfigured($provider)
+                : KomercePaymentProvider::statusReady($provider);
 
-        $metadata = $order->getAttribute('metadata');
-        if (is_string($metadata) && $metadata !== '') {
-            $decoded = json_decode($metadata, true);
-            $metadata = is_array($decoded) ? $decoded : [];
-        }
-
-        if (! is_array($metadata)) {
-            return null;
-        }
-
-        foreach ([
-            'komerce.payment_ref',
-            'komerce.payment_instructions.payment_id',
-            'komerce.qrisly_history_id',
-            'komerce_payment_ref',
-        ] as $path) {
-            $value = data_get($metadata, $path);
-            if ((is_string($value) || is_int($value)) && trim((string) $value) !== '') {
-                return trim((string) $value);
+            if (! $canCheck) {
+                continue;
             }
+
+            $checked = true;
+            $verdict = $this->markOrderPaid->handle($reference, $provider, $order, $verifyEvenIfUnentitled);
+
+            if (in_array($verdict, ['handled', 'already_processed', 'amount_mismatch'], true)) {
+                return $verdict;
+            }
+
+            $lookupFailed = $lookupFailed || $verdict === 'lookup_failed';
         }
 
-        return null;
-    }
-
-    private function resolveProvider(Order $order): string
-    {
-        return KomercePaymentProvider::resolve($order, $this->resolveInstructions->handle($order));
+        return $lookupFailed || ! $checked ? 'lookup_failed' : 'not_paid';
     }
 }

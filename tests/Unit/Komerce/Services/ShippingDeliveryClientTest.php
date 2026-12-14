@@ -75,6 +75,15 @@ final class ShippingDeliveryClientTest extends TestCase
         });
     }
 
+    public function test_delivery_quote_uses_the_same_minimum_for_zero_value_as_checkout(): void
+    {
+        Http::fake(['https://delivery.example.invalid/tariff/api/v1/calculate*' => Http::response(['data' => []])]);
+
+        (new ShippingDeliveryClient)->calculate(501, 152, '-6.175,106.827', '-6.200,106.816', 1, 0);
+
+        Http::assertSent(fn (Request $request): bool => $request['item_value'] === 1);
+    }
+
     public function test_calculate_omits_optional_cod_when_not_selected(): void
     {
         Http::fake([

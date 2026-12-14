@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Payment\PaymentActions;
 use App\Payment\PaymentMethodCatalog;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -18,6 +19,13 @@ final class OrderPaymentType
 {
     public static function isCod(Order $order): bool
     {
+        // Only orders owned by Shopper's manual driver can be cash on
+        // delivery: a gateway order whose payment method carries stale
+        // payment_type=cod metadata must never ship unpaid or remit by hand.
+        if (resolve(PaymentActions::class)->driverCode($order) !== 'manual') {
+            return false;
+        }
+
         $orderMeta = self::decode($order->metadata);
         $orderType = strtolower(trim((string) data_get($orderMeta, 'payment.payment_type', '')));
 
@@ -55,9 +63,9 @@ final class OrderPaymentType
             return false;
         }
 
-        $driver = strtolower(trim((string) ($method->driver ?: 'manual')));
-
-        if ($driver !== 'manual') {
+        // The order's own driver: a method moved to a gateway since never
+        // turns a gateway order into a transfer staff confirm by hand.
+        if (resolve(PaymentActions::class)->driverCode($order) !== 'manual') {
             return false;
         }
 

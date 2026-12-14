@@ -85,6 +85,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
     with `STATEMENT` every write fails with error 1665).
   - `CartOwner::snapshot()` sets REPEATABLE READ for its one transaction before it begins (MySQL scopes
     `SET TRANSACTION` to the next transaction and refuses it inside one); PostgreSQL sets it inside.
+  - Rows that share a `created_at` come back in any order (notifications have UUID keys, and two
+    written in one second swapped places in half the runs): a test matches such rows by what they name,
+    never by position (`StaffDecisionNotificationTest`).
   - A JSON column comes back with its object keys reordered: tests compare with `assertSameJson()`,
     and a checkout hash (`CheckoutPurchase`) is taken of the checkout as read from the database, never
     of an array just written in the same request.

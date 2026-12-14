@@ -15,7 +15,12 @@ declare(strict_types=1);
  * Gates hold one call open, which is how a probe replays a model step order:
  * while <state dir>/gate.<op>.<id> exists, every <op> call for <id> adds a line
  * to arrived.<op>.<id> and waits; deleting the gate file lets them answer. <op> is
- * create | status | cancel | qr-create | qr-status.
+ * create | status | status-answer | qr-create | qr-status. "status" holds a
+ * status call before it reads the charge, "status-answer" after it read it, so
+ * the charge can change while the caller still waits for the old answer.
+ *
+ * Like the real Payment API (only methods, create and status are published),
+ * there is no cancel endpoint: a cancel call gets the unknown-endpoint 404.
  *
  * calls.log records each call (time, op, id, answer). Request headers, which
  * carry the API key, are never read or written.
@@ -155,6 +160,7 @@ if (preg_match('#/api/v1/user/payment/status/([^/]+)$#', $path, $m) === 1) {
 
         return l6_json(404, ['success' => false, 'message' => 'payment not found']);
     }
+    l6_gate($dir, 'status-answer', $id);
     l6_log($dir, 'status', $id, $charge['status']);
 
     return l6_json(200, ['success' => true, 'data' => [
@@ -162,25 +168,6 @@ if (preg_match('#/api/v1/user/payment/status/([^/]+)$#', $path, $m) === 1) {
         'status' => $charge['status'],
         'amount' => $charge['amount'],
     ]]);
-}
-
-if ($method === 'POST' && str_ends_with($path, '/api/v1/user/payment/cancel')) {
-    $id = (string) ($body['payment_id'] ?? '');
-    l6_gate($dir, 'cancel', $id);
-    $out = l6_with_charges($dir, static function (array &$charges) use ($id): array {
-        $status = $charges[$id]['status'] ?? 'NONE';
-        if ($status !== 'PENDING') {
-            return ['ok' => false, 'status' => $status];
-        }
-        $charges[$id]['status'] = 'CANCELLED';
-
-        return ['ok' => true, 'status' => 'CANCELLED'];
-    });
-    l6_log($dir, 'cancel', $id, $out['ok'] ? 'CANCELLED' : '400 '.$out['status']);
-
-    return $out['ok']
-        ? l6_json(200, ['success' => true, 'data' => ['payment_id' => $id, 'status' => 'CANCELLED']])
-        : l6_json(400, ['success' => false, 'message' => 'payment cannot be cancelled: '.$out['status']]);
 }
 
 // QRISLY (base .../user, endpoints /api/v1/qrisly/...). History ids are numeric.

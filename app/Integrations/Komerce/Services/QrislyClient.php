@@ -119,7 +119,14 @@ final class QrislyClient
      */
     public function getPaymentStatus(string|int $historyId, bool $allowUnentitled = false): array
     {
-        $this->ensureQrislyEnabled($allowUnentitled);
+        // A QR issued before KOMERCE_QRISLY_QRIS_ID was cleared is still read back.
+        $ready = $allowUnentitled
+            ? Komerce::qrislyStatusConfigured()
+            : Komerce::serviceEnabled('komerce.qrisly_api_key');
+
+        if (! $ready) {
+            throw KomerceNotConfiguredException::make();
+        }
 
         $historyId = trim((string) $historyId);
 
@@ -147,11 +154,9 @@ final class QrislyClient
         return $response;
     }
 
-    private function ensureQrislyEnabled(bool $allowUnentitled = false): void
+    private function ensureQrislyEnabled(): void
     {
-        $ready = $allowUnentitled ? Komerce::qrislyConfigured() : Komerce::qrislyEnabled();
-
-        if (! $ready) {
+        if (! Komerce::qrislyEnabled()) {
             throw KomerceNotConfiguredException::make();
         }
     }

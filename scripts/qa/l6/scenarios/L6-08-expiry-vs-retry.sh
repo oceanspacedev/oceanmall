@@ -3,6 +3,8 @@
 # VoidedOrderHasNoPayableCharge with Cancellers = {"expiry"} (11 steps):
 # the VA expires, orders:expire-unpaid starts cancelling the order, and the
 # customer presses "pay again" before the expiry's cancel transaction commits.
+# The Payment API has no cancel endpoint, so the expiry's only Komerce call is
+# its GET status read: the expiry is held after that read, the retry before its own.
 scenario=L6-08
 . "$(dirname "$0")/../env.sh"
 . "$(dirname "$0")/lib.sh"
@@ -18,20 +20,20 @@ step "setup: order $order placed through the API with BCA VA, charge $charge1 (f
 mark=$(fake_calls_mark)
 
 step "1 ChargeExpires: the VA passes its expiry ($(expire_charge "$charge1")); $(probe expire-now "$order")"
-gate cancel "$charge1"
+gate status-answer "$charge1"
 bg expiry php artisan orders:expire-unpaid
-step "2-4 ExpiryStarts, CancelReconciles, CancelRemote: orders:expire-unpaid reads the list, asks Komerce (EXPIRED) and calls cancel for $charge1 (held)"
-arrived cancel "$charge1"
-sleep 3.2   # PaymentClient caches a status answer for 3 s; the retry below asks Komerce itself
+step "2-3 ExpiryStarts, CancelReconciles: orders:expire-unpaid reads the list and asks Komerce for $charge1 (EXPIRED read, answer held)"
+arrived status-answer "$charge1"
+# The expiry's answer is still held, so nothing is in PaymentClient's 3 s status cache: the retry asks Komerce itself.
 gate status "$charge1"
 bg retry probe retry "$token" "$order"
 if [ "$(arrived_or_done status "$charge1" retry)" = held ]; then
-    step "5-6 RetryStarts: the customer's POST /orders/$order/retry-payment passed canRetry (order still new/pending) and is reading charge $charge1 (held)"
+    step "4-5 RetryStarts: the customer's POST /orders/$order/retry-payment passed canRetry (order still new/pending) and is reading charge $charge1 (held)"
 else
-    step "5-6 RetryStarts: the customer's POST /orders/$order/retry-payment finished before reaching Komerce"
+    step "4-5 RetryStarts: the customer's POST /orders/$order/retry-payment finished before reaching Komerce"
 fi
-release cancel "$charge1"
-step "7 CancelRefresh, CancelLocal: the expiry's cancel call answers, the order is refreshed and cancelled under the row lock"
+release status-answer "$charge1"
+step "6-7 CancelRefresh, CancelLocal: the expiry's status read answers, the order is refreshed and cancelled locally under the row lock (no remote cancel)"
 join expiry
 release status "$charge1"
 join retry

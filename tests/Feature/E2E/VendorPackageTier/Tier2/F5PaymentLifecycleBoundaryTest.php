@@ -193,17 +193,20 @@ final class F5PaymentLifecycleBoundaryTest extends VendorPackageTierTestCase
         $this->assertContains($webhookRes->getStatusCode(), [200, 503]);
     }
 
-    public function test_cross_provider_qris_retry_succeeds_when_qrisly_revoked_and_payment_api_active(): void
+    public function test_cross_provider_qris_retry_waits_until_the_revoked_qr_reads_expired_then_moves_to_payment_api(): void
     {
-        $this->applyTier('payment_and_qrisly')
+        $this->requireModules('Komerce');
+
+        // QRISLY revoked mid-flight: every QRISLY endpoint refuses the key,
+        // while the Payment API stays active.
+        $vendor = $this->applyTier('payment_and_qrisly')
+            ->withQrislyEntitled(false, 401, 'Invalid API Key')
             ->withPaymentCreate([
                 'payment_id' => 'KOMPAY-QRIS-FALLBACK',
                 'qris_string' => '000201-PAYMENT-API-QRIS',
                 'amount' => 25000,
-            ])
-            ->apply();
-
-        // Mark qrisly unentitled (e.g. revoked mid-flight) while Payment API remains active
+            ]);
+        $vendor->apply();
         $this->observeVendorCapability('qrisly', 401, 'Invalid API Key');
 
         $customer = $this->fixtures->createVerifiedCustomer();
@@ -230,11 +233,23 @@ final class F5PaymentLifecycleBoundaryTest extends VendorPackageTierTestCase
             ->assertOk()
             ->assertJsonPath('data.can_retry_payment', true);
 
+        // The old QR cannot be read: it may still be paid, so no second QR.
+        $this->apiRetryPayment($customer, $order->number)
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Belum bisa membuat ulang pembayaran. Coba lagi sebentar.');
+        Http::assertNotSent(static fn ($request): bool => str_contains($request->url(), '/api/v1/user/payment/create'));
+
+        // The owner stops new QRISLY QRs (QR id cleared, key kept) and QRISLY
+        // reads the old QR as expired: the new QR comes from the Payment API.
+        config(['komerce.qrisly_qris_id' => '']);
+        $vendor->withQrislyStatus('9005', 'expired', 25000)->apply();
+
         $this->apiRetryPayment($customer, $order->number)
             ->assertOk()
             ->assertJsonPath('data.payment_action.kind', 'qr')
             ->assertJsonPath('data.payment_action.data.provider', 'payment_api')
             ->assertJsonPath('data.payment_action.data.payment_id', 'KOMPAY-QRIS-FALLBACK');
+        Http::assertSent(static fn ($request): bool => str_contains($request->url(), '/api/v1/qrisly/payment-status/9005'));
     }
 
     public function test_web_and_api_retry_payment_map_already_paid_and_not_eligible_to_localized_errors(): void

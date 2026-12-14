@@ -593,10 +593,9 @@ final class CreateOrder
             $paymentType = 'bank_transfer';
         }
 
-        if (! $channelCode && ! $paymentType) {
-            return;
-        }
-
+        // The driver is recorded for every order: it stays the order's own
+        // (PaymentActions::driverCode()) when the method is moved to another
+        // gateway later.
         $metadata = $this->decodeMetadata($order->getAttribute('metadata'));
         $paymentMeta = is_array($metadata['payment'] ?? null) ? $metadata['payment'] : [];
         $paymentMeta['driver'] = $this->paymentDriver($order, $checkout);

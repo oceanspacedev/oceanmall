@@ -10,6 +10,7 @@ use App\Models\OrderNote;
 use App\Models\PaymentDispute;
 use App\Models\User;
 use App\Payment\Drivers\ConfirmFirstStripeDriver;
+use App\Payment\PaymentActions;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Core\Enum\OrderRefundStatus;
@@ -32,7 +33,10 @@ final class RecordOrderRefund
         'gateway' => 'metode pembayaran semula',
     ];
 
-    public function __construct(private readonly NotifyOrderCustomer $notifyOrderCustomer) {}
+    public function __construct(
+        private readonly NotifyOrderCustomer $notifyOrderCustomer,
+        private readonly PaymentActions $payments,
+    ) {}
 
     public function handle(
         Order $order,
@@ -50,7 +54,8 @@ final class RecordOrderRefund
         }
 
         $cleanReason = trim($reason) !== '' ? trim($reason) : 'Refund pesanan';
-        $driverCode = (string) ($order->paymentMethod?->driver ?: 'manual');
+        // The driver the order paid through, not its method's current one.
+        $driverCode = $this->payments->driverCode($order);
 
         return DB::transaction(function () use (
             $order,

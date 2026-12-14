@@ -18,6 +18,7 @@ use App\Shipping\Contracts\CancelsShipments;
 use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -62,14 +63,18 @@ final readonly class CancelOrderWithProviders
      *
      * @throws RuntimeException when another payment change of the order is running
      */
+    /**
+     * @param  (Closure(Order): bool)|null  $abortIf  Checked under the order row lock before cancelling; true leaves the order open.
+     */
     public function handle(
         Order $order,
         bool $throughPaymentProvider = true,
         string $reason = 'Cancelled by staff',
         ?User $actor = null,
+        ?Closure $abortIf = null,
     ): Order {
         if (! $throughPaymentProvider) {
-            return $this->cancel($order, false, $reason, $actor);
+            return $this->cancel($order, false, $reason, $actor, abortIf: $abortIf);
         }
 
         $lock = OrderPaymentLock::for($order);
@@ -79,15 +84,18 @@ final readonly class CancelOrderWithProviders
         }
 
         try {
-            return $this->cancel($order->refresh(), true, $reason, $actor);
+            return $this->cancel($order->refresh(), true, $reason, $actor, abortIf: $abortIf);
         } finally {
             $lock->release();
         }
     }
 
-    public function expireLocally(Order $order, string $reason = 'Payment expired'): Order
+    /**
+     * @param  (Closure(Order): bool)|null  $abortIf  Checked under the order row lock before cancelling; true leaves the order open.
+     */
+    public function expireLocally(Order $order, string $reason = 'Payment expired', ?Closure $abortIf = null): Order
     {
-        return $this->cancel($order, false, $reason, null, onlyWhileAwaitingPayment: true);
+        return $this->cancel($order, false, $reason, null, onlyWhileAwaitingPayment: true, abortIf: $abortIf);
     }
 
     /** Snapshot only: recheck after provider reads, then again under the final row lock. */
@@ -96,8 +104,17 @@ final readonly class CancelOrderWithProviders
         return $order->status === OrderStatus::New && $order->payment_status === PaymentStatus::Pending;
     }
 
-    private function cancel(Order $order, bool $throughPaymentProvider, string $reason, ?User $actor, bool $onlyWhileAwaitingPayment = false): Order
-    {
+    /**
+     * @param  (Closure(Order): bool)|null  $abortIf
+     */
+    private function cancel(
+        Order $order,
+        bool $throughPaymentProvider,
+        string $reason,
+        ?User $actor,
+        bool $onlyWhileAwaitingPayment = false,
+        ?Closure $abortIf = null,
+    ): Order {
         if (! $onlyWhileAwaitingPayment && $order->status === OrderStatus::Cancelled) {
             event(new OrderCancelled($order));
 
@@ -136,7 +153,7 @@ final readonly class CancelOrderWithProviders
             }
         }
 
-        $cancelled = DB::transaction(function () use ($order, $paid, $throughPaymentProvider, $reason, $actor, $onlyWhileAwaitingPayment): ?Order {
+        $cancelled = DB::transaction(function () use ($order, $paid, $throughPaymentProvider, $reason, $actor, $onlyWhileAwaitingPayment, $abortIf): ?Order {
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
 
             if ($order->status === OrderStatus::Cancelled) {
@@ -146,6 +163,10 @@ final readonly class CancelOrderWithProviders
             // A capture does not take OrderPaymentLock. Recheck the scheduler's
             // eligibility under the row lock, not on its earlier candidate.
             if ($onlyWhileAwaitingPayment && ! self::eligibleForExpiry($order)) {
+                return null;
+            }
+
+            if ($abortIf !== null && $abortIf($order)) {
                 return null;
             }
 

@@ -73,6 +73,16 @@ final class Komerce
     }
 
     /**
+     * QRISLY can still answer for the QRs it issued: its status lookup and
+     * webhooks need only the API key. Clearing KOMERCE_QRISLY_QRIS_ID stops
+     * new QRs, never the servicing of issued ones.
+     */
+    public static function qrislyStatusConfigured(): bool
+    {
+        return self::keyConfigured('komerce.qrisly_api_key');
+    }
+
+    /**
      * QRISLY product API is opt-in: both API key and merchant qris_id must be set.
      * When disabled, checkout QRIS falls back to Komerce Payment API (`payment_type=qris`).
      */

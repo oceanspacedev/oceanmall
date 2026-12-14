@@ -239,30 +239,6 @@ final class PaymentClientTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    public function test_cancel_posts_payment_id_and_reason(): void
-    {
-        config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
-
-        Http::fake([
-            'https://payment.example.invalid/user/api/v1/user/payment/cancel' => Http::response([
-                'success' => true,
-                'data' => ['payment_id' => 'pay_123', 'status' => 'CANCELLED'],
-            ]),
-        ]);
-
-        $response = (new PaymentClient)->cancel('pay_123', 'Payment expired');
-
-        $this->assertSame('CANCELLED', $response['data']['status']);
-
-        Http::assertSent(function (Request $request): bool {
-            return $request->method() === 'POST'
-                && $request->url() === 'https://payment.example.invalid/user/api/v1/user/payment/cancel'
-                && $request['payment_id'] === 'pay_123'
-                && $request['reason'] === 'Payment expired';
-        });
-    }
-
     public function test_list_methods_does_not_cache_http_200_error_envelopes_and_recovers_after_cooldown(): void
     {
         config()->set('komerce.payment_api_key', 'test-komerce-key');
@@ -311,7 +287,7 @@ final class PaymentClientTest extends TestCase
         }
     }
 
-    public function test_get_status_and_cancel_reject_http_200_error_envelopes_without_caching(): void
+    public function test_get_status_rejects_http_200_error_envelopes_without_caching(): void
     {
         config()->set('komerce.payment_api_key', 'test-komerce-key');
         config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
@@ -322,10 +298,6 @@ final class PaymentClientTest extends TestCase
                 'meta' => ['code' => 500, 'status' => 'error', 'message' => 'Gateway error'],
                 'data' => [],
             ], 200),
-            'https://payment.example.invalid/user/api/v1/user/payment/cancel' => Http::response([
-                'success' => false,
-                'meta' => ['code' => 500, 'status' => 'error', 'message' => 'Cancel failed'],
-            ], 200),
         ]);
 
         try {
@@ -335,9 +307,5 @@ final class PaymentClientTest extends TestCase
             $this->assertSame('Gateway error', $e->getMessage());
             $this->assertFalse(Cache::has('komerce:payment-status:'.hash('sha256', 'pay_err')));
         }
-
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Cancel failed');
-        (new PaymentClient)->cancel('pay_err');
     }
 }

@@ -10,6 +10,8 @@ use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\KeyValue;
+use Filament\Forms\Components\Select;
+use Filament\Schemas\Components\Component;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -129,7 +131,7 @@ class PaymentMethods extends \Shopper\Livewire\Pages\Settings\PaymentMethods
                     ->iconButton()
                     ->authorize('access_setting')
                     ->modalWidth(Width::ExtraLarge)
-                    ->schema($this->getPaymentFormSchema())
+                    ->schema($this->getPaymentFormSchema(editing: true))
                     ->mutateRecordDataUsing(static function (array $data): array {
                         if (is_string($data['metadata'] ?? null)) {
                             $decoded = json_decode($data['metadata'], true);
@@ -140,7 +142,12 @@ class PaymentMethods extends \Shopper\Livewire\Pages\Settings\PaymentMethods
 
                         return $data;
                     })
-                    ->mutateFormDataUsing(static fn (array $data): array => self::encodeMetadataField($data)),
+                    // The driver of an existing method never changes: its
+                    // orders keep paying through the gateway that issued them.
+                    ->mutateFormDataUsing(static fn (array $data, PaymentMethod $record): array => [
+                        ...self::encodeMetadataField($data),
+                        'driver' => $record->driver,
+                    ]),
                 DeleteAction::make('delete')
                     ->label(__('shopper::forms.actions.delete'))
                     ->icon(Untitledui::Trash03)
@@ -151,9 +158,22 @@ class PaymentMethods extends \Shopper\Livewire\Pages\Settings\PaymentMethods
             ->emptyStateHeading($selectedFamily ? 'Penyedia aktif: '.Str::headline($selectedFamily) : __('shopper::pages/settings/payments.no_method'));
     }
 
-    protected function getPaymentFormSchema(): array
+    /**
+     * @return array<int, Component>
+     */
+    protected function getPaymentFormSchema(bool $editing = false): array
     {
-        return array_merge(parent::getPaymentFormSchema(), [
+        $schema = parent::getPaymentFormSchema();
+
+        if ($editing) {
+            // A method's driver is picked when it is created: a new gateway
+            // is a new method, so no order changes hands.
+            $schema = array_map(static fn (mixed $component): mixed => $component instanceof Select && $component->getName() === 'driver'
+                ? $component->disabled()->dehydrated(false)->helperText('Driver tidak dapat diubah setelah metode dibuat. Buat metode baru untuk penyedia lain.')
+                : $component, $schema);
+        }
+
+        return array_merge($schema, [
             KeyValue::make('metadata')
                 ->label('Metadata Kanal Pembayaran')
                 ->keyLabel('Kunci (mis. channel_code, payment_type)')

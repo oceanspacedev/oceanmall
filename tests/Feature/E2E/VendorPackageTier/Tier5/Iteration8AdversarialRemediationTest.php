@@ -198,7 +198,7 @@ final class Iteration8AdversarialRemediationTest extends VendorPackageTierTestCa
             'data' => ['history_id' => 'QR-HEAL-1', 'status' => 'paid'],
         ])->assertOk()->assertJson([
             'success' => true,
-            'message' => 'Webhook received successfully',
+            'message' => 'Webhook received and processed',
         ]);
 
         Http::assertSent(fn (Request $req): bool => str_contains($req->url(), '/api/v1/qrisly/payment-status/QR-HEAL-1'));

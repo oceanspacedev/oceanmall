@@ -6,6 +6,7 @@ namespace App\Integrations\Komerce\Actions\Payment;
 
 use App\Actions\Orders\MarkOrderPaid;
 use App\Integrations\Komerce\Payment\KomerceDriver;
+use App\Integrations\Komerce\Support\KomercePaymentProvider;
 use App\Payment\Exceptions\PaymentRetryRefused;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -23,9 +24,10 @@ final class CreateKomercePayment
      * registered `komerce` payment driver, then persist instructions on the order.
      *
      * @param  array<string, mixed>  $selectedMethod  Payment method data from checkout session.
+     * @param  int|null  $latestChargeId  "pay again": the newest Komerce transaction id it read the order with
      * @return array<string, mixed> Payment instructions to show the customer.
      */
-    public function handle(Order $order, array $selectedMethod): array
+    public function handle(Order $order, array $selectedMethod, ?int $latestChargeId = null): array
     {
         $result = Payment::driver(KomerceDriver::CODE)->initiatePayment(
             amount: (int) $order->price_amount,
@@ -43,7 +45,7 @@ final class CreateKomercePayment
         // lock, so either can commit while Komerce creates the charge. Under
         // that row lock a charge for an order paid, refunded or closed
         // meanwhile is never saved or shown.
-        return DB::transaction(function () use ($order, $result): array {
+        return DB::transaction(function () use ($order, $result, $latestChargeId): array {
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
 
             if (MarkOrderPaid::holdsCapture($lockedOrder)) {
@@ -52,6 +54,11 @@ final class CreateKomercePayment
 
             if (MarkOrderPaid::isClosed($lockedOrder)) {
                 throw PaymentRetryRefused::notEligible('The order was closed while its payment was being replaced.');
+            }
+
+            // A concurrent "pay again" saved its charge first: this one is never shown.
+            if ($latestChargeId !== null && KomercePaymentProvider::latestAttemptId($lockedOrder) > $latestChargeId) {
+                throw PaymentRetryRefused::notEligible('Permintaan pembayaran lain sedang diproses. Tunggu sebentar.');
             }
 
             return $this->persistResult($lockedOrder, $result);

@@ -12,6 +12,7 @@ use App\Integrations\Midtrans\Services\MidtransClient;
 use App\Integrations\Midtrans\Support\MidtransOrderState;
 use App\Integrations\Midtrans\Support\MidtransTransactionStatus;
 use App\Models\PaymentDispute;
+use App\Payment\PaymentActions;
 use RuntimeException;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
@@ -81,6 +82,12 @@ final readonly class SyncMidtransPayment
             return self::NO_ORDER;
         }
 
+        // An attempt of the other Midtrans environment: the same order_id
+        // there is another payment, never this one's (no status call).
+        if (! MidtransOrderState::attemptEnvironmentMatches($order, $transaction)) {
+            return self::LOOKUP_FAILED;
+        }
+
         return $this->settle($order, $midtransOrderId, $transaction);
     }
 
@@ -91,6 +98,12 @@ final readonly class SyncMidtransPayment
     public function reconcile(Order $order): string
     {
         $order->refresh();
+
+        // The attempts live in the other Midtrans environment: this key
+        // cannot read them, so nothing is known about their money.
+        if (! MidtransOrderState::environmentMatches($order)) {
+            return self::LOOKUP_FAILED;
+        }
         $references = MidtransOrderState::transactions($order)
             ->pluck('reference')
             ->map(static fn (mixed $reference): string => (string) $reference)
@@ -107,7 +120,23 @@ final readonly class SyncMidtransPayment
         $verdicts = [];
 
         foreach ($references as $reference) {
-            $verdict = $this->settle($order->refresh(), $reference, $this->transaction($reference));
+            $transaction = $this->transaction($reference);
+
+            if (! MidtransOrderState::attemptEnvironmentMatches($order, $transaction)) {
+                // A sandbox attempt holds no real money: once replaced in
+                // production, ignore it so live attempts still reconcile,
+                // retry, cancel and expire normally.
+                if (Midtrans::environment() === 'production'
+                    && MidtransOrderState::attemptEnvironment($order, $transaction) === 'sandbox') {
+                    continue;
+                }
+
+                $lookupFailed = true;
+
+                continue;
+            }
+
+            $verdict = $this->settle($order->refresh(), $reference, $transaction);
 
             if (in_array($verdict, [self::HANDLED, self::ALREADY_PROCESSED, self::AMOUNT_MISMATCH, self::NEEDS_REVIEW], true)) {
                 return $verdict;
@@ -322,9 +351,7 @@ final readonly class SyncMidtransPayment
             return null;
         }
 
-        $order->loadMissing('paymentMethod');
-
-        return ($order->paymentMethod?->driver ?? null) === Midtrans::CODE || MidtransOrderState::read($order) !== []
+        return resolve(PaymentActions::class)->driverCode($order) === Midtrans::CODE || MidtransOrderState::read($order) !== []
             ? $order
             : null;
     }

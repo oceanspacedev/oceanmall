@@ -108,7 +108,8 @@ final class ShippingDeliveryClient
             'origin_pin_point' => $originPinPoint,
             'destination_pin_point' => $destinationPinPoint,
             'weight' => $weightKilograms,
-            'item_value' => $itemValue,
+            // Calculate rejects zero with 422. Apply checkout's minimum to sync and fulfillment quotes too.
+            'item_value' => max(1, $itemValue),
         ];
 
         if ($cod !== null) {

@@ -313,7 +313,7 @@ Klaim tidak pernah dilepas, juga setelah refund: refund bukan bukti mutasi itu b
 | `RAJAONGKIR_COURIERS` | Override manual daftar kurir. **Default kosong**: daftar kurir diambil dari provider lewat `shipping:sync-carriers` |
 | `KOMERCE_WEBHOOK_SECRET` | Secret buatan sendiri untuk **Payment callback**; dikirim sebagai `callback_API_KEY` dan diverifikasi melalui HMAC-SHA256 raw body |
 | `KOMERCE_PICKUP_VEHICLE` | Kendaraan pickup (default: `Motor`) |
-| `KOMERCE_PICKUP_TIME` | Jam pickup format `HH:mm:ss` (default: `10:00:00`) |
+| `KOMERCE_PICKUP_TIME` | Jam pickup format `HH:mm` (default: `10:00`), sesuai dokumentasi resmi Pickup Order. Nilai `HH:mm:ss` masih diterima tetapi dikirim sebagai `HH:mm` |
 | `KOMERCE_TIMEOUT` | Timeout HTTP client (detik) |
 | `PAYMENT_KOMERCE_ENABLED` | Saklar operator driver payment `komerce` (default `true`) |
 | `PAYMENT_STRIPE_ENABLED` | **Harus `false`** untuk production OceanMall v1 |
@@ -323,12 +323,18 @@ Base URL di `.env.example` sengaja dikomentari: dengan `APP_ENV=production` dan 
 Webhook URL (expose ke Komerce sandbox/production):
 
 ```
-POST {APP_URL}/webhooks/komerce/payment
-POST {APP_URL}/webhooks/komerce/delivery
-POST {APP_URL}/webhooks/komerce/qrisly
+POST      {APP_URL}/webhooks/komerce/payment
+PUT/POST  {APP_URL}/webhooks/komerce/delivery
+POST      {APP_URL}/webhooks/komerce/qrisly
 ```
 
+Dokumentasi resmi Shipping Delivery menyebut webhook-nya dikirim dengan `PUT`; route menerima `PUT` dan `POST`.
+
 Hanya callback **Payment API** yang secara resmi mendefinisikan header `X-Callback-Api-Key` berisi HMAC-SHA256 raw body dengan `KOMERCE_WEBHOOK_SECRET`. Dokumentasi Delivery dan QRISLY tidak mendefinisikan signature; handler memperlakukan payload mereka sebagai sinyal lalu memeriksa status melalui API provider yang memakai dedicated key sebelum mengubah order.
+
+Dokumentasi [Payment API](docs/official-contracts/payment-api-v1.md) tidak mencantumkan endpoint pembatalan pembayaran. OceanMall memeriksa status tagihan dan membatalkan pesanan secara lokal. Tagihan lama bisa tetap aktif di Komerce sampai kedaluwarsa. Jangan membayar tagihan pesanan yang sudah dibatalkan. Jika pembayaran tetap masuk, staf perlu memeriksa sengketa `paid_after_cancellation`. Selama Payment API mengembalikan `PENDING`, bayar ulang tidak menerbitkan tagihan pengganti.
+
+Bentuk payload callback Payment dan pengiriman ulang setelah respons selain 200 juga belum dijelaskan penyedia. Dokumentasi [webhook Delivery](docs/official-contracts/shipping-delivery-v1.md) meminta respons 200 dan memperingatkan bahwa respons lain bisa memicu pengiriman ulang atau penonaktifan webhook.
 
 ### Ganti-ganti provider (plug and play)
 
@@ -365,7 +371,7 @@ Kode generik tidak boleh mengimpor modul mana pun, dan modul tidak boleh saling 
 | Biteship | shipping `biteship` | `POST {APP_URL}/webhooks/biteship` | Dashboard → Integrations → Webhook, event `order.status`, `order.waybill_id`, `order.price`, dengan header `X-Biteship-Secret: <BITESHIP_WEBHOOK_SECRET>`. |
 | KiriminAja | shipping `kiriminaja` | `POST {APP_URL}/webhooks/kiriminaja` | `php artisan kiriminaja:set-callback` (lewat API, satu URL per akun; harus https publik). |
 
-Semua webhook hanya dipakai sebagai **sinyal**: status dan nominal selalu dibaca ulang dari API provider sebelum order/shipment diubah, pelunasan lewat `MarkOrderPaid` dengan cek nominal persis, dan callback duplikat aman.
+Semua webhook hanya dipakai sebagai **sinyal**: status dan nominal selalu dibaca ulang dari API provider sebelum order/shipment diubah, pelunasan lewat `MarkOrderPaid`. Komerce memerlukan nominal terverifikasi. Payment API harus cocok dengan total pesanan dan QRISLY dengan nominal QR untuk transaksi tersebut. Pada transaksi QRISLY lama tanpa nominal akhir, selisih yang diterima hanya Rp0 sampai Rp999 di atas total.
 
 #### Xendit
 
@@ -444,8 +450,8 @@ Command khusus modul Komerce (didaftarkan `KomerceServiceProvider`):
 | Command | Fungsi |
 | --- | --- |
 | `komerce:capabilities` | Probe plan Collaborator (starter / pro / komship) dan produk yang aktif. Terjadwal 00:05 hanya kalau ada produk Komerce terkonfigurasi |
-| `komerce:uat` | Laporan kesiapan Komerce (key, plan, webhook, jadwal) |
-| `komerce:simulate-payment ORD-...` | Tandai order lunas lewat jalur webhook asli; hanya env lokal + host sandbox |
+| `komerce:uat` | Laporan kesiapan milik OceanMall (key, plan, webhook, jadwal). Bukan lembar UAT resmi Komerce (21 kasus Shipping Delivery, dirangkum di `docs/official-contracts/shipping-delivery-v1.md`) |
+| `komerce:simulate-payment ORD-...` | Tandai order lunas lewat jalur pelunasan asli (`MarkOrderPaidFromKomerce`) dengan jawaban status provider di-stub `PAID`; tidak melewati route webhook. Hanya env lokal + host sandbox |
 
 Origin gudang: hanya dibutuhkan kalau ada driver yang memakai tujuan provider (mis. RajaOngkir Cost dengan key). Isi di cpanel → Settings → Locations (tersimpan di `inventory_shipping_origins` per driver). Tanpa key, checkout memakai shipping option zone dan tidak butuh origin.
 
@@ -472,7 +478,7 @@ Jangan commit `.env` atau API key asli.
 11. UAT otomatis hulu→hilir (QRIS): `php scripts/live-customer-qris-e2e-uat.php` — lihat juga `docs/superpowers/specs/2026-08-04-customer-storefront-walkthrough.md`.
 12. UAT gudang (paid → AWB → cetak label → webhook delivered): `php scripts/live-warehouse-ops-e2e-uat.php` — lihat `docs/superpowers/specs/2026-08-04-warehouse-ops-walkthrough.md`. Ops UI: `/cpanel/orders/{id}/detail` (Shopper only).
 
-Catatan QRISLY: tanpa `KOMERCE_QRISLY_QRIS_ID`, QRISLY dimatikan otomatis dan QRIS tetap lewat Payment API.
+Catatan QRISLY: tanpa `KOMERCE_QRISLY_QRIS_ID`, QRISLY dimatikan otomatis dan QRIS tetap lewat Payment API. Dokumentasi resmi QRISLY juga menyebut aplikasi listener Android dalam alur deteksi pembayarannya, dan QRISLY belum dijalankan pada run sandbox 11 Desember 2026; lihat [`docs/official-contracts/qrisly-v1.md`](docs/official-contracts/qrisly-v1.md) bagian 6 dan 10 sebelum mengaktifkannya.
 
 ### Staging happy path (beli → diterima)
 

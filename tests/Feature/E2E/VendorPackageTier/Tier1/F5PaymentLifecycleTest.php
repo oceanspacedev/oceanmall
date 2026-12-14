@@ -102,10 +102,72 @@ final class F5PaymentLifecycleTest extends VendorPackageTierTestCase
             && $req->hasHeader('X-API-Key', 'qrisly-key'));
     }
 
-    public function test_api_and_web_retry_payment_cancels_pending_va_and_issues_new_va(): void
+    public function test_api_and_web_retry_payment_refuses_while_the_old_va_is_still_pending(): void
     {
         $this->applyTier('starter')
-            ->withPaymentStatus('KOMPAY-OLD-1', 'PENDING', 112000)
+            ->withPaymentStatus('KOMPAY-OPEN-1', 'PENDING', 112000)
+            ->withPaymentStatus('KOMPAY-OPEN-2', 'PENDING', 112000)
+            ->apply();
+
+        $customer = $this->fixtures->createVerifiedCustomer();
+        $instructions = [
+            'payment_id' => 'KOMPAY-OPEN-1',
+            'payment_type' => 'bank_transfer',
+            'provider' => 'payment_api',
+            'virtual_account_number' => '8808001111111111',
+            'bank_code' => 'BCA',
+            'amount' => 112000,
+        ];
+        ['order' => $apiOrder] = $this->fixtures->createOrderWithShipment(
+            $customer,
+            [
+                'status' => OrderStatus::New,
+                'payment_status' => PaymentStatus::Pending,
+                'price_amount' => 112000,
+                'metadata' => ['komerce' => ['payment_ref' => 'KOMPAY-OPEN-1', 'payment_instructions' => $instructions]],
+            ],
+            [],
+            ['amount' => 112000, 'reference' => 'KOMPAY-OPEN-1'],
+        );
+
+        $this->apiRetryPayment($customer, $apiOrder->number)
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Pembayaran pesanan ini tidak bisa diulang.');
+
+        $apiOrder->refresh();
+        $this->assertSame(PaymentStatus::Pending, $apiOrder->payment_status);
+        $this->assertSame(TransactionStatus::Pending, $apiOrder->paymentTransactions()->sole()->status);
+        $this->assertSameJson($instructions, data_get(json_decode((string) $apiOrder->getAttribute('metadata'), true), 'komerce.payment_instructions'));
+
+        // Web retry path
+        ['order' => $webOrder] = $this->fixtures->createOrderWithShipment(
+            $customer,
+            [
+                'status' => OrderStatus::New,
+                'payment_status' => PaymentStatus::Pending,
+                'price_amount' => 112000,
+                'metadata' => ['komerce' => ['payment_ref' => 'KOMPAY-OPEN-2']],
+            ],
+            [],
+            ['amount' => 112000, 'reference' => 'KOMPAY-OPEN-2'],
+        );
+
+        $this->webRetryPayment($customer, $webOrder)
+            ->assertRedirect(route('account.orders.show', $webOrder))
+            ->assertSessionHasErrors(['payment' => 'Pembayaran pesanan ini tidak bisa diulang.'])
+            ->assertSessionMissing('success');
+
+        $this->assertSame(TransactionStatus::Pending, $webOrder->paymentTransactions()->sole()->status);
+
+        Http::assertSent(fn ($req): bool => $req->method() === 'GET' && str_contains($req->url(), '/user/payment/status/KOMPAY-OPEN-1'));
+        Http::assertSent(fn ($req): bool => $req->method() === 'GET' && str_contains($req->url(), '/user/payment/status/KOMPAY-OPEN-2'));
+        Http::assertNotSent(fn ($req): bool => str_contains($req->url(), '/user/payment/create'));
+    }
+
+    public function test_api_and_web_retry_payment_replaces_an_expired_va_with_a_new_va(): void
+    {
+        $this->applyTier('starter')
+            ->withPaymentStatus('KOMPAY-OLD-1', 'EXPIRED', 112000)
             ->withPaymentCreate([
                 'payment_id' => 'KOMPAY-NEW-1',
                 'virtual_account_number' => '8808009999999999',
@@ -145,7 +207,7 @@ final class F5PaymentLifecycleTest extends VendorPackageTierTestCase
 
         // Web retry path
         $this->applyTier('starter')
-            ->withPaymentStatus('KOMPAY-OLD-2', 'PENDING', 112000)
+            ->withPaymentStatus('KOMPAY-OLD-2', 'EXPIRED', 112000)
             ->withPaymentCreate([
                 'payment_id' => 'KOMPAY-NEW-2',
                 'virtual_account_number' => '8808007777777777',
@@ -227,7 +289,7 @@ final class F5PaymentLifecycleTest extends VendorPackageTierTestCase
         );
     }
 
-    public function test_orders_expire_unpaid_cancels_expired_va_order_remotely_and_restores_stock(): void
+    public function test_orders_expire_unpaid_reconciles_then_cancels_expired_va_order_locally_and_restores_stock(): void
     {
         $this->applyTier('starter')
             ->withPaymentStatus('KOMPAY-EXP-1', 'PENDING', 112000)
@@ -271,10 +333,12 @@ final class F5PaymentLifecycleTest extends VendorPackageTierTestCase
         $this->assertSame(OrderStatus::Cancelled, $order->status);
         $this->assertSame(PaymentStatus::Voided, $order->payment_status);
         $this->assertSame(10, $product->fresh()->stockInventory($this->fixtures->inventory->id));
+        $this->assertSame(TransactionStatus::Failed, $order->paymentTransactions()->sole()->status);
 
-        Http::assertSent(fn ($req): bool => str_contains($req->url(), '/user/payment/cancel')
-            && $req->hasHeader('x-api-key', 'payment-key')
-            && ($req->data()['payment_id'] ?? null) === 'KOMPAY-EXP-1');
+        Http::assertSent(fn ($req): bool => $req->method() === 'GET'
+            && str_contains($req->url(), '/user/payment/status/KOMPAY-EXP-1')
+            && $req->hasHeader('x-api-key', 'payment-key'));
+        Http::assertNotSent(fn ($req): bool => str_contains($req->url(), '/user/payment/') && $req->method() !== 'GET');
     }
 
     public function test_qrisly_expired_order_expires_locally_when_unpaid_without_cancel_call(): void

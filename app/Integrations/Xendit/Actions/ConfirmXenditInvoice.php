@@ -12,6 +12,7 @@ use App\Integrations\Xendit\Payment\XenditDriver;
 use App\Integrations\Xendit\Services\XenditClient;
 use App\Integrations\Xendit\Support\XenditOrderPayment;
 use App\Models\PaymentDispute;
+use App\Payment\PaymentActions;
 use RuntimeException;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
@@ -230,7 +231,7 @@ final readonly class ConfirmXenditInvoice
 
         if (! $order instanceof Order
             || ! XenditOrderPayment::belongsTo($order, $invoice['external_id'] ?? null)
-            || $order->paymentMethod?->driver !== XenditDriver::CODE) {
+            || resolve(PaymentActions::class)->driverCode($order) !== XenditDriver::CODE) {
             return ['verdict' => self::NO_TRANSACTION, 'order' => null];
         }
 

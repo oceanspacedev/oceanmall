@@ -483,8 +483,8 @@ final class OrderController extends Controller
                 'thumbnail' => $presenter->purchasableThumbnail($first->product),
             ] : null,
             'payment_method' => $order->paymentMethod?->title,
-            // A method without a driver is Shopper's manual one.
-            'payment_driver' => filled($driver = $order->paymentMethod?->driver) ? trim((string) $driver) : 'manual',
+            // The driver the order pays through, not its method's current one.
+            'payment_driver' => resolve(PaymentActions::class)->driverCode($order),
         ];
     }
 

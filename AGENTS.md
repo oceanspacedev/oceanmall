@@ -1,5 +1,14 @@
 # AGENTS.md
 
+## T3 Code coordination
+
+When t3-pstack is available, the main thread owns the user's request through verification. Infer acceptance criteria from the request and use the installed model sheet for delegated roles. Choose the workflow directly without requiring the user to name a skill or assign agents.
+
+- Handle small, obvious edits directly. For substantive implementation, delegate to the configured feature or bug-fix worker. Run independent investigations concurrently when their results can change the implementation. Give concurrent writers separate worktrees.
+- For changes to checkout totals, payment state, stock allocation, account access, or provider switching, request independent review of the actual diff by a model family other than the implementer's. Use the configured interrogate panel when the change spans multiple such areas. Give reviewers the acceptance criteria and ask for concrete failure cases.
+- Integrate accepted fixes, rerun the relevant checks through the affected entry points, and resolve recoverable failures. If a required provider is unavailable, identify the missing check and continue independent work.
+- Return one report covering the resulting behavior, verification evidence, contributing agents, and any unresolved decision. Ask the user only when a material product choice, missing access, or an irreversible action requires their input.
+
 ## Cursor Cloud specific instructions
 
 OceanMall is a single Laravel 13 + Shopper e-commerce app (no monorepo). Two surfaces of the
@@ -433,7 +442,10 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `PaymentMethodCatalog::amountOutOfRange()` is checked by web and API before an order exists;
   `ReleaseDiscountOnOrderCancelled` gives an unpaid cancelled order's coupon use back and clears
   `orders.discount_id` (kept in `metadata.released_discount_id`); the signed Komerce payment webhook
-  answers 503 when the payment cannot be verified so it is delivered again; `ConfirmOrderReceived`
+  answers 503 when the payment cannot be verified (Komerce's Payment docs do not say that a callback
+  is sent again after a non-200 answer, so a redelivery is not guaranteed: the customer's status
+  check and the re-check in `orders:expire-unpaid` are what settle the order then;
+  `docs/official-contracts/payment-api-v1.md` §9); `ConfirmOrderReceived`
   needs every non-cancelled parcel shipped. Staff confirming a bank transfer (proof approval, the order
   page's mark-paid) must enter the mutation reference and claim it, plus the proof file's SHA-256, in
   `payment_claims` (unique; a reference is claimed as the SHA-256 of its canonical form, new input
@@ -542,7 +554,8 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   The `komerce` cpanel card renders for orders shipped (or quoted) through a Komerce driver
   (`rajaongkir` or `komerce`), so it also shows on Starter; Delivery-only buttons inside it stay
   hidden without the Delivery API.
-- **Mobile QA on sandbox.** The sandbox payment page cannot be completed and webhooks cannot reach a
+- **Mobile QA on sandbox.** On our runs the sandbox payment page could not be completed (Komerce's
+  docs describe a "Simulate Payment" button on it; not re-checked since) and webhooks cannot reach a
   laptop: `php artisan komerce:simulate-payment ORD-...` (local env + sandbox host only) marks an order
   paid through the real `MarkOrderPaidFromKomerce` path (which hands over to the neutral
   `App\Actions\Orders\MarkOrderPaid` and Shopper's `OrderPaid`). Paid orders need `queue:listen` to reach

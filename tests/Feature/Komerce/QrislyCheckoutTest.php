@@ -21,6 +21,7 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
@@ -719,6 +720,36 @@ final class QrislyCheckoutTest extends TestCase
 
         $this->assertSame(0, PaymentTransaction::query()->where('order_id', $order->id)->count());
         $this->assertNull(data_get(json_decode((string) $order->fresh()->getRawOriginal('metadata'), true), 'komerce.payment_instructions'));
+    }
+
+    public static function invalidQrAmounts(): iterable
+    {
+        yield 'below order total' => [49_999, true];
+        yield 'unexpected suffix' => [50_001, false];
+        yield 'missing' => [null, true];
+        yield 'fraction' => [50_000.5, true];
+    }
+
+    #[DataProvider('invalidQrAmounts')]
+    public function test_qrisly_refuses_an_invalid_final_amount(mixed $finalAmount, bool $unique): void
+    {
+        $this->qrislyKeys(paymentKey: '');
+        config(['komerce.qrisly_unique_amount' => $unique]);
+        $order = $this->qrisOrder(50_000);
+        Http::fake([
+            'https://qrisly.example.invalid/user/api/v1/qrisly/generate-qris' => Http::response([
+                'success' => true,
+                'data' => ['history_id' => 9003, 'qris_string' => 'QR', 'original_amount' => 50_000, 'final_amount' => $finalAmount],
+            ]),
+        ]);
+
+        $this->assertThrows(
+            fn () => resolve(CreateKomercePayment::class)->handle($order, ['payment_type' => 'qris']),
+            RuntimeException::class,
+            'QRISLY returned an invalid final amount.',
+        );
+
+        $this->assertSame(0, PaymentTransaction::query()->where('order_id', $order->id)->count());
     }
 
     public function test_qrisly_never_presents_a_qr_whose_unique_code_settlement_would_refuse(): void

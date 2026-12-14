@@ -9,6 +9,7 @@ use App\Actions\Orders\MarkOrderPaid;
 use App\Actions\Orders\RecordPaymentDispute;
 use App\Models\PaymentDispute;
 use App\Payment\Drivers\ConfirmFirstStripeDriver;
+use App\Payment\PaymentActions;
 use App\Support\OperatorSwitch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -101,7 +102,15 @@ final class StripeWebhookController extends Controller
             )
             : (int) $order->price_amount;
 
+        // A capture on an order already paid (or refunded) by another payment
+        // is a second payment whatever its amount: the captured path below
+        // records it as one, with the amount Stripe took.
+        $secondPayment = $result->action === 'captured'
+            && (MarkOrderPaid::holdsCapture($order) || $order->payment_status === PaymentStatus::Refunded)
+            && ! MarkOrderPaid::capturedReference($order, self::DRIVER, (string) $result->reference);
+
         if (in_array($result->action, ['authorized', 'captured'], strict: true)
+            && ! $secondPayment
             && $result->amount !== null
             && $result->amount !== $expectedStripeAmount
         ) {
@@ -134,6 +143,15 @@ final class StripeWebhookController extends Controller
         // goes through MarkOrderPaid, which fires Shopper's OrderPaid once on
         // the unpaid -> paid transition (fulfilment, notification listeners).
         if ($result->action === 'captured') {
+            $reference = (string) $result->reference;
+
+            // Out-of-order Stripe delivery: charge.refunded for this exact
+            // PaymentIntent already settled before payment_intent.succeeded
+            // arrived. Never revive it to Paid or open a false dispute.
+            if (self::refundedReference($order, $reference)) {
+                return response()->json(['status' => 'already_processed']);
+            }
+
             $storeAmount = $result->amount !== null
                 ? ($usesStripeMinorUnits
                     ? ConfirmFirstStripeDriver::fromStripeAmount($result->amount, (string) $order->currency_code)
@@ -147,44 +165,52 @@ final class StripeWebhookController extends Controller
                 $storeAmount,
             );
 
+            $order->refresh();
+
             if ($outcome === MarkOrderPaid::CANCELLED_ORDER) {
+                // A redelivery of the capture the order already holds (it was
+                // paid, then cancelled or refunded): nothing new.
+                if (MarkOrderPaid::capturedReference($order, self::DRIVER, $reference)) {
+                    return response()->json(['status' => $outcome]);
+                }
+
+                // Paid through another payment (any gateway) before it was
+                // closed: this capture is a second payment.
+                $doublePayment = MarkOrderPaid::holdsCapture($order) || $order->payment_status === PaymentStatus::Refunded;
+
                 report(new RuntimeException(sprintf(
-                    'Stripe payment %s captured after order %s was cancelled — refund or restore manually.',
-                    $result->reference,
+                    'Stripe payment %s captured after order %s was %s — refund or restore manually.',
+                    $reference,
                     $order->number,
+                    $doublePayment ? 'already paid' : 'cancelled',
                 )));
 
                 resolve(RecordPaymentDispute::class)->handle(
                     order: $order,
                     driver: self::DRIVER,
-                    type: PaymentDispute::TYPE_PAID_AFTER_CANCELLATION,
-                    reference: (string) $result->reference,
+                    type: $doublePayment ? PaymentDispute::TYPE_DOUBLE_PAYMENT : PaymentDispute::TYPE_PAID_AFTER_CANCELLATION,
+                    reference: $reference,
                     amount: $storeAmount,
                     expectedAmount: (int) $order->price_amount,
                     currencyCode: (string) $order->currency_code,
-                    reason: 'Stripe PaymentIntent tertagih setelah pesanan dibatalkan.',
+                    reason: $doublePayment
+                        ? 'PaymentIntent Stripe tertagih untuk order yang sudah dibayar sebelum ditutup.'
+                        : 'Stripe PaymentIntent tertagih setelah pesanan dibatalkan.',
                 );
-            } elseif ($outcome === MarkOrderPaid::ALREADY_PROCESSED) {
-                $otherCapture = PaymentTransaction::query()
-                    ->where('order_id', $order->id)
-                    ->where('driver', self::DRIVER)
-                    ->where('type', TransactionType::Capture)
-                    ->where('status', TransactionStatus::Success)
-                    ->where('reference', '!=', (string) $result->reference)
-                    ->exists();
-
-                if ($otherCapture) {
-                    resolve(RecordPaymentDispute::class)->handle(
-                        order: $order,
-                        driver: self::DRIVER,
-                        type: PaymentDispute::TYPE_DOUBLE_PAYMENT,
-                        reference: (string) $result->reference,
-                        amount: $storeAmount,
-                        expectedAmount: (int) $order->price_amount,
-                        currencyCode: (string) $order->currency_code,
-                        reason: 'PaymentIntent Stripe kedua tertagih untuk order yang sudah lunas.',
-                    );
-                }
+            } elseif ($outcome === MarkOrderPaid::ALREADY_PROCESSED
+                && ! MarkOrderPaid::capturedReference($order, self::DRIVER, $reference)) {
+                // The order holds another capture, of Stripe or of any other
+                // gateway (manual transfer, Komerce, Xendit, Midtrans).
+                resolve(RecordPaymentDispute::class)->handle(
+                    order: $order,
+                    driver: self::DRIVER,
+                    type: PaymentDispute::TYPE_DOUBLE_PAYMENT,
+                    reference: $reference,
+                    amount: $storeAmount,
+                    expectedAmount: (int) $order->price_amount,
+                    currencyCode: (string) $order->currency_code,
+                    reason: 'PaymentIntent Stripe kedua tertagih untuk order yang sudah lunas.',
+                );
             }
 
             return response()->json(['status' => $outcome]);
@@ -260,6 +286,7 @@ final class StripeWebhookController extends Controller
         }
 
         if ($result->action === 'refunded') {
+            $reference = (string) $result->reference;
             $refundedStoreAmount = $result->amount !== null
                 ? ($usesStripeMinorUnits
                     ? ConfirmFirstStripeDriver::fromStripeAmount($result->amount, (string) $order->currency_code)
@@ -269,11 +296,51 @@ final class StripeWebhookController extends Controller
                 && $refundedStoreAmount > 0
                 && $refundedStoreAmount < (int) $order->price_amount;
 
-            $outcome = DB::transaction(static function () use ($order, $isPartial): string {
+            $outcome = DB::transaction(static function () use ($order, $reference, $refundedStoreAmount, $isPartial): string {
                 $locked = Order::query()->lockForUpdate()->find($order->id);
 
                 if (! $locked instanceof Order) {
                     return 'no_order';
+                }
+
+                $capturedHere = MarkOrderPaid::capturedReference($locked, self::DRIVER, $reference);
+
+                if (! $capturedHere) {
+                    // A refund of a stray/double-payment Stripe charge on an
+                    // order paid through another payment (or owned by another
+                    // gateway) must leave the order's own payment untouched.
+                    $isStray = MarkOrderPaid::holdsCapture($locked)
+                        || $locked->payment_status === PaymentStatus::Refunded
+                        || resolve(PaymentActions::class)->driverCode($locked) !== self::DRIVER
+                        || PaymentDispute::query()
+                            ->where('order_id', $locked->id)
+                            ->where('driver', self::DRIVER)
+                            ->where('reference', $reference)
+                            ->where('type', PaymentDispute::TYPE_DOUBLE_PAYMENT)
+                            ->exists();
+
+                    if ($isStray) {
+                        return 'already_processed';
+                    }
+
+                    // Out-of-order Stripe delivery: charge.refunded arrived
+                    // before payment_intent.succeeded for the order's own
+                    // PaymentIntent. Record the refund so a late capture
+                    // cannot revive the order as Paid.
+                    PaymentTransaction::query()->firstOrCreate(
+                        [
+                            'order_id' => $locked->id,
+                            'driver' => self::DRIVER,
+                            'reference' => $reference,
+                            'type' => TransactionType::Refund,
+                        ],
+                        [
+                            'payment_method_id' => $locked->payment_method_id,
+                            'status' => TransactionStatus::Success,
+                            'amount' => $refundedStoreAmount ?? (int) $locked->price_amount,
+                            'currency_code' => $locked->currency_code,
+                        ],
+                    );
                 }
 
                 if ($isPartial) {
@@ -309,6 +376,17 @@ final class StripeWebhookController extends Controller
         }
 
         return response()->json(['status' => 'unhandled_action']);
+    }
+
+    private static function refundedReference(Order $order, string $reference): bool
+    {
+        return PaymentTransaction::query()
+            ->where('order_id', $order->id)
+            ->where('driver', self::DRIVER)
+            ->where('reference', $reference)
+            ->where('type', TransactionType::Refund)
+            ->where('status', TransactionStatus::Success)
+            ->exists();
     }
 
     /**

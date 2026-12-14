@@ -8,6 +8,7 @@ use App\Actions\Orders\MarkOrderPaid;
 use App\Actions\Orders\RecordPaymentDispute;
 use App\Integrations\Komerce\Exceptions\KomercePaidAfterCancellation;
 use App\Integrations\Komerce\Payment\KomerceDriver;
+use App\Integrations\Komerce\Support\KomercePaymentAmount;
 use App\Integrations\Komerce\Support\KomercePaymentLookupContext;
 use App\Integrations\Komerce\Support\KomercePaymentProvider;
 use App\Models\PaymentDispute;
@@ -91,20 +92,40 @@ final class MarkOrderPaidFromKomerce
             ? $retrieved->data['raw_response']
             : [];
 
-        // Lock, amount check, transaction capture and Shopper's OrderPaid are
-        // provider-neutral; notification and delivery are OrderPaid listeners.
-        $status = $this->markOrderPaid->handle(
-            order: $order,
-            driver: KomerceDriver::CODE,
-            reference: $transaction instanceof PaymentTransaction ? (string) $transaction->reference : $paymentId,
-            confirmedAmount: $this->remoteAmount($remotePayment, $provider),
-            amountTolerance: $provider === 'qrisly' ? KomerceDriver::QRISLY_UNIQUE_CODE_MAX : 0,
-            transactionMetadata: [
-                'komerce_payment_ref' => $paymentId,
-                'komerce_provider' => $provider,
-                'komerce_status' => 'PAID',
-            ],
-        );
+        $paid = $retrieved->amount;
+        if ($paid === null) {
+            return 'lookup_failed';
+        }
+
+        $total = (int) $order->price_amount;
+        $expected = $total;
+        $matches = $paid === $total;
+        if ($provider === 'qrisly') {
+            // A retry can leave several QRs payable. Only this transaction
+            // records the QR's final amount. Older rows may lack it.
+            $metadata = KomercePaymentProvider::decodeMetadata($transaction?->metadata);
+            $response = KomercePaymentProvider::decodeMetadata($metadata['komerce_response'] ?? null);
+            $generated = KomercePaymentAmount::fromGeneratedQr($response);
+            $expected = $generated ?? $total;
+            $matches = $paid >= $total && $paid - $total <= KomerceDriver::QRISLY_UNIQUE_CODE_MAX
+                && ($generated === null || $paid === $generated);
+        }
+
+        $status = MarkOrderPaid::AMOUNT_MISMATCH;
+        if ($matches) {
+            $status = $this->markOrderPaid->handle(
+                order: $order,
+                driver: KomerceDriver::CODE,
+                reference: $transaction instanceof PaymentTransaction ? (string) $transaction->reference : $paymentId,
+                confirmedAmount: $paid,
+                amountTolerance: $paid - $total,
+                transactionMetadata: [
+                    'komerce_payment_ref' => $paymentId,
+                    'komerce_provider' => $provider,
+                    'komerce_status' => 'PAID',
+                ],
+            );
+        }
 
         if ($status === MarkOrderPaid::AMOUNT_MISMATCH) {
             report(new RuntimeException(sprintf(
@@ -118,8 +139,8 @@ final class MarkOrderPaidFromKomerce
                 driver: KomerceDriver::CODE,
                 type: PaymentDispute::TYPE_AMOUNT_MISMATCH,
                 reference: $paymentId,
-                amount: $this->remoteAmount($remotePayment, $provider),
-                expectedAmount: (int) $order->price_amount,
+                amount: $paid,
+                expectedAmount: $expected,
                 currencyCode: (string) $order->currency_code,
                 reason: 'Nominal pembayaran Komerce tidak cocok dengan total tagihan.',
                 payload: $remotePayment,
@@ -196,7 +217,7 @@ final class MarkOrderPaidFromKomerce
             driver: KomerceDriver::CODE,
             type: PaymentDispute::TYPE_DOUBLE_PAYMENT,
             reference: $paymentId,
-            amount: $this->remoteAmount($capturedPayment, $provider),
+            amount: KomercePaymentAmount::fromStatus($capturedPayment, $provider),
             expectedAmount: (int) $order->price_amount,
             currencyCode: (string) $order->currency_code,
             reason: 'Pembayaran Komerce kedua diterima untuk order yang sudah lunas.',
@@ -256,7 +277,7 @@ final class MarkOrderPaidFromKomerce
             driver: KomerceDriver::CODE,
             type: PaymentDispute::TYPE_PAID_AFTER_CANCELLATION,
             reference: $paymentId,
-            amount: $this->remoteAmount($capturedPayment, $provider),
+            amount: KomercePaymentAmount::fromStatus($capturedPayment, $provider),
             expectedAmount: (int) $order->price_amount,
             currencyCode: (string) $order->currency_code,
             reason: "Dana Komerce ({$provider}) masuk setelah pesanan dibatalkan.",
@@ -307,24 +328,5 @@ final class MarkOrderPaidFromKomerce
         }
 
         return KomercePaymentProvider::resolve($order);
-    }
-
-    /**
-     * @param  array<string, mixed>  $response
-     */
-    private function remoteAmount(array $response, string $provider): ?int
-    {
-        $paths = $provider === 'qrisly'
-            ? ['data.final_amount', 'data.original_amount', 'data.amount', 'final_amount', 'amount', 'paid_amount']
-            : ['data.amount', 'amount'];
-
-        foreach ($paths as $path) {
-            $amount = data_get($response, $path);
-            if (is_numeric($amount)) {
-                return (int) $amount;
-            }
-        }
-
-        return null;
     }
 }

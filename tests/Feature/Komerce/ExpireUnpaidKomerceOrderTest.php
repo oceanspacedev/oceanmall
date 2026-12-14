@@ -40,10 +40,6 @@ final class ExpireUnpaidKomerceOrderTest extends TestCase
                 'success' => true,
                 'data' => ['payment_id' => 'pay_expire_1', 'status' => 'PENDING', 'amount' => 10000],
             ]),
-            'https://payment.example.invalid/user/api/v1/user/payment/cancel' => Http::response([
-                'success' => true,
-                'data' => ['status' => 'CANCELLED'],
-            ]),
         ]);
 
         $customer = User::factory()->create();
@@ -83,9 +79,14 @@ final class ExpireUnpaidKomerceOrderTest extends TestCase
         $this->assertSame(OrderStatus::Cancelled, $order->status);
         $this->assertSame(PaymentStatus::Voided, $order->payment_status);
         $this->assertSame(5, $product->fresh()->stockInventory($inventory->id));
+        $this->assertSame(TransactionStatus::Failed, $order->paymentTransactions()->sole()->status);
 
-        Http::assertSent(fn ($request): bool => $request->url() === 'https://payment.example.invalid/user/api/v1/user/payment/cancel'
-            && $request['payment_id'] === 'pay_expire_1');
+        // Reconciled through the published status read; the charge is closed
+        // locally because the Payment API has no cancel endpoint.
+        Http::assertSent(fn ($request): bool => $request->method() === 'GET'
+            && $request->url() === 'https://payment.example.invalid/user/api/v1/user/payment/status/pay_expire_1');
+        Http::assertNotSent(fn ($request): bool => str_starts_with($request->url(), 'https://payment.example.invalid/')
+            && $request->method() !== 'GET');
     }
 
     private function reserveStock(Order $order): array
@@ -187,7 +188,6 @@ final class ExpireUnpaidKomerceOrderTest extends TestCase
                     'amount' => 10000,
                 ]]);
             },
-            '*/payment/cancel' => Http::response(['success' => true, 'data' => ['status' => 'CANCELLED']]),
         ]);
 
         $this->artisan('orders:expire-unpaid')->expectsOutputToContain('Expired 0 order(s); skipped 1.')->assertSuccessful();

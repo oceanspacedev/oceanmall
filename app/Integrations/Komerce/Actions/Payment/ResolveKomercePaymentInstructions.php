@@ -7,6 +7,7 @@ namespace App\Integrations\Komerce\Actions\Payment;
 use App\Integrations\Komerce\Komerce;
 use App\Integrations\Komerce\Payment\KomerceDriver;
 use App\Integrations\Komerce\Support\KomercePaymentProvider;
+use App\Payment\PaymentActions;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
@@ -62,7 +63,9 @@ final class ResolveKomercePaymentInstructions
         $order->loadMissing('paymentMethod');
 
         $metadata = $this->decodeMetadata($order->getAttribute('metadata'));
-        $isKomerceOrder = ($order->paymentMethod?->driver ?? null) === 'komerce'
+        // The order's own driver, not its method's current one (staff may
+        // have moved the method to another gateway since it was placed).
+        $isKomerceOrder = resolve(PaymentActions::class)->driverCode($order) === KomerceDriver::CODE
             || filled(data_get($metadata, 'komerce'));
 
         if (! $isKomerceOrder) {

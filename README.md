@@ -71,6 +71,9 @@ Build frontend assets, kemudian jalankan Laravel Octane:
 php artisan config:clear
 php artisan route:cache
 
+# Sekali per server: gambar upload dilayani dari /storage
+php artisan storage:link
+
 # Build frontend
 npm run build
 
@@ -96,7 +99,7 @@ ADMIN_EMAIL=admin@domain-anda.id ADMIN_PASSWORD='password-panjang-dan-acak' php 
 ## Setup Development (Lokal)
 
 ```bash
-git clone https://github.com/kungfufafa/oceanmall.git
+git clone --branch staging https://github.com/oceanspacedev/oceanmall.git
 cd oceanmall
 
 composer install
@@ -109,6 +112,9 @@ php artisan migrate
 
 # Data awal + katalog demo (brand Minimo, Rapa, Oraimo; kategori, koleksi, produk + harga/promo)
 php artisan db:seed
+
+# Gambar produk, kategori, banner, dan brand dilayani dari /storage
+php artisan storage:link
 
 npm install
 npm run build
@@ -451,7 +457,7 @@ Stripe **dimatikan by default** (`PAYMENT_STRIPE_ENABLED=false`). Jangan set key
 
 | Command | Keterangan |
 | --- | --- |
-| `composer run setup` | Install deps, key, migrate, build assets |
+| `composer run setup` | Install deps, key, migrate, storage link, build assets |
 | `composer run dev` | Dev server full stack |
 | `composer test` | Jalankan PHPUnit |
 | `npm run lint` | ESLint (auto-fix) |

@@ -2,7 +2,21 @@
 
 [Galeri Figma](https://www.figma.com/design/hQ9HyTZvEaSnWMjQmjYcH0/Untitled?node-id=18-547) · [Komponen sumber](https://www.figma.com/design/hQ9HyTZvEaSnWMjQmjYcH0/Untitled?node-id=15-16) · [Contoh keranjang](https://www.figma.com/design/hQ9HyTZvEaSnWMjQmjYcH0/Untitled?node-id=18-743)
 
-Delapan ilustrasi berlatar transparan ini menggunakan rasio 4:3. SVG di folder `svg` memiliki kanvas 256 × 192. Folder `png` memuat ukuran 160 × 120, 320 × 240 dan 480 × 360 untuk setiap ilustrasi. Saat memakai Metro, rujuk berkas `.png` tanpa akhiran skala agar aplikasi memilih ukuran sesuai kepadatan layar.
+Sumber ilustrasi ada di folder `svg`. Rujuk berkas `.png` tanpa akhiran skala di aplikasi agar Metro memilih ukuran sesuai kepadatan layar.
+
+## Pengenalan
+
+Tiga ilustrasi di `components/onboarding.tsx` memakai kanvas 360 × 288 (5:4). Ekspor PNG pada ukuran 360 × 288, 720 × 576 (`@2x`) dan 1080 × 864 (`@3x`). Pertahankan ruang transparan di tepi kanvas agar posisi ilustrasi tetap sejajar ketika pengguna menggeser layar.
+
+| Nama berkas | Judul layar |
+| --- | --- |
+| `intro-discover` | Temukan favoritmu |
+| `intro-checkout` | Cek total belanja |
+| `intro-delivery` | Pantau pesananmu |
+
+## Layar kosong dan kendala koneksi
+
+Delapan ilustrasi ini memakai kanvas 256 × 192 (4:3). Folder `png` memuat ukuran 160 × 120, 320 × 240 dan 480 × 360 untuk setiap ilustrasi.
 
 | Nama berkas | Kapan digunakan | Lokasi |
 | --- | --- | --- |

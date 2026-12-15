@@ -13,7 +13,7 @@
     ],
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "id.oceanmall.app",
+      "bundleIdentifier": "id.co.oceanspace.mall",
       "buildNumber": "1",
       "config": {
         "usesNonExemptEncryption": false
@@ -124,7 +124,7 @@
         "monochromeImage": "./assets/images/adaptive-icon-mono.png",
         "backgroundColor": "#0f66e0"
       },
-      "package": "id.oceanmall.app",
+      "package": "id.co.oceanspace.mall",
       "versionCode": 1,
       "allowBackup": false,
       "blockedPermissions": [

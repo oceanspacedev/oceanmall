@@ -34,41 +34,46 @@ di asset catalog iOS (tanpa alpha), tidak perlu diunggah terpisah.
 
 ## Screenshot
 
-Ambil screenshot **dari build rilis yang sudah jalan** (bukan Metro dev), setelah UI sudah final. Jangan memberi
-caption pada layar yang isinya bergantung pada data demo yang belum tentu ada, dan jangan menulis harga atau promo yang
-bisa kedaluwarsa.
+Hasil siap unggah ada di `screenshots/ios/` (App Store iPhone 6.9", 1320x2868) dan `screenshots/android/` (Google Play
+telepon, 1080x1920). Semuanya PNG RGB tanpa alpha, dengan headline bahasa Indonesia dari
+[screenshots/captions.json](screenshots/captions.json). Gambar mentah tanpa headline ada di `screenshots/raw/`.
+
+> Status 2026-10-15: keenam screenshot iOS sudah jadi. Screenshot Android **belum diambil** (build Android lokal
+> gagal karena disk penuh); ambil dengan langkah di bawah lalu jalankan `npm run screenshots:compose`.
 
 | Toko | Ukuran | Catatan |
 | --- | --- | --- |
-| App Store iPhone 6.9" | 1320x2868 | Wajib. Simulator iPhone 17 Pro Max (atau Pro Max terbaru). |
-| App Store iPhone 6.5" | 1284x2778 | Hanya kalau App Store Connect memintanya. |
+| App Store iPhone 6.9" | 1320x2868 | Wajib. Simulator iPhone 17 Pro Max. Apple menurunkan skala otomatis ke ukuran iPhone lain. |
 | App Store iPad | tidak ada | Aplikasi khusus iPhone (`supportsTablet: false`). |
-| Google Play telepon | 1080x2400 | Minimal 2, maksimal 8. |
+| Google Play telepon | 1080x1920 | Minimal 2, maksimal 8. AVD `Pixel_Small` (9:16). Jangan pakai 1080x2400: Play menolak sisi terpanjang lebih dari 2x sisi terpendek. |
 
-Cara ambil (tanpa frame perangkat, caption ditambahkan di tool desain):
+| # | File | Layar | Headline |
+| --- | --- | --- | --- |
+| 1 | `01-beranda.png` | Beranda | Belanja Lebih Luas |
+| 2 | `02-produk.png` | Detail produk | Detail produk yang jelas |
+| 3 | `03-keranjang.png` | Keranjang | Satu keranjang, checkout cepat |
+| 4 | `04-checkout.png` | Checkout, metode bayar | Bayar via VA dan QRIS |
+| 5 | `05-pesanan.png` | Detail pesanan dikirim + riwayat resi | Lacak resi dari aplikasi |
+| 6 | `06-akun.png` | Akun | Pesanan dan alamat di satu tempat |
+
+Headline 2, 3, dan 6 adalah usulan; ganti di `captions.json` lalu susun ulang. Jangan menulis harga atau promo yang bisa
+kedaluwarsa di headline.
+
+**Ambil ulang** setelah UI berubah. Langkah lengkap (status bar 9:41, akun uji, deep link) ada di skill
+`.claude/skills/store-release/SKILL.md`. Ringkasnya:
 
 ```bash
-# iOS: rapikan status bar dulu, lalu ambil
-xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4
-xcrun simctl io booted screenshot --type=png beranda.png
+# iOS (iPhone 17 Pro Max), Android (AVD Pixel_Small)
+xcrun simctl status_bar booted override --time 9:41 --batteryState discharging --batteryLevel 100 --cellularBars 4 --wifiBars 3
+xcrun simctl io booted screenshot --type=png store/screenshots/raw/ios/01-beranda.png
+adb exec-out screencap -p > store/screenshots/raw/android/01-beranda.png
 
-# Android
-adb exec-out screencap -p > beranda.png
+npm run screenshots:compose   # macOS, menulis store/screenshots/{ios,android}/
 ```
 
-Caption adalah teks yang ditempel di atas gambar (bukan metadata toko), jadi harus berbahasa Indonesia dan ikut dibuat
-ulang kalau layarnya berubah.
-
-| # | Layar | Headline di gambar |
-| --- | --- | --- |
-| 1 | Beranda | Belanja Lebih Luas |
-| 2 | Detail produk | Detail produk yang jelas (usulan) |
-| 3 | Keranjang | Satu keranjang, checkout cepat (usulan) |
-| 4 | Checkout | Bayar via VA dan QRIS |
-| 5 | Detail pesanan | Lacak resi dari aplikasi |
-| 6 | Akun | Pesanan dan alamat di satu tempat (usulan) |
-
-Headline 1, 4, dan 5 dari rencana awal; 2, 3, dan 6 adalah usulan, ganti sesuai selera brand.
+Screenshot nomor 5 butuh pesanan berstatus dikirim dengan riwayat resi. Di backend lokal tidak ada pesanan seperti itu
+kecuali dibuat lewat alur sandbox; kalau mengubah data lokal untuk keperluan ini, backup dulu `database/database.sqlite`
+dan kembalikan setelah selesai.
 
 ## Checklist console
 
@@ -78,7 +83,7 @@ Owner: **Owner** = pemilik produk, **Backend**, **Devops**, **Dev** = tim mobile
 
 | Item | Owner | Status |
 | --- | --- | --- |
-| Apple Developer Program aktif, App ID `id.oceanmall.app` terdaftar | Owner | Belum |
+| Apple Developer Program aktif, App ID `id.co.oceanspace.mall` terdaftar | Owner | Belum |
 | App record dibuat, nama `OceanMall` tersedia | Owner | Belum |
 | Support URL: `https://<domain>/bantuan` (tampil setelah kontak dukungan diisi di `.env` Laravel) | Owner | Belum |
 | Privacy Policy URL `https://<domain>/legal/kebijakan-privasi`, Terms URL `https://<domain>/legal/syarat-ketentuan` (404 sampai teks disetujui dan kontak diisi) | Owner | Belum |
@@ -88,10 +93,10 @@ Owner: **Owner** = pemilik produk, **Backend**, **Devops**, **Dev** = tim mobile
 | App Privacy: isi dari tabel di [review-notes.md](review-notes.md) | Owner | Belum |
 | Age rating: isi kuesioner jujur, termasuk User-Generated Content (ulasan produk), lalu pakai hasilnya | Owner | Belum |
 | Export compliance: otomatis aman (`ITSAppUsesNonExemptEncryption=false`) | Dev | Selesai |
-| Akun demo produksi + alamat tersimpan, masuk ke App Review Information. Perhatikan blocker c: satu perangkat per akun | Devops + Owner | Belum |
+| Akun demo produksi + alamat tersimpan, masuk ke App Review Information. Email akun demo harus ada di `REVIEWER_DEMO_EMAILS` (`.env` Laravel) | Devops + Owner | Belum |
 | Moderator memantau `/cpanel` > Reviews selama masa review (setujui atau hapus ulasan dengan cepat) | Owner | Belum |
 | Laporkan per ulasan (guideline 1.2): tombol Laporkan di tiap ulasan halaman produk | - | Selesai |
-| Screenshot 6.9" (dan 6.5" bila diminta) | Dev | Belum |
+| Screenshot 6.9": `screenshots/ios/` | Dev | Selesai |
 | `eas.json` `submit.production.ios`: `ascAppId` dan `appleTeamId` | Owner | Belum |
 | TestFlight internal dulu sebelum submit untuk review | Dev | Belum |
 
@@ -108,7 +113,7 @@ Sign in with Apple tidak diperlukan (tidak ada login pihak ketiga).
 | Service account untuk `eas submit`, simpan sebagai `mobile/play-service-account.json` (di-gitignore) | Devops | Belum |
 | Store listing: deskripsi, ikon 512, feature graphic, screenshot telepon | Dev | Belum |
 | Data safety: isi dari tabel di [review-notes.md](review-notes.md) | Owner | Belum |
-| Content rating (IARC): isi kuesioner jujur, termasuk interaksi pengguna (ulasan produk yang dimoderasi sebelum tampil; jangan menyebut bisa dilaporkan sebelum blocker d dibangun), lalu pakai hasilnya | Owner | Belum |
+| Content rating (IARC): isi kuesioner jujur, termasuk interaksi pengguna (ulasan produk yang dimoderasi sebelum tampil dan bisa dilaporkan per ulasan), lalu pakai hasilnya | Owner | Belum |
 | Target audience: bukan untuk anak. Ads: tidak ada iklan | Owner | Belum |
 | App access: tempel instruksi reviewer + akun demo | Devops | Belum |
 | Financial features declaration: tidak menyediakan layanan keuangan (jual barang fisik), konfirmasi sekali dengan konsultan | Owner | Belum |
@@ -167,7 +172,7 @@ dibuat. Setiap kontrol punya label dalam bahasa Indonesia dan urutan fokus masuk
 
 ```bash
 xcrun simctl openurl booted oceanmall://product/<slug>
-adb shell am start -a android.intent.action.VIEW -d oceanmall://product/<slug> id.oceanmall.app
+adb shell am start -a android.intent.action.VIEW -d oceanmall://product/<slug> id.co.oceanspace.mall
 ```
 
 Produk tampil, Back mendarat di Beranda, Back kedua keluar aplikasi. Ulangi dengan `oceanmall://shop/<slug>` (harus
@@ -188,11 +193,10 @@ aplikasi memakai aturan produksi.
 **h. Hanya tema terang.** Di ponsel yang disetel mode gelap: seluruh layar, keyboard, alert, status bar, dan splash
 tetap terang dan terbaca (iOS dan Android).
 
-**i. Hapus akun, laporkan ulasan, dan URL publik: belum bisa diuji.** Ketiganya belum dibangun (blocker a, b, dan d di
-atas). Setelah dibangun, tambahkan uji di sini di build rilis dengan host produksi: hapus akun baru dari aplikasi
-(kata sandi salah ditolak, benar menghapus akun dan kembali ke Beranda sebagai tamu, login lagi gagal), tombol laporkan
-per ulasan, dan URL publik kebijakan, syarat, dukungan, dan penghapusan akun terbuka di jendela privat tanpa login dan
-tanpa penanda "Draf" atau `[TODO`.
+**i. Hapus akun, laporkan ulasan, dan URL publik.** Di build rilis dengan host produksi: hapus akun baru dari aplikasi
+(kata sandi salah ditolak, benar menghapus akun dan kembali ke Beranda sebagai tamu, login lagi gagal); tombol Laporkan
+di satu ulasan menyembunyikannya dari publik dan muncul di `/cpanel` > Reviews; URL kebijakan, syarat, dukungan, dan
+penghapusan akun terbuka di jendela privat tanpa login dan tanpa penanda "Draf" atau `[TODO`.
 
 ## Android: shrink dan minify (setelah uji perangkat)
 

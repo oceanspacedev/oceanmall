@@ -59,16 +59,16 @@ Satu akun hanya bisa login di **satu perangkat** (`AuthController::login` mengha
 
 **Aturan kata sandi di aplikasi mengikuti produksi** (minimal 12 karakter, huruf besar dan kecil, angka, simbol) saat daftar dan ganti kata sandi, walaupun backend lokal menerima lebih pendek. Pakai kata sandi seperti `Oceanmall#2026x` untuk akun baru. Form **Masuk** tidak memeriksa aturan itu, jadi `password123` tetap bisa dipakai untuk login.
 
-**Mengulang pengenalan (layar sambutan pertama):** pengenalan hanya tampil di pemasangan baru. Untuk melihatnya lagi, hapus aplikasi lalu pasang ulang (`xcrun simctl uninstall booted id.oceanmall.app` atau `adb uninstall id.oceanmall.app`; di HP fisik, hapus lalu pasang). Pemasangan ulang juga mengeluarkan akun dan mengosongkan token keranjang tamu, itu disengaja.
+**Mengulang pengenalan (layar sambutan pertama):** pengenalan hanya tampil di pemasangan baru. Untuk melihatnya lagi, hapus aplikasi lalu pasang ulang (`xcrun simctl uninstall booted id.co.oceanspace.mall` atau `adb uninstall id.co.oceanspace.mall`; di HP fisik, hapus lalu pasang). Pemasangan ulang juga mengeluarkan akun dan mengosongkan token keranjang tamu, itu disengaja.
 
 ## 4. Catatan sandbox
 
-- **Pembayaran:** halaman bayar sandbox Komerce tidak bisa diselesaikan, dan webhook sandbox tidak bisa menjangkau laptop. Untuk menandai order sudah dibayar:
+- **Pembayaran:** pada pengujian kami halaman bayar sandbox Komerce tidak bisa diselesaikan, dan webhook sandbox tidak bisa menjangkau laptop. (Dokumentasi resmi Komerce menyebut halaman itu punya tombol "Simulate Payment"; belum kami cek ulang.) Untuk menandai order sudah dibayar:
   ```bash
   php artisan komerce:simulate-payment ORD-20261013-000006
   ```
   Setelah itu status di aplikasi berubah sendiri dalam sekitar 8 detik, selama layar pesanan terbuka dan pesanan belum dibayar. Aplikasi juga memeriksa begitu kamu kembali ke aplikasi dari aplikasi lain. Kalau mau langsung, tekan **Cek status pembayaran** atau tarik layar order ke bawah. Perintah ini hanya jalan di `APP_ENV=local` dengan payment host sandbox.
-- **Kurir:** pilih **J&T Express · EZ** untuk menguji alur pengiriman. Di sandbox, pickup JNE selalu `failed` (perilaku Komerce, bukan bug aplikasi).
+- **Kurir:** pilih **J&T Express · EZ** untuk menguji alur pengiriman. Pada pengujian kami (13 Oktober 2026) pickup JNE di sandbox menjawab `failed` sedangkan J&T EZ berhasil; itu perilaku sandbox Komerce, bukan bug aplikasi. Catatan: dokumentasi resmi Pickup Order justru menyebut di sandbox hanya JNE yang tersedia untuk pickup. Belum kami uji ulang.
 - **Status pengiriman:** buka order di `/cpanel` → tab pengiriman, lalu pakai tombol simulasi (_Generate AWB_, _Scan pickup_, _Scan delivered_). Tombol ini hanya muncul di lokal.
 - **Kuota pencarian kecamatan:** pencarian memakai RajaOngkir _production_ dengan kuota sekitar 100 request/hari. Hasilnya di-cache 30 hari, jadi ulangi kata kunci yang sama (mis. `kebayoran baru`, `gambir`) dan hindari mencoba ratusan kata kunci berbeda.
 - **Cara bayar per bank:** langkah di akordeon "Cara bayar" (BCA, BRI, Mandiri, BNI, Permata, QRIS) ditulis dari panduan umum, bukan dari Komerce. Langkah Mandiri sengaja umum. Cocokkan dengan panduan resmi bank sebelum rilis (`lib/payment-guides.ts`).
@@ -79,8 +79,9 @@ Tandai ✅/❌ dan catat nomor order, screenshot, serta jam kejadian kalau gagal
 
 ### Pertama kali dibuka
 
-- [ ] Pemasangan baru: splash biru navy, lalu pengenalan tiga layar ("Belanja Lebih Luas, Pilihan Tanpa Batas", "Ongkir Jelas, Paket Terlacak", "Bayar Mudah dan Aman") dengan titik indikator. Geser atau tekan **Lanjut**. Tombol berubah menjadi **Mulai Belanja** di layar terakhir. Di Android, tombol Kembali memundurkan satu layar.
-- [ ] **Lewati** (kanan atas) dan **Mulai Belanja** sama-sama membuka Beranda. **Sudah punya akun? Masuk** membuka layar Masuk.
+- [ ] Setelah pemasangan baru, layar biru navy berganti ke “Temukan favoritmu”. Geser ke kiri atau tekan **Lanjut** untuk membuka “Cek total belanja”, lalu “Pantau pesananmu”. Titik aktif mengikuti layar. Geser ke kanan atau gunakan tombol Kembali di Android untuk mundur satu layar.
+- [ ] Di layar kecil dengan ukuran teks besar, semua judul dan keterangan bisa dibaca dengan menggulir. Tombol utama dan tautan Masuk tetap terlihat di posisi yang sama.
+- [ ] **Lewati** di dua layar pertama dan **Mulai belanja** di layar terakhir membuka Beranda. **Sudah punya akun? Masuk** membuka layar Masuk dari ketiga layar.
 - [ ] Tutup paksa lalu buka lagi: pengenalan tidak muncul lagi.
 - [ ] Buka app dari tautan saat belum pernah dibuka (`xcrun simctl openurl booted oceanmall://product/<slug>` pada pemasangan baru): pengenalan dilewati dan produk langsung tampil. Back mendarat di Beranda.
 - [ ] Matikan backend lalu buka app: strip kuning "Tidak ada koneksi internet" muncul dan app tetap terbuka sebagai tamu. Kalau ada sesi tersimpan, app menunggu profilnya paling lama 2,5 detik, lalu terbuka dengan data tamu dan profil menyusul saat jaringan pulih. Kalau start lebih dari sekitar 1 detik, layar navy "Menyiapkan OceanMall…" muncul, bukan layar putih kosong.
@@ -205,7 +206,7 @@ Jalankan saat aplikasi sudah pernah dibuka (supaya pengenalan tidak ikut campur)
 
 ```bash
 xcrun simctl openurl booted oceanmall://product/<slug>
-adb shell am start -a android.intent.action.VIEW -d oceanmall://product/<slug> id.oceanmall.app
+adb shell am start -a android.intent.action.VIEW -d oceanmall://product/<slug> id.co.oceanspace.mall
 ```
 
 - [ ] `oceanmall://product/<slug>` dan `oceanmall://shop/<slug>` membuka produk yang sama. Back mendarat di Beranda.

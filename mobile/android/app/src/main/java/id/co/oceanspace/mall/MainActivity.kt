@@ -1,4 +1,4 @@
-package id.oceanmall.app
+package id.co.oceanspace.mall
 import expo.modules.splashscreen.SplashScreenManager
 
 import android.os.Build

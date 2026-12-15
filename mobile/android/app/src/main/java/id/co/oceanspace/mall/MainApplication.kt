@@ -1,4 +1,4 @@
-package id.oceanmall.app
+package id.co.oceanspace.mall
 
 import android.app.Application
 import android.content.res.Configuration

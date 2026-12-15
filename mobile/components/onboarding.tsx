@@ -1,9 +1,12 @@
+import { BrandLogo } from '@/components/brand-logo';
+import { SafeAreaView } from '@/components/safe-area-view';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { useReducedMotion } from '@/lib/a11y';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
-import { ShieldCheck, Truck, type LucideIcon } from 'lucide-react-native';
+import { ArrowRight } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
@@ -14,47 +17,28 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
-import { SafeAreaView } from '@/components/safe-area-view';
 
-type Slide = {
-  key: string;
-  title: string;
-  body: string;
-  icon?: LucideIcon;
-};
-
-// Couriers and payment methods come from the providers at runtime, so the copy names neither and
-// promises no guarantees.
-const SLIDES: Slide[] = [
+const SLIDES = [
   {
-    key: 'welcome',
-    title: 'Belanja Lebih Luas, Pilihan Tanpa Batas',
-    body: 'Temukan produk pilihan dan promo setiap hari, semuanya dalam satu aplikasi.',
+    title: 'Temukan favoritmu',
+    body: 'Cari produk incaranmu atau lihat promo hari ini di Beranda.',
+    image: require('@/assets/illustrations/png/intro-discover.png'),
   },
   {
-    key: 'shipping',
-    icon: Truck,
-    title: 'Ongkir Jelas, Paket Terlacak',
-    body: 'Lihat tarif kurir sebelum bayar dan lacak status paket langsung dari aplikasi.',
+    title: 'Cek total belanja',
+    body: 'Bandingkan ongkir, lalu pilih cara bayar yang sesuai untukmu.',
+    image: require('@/assets/illustrations/png/intro-checkout.png'),
   },
   {
-    key: 'payment',
-    icon: ShieldCheck,
-    title: 'Bayar Mudah dan Aman',
-    body: 'Bayar lewat virtual account atau QRIS. Status pembayaran diperbarui otomatis.',
+    title: 'Pantau pesananmu',
+    body: 'Cek status pembayaran dan lacak paketmu dari menu Akun.',
+    image: require('@/assets/illustrations/png/intro-delivery.png'),
   },
-];
+] as const;
 
-const MARK = require('@/assets/images/logo-mark.png');
-
-/**
- * First-run intro: three skippable slides. AuthGate renders it before the navigator mounts, so it
- * has no router: `onFinish` tells the gate how the intro ended, and the gate opens the app (and
- * the login screen for 'login').
- */
+// AuthGate mounts the navigator only after onFinish, including when the user chooses to log in.
 export function Onboarding({ onFinish }: { onFinish: (next?: 'login') => void }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const scrollRef = useRef<ScrollView>(null);
   const [index, setIndex] = useState(0);
@@ -62,20 +46,20 @@ export function Onboarding({ onFinish }: { onFinish: (next?: 'login') => void })
   const finishedRef = useRef(false);
 
   const last = index === SLIDES.length - 1;
-  // Smaller phones get a smaller illustration so headline, body and buttons all stay on screen.
-  const visual = Math.min(220, Math.max(150, Math.round(height * 0.27)));
+  const action = last ? 'Mulai belanja' : 'Lanjut';
+  const compact = height < 680;
+  const imageWidth = Math.min(
+    360,
+    width - 48,
+    Math.round(height * (compact ? 0.34 / Math.min(fontScale, 1.4) : 0.42))
+  );
 
   function finish(next?: 'login') {
-    // A double tap must not finish twice.
     if (finishedRef.current) {
       return;
     }
     finishedRef.current = true;
     onFinish(next);
-  }
-
-  function goTo(page: number) {
-    scrollRef.current?.scrollTo({ x: width * page, animated: !reduceMotion });
   }
 
   function syncIndex(event: NativeSyntheticEvent<NativeScrollEvent>) {
@@ -89,34 +73,49 @@ export function Onboarding({ onFinish }: { onFinish: (next?: 'login') => void })
     }
   }
 
-  // Android back steps to the previous slide instead of closing the app mid-intro.
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ x: width * indexRef.current, animated: false });
+  }, [width]);
+
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (indexRef.current > 0) {
-        scrollRef.current?.scrollTo({ x: width * (indexRef.current - 1), animated: true });
-        return true;
+      if (indexRef.current === 0) {
+        return false;
       }
-      return false;
+      scrollRef.current?.scrollTo({
+        x: width * (indexRef.current - 1),
+        animated: !reduceMotion,
+      });
+      return true;
     });
 
     return () => subscription.remove();
-  }, [width]);
+  }, [reduceMotion, width]);
 
   return (
-    <SafeAreaView className="flex-1 bg-white">
+    <SafeAreaView className="flex-1 bg-background">
       <StatusBar style="dark" />
 
-      <View className="h-12 flex-row items-center justify-end px-2">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Lewati pengenalan"
-          onPress={() => finish()}
-          className="h-11 min-w-11 items-center justify-center rounded-full px-3 active:opacity-60">
-          <Text className="text-[14px] font-bold text-om-navy">Lewati</Text>
-        </Pressable>
+      <View className="h-14 flex-row items-center justify-between px-6">
+        <BrandLogo variant="dark" size={28} />
+        {!last && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Lewati pengenalan"
+            onPress={() => finish()}
+            hitSlop={8}
+            className="min-h-12 justify-center active:opacity-60">
+            <Text className="text-[15px] font-medium text-muted-foreground">Lewati</Text>
+          </Pressable>
+        )}
       </View>
 
-      <Animated.View style={{ flex: 1 }} entering={reduceMotion ? undefined : FadeIn.duration(350)}>
+      {/* The tallest slide sets the pager height. On short screens only this group scrolls. */}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ flexGrow: 1 }}
+        showsVerticalScrollIndicator={false}
+        bounces={false}>
         <ScrollView
           ref={scrollRef}
           horizontal
@@ -130,76 +129,71 @@ export function Onboarding({ onFinish }: { onFinish: (next?: 'login') => void })
           scrollEventThrottle={16}
           onScroll={syncIndex}
           onMomentumScrollEnd={syncIndex}
-          style={{ flex: 1 }}>
+          style={{ flexGrow: 1, flexShrink: 0 }}
+          contentContainerStyle={{ alignItems: 'center', paddingVertical: compact ? 8 : 16 }}>
           {SLIDES.map((slide, i) => (
             <View
-              key={slide.key}
-              // Top-aligned at a fixed offset so the illustration sits in the same place on every
-              // slide, whatever the headline length.
-              style={{ width, paddingTop: Math.round(height * 0.04) }}
-              // Screen readers only see the slide on screen; the button moves to the next one.
+              key={slide.title}
+              style={{ width }}
               accessibilityElementsHidden={i !== index}
               importantForAccessibility={i === index ? 'auto' : 'no-hide-descendants'}
-              className="items-center">
-              <View
-                style={{ width: visual, height: visual }}
-                className="items-center justify-center rounded-full bg-om-navy-soft">
-                {slide.icon ? (
-                  <Icon as={slide.icon} size={Math.round(visual * 0.33)} className="text-om-navy" />
-                ) : (
-                  <Image
-                    source={MARK}
-                    style={{ width: Math.round(visual * 0.68), height: Math.round(visual * 0.68) }}
-                    contentFit="contain"
-                    accessible={false}
-                  />
-                )}
-              </View>
+              className="items-center px-6">
+              <Image
+                source={slide.image}
+                style={{ width: imageWidth, aspectRatio: 5 / 4 }}
+                contentFit="contain"
+                accessible={false}
+              />
               <Text
                 role="heading"
                 aria-level={1}
-                maxFontSizeMultiplier={1.3}
-                className="mt-8 px-8 text-center text-[24px] font-extrabold text-om-navy">
+                textBreakStrategy="balanced"
+                className="text-center text-[27px] font-bold leading-[34px] text-om-navy"
+                style={{ marginTop: compact ? 12 : 24 }}>
                 {slide.title}
               </Text>
               <Text
-                maxFontSizeMultiplier={1.3}
-                className="mt-3 px-10 text-center text-[14px] leading-6 text-muted-foreground">
+                textBreakStrategy="balanced"
+                className="max-w-[310px] text-center text-[16px] leading-6 text-muted-foreground"
+                style={{ marginTop: compact ? 8 : 12 }}>
                 {slide.body}
               </Text>
             </View>
           ))}
         </ScrollView>
-      </Animated.View>
-
-      <View className="px-5 pb-3 pt-2">
+      </ScrollView>
+      <View className="w-full max-w-[480px] self-center px-6 pb-3 pt-2">
         <View
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          className="flex-row items-center justify-center gap-1.5">
+          className="mb-6 flex-row items-center justify-center gap-2">
           {SLIDES.map((slide, i) => (
             <View
-              key={slide.key}
-              className={`h-1.5 rounded-full ${i === index ? 'w-4 bg-om-navy' : 'w-1.5 bg-om-navy/25'}`}
+              key={slide.title}
+              className={`h-2 rounded-full ${i === index ? 'w-6 bg-om-navy' : 'w-2 bg-om-navy/20'}`}
             />
           ))}
         </View>
-
         <Button
-          accessibilityLabel={last ? 'Mulai Belanja' : 'Lanjut'}
+          accessibilityLabel={action}
           accessibilityHint={`Halaman ${index + 1} dari ${SLIDES.length}`}
-          className="mt-5 min-h-12 rounded-sm"
-          onPress={() => (last ? finish() : goTo(index + 1))}>
-          <Text className="text-[15px] font-bold">{last ? 'Mulai Belanja' : 'Lanjut'}</Text>
+          className="min-h-[52px] rounded-lg"
+          onPress={() =>
+            last
+              ? finish()
+              : scrollRef.current?.scrollTo({ x: width * (index + 1), animated: !reduceMotion })
+          }>
+          <Text className="shrink text-center text-[16px] font-semibold">{action}</Text>
+          {!last && <Icon as={ArrowRight} size={20} accessible={false} />}
         </Button>
 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Sudah punya akun? Masuk"
           onPress={() => finish('login')}
-          className="mt-1 min-h-11 items-center justify-center active:opacity-60">
-          <Text className="text-[13px] text-muted-foreground">
-            Sudah punya akun? <Text className="text-[13px] font-bold text-om-navy">Masuk</Text>
+          className="mt-1 min-h-12 items-center justify-center active:opacity-60">
+          <Text className="text-center text-[14px] text-muted-foreground">
+            Sudah punya akun? <Text className="text-[14px] font-semibold text-om-navy">Masuk</Text>
           </Text>
         </Pressable>
       </View>

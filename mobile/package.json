@@ -15,7 +15,8 @@
     "check": "npm run typecheck && npm run format:check && npm run check:colors",
     "test": "node --import ./scripts/test-loader.mjs --test \"__tests__/*.test.ts\"",
     "assets:brand": "node scripts/brand-assets.js",
-    "assets:store": "node scripts/store-assets.js"
+    "assets:store": "node scripts/store-assets.js",
+    "screenshots:compose": "swift scripts/store-screenshots.swift store/screenshots"
   },
   "dependencies": {
     "@rn-primitives/accordion": "^1.5.2",

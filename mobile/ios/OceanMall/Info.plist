@@ -34,7 +34,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>oceanmall</string>
-				<string>id.oceanmall.app</string>
+				<string>id.co.oceanspace.mall</string>
 			</array>
 		</dict>
 	</array>

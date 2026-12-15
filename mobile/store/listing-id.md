@@ -14,7 +14,7 @@ Angka dalam kurung adalah jumlah karakter dan batas toko.
 | Field | Isi |
 | --- | --- |
 | Nama aplikasi (kedua toko) | `OceanMall` (9/30). Cek ketersediaan nama di App Store Connect sebelum membuat app record. |
-| Bundle ID / package | `id.oceanmall.app` |
+| Bundle ID / package | `id.co.oceanspace.mall` |
 | Kategori utama | Belanja (App Store: Shopping) |
 | Hak cipta (App Store) | TODO(owner): `© 2026 <nama badan usaha>` |
 | Email / WhatsApp dukungan | TODO(owner): `<email/WhatsApp>`. Harus sama dengan `EXPO_PUBLIC_SUPPORT_EMAIL` / `EXPO_PUBLIC_SUPPORT_WHATSAPP` di `.env.production`. |

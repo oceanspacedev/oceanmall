@@ -87,9 +87,9 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace 'id.oceanmall.app'
+    namespace 'id.co.oceanspace.mall'
     defaultConfig {
-        applicationId 'id.oceanmall.app'
+        applicationId 'id.co.oceanspace.mall'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

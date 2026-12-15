@@ -6,7 +6,7 @@ Alur yang didukung: pengenalan (sekali, di pemasangan baru) → browse/cari prod
 
 Backend: Laravel `/api/v1` (Sanctum Bearer). Bukan admin `/cpanel`. Satu akun hanya aktif di satu perangkat: login di perangkat lain mengeluarkan perangkat sebelumnya, dan mengubah kata sandi mengeluarkan semua perangkat lain (sengaja, `AuthController::login`).
 
-> **Belum siap submit ke App Store / Play Store.** Ada empat hal yang masih kurang, lihat [Open blockers](#open-blockers-sebelum-submit-ke-toko).
+> **Kode siap untuk toko; isian pemilik belum.** Teks hukum, kontak dukungan, host produksi, akun demo, dan ID toko masih harus diisi, lihat [Open blockers](#open-blockers-sebelum-submit-ke-toko) dan [store/README.md](store/README.md).
 
 ## Prasyarat
 

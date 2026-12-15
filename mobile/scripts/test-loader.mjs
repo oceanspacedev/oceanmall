@@ -20,7 +20,9 @@ const STUBS = {
     export function Pressable() { return null; }
     export function View() { return null; }
     export function TextInput() { return null; }
-    export default { Platform, AppState, Pressable, View, TextInput };
+    export function ActivityIndicator() { return null; }
+    export const StyleSheet = { hairlineWidth: 1, create: (styles) => styles };
+    export default { Platform, AppState, Pressable, View, TextInput, ActivityIndicator, StyleSheet };
   `,
   'expo-secure-store': `
     const store = new Map();
@@ -40,6 +42,7 @@ const STUBS = {
   'lucide-react-native': `
     export const CircleCheck = () => null;
     export const WifiOff = () => null;
+    export const RefreshCw = () => null;
   `,
   '@/components/ui/icon': `export function Icon() { return null; }`,
   '@/components/ui/text': `export function Text() { return null; }`,

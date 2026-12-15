@@ -445,18 +445,9 @@ export default function SearchScreen() {
             ListHeaderComponent={
               <View className="mb-3">
                 <SortBar
+                  total={meta?.total ?? products.length}
                   value={sort}
                   onChange={setSort}
-                  label={
-                    <>
-                      {meta?.total ?? products.length} produk untuk{' '}
-                      <Text className="text-[12px] font-bold text-foreground">
-                        {'“'}
-                        {query}
-                        {'”'}
-                      </Text>
-                    </>
-                  }
                 />
                 {error ? (
                   <ErrorBanner

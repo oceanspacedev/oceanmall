@@ -855,9 +855,9 @@ export default function OrderScreen() {
                 variant="outline"
                 loading={busyAction === 'retry'}
                 disabled={busy}
-                className="mt-3 min-h-11 rounded-md border-om-navy"
+                className="mt-3 min-h-11 rounded-lg border-om-navy"
                 onPress={() => void retryPayment()}>
-                <Text className="font-bold text-om-navy">Buat pembayaran baru</Text>
+                <Text className="font-semibold text-om-navy">Buat pembayaran baru</Text>
               </Button>
             ) : null}
           </Section>

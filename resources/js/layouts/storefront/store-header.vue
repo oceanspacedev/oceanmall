@@ -10,7 +10,6 @@ import { Separator } from '@/components/ui/separator';
 import { useShop } from '@/composables/useShop';
 import { dashboard, home, login, register } from '@/routes';
 import { notifications as accountNotifications } from '@/routes/account';
-import { support as legalSupport } from '@/routes/legal';
 import * as shop from '@/routes/shop';
 import type { NavCategory } from '@/types/shop';
 
@@ -41,6 +40,7 @@ watch(
 );
 
 const user = computed(() => page.props.auth.user);
+const legal = computed(() => page.props.shop?.legal ?? null);
 const unreadCount = computed(() =>
     Number(page.props.notificationsUnreadCount ?? 0),
 );
@@ -111,13 +111,15 @@ function clearSearch(): void {
 
                 <div class="flex shrink-0 items-center gap-3 text-white/75">
                     <span>Pengiriman seluruh Indonesia</span>
-                    <span class="h-3 w-px bg-white/20" aria-hidden="true" />
-                    <Link
-                        :href="legalSupport.url()"
-                        class="text-white/85 transition hover:text-white"
-                    >
-                        Bantuan
-                    </Link>
+                    <template v-if="legal">
+                        <span class="h-3 w-px bg-white/20" aria-hidden="true" />
+                        <a
+                            :href="legal.support"
+                            class="text-white/85 transition hover:text-white"
+                        >
+                            Bantuan
+                        </a>
+                    </template>
                 </div>
             </div>
         </div>

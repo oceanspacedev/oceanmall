@@ -1,0 +1,18 @@
+<svg width="256" height="192" viewBox="0 0 256 192" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M45.5 163.102C58.8333 156.435 74.5 155.769 92.5 161.102C110.5 166.435 127.5 166.102 143.5 160.102C159.5 154.102 183.167 156.435 214.5 167.102L202.5 174.102H60.5L45.5 163.102Z" fill="#B8DCFF"/>
+<path d="M118.5 52.102C111.5 36.102 120.5 20.102 137.5 18.102C158.5 16.102 170.5 29.102 170.5 44.102C180.5 47.102 185.5 38.102 189.5 33.102L191.5 47.102L203.5 50.102C195.5 63.102 181.5 64.102 168.5 57.102C156.5 71.102 128.5 70.102 118.5 52.102Z" fill="#2864D7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="#0A2A6B"/>
+<path d="M120.5 50.102C135.833 58.7687 150.833 58.102 165.5 48.102C163.5 63.102 132.5 68.102 122.5 55.102L120.5 50.102Z" fill="#FFF3D6"/>
+<path d="M130.5 39.102C132.157 39.102 133.5 37.7589 133.5 36.102C133.5 34.4452 132.157 33.102 130.5 33.102C128.843 33.102 127.5 34.4452 127.5 36.102C127.5 37.7589 128.843 39.102 130.5 39.102Z" fill="#0A2A6B"/>
+<path d="M118.5 44.102C122.5 46.7687 126.167 46.7687 129.5 44.102" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke="#0A2A6B"/>
+<path d="M69.5 86.102L128.5 65.102L194.5 87.102L132.5 115.102L69.5 86.102Z" fill="#B8DCFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="#0A2A6B"/>
+<path d="M69.5 86.102L71.5 148.102L132.5 170.102V115.102L69.5 86.102Z" fill="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="#0A2A6B"/>
+<path d="M132.5 115.102L194.5 87.102L192.5 149.102L132.5 170.102V115.102Z" fill="#B8DCFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="#0A2A6B"/>
+<path d="M69.5 86.102L48.5 67.102L106.5 47.102L128.5 65.102L69.5 86.102Z" fill="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="#0A2A6B"/>
+<path d="M128.5 65.102L151.5 48.102L215.5 69.102L194.5 87.102L128.5 65.102Z" fill="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="#0A2A6B"/>
+<path d="M69.5 86.102L132.5 109.102L111.5 132.102L46.5 108.102L69.5 86.102Z" fill="#FFF3D6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="#0A2A6B"/>
+<path d="M132.5 109.102L194.5 87.102L218.5 108.102L156.5 133.102L132.5 109.102Z" fill="#FFF3D6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="#0A2A6B"/>
+<path d="M132.5 67.102V93.102" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke="#0A2A6B"/>
+<path d="M85.5 143.102L100.5 148.102" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke="#2864D7"/>
+<path d="M169.5 138.102L181.5 133.102V147.102L169.5 152.102V138.102Z" fill="#FFB300"/>
+<path d="M47.5 138.102C47.5 140.863 45.2614 143.102 42.5 143.102C39.7386 143.102 37.5 140.863 37.5 138.102C37.5 135.341 39.7386 133.102 42.5 133.102C45.2614 133.102 47.5 135.341 47.5 138.102Z" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke="#2864D7"/>
+</svg>

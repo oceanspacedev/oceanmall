@@ -23,6 +23,7 @@ import {
   HandCoins,
   PackageCheck,
   PackageOpen,
+  ShoppingBag,
   Truck,
   Undo2,
   Wallet,
@@ -416,6 +417,7 @@ function NotificationRow({
 
 const NOTIFICATION_KIND: Record<string, { icon: LucideIcon; bg: string; fg: string }> = {
   awaiting_payment: { icon: Wallet, bg: 'bg-om-warning-soft', fg: 'text-om-warning' },
+  order_placed: { icon: ShoppingBag, bg: 'bg-om-navy-soft', fg: 'text-om-navy' },
   paid: { icon: CircleCheckBig, bg: 'bg-om-success-soft', fg: 'text-om-success' },
   shipped: { icon: Truck, bg: 'bg-om-navy-soft', fg: 'text-om-navy' },
   delivered: { icon: PackageCheck, bg: 'bg-om-success-soft', fg: 'text-om-success' },

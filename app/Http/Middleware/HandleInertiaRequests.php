@@ -100,7 +100,38 @@ class HandleInertiaRequests extends Middleware
             'shipping_couriers' => $this->footerShippingCouriers(),
             'legal' => resolve(LegalContent::class)->links(),
             'seller' => StoreIdentity::current(),
+            'mobile_apps' => $this->mobileAppLinks(),
         ];
+    }
+
+    /**
+     * Footer download badges: only an http(s) URL from the environment counts.
+     *
+     * @return array{play_store: string|null, app_store: string|null}
+     */
+    private function mobileAppLinks(): array
+    {
+        return [
+            'play_store' => $this->safeHttpUrl(config('app.mobile_apps.play_store')),
+            'app_store' => $this->safeHttpUrl(config('app.mobile_apps.app_store')),
+        ];
+    }
+
+    private function safeHttpUrl(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $url = trim($value);
+
+        if ($url === '' || filter_var($url, FILTER_VALIDATE_URL) === false) {
+            return null;
+        }
+
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+
+        return in_array($scheme, ['http', 'https'], true) ? $url : null;
     }
 
     /**

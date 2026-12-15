@@ -40,8 +40,8 @@ export function Countdown({
       accessibilityRole="timer"
       accessibilityLabel={`Sisa waktu pembayaran: ${value.spoken}`}
       className={cn(
-        'self-start rounded-sm',
-        size === 'lg' ? 'px-3 py-1.5' : 'px-2 py-0.5',
+        'self-start rounded-md',
+        size === 'lg' ? 'px-2.5 py-1' : 'px-2 py-0.5',
         alert ? 'bg-om-sale-soft' : 'bg-om-navy-soft',
         className
       )}>
@@ -49,8 +49,8 @@ export function Countdown({
         maxFontSizeMultiplier={1.2}
         style={{ fontVariant: ['tabular-nums'] }}
         className={cn(
-          'font-extrabold',
-          size === 'lg' ? 'text-[20px]' : 'text-[14px]',
+          'font-semibold',
+          size === 'lg' ? 'text-[16px]' : 'text-[13px]',
           alert ? 'text-om-sale-text' : 'text-om-navy'
         )}>
         {value.text}

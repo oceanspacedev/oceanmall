@@ -10,6 +10,7 @@ import type {
     FooterPaymentMethod,
     FooterShippingCourier,
     LegalLinks,
+    MobileAppLinks,
     NavCategory,
     StoreIdentity,
 } from '@/types/shop';
@@ -34,6 +35,14 @@ const legal = computed<LegalLinks | null>(() => page.props.shop?.legal ?? null);
 
 const seller = computed<StoreIdentity | null>(
     () => page.props.shop?.seller ?? null,
+);
+
+const mobileApps = computed<MobileAppLinks | null>(
+    () => page.props.shop?.mobile_apps ?? null,
+);
+
+const hasMobileApps = computed(() =>
+    Boolean(mobileApps.value?.play_store || mobileApps.value?.app_store),
 );
 
 const sellerContact = computed(() =>
@@ -101,6 +110,44 @@ const trustPoints = [
                             >seluruh Indonesia</span
                         >
                     </p>
+
+                    <div v-if="hasMobileApps" class="mt-6">
+                        <p class="text-xs font-semibold text-foreground">
+                            Unduh Aplikasi
+                        </p>
+                        <div class="mt-2.5 flex flex-wrap items-center gap-2.5">
+                            <a
+                                v-if="mobileApps?.play_store"
+                                :href="mobileApps.play_store"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="Dapatkan OceanMall di Google Play"
+                                class="inline-block rounded-[6px] transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+                            >
+                                <img
+                                    src="/images/badges/google-play.svg"
+                                    alt="Dapatkan di Google Play"
+                                    class="block h-10 w-auto"
+                                    loading="lazy"
+                                />
+                            </a>
+                            <a
+                                v-if="mobileApps?.app_store"
+                                :href="mobileApps.app_store"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="Download OceanMall di App Store"
+                                class="inline-block rounded-[6px] transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+                            >
+                                <img
+                                    src="/images/badges/app-store.svg"
+                                    alt="Download di App Store"
+                                    class="block h-10 w-auto"
+                                    loading="lazy"
+                                />
+                            </a>
+                        </div>
+                    </div>
                 </div>
                 <div class="space-y-8">
                     <div>

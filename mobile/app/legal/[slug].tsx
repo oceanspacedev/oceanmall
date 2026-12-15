@@ -3,7 +3,6 @@ import { Screen } from '@/components/screen';
 import { Text } from '@/components/ui/text';
 import { LEGAL_DOCS, LEGAL_IS_DRAFT, isLegalSlug } from '@/lib/legal-content';
 import { formatDate } from '@/lib/format';
-import { FileQuestionMark } from 'lucide-react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 import { useBottomPad } from '@/components/safe-area-view';
@@ -23,7 +22,7 @@ export default function LegalScreen() {
     return (
       <Screen title="Halaman tidak ditemukan">
         <EmptyState
-          icon={FileQuestionMark}
+          illustration="load-error"
           title="Halaman tidak ditemukan"
           message="Halaman yang kamu cari tidak tersedia."
           actionLabel="Kembali"

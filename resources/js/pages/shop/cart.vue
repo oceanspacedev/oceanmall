@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { ShoppingBag, Trash2 } from 'lucide-vue-next';
+import { Trash2 } from 'lucide-vue-next';
 import { computed } from 'vue';
 import AppPageHeader from '@/components/shop/app-page-header.vue';
 import Container from '@/components/shop/container.vue';
@@ -151,7 +151,7 @@ function confirmClear(): void {
             v-if="isEmpty"
             title="Keranjang masih kosong"
             description="Yuk belanja dulu, produkmu muncul di sini."
-            :icon="ShoppingBag"
+            illustration="cart-empty"
             class="py-20"
         >
             <template #action>

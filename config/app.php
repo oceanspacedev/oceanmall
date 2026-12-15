@@ -142,4 +142,19 @@ return [
         'last_name' => env('ADMIN_LAST_NAME', 'OceanMall'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Mobile app store links
+    |--------------------------------------------------------------------------
+    |
+    | Shown as download badges in the storefront footer. A badge whose URL is
+    | empty or not http(s) is hidden (HandleInertiaRequests).
+    |
+    */
+
+    'mobile_apps' => [
+        'play_store' => env('PLAY_STORE_URL'),
+        'app_store' => env('APP_STORE_URL'),
+    ],
+
 ];

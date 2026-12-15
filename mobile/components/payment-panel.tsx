@@ -17,6 +17,7 @@ import { expiredPaymentMessage } from '@/lib/order-helpers';
 import { guideFor, qrisGuide, type PaymentGuide } from '@/lib/payment-guides';
 import { qrisFileName, qrisMerchantName } from '@/lib/qris';
 import { toast } from '@/lib/toast';
+import { cn } from '@/lib/utils';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Clock, Download, ExternalLink } from 'lucide-react-native';
@@ -124,8 +125,8 @@ export function PaymentPanel({
     return (
       <View
         accessibilityRole="alert"
-        className="flex-row items-center gap-2 rounded-md bg-om-sale-soft px-3 py-2.5">
-        <Icon as={Clock} size={15} className="text-om-sale" />
+        className="flex-row items-center gap-2 rounded-lg bg-om-sale-soft px-3 py-2.5">
+        <Icon as={Clock} size={16} strokeWidth={1.5} className="text-om-sale" />
         <Text className="flex-1 text-[12px] leading-4 text-om-sale-text">
           {expiredPaymentMessage(canRetry, 'panel')}
         </Text>
@@ -136,14 +137,33 @@ export function PaymentPanel({
   return (
     <View>
       {countdown && !compact ? (
-        <View className="mb-3 rounded-md bg-om-warning-soft px-3 py-2.5">
+        <View
+          className={cn(
+            'mb-4 rounded-lg px-3 py-2.5',
+            countdown.urgent ? 'bg-om-sale-soft' : 'bg-om-surface'
+          )}>
           <View className="flex-row items-center gap-2">
-            <Icon as={Clock} size={15} className="text-om-warning" />
-            <Text className="text-[12px] font-semibold text-om-warning">Bayar dalam</Text>
+            <Icon
+              as={Clock}
+              size={16}
+              strokeWidth={1.5}
+              className={countdown.urgent ? 'text-om-sale-text' : 'text-muted-foreground'}
+            />
+            <Text
+              className={cn(
+                'flex-1 text-[12px] font-medium',
+                countdown.urgent ? 'text-om-sale-text' : 'text-muted-foreground'
+              )}>
+              Bayar dalam
+            </Text>
             <Countdown state={countdown} />
           </View>
           {payment.expiry_date ? (
-            <Text className="mt-1.5 text-[12px] text-om-warning">
+            <Text
+              className={cn(
+                'mt-1 text-[12px]',
+                countdown.urgent ? 'text-om-sale-text' : 'text-muted-foreground'
+              )}>
               Batas bayar {formatDateTime(payment.expiry_date)}
             </Text>
           ) : null}
@@ -156,7 +176,7 @@ export function PaymentPanel({
       </Text>
 
       {va !== '' ? (
-        <View className="mt-2 rounded-md border border-border bg-om-surface p-3">
+        <View className="mt-2 rounded-lg border border-border bg-om-surface p-4">
           {/* The copy button sits on the label row so the number gets the full width, and the
               number shrinks instead of wrapping mid-digit (360dp phones, larger font sizes). */}
           <View className="flex-row items-center justify-between gap-2">
@@ -170,19 +190,19 @@ export function PaymentPanel({
             minimumFontScale={0.7}
             maxFontSizeMultiplier={1.3}
             style={{ fontVariant: ['tabular-nums'] }}
-            className="mt-1 text-[20px] font-semibold tracking-wide text-foreground">
+            className="mt-1.5 text-[20px] font-semibold tracking-wide text-foreground">
             {va}
           </Text>
         </View>
       ) : null}
 
       {payment.amount && !compact && qris === '' ? (
-        <View className="mt-2 flex-row items-center justify-between rounded-md border border-border bg-om-surface p-3">
+        <View className="mt-3 flex-row items-center justify-between rounded-lg border border-border bg-om-surface p-4">
           <View>
             <Text className="text-[12px] text-muted-foreground">Total pembayaran</Text>
             <Text
               style={{ fontVariant: ['tabular-nums'] }}
-              className="mt-0.5 text-[18px] font-bold text-om-navy">
+              className="mt-0.5 text-[18px] font-semibold text-om-navy">
               {formatMoney(payment.amount, currency)}
             </Text>
           </View>
@@ -191,16 +211,17 @@ export function PaymentPanel({
       ) : null}
 
       {qris !== '' ? (
-        <View className="mt-3 items-center rounded-md border border-border bg-white p-4">
+        <View className="mt-3 items-center rounded-lg border border-border bg-om-surface p-4">
           {merchant ? (
-            <Text className="mb-2 text-center text-[13px] font-bold text-foreground">
+            <Text className="mb-3 text-center text-[14px] font-semibold text-foreground">
               {merchant}
             </Text>
           ) : null}
           <View
             accessible
             accessibilityRole="image"
-            accessibilityLabel={merchant ? `Kode QRIS ${merchant}` : 'Kode QRIS'}>
+            accessibilityLabel={merchant ? `Kode QRIS ${merchant}` : 'Kode QRIS'}
+            className="rounded-lg border border-border bg-white p-3">
             {/* The quiet zone keeps the saved PNG scannable on its own. */}
             <QRCode
               value={qris}
@@ -211,32 +232,32 @@ export function PaymentPanel({
               }}
             />
           </View>
-          {payment.amount ? (
+          {payment.amount && !compact ? (
             <Text
               style={{ fontVariant: ['tabular-nums'] }}
-              className="mt-2 text-[18px] font-bold text-om-navy">
+              className="mt-3 text-[18px] font-semibold text-om-navy">
               {formatMoney(payment.amount, currency)}
             </Text>
           ) : null}
-          <Text className="mt-2 text-center text-[12px] leading-4 text-muted-foreground">
+          <Text className="mt-3 text-center text-[12px] leading-4 text-muted-foreground">
             Scan QRIS dari aplikasi m-banking atau e-wallet kamu.
           </Text>
           {Platform.OS !== 'web' ? (
             <Button
               variant="outline"
               loading={savingQr}
-              className="mt-3 min-h-11 rounded-md border-om-navy"
+              className="mt-3 min-h-11 rounded-lg border-om-navy"
               onPress={() => void saveQr()}>
-              <Icon as={Download} size={14} className="text-om-navy" />
-              <Text className="font-bold text-om-navy">Simpan QRIS</Text>
+              <Icon as={Download} size={16} strokeWidth={1.5} className="text-om-navy" />
+              <Text className="font-semibold text-om-navy">Simpan QRIS</Text>
             </Button>
           ) : null}
         </View>
       ) : null}
 
       {!compact && guides.length > 0 ? (
-        <View className="mt-4">
-          <Text role="heading" aria-level={3} className="text-[13px] font-bold">
+        <View className="mt-4 border-t border-dashed border-border pt-4">
+          <Text role="heading" aria-level={3} className="text-[13px] font-semibold">
             Cara bayar
           </Text>
           <Accordion type="single" collapsible defaultValue={guides[0].title} className="mt-1">
@@ -270,10 +291,10 @@ export function PaymentPanel({
         <Button
           variant="outline"
           loading={opening}
-          className="mt-3 min-h-11 rounded-md border-om-navy"
+          className="mt-3 min-h-11 rounded-lg border-om-navy"
           onPress={() => void openPage()}>
-          <Icon as={ExternalLink} size={14} className="text-om-navy" />
-          <Text className="font-bold text-om-navy">Buka halaman bayar</Text>
+          <Icon as={ExternalLink} size={16} strokeWidth={1.5} className="text-om-navy" />
+          <Text className="font-semibold text-om-navy">Buka halaman bayar</Text>
         </Button>
       ) : null}
     </View>

@@ -28,7 +28,6 @@ import {
   destinationRegion,
   errorMessage,
   findPlacedOrder,
-  resendVerificationEmail,
   serverNow,
   type Cart,
   type CheckoutPayload,
@@ -129,7 +128,7 @@ function destinationOf(
 const TOAST_OFFSET = 104;
 
 export default function CheckoutScreen() {
-  const { user, refresh: refreshAuth } = useAuth();
+  const { user } = useAuth();
   const { applyCart } = useCart();
   const router = useRouter();
   const navigation = useNavigation();
@@ -156,7 +155,6 @@ export default function CheckoutScreen() {
   const [busyRate, setBusyRate] = useState<string | null>(null);
   /** The saved address being applied, for the same reason. */
   const [busyAddress, setBusyAddress] = useState<number | null>(null);
-  const [verifyBusy, setVerifyBusy] = useState<'resend' | 'check' | null>(null);
   /** Errors that belong to the address section: shown above "Simpan & hitung ongkir". */
   const [addressError, setAddressError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<AddressField, string>>>({});
@@ -887,48 +885,6 @@ export default function CheckoutScreen() {
     <ErrorBanner message={addressError} className="mx-0 mb-3 mt-0" />
   ) : null;
 
-  const emailVerified = Boolean(user?.email_verified_at);
-
-  async function handleResendVerification() {
-    if (verifyBusy) {
-      return;
-    }
-    setVerifyBusy('resend');
-    try {
-      const res = await resendVerificationEmail();
-      toast.show({
-        tone: 'success',
-        message: res.message || 'Email verifikasi berhasil dikirim ulang.',
-        bottomOffset: TOAST_OFFSET,
-      });
-    } catch (e) {
-      toast.show({
-        tone: 'error',
-        message: errorMessage(e, 'Gagal mengirim ulang email verifikasi.'),
-        bottomOffset: TOAST_OFFSET,
-      });
-    } finally {
-      setVerifyBusy(null);
-    }
-  }
-
-  async function handleCheckVerification() {
-    if (verifyBusy) {
-      return;
-    }
-    setVerifyBusy('check');
-    try {
-      await refreshAuth();
-      toast.show({
-        tone: 'info',
-        message: 'Status verifikasi diperbarui.',
-        bottomOffset: TOAST_OFFSET,
-      });
-    } finally {
-      setVerifyBusy(null);
-    }
-  }
-
   const body = (
     <>
       <ScrollView
@@ -940,36 +896,6 @@ export default function CheckoutScreen() {
         // handled by the KeyboardAvoider around this body. Using both on iOS would adjust
         // twice and leave a blank gap.
         automaticallyAdjustKeyboardInsets>
-        {user && !emailVerified ? (
-          <View className="mx-4 mt-3 rounded-md bg-om-warning-soft p-3.5">
-            <Text className="text-[14px] font-bold text-om-warning">Email belum terverifikasi</Text>
-            <Text className="mt-1 text-[12px] leading-4 text-om-warning">
-              Cek kotak masuk ({user.email}) lalu klik tautan verifikasi sebelum membuat pesanan.
-            </Text>
-            <View className="mt-3 flex-row flex-wrap gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                loading={verifyBusy === 'resend'}
-                disabled={verifyBusy !== null}
-                onPress={() => void handleResendVerification()}
-                className="min-h-10 rounded-md border-om-navy bg-white px-3">
-                <Text className="text-[12px] font-bold text-om-navy">Kirim ulang verifikasi</Text>
-              </Button>
-              <Button
-                variant="default"
-                size="sm"
-                loading={verifyBusy === 'check'}
-                disabled={verifyBusy !== null}
-                onPress={() => void handleCheckVerification()}
-                className="min-h-10 rounded-md px-3">
-                <Text className="text-[12px] font-bold text-white">
-                  Sudah verifikasi? Cek status
-                </Text>
-              </Button>
-            </View>
-          </View>
-        ) : null}
         {/* Address */}
         <Section
           title="Alamat pengiriman"
@@ -1510,9 +1436,9 @@ export default function CheckoutScreen() {
         {/* Breakdown */}
         <Section title="Rincian pembayaran" icon={Receipt}>
           {review ? (
-            <View className="mb-2 rounded-md border border-border px-2.5 py-2">
+            <View className="mb-3 rounded-lg border border-border bg-om-surface p-3">
               <Text className="text-[12px] font-medium text-muted-foreground">Dikirim ke</Text>
-              <Text className="mt-1 text-[13px] font-bold">
+              <Text className="mt-1 text-[13px] font-semibold">
                 {review.receiver}
                 <Text className="text-[12px] font-normal text-muted-foreground">
                   {review.phone ? ` · ${review.phone}` : ''}
@@ -1528,7 +1454,7 @@ export default function CheckoutScreen() {
             </View>
           ) : null}
           {checkout.cart.coupon_code ? (
-            <View className="mb-1 flex-row items-center justify-between rounded-md border border-border bg-secondary/40 px-2.5 py-1.5">
+            <View className="mb-2 flex-row items-center justify-between rounded-lg border border-border bg-om-surface px-3 py-2">
               <Text className="flex-1 text-[12px] font-medium text-foreground" numberOfLines={1}>
                 Kupon: {checkout.cart.coupon_code}
                 {discount <= 0 ? ' (belum memenuhi syarat)' : ''}
@@ -1570,7 +1496,7 @@ export default function CheckoutScreen() {
               valueClassName={checkout.shipping_option ? undefined : 'text-muted-foreground'}
             />
           )}
-          <View className="my-1.5 h-px bg-border" />
+          <View className="my-2 border-t border-dashed border-border" />
           {priceLoading ? (
             <SummaryRowSkeleton label="Total tagihan" strong />
           ) : (
@@ -1589,7 +1515,7 @@ export default function CheckoutScreen() {
             ) : (
               <Text
                 style={{ fontVariant: ['tabular-nums'] }}
-                className="text-[18px] font-bold text-om-navy"
+                className="text-[18px] font-semibold text-om-navy"
                 numberOfLines={1}>
                 {formatMoney(payable, currency)}
               </Text>
@@ -1599,8 +1525,8 @@ export default function CheckoutScreen() {
             disabled={!canPlace}
             loading={busy === 'order'}
             onPress={() => void placeOrder()}
-            className="min-h-11 rounded-md px-6">
-            <Text className="text-[14px] font-medium">Buat pesanan</Text>
+            className="min-h-11 rounded-lg px-6">
+            <Text className="text-[14px] font-semibold">Buat pesanan</Text>
           </Button>
         </View>
         {/* One slot for the hint and the trust line, so the bar never changes height. */}
@@ -1616,7 +1542,12 @@ export default function CheckoutScreen() {
             </Text>
           ) : (
             <>
-              <Icon as={ShieldCheck} size={11} className="text-muted-foreground" />
+              <Icon
+                as={ShieldCheck}
+                size={14}
+                strokeWidth={1.5}
+                className="text-muted-foreground"
+              />
               <Text className="text-[12px] text-muted-foreground">
                 {chosenMethod?.driver === 'manual' ||
                 !(checkout.payment_methods ?? []).some((m) => m.driver !== 'manual')

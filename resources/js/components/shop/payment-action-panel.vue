@@ -3,14 +3,18 @@ import { computed } from 'vue';
 import PaymentInstructionsPanel from '@/components/shop/payment-instructions-panel.vue';
 import type { PaymentInstructions } from '@/components/shop/payment-instructions-panel.vue';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import type { PaymentAction } from '@/types/shop';
 
-const props = defineProps<{
-    action: PaymentAction;
-    /** Passed to the VA / QR panel, shown once its deadline has passed. */
-    expiredMessage?: string;
-}>();
+const props = withDefaults(
+    defineProps<{
+        action: PaymentAction;
+        /** Passed to the VA / QR panel, shown once its deadline has passed. */
+        expiredMessage?: string;
+        /** Passed to the VA / QR panel: false when the page already shows the status. */
+        showStatusBadge?: boolean;
+    }>(),
+    { expiredMessage: undefined, showStatusBadge: true },
+);
 
 const instructions = computed<PaymentInstructions | null>(() =>
     props.action.kind === 'instructions' || props.action.kind === 'qr'
@@ -70,30 +74,29 @@ const methodNote = computed<string | null>(() => {
         v-if="instructions"
         :payment="instructions"
         :expired-message="expiredMessage"
+        :show-status-badge="showStatusBadge"
     />
 
-    <Card
+    <div
         v-else-if="redirectUrl"
-        class="gap-0 rounded-md border-border bg-muted py-0 shadow-none"
+        class="flex flex-col gap-3 rounded-xl border border-border bg-card p-5"
     >
-        <CardContent class="flex flex-col gap-3 p-4">
-            <p class="text-[13px] text-foreground">
-                Selesaikan pembayaran di halaman pembayaran.
-            </p>
-            <p v-if="redirectExpiry" class="text-[12px] text-muted-foreground">
-                Berlaku hingga {{ redirectExpiry }}
-            </p>
-            <Button as-child size="xl">
-                <a :href="redirectUrl" rel="noopener noreferrer">
-                    Lanjutkan pembayaran
-                </a>
-            </Button>
-        </CardContent>
-    </Card>
+        <p class="text-[13px] text-foreground">
+            Selesaikan pembayaran di halaman pembayaran
+        </p>
+        <p v-if="redirectExpiry" class="text-[12px] text-muted-foreground">
+            Batas bayar {{ redirectExpiry }}
+        </p>
+        <Button as-child size="xl" class="rounded-lg">
+            <a :href="redirectUrl" rel="noopener noreferrer">
+                Lanjutkan pembayaran
+            </a>
+        </Button>
+    </div>
 
     <p
         v-else-if="methodNote"
-        class="text-[13px] whitespace-pre-line text-muted-foreground"
+        class="text-[13px] leading-5 whitespace-pre-line text-muted-foreground"
     >
         {{ methodNote }}
     </p>

@@ -10,7 +10,16 @@ import { cn } from '@/lib/utils';
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { useIsFocused } from 'expo-router';
-import { Check, ChevronRight, Copy, Minus, Plus, type LucideIcon } from 'lucide-react-native';
+import {
+  ArrowUpDown,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Minus,
+  Plus,
+  type LucideIcon,
+} from 'lucide-react-native';
 import {
   isValidElement,
   useCallback,
@@ -20,7 +29,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Platform, Pressable, View, type AccessibilityActionEvent } from 'react-native';
+import {
+  ActionSheetIOS,
+  Alert,
+  Platform,
+  Pressable,
+  View,
+  type AccessibilityActionEvent,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /**
@@ -189,23 +205,25 @@ export function OptionCard({
       accessibilityState={{ checked: selected, disabled: Boolean(disabled), busy: loading }}
       android_ripple={ripple.row}
       className={cn(
-        'mb-2 flex-row items-center gap-3 overflow-hidden rounded-md border p-3 last:mb-0 active:opacity-80',
+        'mb-2 flex-row items-center gap-3 overflow-hidden rounded-lg border p-3 last:mb-0 active:opacity-80',
         selected ? 'border-om-navy bg-om-navy-soft' : 'border-border bg-white',
         disabled && disabledDim && 'opacity-50'
       )}>
       {icon ? (
-        <View className="size-10 items-center justify-center rounded-sm bg-om-surface">{icon}</View>
+        <View className="h-10 w-12 items-center justify-center rounded-md border border-border bg-white">
+          {icon}
+        </View>
       ) : null}
       <View className="min-w-0 flex-1">
         {badge ? (
           <View className="flex-row flex-wrap items-center gap-1.5">
-            <Text className="shrink text-[14px] font-semibold" numberOfLines={1}>
+            <Text className="shrink text-[14px] font-medium" numberOfLines={1}>
               {title}
             </Text>
             {badge}
           </View>
         ) : (
-          <Text className="text-[14px] font-semibold" numberOfLines={1}>
+          <Text className="text-[14px] font-medium" numberOfLines={1}>
             {title}
           </Text>
         )}
@@ -410,9 +428,10 @@ export function SummaryRow({
         {label}
       </Text>
       <Text
+        style={{ fontVariant: ['tabular-nums'] }}
         className={cn(
           'shrink text-right text-[13px]',
-          strong ? 'text-[15px] font-extrabold text-om-navy' : 'font-medium',
+          strong ? 'text-[15px] font-semibold text-om-navy' : 'font-medium',
           valueClassName
         )}>
         {value}
@@ -442,8 +461,8 @@ export function CopyButton({ value, label = 'Salin' }: { value: string; label?: 
         setCopied(true);
         announce('Tersalin');
       }}
-      className="flex-row items-center gap-1 overflow-hidden rounded-sm bg-om-navy-soft px-2 py-1.5 active:opacity-70">
-      <Icon as={copied ? Check : Copy} size={13} strokeWidth={1.75} className="text-om-navy" />
+      className="flex-row items-center gap-1 overflow-hidden rounded-md bg-om-navy-soft px-2.5 py-1.5 active:opacity-70">
+      <Icon as={copied ? Check : Copy} size={14} strokeWidth={1.5} className="text-om-navy" />
       <Text className="text-[12px] font-medium text-om-navy">{copied ? 'Tersalin' : label}</Text>
     </Pressable>
   );
@@ -457,45 +476,65 @@ const SORTS: [SortKey, string][] = [
   ['price_desc', 'Termahal'],
 ];
 
-/** "N produk" counter with sort chips, used on top of product lists. */
+/** Result count and current sort, used on top of product lists. */
 export function SortBar({
   total,
   value,
   onChange,
-  label,
 }: {
   total?: number | null;
   value: SortKey;
   onChange: (value: SortKey) => void;
-  label?: ReactNode;
 }) {
+  const selectedLabel = SORTS.find(([key]) => key === value)?.[1] ?? SORTS[0][1];
+
+  function openSortOptions() {
+    const options = SORTS.map(([, label]) => label);
+    const chooseSort = (index: number) => {
+      const selected = SORTS[index]?.[0];
+      if (selected) {
+        onChange(selected);
+      }
+    };
+
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: 'Urutkan produk',
+          message: `Urutan saat ini: ${selectedLabel}`,
+          options: [...options, 'Batal'],
+          cancelButtonIndex: options.length,
+          userInterfaceStyle: 'light',
+        },
+        chooseSort
+      );
+      return;
+    }
+
+    Alert.alert('Urutkan produk', `Urutan saat ini: ${selectedLabel}`, [
+      ...SORTS.map(([key, label]) => ({
+        text: label,
+        onPress: () => onChange(key),
+      })),
+    ]);
+  }
+
   return (
-    <View className="border-b border-border bg-white px-4 pb-3 pt-3">
-      <Text className="mb-2.5 text-[12px] text-muted-foreground">
-        {label ?? `${total ?? 0} produk`}
+    <View className="flex-row items-center justify-between gap-3 border-b border-border bg-white px-4 py-2.5">
+      <Text className="flex-1 text-[13px] font-semibold text-foreground" numberOfLines={1}>
+        {`${total ?? 0} produk`}
       </Text>
-      <View accessibilityRole="radiogroup" className="flex-row gap-2">
-        {SORTS.map(([key, text]) => (
-          <Pressable
-            key={key}
-            accessibilityRole="button"
-            accessibilityState={{ selected: value === key }}
-            hitSlop={{ top: 6, bottom: 6 }}
-            onPress={() => onChange(key)}
-            className={cn(
-              'min-h-9 justify-center rounded-md border px-3.5 py-1.5 active:opacity-70',
-              value === key ? 'border-om-navy bg-om-navy-soft' : 'border-border bg-white'
-            )}>
-            <Text
-              className={cn(
-                'text-[12px]',
-                value === key ? 'font-bold text-om-navy' : 'text-foreground'
-              )}>
-              {text}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Urutkan produk, saat ini ${selectedLabel}`}
+        accessibilityHint="Pilih urutan produk"
+        onPress={openSortOptions}
+        className="min-h-10 flex-row items-center gap-1.5 rounded-md border border-border bg-white px-2.5 active:bg-accent">
+        <Icon as={ArrowUpDown} size={14} className="text-om-navy" />
+        <Text className="text-[12px] font-medium text-foreground">Urutkan:</Text>
+        <Text className="text-[12px] font-bold text-om-navy">{selectedLabel}</Text>
+        <Icon as={ChevronDown} size={14} className="text-muted-foreground" />
+      </Pressable>
     </View>
   );
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Lock } from 'lucide-vue-next';
+import { ShieldCheck } from 'lucide-vue-next';
 import { ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { useStripeElements } from '@/composables/useStripeElements';
@@ -34,22 +34,25 @@ async function pay(): Promise<void> {
     <div class="flex flex-col gap-4">
         <div ref="mount" class="min-h-[240px]" />
 
-        <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
+        <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
 
-        <div class="flex flex-col gap-3 border-t border-border pt-5">
+        <div
+            class="flex flex-col gap-3 border-t border-dashed border-input pt-4"
+        >
             <div class="flex items-center justify-between gap-4">
                 <div v-if="total !== undefined" class="flex flex-col">
                     <span class="text-xs text-muted-foreground"
                         >Total {{ totalTaxLabel }}</span
                     >
                     <span
-                        class="text-lg font-semibold tracking-tight text-foreground"
+                        class="text-[20px] font-semibold text-[var(--om-navy)] tabular-nums"
                         >{{ formatMoney(total, currency) }}</span
                     >
                 </div>
                 <Button
                     type="button"
                     size="xl"
+                    class="h-11 rounded-lg px-6"
                     :disabled="submitting"
                     @click="pay"
                 >
@@ -59,8 +62,8 @@ async function pay(): Promise<void> {
             <p
                 class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
             >
-                <Lock class="size-3" aria-hidden="true" />
-                Aman &amp; terenkripsi
+                <ShieldCheck class="size-3.5 stroke-[1.5]" aria-hidden="true" />
+                Transaksi aman dan terenkripsi
             </p>
         </div>
     </div>

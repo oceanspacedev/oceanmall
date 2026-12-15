@@ -112,6 +112,17 @@ export function CatalogList({
     void load();
   }, [load]);
 
+  // A failed first page is retried once the connection is back, so the screen does not keep
+  // showing "offline" over a working network.
+  const wasOffline = useRef(offline);
+  useEffect(() => {
+    const recovered = wasOffline.current && !offline;
+    wasOffline.current = offline;
+    if (recovered && error) {
+      retry();
+    }
+  }, [offline, error, retry]);
+
   async function loadMore(isRetry = false) {
     if (
       !meta ||

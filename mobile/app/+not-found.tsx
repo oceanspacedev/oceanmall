@@ -1,7 +1,6 @@
 import { EmptyState } from '@/components/empty-state';
 import { Screen } from '@/components/screen';
 import { useRouter } from 'expo-router';
-import { FileQuestion } from 'lucide-react-native';
 
 export default function NotFoundScreen() {
   const router = useRouter();
@@ -9,7 +8,7 @@ export default function NotFoundScreen() {
   return (
     <Screen title="Halaman tidak ditemukan">
       <EmptyState
-        icon={FileQuestion}
+        illustration="load-error"
         title="Halaman tidak ditemukan"
         message="Halaman yang kamu cari tidak ada atau sudah dipindahkan."
         actionLabel="Ke beranda"

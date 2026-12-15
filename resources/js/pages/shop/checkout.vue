@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { Check, ChevronRight, Lock, ShoppingBag, Truck } from 'lucide-vue-next';
+import {
+    Banknote,
+    Check,
+    ChevronRight,
+    CreditCard,
+    Landmark,
+    QrCode,
+    ShieldCheck,
+    ShoppingBag,
+    Truck,
+} from 'lucide-vue-next';
 import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue';
 import type { Component } from 'vue';
 import AuthTextField from '@/components/auth/auth-text-field.vue';
@@ -674,6 +684,39 @@ function paymentDisabledReason(method: CheckoutPaymentOption): string | null {
     }
 
     return null;
+}
+
+// One line under each method, the same wording as the app (mobile/app/checkout.tsx).
+function isQrisMethod(method: CheckoutPaymentOption): boolean {
+    return /qris/i.test(method.title) || method.payment_type === 'qris';
+}
+
+function paymentMethodSubtitle(method: CheckoutPaymentOption): string | null {
+    if (method.driver === 'manual') {
+        return method.description?.trim() || null;
+    }
+
+    if (isQrisMethod(method)) {
+        return 'Scan dari aplikasi bank atau e-wallet mana saja';
+    }
+
+    if (method.driver === 'stripe') {
+        return 'Kartu kredit atau debit';
+    }
+
+    return 'Verifikasi otomatis setelah transfer';
+}
+
+function paymentMethodFallbackIcon(method: CheckoutPaymentOption): Component {
+    if (isQrisMethod(method)) {
+        return QrCode;
+    }
+
+    if (method.driver === 'stripe') {
+        return CreditCard;
+    }
+
+    return method.driver === 'manual' ? Banknote : Landmark;
 }
 
 // Any driver other than Shopper's manual one takes the payment online.
@@ -1532,20 +1575,15 @@ const steps = [
 
                 <template v-else>
                     <div class="flex flex-col gap-5">
-                        <div>
-                            <h2
-                                class="text-base font-semibold tracking-tight text-foreground"
-                            >
-                                Metode pembayaran
-                            </h2>
-                            <p class="text-sm text-muted-foreground">
-                                Semua transaksi aman dan terenkripsi.
-                            </p>
-                        </div>
+                        <h2
+                            class="text-[16px] font-semibold tracking-tight text-foreground"
+                        >
+                            Metode pembayaran
+                        </h2>
 
                         <p
                             v-if="paymentForm.errors.payment_method_id"
-                            class="text-xs text-red-600"
+                            class="text-xs text-destructive"
                         >
                             {{ paymentForm.errors.payment_method_id }}
                         </p>
@@ -1568,7 +1606,7 @@ const steps = [
                         <template v-else>
                             <RadioGroup
                                 v-model="selectedPaymentMethodValue"
-                                class="flex flex-col gap-1"
+                                class="flex flex-col gap-2"
                             >
                                 <SelectableCard
                                     v-for="method in paymentOptions"
@@ -1578,35 +1616,71 @@ const steps = [
                                     :disabled="
                                         Boolean(paymentDisabledReason(method))
                                     "
-                                    class="items-center px-3 py-3"
+                                    class="items-center rounded-lg px-4 py-3 has-[[data-state=checked]]:border-[var(--om-navy)] has-[[data-state=checked]]:bg-[var(--om-navy)]/[0.04]"
                                 >
-                                    <div
-                                        class="flex items-center justify-between gap-6"
-                                    >
-                                        <span
-                                            class="text-sm font-medium text-foreground"
-                                            >{{ method.title }}</span
+                                    <div class="flex items-center gap-3">
+                                        <div
+                                            class="flex h-9 w-12 shrink-0 items-center justify-center rounded-md border border-border bg-white p-1.5"
                                         >
-                                        <img
-                                            v-if="method.logo"
-                                            :src="method.logo!"
-                                            :alt="method.title"
-                                            class="h-5 w-auto object-cover"
-                                        />
+                                            <img
+                                                v-if="method.logo"
+                                                :src="method.logo!"
+                                                :alt="method.title"
+                                                class="max-h-6 max-w-full object-contain"
+                                            />
+                                            <component
+                                                :is="
+                                                    paymentMethodFallbackIcon(
+                                                        method,
+                                                    )
+                                                "
+                                                v-else
+                                                class="size-4 stroke-[1.5] text-muted-foreground"
+                                                aria-hidden="true"
+                                            />
+                                        </div>
+                                        <div class="min-w-0 flex-1">
+                                            <span
+                                                class="block text-[14px] font-medium text-foreground"
+                                                >{{ method.title }}</span
+                                            >
+                                            <p
+                                                v-if="
+                                                    paymentDisabledReason(
+                                                        method,
+                                                    )
+                                                "
+                                                class="mt-0.5 text-[12px] text-destructive"
+                                            >
+                                                {{
+                                                    paymentDisabledReason(
+                                                        method,
+                                                    )
+                                                }}
+                                            </p>
+                                            <p
+                                                v-else-if="
+                                                    paymentMethodSubtitle(
+                                                        method,
+                                                    )
+                                                "
+                                                class="mt-0.5 text-[12px] text-muted-foreground"
+                                            >
+                                                {{
+                                                    paymentMethodSubtitle(
+                                                        method,
+                                                    )
+                                                }}
+                                            </p>
+                                        </div>
                                     </div>
-                                    <p
-                                        v-if="paymentDisabledReason(method)"
-                                        class="mt-1 text-xs text-destructive"
-                                    >
-                                        {{ paymentDisabledReason(method) }}
-                                    </p>
                                 </SelectableCard>
                             </RadioGroup>
 
                             <section
                                 v-if="confirmation"
                                 aria-label="Periksa pengiriman"
-                                class="flex flex-col gap-3 rounded-md border border-border p-4 text-sm"
+                                class="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 p-4 text-[13px]"
                             >
                                 <div class="flex flex-col gap-1">
                                     <div
@@ -1621,7 +1695,7 @@ const steps = [
                                             type="button"
                                             variant="link"
                                             size="sm"
-                                            class="h-auto px-0 text-muted-foreground"
+                                            class="h-auto px-0 text-[12px] font-medium text-[var(--om-navy)]"
                                             @click="goToStep(1)"
                                         >
                                             Ubah alamat
@@ -1658,7 +1732,9 @@ const steps = [
                                     </p>
                                 </div>
 
-                                <Separator />
+                                <div
+                                    class="border-t border-dashed border-input"
+                                />
 
                                 <div class="flex flex-col gap-1">
                                     <div
@@ -1673,7 +1749,7 @@ const steps = [
                                             type="button"
                                             variant="link"
                                             size="sm"
-                                            class="h-auto px-0 text-muted-foreground"
+                                            class="h-auto px-0 text-[12px] font-medium text-[var(--om-navy)]"
                                             @click="goToStep(2)"
                                         >
                                             Ubah kurir
@@ -1707,7 +1783,7 @@ const steps = [
                                             >
                                         </span>
                                         <span
-                                            class="font-medium text-foreground"
+                                            class="font-medium text-foreground tabular-nums"
                                             >{{
                                                 rate.amount > 0
                                                     ? formatMoney(
@@ -1727,7 +1803,7 @@ const steps = [
                             >
                                 <div class="flex items-center gap-3">
                                     <h3
-                                        class="text-xs font-medium tracking-wider text-muted-foreground uppercase"
+                                        class="text-[13px] font-medium text-muted-foreground"
                                     >
                                         Detail kartu
                                     </h3>
@@ -1752,8 +1828,9 @@ const steps = [
                             </div>
 
                             <template v-if="canPlaceOrder">
-                                <div class="flex flex-col gap-3 pt-2">
-                                    <Separator />
+                                <div
+                                    class="flex flex-col gap-3 border-t border-dashed border-input pt-4"
+                                >
                                     <div
                                         class="flex items-center justify-between gap-4"
                                     >
@@ -1763,7 +1840,7 @@ const steps = [
                                                 >Total {{ totalTaxLabel }}</span
                                             >
                                             <span
-                                                class="text-lg font-semibold text-foreground"
+                                                class="text-[20px] font-semibold text-[var(--om-navy)] tabular-nums"
                                                 >{{
                                                     formatMoney(total, currency)
                                                 }}</span
@@ -1772,6 +1849,7 @@ const steps = [
                                         <Button
                                             type="button"
                                             size="xl"
+                                            class="h-11 rounded-lg px-6"
                                             :disabled="paymentForm.processing"
                                             @click="placeOrder"
                                         >
@@ -1787,11 +1865,11 @@ const steps = [
                                     <p
                                         class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
                                     >
-                                        <Lock
-                                            class="size-3"
+                                        <ShieldCheck
+                                            class="size-3.5 stroke-[1.5]"
                                             aria-hidden="true"
                                         />
-                                        Aman &amp; terenkripsi
+                                        Transaksi aman dan terenkripsi
                                     </p>
                                 </div>
                             </template>

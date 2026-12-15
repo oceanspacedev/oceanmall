@@ -229,11 +229,12 @@ const canCheckStatus = computed(
 );
 const checkingPayment = ref(false);
 let recheckQueued = false;
-const shippingPrice = computed(() =>
-    props.summary?.shipping ??
-    (props.shipments.length > 0
-        ? props.shipments.reduce((sum, s) => sum + s.cost, 0)
-        : (props.order.shipping_option?.price ?? 0)),
+const shippingPrice = computed(
+    () =>
+        props.summary?.shipping ??
+        (props.shipments.length > 0
+            ? props.shipments.reduce((sum, s) => sum + s.cost, 0)
+            : (props.order.shipping_option?.price ?? 0)),
 );
 const itemsTotal = computed(
     () =>
@@ -261,7 +262,9 @@ const returnEvidence = ref<File[]>([]);
 const returnSubmitting = ref(false);
 const returnError = ref<string | null>(null);
 const returnQuantities = ref<Record<number, number>>(
-    Object.fromEntries(props.order.items.map((item) => [item.id, item.quantity])),
+    Object.fromEntries(
+        props.order.items.map((item) => [item.id, item.quantity]),
+    ),
 );
 
 const flashError = computed(() => {
@@ -295,7 +298,12 @@ function thumbnail(item: OrderItem): string | null {
 }
 
 function itemProductSlug(item: OrderItem): string | null {
-    return item.product_slug ?? item.product?.slug ?? item.product?.product?.slug ?? null;
+    return (
+        item.product_slug ??
+        item.product?.slug ??
+        item.product?.product?.slug ??
+        null
+    );
 }
 
 function formatDate(value: string): string {
@@ -366,7 +374,9 @@ const canConfirmReceived = computed(() => {
         props.order.shipping_status !== 'delivered' &&
         (props.order.payment_status === 'paid' || Boolean(props.isCod)) &&
         live.length > 0 &&
-        live.some((shipment) => shipment.status.toLowerCase() !== 'delivered') &&
+        live.some(
+            (shipment) => shipment.status.toLowerCase() !== 'delivered',
+        ) &&
         live.every(
             (shipment) =>
                 shipment.status.toLowerCase() !== 'returned' &&
@@ -483,7 +493,8 @@ function cancelOrder(): void {
                 showCancelForm.value = false;
             },
             onError: (errors) => {
-                cancelError.value = errors.cancel ?? 'Gagal membatalkan pesanan.';
+                cancelError.value =
+                    errors.cancel ?? 'Gagal membatalkan pesanan.';
             },
             onFinish: () => {
                 cancellingOrder.value = false;
@@ -516,7 +527,8 @@ function submitPaymentProof(): void {
                 proofFile.value = null;
             },
             onError: (errors) => {
-                proofError.value = errors.proof ?? 'Gagal mengunggah bukti transfer.';
+                proofError.value =
+                    errors.proof ?? 'Gagal mengunggah bukti transfer.';
             },
             onFinish: () => {
                 uploadingProof.value = false;
@@ -558,7 +570,10 @@ function submitReturn(): void {
                 returnDescription.value = '';
             },
             onError: (errors) => {
-                returnError.value = errors.return ?? Object.values(errors)[0] ?? 'Gagal mengajukan retur.';
+                returnError.value =
+                    errors.return ??
+                    Object.values(errors)[0] ??
+                    'Gagal mengajukan retur.';
             },
             onFinish: () => {
                 returnSubmitting.value = false;
@@ -608,8 +623,14 @@ function submitReturn(): void {
                 <OrderStatusBadge :status="order.status" type="order" />
             </template>
             <template v-else>
-                <OrderStatusBadge :status="order.payment_status" type="payment" />
-                <OrderStatusBadge :status="order.shipping_status" type="shipping" />
+                <OrderStatusBadge
+                    :status="order.payment_status"
+                    type="payment"
+                />
+                <OrderStatusBadge
+                    :status="order.shipping_status"
+                    type="shipping"
+                />
             </template>
         </div>
         <Button variant="outline" size="sm" as-child>
@@ -646,96 +667,87 @@ function submitReturn(): void {
         <AlertDescription>{{ flashSuccess }}</AlertDescription>
     </Alert>
 
-    <Card
+    <div
         v-if="pendingPayment || canRetryPayment"
-        class="mt-5 gap-0 overflow-hidden py-0 shadow-none"
+        class="mt-5 flex flex-col gap-3"
     >
-        <div
-            class="border-b border-[var(--om-warning)]/20 bg-[var(--om-warning-soft)] px-4 py-3"
+        <Alert
+            v-if="paymentError"
+            variant="destructive"
+            class="py-2 text-[12px]"
         >
-            <h3 class="text-[13px] font-semibold text-[var(--om-warning)]">
+            <AlertDescription>{{ paymentError }}</AlertDescription>
+        </Alert>
+        <Alert v-else-if="flashInfo" variant="info" class="py-2 text-[12px]">
+            <AlertDescription>{{ flashInfo }}</AlertDescription>
+        </Alert>
+        <Alert
+            v-else-if="flashSuccess"
+            variant="success"
+            class="py-2 text-[12px]"
+        >
+            <AlertDescription>{{ flashSuccess }}</AlertDescription>
+        </Alert>
+
+        <PaymentActionPanel
+            v-if="pendingPayment"
+            :action="pendingPayment"
+            :expired-message="expiredPaymentMessage(Boolean(canRetryPayment))"
+        />
+        <section
+            v-else
+            class="flex flex-col gap-2 rounded-xl border border-border bg-card p-5"
+        >
+            <h3 class="text-[14px] font-semibold text-foreground">
                 Menunggu pembayaran
             </h3>
-            <p class="mt-0.5 text-[11px] text-[var(--om-warning)]/80">
-                Bayar dulu supaya pesanan bisa diproses & dikirim.
-            </p>
-        </div>
-        <CardContent class="flex flex-col gap-3 p-3.5">
-            <Alert
-                v-if="paymentError"
-                variant="destructive"
-                class="py-2 text-[12px]"
-            >
-                <AlertDescription>{{ paymentError }}</AlertDescription>
-            </Alert>
-            <Alert
-                v-else-if="flashInfo"
-                variant="info"
-                class="py-2 text-[12px]"
-            >
-                <AlertDescription>{{ flashInfo }}</AlertDescription>
-            </Alert>
-            <Alert
-                v-else-if="flashSuccess"
-                variant="success"
-                class="py-2 text-[12px]"
-            >
-                <AlertDescription>{{ flashSuccess }}</AlertDescription>
-            </Alert>
-            <PaymentActionPanel
-                v-if="pendingPayment"
-                :action="pendingPayment"
-                :expired-message="expiredPaymentMessage(Boolean(canRetryPayment))"
-            />
-            <p
-                v-else-if="canRetryPayment"
-                class="text-[13px] text-muted-foreground"
-            >
+            <p class="text-[13px] text-muted-foreground">
                 Instruksi pembayaran belum siap. Ketuk tombol di bawah untuk
                 membuatnya.
             </p>
-            <div class="flex flex-col gap-2 sm:flex-row">
-                <Button
-                    v-if="canCheckStatus"
-                    type="button"
-                    size="xl"
-                    class="flex-1"
-                    :disabled="checkingPayment"
-                    @click="syncPayment()"
-                >
-                    {{
-                        checkingPayment
-                            ? 'Mengecek…'
-                            : 'Sudah bayar? Cek status'
-                    }}
-                </Button>
-                <Button
-                    v-if="canRetryPayment && paymentNeedsRenewal"
-                    type="button"
-                    variant="outline"
-                    size="xl"
-                    class="flex-1"
-                    :disabled="retryingPayment"
-                    @click="retryPayment"
-                >
-                    {{
-                        retryingPayment
-                            ? 'Memproses…'
-                            : pendingPayment
-                              ? 'Buat ulang pembayaran'
-                              : 'Bayar sekarang'
-                    }}
-                </Button>
-            </div>
-        </CardContent>
-    </Card>
+        </section>
 
-    <Card
+        <div class="flex flex-col gap-2 sm:flex-row">
+            <Button
+                v-if="canCheckStatus"
+                type="button"
+                size="xl"
+                :variant="
+                    canRetryPayment && paymentNeedsRenewal
+                        ? 'outline'
+                        : 'default'
+                "
+                class="flex-1 rounded-lg"
+                :disabled="checkingPayment"
+                @click="syncPayment()"
+            >
+                {{ checkingPayment ? 'Mengecek…' : 'Sudah bayar? Cek status' }}
+            </Button>
+            <Button
+                v-if="canRetryPayment && paymentNeedsRenewal"
+                type="button"
+                size="xl"
+                class="flex-1 rounded-lg"
+                :disabled="retryingPayment"
+                @click="retryPayment"
+            >
+                {{
+                    retryingPayment
+                        ? 'Memproses…'
+                        : pendingPayment
+                          ? 'Buat ulang pembayaran'
+                          : 'Bayar sekarang'
+                }}
+            </Button>
+        </div>
+    </div>
+
+    <section
         v-else-if="offlinePayment"
-        class="mt-5 gap-0 overflow-hidden py-0 shadow-none"
+        class="mt-5 flex flex-col gap-3 rounded-xl border border-border bg-card p-5"
     >
-        <div class="border-b border-border bg-muted/40 px-4 py-3">
-            <h3 class="text-[13px] font-semibold text-foreground">
+        <div>
+            <h3 class="text-[14px] font-semibold text-foreground">
                 Informasi pembayaran
             </h3>
             <p
@@ -745,12 +757,19 @@ function submitReturn(): void {
                 {{ offlinePaymentTitle }}
             </p>
         </div>
-        <CardContent class="p-3.5">
-            <PaymentActionPanel :action="offlinePayment" />
-        </CardContent>
-    </Card>
+        <PaymentActionPanel :action="offlinePayment" />
+    </section>
 
-    <div v-if="canConfirmReceived || canCancel || canRequestReturn || (order.shipping_status === 'delivered' && order.status !== 'completed')" class="mt-4 flex flex-wrap items-center gap-3">
+    <div
+        v-if="
+            canConfirmReceived ||
+            canCancel ||
+            canRequestReturn ||
+            (order.shipping_status === 'delivered' &&
+                order.status !== 'completed')
+        "
+        class="mt-4 flex flex-wrap items-center gap-3"
+    >
         <Button
             v-if="canConfirmReceived"
             type="button"
@@ -780,38 +799,68 @@ function submitReturn(): void {
         </Button>
     </div>
     <Alert
-        v-if="order.shipping_status === 'delivered' && order.status !== 'completed'"
+        v-if="
+            order.shipping_status === 'delivered' &&
+            order.status !== 'completed'
+        "
         variant="info"
         class="mt-4 py-2 text-[12px]"
     >
         <AlertDescription>
-            Paket sudah diterima · Menunggu konfirmasi penyelesaian pembayaran oleh toko.
+            Paket sudah diterima · Menunggu konfirmasi penyelesaian pembayaran
+            oleh toko.
         </AlertDescription>
     </Alert>
     <p v-if="receivedError" class="mt-2 text-sm text-destructive">
         {{ receivedError }}
     </p>
 
-    <Card v-if="showCancelForm && canCancel" class="mt-4 gap-0 py-0 shadow-none">
+    <Card
+        v-if="showCancelForm && canCancel"
+        class="mt-4 gap-0 py-0 shadow-none"
+    >
         <CardContent class="space-y-3 p-4">
-            <p class="text-sm font-medium text-foreground">Konfirmasi pembatalan pesanan</p>
+            <p class="text-sm font-medium text-foreground">
+                Konfirmasi pembatalan pesanan
+            </p>
             <input
                 v-model="cancelReason"
                 type="text"
                 placeholder="Alasan pembatalan (opsional)"
                 class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
             />
-            <p v-if="cancelError" class="text-sm text-destructive">{{ cancelError }}</p>
+            <p v-if="cancelError" class="text-sm text-destructive">
+                {{ cancelError }}
+            </p>
             <div class="flex gap-2">
-                <Button type="button" variant="destructive" size="sm" :disabled="cancellingOrder" @click="cancelOrder">
-                    {{ cancellingOrder ? 'Membatalkan…' : 'Ya, batalkan pesanan' }}
+                <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    :disabled="cancellingOrder"
+                    @click="cancelOrder"
+                >
+                    {{
+                        cancellingOrder
+                            ? 'Membatalkan…'
+                            : 'Ya, batalkan pesanan'
+                    }}
                 </Button>
-                <Button type="button" variant="outline" size="sm" @click="showCancelForm = false">Tutup</Button>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    @click="showCancelForm = false"
+                    >Tutup</Button
+                >
             </div>
         </CardContent>
     </Card>
 
-    <Card v-if="canUploadPaymentProof || (paymentProofs?.length ?? 0) > 0" class="mt-5 gap-0 py-0 shadow-none">
+    <Card
+        v-if="canUploadPaymentProof || (paymentProofs?.length ?? 0) > 0"
+        class="mt-5 gap-0 py-0 shadow-none"
+    >
         <CardHeader class="p-4 pb-2">
             <CardTitle class="text-sm">Bukti Transfer Bank Manual</CardTitle>
         </CardHeader>
@@ -823,49 +872,156 @@ function submitReturn(): void {
                     class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs"
                 >
                     <div>
-                        <p class="font-medium">{{ proof.original_name }} · {{ PROOF_STATUS_LABELS[proof.status] ?? proof.status }}</p>
-                        <p v-if="proof.verification_notes" class="text-muted-foreground">{{ proof.verification_notes }}</p>
+                        <p class="font-medium">
+                            {{ proof.original_name }} ·
+                            {{
+                                PROOF_STATUS_LABELS[proof.status] ??
+                                proof.status
+                            }}
+                        </p>
+                        <p
+                            v-if="proof.verification_notes"
+                            class="text-muted-foreground"
+                        >
+                            {{ proof.verification_notes }}
+                        </p>
                     </div>
-                    <a :href="proof.file_url" target="_blank" class="underline text-primary">Lihat bukti</a>
+                    <a
+                        :href="proof.file_url"
+                        target="_blank"
+                        class="text-primary underline"
+                        >Lihat bukti</a
+                    >
                 </div>
             </div>
-            <form v-if="canUploadPaymentProof" class="grid gap-3 sm:grid-cols-2" @submit.prevent="submitPaymentProof">
-                <input v-model="proofSenderBank" type="text" placeholder="Bank pengirim (mis. BCA)" class="rounded-md border border-border bg-background px-3 py-2 text-sm" />
-                <input v-model="proofSenderName" type="text" placeholder="Nama pemilik rekening" class="rounded-md border border-border bg-background px-3 py-2 text-sm" />
-                <input v-model.number="proofAmount" type="number" placeholder="Nominal transfer" class="rounded-md border border-border bg-background px-3 py-2 text-sm" />
-                <input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf" class="text-sm" @change="(e) => proofFile = (e.target as HTMLInputElement).files?.[0] ?? null" />
-                <p v-if="proofError" class="text-sm text-destructive sm:col-span-2">{{ proofError }}</p>
+            <form
+                v-if="canUploadPaymentProof"
+                class="grid gap-3 sm:grid-cols-2"
+                @submit.prevent="submitPaymentProof"
+            >
+                <input
+                    v-model="proofSenderBank"
+                    type="text"
+                    placeholder="Bank pengirim (mis. BCA)"
+                    class="rounded-md border border-border bg-background px-3 py-2 text-sm"
+                />
+                <input
+                    v-model="proofSenderName"
+                    type="text"
+                    placeholder="Nama pemilik rekening"
+                    class="rounded-md border border-border bg-background px-3 py-2 text-sm"
+                />
+                <input
+                    v-model.number="proofAmount"
+                    type="number"
+                    placeholder="Nominal transfer"
+                    class="rounded-md border border-border bg-background px-3 py-2 text-sm"
+                />
+                <input
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,.pdf"
+                    class="text-sm"
+                    @change="
+                        (e) =>
+                            (proofFile =
+                                (e.target as HTMLInputElement).files?.[0] ??
+                                null)
+                    "
+                />
+                <p
+                    v-if="proofError"
+                    class="text-sm text-destructive sm:col-span-2"
+                >
+                    {{ proofError }}
+                </p>
                 <div class="sm:col-span-2">
                     <Button type="submit" size="sm" :disabled="uploadingProof">
-                        {{ uploadingProof ? 'Mengunggah…' : 'Unggah bukti transfer' }}
+                        {{
+                            uploadingProof
+                                ? 'Mengunggah…'
+                                : 'Unggah bukti transfer'
+                        }}
                     </Button>
                 </div>
             </form>
         </CardContent>
     </Card>
 
-    <Card v-if="showReturnForm || (returnRequests?.length ?? 0) > 0" class="mt-5 gap-0 py-0 shadow-none">
+    <Card
+        v-if="showReturnForm || (returnRequests?.length ?? 0) > 0"
+        class="mt-5 gap-0 py-0 shadow-none"
+    >
         <CardHeader class="p-4 pb-2">
             <CardTitle class="text-sm">Retur / Garansi (RMA)</CardTitle>
         </CardHeader>
         <CardContent class="space-y-4 p-4 pt-2">
             <div v-if="returnRequests?.length" class="space-y-2">
-                <div v-for="ret in returnRequests" :key="ret.id" class="rounded-md border border-border px-3 py-2 text-xs">
-                    <p class="font-medium">RMA #{{ ret.id }} · {{ ret.reason }} ({{ RETURN_STATUS_LABELS[ret.status] ?? ret.status }})</p>
-                    <p v-if="ret.resolution_notes" class="text-muted-foreground">{{ ret.resolution_notes }}</p>
-                    <ul v-if="ret.evidence_urls.length" class="mt-1 flex flex-wrap gap-2">
-                        <li v-for="(url, index) in ret.evidence_urls" :key="url">
-                            <a :href="url" target="_blank" rel="noopener" class="underline text-primary">Bukti retur {{ index + 1 }}</a>
+                <div
+                    v-for="ret in returnRequests"
+                    :key="ret.id"
+                    class="rounded-md border border-border px-3 py-2 text-xs"
+                >
+                    <p class="font-medium">
+                        RMA #{{ ret.id }} · {{ ret.reason }} ({{
+                            RETURN_STATUS_LABELS[ret.status] ?? ret.status
+                        }})
+                    </p>
+                    <p
+                        v-if="ret.resolution_notes"
+                        class="text-muted-foreground"
+                    >
+                        {{ ret.resolution_notes }}
+                    </p>
+                    <ul
+                        v-if="ret.evidence_urls.length"
+                        class="mt-1 flex flex-wrap gap-2"
+                    >
+                        <li
+                            v-for="(url, index) in ret.evidence_urls"
+                            :key="url"
+                        >
+                            <a
+                                :href="url"
+                                target="_blank"
+                                rel="noopener"
+                                class="text-primary underline"
+                                >Bukti retur {{ index + 1 }}</a
+                            >
                         </li>
                     </ul>
                 </div>
             </div>
-            <div v-if="showReturnForm && canRequestReturn" class="space-y-3 border-t border-border pt-3">
-                <input v-model="returnReason" type="text" placeholder="Alasan retur" class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" />
-                <textarea v-model="returnDescription" rows="2" placeholder="Jelaskan kondisi barang" class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm" />
-                <div v-for="item in order.items" :key="item.id" class="flex items-center justify-between gap-2 text-xs">
-                    <span class="truncate">{{ item.name }} (Maks {{ item.quantity }})</span>
-                    <input v-model.number="returnQuantities[item.id]" type="number" min="0" :max="item.quantity" class="w-20 rounded border border-border px-2 py-1 text-right" />
+            <div
+                v-if="showReturnForm && canRequestReturn"
+                class="space-y-3 border-t border-border pt-3"
+            >
+                <input
+                    v-model="returnReason"
+                    type="text"
+                    placeholder="Alasan retur"
+                    class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+                />
+                <textarea
+                    v-model="returnDescription"
+                    rows="2"
+                    placeholder="Jelaskan kondisi barang"
+                    class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+                />
+                <div
+                    v-for="item in order.items"
+                    :key="item.id"
+                    class="flex items-center justify-between gap-2 text-xs"
+                >
+                    <span class="truncate"
+                        >{{ item.name }} (Maks {{ item.quantity }})</span
+                    >
+                    <input
+                        v-model.number="returnQuantities[item.id]"
+                        type="number"
+                        min="0"
+                        :max="item.quantity"
+                        class="w-20 rounded border border-border px-2 py-1 text-right"
+                    />
                 </div>
                 <div class="flex flex-col gap-1 text-sm">
                     <label for="return_evidence">Bukti retur (opsional)</label>
@@ -875,15 +1031,33 @@ function submitReturn(): void {
                         accept=".jpg,.jpeg,.png,.webp,.pdf"
                         multiple
                         aria-describedby="return_evidence_limit"
-                        @change="(event) => returnEvidence = Array.from((event.target as HTMLInputElement).files ?? [])"
+                        @change="
+                            (event) =>
+                                (returnEvidence = Array.from(
+                                    (event.target as HTMLInputElement).files ??
+                                        [],
+                                ))
+                        "
                     />
-                    <p id="return_evidence_limit" class="text-xs text-muted-foreground">
+                    <p
+                        id="return_evidence_limit"
+                        class="text-xs text-muted-foreground"
+                    >
                         Maksimal 5 berkas, 5 MB per berkas.
                     </p>
                 </div>
-                <p v-if="returnError" class="text-sm text-destructive">{{ returnError }}</p>
-                <Button type="button" size="sm" :disabled="returnSubmitting" @click="submitReturn">
-                    {{ returnSubmitting ? 'Mengirim…' : 'Kirim pengajuan retur' }}
+                <p v-if="returnError" class="text-sm text-destructive">
+                    {{ returnError }}
+                </p>
+                <Button
+                    type="button"
+                    size="sm"
+                    :disabled="returnSubmitting"
+                    @click="submitReturn"
+                >
+                    {{
+                        returnSubmitting ? 'Mengirim…' : 'Kirim pengajuan retur'
+                    }}
                 </Button>
             </div>
         </CardContent>
@@ -974,7 +1148,12 @@ function submitReturn(): void {
                     >
                         <dt class="text-muted-foreground">Diskon kupon</dt>
                         <dd class="text-emerald-600">
-                            -{{ formatMoney(summary!.discount, order.currency_code) }}
+                            -{{
+                                formatMoney(
+                                    summary!.discount,
+                                    order.currency_code,
+                                )
+                            }}
                         </dd>
                     </div>
                     <div
@@ -982,7 +1161,11 @@ function submitReturn(): void {
                         class="flex justify-between"
                     >
                         <dt class="text-muted-foreground">
-                            {{ summary?.tax_inclusive ? 'Pajak (termasuk PPN)' : 'Pajak' }}
+                            {{
+                                summary?.tax_inclusive
+                                    ? 'Pajak (termasuk PPN)'
+                                    : 'Pajak'
+                            }}
                         </dt>
                         <dd class="text-[var(--om-navy)]">
                             {{
@@ -999,7 +1182,9 @@ function submitReturn(): void {
                     >
                         <dt class="text-muted-foreground">Sudah direfund</dt>
                         <dd class="text-[var(--om-navy)]">
-                            -{{ formatMoney(refundedTotal!, order.currency_code) }}
+                            -{{
+                                formatMoney(refundedTotal!, order.currency_code)
+                            }}
                         </dd>
                     </div>
                     <Separator />
@@ -1102,13 +1287,17 @@ function submitReturn(): void {
 
                 <div
                     v-if="
-                        ((shipment.awb || shipment.tracking_number) && shipment.can_track !== false) ||
+                        ((shipment.awb || shipment.tracking_number) &&
+                            shipment.can_track !== false) ||
                         shipment.tracking_history.length
                     "
                     class="mt-4"
                 >
                     <Button
-                        v-if="(shipment.awb || shipment.tracking_number) && shipment.can_track !== false"
+                        v-if="
+                            (shipment.awb || shipment.tracking_number) &&
+                            shipment.can_track !== false
+                        "
                         type="button"
                         :disabled="trackingShipmentId === shipment.id"
                         variant="outline"
@@ -1191,7 +1380,11 @@ function submitReturn(): void {
                 <div class="min-w-0 flex-1">
                     <Link
                         v-if="itemProductSlug(item)"
-                        :href="shop.product.url({ product: itemProductSlug(item)! })"
+                        :href="
+                            shop.product.url({
+                                product: itemProductSlug(item)!,
+                            })
+                        "
                         class="line-clamp-2 text-sm font-medium text-[var(--om-navy)] hover:underline"
                     >
                         {{ item.name }}

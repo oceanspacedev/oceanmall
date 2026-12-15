@@ -4,9 +4,9 @@ import { ToastHost } from '@/components/ui/toast';
 import { announce } from '@/lib/a11y';
 import { API_URL } from '@/lib/config';
 import { COLORS } from '@/lib/theme';
-import { CircleCheck, WifiOff } from 'lucide-react-native';
+import { CircleCheck, RefreshCw, WifiOff } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, Pressable, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export const OFFLINE_COPY = {
@@ -14,6 +14,8 @@ export const OFFLINE_COPY = {
   message: 'Kamu sedang offline',
   /** Text of the in-flow strip under the status bar. */
   banner: 'Tidak ada koneksi internet',
+  /** Second line of the strip: what the person can do about it. */
+  hint: 'Periksa Wi-Fi atau data seluler',
   retry: 'Coba lagi',
   retrying: 'Memeriksa…',
   stillOffline: 'Masih belum tersambung',
@@ -282,7 +284,7 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   }, [retrying]);
 
   const stripVisible = offline || recovered;
-  const stripTop = Math.max(insets.top, 8);
+  const stripTop = Math.max(insets.top, 4) + 2;
 
   // The strip floats over the top of the app instead of sitting in flow. In flow it shrank the
   // navigator by its own height, and on Android the native stack screens did not follow
@@ -295,14 +297,6 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
     () => (stripVisible ? { ...insets, top: Math.max(stripHeight, insets.top) } : insets),
     [insets, stripVisible, stripHeight]
   );
-  const stripPosition = {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 10,
-    elevation: 10,
-  } as const;
 
   return (
     <View style={{ flex: 1 }}>
@@ -313,30 +307,32 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
         <View
           accessibilityLiveRegion="polite"
           onLayout={(event) => setStripHeight(event.nativeEvent.layout.height)}
-          style={{
-            ...stripPosition,
-            backgroundColor: COLORS.warning,
-            paddingTop: stripTop,
-            paddingBottom: 8,
-            paddingHorizontal: 16,
-          }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Icon as={WifiOff} size={16} color={COLORS.white} />
+          style={[styles.strip, styles.stripOffline, { paddingTop: stripTop }]}>
+          <View style={styles.row}>
+            <Icon as={WifiOff} size={13} strokeWidth={2.2} color={COLORS.white} />
             <Text
-              className="ml-2.5 flex-1 text-[13px] font-bold text-white"
-              maxFontSizeMultiplier={1.2}>
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
+              style={[styles.title, styles.titleFill]}>
               {OFFLINE_COPY.banner}
             </Text>
             <Pressable
               role="button"
               disabled={retrying}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              android_ripple={{ color: 'rgba(255,255,255,0.25)' }}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              android_ripple={{ color: 'rgba(255,255,255,0.28)', borderless: false }}
               onPress={() => void retry()}
-              className="ml-3 overflow-hidden rounded-full border border-white/70 px-3 py-1 active:opacity-70">
-              <Text className="text-[13px] font-bold text-white" maxFontSizeMultiplier={1.2}>
-                {retrying ? OFFLINE_COPY.retrying : OFFLINE_COPY.retry}
-              </Text>
+              className="rounded-full active:opacity-70">
+              <View style={[styles.retry, retrying && styles.retryPressed]}>
+                {retrying ? (
+                  <ActivityIndicator size="small" color={COLORS.white} style={styles.spinner} />
+                ) : (
+                  <Icon as={RefreshCw} size={11} strokeWidth={2.2} color={COLORS.white} />
+                )}
+                <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={styles.retryLabel}>
+                  {retrying ? OFFLINE_COPY.retrying : OFFLINE_COPY.retry}
+                </Text>
+              </View>
             </Pressable>
           </View>
         </View>
@@ -344,18 +340,10 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
         <View
           accessibilityLiveRegion="polite"
           onLayout={(event) => setStripHeight(event.nativeEvent.layout.height)}
-          style={{
-            ...stripPosition,
-            backgroundColor: COLORS.success,
-            paddingTop: stripTop,
-            paddingBottom: 8,
-            paddingHorizontal: 16,
-          }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Icon as={CircleCheck} size={16} color={COLORS.white} />
-            <Text
-              className="ml-2.5 flex-1 text-[13px] font-bold text-white"
-              maxFontSizeMultiplier={1.2}>
+          style={[styles.strip, styles.stripOnline, { paddingTop: stripTop }]}>
+          <View style={[styles.row, styles.rowCentered]}>
+            <Icon as={CircleCheck} size={13} strokeWidth={2.2} color={COLORS.white} />
+            <Text maxFontSizeMultiplier={1.2} style={styles.title}>
               {OFFLINE_COPY.recovered}
             </Text>
           </View>
@@ -365,3 +353,63 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
     </View>
   );
 }
+
+/**
+ * Layout for the offline / back-online strip. Both states share the padding and the row height, so
+ * the bar does not change size when the connection comes back. Only COLORS and white overlays.
+ */
+const styles = StyleSheet.create({
+  strip: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 10,
+    elevation: 10,
+    paddingBottom: 6,
+    paddingHorizontal: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(255,255,255,0.16)',
+  },
+  stripOffline: { backgroundColor: COLORS.warning },
+  stripOnline: { backgroundColor: COLORS.success },
+  row: {
+    minHeight: 26,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  rowCentered: {
+    justifyContent: 'center',
+  },
+  title: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '600',
+    color: COLORS.white,
+  },
+  titleFill: {
+    flex: 1,
+    marginRight: 4,
+  },
+  retry: {
+    minHeight: 24,
+    paddingHorizontal: 9,
+    borderRadius: 999,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.34)',
+  },
+  retryPressed: { opacity: 0.7 },
+  retryLabel: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: '600',
+    color: COLORS.white,
+  },
+  spinner: { transform: [{ scale: 0.62 }] },
+});

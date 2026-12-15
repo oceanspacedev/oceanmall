@@ -201,6 +201,12 @@ export type ShopSharedProps = {
     // Null while the legal pages are not published.
     legal: LegalLinks | null;
     seller: StoreIdentity;
+    mobile_apps?: MobileAppLinks;
+};
+
+export type MobileAppLinks = {
+    play_store: string | null;
+    app_store: string | null;
 };
 
 export type LegalLinks = {

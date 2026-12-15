@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Search as SearchIcon } from 'lucide-vue-next';
 import { onUnmounted, ref, watch } from 'vue';
 import AppPageHeader from '@/components/shop/app-page-header.vue';
 import Container from '@/components/shop/container.vue';
@@ -95,7 +94,8 @@ onUnmounted(() => {
                 v-if="products === null"
                 title="Mulai pencarian"
                 description="Ketik minimal 2 karakter untuk mencari produk, brand, atau kategori."
-                :icon="SearchIcon"
+                illustration="search-empty"
+                compact
                 class="py-10"
             />
 
@@ -103,7 +103,7 @@ onUnmounted(() => {
                 v-else-if="!products.data.length"
                 :title="`Tidak ada hasil untuk “${query}”`"
                 description="Periksa ejaan kata kunci atau coba cari nama brand dan kategori lain."
-                :icon="SearchIcon"
+                illustration="search-empty"
             >
                 <template #action>
                     <Button as-child variant="outline" size="xl">

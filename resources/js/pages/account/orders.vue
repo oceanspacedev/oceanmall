@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ShoppingBag } from 'lucide-vue-next';
 import { computed } from 'vue';
 import OrderStatusBadge from '@/components/account/order-status-badge.vue';
 import EmptyState from '@/components/shop/empty-state.vue';
@@ -118,8 +117,8 @@ function itemProductSlug(item: OrderItem): string | null {
 
 function shippingLabel(order: Order): string {
     if (order.shipping_status === 'delivered') {
-return 'Terkirim';
-}
+        return 'Terkirim';
+    }
 
     if (
         order.shipping_status === 'shipped' ||
@@ -136,8 +135,8 @@ return 'Terkirim';
     }
 
     if (order.status === 'completed') {
-return 'Selesai';
-}
+        return 'Selesai';
+    }
 
     if (
         (order.payment_status === 'pending' ||
@@ -181,7 +180,7 @@ return 'Selesai';
         v-if="!orders.data.length"
         title="Belum ada pesanan"
         description="Pesananmu akan muncul di sini setelah checkout."
-        :icon="ShoppingBag"
+        illustration="orders-empty"
         class="mt-10"
     >
         <template #action>
@@ -228,7 +227,9 @@ return 'Selesai';
                             />
                         </template>
                         <template v-else>
-                            <p class="text-[13px] font-semibold text-foreground">
+                            <p
+                                class="text-[13px] font-semibold text-foreground"
+                            >
                                 {{ shippingLabel(order) }}
                             </p>
                             <OrderStatusBadge

@@ -444,11 +444,7 @@ export default function SearchScreen() {
             refreshControl={<BrandRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
             ListHeaderComponent={
               <View className="mb-3">
-                <SortBar
-                  total={meta?.total ?? products.length}
-                  value={sort}
-                  onChange={setSort}
-                />
+                <SortBar total={meta?.total ?? products.length} value={sort} onChange={setSort} />
                 {error ? (
                   <ErrorBanner
                     message={error}

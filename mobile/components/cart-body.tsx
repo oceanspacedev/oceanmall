@@ -16,23 +16,12 @@ import { cartItemCount, useCart } from '@/lib/cart';
 import { withShownCart } from '@/lib/checkout-helpers';
 import { confirmAlert } from '@/lib/confirm';
 import { formatMoney, mediaUrl } from '@/lib/format';
-import { useNetwork } from '@/lib/network';
 import { ripple } from '@/lib/ripple';
 import { toast } from '@/lib/toast';
 import { useRefresh } from '@/lib/use-refresh';
 import { cn } from '@/lib/utils';
 import { useFocusEffect, useRouter, useScrollToTop, type Href } from 'expo-router';
-import {
-  ChevronRight,
-  CircleAlert,
-  ShieldCheck,
-  ShoppingCart,
-  Store,
-  Ticket,
-  Trash2,
-  WifiOff,
-  X,
-} from 'lucide-react-native';
+import { ChevronRight, ShieldCheck, Store, Ticket, Trash2, X } from 'lucide-react-native';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, View } from 'react-native';
 
@@ -93,7 +82,6 @@ export function ClearCartButton() {
 export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
   const { user } = useAuth();
   const { cart, applyCart, refresh } = useCart();
-  const { offline } = useNetwork();
   const router = useRouter();
   const scrollRef = useRef<ScrollView>(null);
   // Set by the first tap that leaves the cart; released when the cart regains focus, so a quick
@@ -295,8 +283,9 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
   } else if (loadError && lines.length === 0) {
     content = (
       <EmptyState
+        layout={inTabs ? 'tab' : 'screen'}
         tone="error"
-        icon={offline ? WifiOff : CircleAlert}
+        title="Keranjang belum bisa dimuat"
         message={loadError}
         actionLabel="Coba lagi"
         onAction={() => void load()}
@@ -306,7 +295,8 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
   } else if (lines.length === 0) {
     content = (
       <EmptyState
-        icon={ShoppingCart}
+        layout={inTabs ? 'tab' : 'screen'}
+        illustration="cart-empty"
         title="Wah, keranjangmu kosong"
         message="Yuk, isi dengan produk incaranmu dan nikmati promo hari ini."
         actionLabel="Mulai belanja"
@@ -335,7 +325,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
             <View className="flex-row items-center gap-2 border-b border-border px-4 py-3">
               <Icon as={Store} size={16} className="text-om-navy" />
               <Text className="flex-1 text-[14px] font-bold">OceanMall Official</Text>
-              <View className="flex-row items-center gap-1 rounded-sm bg-om-navy-soft px-1.5 py-0.5">
+              <View className="flex-row items-center gap-1 rounded-sm bg-om-navy-soft px-2 py-0.5">
                 <Icon as={ShieldCheck} size={12} className="text-om-navy" />
                 <Text className="text-[11px] font-bold text-om-navy">Resmi</Text>
               </View>
@@ -358,7 +348,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
           {/* Promo code */}
           <View className="mt-2 bg-white px-4 py-3">
             {cart?.coupon_code ? (
-              <View className="flex-row items-center gap-3 rounded-sm border border-dashed border-om-success bg-om-success-soft py-1.5 pl-3 pr-1">
+              <View className="flex-row items-center gap-3 rounded-md border border-dashed border-om-success bg-om-success-soft py-1.5 pl-3 pr-1">
                 <Icon as={Ticket} size={18} className="text-om-success" />
                 <View className="flex-1">
                   <Text className="text-[13px] font-bold text-om-success">
@@ -401,7 +391,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
                   className="flex-1"
                 />
                 <Button
-                  className="min-h-11 rounded-sm px-4"
+                  className="min-h-11 rounded-md px-4"
                   loading={couponBusy}
                   disabled={coupon.trim() === '' || lineBusy !== null}
                   onPress={() => void applyCoupon()}>
@@ -414,7 +404,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
                 onPress={() => setCouponOpen(true)}
                 android_ripple={ripple.row}
                 className="min-h-11 flex-row items-center gap-3 active:opacity-70">
-                <View className="size-9 items-center justify-center rounded-sm bg-om-navy-soft">
+                <View className="size-9 items-center justify-center rounded-md bg-om-navy-soft">
                   <Icon as={Ticket} size={18} className="text-om-navy" />
                 </View>
                 <Text className="flex-1 text-[14px] font-semibold">Pakai kode promo</Text>
@@ -463,8 +453,8 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
                 {formatMoney(totals?.total, cart?.currency)}
               </Text>
             </View>
-            <Button onPress={checkout} loading={updating} className="min-h-11 rounded-sm px-4">
-              <Text className="font-bold" maxFontSizeMultiplier={1.2}>
+            <Button onPress={checkout} loading={updating} className="min-h-11 rounded-md px-5">
+              <Text className="text-[14px] font-medium" maxFontSizeMultiplier={1.2}>
                 {user ? `Checkout (${count})` : 'Masuk & checkout'}
               </Text>
             </Button>
@@ -515,7 +505,7 @@ function CartLineRow({
       <View className="min-w-0 flex-1">
         <LineName name={line.name} href={href} onOpen={onOpen} />
         {line.variant ? (
-          <View className="mt-1 self-start rounded-sm bg-om-surface px-1.5 py-0.5">
+          <View className="mt-1 self-start rounded-sm bg-om-surface px-2 py-0.5">
             <Text className="text-[12px] text-muted-foreground">{line.variant}</Text>
           </View>
         ) : null}

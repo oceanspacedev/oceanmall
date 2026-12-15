@@ -75,7 +75,7 @@ export default function ResetPasswordScreen() {
             Silakan masuk kembali dengan kata sandi baru.
           </Text>
           <Button
-            className="mt-6 min-h-12 w-full rounded-sm"
+            className="mt-6 min-h-11 w-full rounded-md"
             onPress={() => router.replace('/login')}>
             <Text className="font-bold">Masuk</Text>
           </Button>
@@ -116,7 +116,7 @@ export default function ResetPasswordScreen() {
             loading={busy}
             disabled={!canSubmit}
             onPress={() => void submit()}
-            className="mt-4 min-h-12 rounded-sm">
+            className="mt-4 min-h-11 rounded-md">
             <Text className="font-bold">Simpan kata sandi baru</Text>
           </Button>
         </View>

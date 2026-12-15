@@ -29,7 +29,7 @@ import { toast } from '@/lib/toast';
 import { useRefresh } from '@/lib/use-refresh';
 import { cn } from '@/lib/utils';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { CircleAlert, MapPin, Pencil, Plus, Trash2, X } from 'lucide-react-native';
+import { MapPin, Pencil, Plus, Trash2, X } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useBottomPad } from '@/components/safe-area-view';
@@ -390,7 +390,6 @@ export default function AddressesScreen() {
       <Screen title="Daftar alamat">
         <EmptyState
           tone="error"
-          icon={CircleAlert}
           title="Alamat belum bisa dimuat"
           message={loadError}
           actionLabel="Coba lagi"
@@ -409,7 +408,7 @@ export default function AddressesScreen() {
         className="flex-1 bg-white"
         style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <View className="flex-row items-center justify-between border-b border-border px-4 py-3">
-          <Text className="text-[16px] font-extrabold">
+          <Text className="text-[16px] font-semibold">
             {editing ? 'Ubah alamat' : 'Tambah alamat'}
           </Text>
           <Pressable onPress={() => setFormOpen(false)} className="p-2" accessibilityLabel="Tutup">
@@ -498,7 +497,7 @@ export default function AddressesScreen() {
                   }
                 />
                 {destResults.length > 0 ? (
-                  <View className="mt-1 rounded-sm border border-border bg-om-surface">
+                  <View className="mt-1 rounded-md border border-border bg-om-surface">
                     {destResults.map((row) => (
                       <Pressable
                         key={row.id}
@@ -564,7 +563,7 @@ export default function AddressesScreen() {
             <Button
               loading={saving}
               onPress={() => void submitAddress()}
-              className="mt-2 min-h-12 rounded-sm">
+              className="mt-2 min-h-11 rounded-md">
               <Text className="font-bold">Simpan alamat</Text>
             </Button>
           </ScrollView>
@@ -577,7 +576,7 @@ export default function AddressesScreen() {
     return (
       <Screen title="Daftar alamat">
         <EmptyState
-          icon={MapPin}
+          illustration="addresses-empty"
           title="Belum ada alamat tersimpan"
           message="Tambahkan alamat pengiriman agar checkout lebih cepat."
           actionLabel="Tambah alamat baru"
@@ -630,7 +629,7 @@ export default function AddressesScreen() {
                   variant="outline"
                   disabled={busyId !== null}
                   onPress={() => openEdit(address)}
-                  className="min-h-11 rounded-sm px-3">
+                  className="min-h-11 rounded-md px-3">
                   <Icon as={Pencil} size={13} className="text-om-navy" />
                   <Text className="text-[12px] font-semibold text-om-navy">Ubah</Text>
                 </Button>
@@ -642,7 +641,7 @@ export default function AddressesScreen() {
                     disabled={busyId !== null}
                     onPress={() => void setDefault(address.id)}
                     accessibilityLabel={`Jadikan alamat ${address.first_name} ${address.last_name} sebagai alamat utama`}
-                    className="min-h-11 flex-1 rounded-sm border-om-navy">
+                    className="min-h-11 flex-1 rounded-md border-om-navy">
                     <Text className="text-[12px] font-bold text-om-navy">Jadikan utama</Text>
                   </Button>
                 ) : null}
@@ -652,7 +651,7 @@ export default function AddressesScreen() {
                   disabled={busyId !== null}
                   onPress={() => confirmRemove(address.id)}
                   accessibilityLabel={`Hapus alamat ${address.first_name} ${address.last_name}`}
-                  className="min-h-11 rounded-sm px-3">
+                  className="min-h-11 rounded-md px-3">
                   <Icon as={Trash2} size={13} className="text-destructive" />
                   <Text className="text-[12px] font-semibold text-destructive">Hapus</Text>
                 </Button>
@@ -662,7 +661,7 @@ export default function AddressesScreen() {
         })}
       </ScrollView>
       <StickyBar>
-        <Button onPress={openCreate} className="min-h-11 rounded-sm">
+        <Button onPress={openCreate} className="min-h-11 rounded-md">
           <Icon as={Plus} size={16} color={COLORS.white} />
           <Text className="font-bold">Tambah alamat baru</Text>
         </Button>

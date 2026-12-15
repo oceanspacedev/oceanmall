@@ -326,7 +326,74 @@ export type User = {
   email: string;
   phone_number?: string | null;
   email_verified_at?: string | null;
+  two_factor_enabled?: boolean;
+  two_factor_pending?: boolean;
 };
+
+export type TwoFactorStatus = {
+  enabled: boolean;
+  pending: boolean;
+  confirmed_at?: string | null;
+  recovery_codes_remaining: number;
+};
+
+export type TwoFactorSetup = TwoFactorStatus & {
+  secret: string;
+  otpauth_url: string;
+};
+
+export async function fetchTwoFactorStatus(): Promise<TwoFactorStatus> {
+  const res = await api<{ data: TwoFactorStatus }>('/auth/two-factor');
+  return res.data;
+}
+
+export async function enableTwoFactor(currentPassword: string): Promise<TwoFactorSetup> {
+  const res = await api<{ data: TwoFactorSetup }>('/auth/two-factor/enable', {
+    method: 'POST',
+    body: JSON.stringify({ current_password: currentPassword }),
+  });
+  return res.data;
+}
+
+export async function confirmTwoFactor(
+  code: string
+): Promise<TwoFactorStatus & { recovery_codes: string[] }> {
+  const res = await api<{ data: TwoFactorStatus & { recovery_codes: string[] } }>(
+    '/auth/two-factor/confirm',
+    {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }
+  );
+  return res.data;
+}
+
+export async function fetchRecoveryCodes(currentPassword: string): Promise<string[]> {
+  const res = await api<{ data: { recovery_codes: string[] } }>('/auth/two-factor/recovery-codes', {
+    method: 'POST',
+    body: JSON.stringify({ current_password: currentPassword }),
+  });
+  return res.data.recovery_codes;
+}
+
+export async function regenerateRecoveryCodes(currentPassword: string): Promise<string[]> {
+  const res = await api<{ data: { recovery_codes: string[] } }>(
+    '/auth/two-factor/recovery-codes/regenerate',
+    {
+      method: 'POST',
+      body: JSON.stringify({ current_password: currentPassword }),
+    }
+  );
+  return res.data.recovery_codes;
+}
+
+export async function disableTwoFactor(currentPassword: string): Promise<TwoFactorStatus> {
+  const res = await api<{ data: TwoFactorStatus }>('/auth/two-factor', {
+    method: 'DELETE',
+    body: JSON.stringify({ current_password: currentPassword }),
+  });
+  return res.data;
+}
 
 export async function resendVerificationEmail(): Promise<{ message: string }> {
   return api<{ message: string }>('/auth/email/verification-notification', {

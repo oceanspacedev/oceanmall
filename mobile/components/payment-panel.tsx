@@ -124,7 +124,7 @@ export function PaymentPanel({
     return (
       <View
         accessibilityRole="alert"
-        className="flex-row items-center gap-2 rounded-sm bg-om-sale-soft px-3 py-2.5">
+        className="flex-row items-center gap-2 rounded-md bg-om-sale-soft px-3 py-2.5">
         <Icon as={Clock} size={15} className="text-om-sale" />
         <Text className="flex-1 text-[12px] leading-4 text-om-sale-text">
           {expiredPaymentMessage(canRetry, 'panel')}
@@ -136,7 +136,7 @@ export function PaymentPanel({
   return (
     <View>
       {countdown && !compact ? (
-        <View className="mb-3 rounded-sm bg-om-warning-soft px-3 py-2.5">
+        <View className="mb-3 rounded-md bg-om-warning-soft px-3 py-2.5">
           <View className="flex-row items-center gap-2">
             <Icon as={Clock} size={15} className="text-om-warning" />
             <Text className="text-[12px] font-semibold text-om-warning">Bayar dalam</Text>
@@ -156,7 +156,7 @@ export function PaymentPanel({
       </Text>
 
       {va !== '' ? (
-        <View className="mt-2 rounded-sm border border-border bg-om-surface p-3">
+        <View className="mt-2 rounded-md border border-border bg-om-surface p-3">
           {/* The copy button sits on the label row so the number gets the full width, and the
               number shrinks instead of wrapping mid-digit (360dp phones, larger font sizes). */}
           <View className="flex-row items-center justify-between gap-2">
@@ -169,17 +169,20 @@ export function PaymentPanel({
             adjustsFontSizeToFit
             minimumFontScale={0.7}
             maxFontSizeMultiplier={1.3}
-            className="mt-1 text-[20px] font-extrabold tracking-wide text-foreground">
+            style={{ fontVariant: ['tabular-nums'] }}
+            className="mt-1 text-[20px] font-semibold tracking-wide text-foreground">
             {va}
           </Text>
         </View>
       ) : null}
 
       {payment.amount && !compact && qris === '' ? (
-        <View className="mt-2 flex-row items-center justify-between rounded-sm border border-border bg-om-surface p-3">
+        <View className="mt-2 flex-row items-center justify-between rounded-md border border-border bg-om-surface p-3">
           <View>
             <Text className="text-[12px] text-muted-foreground">Total pembayaran</Text>
-            <Text className="mt-0.5 text-[18px] font-extrabold text-om-navy">
+            <Text
+              style={{ fontVariant: ['tabular-nums'] }}
+              className="mt-0.5 text-[18px] font-bold text-om-navy">
               {formatMoney(payment.amount, currency)}
             </Text>
           </View>
@@ -188,7 +191,7 @@ export function PaymentPanel({
       ) : null}
 
       {qris !== '' ? (
-        <View className="mt-3 items-center rounded-sm border border-border bg-white p-4">
+        <View className="mt-3 items-center rounded-md border border-border bg-white p-4">
           {merchant ? (
             <Text className="mb-2 text-center text-[13px] font-bold text-foreground">
               {merchant}
@@ -209,7 +212,9 @@ export function PaymentPanel({
             />
           </View>
           {payment.amount ? (
-            <Text className="mt-2 text-[18px] font-extrabold text-om-navy">
+            <Text
+              style={{ fontVariant: ['tabular-nums'] }}
+              className="mt-2 text-[18px] font-bold text-om-navy">
               {formatMoney(payment.amount, currency)}
             </Text>
           ) : null}
@@ -220,7 +225,7 @@ export function PaymentPanel({
             <Button
               variant="outline"
               loading={savingQr}
-              className="mt-3 min-h-11 rounded-sm border-om-navy"
+              className="mt-3 min-h-11 rounded-md border-om-navy"
               onPress={() => void saveQr()}>
               <Icon as={Download} size={14} className="text-om-navy" />
               <Text className="font-bold text-om-navy">Simpan QRIS</Text>
@@ -265,7 +270,7 @@ export function PaymentPanel({
         <Button
           variant="outline"
           loading={opening}
-          className="mt-3 min-h-11 rounded-sm border-om-navy"
+          className="mt-3 min-h-11 rounded-md border-om-navy"
           onPress={() => void openPage()}>
           <Icon as={ExternalLink} size={14} className="text-om-navy" />
           <Text className="font-bold text-om-navy">Buka halaman bayar</Text>

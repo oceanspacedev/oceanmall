@@ -10,6 +10,7 @@ export default function NotFoundScreen() {
     <Screen title="Halaman tidak ditemukan">
       <EmptyState
         icon={FileQuestion}
+        title="Halaman tidak ditemukan"
         message="Halaman yang kamu cari tidak ada atau sudah dipindahkan."
         actionLabel="Ke beranda"
         onAction={() =>

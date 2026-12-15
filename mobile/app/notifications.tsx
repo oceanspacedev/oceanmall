@@ -18,7 +18,6 @@ import { cn } from '@/lib/utils';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
   Bell,
-  CircleAlert,
   CircleCheckBig,
   FileX,
   HandCoins,
@@ -70,7 +69,7 @@ function renderHeader({ section }: { section: NotificationSection }) {
     <Text
       role="heading"
       aria-level={2}
-      className="px-4 pb-1 pt-4 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
+      className="px-4 pb-1 pt-4 text-[13px] font-medium text-muted-foreground">
       {section.title}
     </Text>
   );
@@ -267,7 +266,6 @@ export default function NotificationsScreen() {
       <Screen title="Notifikasi">
         <EmptyState
           tone="error"
-          icon={CircleAlert}
           title="Notifikasi belum bisa dimuat"
           message={error}
           actionLabel="Coba lagi"
@@ -284,7 +282,7 @@ export default function NotificationsScreen() {
     return (
       <Screen title="Notifikasi">
         <EmptyState
-          icon={Bell}
+          illustration="notifications-empty"
           title="Belum ada notifikasi"
           message="Info pembayaran dan pengiriman pesananmu akan muncul di sini."
           actionLabel="Mulai belanja"

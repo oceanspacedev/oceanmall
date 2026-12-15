@@ -1,10 +1,8 @@
-import { Button } from '@/components/ui/button';
-import { Icon } from '@/components/ui/icon';
+import { EmptyState } from '@/components/empty-state';
 import { Text } from '@/components/ui/text';
-import { cn } from '@/lib/utils';
 import { useRouter } from 'expo-router';
 import type { LucideIcon } from 'lucide-react-native';
-import { Pressable, View } from 'react-native';
+import { Pressable } from 'react-native';
 
 /**
  * The body of a screen that needs an account (checkout, orders, notifications, addresses,
@@ -31,30 +29,21 @@ export function LoginPrompt({
   const router = useRouter();
 
   return (
-    <View className={cn('flex-1 items-center justify-center bg-background px-8', className)}>
-      <View className="size-24 items-center justify-center rounded-full bg-om-navy-soft">
-        <Icon as={icon} size={40} className="text-om-navy" />
-      </View>
-      <Text
-        role="heading"
-        aria-level={2}
-        className="mt-4 text-center text-[16px] font-bold text-foreground">
-        {title}
-      </Text>
-      <Text className="mt-1 text-center text-[13px] leading-5 text-muted-foreground">{body}</Text>
-      <Button
-        className="mt-5 min-h-11 rounded-sm px-8"
-        onPress={() => router.push({ pathname: '/login', params: { redirect } })}>
-        <Text className="font-bold">Masuk</Text>
-      </Button>
+    <EmptyState
+      icon={icon}
+      title={title}
+      message={body}
+      actionLabel="Masuk"
+      onAction={() => router.push({ pathname: '/login', params: { redirect } })}
+      className={className}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Belum punya akun? Daftar"
         onPress={() => router.push({ pathname: '/register', params: { redirect } })}
-        className="mt-2 min-h-11 flex-row items-center justify-center gap-1 px-4 active:opacity-60">
-        <Text className="text-[13px] text-muted-foreground">Belum punya akun?</Text>
-        <Text className="text-[13px] font-bold text-om-navy">Daftar</Text>
+        className="mt-2 min-h-11 flex-row flex-wrap items-center justify-center gap-1 px-4 active:opacity-60">
+        <Text className="text-[14px] text-muted-foreground">Belum punya akun?</Text>
+        <Text className="text-[14px] font-bold text-om-navy">Daftar</Text>
       </Pressable>
-    </View>
+    </EmptyState>
   );
 }

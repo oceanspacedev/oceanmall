@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\ReviewReportController;
+use App\Http\Controllers\Api\V1\TwoFactorController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
@@ -51,6 +52,12 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('auth/me', [AuthController::class, 'destroy'])->middleware('throttle:mobile-account-delete');
         Route::patch('auth/profile', [ProfileController::class, 'update']);
         Route::put('auth/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:mobile-password-change');
+        Route::get('auth/two-factor', [TwoFactorController::class, 'show']);
+        Route::post('auth/two-factor/enable', [TwoFactorController::class, 'enable'])->middleware('throttle:mobile-two-factor');
+        Route::post('auth/two-factor/confirm', [TwoFactorController::class, 'confirm'])->middleware('throttle:mobile-two-factor');
+        Route::post('auth/two-factor/recovery-codes', [TwoFactorController::class, 'recoveryCodes'])->middleware('throttle:mobile-two-factor');
+        Route::post('auth/two-factor/recovery-codes/regenerate', [TwoFactorController::class, 'regenerateRecoveryCodes'])->middleware('throttle:mobile-two-factor');
+        Route::delete('auth/two-factor', [TwoFactorController::class, 'disable'])->middleware('throttle:mobile-two-factor');
 
         Route::get('checkout', [CheckoutController::class, 'show']);
         Route::get('checkout/destinations', DestinationController::class)->middleware('throttle:checkout-destinations');

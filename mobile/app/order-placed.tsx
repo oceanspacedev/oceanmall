@@ -222,7 +222,6 @@ export default function OrderPlacedScreen() {
         ) : !order ? (
           <EmptyState
             tone="error"
-            icon={CircleAlert}
             title="Pesananmu sudah dibuat"
             message={`${loadError ?? 'Detail pesanan belum bisa dimuat.'} Kamu bisa membukanya dari daftar pesanan.`}
             actionLabel="Coba lagi"
@@ -248,7 +247,7 @@ export default function OrderPlacedScreen() {
                 <Text
                   role="heading"
                   aria-level={2}
-                  className="mt-4 text-center text-[20px] font-extrabold text-foreground">
+                  className="mt-4 text-center text-[20px] font-semibold text-foreground">
                   {title}
                 </Text>
                 {subtitle ? (
@@ -270,13 +269,13 @@ export default function OrderPlacedScreen() {
                 </View>
                 <View className="flex-row items-center justify-between py-1">
                   <Text className="text-[13px] text-muted-foreground">Total belanja</Text>
-                  <Text className="text-[16px] font-extrabold text-om-navy">
+                  <Text className="text-[16px] font-semibold text-om-navy">
                     {formatMoney(order.amount, order.currency)}
                   </Text>
                 </View>
 
                 {showPayment && countdown ? (
-                  <View className="mt-2 rounded-sm bg-om-warning-soft px-3 py-2.5">
+                  <View className="mt-2 rounded-md bg-om-warning-soft px-3 py-2.5">
                     <View className="flex-row items-center gap-2">
                       <Icon as={Clock} size={15} className="text-om-warning" />
                       <Text className="flex-1 text-[13px] font-semibold text-om-warning">
@@ -317,7 +316,7 @@ export default function OrderPlacedScreen() {
               {missingPayment ? (
                 <View
                   accessibilityRole="alert"
-                  className="mx-4 mt-3 flex-row items-start gap-2 rounded-sm bg-om-sale-soft px-3 py-3">
+                  className="mx-4 mt-3 flex-row items-start gap-2 rounded-md bg-om-sale-soft px-3 py-3">
                   <Icon as={CircleAlert} size={15} className="mt-0.5 text-om-sale" />
                   <Text className="flex-1 text-[13px] leading-5 text-om-sale-text">
                     {expired
@@ -329,7 +328,7 @@ export default function OrderPlacedScreen() {
             </ScrollView>
 
             <StickyBar>
-              <Button onPress={openOrder} className="min-h-12 rounded-sm">
+              <Button onPress={openOrder} className="min-h-11 rounded-md">
                 <Text className="font-bold">
                   {showPayment ? 'Lihat cara bayar' : 'Lihat pesanan'}
                 </Text>

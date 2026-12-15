@@ -43,7 +43,7 @@ export function authContext(
   if (path.startsWith('/notifications')) {
     return { title: 'Masuk untuk melihat notifikasi', subtitle: 'Info pesanan dan pembayaran.' };
   }
-  if (path.startsWith('/profile')) {
+  if (path.startsWith('/profile') || path.startsWith('/two-factor')) {
     return { title: 'Masuk untuk melihat profil', subtitle: 'Kelola data diri dan keamanan.' };
   }
   if (path.startsWith('/addresses')) {

@@ -26,6 +26,12 @@ const SERVER_FIELD: Record<string, InputKey> = {
   current_password: 'password',
 };
 
+const VISIBLE_INPUTS: Record<EditField, InputKey[]> = {
+  name: ['firstName', 'lastName'],
+  email: ['email', 'password'],
+  phone: ['phone'],
+};
+
 const COPY: Record<EditField, { title: string; hint: string }> = {
   name: {
     title: 'Ubah nama',
@@ -127,17 +133,18 @@ export default function ProfileEditScreen() {
     } catch (e) {
       setBusy(false);
       Keyboard.dismiss();
+      const visible = VISIBLE_INPUTS[field];
       const mapped: Partial<Record<InputKey, string | null>> = {};
+      let visibleMapped = false;
       for (const [key, messages] of Object.entries(apiFieldErrors(e))) {
         const input = SERVER_FIELD[key];
-        if (input) {
+        if (input && visible.includes(input)) {
           mapped[input] = messages.join(' ');
+          visibleMapped = true;
         }
       }
       setServerErrors(mapped);
-      setError(
-        Object.keys(mapped).length > 0 ? null : errorMessage(e, 'Gagal menyimpan perubahan')
-      );
+      setError(visibleMapped ? null : errorMessage(e, 'Gagal menyimpan perubahan'));
       return;
     }
     // Saved. The PATCH answers with the updated profile; a failed follow-up must never be
@@ -159,7 +166,7 @@ export default function ProfileEditScreen() {
   return (
     <Screen title={COPY[field].title} surface>
       <FormScroll>
-        <View className="mt-2 gap-3 bg-white px-4 py-5">
+        <View className="mx-3 mt-3 gap-3.5 rounded-lg border border-border bg-white p-4">
           {field === 'name' ? (
             <>
               <Field
@@ -232,6 +239,8 @@ export default function ProfileEditScreen() {
               keyboardType="phone-pad"
               autoComplete="tel"
               placeholder="0812 3456 7890"
+              returnKeyType="done"
+              onSubmitEditing={() => void save()}
             />
           )}
           <Text className="text-[12px] leading-5 text-muted-foreground">{COPY[field].hint}</Text>
@@ -241,8 +250,8 @@ export default function ProfileEditScreen() {
               disabled={!changed || !valid}
               loading={busy}
               onPress={() => void save()}
-              className="min-h-11 rounded-sm">
-              <Text className="font-bold">Simpan</Text>
+              className="min-h-11 rounded-md">
+              <Text className="text-[14px] font-medium">Simpan</Text>
             </Button>
           </View>
         </View>

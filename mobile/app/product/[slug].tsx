@@ -308,7 +308,7 @@ export default function ProductScreen() {
         ) : (
           <EmptyState
             tone="error"
-            icon={CircleAlert}
+            title="Produk belum bisa dimuat"
             message={loadError?.message ?? 'Produk tidak ditemukan'}
             actionLabel="Coba lagi"
             onAction={() => setAttempt((value) => value + 1)}
@@ -446,7 +446,7 @@ export default function ProductScreen() {
                 <View
                   accessibilityElementsHidden
                   importantForAccessibility="no-hide-descendants"
-                  className="absolute bottom-3 right-3 rounded-sm bg-black/50 px-2.5 py-1">
+                  className="absolute bottom-3 right-3 rounded-sm bg-black/55 px-2 py-0.5">
                   <Text className="text-[12px] font-semibold text-white">
                     {imageIndex + 1}/{images.length}
                   </Text>
@@ -551,7 +551,7 @@ export default function ProductScreen() {
                               pickOptionValue(opt.id, val.id);
                             }}
                             className={cn(
-                              'rounded-sm border px-3 py-2 active:opacity-70',
+                              'min-h-10 justify-center rounded-md border px-3 py-2 active:opacity-70',
                               !avail
                                 ? 'border-dashed border-border bg-white'
                                 : active
@@ -620,7 +620,7 @@ export default function ProductScreen() {
                         }
                       }}
                       className={cn(
-                        'flex-row items-center gap-1.5 rounded-sm border px-3 py-2 active:opacity-70',
+                        'min-h-10 flex-row items-center gap-1.5 rounded-md border px-3 py-2 active:opacity-70',
                         empty
                           ? cn(
                               'border-dashed bg-white',
@@ -771,6 +771,7 @@ export default function ProductScreen() {
                           <Pressable
                             accessibilityRole="button"
                             accessibilityLabel={`Laporkan ulasan dari ${name}`}
+                            hitSlop={{ top: 6, bottom: 6, left: 4, right: 8 }}
                             disabled={reporting === review.id}
                             onPress={() => askToReport(review)}
                             className="mt-1 min-h-8 flex-row items-center gap-1 self-start active:opacity-60">
@@ -850,15 +851,25 @@ export default function ProductScreen() {
               onPress={() =>
                 void addToCart('stay', atMaxQty ? TOAST_OFFSET + HINT_ROW_OFFSET : undefined)
               }
-              className="min-h-11 flex-1 rounded-sm border-om-navy px-2">
-              <Text className="text-[13px] font-bold text-om-navy">+ Keranjang</Text>
+              className="min-h-11 flex-1 rounded-md border-om-navy px-2">
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+                className="text-[13px] font-bold text-om-navy">
+                + Keranjang
+              </Text>
             </Button>
             <Button
               disabled={unavailable}
               loading={busy === 'buy'}
               onPress={() => void addToCart('checkout')}
-              className="min-h-11 flex-1 rounded-sm px-2">
-              <Text className="text-[13px] font-bold">
+              className="min-h-11 flex-1 rounded-md px-2">
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+                className="text-[13px] font-bold">
                 {soldOut ? 'Stok habis' : unpriced ? 'Belum tersedia' : 'Beli sekarang'}
               </Text>
             </Button>
@@ -883,9 +894,9 @@ function ProductSkeleton({ width }: { width: number }) {
       <View className="mt-2 gap-3 bg-white px-4 py-3.5">
         <Skeleton className="h-4 w-28" />
         <View className="flex-row gap-2">
-          <Skeleton className="h-9 w-20 rounded-sm" />
-          <Skeleton className="h-9 w-24 rounded-sm" />
-          <Skeleton className="h-9 w-16 rounded-sm" />
+          <Skeleton className="h-10 w-20 rounded-md" />
+          <Skeleton className="h-10 w-24 rounded-md" />
+          <Skeleton className="h-10 w-16 rounded-md" />
         </View>
       </View>
       <SectionSkeleton />

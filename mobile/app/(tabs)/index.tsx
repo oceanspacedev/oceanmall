@@ -27,7 +27,7 @@ import { COLORS } from '@/lib/theme';
 import { useRefresh } from '@/lib/use-refresh';
 import { cn } from '@/lib/utils';
 import { Link, useFocusEffect, useRouter, useScrollToTop } from 'expo-router';
-import { CircleAlert, Grid3x3, Store, UserRound, WifiOff, X } from 'lucide-react-native';
+import { Grid3x3, UserRound, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -87,11 +87,11 @@ function HomeSkeleton() {
   return (
     <View accessibilityLiveRegion="polite" className="flex-1 overflow-hidden bg-om-surface">
       <Text className="absolute h-px w-px opacity-0">Memuat…</Text>
-      <Skeleton className="mx-3 mt-3 rounded-xl" style={{ height: BANNER_HEIGHT }} />
-      <View className="mx-3 mt-3 flex-row flex-wrap rounded-lg bg-white p-3">
+      <Skeleton className="mx-3 mt-3 rounded-lg" style={{ height: BANNER_HEIGHT }} />
+      <View className="mx-3 mt-3 flex-row flex-wrap rounded-lg border border-border bg-white p-3">
         {Array.from({ length: MAX_CATEGORY_TILES }, (_, index) => (
           <View key={index} className="w-1/4 items-center py-2">
-            <Skeleton className="size-[52px] rounded-xl" />
+            <Skeleton className="size-[52px] rounded-md" />
             <View className="mt-1.5 h-8 items-center">
               <Skeleton className="h-3 w-12" />
             </View>
@@ -222,7 +222,7 @@ function BannerCarousel({ collections }: { collections: Collection[] }) {
                 collection.products_count ? `, ${collection.products_count} produk` : ''
               }, banner ${position + 1} dari ${count}`}
               style={{ width: bannerWidth, height: BANNER_HEIGHT }}
-              className="overflow-hidden rounded-xl bg-om-navy">
+              className="overflow-hidden rounded-lg bg-om-navy">
               <ProductImage
                 uri={mediaUrl(collection.thumbnail)}
                 plain
@@ -232,7 +232,7 @@ function BannerCarousel({ collections }: { collections: Collection[] }) {
               />
               {/* Extra bottom padding keeps the title clear of the dots. */}
               <View className="absolute inset-x-0 bottom-0 bg-black/40 px-4 pb-6 pt-2.5">
-                <Text className="text-[17px] font-extrabold text-white" numberOfLines={1}>
+                <Text className="text-[17px] font-semibold text-white" numberOfLines={1}>
                   {collection.name}
                 </Text>
                 {collection.products_count ? (
@@ -272,11 +272,11 @@ function CategoryGrid({ categories }: { categories: Category[] }) {
   const shown = overflow ? categories.slice(0, MAX_CATEGORY_TILES - 1) : categories;
 
   return (
-    <View className="mx-3 mt-3 flex-row flex-wrap rounded-lg bg-white p-3">
+    <View className="mx-3 mt-3 flex-row flex-wrap rounded-lg border border-border bg-white p-3">
       {shown.map((category) => (
         <Link key={category.id} href={`/category/${category.slug}`} asChild>
           <PressableScale accessibilityRole="link" className="w-1/4 items-center py-2">
-            <View className="size-[52px] items-center justify-center overflow-hidden rounded-xl bg-om-navy-soft">
+            <View className="size-[52px] items-center justify-center overflow-hidden rounded-md bg-om-navy-soft">
               {category.thumbnail ? (
                 <ProductImage
                   uri={mediaUrl(category.thumbnail)}
@@ -308,7 +308,7 @@ function CategoryGrid({ categories }: { categories: Category[] }) {
       {overflow ? (
         <Link href="/(tabs)/search" asChild>
           <PressableScale accessibilityRole="link" className="w-1/4 items-center py-2">
-            <View className="size-[52px] items-center justify-center rounded-xl bg-om-navy-soft">
+            <View className="size-[52px] items-center justify-center rounded-md bg-om-navy-soft">
               <Icon as={Grid3x3} size={24} color={COLORS.navy} />
             </View>
             <Text
@@ -525,8 +525,8 @@ export default function HomeScreen() {
 
         {empty && error ? (
           <EmptyState
+            layout="content"
             tone="error"
-            icon={offline ? WifiOff : CircleAlert}
             title="Yah, ada yang salah"
             message={error}
             actionLabel="Coba lagi"
@@ -534,7 +534,8 @@ export default function HomeScreen() {
           />
         ) : empty ? (
           <EmptyState
-            icon={Store}
+            layout="content"
+            illustration="catalog-empty"
             title="Katalog sedang disiapkan"
             message="Produk akan segera tampil di sini. Tarik ke bawah untuk memuat ulang."
             actionLabel="Muat ulang"

@@ -820,7 +820,7 @@ export default function CheckoutScreen() {
       <Screen title="Checkout">
         <EmptyState
           tone="error"
-          icon={CircleAlert}
+          title="Checkout belum bisa dimuat"
           message={loadError}
           actionLabel="Coba lagi"
           onAction={() => {
@@ -836,7 +836,7 @@ export default function CheckoutScreen() {
     return (
       <Screen title="Checkout">
         <EmptyState
-          icon={ShoppingCart}
+          illustration="cart-empty"
           title="Keranjang masih kosong"
           message="Pilih produk dulu, lalu kembali ke sini."
           actionLabel="Belanja sekarang"
@@ -941,7 +941,7 @@ export default function CheckoutScreen() {
         // twice and leave a blank gap.
         automaticallyAdjustKeyboardInsets>
         {user && !emailVerified ? (
-          <View className="mx-4 mt-3 rounded-sm bg-om-warning-soft p-3.5">
+          <View className="mx-4 mt-3 rounded-md bg-om-warning-soft p-3.5">
             <Text className="text-[14px] font-bold text-om-warning">Email belum terverifikasi</Text>
             <Text className="mt-1 text-[12px] leading-4 text-om-warning">
               Cek kotak masuk ({user.email}) lalu klik tautan verifikasi sebelum membuat pesanan.
@@ -953,7 +953,7 @@ export default function CheckoutScreen() {
                 loading={verifyBusy === 'resend'}
                 disabled={verifyBusy !== null}
                 onPress={() => void handleResendVerification()}
-                className="min-h-10 rounded-sm border-om-navy bg-white px-3">
+                className="min-h-10 rounded-md border-om-navy bg-white px-3">
                 <Text className="text-[12px] font-bold text-om-navy">Kirim ulang verifikasi</Text>
               </Button>
               <Button
@@ -962,7 +962,7 @@ export default function CheckoutScreen() {
                 loading={verifyBusy === 'check'}
                 disabled={verifyBusy !== null}
                 onPress={() => void handleCheckVerification()}
-                className="min-h-10 rounded-sm px-3">
+                className="min-h-10 rounded-md px-3">
                 <Text className="text-[12px] font-bold text-white">
                   Sudah verifikasi? Cek status
                 </Text>
@@ -999,7 +999,7 @@ export default function CheckoutScreen() {
             <View>
               {saved.length > 0 ? (
                 <View className="mb-3">
-                  <Text className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <Text className="mb-2 text-[13px] font-medium text-muted-foreground">
                     Alamat tersimpan
                   </Text>
                   {saved.map((row) => {
@@ -1028,7 +1028,7 @@ export default function CheckoutScreen() {
                     setNewAddressOpen(true);
                   }}
                   android_ripple={ripple.row}
-                  className="min-h-11 flex-row items-center justify-center gap-2 overflow-hidden rounded-sm border border-dashed border-om-navy py-3 active:opacity-70">
+                  className="min-h-11 flex-row items-center justify-center gap-2 overflow-hidden rounded-md border border-dashed border-om-navy py-3 active:opacity-70">
                   <Icon as={Plus} size={15} className="text-om-navy" />
                   <Text className="text-[13px] font-bold text-om-navy">Tambah alamat baru</Text>
                 </Pressable>
@@ -1132,7 +1132,7 @@ export default function CheckoutScreen() {
                       hint={destIssue && !destIssue.error ? destIssue.text : undefined}>
                       <View
                         className={cn(
-                          'min-h-11 flex-row items-center rounded-sm bg-white',
+                          'min-h-11 flex-row items-center rounded-md bg-white',
                           destinationState === 'focused' && 'border-2 border-ring px-[11px]',
                           destinationState === 'error' && 'border-2 border-destructive px-[11px]',
                           destinationState === 'chosen' && 'border-2 border-om-success px-[11px]',
@@ -1192,7 +1192,7 @@ export default function CheckoutScreen() {
                     </FieldFrame>
                   ) : null}
                   {searchEnabled && destinations.length > 0 ? (
-                    <View className="-mt-1 overflow-hidden rounded-sm border border-border bg-white">
+                    <View className="-mt-1 overflow-hidden rounded-md border border-border bg-white">
                       {destinations.map((row, index) => (
                         <Pressable
                           key={row.id}
@@ -1289,8 +1289,8 @@ export default function CheckoutScreen() {
                   <Button
                     loading={busy === 'address'}
                     onPress={() => void saveAddress()}
-                    className="min-h-11 rounded-sm">
-                    <Text className="font-bold">Simpan & hitung ongkir</Text>
+                    className="min-h-11 rounded-md">
+                    <Text className="text-[14px] font-medium">Simpan & hitung ongkir</Text>
                   </Button>
                 </View>
               ) : null}
@@ -1337,7 +1337,7 @@ export default function CheckoutScreen() {
                 {checkout.shipping_rates_hint ? (
                   <View
                     accessibilityRole="alert"
-                    className="flex-row items-start gap-2 rounded-sm bg-om-warning-soft px-3 py-2.5">
+                    className="flex-row items-start gap-2 rounded-md bg-om-warning-soft px-3 py-2.5">
                     <Icon as={CircleAlert} size={15} className="mt-0.5 text-om-warning" />
                     <Text className="flex-1 text-[12px] leading-4 text-om-warning">
                       {checkout.shipping_rates_hint}
@@ -1411,7 +1411,7 @@ export default function CheckoutScreen() {
               address && checkout.shipping_rates_hint ? (
                 <View
                   accessibilityRole="alert"
-                  className="flex-row items-start gap-2 rounded-sm bg-om-warning-soft px-3 py-2.5">
+                  className="flex-row items-start gap-2 rounded-md bg-om-warning-soft px-3 py-2.5">
                   <Icon as={CircleAlert} size={15} className="mt-0.5 text-om-warning" />
                   <Text className="flex-1 text-[12px] leading-4 text-om-warning">
                     {checkout.shipping_rates_hint}
@@ -1510,10 +1510,8 @@ export default function CheckoutScreen() {
         {/* Breakdown */}
         <Section title="Rincian pembayaran" icon={Receipt}>
           {review ? (
-            <View className="mb-2 rounded-sm border border-border px-2.5 py-2">
-              <Text className="text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Dikirim ke
-              </Text>
+            <View className="mb-2 rounded-md border border-border px-2.5 py-2">
+              <Text className="text-[12px] font-medium text-muted-foreground">Dikirim ke</Text>
               <Text className="mt-1 text-[13px] font-bold">
                 {review.receiver}
                 <Text className="text-[12px] font-normal text-muted-foreground">
@@ -1530,7 +1528,7 @@ export default function CheckoutScreen() {
             </View>
           ) : null}
           {checkout.cart.coupon_code ? (
-            <View className="mb-1 flex-row items-center justify-between rounded-sm border border-border bg-secondary/40 px-2.5 py-1.5">
+            <View className="mb-1 flex-row items-center justify-between rounded-md border border-border bg-secondary/40 px-2.5 py-1.5">
               <Text className="flex-1 text-[12px] font-medium text-foreground" numberOfLines={1}>
                 Kupon: {checkout.cart.coupon_code}
                 {discount <= 0 ? ' (belum memenuhi syarat)' : ''}
@@ -1589,7 +1587,10 @@ export default function CheckoutScreen() {
             {priceLoading ? (
               <Skeleton className="mt-0.5 h-[22px] w-28" />
             ) : (
-              <Text className="text-[18px] font-extrabold text-om-navy" numberOfLines={1}>
+              <Text
+                style={{ fontVariant: ['tabular-nums'] }}
+                className="text-[18px] font-bold text-om-navy"
+                numberOfLines={1}>
                 {formatMoney(payable, currency)}
               </Text>
             )}
@@ -1598,8 +1599,8 @@ export default function CheckoutScreen() {
             disabled={!canPlace}
             loading={busy === 'order'}
             onPress={() => void placeOrder()}
-            className="min-h-11 rounded-sm px-6">
-            <Text className="font-bold">Buat pesanan</Text>
+            className="min-h-11 rounded-md px-6">
+            <Text className="text-[14px] font-medium">Buat pesanan</Text>
           </Button>
         </View>
         {/* One slot for the hint and the trust line, so the bar never changes height. */}
@@ -1650,7 +1651,7 @@ function CourierSkeleton() {
       {[0, 1].map((index) => (
         <View
           key={index}
-          className="mb-2 flex-row items-center gap-3 rounded-sm border border-border p-3 last:mb-0">
+          className="mb-2 flex-row items-center gap-3 rounded-md border border-border p-3 last:mb-0">
           <Skeleton className="size-10 rounded-sm" />
           <View className="flex-1 gap-1.5">
             <Skeleton className="h-4 w-32" />

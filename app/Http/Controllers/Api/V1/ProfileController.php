@@ -18,23 +18,26 @@ final class ProfileController extends Controller
     public function update(Request $request): JsonResponse
     {
         $user = $request->user();
-        $request->merge(['email' => User::normalizeEmail((string) $request->input('email'))]);
-        $emailRule = app()->runningUnitTests() ? 'email:rfc' : 'email:rfc,dns';
+        $normalizedEmail = User::normalizeEmail((string) $request->input('email', $user->email));
+        $request->merge(['email' => $normalizedEmail]);
+        $emailChanged = $normalizedEmail !== User::normalizeEmail((string) $user->email);
+        // Only run DNS validation when switching to a NEW address; an unchanged address (including
+        // local/test accounts or temporary DNS hiccups) must never block name or phone edits.
+        $emailRule = $emailChanged && ! app()->runningUnitTests() ? 'email:rfc,dns' : 'email:rfc';
         $data = $request->validate([
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', $emailRule, 'max:255', static function (string $attribute, mixed $value, \Closure $fail) use ($user): void {
-                if (is_string($value) && User::emailTaken($value, (int) $user->id)) {
+            'email' => ['required', 'string', $emailRule, 'max:255', static function (string $attribute, mixed $value, \Closure $fail) use ($user, $emailChanged): void {
+                if ($emailChanged && is_string($value) && User::emailTaken($value, (int) $user->id)) {
                     $fail('Email sudah dipakai akun lain.');
                 }
             }],
             'phone_number' => ['nullable', 'string', 'max:20'],
             // The sign-in email moves the account: a token left on a lost phone must not hand it over.
-            ...($request->input('email') !== User::normalizeEmail((string) $user->email) ? ['current_password' => ['required', 'string', new CurrentPasswordWithAttemptLimit($user)]] : []),
+            ...($emailChanged ? ['current_password' => ['required', 'string', new CurrentPasswordWithAttemptLimit($user)]] : []),
         ]);
         $user->fill(Arr::except($data, 'current_password'));
 
-        $emailChanged = $user->isDirty('email');
         if ($emailChanged) {
             $user->email_verified_at = null;
         }
@@ -118,6 +121,8 @@ final class ProfileController extends Controller
             'email' => $user->email,
             'phone_number' => $user->phone_number,
             'email_verified_at' => optional($user->email_verified_at)?->toIso8601String(),
+            'two_factor_enabled' => $user->hasEnabledTwoFactorAuthentication(),
+            'two_factor_pending' => filled($user->two_factor_secret) && ! $user->hasEnabledTwoFactorAuthentication(),
         ];
     }
 }

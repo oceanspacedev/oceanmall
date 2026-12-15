@@ -2,8 +2,6 @@ import { EmptyState } from '@/components/empty-state';
 import { ProductCard } from '@/components/product-card';
 import { ProductGridSkeleton } from '@/components/skeletons';
 import type { Product } from '@/lib/api';
-import type { LucideIcon } from 'lucide-react-native';
-import { Package } from 'lucide-react-native';
 import type { Ref } from 'react';
 import {
   FlatList,
@@ -23,14 +21,12 @@ export function ProductGrid({
   products,
   emptyTitle = 'Belum ada produk',
   emptyMessage = 'Cek lagi nanti ya.',
-  emptyIcon = Package,
   loading = false,
 }: {
   products: Product[];
   emptyTitle?: string;
   /** An empty string hides the empty state entirely (a section that simply disappears). */
   emptyMessage?: string;
-  emptyIcon?: LucideIcon;
   loading?: boolean;
 }) {
   if (loading && products.length === 0) {
@@ -39,7 +35,12 @@ export function ProductGrid({
 
   if (products.length === 0) {
     return emptyMessage ? (
-      <EmptyState icon={emptyIcon} title={emptyTitle} message={emptyMessage} compact />
+      <EmptyState
+        layout="compact"
+        illustration="catalog-empty"
+        title={emptyTitle}
+        message={emptyMessage}
+      />
     ) : null;
   }
 

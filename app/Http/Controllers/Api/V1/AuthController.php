@@ -288,6 +288,8 @@ final class AuthController extends Controller
             'email' => $user->email,
             'phone_number' => $user->phone_number,
             'email_verified_at' => optional($user->email_verified_at)?->toIso8601String(),
+            'two_factor_enabled' => $user->hasEnabledTwoFactorAuthentication(),
+            'two_factor_pending' => filled($user->two_factor_secret) && ! $user->hasEnabledTwoFactorAuthentication(),
         ];
     }
 }

@@ -5,9 +5,9 @@ import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { apiFieldErrors, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useKeyboardHeight } from '@/lib/keyboard';
 import { ripple } from '@/lib/ripple';
 import { toast } from '@/lib/toast';
-import { useKeyboardHeight } from '@/lib/keyboard';
 import { useRouter } from 'expo-router';
 import { X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
@@ -28,12 +28,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
  * In-app account deletion (App Store guideline 5.1.1(v), Google Play account-deletion policy).
  *
  * A bottom sheet, like the review sheet, so it needs no route of its own. It says what goes and
- * what stays, asks for the password (the server checks it) and only then deletes. The words here
- * match the privacy policy (lib/legal-content.json) and the public /hapus-akun page: change them
- * together.
- *
- * Android renders a Modal in a separate window, so it is made translucent behind the system bars,
- * padded by the bottom inset, and handles the keyboard itself.
+ * what stays, asks for the password (the server checks it) and only then deletes. The disclosures
+ * match the privacy policy (lib/legal-content.json) and the public /hapus-akun page.
  */
 export function DeleteAccountSheet({
   visible,
@@ -81,20 +77,17 @@ export function DeleteAccountSheet({
       setBusy(false);
       const fieldMessage = apiFieldErrors(e).password?.join(' ') ?? null;
       setPasswordError(fieldMessage);
-      // Anything that is not about the password (offline, a throttle, a server fault) is a banner.
-      setError(fieldMessage ? null : errorMessage(e, 'Akun belum bisa dihapus. Coba lagi, ya.'));
+      setError(fieldMessage ? null : errorMessage(e, 'Akun belum bisa dihapus. Coba lagi nanti'));
       return;
     }
 
-    // The session is gone: the profile screen has already turned into the sign-in prompt, so
-    // leave it for Beranda. The toast host sits above the navigator and survives the navigation.
     onClose();
     if (router.canDismiss()) {
       router.dismissTo('/(tabs)');
     } else {
       router.replace('/(tabs)');
     }
-    toast.show({ tone: 'success', message: 'Akunmu sudah dihapus' });
+    toast.show({ tone: 'success', message: 'Akun sudah dihapus' });
   }
 
   return (
@@ -118,22 +111,18 @@ export function DeleteAccountSheet({
             style={StyleSheet.absoluteFill}
           />
           <View
-            className="rounded-t-xl bg-white"
+            className="rounded-t-lg bg-white"
             style={{
               flexShrink: 1,
               maxHeight: windowHeight * 0.92,
-              paddingBottom: Math.max(insets.bottom, 12) + keyboardHeight,
+              paddingBottom: Math.max(insets.bottom, 16) + keyboardHeight,
             }}>
-            <View className="items-center pt-2">
-              <View className="h-1 w-9 rounded-full bg-om-disabled" />
-            </View>
-
-            <View className="flex-row items-center pl-4 pr-1 pt-1">
+            <View className="flex-row items-center border-b border-border py-2 pl-4 pr-1">
               <Text
                 role="heading"
                 aria-level={2}
-                className="flex-1 text-[16px] font-extrabold text-foreground">
-                Hapus akun?
+                className="flex-1 text-[16px] font-semibold text-foreground">
+                Hapus akun
               </Text>
               <Pressable
                 accessibilityRole="button"
@@ -141,28 +130,39 @@ export function DeleteAccountSheet({
                 onPress={requestClose}
                 android_ripple={ripple.icon}
                 className="h-11 w-11 items-center justify-center active:opacity-70">
-                <Icon as={X} size={20} className="text-foreground" />
+                <Icon as={X} size={18} strokeWidth={1.6} className="text-muted-foreground" />
               </Pressable>
             </View>
 
             <ScrollView
               style={styles.shrink}
               keyboardShouldPersistTaps="handled"
-              contentContainerClassName="px-4 pb-2"
+              contentContainerClassName="px-4 py-4"
               showsVerticalScrollIndicator={false}>
               <Text className="text-[13px] leading-5 text-foreground">
-                Akunmu langsung dihapus dan tidak bisa dikembalikan. Yang ikut terhapus: data
-                profil, alamat tersimpan, notifikasi, ulasan, keranjang, dan semua sesi masuk di
-                semua perangkatmu.
+                Akun langsung dihapus dan tidak bisa dikembalikan
               </Text>
-              <Text className="mt-2 text-[13px] leading-5 text-muted-foreground">
-                Riwayat pesanan tetap kami simpan sebagai catatan transaksi, tetapi tidak lagi
-                terhubung ke akunmu.
-              </Text>
+
+              <View className="mt-3 gap-2.5 rounded-md border border-border bg-om-surface px-3.5 py-3">
+                <View>
+                  <Text className="text-[12px] font-medium text-foreground">Dihapus permanen</Text>
+                  <Text className="mt-0.5 text-[12px] leading-4 text-muted-foreground">
+                    Data profil, alamat tersimpan, notifikasi, ulasan, keranjang, dan semua sesi
+                    masuk di semua perangkat
+                  </Text>
+                </View>
+                <View className="h-px bg-border" />
+                <View>
+                  <Text className="text-[12px] font-medium text-foreground">Tetap disimpan</Text>
+                  <Text className="mt-0.5 text-[12px] leading-4 text-muted-foreground">
+                    Riwayat pesanan sebagai catatan transaksi, tidak lagi terhubung ke akun
+                  </Text>
+                </View>
+              </View>
 
               <View className="mt-4">
                 <PasswordField
-                  label="Masukkan kata sandimu untuk mengonfirmasi"
+                  label="Kata sandi saat ini"
                   value={password}
                   onChangeText={(value) => {
                     setPassword(value);
@@ -170,30 +170,32 @@ export function DeleteAccountSheet({
                   }}
                   error={passwordError}
                   autoComplete="current-password"
-                  placeholder="Kata sandi"
+                  placeholder="Masukkan kata sandi"
                   returnKeyType="done"
                   onSubmitEditing={() => void confirm()}
                 />
               </View>
             </ScrollView>
 
-            <View className="px-4 pt-2">
-              {error ? <ErrorBanner message={error} className="mx-0 mb-2.5 mt-0" /> : null}
-              <Button
-                variant="destructive"
-                loading={busy}
-                disabled={password.length === 0}
-                onPress={() => void confirm()}
-                className="min-h-12 rounded-sm">
-                <Text className="font-bold">Hapus akun saya</Text>
-              </Button>
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onPress={requestClose}
-                className="mt-1 min-h-11 rounded-sm">
-                <Text className="font-semibold text-om-navy">Batal</Text>
-              </Button>
+            <View className="border-t border-border px-4 pt-3">
+              {error ? <ErrorBanner message={error} className="mx-0 mb-3 mt-0" /> : null}
+              <View className="flex-row gap-2">
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onPress={requestClose}
+                  className="min-h-11 flex-1 rounded-md border-border">
+                  <Text className="text-[14px] font-medium text-foreground">Batal</Text>
+                </Button>
+                <Button
+                  variant="destructive"
+                  loading={busy}
+                  disabled={password.length === 0}
+                  onPress={() => void confirm()}
+                  className="min-h-11 flex-1 rounded-md">
+                  <Text className="text-[14px] font-medium">Hapus akun</Text>
+                </Button>
+              </View>
             </View>
           </View>
         </View>

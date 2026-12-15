@@ -1,46 +1,59 @@
 import { DeleteAccountSheet } from '@/components/delete-account-sheet';
 import { LoginPrompt } from '@/components/login-prompt';
+import { useBottomPad } from '@/components/safe-area-view';
 import { Screen } from '@/components/screen';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { useAuth } from '@/lib/auth';
 import { errorMessage, resendVerificationEmail } from '@/lib/api';
-import { WEB_URL } from '@/lib/config';
+import { useAuth } from '@/lib/auth';
 import { ripple } from '@/lib/ripple';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import {
   ChevronRight,
   KeyRound,
+  Mail,
   MailWarning,
+  Phone,
   ShieldCheck,
   Trash2,
   UserRound,
+  type LucideIcon,
 } from 'lucide-react-native';
-import { useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, View } from 'react-native';
-import { Button } from '@/components/ui/button';
-import { useBottomPad } from '@/components/safe-area-view';
+import { useCallback, useState } from 'react';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
 
-/** Pressed feedback for a full-width row: a ripple on Android, a gray wash on iOS (not both). */
+/** Pressed feedback for a row: ripple on Android, subtle gray wash on iOS (never both). */
 const ROW_PRESSED = Platform.OS === 'ios' ? 'active:bg-om-surface' : '';
 
 export default function ProfileScreen() {
-  // Clears the Android navigation bar (the app draws edge-to-edge).
-  const bottomPad = useBottomPad(40);
-  const { user } = useAuth();
+  const bottomPad = useBottomPad(32);
+  const { user, refresh } = useAuth();
   const router = useRouter();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [resending, setResending] = useState(false);
 
+  // Keeps 2FA and email verification status current after returning from sub-screens.
+  const signedIn = Boolean(user);
+  useFocusEffect(
+    useCallback(() => {
+      if (signedIn) {
+        void refresh().catch(() => undefined);
+      }
+    }, [signedIn, refresh])
+  );
+
   async function resendVerify() {
-    if (resending) return;
+    if (resending) {
+      return;
+    }
     setResending(true);
     try {
       const res = await resendVerificationEmail();
-      toast.show({ tone: 'success', message: res.message || 'Email verifikasi dikirim ulang.' });
+      toast.show({ tone: 'success', message: res.message || 'Email verifikasi dikirim ulang' });
     } catch (e) {
       toast.show({
         tone: 'error',
@@ -67,35 +80,81 @@ export default function ProfileScreen() {
   const fullName = `${user.first_name ?? ''} ${user.last_name ?? ''}`.trim();
   const initials =
     `${user.first_name?.[0] ?? ''}${user.last_name?.[0] ?? ''}`.toUpperCase() || 'OM';
+  const emailVerified = Boolean(user.email_verified_at);
+  const twoFactorEnabled = Boolean(user.two_factor_enabled);
+  const twoFactorPending = Boolean(user.two_factor_pending) && !twoFactorEnabled;
+
   const edit = (field: 'name' | 'email' | 'phone') =>
     router.push({ pathname: '/profile-edit', params: { field } });
 
   return (
     <Screen title="Profil & keamanan" surface>
-      <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: bottomPad }}>
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ paddingTop: 12, paddingBottom: bottomPad }}>
+        {/* Account identity */}
         <View
           accessible
           accessibilityLabel={`${fullName}, ${user.email}`}
-          className="items-center bg-white pb-5 pt-6">
-          <Avatar alt={fullName} className="size-20">
+          className="mx-3 flex-row items-center gap-3 rounded-lg border border-border bg-white p-4">
+          <Avatar alt={fullName} className="size-12">
             <AvatarFallback className="bg-om-navy">
-              <Text className="text-[26px] font-extrabold text-white">{initials}</Text>
+              <Text className="text-[16px] font-semibold text-white">{initials}</Text>
             </AvatarFallback>
           </Avatar>
-          <Text className="mt-3 text-[17px] font-bold">{fullName}</Text>
-          <Text className="text-[12px] text-muted-foreground">{user.email}</Text>
+          <View className="min-w-0 flex-1">
+            <Text className="text-[16px] font-semibold text-foreground" numberOfLines={1}>
+              {fullName}
+            </Text>
+            <Text className="mt-0.5 text-[13px] text-muted-foreground" numberOfLines={1}>
+              {user.email}
+            </Text>
+          </View>
         </View>
 
-        <Text
-          role="heading"
-          aria-level={2}
-          className="px-4 pb-2 pt-5 text-[12px] font-bold uppercase tracking-wide text-muted-foreground">
-          Info profil
-        </Text>
-        <View className="bg-white">
-          <InfoRow label="Nama" value={fullName} onPress={() => edit('name')} />
-          <InfoRow label="Email" value={user.email} onPress={() => edit('email')} />
-          <InfoRow
+        {/* Unverified email notice */}
+        {!emailVerified ? (
+          <View className="mx-3 mt-3 rounded-lg border border-border bg-white p-4">
+            <View className="flex-row items-start gap-3">
+              <View className="mt-0.5 w-5 items-center">
+                <Icon as={MailWarning} size={18} strokeWidth={1.6} className="text-om-warning" />
+              </View>
+              <View className="flex-1">
+                <Text className="text-[14px] font-medium text-foreground">
+                  Email belum terverifikasi
+                </Text>
+                <Text className="mt-1 text-[13px] leading-5 text-muted-foreground">
+                  Verifikasi diperlukan sebelum checkout, menulis ulasan, atau membatalkan pesanan
+                </Text>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={resending}
+                  onPress={() => void resendVerify()}
+                  className="mt-3 self-start rounded-md border-border">
+                  <Text className="text-[13px] font-medium text-om-navy">
+                    Kirim ulang verifikasi
+                  </Text>
+                </Button>
+              </View>
+            </View>
+          </View>
+        ) : null}
+
+        {/* Personal info */}
+        <SectionLabel>Informasi pribadi</SectionLabel>
+        <View className="mx-3 overflow-hidden rounded-lg border border-border bg-white">
+          <ProfileRow icon={UserRound} label="Nama" value={fullName} onPress={() => edit('name')} />
+          <ProfileRow
+            icon={Mail}
+            label="Email"
+            value={user.email}
+            status={emailVerified ? 'Terverifikasi' : 'Belum verifikasi'}
+            statusTone={emailVerified ? 'success' : 'warning'}
+            onPress={() => edit('email')}
+          />
+          <ProfileRow
+            icon={Phone}
             label="Nomor HP"
             value={user.phone_number || 'Belum diisi'}
             muted={!user.phone_number}
@@ -104,108 +163,40 @@ export default function ProfileScreen() {
           />
         </View>
 
-        <Text
-          role="heading"
-          aria-level={2}
-          className="px-4 pb-2 pt-6 text-[12px] font-bold uppercase tracking-wide text-muted-foreground">
-          Keamanan
-        </Text>
-        <View className="bg-white">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Ubah kata sandi, perangkat lain akan otomatis keluar"
+        {/* Security */}
+        <SectionLabel>Keamanan</SectionLabel>
+        <View className="mx-3 overflow-hidden rounded-lg border border-border bg-white">
+          <ActionRow
+            icon={KeyRound}
+            title="Kata sandi"
+            subtitle="Perangkat lain otomatis keluar saat diubah"
             onPress={() => router.push('/change-password')}
-            android_ripple={ripple.row}
-            className={cn('min-h-11 flex-row items-center gap-3 px-4 py-4', ROW_PRESSED)}>
-            <View className="size-9 items-center justify-center rounded-full bg-om-navy-soft">
-              <Icon as={KeyRound} size={17} className="text-om-navy" />
-            </View>
-            <View className="flex-1">
-              <Text className="text-[14px] font-medium">Ubah kata sandi</Text>
-              <Text className="text-[12px] text-muted-foreground">
-                Perangkat lain akan otomatis keluar
-              </Text>
-            </View>
-            <Icon as={ChevronRight} size={16} className="text-muted-foreground" />
-          </Pressable>
-          <View className="ml-16 h-px bg-border" />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Autentikasi dua faktor di web"
-            onPress={() => void Linking.openURL(`${WEB_URL}/settings/security`)}
-            android_ripple={ripple.row}
-            className={cn('min-h-11 flex-row items-center gap-3 px-4 py-4', ROW_PRESSED)}>
-            <View className="size-9 items-center justify-center rounded-full bg-om-navy-soft">
-              <Icon as={ShieldCheck} size={17} className="text-om-navy" />
-            </View>
-            <View className="flex-1">
-              <Text className="text-[14px] font-medium">Verifikasi dua langkah (2FA)</Text>
-              <Text className="text-[12px] text-muted-foreground">
-                Atur aplikasi autentikator melalui browser
-              </Text>
-            </View>
-            <Icon as={ChevronRight} size={16} className="text-muted-foreground" />
-          </Pressable>
+          />
+          <ActionRow
+            icon={ShieldCheck}
+            title="Verifikasi dua langkah"
+            subtitle="Kode 6 digit dari aplikasi autentikator"
+            status={twoFactorEnabled ? 'Aktif' : twoFactorPending ? 'Tertunda' : 'Nonaktif'}
+            statusTone={twoFactorEnabled ? 'success' : twoFactorPending ? 'warning' : 'muted'}
+            onPress={() => router.push('/two-factor' as Href)}
+            last
+          />
         </View>
-
-        {!user.email_verified_at ? (
-          <View className="mx-4 mt-4 rounded-sm border border-om-warning/30 bg-om-warning-soft p-3">
-            <View className="flex-row items-start gap-2">
-              <Icon as={MailWarning} size={16} className="mt-0.5 text-om-warning" />
-              <View className="flex-1">
-                <Text className="text-[13px] font-bold text-foreground">
-                  Email belum terverifikasi
-                </Text>
-                <Text className="mt-0.5 text-[12px] leading-4 text-muted-foreground">
-                  Verifikasi email diperlukan sebelum checkout, ulasan, atau pembatalan pesanan.
-                </Text>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  loading={resending}
-                  onPress={() => void resendVerify()}
-                  className="mt-2.5 self-start rounded-sm border-om-navy">
-                  <Text className="text-[12px] font-semibold text-om-navy">
-                    Kirim ulang email verifikasi
-                  </Text>
-                </Button>
-              </View>
-            </View>
-          </View>
-        ) : null}
-
-        <View className="mx-4 mt-5 flex-row gap-2 rounded-sm bg-om-navy-soft p-3">
-          <Icon as={ShieldCheck} size={16} className="mt-0.5 text-om-navy" />
-          <Text className="flex-1 text-[12px] leading-5 text-om-navy">
-            Satu akun aktif di satu perangkat. Kalau kamu masuk di perangkat lain, perangkat yang
-            sebelumnya otomatis keluar. Mengubah kata sandi mengeluarkan semua perangkat lain.
-          </Text>
-        </View>
-
-        <Text
-          role="heading"
-          aria-level={2}
-          className="px-4 pb-2 pt-6 text-[12px] font-bold uppercase tracking-wide text-muted-foreground">
-          Akun
+        <Text className="mx-3 mt-2 text-[12px] leading-4 text-muted-foreground">
+          Satu akun aktif di satu perangkat. Masuk di perangkat lain otomatis mengeluarkan sesi lama
         </Text>
-        <View className="bg-white">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Hapus akun, data pribadimu dihapus permanen"
+
+        {/* Account */}
+        <SectionLabel>Akun</SectionLabel>
+        <View className="mx-3 overflow-hidden rounded-lg border border-border bg-white">
+          <ActionRow
+            icon={Trash2}
+            danger
+            title="Hapus akun"
+            subtitle="Data pribadi dihapus permanen"
             onPress={() => setDeleteOpen(true)}
-            android_ripple={ripple.row}
-            className={cn('min-h-11 flex-row items-center gap-3 px-4 py-4', ROW_PRESSED)}>
-            <View className="size-9 items-center justify-center rounded-full bg-destructive/10">
-              <Icon as={Trash2} size={17} className="text-destructive" />
-            </View>
-            <View className="flex-1">
-              <Text className="text-[14px] font-medium text-destructive">Hapus akun</Text>
-              <Text className="text-[12px] text-muted-foreground">
-                Data pribadimu dihapus permanen, riwayat pesanan tetap tersimpan
-              </Text>
-            </View>
-            <Icon as={ChevronRight} size={16} className="text-muted-foreground" />
-          </Pressable>
+            last
+          />
         </View>
       </ScrollView>
 
@@ -214,17 +205,46 @@ export default function ProfileScreen() {
   );
 }
 
-function InfoRow({
+function SectionLabel({ children }: { children: string }) {
+  return (
+    <Text
+      role="heading"
+      aria-level={2}
+      className="mx-3 mb-2 mt-5 text-[13px] font-medium text-muted-foreground">
+      {children}
+    </Text>
+  );
+}
+
+type StatusTone = 'success' | 'warning' | 'muted';
+
+function statusColor(tone: StatusTone): string {
+  if (tone === 'success') {
+    return 'text-om-success';
+  }
+  if (tone === 'warning') {
+    return 'text-om-warning';
+  }
+  return 'text-muted-foreground';
+}
+
+function ProfileRow({
+  icon,
   label,
   value,
-  onPress,
+  status,
+  statusTone = 'muted',
   muted = false,
+  onPress,
   last = false,
 }: {
+  icon: LucideIcon;
   label: string;
   value: string;
-  onPress: () => void;
+  status?: string;
+  statusTone?: StatusTone;
   muted?: boolean;
+  onPress: () => void;
   last?: boolean;
 }) {
   return (
@@ -233,17 +253,92 @@ function InfoRow({
       accessibilityLabel={`Ubah ${label}, ${value}`}
       onPress={onPress}
       android_ripple={ripple.row}
-      className={cn('min-h-11 flex-row items-center pl-4', ROW_PRESSED)}>
+      className={cn('min-h-14 flex-row items-center gap-3 px-4', ROW_PRESSED)}>
+      <View className="w-5 items-center">
+        <Icon as={icon} size={18} strokeWidth={1.75} className="text-om-navy" />
+      </View>
       <View
-        className={cn('flex-1 flex-row items-center py-4 pr-4', !last && 'border-b border-border')}>
-        <Text className="w-24 text-[13px] text-muted-foreground">{label}</Text>
-        <Text
-          className={cn('flex-1 text-[14px]', muted ? 'text-muted-foreground' : 'font-medium')}
-          numberOfLines={1}>
-          {value}
-        </Text>
-        <Text className="ml-2 text-[13px] font-semibold text-om-navy">Ubah</Text>
-        <Icon as={ChevronRight} size={15} className="text-om-navy" />
+        className={cn(
+          'min-w-0 flex-1 flex-row items-center gap-2 py-3.5',
+          !last && 'border-b border-border'
+        )}>
+        <View className="min-w-0 flex-1">
+          <View className="flex-row items-center gap-2">
+            <Text className="text-[12px] text-muted-foreground">{label}</Text>
+            {status ? (
+              <Text className={cn('text-[12px] font-medium', statusColor(statusTone))}>
+                {status}
+              </Text>
+            ) : null}
+          </View>
+          <Text
+            className={cn(
+              'mt-0.5 text-[14px]',
+              muted ? 'text-muted-foreground' : 'font-medium text-foreground'
+            )}
+            numberOfLines={1}>
+            {value}
+          </Text>
+        </View>
+        <Icon as={ChevronRight} size={16} strokeWidth={1.6} className="text-muted-foreground" />
+      </View>
+    </Pressable>
+  );
+}
+
+function ActionRow({
+  icon,
+  title,
+  subtitle,
+  status,
+  statusTone = 'muted',
+  danger = false,
+  onPress,
+  last = false,
+}: {
+  icon: LucideIcon;
+  title: string;
+  subtitle: string;
+  status?: string;
+  statusTone?: StatusTone;
+  danger?: boolean;
+  onPress: () => void;
+  last?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[title, status, subtitle].filter(Boolean).join(', ')}
+      onPress={onPress}
+      android_ripple={ripple.row}
+      className={cn('min-h-14 flex-row items-center gap-3 px-4', ROW_PRESSED)}>
+      <View className="w-5 items-center">
+        <Icon
+          as={icon}
+          size={18}
+          strokeWidth={1.75}
+          className={danger ? 'text-destructive' : 'text-om-navy'}
+        />
+      </View>
+      <View
+        className={cn(
+          'min-w-0 flex-1 flex-row items-center gap-2 py-3.5',
+          !last && 'border-b border-border'
+        )}>
+        <View className="min-w-0 flex-1">
+          <Text
+            className={cn(
+              'text-[14px] font-medium',
+              danger ? 'text-destructive' : 'text-foreground'
+            )}>
+            {title}
+          </Text>
+          <Text className="mt-0.5 text-[12px] leading-4 text-muted-foreground">{subtitle}</Text>
+        </View>
+        {status ? (
+          <Text className={cn('text-[12px] font-medium', statusColor(statusTone))}>{status}</Text>
+        ) : null}
+        <Icon as={ChevronRight} size={16} strokeWidth={1.6} className="text-muted-foreground" />
       </View>
     </Pressable>
   );

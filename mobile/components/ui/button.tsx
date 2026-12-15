@@ -7,7 +7,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-
 
 const buttonVariants = cva(
   cn(
-    'group shrink-0 flex-row items-center justify-center gap-2 overflow-hidden rounded-sm',
+    'group shrink-0 flex-row items-center justify-center gap-2 overflow-hidden rounded-md',
     Platform.select({
       web: "aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive whitespace-nowrap outline-none transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
     })
@@ -40,9 +40,9 @@ const buttonVariants = cva(
       },
       // Minimum heights, so large system text grows the button instead of clipping its label.
       size: {
-        default: cn('min-h-10 px-4 py-2', Platform.select({ web: 'has-[>svg]:px-3' })),
-        sm: cn('min-h-9 gap-1.5 rounded-sm px-3', Platform.select({ web: 'has-[>svg]:px-2.5' })),
-        lg: cn('min-h-11 rounded-sm px-6', Platform.select({ web: 'has-[>svg]:px-4' })),
+        default: cn('min-h-11 px-4 py-2', Platform.select({ web: 'has-[>svg]:px-3' })),
+        sm: cn('min-h-9 gap-1.5 rounded-md px-3', Platform.select({ web: 'has-[>svg]:px-2.5' })),
+        lg: cn('min-h-12 rounded-md px-6', Platform.select({ web: 'has-[>svg]:px-4' })),
         icon: 'h-10 w-10',
       },
     },
@@ -117,9 +117,9 @@ function Button({
   const resolvedVariant = variant ?? 'default';
   const isDisabled = Boolean(disabled) || loading;
   const onSolid = resolvedVariant === 'default' || resolvedVariant === 'destructive';
-  // A disabled primary button reads as clearly inactive (light fill, muted but legible
-  // label) rather than a washed-out brand colour. Other variants just fade.
-  const solidDisabled = Boolean(disabled) && !loading && resolvedVariant === 'default';
+  // A disabled solid button reads as clearly inactive (light fill, muted but legible
+  // label) rather than a washed-out brand or pink colour. Other variants just fade.
+  const solidDisabled = Boolean(disabled) && !loading && onSolid;
 
   return (
     <TextClassContext.Provider

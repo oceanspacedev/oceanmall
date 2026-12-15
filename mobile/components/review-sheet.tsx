@@ -200,21 +200,17 @@ export function ReviewSheet({
             style={StyleSheet.absoluteFill}
           />
           <View
-            className="rounded-t-xl bg-white"
+            className="rounded-t-lg bg-white"
             style={{
               flexShrink: 1,
               maxHeight: windowHeight * 0.92,
               paddingBottom: Math.max(insets.bottom, 12) + keyboardHeight,
             }}>
-            <View className="items-center pt-2">
-              <View className="h-1 w-9 rounded-full bg-om-disabled" />
-            </View>
-
-            <View className="flex-row items-center pl-4 pr-1 pt-1">
+            <View className="flex-row items-center border-b border-border py-2 pl-4 pr-1">
               <Text
                 role="heading"
                 aria-level={2}
-                className="flex-1 text-[16px] font-extrabold text-foreground">
+                className="flex-1 text-[16px] font-semibold text-foreground">
                 Tulis ulasan
               </Text>
               <Pressable
@@ -329,7 +325,7 @@ export function ReviewSheet({
                 loading={busy}
                 disabled={rating < 1}
                 onPress={() => void submit()}
-                className="min-h-12 rounded-sm">
+                className="min-h-11 rounded-md">
                 <Text className="font-bold">Kirim ulasan</Text>
               </Button>
             </View>

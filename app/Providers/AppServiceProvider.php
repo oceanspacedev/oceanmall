@@ -233,11 +233,17 @@ class AppServiceProvider extends ServiceProvider
      */
     protected function configureOrderEvents(): void
     {
-        // Turning two-step verification on signs the mobile app out: a token
-        // issued before it (possibly to someone else who knew the password)
-        // must not outlive it. The owner signs in again with a code.
+        // Turning two-step verification on signs out mobile tokens issued before
+        // it (possibly to someone else who knew the password). When confirmed
+        // from the mobile app itself (which just proved password + TOTP code),
+        // that device's current token stays and every other token is revoked.
         Event::listen(TwoFactorAuthenticationConfirmed::class, static function (TwoFactorAuthenticationConfirmed $event): void {
-            $event->user->tokens()->delete();
+            $current = $event->user->currentAccessToken();
+            $currentKey = $current instanceof PersonalAccessToken ? $current->getKey() : null;
+
+            $event->user->tokens()
+                ->when(is_int($currentKey) || is_string($currentKey), static fn ($query) => $query->whereKeyNot($currentKey))
+                ->delete();
         });
 
         Event::listen(OrderPaid::class, RecordOrderPaidFinancials::class);
@@ -371,6 +377,7 @@ class AppServiceProvider extends ServiceProvider
             'mobile-search' => [60, $byIp],
             'mobile-cart' => [60, $byUserOrIp],
             'mobile-password-change' => [6, $byUserOrIp],
+            'mobile-two-factor' => [10, $byUserOrIp],
             'mobile-account-delete' => [5, $byUserOrIp],
             'mobile-place-order' => [20, $byUserOrIp],
             'mobile-sync-payment' => [12, $byUserOrIp],

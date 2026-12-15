@@ -132,7 +132,7 @@ export default function LoginScreen() {
       <View className="mt-5">
         {error ? <ErrorBanner message={error} className="mx-0 mb-3 mt-0" /> : null}
         <Button
-          className="min-h-12 rounded-sm"
+          className="min-h-11 rounded-md"
           disabled={!ready}
           loading={busy}
           onPress={() => void submit()}>

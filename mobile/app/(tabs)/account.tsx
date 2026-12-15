@@ -137,14 +137,14 @@ export default function AccountScreen() {
                 alt={`${user.first_name} ${user.last_name}`}
                 className="size-14 border-2 border-white/30">
                 <AvatarFallback className="bg-white/15">
-                  <Text className="text-[18px] font-extrabold text-white">{initials}</Text>
+                  <Text className="text-[17px] font-semibold text-white">{initials}</Text>
                 </AvatarFallback>
               </Avatar>
               <View className="flex-1">
                 <Text
                   role="heading"
                   aria-level={1}
-                  className="text-[18px] font-extrabold text-white"
+                  className="text-[17px] font-semibold text-white"
                   numberOfLines={1}>
                   {user.first_name} {user.last_name}
                 </Text>
@@ -171,7 +171,7 @@ export default function AccountScreen() {
                   <Text
                     role="heading"
                     aria-level={1}
-                    className="text-[18px] font-extrabold leading-6 text-white">
+                    className="text-[17px] font-semibold leading-6 text-white">
                     Memuat akunmu…
                   </Text>
                   <Text className="text-[12px] text-white/75">
@@ -181,7 +181,7 @@ export default function AccountScreen() {
               </View>
               <View className="mt-4 flex-row">
                 <Button
-                  className="min-h-11 flex-1 rounded-sm bg-white"
+                  className="min-h-11 flex-1 rounded-md bg-white"
                   loading={refreshing}
                   onPress={() => void onRefresh()}>
                   <Text className="font-bold text-om-navy">Coba lagi</Text>
@@ -202,7 +202,7 @@ export default function AccountScreen() {
                 <Text
                   role="heading"
                   aria-level={1}
-                  className="flex-1 text-[18px] font-extrabold leading-6 text-white">
+                  className="flex-1 text-[17px] font-semibold leading-6 text-white">
                   Halo, selamat datang di OceanMall!
                 </Text>
               </View>
@@ -212,15 +212,15 @@ export default function AccountScreen() {
               </View>
               <View className="mt-4 flex-row gap-2.5">
                 <Button
-                  className="min-h-11 flex-1 rounded-sm bg-white"
+                  className="min-h-11 flex-1 rounded-md bg-white"
                   onPress={() => router.push('/login')}>
-                  <Text className="font-bold text-om-navy">Masuk</Text>
+                  <Text className="font-semibold text-om-navy">Masuk</Text>
                 </Button>
                 <Link href="/register" asChild>
                   <Button
                     variant="outline"
-                    className="min-h-11 flex-1 rounded-sm border-white bg-transparent">
-                    <Text className="font-bold text-white">Daftar</Text>
+                    className="min-h-11 flex-1 rounded-md border-white bg-transparent">
+                    <Text className="font-semibold text-white">Daftar</Text>
                   </Button>
                 </Link>
               </View>
@@ -243,7 +243,10 @@ export default function AccountScreen() {
         {/* The first card after the header overlaps it. */}
         <View
           style={SHADOW.card}
-          className={cn('mx-3 rounded-sm bg-white px-2 py-3.5', showWelcome ? 'mt-3' : '-mt-10')}>
+          className={cn(
+            'mx-3 rounded-lg border border-border bg-white px-2 py-3.5',
+            showWelcome ? 'mt-3' : '-mt-10'
+          )}>
           <View className="flex-row">
             {ORDER_SHORTCUTS.map((item) => {
               const count = user ? (counts[item.key] ?? 0) : 0;
@@ -265,9 +268,9 @@ export default function AccountScreen() {
                           })
                   }
                   android_ripple={ripple.row}
-                  className="flex-1 items-center gap-1.5 rounded-sm py-1 active:opacity-70">
+                  className="flex-1 items-center gap-1.5 rounded-md py-1 active:opacity-70">
                   <View>
-                    <Icon as={item.icon} size={24} className="text-om-navy" />
+                    <Icon as={item.icon} size={22} strokeWidth={1.75} className="text-om-navy" />
                     {count > 0 ? (
                       <View className="absolute -right-2.5 -top-1.5 min-w-[18px] items-center rounded-full border-2 border-white bg-om-sale px-1">
                         <Text className="text-[10px] font-extrabold text-white">
@@ -284,7 +287,7 @@ export default function AccountScreen() {
         </View>
 
         {user ? (
-          <View className="mx-3 mt-3 overflow-hidden rounded-sm bg-white">
+          <View className="mx-3 mt-3 overflow-hidden rounded-lg border border-border bg-white">
             <MenuRow
               icon={MapPin}
               label="Daftar alamat"
@@ -301,7 +304,7 @@ export default function AccountScreen() {
             <MenuRow
               icon={UserRound}
               label="Profil & keamanan"
-              hint="Ubah data diri dan kata sandi"
+              hint="Data diri, kata sandi, dan 2FA"
               onPress={() => router.push('/profile')}
               last
             />
@@ -309,7 +312,7 @@ export default function AccountScreen() {
         ) : null}
 
         {/* Help, legal and about: for guests and signed-in customers alike. */}
-        <View className="mx-3 mt-3 overflow-hidden rounded-sm bg-white">
+        <View className="mx-3 mt-3 overflow-hidden rounded-lg border border-border bg-white">
           <MenuRow
             icon={LifeBuoy}
             label="Pusat bantuan"
@@ -344,7 +347,7 @@ export default function AccountScreen() {
         </View>
 
         {user ? (
-          <View className="mx-3 mt-3 overflow-hidden rounded-sm bg-white">
+          <View className="mx-3 mt-3 overflow-hidden rounded-lg border border-border bg-white">
             <MenuRow icon={LogOut} label="Keluar" danger last onPress={confirmLogout} />
           </View>
         ) : null}

@@ -37,7 +37,7 @@ export function ErrorBanner({
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
       className={cn(
-        'mx-4 mt-3 flex-row items-center gap-2 rounded-sm bg-om-sale-soft px-3 py-2.5',
+        'mx-4 mt-3 flex-row items-center gap-2 rounded-md bg-om-sale-soft px-3 py-2.5',
         className
       )}>
       <Icon as={CircleAlert} size={15} className="text-om-sale" />

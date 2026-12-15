@@ -97,7 +97,7 @@ export default function ForgotPasswordScreen() {
 
           {error ? <ErrorBanner message={error} className="mx-0 mb-0 mt-5" /> : null}
 
-          <Button className="mt-6 min-h-12 rounded-sm" onPress={backToLogin}>
+          <Button className="mt-6 min-h-11 rounded-md" onPress={backToLogin}>
             <Text className="font-bold">Kembali ke halaman masuk</Text>
           </Button>
           <Pressable
@@ -138,7 +138,7 @@ export default function ForgotPasswordScreen() {
           />
           {error ? <ErrorBanner message={error} className="mx-0 mb-0 mt-5" /> : null}
           <Button
-            className="mt-6 min-h-12 rounded-sm"
+            className="mt-6 min-h-11 rounded-md"
             disabled={!isEmail(address) || countdown > 0}
             loading={busy}
             onPress={() => void submit()}>

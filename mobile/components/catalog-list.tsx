@@ -13,7 +13,6 @@ import { appendUnique, hasMorePages, withPage, type PageMeta } from '@/lib/pagin
 import { useRefresh } from '@/lib/use-refresh';
 import { cn } from '@/lib/utils';
 import { useRouter } from 'expo-router';
-import { CircleAlert, Package, WifiOff } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useBottomPad } from '@/components/safe-area-view';
@@ -25,9 +24,9 @@ function CatalogSkeleton() {
       <View className="h-[84px] border-b border-border bg-white px-4 pt-3">
         <Skeleton className="h-3 w-20" />
         <View className="mt-3 flex-row gap-2">
-          <Skeleton className="h-8 w-20 rounded-sm" />
-          <Skeleton className="h-8 w-20 rounded-sm" />
-          <Skeleton className="h-8 w-20 rounded-sm" />
+          <Skeleton className="h-9 w-20 rounded-md" />
+          <Skeleton className="h-9 w-20 rounded-md" />
+          <Skeleton className="h-9 w-20 rounded-md" />
         </View>
       </View>
       <View className="px-3 pt-3">
@@ -51,8 +50,6 @@ export function CatalogList({
   /** List endpoint; category pages pass `/catalog/categories/{slug}`. */
   path?: string;
 }) {
-  // Clears the Android navigation bar (the app draws edge-to-edge).
-  const bottomPad = useBottomPad(24);
   const router = useRouter();
   const { offline } = useNetwork();
   const [products, setProducts] = useState<Product[]>([]);
@@ -148,6 +145,7 @@ export function CatalogList({
   }
 
   const hasProducts = products.length > 0;
+  const bottomPad = useBottomPad(hasProducts ? 24 : 0);
   const initialLoading = loading && !hasProducts;
   const onPromoPage = query.promo === '1';
 
@@ -156,7 +154,6 @@ export function CatalogList({
       {error && !hasProducts ? (
         <EmptyState
           tone="error"
-          icon={offline ? WifiOff : CircleAlert}
           title="Yah, ada yang salah"
           message={error}
           actionLabel="Coba lagi"
@@ -168,7 +165,7 @@ export function CatalogList({
         <View className={cn('flex-1', loading && 'opacity-60')}>
           <ProductList
             products={products}
-            contentContainerStyle={{ paddingBottom: bottomPad }}
+            contentContainerStyle={{ flexGrow: hasProducts ? 0 : 1, paddingBottom: bottomPad }}
             refreshControl={<BrandRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
             ListHeaderComponent={
               hasProducts ? (
@@ -182,13 +179,13 @@ export function CatalogList({
             }
             ListEmptyComponent={
               <EmptyState
-                compact
-                icon={Package}
+                layout="content"
+                illustration="catalog-empty"
                 title="Belum ada produk di sini"
                 message="Cek lagi nanti atau lihat promo hari ini."
                 actionLabel={onPromoPage ? undefined : 'Lihat promo'}
                 onAction={onPromoPage ? undefined : () => router.push('/promo')}
-                className="py-16"
+                className="bg-om-surface"
               />
             }
             ListFooterComponent={

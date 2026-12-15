@@ -369,7 +369,7 @@ export default function RegisterScreen() {
         OceanMall.
       </Text>
       <Button
-        className="mt-3 min-h-12 rounded-sm"
+        className="mt-3 min-h-11 rounded-md"
         disabled={!valid}
         loading={busy}
         onPress={() => void submit()}>

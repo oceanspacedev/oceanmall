@@ -24,7 +24,7 @@ import { ripple } from '@/lib/ripple';
 import { useRefresh } from '@/lib/use-refresh';
 import { cn } from '@/lib/utils';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { CircleAlert, PackageOpen, ReceiptText, Store } from 'lucide-react-native';
+import { PackageOpen, Store } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Platform, Pressable, ScrollView, View, type ListRenderItem } from 'react-native';
 import { useBottomPad } from '@/components/safe-area-view';
@@ -269,7 +269,6 @@ export default function OrdersScreen() {
       ) : error && orders.length === 0 ? (
         <EmptyState
           tone="error"
-          icon={CircleAlert}
           title="Pesanan belum bisa dimuat"
           message={error}
           actionLabel="Coba lagi"
@@ -282,7 +281,7 @@ export default function OrdersScreen() {
       ) : orders.length === 0 ? (
         tab === 'all' ? (
           <EmptyState
-            icon={ReceiptText}
+            illustration="orders-empty"
             title="Belum ada pesanan"
             message="Pesanan yang kamu buat akan muncul di sini."
             actionLabel="Mulai belanja"
@@ -291,7 +290,7 @@ export default function OrdersScreen() {
           />
         ) : (
           <EmptyState
-            icon={ReceiptText}
+            illustration="orders-empty"
             title="Tidak ada pesanan di sini"
             message="Pesanan dengan status ini akan muncul di sini."
             actionLabel="Lihat semua pesanan"
@@ -403,13 +402,13 @@ function OrderCard({ order, onOpen }: { order: OrderSummary; onOpen: () => void 
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.8}
-            className="text-[15px] font-extrabold text-foreground">
+            className="text-[15px] font-semibold text-foreground">
             {formatMoney(order.amount, order.currency)}
           </Text>
         </View>
         <View
           className={cn(
-            'min-h-11 items-center justify-center rounded-sm border px-4',
+            'min-h-11 items-center justify-center rounded-md border px-4',
             primaryCta ? 'border-om-navy bg-om-navy' : 'border-om-navy bg-white'
           )}>
           {/* Capped like the tab strip, so a large system font cannot push it off the card. */}

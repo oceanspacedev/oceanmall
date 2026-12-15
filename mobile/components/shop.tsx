@@ -51,11 +51,11 @@ export function Section({
     <View className={cn('mt-2 bg-white py-3.5', !flush && 'px-4', className)}>
       {title ? (
         <View className={cn('mb-3 flex-row items-center gap-2', flush && 'px-4')}>
-          {icon ? <Icon as={icon} size={17} className="text-om-navy" /> : null}
+          {icon ? <Icon as={icon} size={18} strokeWidth={1.75} className="text-om-navy" /> : null}
           <Text
             role="heading"
             aria-level={2}
-            className="flex-1 text-[14px] font-bold text-foreground">
+            className="flex-1 text-[14px] font-semibold text-foreground">
             {title}
           </Text>
           {action && onAction ? (
@@ -189,7 +189,7 @@ export function OptionCard({
       accessibilityState={{ checked: selected, disabled: Boolean(disabled), busy: loading }}
       android_ripple={ripple.row}
       className={cn(
-        'mb-2 flex-row items-center gap-3 overflow-hidden rounded-sm border p-3 last:mb-0 active:opacity-80',
+        'mb-2 flex-row items-center gap-3 overflow-hidden rounded-md border p-3 last:mb-0 active:opacity-80',
         selected ? 'border-om-navy bg-om-navy-soft' : 'border-border bg-white',
         disabled && disabledDim && 'opacity-50'
       )}>
@@ -247,8 +247,8 @@ export type PillTone = keyof typeof PILL_TONES;
 export function StatusPill({ label, tone = 'navy' }: { label: string; tone?: PillTone }) {
   const [bg, fg] = PILL_TONES[tone].split(' ');
   return (
-    <View className={cn('self-start rounded-md px-2.5 py-0.5', bg)}>
-      <Text className={cn('text-[12px] font-bold', fg)}>{label}</Text>
+    <View className={cn('self-start rounded-sm px-2 py-0.5', bg)}>
+      <Text className={cn('text-[12px] font-medium', fg)}>{label}</Text>
     </View>
   );
 }
@@ -299,7 +299,7 @@ export function QtyStepper({
       accessibilityState={{ disabled: busy, busy }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={onAccessibilityAction}
-      className="flex-row items-center rounded-sm border border-border bg-white">
+      className="flex-row items-center rounded-md border border-border bg-white">
       <Pressable
         accessibilityLabel="Kurangi jumlah"
         importantForAccessibility="no-hide-descendants"
@@ -360,21 +360,32 @@ export function MenuRow({
         'flex-row items-center gap-3 px-4',
         Platform.OS === 'ios' && 'active:bg-om-surface'
       )}>
-      <Icon as={icon} size={19} className={danger ? 'text-destructive' : 'text-om-navy'} />
+      <View className="w-5 items-center">
+        <Icon
+          as={icon}
+          size={18}
+          strokeWidth={1.75}
+          className={danger ? 'text-destructive' : 'text-om-navy'}
+        />
+      </View>
       <View
         className={cn('flex-1 flex-row items-center py-3.5', !last && 'border-b border-border')}>
         <View className="flex-1">
-          <Text className={cn('text-[14px]', danger && 'text-destructive')}>{label}</Text>
-          {hint ? <Text className="text-[12px] text-muted-foreground">{hint}</Text> : null}
+          <Text className={cn('text-[14px] font-medium', danger && 'text-destructive')}>
+            {label}
+          </Text>
+          {hint ? <Text className="mt-0.5 text-[12px] text-muted-foreground">{hint}</Text> : null}
         </View>
         {badge > 0 ? (
           <View className="mr-2 min-w-[20px] items-center rounded-full bg-om-sale px-1.5 py-0.5">
-            <Text className="text-[10px] font-bold text-white" maxFontSizeMultiplier={1.2}>
+            <Text className="text-[10px] font-semibold text-white" maxFontSizeMultiplier={1.2}>
               {badge > 99 ? '99+' : badge}
             </Text>
           </View>
         ) : null}
-        {danger ? null : <Icon as={ChevronRight} size={16} className="text-muted-foreground" />}
+        {danger ? null : (
+          <Icon as={ChevronRight} size={16} strokeWidth={1.6} className="text-muted-foreground" />
+        )}
       </View>
     </Pressable>
   );
@@ -432,8 +443,8 @@ export function CopyButton({ value, label = 'Salin' }: { value: string; label?: 
         announce('Tersalin');
       }}
       className="flex-row items-center gap-1 overflow-hidden rounded-sm bg-om-navy-soft px-2 py-1.5 active:opacity-70">
-      <Icon as={copied ? Check : Copy} size={13} className="text-om-navy" />
-      <Text className="text-[12px] font-semibold text-om-navy">{copied ? 'Tersalin' : label}</Text>
+      <Icon as={copied ? Check : Copy} size={13} strokeWidth={1.75} className="text-om-navy" />
+      <Text className="text-[12px] font-medium text-om-navy">{copied ? 'Tersalin' : label}</Text>
     </Pressable>
   );
 }
@@ -472,7 +483,7 @@ export function SortBar({
             hitSlop={{ top: 6, bottom: 6 }}
             onPress={() => onChange(key)}
             className={cn(
-              'rounded-sm border px-3.5 py-2 active:opacity-70',
+              'min-h-9 justify-center rounded-md border px-3.5 py-1.5 active:opacity-70',
               value === key ? 'border-om-navy bg-om-navy-soft' : 'border-border bg-white'
             )}>
             <Text

@@ -21,6 +21,7 @@ import {
 } from '@/lib/recent-searches';
 import { COLORS } from '@/lib/theme';
 import { useRefresh } from '@/lib/use-refresh';
+import { cn } from '@/lib/utils';
 import {
   Link,
   useFocusEffect,
@@ -28,7 +29,7 @@ import {
   useNavigation,
   useScrollToTop,
 } from 'expo-router';
-import { CircleAlert, SearchIcon, SearchX, WifiOff, X } from 'lucide-react-native';
+import { SearchIcon, X } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
@@ -55,16 +56,22 @@ type TabNavigation = {
   addListener(type: 'tabPress', callback: () => void): () => void;
 };
 
-function CategoryChips({ categories }: { categories: Category[] }) {
+function CategoryChips({
+  categories,
+  centered = false,
+}: {
+  categories: Category[];
+  centered?: boolean;
+}) {
   return (
-    <View className="flex-row flex-wrap gap-2">
+    <View className={cn('flex-row flex-wrap gap-2', centered && 'justify-center')}>
       {categories.map((category) => (
         <Link key={category.id} href={`/category/${category.slug}`} asChild>
           <Pressable
             accessibilityRole="link"
             hitSlop={{ top: 5, bottom: 5 }}
-            className="rounded-sm border border-border bg-white px-3.5 py-2 active:opacity-70">
-            <Text className="text-[13px]">{category.name}</Text>
+            className="min-h-10 justify-center rounded-md border border-border bg-white px-3.5 py-2 active:opacity-70">
+            <Text className="text-[13px] font-medium text-foreground">{category.name}</Text>
           </Pressable>
         </Link>
       ))}
@@ -320,7 +327,7 @@ export default function SearchScreen() {
                     setRecent([]);
                   }}
                   className="min-h-11 justify-center active:opacity-70">
-                  <Text className="text-[12px] font-semibold text-om-navy">Hapus</Text>
+                  <Text className="text-[13px] font-semibold text-om-navy">Hapus</Text>
                 </Pressable>
               </View>
               <View className="flex-row flex-wrap gap-2.5">
@@ -362,7 +369,7 @@ export default function SearchScreen() {
             </View>
           ) : recent.length === 0 ? (
             <EmptyState
-              compact
+              layout="compact"
               icon={SearchIcon}
               title="Cari produk"
               message="Cari HP, aksesoris, audio, dan lainnya."
@@ -386,8 +393,8 @@ export default function SearchScreen() {
     if (error && !hasProducts) {
       return (
         <EmptyState
+          layout="tab"
           tone="error"
-          icon={offline ? WifiOff : CircleAlert}
           title="Yah, ada yang salah"
           message={error}
           actionLabel="Coba lagi"
@@ -402,19 +409,19 @@ export default function SearchScreen() {
           className="flex-1"
           contentContainerClassName="grow"
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag">
+          keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets>
           <EmptyState
-            icon={SearchX}
+            layout="content"
+            illustration="search-empty"
             title="Produk tidak ditemukan"
             message="Coba kata kunci lain atau cek ejaannya.">
             {categories.length > 0 ? (
               <View className="mt-6 w-full items-center">
-                <Text className="mb-3 text-[12px] text-muted-foreground">
+                <Text className="mb-3 text-center text-[13px] text-muted-foreground">
                   Atau jelajahi kategori
                 </Text>
-                <View className="items-center">
-                  <CategoryChips categories={categories} />
-                </View>
+                <CategoryChips categories={categories} centered />
               </View>
             ) : null}
           </EmptyState>

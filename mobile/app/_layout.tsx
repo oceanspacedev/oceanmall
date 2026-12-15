@@ -106,6 +106,7 @@ export default function RootLayout() {
                   <Stack.Screen name="profile" />
                   <Stack.Screen name="profile-edit" />
                   <Stack.Screen name="change-password" />
+                  <Stack.Screen name="two-factor" />
                   <Stack.Screen name="about" />
                   <Stack.Screen name="legal/[slug]" />
                 </Stack>

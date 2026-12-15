@@ -14,6 +14,7 @@ import {
 async function chooseRate(radio: Locator, mobile: boolean): Promise<void> {
     const label = radio.locator('xpath=ancestor::label[1]');
     await expect(label).toBeVisible();
+
     if (mobile) {
         await label.tap();
     } else {
@@ -141,12 +142,14 @@ await input.fill(value);
         await expect(rate).toBeChecked();
         // Diagnose a DOM/state mismatch without forcing selection or exposing
         // any checkout addresses, credentials, or customer data.
+
         try {
             await expect(next).toBeEnabled();
         } catch (error) {
             console.log('QA shipping selection:', JSON.stringify(await rate.evaluate((element) => {
                 const input = element as HTMLInputElement;
                 const label = input.closest('label');
+
                 return {
                     name: input.name,
                     checked: input.checked,
@@ -155,8 +158,10 @@ await input.fill(value);
                     matchingRadios: document.querySelectorAll('input[name="checkout_shipping_service"]').length,
                 };
             })));
+
             throw error;
         }
+
         await next.click();
         await expect(main.getByRole('heading', { name: 'Metode pembayaran', exact: true })).toBeVisible({ timeout: 30_000 });
 

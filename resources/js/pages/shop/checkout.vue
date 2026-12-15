@@ -1431,6 +1431,10 @@ const steps = [
                                             ? 'border-primary bg-primary/5'
                                             : 'border-border'
                                     "
+                                    @click="
+                                        selectedShippingServiceValue =
+                                            String(option.service_code)
+                                    "
                                 >
                                     <div class="flex items-center gap-3">
                                         <input

@@ -8,20 +8,17 @@ import {
 } from './helpers/qa';
 
 /**
- * Rate radios are visually hidden (`sr-only`) behind the courier card, so a
- * pointer click on the input is intercepted by the logo; click the card label
- * like a user would, falling back to a forced check.
+ * Select the real shipping card, not a generic radio elsewhere in the
+ * responsive layout. Exercise touch on mobile and pointer on desktop.
  */
-async function chooseRate(radio: Locator): Promise<void> {
+async function chooseRate(radio: Locator, mobile: boolean): Promise<void> {
     const label = radio.locator('xpath=ancestor::label[1]');
-
-    if (await label.count()) {
-        await label.first().click();
-
-        return;
+    await expect(label).toBeVisible();
+    if (mobile) {
+        await label.tap();
+    } else {
+        await label.click();
     }
-
-    await radio.check({ force: true });
 }
 
 test.describe('TC-UI-CART — Cart & checkout (browser)', () => {
@@ -57,7 +54,7 @@ test.describe('TC-UI-CART — Cart & checkout (browser)', () => {
         await expectNoCriticalA11y(page, 'cart-with-items');
     });
 
-    test('TC-UI-CHK-001 checkout address + rates happy path @smoke', async ({ page }) => {
+    test('TC-UI-CHK-001 checkout address + rates happy path @smoke', async ({ page }, testInfo) => {
         test.setTimeout(180_000);
         await loginAsCustomer(page);
 
@@ -134,14 +131,32 @@ await input.fill(value);
         }
 
         await main.getByRole('button', { name: 'Lanjut ke pengiriman', exact: true }).click();
-        const rate = main.getByRole('radio').first();
-        // Do not pass if provider returned no rate. The screenshot and trace
-        // preserve the empty-rate state if the quote really is unavailable.
-        await expect(rate, 'Checkout must return a purchasable delivery rate').toBeVisible({ timeout: 90_000 });
-        await chooseRate(rate);
-        await expect(rate).toBeChecked();
+        // This fixture orders one product from one inventory. Target the
+        // named single-shipment shipping input, not any responsive UI radio.
+        const rate = main.locator('input[type="radio"][name="checkout_shipping_service"]').first();
+        await expect(rate, 'Checkout must return a purchasable delivery rate').toBeAttached({ timeout: 90_000 });
+        await expect(rate).not.toHaveValue('');
         const next = main.getByRole('button', { name: 'Lanjut ke pembayaran', exact: true });
-        await expect(next).toBeEnabled();
+        await chooseRate(rate, testInfo.project.name === 'mobile-chrome');
+        await expect(rate).toBeChecked();
+        // Diagnose a DOM/state mismatch without forcing selection or exposing
+        // any checkout addresses, credentials, or customer data.
+        try {
+            await expect(next).toBeEnabled();
+        } catch (error) {
+            console.log('QA shipping selection:', JSON.stringify(await rate.evaluate((element) => {
+                const input = element as HTMLInputElement;
+                const label = input.closest('label');
+                return {
+                    name: input.name,
+                    checked: input.checked,
+                    hasServiceCode: input.value.trim() !== '',
+                    cardSelected: label?.classList.contains('border-primary'),
+                    matchingRadios: document.querySelectorAll('input[name="checkout_shipping_service"]').length,
+                };
+            })));
+            throw error;
+        }
         await next.click();
         await expect(main.getByRole('heading', { name: 'Metode pembayaran', exact: true })).toBeVisible({ timeout: 30_000 });
 

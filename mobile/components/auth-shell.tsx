@@ -37,24 +37,24 @@ export function AuthShell({
       // below. Using both on iOS would adjust twice and leave a blank gap.
       automaticallyAdjustKeyboardInsets
       bounces={false}>
-      <View className="px-4 pb-8 pt-1">
+      <View className="px-5 pb-7 pt-2">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Kembali"
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
           hitSlop={8}
-          className="-ml-2 h-10 w-10 items-center justify-center">
+          className="-ml-2 h-10 w-10 items-center justify-center rounded-full active:bg-white/10">
           <Icon as={ChevronLeft} size={24} color={COLORS.white} />
         </Pressable>
-        <View className="mt-3">
+        <View className="mt-2">
           <BrandLogo variant="light" size={36} />
         </View>
-        <Text role="heading" aria-level={1} className="mt-2 text-[20px] font-bold text-white">
+        <Text role="heading" aria-level={1} className="mt-4 text-[24px] font-bold leading-8 text-white">
           {title}
         </Text>
-        {subtitle ? <Text className="mt-1 text-[13px] text-white/80">{subtitle}</Text> : null}
+        {subtitle ? <Text className="mt-1 text-[14px] leading-5 text-white/80">{subtitle}</Text> : null}
       </View>
-      <View className="flex-1 rounded-t-md bg-white px-5 pt-6" style={{ paddingBottom: bottomPad }}>
+      <View className="flex-1 rounded-t-[28px] bg-white px-5 pt-7" style={{ paddingBottom: bottomPad }}>
         {children}
       </View>
     </ScrollView>

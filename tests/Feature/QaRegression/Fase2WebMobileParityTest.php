@@ -38,15 +38,15 @@ final class Fase2WebMobileParityTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_unverified_mobile_user_cannot_checkout_and_can_resend_verification(): void
+    public function test_unverified_mobile_user_is_not_blocked_from_checkout_and_can_resend_verification(): void
     {
         Notification::fake();
 
         $user = User::factory()->unverified()->create(['email' => 'unverified-api@example.com']);
         Sanctum::actingAs($user);
 
-        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => 1])
-            ->assertForbidden();
+        $placeOrder = $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => 1]);
+        $this->assertNotSame(403, $placeOrder->getStatusCode());
 
         $this->postJson('/api/v1/auth/email/verification-notification')
             ->assertOk();

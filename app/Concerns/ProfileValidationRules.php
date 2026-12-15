@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Concerns;
 
 use App\Models\User;
+use Closure;
 use Illuminate\Validation\Rule;
 use Shopper\Core\Enum\GenderType;
 
@@ -22,7 +23,27 @@ trait ProfileValidationRules
             'last_name' => $this->nameRules(),
             'gender' => ['nullable', Rule::enum(GenderType::class)],
             'email' => $this->emailRules($userId),
+            'phone_number' => $this->phoneRules(),
         ];
+    }
+
+    /**
+     * Optional phone number, the same check the mobile app does before it sends:
+     * 8 to 15 digits, spaces, dashes and parentheses ignored, optional leading +.
+     *
+     * @return array<int, Closure|string>
+     */
+    protected function phoneRules(): array
+    {
+        return ['nullable', 'string', 'max:20', static function (string $attribute, mixed $value, Closure $fail): void {
+            if (! is_string($value) || trim($value) === '') {
+                return;
+            }
+
+            if (preg_match('/^\+?\d{8,15}$/', (string) preg_replace('/[\s\-()]/', '', trim($value))) !== 1) {
+                $fail('Nomor HP tidak valid.');
+            }
+        }];
     }
 
     /**

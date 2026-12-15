@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Account\DeleteCustomerAccount;
+use App\Concerns\PasswordValidationRules;
+use App\Concerns\ProfileValidationRules;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\CustomerCart;
@@ -13,7 +15,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Validation\Rules\Password;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Laravel\Fortify\Fortify;
 use Spatie\Permission\Models\Role;
@@ -21,6 +22,9 @@ use Throwable;
 
 final class AuthController extends Controller
 {
+    use PasswordValidationRules;
+    use ProfileValidationRules;
+
     public function __construct(
         private readonly CustomerCart $customerCart,
     ) {}
@@ -37,15 +41,15 @@ final class AuthController extends Controller
                     $fail('Email sudah terdaftar.');
                 }
             }],
-            'phone_number' => ['nullable', 'string', 'max:20'],
-            'password' => ['required', 'string', Password::default(), 'confirmed'],
+            'phone_number' => $this->phoneRules(),
+            'password' => $this->passwordRules(),
         ]);
 
         $user = User::query()->create([
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'],
             'email' => $data['email'],
-            'phone_number' => $data['phone_number'] ?? null,
+            'phone_number' => filled($data['phone_number'] ?? null) ? trim($data['phone_number']) : null,
             'password' => $data['password'],
         ]);
 
@@ -58,8 +62,9 @@ final class AuthController extends Controller
 
         // Queues the verification mail (same as web registration), after the
         // account is complete: a mail problem never leaves a half-made
-        // account or fails the registration. The app does not gate on it; web
-        // checkout and account pages do (`verified`).
+        // account or fails the registration. Verification proves the address
+        // for notifications; it never blocks the app or the web from buying,
+        // paying or managing orders.
         try {
             event(new Registered($user));
         } catch (Throwable $e) {

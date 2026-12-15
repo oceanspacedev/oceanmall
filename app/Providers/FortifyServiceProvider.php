@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Concerns\PasswordValidationRules;
 use App\Http\Responses\PasswordResetLinkRequestedResponse;
 use App\Models\User;
 use App\Support\StaffTwoFactor;
@@ -13,10 +14,11 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
@@ -27,6 +29,8 @@ use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
 {
+    use PasswordValidationRules;
+
     /**
      * Register any application services.
      */
@@ -100,11 +104,19 @@ class FortifyServiceProvider extends ServiceProvider
             'status' => $request->session()->get('status'),
         ]));
 
-        Fortify::resetPasswordView(fn (Request $request) => Inertia::render('auth/reset-password', [
-            'email' => $request->email,
-            'token' => $request->route('token'),
-            'passwordRules' => Password::defaults()->toPasswordRulesString(),
-        ]));
+        Fortify::resetPasswordView(function (Request $request) {
+            $emailInput = $request->query('email');
+            $email = is_string($emailInput) ? $emailInput : '';
+            $token = $request->route('token');
+            $user = $email !== '' && is_string($token) ? User::findByEmail($email) : null;
+            $policyUser = $user && Password::tokenExists($user, $token) ? $user : null;
+
+            return Inertia::render('auth/reset-password', [
+                'email' => $email,
+                'token' => is_string($token) ? $token : '',
+                'passwordRules' => $this->newPasswordRule($policyUser)->toPasswordRulesString(),
+            ]);
+        });
 
         Fortify::requestPasswordResetLinkView(fn (Request $request) => Inertia::render('auth/forgot-password', [
             'status' => $request->session()->get('status'),
@@ -115,7 +127,7 @@ class FortifyServiceProvider extends ServiceProvider
         ]));
 
         Fortify::registerView(fn () => Inertia::render('auth/register', [
-            'passwordRules' => Password::defaults()->toPasswordRulesString(),
+            'passwordRules' => $this->newPasswordRule()->toPasswordRulesString(),
         ]));
 
         Fortify::twoFactorChallengeView(fn () => Inertia::render('auth/two-factor-challenge'));
@@ -155,7 +167,7 @@ class FortifyServiceProvider extends ServiceProvider
     private function throttleGuestAuthRoutes(): void
     {
         $this->app->booted(function (): void {
-            $routes = \Illuminate\Support\Facades\Route::getRoutes();
+            $routes = Route::getRoutes();
 
             foreach (['register.store', 'password.email', 'password.update'] as $name) {
                 $routes->getByName($name)?->middleware('throttle:auth');

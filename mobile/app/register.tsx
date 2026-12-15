@@ -104,7 +104,7 @@ export default function RegisterScreen() {
         ? REQUIRED_ERROR
         : passwordMeetsRules(password)
           ? null
-          : 'Kata sandi belum memenuhi syarat',
+          : 'Kata sandi minimal 8 karakter.',
     confirm:
       confirm === '' ? REQUIRED_ERROR : confirm !== password ? PASSWORD_MISMATCH_ERROR : null,
   };
@@ -318,7 +318,7 @@ export default function RegisterScreen() {
             error={fieldError('password')}
             autoComplete="new-password"
             passwordRules={PASSWORD_RULES_STRING}
-            placeholder="Buat kata sandi yang kuat"
+            placeholder="Buat kata sandi"
             returnKeyType="next"
             submitBehavior="submit"
             onSubmitEditing={() => refs.confirm.current?.focus()}

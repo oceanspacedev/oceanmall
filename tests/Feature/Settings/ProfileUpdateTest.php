@@ -67,6 +67,24 @@ class ProfileUpdateTest extends TestCase
         $this->assertNotNull($user->refresh()->email_verified_at);
     }
 
+    public function test_phone_number_can_be_saved_cleared_and_is_validated(): void
+    {
+        $user = User::factory()->create(['phone_number' => null]);
+        $data = ['first_name' => 'Test', 'last_name' => 'User', 'email' => $user->email];
+
+        $this->actingAs($user)->patch(route('profile.update'), $data + ['phone_number' => '0812 3456 7890'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('0812 3456 7890', $user->refresh()->phone_number);
+
+        $this->patch(route('profile.update'), $data + ['phone_number' => 'abc'])
+            ->assertSessionHasErrors('phone_number');
+        $this->assertSame('0812 3456 7890', $user->refresh()->phone_number);
+
+        $this->patch(route('profile.update'), $data + ['phone_number' => ''])
+            ->assertSessionHasNoErrors();
+        $this->assertNull($user->refresh()->phone_number);
+    }
+
     public function test_user_can_delete_their_account(): void
     {
         $user = User::factory()->create();

@@ -32,8 +32,8 @@ env:
 - inputText: ${PHONE}
 - hideKeyboard
 - scrollUntilVisible:
-    element: 'Buat kata sandi yang kuat'
-- tapOn: 'Buat kata sandi yang kuat'
+    element: 'Buat kata sandi'
+- tapOn: 'Buat kata sandi'
 - inputText: ${PASSWORD}
 - hideKeyboard
 - scrollUntilVisible:

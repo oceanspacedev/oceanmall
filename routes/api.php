@@ -66,28 +66,27 @@ Route::prefix('v1')->group(function (): void {
         Route::get('orders/{number}', [OrderController::class, 'show']);
         Route::get('orders/{number}/payment-proofs/{proof}', [OrderController::class, 'showProof'])->whereNumber('proof');
 
-        Route::middleware('verified')->group(function (): void {
-            Route::post('checkout/shipping-address', [CheckoutController::class, 'saveShippingAddress'])->middleware('throttle:checkout-quote');
-            Route::post('checkout/shipping-address/saved', [CheckoutController::class, 'applySavedAddress'])->middleware('throttle:checkout-quote');
-            Route::post('checkout/shipping-option', [CheckoutController::class, 'saveShippingOption'])->middleware('throttle:checkout-quote');
-            Route::post('checkout/place-order', [CheckoutController::class, 'placeOrder'])->middleware('throttle:mobile-place-order');
+        // Email verification never gates buying or paying: it only proves the address.
+        Route::post('checkout/shipping-address', [CheckoutController::class, 'saveShippingAddress'])->middleware('throttle:checkout-quote');
+        Route::post('checkout/shipping-address/saved', [CheckoutController::class, 'applySavedAddress'])->middleware('throttle:checkout-quote');
+        Route::post('checkout/shipping-option', [CheckoutController::class, 'saveShippingOption'])->middleware('throttle:checkout-quote');
+        Route::post('checkout/place-order', [CheckoutController::class, 'placeOrder'])->middleware('throttle:mobile-place-order');
 
-            Route::post('orders/{number}/retry-payment', [OrderController::class, 'retryPayment'])->middleware('throttle:checkout-payment');
-            Route::post('orders/{number}/sync-payment', [OrderController::class, 'syncPayment'])->middleware('throttle:mobile-sync-payment');
-            Route::post('orders/{number}/shipments/{shipment}/track', [OrderController::class, 'track'])
-                ->whereNumber('shipment')
-                ->middleware('throttle:shipment-track');
-            Route::post('orders/{number}/confirm-received', [OrderController::class, 'confirmReceived'])->middleware('throttle:order-action');
-            Route::post('orders/{number}/cancel', [OrderController::class, 'cancel'])->middleware('throttle:order-action');
-            Route::post('orders/{number}/returns', [OrderController::class, 'storeReturn'])->middleware('throttle:order-action');
-            Route::post('orders/{number}/payment-proof', [OrderController::class, 'uploadProof'])->middleware('throttle:order-action');
+        Route::post('orders/{number}/retry-payment', [OrderController::class, 'retryPayment'])->middleware('throttle:checkout-payment');
+        Route::post('orders/{number}/sync-payment', [OrderController::class, 'syncPayment'])->middleware('throttle:mobile-sync-payment');
+        Route::post('orders/{number}/shipments/{shipment}/track', [OrderController::class, 'track'])
+            ->whereNumber('shipment')
+            ->middleware('throttle:shipment-track');
+        Route::post('orders/{number}/confirm-received', [OrderController::class, 'confirmReceived'])->middleware('throttle:order-action');
+        Route::post('orders/{number}/cancel', [OrderController::class, 'cancel'])->middleware('throttle:order-action');
+        Route::post('orders/{number}/returns', [OrderController::class, 'storeReturn'])->middleware('throttle:order-action');
+        Route::post('orders/{number}/payment-proof', [OrderController::class, 'uploadProof'])->middleware('throttle:order-action');
 
-            Route::post('catalog/products/{slug}/reviews', [CatalogController::class, 'storeReview'])
-                ->middleware('throttle:mobile-review');
-            Route::post('catalog/reviews/{review}/report', ReviewReportController::class)
-                ->middleware('throttle:mobile-review-report')
-                ->whereNumber('review');
-        });
+        Route::post('catalog/products/{slug}/reviews', [CatalogController::class, 'storeReview'])
+            ->middleware('throttle:mobile-review');
+        Route::post('catalog/reviews/{review}/report', ReviewReportController::class)
+            ->middleware('throttle:mobile-review-report')
+            ->whereNumber('review');
 
         Route::get('addresses', [AddressController::class, 'index']);
         Route::post('addresses', [AddressController::class, 'store']);

@@ -124,7 +124,8 @@ export default function ProfileScreen() {
                   Email belum terverifikasi
                 </Text>
                 <Text className="mt-1 text-[13px] leading-5 text-muted-foreground">
-                  Verifikasi diperlukan sebelum checkout, menulis ulasan, atau membatalkan pesanan
+                  Verifikasi emailmu agar notifikasi pesanan dan pembayaran selalu masuk ke alamat
+                  yang valid. Kamu tetap bisa belanja tanpa menunggu verifikasi.
                 </Text>
                 <Button
                   size="sm"

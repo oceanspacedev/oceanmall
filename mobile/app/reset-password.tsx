@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { api, apiFieldErrors, errorMessage } from '@/lib/api';
-import { PASSWORD_RULES } from '@/lib/password-rules';
+import { PASSWORD_RULES_STRING, passwordMeetsRules } from '@/lib/password-rules';
 import { emailError, isEmail } from '@/lib/validate';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CheckCircle2 } from 'lucide-react-native';
@@ -27,7 +27,17 @@ export default function ResetPasswordScreen() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [done, setDone] = useState(false);
 
-  const allChecksPass = PASSWORD_RULES.every((rule) => rule.test(password));
+  const clearFieldError = (key: string) =>
+    setFieldErrors((current) => {
+      if (!(key in current)) {
+        return current;
+      }
+      const { [key]: _removed, ...rest } = current;
+
+      return rest;
+    });
+
+  const allChecksPass = passwordMeetsRules(password);
   const canSubmit =
     !busy &&
     token.trim().length > 0 &&
@@ -56,8 +66,21 @@ export default function ResetPasswordScreen() {
       Keyboard.dismiss();
       setDone(true);
     } catch (e) {
-      setFieldErrors(apiFieldErrors(e));
-      setError(errorMessage(e, 'Reset kata sandi gagal.'));
+      const fields = apiFieldErrors(e);
+      setFieldErrors(fields);
+      const known = ['email', 'token', 'password'];
+      const unmapped = Object.entries(fields)
+        .filter(([key]) => !known.includes(key))
+        .flatMap(([, messages]) => messages);
+      const hasMapped = Object.keys(fields).some((key) => known.includes(key));
+      // A field error shows under its field only; anything else (a used token, offline) goes in the banner.
+      setError(
+        unmapped.length > 0
+          ? unmapped.join(' ')
+          : hasMapped
+            ? null
+            : errorMessage(e, 'Reset kata sandi gagal.')
+      );
     } finally {
       setBusy(false);
     }
@@ -81,12 +104,15 @@ export default function ResetPasswordScreen() {
           </Button>
         </View>
       ) : (
-        <View>
-          {error ? <ErrorBanner message={error} className="mx-0 mb-4 mt-0" /> : null}
+        <View className="gap-4">
+          {error ? <ErrorBanner message={error} className="mx-0 mb-0 mt-0" /> : null}
           <Field
             label="Email"
             value={email}
-            onChangeText={setEmail}
+            onChangeText={(value) => {
+              setEmail(value);
+              clearFieldError('email');
+            }}
             onBlur={() => setTouched(true)}
             error={fieldErrors.email?.[0] ?? (touched ? emailError(email) : null)}
             keyboardType="email-address"
@@ -95,15 +121,24 @@ export default function ResetPasswordScreen() {
           <Field
             label="Token reset"
             value={token}
-            onChangeText={setToken}
+            onChangeText={(value) => {
+              setToken(value);
+              clearFieldError('token');
+            }}
             error={fieldErrors.token?.[0]}
             autoCapitalize="none"
           />
           <PasswordField
             label="Kata sandi baru"
             value={password}
-            onChangeText={setPassword}
+            onChangeText={(value) => {
+              setPassword(value);
+              clearFieldError('password');
+            }}
             error={fieldErrors.password?.[0]}
+            autoComplete="new-password"
+            passwordRules={PASSWORD_RULES_STRING}
+            placeholder="Masukkan kata sandi baru"
           />
           <PasswordChecklist value={password} />
           <PasswordField
@@ -111,12 +146,14 @@ export default function ResetPasswordScreen() {
             value={confirm}
             onChangeText={setConfirm}
             error={confirm.length > 0 && password !== confirm ? 'Kata sandi belum cocok.' : null}
+            autoComplete="new-password"
+            placeholder="Ketik ulang kata sandi baru"
           />
           <Button
             loading={busy}
             disabled={!canSubmit}
             onPress={() => void submit()}
-            className="mt-4 min-h-11 rounded-md">
+            className="mt-2 min-h-11 rounded-md">
             <Text className="font-bold">Simpan kata sandi baru</Text>
           </Button>
         </View>

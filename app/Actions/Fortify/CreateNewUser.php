@@ -30,10 +30,13 @@ class CreateNewUser implements CreatesNewUsers
             'password' => $this->passwordRules(),
         ])->validate();
 
+        $phone = is_string($input['phone_number'] ?? null) ? trim($input['phone_number']) : '';
+
         $user = User::create([
             'first_name' => $input['first_name'],
             'last_name' => $input['last_name'],
             'email' => $input['email'],
+            'phone_number' => $phone !== '' ? $phone : null,
             'password' => $input['password'],
         ]);
 

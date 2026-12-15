@@ -13,6 +13,7 @@ defineProps<{
     modelValue?: string;
     error?: string;
     required?: boolean;
+    hint?: string;
 }>();
 
 const emit = defineEmits<{
@@ -40,7 +41,12 @@ const inputClass = computed(() =>
     <div class="flex flex-col gap-1.5">
         <div class="flex items-center gap-1">
             <Label :for="id">{{ label }}</Label>
-            <span v-if="required" class="text-red-500" aria-hidden="true">*</span>
+            <span
+                v-if="required"
+                class="text-sm leading-none text-red-500"
+                aria-hidden="true"
+                >*</span
+            >
         </div>
         <Input
             :id="id"
@@ -48,10 +54,18 @@ const inputClass = computed(() =>
             v-bind="fallthrough"
             :class="inputClass"
             :aria-invalid="Boolean(error) || undefined"
+            :aria-describedby="hint ? `${id}-hint` : undefined"
             @update:model-value="
                 emit('update:modelValue', String($event ?? ''))
             "
         />
+        <p
+            v-if="hint"
+            :id="`${id}-hint`"
+            class="text-[12px] text-muted-foreground"
+        >
+            {{ hint }}
+        </p>
         <InputError :message="error" />
     </div>
 </template>

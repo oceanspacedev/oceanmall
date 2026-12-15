@@ -1,6 +1,6 @@
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { PASSWORD_RULES } from '@/lib/password-rules';
+import { PASSWORD_HINT, passwordMeetsRules } from '@/lib/password-rules';
 import { COLORS } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { Check, Minus } from 'lucide-react-native';
@@ -15,11 +15,7 @@ export type ChecklistRow = { key: string; label: string; met: boolean };
  */
 export function PasswordChecklist({ value, extra }: { value: string; extra?: ChecklistRow[] }) {
   const rows: ChecklistRow[] = [
-    ...PASSWORD_RULES.map((rule) => ({
-      key: rule.key,
-      label: rule.label,
-      met: rule.test(value),
-    })),
+    { key: 'length', label: PASSWORD_HINT, met: passwordMeetsRules(value) },
     ...(extra ?? []),
   ];
 

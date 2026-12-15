@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Sanctum;
 use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
@@ -19,11 +20,14 @@ final class IndonesianCustomerCopyTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_unverified_app_customer_is_told_to_verify_in_indonesian(): void
+    public function test_unverified_user_on_a_verified_route_is_told_to_verify_in_indonesian(): void
     {
+        // Stands in for the staff routes that keep `verified` (routes/web.php, /cpanel).
+        Route::middleware(['api', 'auth:sanctum', 'verified'])->get('/api/__verified-only', static fn (): string => 'ok');
+
         Sanctum::actingAs(User::factory()->unverified()->create());
 
-        $this->postJson('/api/v1/orders/ORD-NOPE/cancel')
+        $this->getJson('/api/__verified-only')
             ->assertForbidden()
             ->assertJsonPath('message', 'Verifikasi alamat emailmu terlebih dahulu sebelum melanjutkan.');
     }

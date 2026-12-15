@@ -10,6 +10,10 @@ defineOptions({
     layout: {
         title: 'Reset Password',
         description: 'Masukkan password baru untuk akunmu.',
+        illustration: 'intro-delivery',
+        brandTitle: 'Buat password baru yang mudah diingat',
+        brandSubtitle:
+            'Setelah disimpan, kamu bisa langsung masuk kembali ke akun OceanMall-mu.',
     },
 });
 
@@ -58,6 +62,7 @@ const canSubmit = computed(
             autocomplete="new-password"
             autofocus
             placeholder="Masukkan password baru *"
+            show-minimum
             :passwordrules="passwordRules"
             :error="errors.password"
         />

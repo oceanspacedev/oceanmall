@@ -102,7 +102,7 @@ export default function ChangePasswordScreen() {
             error={passwordError}
             autoComplete="new-password"
             passwordRules={PASSWORD_RULES_STRING}
-            placeholder="Buat kata sandi yang kuat"
+            placeholder="Masukkan kata sandi baru"
             returnKeyType="next"
             submitBehavior="submit"
             onSubmitEditing={() => confirmRef.current?.focus()}

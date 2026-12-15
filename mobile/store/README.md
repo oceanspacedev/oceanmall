@@ -185,8 +185,9 @@ dalam satu kali tekan. Di iOS, swipe-back setelah login tidak memperlihatkan tab
 Di build percobaan, nyalakan dan cek peek tombol Back di auth, checkout, dan detail pesanan sebelum memutuskan
 mengirimnya (target SDK 36 bisa memaksanya). Jangan menambah `predictiveBackGestureEnabled` di `app.json` sebelum itu.
 
-**f. Aturan kata sandi produksi.** Daftar dengan kata sandi 12+ karakter campuran. Staging menerima 8 karakter, tapi
-aplikasi memakai aturan produksi.
+**f. Aturan kata sandi produksi.** Coba daftar dengan 7 huruf kecil lalu 8 huruf kecil acak.
+Tombol Daftar baru aktif saat mencapai 8 karakter dan konfirmasi cocok. Pastikan server menolak
+kata sandi yang pernah bocor dan aplikasi menampilkan alasannya di bawah kolom. Aturan staf tetap berlaku.
 
 **g. Mode pesawat.** Strip offline muncul, strip "Kembali online" muncul saat jaringan pulih, tidak menimpa header.
 

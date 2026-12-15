@@ -11,9 +11,14 @@ import { request } from '@/routes/password';
 defineOptions({
     layout: {
         title: 'Masuk',
-        description: 'Masuk dengan email yang sudah diverifikasi, ya.',
+        description: 'Masuk untuk melacak pesanan dan melanjutkan belanja.',
         actionLabel: 'Daftar',
         actionHref: register.url(),
+        footerPrompt: 'Belum punya akun?',
+        illustration: 'intro-discover',
+        brandTitle: 'Belanja elektronik & gaya hidup lebih tenang',
+        brandSubtitle:
+            'Satu akun untuk pantau pesanan, simpan alamat, dan nikmati promo member OceanMall.',
     },
 });
 

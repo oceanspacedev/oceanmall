@@ -69,10 +69,10 @@ Route::get('sw.js', function () {
 Route::get('shop', [ProductController::class, 'index'])->name('shop.index');
 Route::get('shop/{product:slug}', [ProductController::class, 'show'])->name('shop.product');
 Route::post('shop/{product:slug}/reviews', [ProductReviewController::class, 'store'])
-    ->middleware(['auth', 'verified', 'throttle:10,1'])
+    ->middleware(['auth', 'throttle:10,1'])
     ->name('shop.product.reviews.store');
 Route::post('shop/reviews/{review}/report', [ProductReviewController::class, 'report'])
-    ->middleware(['auth', 'verified', 'throttle:10,1'])
+    ->middleware(['auth', 'throttle:10,1'])
     ->whereNumber('review')
     ->name('shop.reviews.report');
 Route::get('email/verify/{id}/{hash}', VerifyEmailLinkController::class)
@@ -102,7 +102,7 @@ Route::patch('zone', [ZoneController::class, 'update'])->middleware('throttle:30
 
 // Checkout (a session lost while a provider answered is not stored again:
 // KeepEndedSessionEnded, on every web route)
-Route::middleware(['auth', 'verified'])->group(function (): void {
+Route::middleware(['auth'])->group(function (): void {
     Route::get('checkout', [CheckoutController::class, 'index'])->name('shop.checkout.index');
     Route::get('checkout/destinations', DestinationSearchController::class)
         ->middleware('throttle:checkout-destinations')
@@ -146,7 +146,7 @@ Route::post('webhooks/stripe', StripeWebhookController::class)
 // provider's own service provider, see app/Integrations/*.
 
 // Account
-Route::middleware(['auth', 'verified'])->prefix('account')->name('account.')->group(function (): void {
+Route::middleware(['auth'])->prefix('account')->name('account.')->group(function (): void {
     Route::get('orders', [AccountOrderController::class, 'index'])->name('orders');
     Route::get('orders/{order}', [AccountOrderController::class, 'show'])->name('orders.show');
     Route::get('orders/{order}/invoice', [OrderInvoiceController::class, 'customer'])->name('orders.invoice');
@@ -228,7 +228,7 @@ Route::middleware(['auth', 'verified'])
             ->name('shopper.orders.returns.evidence');
     });
 
-Route::middleware(['auth', 'verified'])->group(function (): void {
+Route::middleware(['auth'])->group(function (): void {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
 });
 

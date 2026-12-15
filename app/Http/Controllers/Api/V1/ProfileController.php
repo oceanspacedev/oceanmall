@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Fortify\ResetUserPassword;
+use App\Concerns\PasswordValidationRules;
+use App\Concerns\ProfileValidationRules;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Rules\CurrentPasswordWithAttemptLimit;
@@ -11,10 +14,12 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Validation\Rules\Password as PasswordRule;
 
 final class ProfileController extends Controller
 {
+    use PasswordValidationRules;
+    use ProfileValidationRules;
+
     public function update(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -32,7 +37,7 @@ final class ProfileController extends Controller
                     $fail('Email sudah dipakai akun lain.');
                 }
             }],
-            'phone_number' => ['nullable', 'string', 'max:20'],
+            'phone_number' => $this->phoneRules(),
             // The sign-in email moves the account: a token left on a lost phone must not hand it over.
             ...($emailChanged ? ['current_password' => ['required', 'string', new CurrentPasswordWithAttemptLimit($user)]] : []),
         ]);
@@ -57,7 +62,7 @@ final class ProfileController extends Controller
     {
         $request->validate([
             'current_password' => ['required', 'string', 'current_password:sanctum'],
-            'password' => ['required', 'string', PasswordRule::default(), 'confirmed'],
+            'password' => $this->passwordRules($request->user()),
         ]);
 
         $user = $request->user();
@@ -86,21 +91,20 @@ final class ProfileController extends Controller
         ]);
     }
 
-    public function resetPassword(Request $request): JsonResponse
+    public function resetPassword(Request $request, ResetUserPassword $reset): JsonResponse
     {
-        $request->validate([
+        $data = $request->validate([
             'token' => ['required', 'string'],
             'email' => ['required', 'email'],
-            'password' => ['required', 'string', PasswordRule::default(), 'confirmed'],
+            'password' => ['required', 'string'],
         ]);
 
-        $status = Password::reset(
-            [...$request->only('password', 'password_confirmation', 'token'), 'email' => User::findByEmail((string) $request->input('email'))?->email ?? User::normalizeEmail((string) $request->input('email'))],
-            static function (User $user, string $password): void {
-                $user->forceFill(['password' => $password])->save();
-                $user->tokens()->delete();
-            },
-        );
+        $data['email'] = User::findByEmail($data['email'])?->email ?? User::normalizeEmail($data['email']);
+
+        $status = Password::reset($data, static function (User $user) use ($reset, $request): void {
+            $reset->reset($user, $request->only('password', 'password_confirmation'));
+            $user->tokens()->delete();
+        });
 
         if ($status !== Password::PASSWORD_RESET) {
             return response()->json(['message' => 'Reset kata sandi gagal.'], 422);

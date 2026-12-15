@@ -9,6 +9,7 @@ use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Actions\Shipping\RefreshShipmentTracking;
 use App\Actions\Shipping\ReshipOrderShipment;
 use App\Models\OrderShipment;
+use App\Shipping\Contracts\ReconcilesShipments;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use App\Support\OrderPaymentType;
@@ -91,7 +92,7 @@ final class OrderFulfillment extends ShopperFulfillment
         } catch (RuntimeException $e) {
             $notification = Notification::make()->body($e->getMessage());
 
-            if ($this->hasRegisteredShipment()) {
+            if (str_contains($e->getMessage(), 'Pickup sudah diajukan') || $this->hasRegisteredShipment()) {
                 $notification->title('Paket sedang dipacking kurir.')->warning();
             } else {
                 $notification->title("Resi {$provider} belum terbit.")->danger();
@@ -153,7 +154,20 @@ final class OrderFulfillment extends ShopperFulfillment
             return;
         }
 
+        $reconciled = false;
+
         try {
+            $fulfiller = resolve(ShippingCapabilities::class)->fulfillerFor($shipment);
+
+            if ($fulfiller instanceof ReconcilesShipments && filled($shipment->external_reference)) {
+                try {
+                    $shipment = $fulfiller->reconcileShipment($shipment);
+                    $reconciled = true;
+                } catch (Throwable $e) {
+                    report($e);
+                }
+            }
+
             resolve(RefreshShipmentTracking::class)->handle($shipment);
             $this->order->refresh();
             $this->dispatch('order.updated');
@@ -163,6 +177,21 @@ final class OrderFulfillment extends ShopperFulfillment
                 ->success()
                 ->send();
         } catch (Throwable $e) {
+            $this->order->refresh();
+            $this->dispatch('order.updated');
+
+            if (RefreshShipmentTracking::isUnscannedAwbMessage($e->getMessage())) {
+                Notification::make()
+                    ->title('Pelacakan kurir belum tersedia.')
+                    ->body($reconciled
+                        ? 'Data pengiriman sudah disinkronkan, tetapi nomor resi belum memiliki riwayat scan kurir.'
+                        : $e->getMessage())
+                    ->warning()
+                    ->send();
+
+                return;
+            }
+
             Notification::make()
                 ->title('Gagal melacak pengiriman.')
                 ->body($e->getMessage())
@@ -264,7 +293,10 @@ final class OrderFulfillment extends ShopperFulfillment
             'printProviderLabelText' => ($providerAwbs !== [] && $fulfiller !== null)
                 ? "Cetak Stiker {$fulfiller->name()}"
                 : 'Cetak Stiker Resi',
-            'printProviderLabelRoute' => route('shopper.orders.fulfillment.print-label', $this->order),
+            'printProviderLabelRoute' => route('shopper.orders.fulfillment.print-label', [
+                'order' => $this->order,
+                'download' => 1,
+            ]),
             'shipmentCards' => $shipmentCards,
             'fulfillmentErrors' => $fulfillmentErrors,
         ]);
@@ -287,6 +319,10 @@ final class OrderFulfillment extends ShopperFulfillment
             }
 
             if (ShipmentMetadata::isSupersededByReship($shipment, $shipments)) {
+                return false;
+            }
+
+            if (filled(ShipmentMetadata::fulfillmentError($shipment))) {
                 return false;
             }
 

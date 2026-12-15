@@ -217,12 +217,20 @@ final class KomerceOrderShipping extends Component
         $trackable = collect();
         $awaitingAwbCount = 0;
         $reconcileError = null;
+        $reconcileSucceededCount = 0;
+        $reconciledStatuses = [];
         $deliveryEnabled = Komerce::shippingDeliveryEnabled();
 
         foreach ($shipments as $shipment) {
             if ($deliveryEnabled && filled(data_get($shipment->metadata, 'komerce.order_no'))) {
                 try {
                     $shipment = $reconcile->handle($shipment);
+                    $reconcileSucceededCount++;
+                    $reconciledStatus = trim((string) data_get($shipment->metadata, 'komerce.tracking_status', ''));
+
+                    if ($reconciledStatus !== '') {
+                        $reconciledStatuses[] = $reconciledStatus;
+                    }
                 } catch (Throwable $e) {
                     report($e);
                     $reconcileError = 'Gagal menyelaraskan data Komerce: '.$this->sanitizeProviderError($e);
@@ -254,6 +262,7 @@ final class KomerceOrderShipping extends Component
         $shipments = $trackable;
         $refresher = resolve(RefreshShipmentTracking::class);
         $refreshedCount = 0;
+        $unscannedCount = 0;
         $lastError = null;
 
         foreach ($shipments as $shipment) {
@@ -263,6 +272,10 @@ final class KomerceOrderShipping extends Component
             } catch (Throwable $e) {
                 report($e);
                 $lastError = $e->getMessage();
+
+                if (RefreshShipmentTracking::isUnscannedAwbMessage($lastError)) {
+                    $unscannedCount++;
+                }
             }
         }
 
@@ -271,6 +284,23 @@ final class KomerceOrderShipping extends Component
         $this->order->refresh();
 
         $this->dispatch('order.updated');
+
+        if ($refreshedCount === 0 && $reconcileError === null && $reconcileSucceededCount > 0 && $unscannedCount === $shipments->count()) {
+            $statusSummary = $reconciledStatuses !== []
+                ? ' (status Komerce: '.implode(', ', array_values(array_unique($reconciledStatuses))).')'
+                : '';
+            $deliveryHost = strtolower((string) (
+                config('komerce.rajaongkir.delivery_base_url')
+                ?: config('komerce.shipping_delivery_base_url', '')
+            ));
+            $sandboxNote = str_contains($deliveryHost, 'sandbox')
+                ? ' Mode Sandbox tidak melakukan scan kurir fisik sehingga riwayat AWB belum tersedia.'
+                : '';
+
+            $this->successMessage = "Data Komerce disinkronkan{$statusSummary}. Nomor resi belum tercatat di pelacakan kurir karena paket belum di-scan kurir.{$sandboxNote}";
+
+            return;
+        }
 
         if ($refreshedCount > 0) {
             $this->successMessage = $lastError === null

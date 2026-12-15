@@ -10,7 +10,9 @@ use App\Http\Middleware\EnsureCpanelIsStaffOnly;
 use App\Models\OrderShipment;
 use App\Models\User;
 use App\Shipping\ShipmentMetadata;
+use App\Support\OrderDocumentPdf;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Shopper\Core\Enum\OrderRefundStatus;
@@ -23,19 +25,19 @@ use Shopper\Core\Models\OrderRefund;
  */
 final class OrderInvoiceController extends Controller
 {
-    public function customer(Request $request, Order $order): View
+    public function customer(Request $request, Order $order): View|Response
     {
         abort_unless((int) $order->customer_id === (int) $request->user()?->id, 403);
 
-        return $this->renderInvoice($order, isStaff: false);
+        return $this->renderInvoice($order, isStaff: false, download: $request->boolean('download'));
     }
 
-    public function signedCustomer(Order $order): View
+    public function signedCustomer(Request $request, Order $order): View|Response
     {
-        return $this->renderInvoice($order, isStaff: false);
+        return $this->renderInvoice($order, isStaff: false, download: $request->boolean('download'));
     }
 
-    public function staff(Request $request, Order $order): View
+    public function staff(Request $request, Order $order): View|Response
     {
         $user = $request->user();
 
@@ -47,10 +49,10 @@ final class OrderInvoiceController extends Controller
             403,
         );
 
-        return $this->renderInvoice($order, isStaff: true);
+        return $this->renderInvoice($order, isStaff: true, download: $request->boolean('download'));
     }
 
-    private function renderInvoice(Order $order, bool $isStaff): View
+    private function renderInvoice(Order $order, bool $isStaff, bool $download = false): View|Response
     {
         $order->loadMissing([
             'items',
@@ -101,7 +103,7 @@ final class OrderInvoiceController extends Controller
         $dpp = $isPkp ? (int) round($grandTotal / 1.11) : $grandTotal;
         $ppn = $isPkp ? max(0, $grandTotal - $dpp) : 0;
 
-        return view('invoices.order', [
+        $data = [
             'order' => $order,
             'isStaff' => $isStaff,
             'storeName' => (string) (shopper_setting('name', false) ?: config('app.name', 'OceanMall')),
@@ -123,6 +125,17 @@ final class OrderInvoiceController extends Controller
             'grandTotal' => $grandTotal,
             'dpp' => $dpp,
             'ppn' => $ppn,
-        ]);
+        ];
+
+        if ($download) {
+            $safeRef = preg_replace('/[^A-Za-z0-9._-]+/', '-', trim((string) ($order->invoice_number ?: $order->number))) ?: (string) $order->id;
+
+            return response(OrderDocumentPdf::invoice($data), 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="invoice-'.$safeRef.'.pdf"',
+            ]);
+        }
+
+        return view('invoices.order', $data);
     }
 }

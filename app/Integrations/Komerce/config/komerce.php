@@ -19,13 +19,42 @@ $shippingDeliveryApiKey = trim((string) env('KOMERCE_SHIPPING_DELIVERY_API_KEY',
 $qrislyApiKey = trim((string) env('KOMERCE_QRISLY_API_KEY', ''));
 
 /*
- * Sandbox hosts are only a convenience default outside production. In
- * production a missing base URL must fail loudly (KomerceNotConfiguredException)
- * instead of silently sending live checkouts to the sandbox.
+ * Environment selection: KOMERCE_SANDBOX defaults to true outside production
+ * and false when APP_ENV=production. Explicit *_BASE_URL env vars still override.
  */
-$sandboxDefault = static fn (string $url): ?string => env('APP_ENV') === 'production' ? null : $url;
+$komerceSandbox = env('KOMERCE_SANDBOX');
+$isSandbox = $komerceSandbox === null || trim((string) $komerceSandbox) === ''
+    ? env('APP_ENV') !== 'production'
+    : filter_var($komerceSandbox, FILTER_VALIDATE_BOOLEAN);
+
+$defaultPaymentBaseUrl = $isSandbox
+    ? 'https://api-sandbox.collaborator.komerce.id/user'
+    : 'https://api.collaborator.komerce.id/user';
+$defaultDeliveryBaseUrl = $isSandbox
+    ? 'https://api-sandbox.collaborator.komerce.id'
+    : 'https://api.collaborator.komerce.id';
+
+$envOrDefault = static function (string $key, ?string $default): ?string {
+    $value = env($key);
+
+    if ($value === null || trim((string) $value) === '') {
+        return $default;
+    }
+
+    return trim((string) $value);
+};
+
+$webhookSecret = trim((string) env('KOMERCE_WEBHOOK_SECRET', ''));
+if ($webhookSecret === '') {
+    $appKey = trim((string) env('APP_KEY', ''));
+    if ($appKey !== '') {
+        $webhookSecret = hash_hmac('sha256', 'komerce-webhook', $appKey);
+    }
+}
 
 return [
+    'sandbox' => $isSandbox,
+
     'payment_api_key' => $paymentApiKey,
 
     'shipping_cost_api_key' => $shippingCostApiKey,
@@ -40,9 +69,9 @@ return [
      */
     'qrisly_qris_id' => trim((string) env('KOMERCE_QRISLY_QRIS_ID', '')),
 
-    'qrisly_base_url' => env(
+    'qrisly_base_url' => $envOrDefault(
         'KOMERCE_QRISLY_BASE_URL',
-        env('KOMERCE_PAYMENT_BASE_URL', $sandboxDefault('https://api-sandbox.collaborator.komerce.id/user')),
+        $envOrDefault('KOMERCE_PAYMENT_BASE_URL', $defaultPaymentBaseUrl),
     ),
 
     'qrisly_unique_amount' => filter_var(env('KOMERCE_QRISLY_UNIQUE_AMOUNT', true), FILTER_VALIDATE_BOOLEAN),
@@ -59,11 +88,11 @@ return [
         ? null
         : filter_var($komerceEnabled, FILTER_VALIDATE_BOOLEAN),
 
-    'payment_base_url' => env('KOMERCE_PAYMENT_BASE_URL', $sandboxDefault('https://api-sandbox.collaborator.komerce.id/user')),
+    'payment_base_url' => $envOrDefault('KOMERCE_PAYMENT_BASE_URL', $defaultPaymentBaseUrl),
 
     'rajaongkir' => [
-        'cost_base_url' => env('RAJAONGKIR_COST_BASE_URL', 'https://rajaongkir.komerce.id'),
-        'delivery_base_url' => env('RAJAONGKIR_DELIVERY_BASE_URL', $sandboxDefault('https://api-sandbox.collaborator.komerce.id')),
+        'cost_base_url' => $envOrDefault('RAJAONGKIR_COST_BASE_URL', 'https://rajaongkir.komerce.id'),
+        'delivery_base_url' => $envOrDefault('RAJAONGKIR_DELIVERY_BASE_URL', $defaultDeliveryBaseUrl),
     ],
 
     /*
@@ -97,7 +126,7 @@ return [
         'shipping_cost_daily_quota' => (int) env('KOMERCE_SHIPPING_COST_DAILY_QUOTA', 0),
     ],
 
-    'webhook_secret' => env('KOMERCE_WEBHOOK_SECRET', ''),
+    'webhook_secret' => $webhookSecret,
 
     // Callbacks accepted per minute and sender address, for each webhook on its own.
     'webhook_per_minute' => (int) env('KOMERCE_WEBHOOK_PER_MINUTE', 600),

@@ -18,6 +18,7 @@
 </head>
 <body>
 <div class="no-print" style="text-align:center; margin-bottom:12px;">
+    <a href="{{ request()->fullUrlWithQuery(['download' => '1']) }}" download style="display:inline-block; padding:8px 16px; background:#1d4ed8; color:#fff; border-radius:4px; text-decoration:none; margin-right:6px;">Unduh PDF</a>
     <button onclick="window.print()" style="padding:8px 16px; background:#000; color:#fff; border:none; border-radius:4px; cursor:pointer;">Cetak Semua Label ({{ count($labels) }})</button>
 </div>
 @foreach ($labels as $entry)

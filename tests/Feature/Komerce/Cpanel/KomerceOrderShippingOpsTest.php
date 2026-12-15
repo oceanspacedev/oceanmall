@@ -419,6 +419,101 @@ final class KomerceOrderShippingOpsTest extends TestCase
             ->assertDontSee('Data Komerce disinkronkan', false);
     }
 
+    public function test_refresh_tracking_surfaces_synced_order_status_when_awb_is_not_yet_scanned(): void
+    {
+        $admin = $this->admin();
+
+        Http::fake([
+            'https://api-sandbox.collaborator.komerce.id/tariff/api/v1/destination/search*' => Http::response(['data' => []]),
+            'https://api-sandbox.collaborator.komerce.id/order/api/v1/orders/detail*' => Http::response([
+                'meta' => ['code' => 200, 'status' => 'success', 'message' => 'Success get order detail'],
+                'data' => [
+                    'order_no' => 'KOM-SANDBOX-1',
+                    'awb' => 'JO9001583032',
+                    'shipping' => 'JNT',
+                    'order_status' => 'Dipacking',
+                ],
+            ], 200),
+            'https://api-sandbox.collaborator.komerce.id/order/api/v1/orders/history-airway-bill*' => Http::response([
+                'meta' => ['code' => 400, 'status' => 'error', 'message' => 'invalid cnote/airway bill'],
+                'data' => [],
+            ], 400),
+        ]);
+
+        config()->set('komerce.shipping_delivery_api_key', 'test-delivery-key');
+        config()->set('komerce.shipping_delivery_base_url', 'https://api-sandbox.collaborator.komerce.id');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://api-sandbox.collaborator.komerce.id');
+
+        [$order, $shipment] = $this->orderWithShipment([], [
+            'driver' => 'komerce',
+            'carrier_code' => 'jnt',
+            'carrier_name' => 'J&T Express',
+            'service_code' => 'jnt:EZ',
+            'awb' => 'JO9001583032',
+            'tracking_number' => 'JO9001583032',
+            'external_reference' => 'KOM-SANDBOX-1',
+            'status' => NormalizeShipmentStatus::LABELED,
+            'metadata' => ['komerce' => ['order_no' => 'KOM-SANDBOX-1', 'shipping' => 'JNT']],
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(KomerceOrderShipping::class, ['order' => $order])
+            ->call('refreshTracking')
+            ->assertSet('overrideError', null)
+            ->assertSet(
+                'successMessage',
+                'Data Komerce disinkronkan (status Komerce: Dipacking). Nomor resi belum tercatat di pelacakan kurir karena paket belum di-scan kurir. Mode Sandbox tidak melakukan scan kurir fisik sehingga riwayat AWB belum tersedia.',
+            );
+
+        Livewire::actingAs($admin)
+            ->test(OrderFulfillment::class, ['order' => $order])
+            ->call('refreshShipmentTracking', $shipment->id)
+            ->assertNotified('Pelacakan kurir belum tersedia.');
+
+        $this->assertSame('Dipacking', data_get($shipment->refresh()->metadata, 'komerce.tracking_status'));
+    }
+
+    public function test_issue_provider_fulfillment_notifies_error_when_registered_order_pickup_fails(): void
+    {
+        $admin = $this->admin();
+
+        Http::fake([
+            'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response(['data' => []]),
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
+                'meta' => ['code' => 200, 'status' => 'success'],
+                'data' => [
+                    'order_no' => 'KOM-FAIL-PU-1',
+                    'awb' => '',
+                    'order_status' => 'Diajukan',
+                ],
+            ]),
+            'https://delivery.example.invalid/order/api/v1/pickup/request' => Http::response([
+                'meta' => ['code' => 201, 'status' => 'success', 'message' => 'Success Request Pickup'],
+                'data' => [['status' => 'failed', 'order_no' => 'KOM-FAIL-PU-1', 'awb' => '']],
+            ], 201),
+        ]);
+
+        $this->fakeDelivery();
+        [$order, $shipment] = $this->orderWithShipment([], [
+            'driver' => 'komerce',
+            'carrier_code' => 'jnt',
+            'service_code' => 'jnt:EZ',
+            'external_reference' => 'KOM-FAIL-PU-1',
+            'status' => NormalizeShipmentStatus::PENDING,
+            'metadata' => ['komerce' => ['order_id' => '25009', 'order_no' => 'KOM-FAIL-PU-1']],
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(OrderFulfillment::class, ['order' => $order])
+            ->call('issueProviderFulfillment')
+            ->assertNotified('Resi Komerce belum terbit.');
+
+        $shipment->refresh();
+        $this->assertSame(NormalizeShipmentStatus::PENDING, $shipment->status);
+        $this->assertSame(ShippingStatus::Unfulfilled, $order->refresh()->shipping_status);
+        $this->assertStringContainsString('item status [failed]', (string) data_get($shipment->metadata, 'komerce.fulfillment_error'));
+    }
+
     public function test_stale_fulfillment_error_is_suppressed_on_revocation_and_cleared_on_manual_awb(): void
     {
         $this->fakeDelivery();

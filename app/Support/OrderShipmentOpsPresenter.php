@@ -115,6 +115,9 @@ final class OrderShipmentOpsPresenter
                     'lion' => 'Lion Parcel',
                     'ninja' => 'Ninja Xpress',
                     'ide', 'idexpress' => 'ID Express',
+                    'sap' => 'SAP Express',
+                    'spx' => 'SPX Express',
+                    'rex' => 'REX Express',
                     'wahana' => 'Wahana Express',
                     default => strtoupper($carrier),
                 };

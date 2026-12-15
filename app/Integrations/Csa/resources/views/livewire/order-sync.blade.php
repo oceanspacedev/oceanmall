@@ -1,35 +1,26 @@
 <div>
     <x-shopper::card>
         <x-slot:title>
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between py-1">
-                <div class="flex items-center gap-3 flex-wrap">
-                    <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-600 ring-1 ring-primary-200 dark:bg-primary-500/15 dark:text-primary-400 dark:ring-primary-500/30">
-                        <x-heroicon-o-building-office-2 class="size-5" />
-                    </div>
-                    <div>
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <span class="text-base font-bold text-gray-900 dark:text-white">
-                                Sinkronisasi CSA
-                            </span>
-                            @if ($record?->status === 'synced')
-                                <x-filament::badge color="success" size="sm">Tersinkron</x-filament::badge>
-                            @elseif ($record?->status === 'cancelled')
-                                <x-filament::badge color="gray" size="sm">Dibatalkan di CSA</x-filament::badge>
-                            @elseif ($record?->status === 'failed' || $record?->status === 'cancel_failed')
-                                <x-filament::badge color="danger" size="sm">Gagal Sinkron</x-filament::badge>
-                            @elseif ($record?->status === 'processing' || $record?->status === 'pending' || $record?->status === 'cancel_pending')
-                                <x-filament::badge color="info" size="sm">Dalam Antrean</x-filament::badge>
-                            @elseif (! $configured)
-                                <x-filament::badge color="gray" size="sm">Belum Dikonfigurasi</x-filament::badge>
-                            @else
-                                <x-filament::badge color="warning" size="sm">Belum Dikirim</x-filament::badge>
-                            @endif
-                            <x-filament::badge color="gray" size="sm">{{ $apiType }}</x-filament::badge>
-                        </div>
-                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                            Integrasi otomatis transaksi penjualan & pembatalan ke sistem CSA.
-                        </p>
-                    </div>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <x-heroicon-o-building-office-2 class="size-5 shrink-0 text-gray-400 dark:text-gray-500" aria-hidden="true" />
+                    <x-filament::section.heading class="font-heading font-semibold text-gray-950 dark:text-white">
+                        Sinkronisasi CSA
+                    </x-filament::section.heading>
+                    @if ($record?->status === 'synced')
+                        <x-filament::badge color="success" size="sm">Tersinkron</x-filament::badge>
+                    @elseif ($record?->status === 'cancelled')
+                        <x-filament::badge color="gray" size="sm">Dibatalkan di CSA</x-filament::badge>
+                    @elseif ($record?->status === 'failed' || $record?->status === 'cancel_failed')
+                        <x-filament::badge color="danger" size="sm">Gagal Sinkron</x-filament::badge>
+                    @elseif ($record?->status === 'processing' || $record?->status === 'pending' || $record?->status === 'cancel_pending')
+                        <x-filament::badge color="info" size="sm">Dalam Antrean</x-filament::badge>
+                    @elseif (! $configured)
+                        <x-filament::badge color="gray" size="sm">Belum Dikonfigurasi</x-filament::badge>
+                    @else
+                        <x-filament::badge color="warning" size="sm">Belum Dikirim</x-filament::badge>
+                    @endif
+                    <x-filament::badge color="gray" size="sm">{{ $apiType }}</x-filament::badge>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
@@ -40,7 +31,7 @@
                             wire:loading.attr="disabled"
                             color="primary"
                             icon="heroicon-o-arrow-up-tray"
-                            size="sm"
+                            size="xs"
                         >
                             <span wire:loading.remove wire:target="syncNow">
                                 {{ $record ? 'Coba Kirim Lagi' : 'Kirim ke CSA' }}
@@ -58,7 +49,7 @@
                             color="danger"
                             outlined
                             icon="heroicon-o-x-circle"
-                            size="sm"
+                            size="xs"
                         >
                             <span wire:loading.remove wire:target="cancelInCsa">Batalkan di CSA</span>
                             <span wire:loading wire:target="cancelInCsa">Membatalkan…</span>
@@ -69,7 +60,7 @@
                         type="button"
                         wire:click="togglePayload"
                         color="gray"
-                        size="sm"
+                        size="xs"
                     >
                         {{ $showPayload ? 'Tutup Payload' : 'Lihat Payload' }}
                     </x-filament::button>
@@ -79,45 +70,37 @@
 
         <div class="space-y-4">
             @if ($successMessage)
-                <div class="rounded-lg border border-success-200 bg-success-50 px-3.5 py-2.5 text-sm text-success-800 dark:border-success-500/30 dark:bg-success-500/10 dark:text-success-300">
-                    {{ $successMessage }}
-                </div>
+                <x-shopper::alert color="success" icon="heroicon-o-check-circle" :message="$successMessage" />
             @endif
 
             @if ($errorMessage || $record?->last_error)
-                <div class="rounded-lg border border-danger-200 bg-danger-50 px-3.5 py-2.5 text-sm text-danger-800 dark:border-danger-500/30 dark:bg-danger-500/10 dark:text-danger-300">
-                    <span class="font-semibold">Error CSA:</span>
-                    {{ $errorMessage ?: $record?->last_error }}
-                </div>
+                <x-shopper::alert
+                    color="danger"
+                    icon="heroicon-o-exclamation-circle"
+                    title="Error CSA"
+                    :message="$errorMessage ?: $record?->last_error"
+                />
             @endif
 
             @if ($record)
-                <dl class="om-stat-grid-4 text-sm">
-                    <div>
-                        <dt class="text-xs text-gray-500 dark:text-gray-400">Nomor Dokumen CSA</dt>
-                        <dd class="mt-0.5 font-mono font-semibold text-gray-900 dark:text-white">
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <x-shopper::description-list.item icon="phosphor-receipt" heading="Nomor Dokumen CSA">
+                        <span class="om-mono font-semibold text-gray-900 dark:text-white">
                             {{ $record->csa_document_number ?: '-' }}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs text-gray-500 dark:text-gray-400">Referensi POS</dt>
-                        <dd class="mt-0.5 font-mono text-gray-900 dark:text-white">
+                        </span>
+                    </x-shopper::description-list.item>
+                    <x-shopper::description-list.item icon="phosphor-key" heading="Referensi POS">
+                        <span class="om-mono text-gray-900 dark:text-white">
                             {{ $record->pos_reference }}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs text-gray-500 dark:text-gray-400">Site / Gudang CSA</dt>
-                        <dd class="mt-0.5 text-gray-900 dark:text-white">
-                            {{ trim(implode(' · ', array_filter([$record->csa_site_id, $record->csa_warehouse_id]))) ?: '-' }}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs text-gray-500 dark:text-gray-400">Customer CSA</dt>
-                        <dd class="mt-0.5 text-gray-900 dark:text-white">
-                            {{ $record->csa_customer_id ? $record->csa_customer_id.($record->csa_customer_name ? " ({$record->csa_customer_name})" : '') : '-' }}
-                        </dd>
-                    </div>
-                </dl>
+                        </span>
+                    </x-shopper::description-list.item>
+                    <x-shopper::description-list.item icon="heroicon-o-building-storefront" heading="Site / Gudang CSA">
+                        {{ trim(implode(' · ', array_filter([$record->csa_site_id, $record->csa_warehouse_id]))) ?: '-' }}
+                    </x-shopper::description-list.item>
+                    <x-shopper::description-list.item icon="phosphor-user-circle" heading="Customer CSA">
+                        {{ $record->csa_customer_id ? $record->csa_customer_id.($record->csa_customer_name ? " ({$record->csa_customer_name})" : '') : '-' }}
+                    </x-shopper::description-list.item>
+                </div>
 
                 <div class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs text-gray-500 dark:border-white/10 dark:text-gray-400">
                     <span>
@@ -129,42 +112,42 @@
                             · Dibatalkan: {{ $record->cancelled_at->timezone(config('app.timezone'))->format('d M Y H:i') }}
                         @endif
                     </span>
-                    <a
-                        href="{{ route('shopper.integrations.csa') }}"
-                        class="font-medium text-primary-600 hover:underline dark:text-primary-400"
+                    <x-shopper::link
+                        :href="route('shopper.integrations.csa')"
+                        class="font-medium text-primary-600 underline dark:text-primary-400"
                     >
-                        Buka Monitor & Konfigurasi CSA →
-                    </a>
+                        Buka Monitor &amp; Konfigurasi CSA &rarr;
+                    </x-shopper::link>
                 </div>
             @else
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
                     <span>
                         @if (! $configured)
-                            Isi <code class="font-mono">CSA_BASE_URL</code> dan <code class="font-mono">CSA_SECRET_KEY</code> di <code class="font-mono">.env</code> untuk mengaktifkan pengiriman ke CSA.
+                            Isi <code class="om-mono">CSA_BASE_URL</code> dan <code class="om-mono">CSA_SECRET_KEY</code> di <code class="om-mono">.env</code> untuk mengaktifkan pengiriman ke CSA.
                         @elseif (! $isPaid)
                             Pesanan belum lunas. Akan otomatis dikirim ke CSA setelah pembayaran terkonfirmasi.
                         @else
                             Pesanan belum tercatat di CSA. Klik <strong>Kirim ke CSA</strong> untuk mengirim manual.
                         @endif
                     </span>
-                    <a
-                        href="{{ route('shopper.integrations.csa') }}"
-                        class="font-medium text-primary-600 hover:underline dark:text-primary-400"
+                    <x-shopper::link
+                        :href="route('shopper.integrations.csa')"
+                        class="font-medium text-primary-600 underline dark:text-primary-400"
                     >
-                        Konfigurasi CSA →
-                    </a>
+                        Konfigurasi CSA &rarr;
+                    </x-shopper::link>
                 </div>
             @endif
 
             @if ($showPayload)
-                <div class="rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-white/10 dark:bg-gray-900/60">
-                    <div class="mb-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
+                <div class="space-y-2 rounded-lg bg-gray-50 p-3 ring-1 ring-gray-200 dark:bg-gray-950 dark:ring-white/10">
+                    <div class="text-xs font-semibold text-gray-700 dark:text-gray-300">
                         {{ $record?->request_payload ? 'Payload Terakhir yang Dikirim ke CSA' : 'Pratinjau Payload CSA (Siap Kirim)' }}
                     </div>
                     @if ($payloadPreviewError)
                         <p class="text-xs text-danger-600 dark:text-danger-400">{{ $payloadPreviewError }}</p>
                     @else
-                        <pre class="max-h-72 overflow-auto text-xs font-mono text-gray-800 dark:text-gray-200">{{ $payloadPreview }}</pre>
+                        <pre class="overflow-x-auto text-xs om-mono text-gray-800 dark:text-gray-200">{{ $payloadPreview }}</pre>
                     @endif
                 </div>
             @endif

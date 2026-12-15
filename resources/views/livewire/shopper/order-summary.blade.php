@@ -31,7 +31,7 @@
                     <span>
                         Diskon Promo
                         @if (! empty($discountCode))
-                            <span class="font-mono text-xs text-gray-400 dark:text-gray-500">({{ $discountCode }})</span>
+                            <x-filament::badge size="sm" color="gray" class="om-mono">{{ $discountCode }}</x-filament::badge>
                         @endif
                     </span>
                     <span class="font-medium text-warning-600 dark:text-warning-400 om-tabular">
@@ -99,7 +99,7 @@
             @endif
 
             @if ($canViewFinance)
-                <div class="space-y-1.5 rounded-lg bg-gray-50 p-3 text-xs ring-1 ring-gray-200 dark:bg-gray-950 dark:ring-white/10">
+                <div class="space-y-2 border-t border-gray-200 pt-3 text-xs dark:border-white/10">
                     @if ($gatewayFee > 0)
                         <div class="flex justify-between text-gray-500 dark:text-gray-400">
                             <span>Biaya Gateway</span>
@@ -118,7 +118,7 @@
                         <span>HPP (COGS Snapshot)</span>
                         <span class="font-medium om-tabular">{{ shopper_money_format($cogsTotal, $order->currency_code) }}</span>
                     </div>
-                    <div class="flex justify-between border-t border-gray-200 pt-1.5 font-semibold text-success-600 dark:border-white/10 dark:text-success-400">
+                    <div class="flex justify-between border-t border-gray-200 pt-2 font-semibold text-success-600 dark:border-white/10 dark:text-success-400">
                         <span>Estimasi Laba Kotor</span>
                         <span class="om-tabular">{{ shopper_money_format($grossProfit, $order->currency_code) }}</span>
                     </div>
@@ -140,8 +140,8 @@
             </div>
             <x-filament::button
                 tag="a"
-                :href="route('cpanel.orders.invoice', ['order' => $order])"
-                target="_blank"
+                :href="route('cpanel.orders.invoice', ['order' => $order, 'download' => 1])"
+                download
                 size="xs"
                 color="gray"
                 icon="heroicon-o-printer"

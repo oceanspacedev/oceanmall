@@ -96,6 +96,14 @@ final readonly class ReconcileKomerceShipment
             is_string($shipment->status) ? $shipment->status : null,
         );
 
+        // Komerce orders/store leaves `order_status = "Diajukan"` with an empty
+        // AWB until pickup succeeds (and leaves it there when pickup fails).
+        // Never promote a parcel without an AWB to `labeled` (shipped) so the
+        // customer is not falsely notified before pickup succeeds.
+        if ($awb === null && $existingAwb === '' && $normalized === NormalizeShipmentStatus::LABELED) {
+            $normalized = NormalizeShipmentStatus::PENDING;
+        }
+
         $metadata = is_array($shipment->metadata) ? $shipment->metadata : [];
         $komerce = is_array($metadata['komerce'] ?? null) ? $metadata['komerce'] : [];
         $komerce['order_no'] = $remoteOrderNo;

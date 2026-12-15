@@ -100,6 +100,19 @@
     appearance: none;
 }
 
-.sh-body .fi-ta-table .fi-badge {
+.sh-body .om-mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.sh-body .om-pre-line {
+    white-space: pre-line;
+}
+
+.sh-body .fi-badge {
     flex-shrink: 0;
+}
+
+.sh-body .sh-main > div > .sticky div.sm\:flex.min-w-0,
+.sh-body .sh-main > div > .sticky div.mt-3.flex.items-center.gap-2 {
+    flex-wrap: wrap;
 }

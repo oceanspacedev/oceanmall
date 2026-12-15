@@ -9,8 +9,9 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
 use Shopper\Core\Models\Contracts\Order;
+use Shopper\Livewire\Pages\Order\Index;
 
-class OrderIndex extends \Shopper\Livewire\Pages\Order\Index
+class OrderIndex extends Index
 {
     public function table(Table $table): Table
     {
@@ -45,14 +46,14 @@ class OrderIndex extends \Shopper\Livewire\Pages\Order\Index
                     ->authorize('print-shipment-label')
                     ->action(function (Collection $records): void {
                         $ids = $records->pluck('id')->implode(',');
-                        $this->redirect(route('shopper.orders.warehouse.pick-list', ['orders' => $ids]));
+                        $this->redirect(route('shopper.orders.warehouse.pick-list', ['orders' => $ids, 'download' => 1]));
                     }),
                 BulkAction::make('print_bulk_labels')
                     ->label('Cetak Label Massal')
                     ->authorize('print-shipment-label')
                     ->action(function (Collection $records): void {
                         $ids = $records->pluck('id')->implode(',');
-                        $this->redirect(route('shopper.orders.warehouse.bulk-labels', ['orders' => $ids]));
+                        $this->redirect(route('shopper.orders.warehouse.bulk-labels', ['orders' => $ids, 'download' => 1]));
                     }),
             ]);
     }

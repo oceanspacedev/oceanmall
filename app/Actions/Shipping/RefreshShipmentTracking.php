@@ -44,6 +44,13 @@ final readonly class RefreshShipmentTracking
      */
     public const CUSTOMER_COOLDOWN_MINUTES = 15;
 
+    private const UNSCANNED_AWB_PREFIX = 'Nomor resi belum tercatat di pelacakan kurir.';
+
+    public static function isUnscannedAwbMessage(string $message): bool
+    {
+        return str_starts_with($message, self::UNSCANNED_AWB_PREFIX);
+    }
+
     /**
      * The customer's "track" button (web and app). Each provider lookup may
      * spend an account-wide quota that checkout quotes also need, so a
@@ -199,6 +206,10 @@ final readonly class RefreshShipmentTracking
 
         if (preg_match('/(different airway bill|instead of)/i', $raw) === 1) {
             return 'Data pelacakan kurir tidak sesuai dengan nomor resi paket ini.';
+        }
+
+        if (preg_match('/(invalid (?:cnote|awb|waybill)|(?:cnote|awb|waybill|airway bill|tracking)[^.\n]*not found)/i', $raw) === 1) {
+            return self::UNSCANNED_AWB_PREFIX.' Paket masih dipacking atau belum di-scan oleh kurir.';
         }
 
         if (preg_match('/(429|quota|kuota|limit|too many|exhausted)/i', $raw) === 1) {

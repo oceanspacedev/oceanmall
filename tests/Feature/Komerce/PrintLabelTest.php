@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Komerce;
 
+use App\Integrations\Komerce\Livewire\KomerceOrderShipping;
 use App\Integrations\Komerce\Services\ShippingDeliveryClient;
+use App\Livewire\Shopper\OrderFulfillment;
+use App\Livewire\Shopper\OrderSummary;
 use App\Livewire\Shopper\Pages\OrderShipments;
 use App\Models\OrderShipment;
+use App\Models\Product;
 use App\Models\User;
 use App\Support\OrderShipmentOpsPresenter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -682,5 +686,236 @@ final class PrintLabelTest extends TestCase
             ->assertDontSee('Invalid API Key', false)
             ->assertSee('Akses layanan cetak label pengiriman tidak aktif atau ditolak penyedia', false)
             ->assertSessionHasErrors('label');
+    }
+
+    public function test_download_query_streams_base64_pdf_as_attachment_even_when_path_present(): void
+    {
+        $this->fakeDeliveryConfig();
+        [$order] = $this->orderWithDeliveryOrder('RO-DL-BASE64');
+
+        Http::fake([
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
+                'meta' => ['code' => 200, 'status' => 'success'],
+                'data' => [
+                    'path' => '/storage/label/RO-DL-BASE64.pdf',
+                    'base_64' => base64_encode('%PDF-1.4 base64-direct-label'),
+                ],
+            ]),
+        ]);
+
+        $safeNumber = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $order->number);
+
+        $this->actingAs($this->admin())
+            ->get(route('shopper.orders.fulfillment.print-label', ['order' => $order, 'download' => 1]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeader('content-disposition', 'attachment; filename="label-order-'.$safeNumber.'.pdf"')
+            ->assertSee('%PDF-1.4 base64-direct-label', false);
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_download_query_fetches_remote_pdf_as_attachment_when_base64_missing(): void
+    {
+        $this->fakeDeliveryConfig();
+        [$order, $shipment] = $this->orderWithDeliveryOrder('RO-DL-REMOTE');
+
+        Http::fake([
+            'https://delivery.example.invalid/order/api/v1/orders/print-label*' => Http::response([
+                'meta' => ['code' => 200, 'status' => 'success'],
+                'data' => ['path' => '/storage/label/RO-DL-REMOTE.pdf'],
+            ]),
+            'https://delivery.example.invalid/order/storage/label/RO-DL-REMOTE.pdf' => Http::response(
+                '%PDF-1.4 remote-pdf-bytes',
+                200,
+                ['Content-Type' => 'application/pdf'],
+            ),
+        ]);
+
+        $safeNumber = preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $order->number);
+
+        $this->actingAs($this->admin())
+            ->get(route('shopper.orders.fulfillment.print-label', [
+                'order' => $order,
+                'shipment' => $shipment->id,
+                'download' => 1,
+            ]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeader(
+                'content-disposition',
+                'attachment; filename="label-order-'.$safeNumber.'-shipment-'.$shipment->id.'.pdf"',
+            )
+            ->assertSee('%PDF-1.4 remote-pdf-bytes', false);
+    }
+
+    public function test_download_query_generates_pdf_for_manual_labels_invoice_and_warehouse_docs(): void
+    {
+        config()->set('komerce.enabled', false);
+        Http::fake();
+
+        $admin = $this->admin();
+        $order = Order::factory()->create([
+            'currency_code' => 'IDR',
+            'number' => 'ORD-PDF-901',
+            'invoice_number' => 'INV-202612-0901',
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Unfulfilled,
+            'price_amount' => 125000,
+        ]);
+        $order->items()->create([
+            'name' => 'Ikan Kembung Fresh 1kg',
+            'sku' => 'IKN-KMB-1',
+            'quantity' => 2,
+            'unit_price_amount' => 55000,
+            'product_type' => Product::class,
+            'product_id' => 1,
+        ]);
+        $inventory = Inventory::factory()->create(['name' => 'Gudang Pusat', 'code' => 'GPD-1']);
+        OrderShipment::query()->create([
+            'order_id' => $order->id,
+            'inventory_id' => $inventory->id,
+            'driver' => 'manual',
+            'carrier_code' => 'manual',
+            'service_code' => 'Reguler',
+            'status' => 'labeled',
+            'awb' => 'MAN-PDF-901',
+            'tracking_number' => 'MAN-PDF-901',
+            'cost' => 15000,
+            'currency_code' => 'IDR',
+        ]);
+
+        $labelPdf = $this->actingAs($admin)
+            ->get(route('shopper.orders.fulfillment.print-label', ['order' => $order, 'download' => 1]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeader('content-disposition', 'attachment; filename="label-order-ORD-PDF-901.pdf"')
+            ->getContent();
+        $this->assertStringStartsWith('%PDF-1.4', $labelPdf);
+        $this->assertStringContainsString('MAN-PDF-901', $labelPdf);
+
+        $invoicePdf = $this->actingAs($admin)
+            ->get(route('cpanel.orders.invoice', ['order' => $order, 'download' => 1]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeader('content-disposition', 'attachment; filename="invoice-INV-202612-0901.pdf"')
+            ->getContent();
+        $this->assertStringStartsWith('%PDF-1.4', $invoicePdf);
+        $this->assertStringContainsString('INV-202612-0901', $invoicePdf);
+        $this->assertStringContainsString('Ikan Kembung Fresh 1kg', $invoicePdf);
+
+        $customer = User::factory()->create();
+        $customerOrder = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'currency_code' => 'IDR',
+            'number' => 'ORD-CUST-PDF-7',
+            'invoice_number' => 'INV-202612-00007',
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Unfulfilled,
+            'price_amount' => 19000,
+        ]);
+        $otherCustomer = User::factory()->create();
+
+        $customerInvoicePdf = $this->actingAs($customer)
+            ->get(route('account.orders.invoice', ['order' => $customerOrder, 'download' => 1]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeader('content-disposition', 'attachment; filename="invoice-INV-202612-00007.pdf"')
+            ->getContent();
+        $this->assertStringStartsWith('%PDF-1.4', $customerInvoicePdf);
+        $this->assertStringContainsString('INV-202612-00007', $customerInvoicePdf);
+
+        $this->actingAs($otherCustomer)
+            ->get(route('account.orders.invoice', ['order' => $customerOrder, 'download' => 1]))
+            ->assertForbidden();
+
+        $this->actingAs($customer)
+            ->get(route('account.orders.show', $customerOrder))
+            ->assertOk();
+
+        $pickListPdf = $this->actingAs($admin)
+            ->get(route('shopper.orders.warehouse.pick-list', ['orders' => $order->id, 'download' => 1]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->getContent();
+        $this->assertStringStartsWith('%PDF-1.4', $pickListPdf);
+
+        $packingSlipPdf = $this->actingAs($admin)
+            ->get(route('shopper.orders.warehouse.packing-slip', ['order' => $order, 'download' => 1]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeader('content-disposition', 'attachment; filename="packing-slip-ORD-PDF-901.pdf"')
+            ->getContent();
+        $this->assertStringStartsWith('%PDF-1.4', $packingSlipPdf);
+
+        $bulkPdf = $this->actingAs($admin)
+            ->get(route('shopper.orders.warehouse.bulk-labels', ['orders' => $order->id, 'download' => 1]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->getContent();
+        $this->assertStringStartsWith('%PDF-1.4', $bulkPdf);
+        $this->assertStringContainsString('MAN-PDF-901', $bulkPdf);
+    }
+
+    public function test_cpanel_print_buttons_use_download_without_target_blank(): void
+    {
+        $this->fakeDeliveryConfig();
+        $admin = $this->admin();
+        [$order, $shipment] = $this->orderWithDeliveryOrder('RO-UI-BTN-1');
+        $carrier = Carrier::query()->firstOrCreate(
+            ['slug' => 'jne'],
+            ['name' => 'JNE', 'is_enabled' => true],
+        );
+        OrderShipping::query()->create([
+            'order_id' => $order->id,
+            'carrier_id' => $carrier->id,
+            'shipped_at' => now(),
+            'tracking_number' => 'JNE-AWB-777',
+        ]);
+
+        $fulfillmentHtml = Livewire::actingAs($admin)
+            ->test(OrderFulfillment::class, ['order' => $order])
+            ->assertSee('download=1', false)
+            ->html();
+        $this->assertStringNotContainsString('target="_blank"', $fulfillmentHtml);
+
+        $shippingHtml = Livewire::actingAs($admin)
+            ->test(KomerceOrderShipping::class, ['order' => $order])
+            ->assertSee('Cetak Semua Stiker Resi', false)
+            ->assertSee('Cetak Stiker Resi', false)
+            ->assertSee('download=1', false)
+            ->html();
+        $this->assertStringNotContainsString('target="_blank"', $shippingHtml);
+        $this->assertStringNotContainsString('&amp;amp;', $shippingHtml);
+        $this->assertStringContainsString(
+            route('shopper.orders.fulfillment.print-label', [
+                'order' => $order,
+                'shipment' => $shipment->id,
+                'download' => 1,
+            ]),
+            html_entity_decode($shippingHtml, ENT_QUOTES),
+        );
+
+        $summaryHtml = Livewire::actingAs($admin)
+            ->test(OrderSummary::class, ['order' => $order])
+            ->assertSee('Cetak Invoice', false)
+            ->assertSee('download=1', false)
+            ->html();
+        $this->assertStringNotContainsString('target="_blank"', $summaryHtml);
+
+        $shipmentsPage = Livewire::actingAs($admin)
+            ->test(OrderShipments::class, ['order' => $order]);
+        $shipmentsHtml = $shipmentsPage->html();
+        $this->assertStringContainsString(
+            route('shopper.orders.fulfillment.print-label', [
+                'order' => $order,
+                'shipment' => $shipment->id,
+                'download' => 1,
+            ]),
+            html_entity_decode($shipmentsHtml, ENT_QUOTES),
+        );
+        $this->assertStringNotContainsString('target="_blank"', $shipmentsHtml);
     }
 }

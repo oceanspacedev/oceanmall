@@ -7,6 +7,7 @@ namespace App\Livewire\Shopper\Pages;
 use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Actions\Shipping\RefreshShipmentTracking;
 use App\Models\OrderShipment;
+use App\Shipping\Contracts\ReconcilesShipments;
 use App\Shipping\ShippingCapabilities;
 use App\Support\OrderShipmentOpsPresenter;
 use Filament\Actions\Action;
@@ -88,8 +89,9 @@ final class OrderShipments extends ShopperShipments
                     return route('shopper.orders.fulfillment.print-label', [
                         'order' => $shipment->order,
                         'shipment' => $shipment->id,
+                        'download' => 1,
                     ]);
-                }, shouldOpenInNewTab: true),
+                }, shouldOpenInNewTab: false),
             Action::make('refreshProviderTracking')
                 ->label('Perbarui pelacakan kurir')
                 ->icon(Untitledui::RefreshCcw02)
@@ -142,12 +144,37 @@ final class OrderShipments extends ShopperShipments
                         return;
                     }
 
-                    $provider = resolve(ShippingCapabilities::class)->trackerFor($shipment)?->name() ?? 'penyedia pengiriman';
+                    $capabilities = resolve(ShippingCapabilities::class);
+                    $provider = $capabilities->trackerFor($shipment)?->name() ?? 'penyedia pengiriman';
+                    $reconciled = false;
 
                     try {
+                        $fulfiller = $capabilities->fulfillerFor($shipment);
+
+                        if ($fulfiller instanceof ReconcilesShipments && filled($shipment->external_reference)) {
+                            try {
+                                $shipment = $fulfiller->reconcileShipment($shipment);
+                                $reconciled = true;
+                            } catch (Throwable $e) {
+                                report($e);
+                            }
+                        }
+
                         resolve(RefreshShipmentTracking::class)->handle($shipment);
                     } catch (Throwable $e) {
                         report($e);
+
+                        if (RefreshShipmentTracking::isUnscannedAwbMessage($e->getMessage())) {
+                            Notification::make()
+                                ->title("Pelacakan {$provider} belum tersedia.")
+                                ->body($reconciled
+                                    ? 'Data pengiriman sudah disinkronkan, tetapi nomor resi belum memiliki riwayat scan kurir.'
+                                    : $e->getMessage())
+                                ->warning()
+                                ->send();
+
+                            return;
+                        }
 
                         Notification::make()
                             ->title("Gagal memperbarui pelacakan {$provider}.")
@@ -172,7 +199,7 @@ final class OrderShipments extends ShopperShipments
                     $orderIds = $records->pluck('order_id')->filter()->unique()->implode(',');
 
                     if ($orderIds !== '') {
-                        $this->redirect(route('shopper.orders.warehouse.bulk-labels', ['orders' => $orderIds]));
+                        $this->redirect(route('shopper.orders.warehouse.bulk-labels', ['orders' => $orderIds, 'download' => 1]));
                     }
                 }),
             BulkAction::make('bulkPickList')
@@ -182,7 +209,7 @@ final class OrderShipments extends ShopperShipments
                     $orderIds = $records->pluck('order_id')->filter()->unique()->implode(',');
 
                     if ($orderIds !== '') {
-                        $this->redirect(route('shopper.orders.warehouse.pick-list', ['orders' => $orderIds]));
+                        $this->redirect(route('shopper.orders.warehouse.pick-list', ['orders' => $orderIds, 'download' => 1]));
                     }
                 }),
         ]);

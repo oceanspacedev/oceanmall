@@ -299,26 +299,27 @@ Klaim tidak pernah dilepas, juga setelah refund: refund bukan bukti mutasi itu b
 
 | Variable | Keterangan |
 | --- | --- |
+| `KOMERCE_SANDBOX` | Opsional. Default otomatis `true` di luar production dan `false` saat `APP_ENV=production` |
 | `KOMERCE_SHIPPING_COST_API_KEY` | Key **Shipping Cost** dari [collaborator settings](https://collaborator.komerce.id/settings) |
 | `KOMERCE_SHIPPING_DELIVERY_API_KEY` | Key **Shipping Delivery** |
-| `KOMERCE_PAYMENT_API_KEY` | Key **Payment API** (VA / bank transfer) |
-| `KOMERCE_QRISLY_API_KEY` | Key **QRISLY API**, **opsional**. Kosong = QRIS lewat Payment API |
-| `KOMERCE_QRISLY_QRIS_ID` | ID template QRIS dari upload di Collaborator (wajib kalau QRISLY aktif) |
-| `KOMERCE_QRISLY_BASE_URL` | Default = `KOMERCE_PAYMENT_BASE_URL` |
+| `KOMERCE_PAYMENT_API_KEY` | Key **Payment API** (VA & QRIS) |
+| `KOMERCE_QRISLY_API_KEY` | Key **QRISLY API**, **opsional** (tidak dicantumkan di `.env.example`; kosong = QRIS otomatis lewat Payment API) |
+| `KOMERCE_QRISLY_QRIS_ID` | ID template QRIS dari `upload-qris` (hanya wajib jika QRISLY dipakai) |
+| `KOMERCE_QRISLY_BASE_URL` | Override opsional (default ikut `KOMERCE_PAYMENT_BASE_URL`) |
 | `KOMERCE_QRISLY_UNIQUE_AMOUNT` | Default `true` (generate-qris) |
 | `KOMERCE_ENABLED` | Kosong = deteksi otomatis per produk. `false` = matikan seluruh modul walau key ada |
-| `KOMERCE_PAYMENT_BASE_URL` | Di luar production default sandbox `https://api-sandbox.collaborator.komerce.id/user`. **Production wajib diisi**: `https://api.collaborator.komerce.id/user` |
-| `RAJAONGKIR_DELIVERY_BASE_URL` | Di luar production default sandbox `https://api-sandbox.collaborator.komerce.id`. **Production wajib diisi**: `https://api.collaborator.komerce.id` |
+| `KOMERCE_PAYMENT_BASE_URL` | Override opsional; otomatis `https://api-sandbox.collaborator.komerce.id/user` saat sandbox atau `https://api.collaborator.komerce.id/user` saat live |
+| `RAJAONGKIR_DELIVERY_BASE_URL` | Override opsional; otomatis `https://api-sandbox.collaborator.komerce.id` saat sandbox atau `https://api.collaborator.komerce.id` saat live |
 | `RAJAONGKIR_COST_BASE_URL` | Default `https://rajaongkir.komerce.id` (satu host) |
 | `RAJAONGKIR_COURIERS` | Override manual daftar kurir. **Default kosong**: daftar kurir diambil dari provider lewat `shipping:sync-carriers` |
-| `KOMERCE_WEBHOOK_SECRET` | Secret buatan sendiri untuk **Payment callback**; dikirim sebagai `callback_API_KEY` dan diverifikasi melalui HMAC-SHA256 raw body |
+| `KOMERCE_WEBHOOK_SECRET` | Override opsional untuk **Payment callback**; jika kosong otomatis diturunkan dari `APP_KEY`, dikirim sebagai `callback_API_KEY`, dan diverifikasi via HMAC-SHA256 raw body |
 | `KOMERCE_PICKUP_VEHICLE` | Kendaraan pickup (default: `Motor`) |
 | `KOMERCE_PICKUP_TIME` | Jam pickup format `HH:mm` (default: `10:00`), sesuai dokumentasi resmi Pickup Order. Nilai `HH:mm:ss` masih diterima tetapi dikirim sebagai `HH:mm` |
 | `KOMERCE_TIMEOUT` | Timeout HTTP client (detik) |
 | `PAYMENT_KOMERCE_ENABLED` | Saklar operator driver payment `komerce` (default `true`) |
 | `PAYMENT_STRIPE_ENABLED` | **Harus `false`** untuk production OceanMall v1 |
 
-Base URL di `.env.example` sengaja dikomentari: dengan `APP_ENV=production` dan base URL kosong, client Komerce gagal dengan jelas (`KomerceNotConfiguredException`), bukan diam-diam mengirim checkout live ke sandbox.
+Base URL dan `KOMERCE_WEBHOOK_SECRET` tidak perlu diisi manual di `.env`: host sandbox/production dipilih otomatis dari `KOMERCE_SANDBOX` (atau `APP_ENV`), dan `webhook_secret` otomatis memakai turunan `APP_KEY` bila tidak di-override.
 
 Webhook URL (expose ke Komerce sandbox/production):
 

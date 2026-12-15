@@ -52,7 +52,7 @@ final class KomerceAddon extends BaseAddon
         OrderCustomer::hideShippingAddressWhen(self::ID, static fn (mixed $order): bool => $order instanceof Order && self::rendersFor($order));
 
         $panel->renderHook(
-            OrderRenderHook::DETAIL_MAIN_BEFORE,
+            OrderRenderHook::DETAIL_MAIN_AFTER,
             static function (): string {
                 $order = OrderFromRequest::resolve();
 

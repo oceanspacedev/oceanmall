@@ -13,13 +13,13 @@
                 </div>
             </x-slot:title>
 
-            <div class="space-y-3">
+            <div class="divide-y divide-gray-200 dark:divide-white/10">
                 @foreach ($disputes as $dispute)
-                    <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-gray-50 p-3 text-xs ring-1 ring-gray-200 dark:bg-gray-950 dark:ring-white/10">
+                    <div class="flex flex-wrap items-center justify-between gap-3 {{ $loop->first ? '' : 'pt-3' }} {{ $loop->last ? '' : 'pb-3' }} text-xs">
                         <div class="space-y-1">
                             <p class="font-semibold text-gray-900 dark:text-white">
                                 {{ strtoupper(str_replace('_', ' ', $dispute->type)) }} · {{ $dispute->driver }}
-                                <span class="font-mono text-gray-500">({{ $dispute->reference }})</span>
+                                <span class="om-mono text-gray-500">({{ $dispute->reference }})</span>
                             </p>
                             <div class="flex flex-wrap items-center gap-2 text-gray-600 dark:text-gray-300">
                                 @if ($dispute->verifiedAmount() === null)
@@ -40,9 +40,9 @@
                         </div>
 
                         @if ($dispute->status === 'open')
-                            <div class="flex items-center gap-2">
+                            <div class="flex flex-wrap items-center gap-2">
                                 @if ($dispute->verifiedAmount() === null)
-                                    <div class="w-40">
+                                    <div class="max-w-xs">
                                         <x-filament::input.wrapper :prefix="$order->currency_code" :valid="! $errors->has('disputeRefundAmounts.'.$dispute->id)">
                                             <x-filament::input
                                                 type="number"
@@ -77,9 +77,9 @@
             title="Bukti Transfer Bank Manual"
             description="Verifikasi lampiran mutasi transfer pelanggan."
         >
-            <div class="space-y-3">
+            <div class="divide-y divide-gray-200 dark:divide-white/10">
                 @foreach ($proofs as $proof)
-                    <div class="rounded-lg border border-gray-200 p-3 text-xs dark:border-white/10">
+                    <div class="{{ $loop->first ? '' : 'pt-3' }} {{ $loop->last ? '' : 'pb-3' }} text-xs">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="space-y-1">
                                 <div class="flex flex-wrap items-center gap-2">
@@ -87,7 +87,7 @@
                                         #{{ $proof->id }} · {{ $proof->sender_bank ?: 'Bank' }} — {{ $proof->sender_name ?: 'Pelanggan' }}
                                     </span>
                                     @if ($proof->transfer_amount)
-                                        <span class="font-medium text-gray-700 dark:text-gray-200">
+                                        <span class="font-medium text-gray-700 dark:text-gray-200 om-tabular">
                                             ({{ shopper_money_format((int) $proof->transfer_amount, (string) $order->currency_code) }})
                                         </span>
                                     @endif
@@ -153,9 +153,9 @@
             title="Permintaan Retur (RMA)"
             description="Persetujuan pengembalian barang dan restock gudang."
         >
-            <div class="space-y-3">
+            <div class="divide-y divide-gray-200 dark:divide-white/10">
                 @foreach ($returns as $ret)
-                    <div class="space-y-2 rounded-lg border border-gray-200 p-3 text-xs dark:border-white/10">
+                    <div class="space-y-2 {{ $loop->first ? '' : 'pt-3' }} {{ $loop->last ? '' : 'pb-3' }} text-xs">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div class="space-y-1">
                                 <div class="flex flex-wrap items-center gap-2">
@@ -216,57 +216,83 @@
         </x-shopper::card>
     @endif
 
-    <x-shopper::card>
-        <x-slot:title>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <x-shopper::section-heading
-                    title="Buku Besar Refund"
-                    description="Catatan pengembalian dana pelanggan."
-                />
-                <x-filament::badge :color="$refundedTotal > 0 ? 'warning' : 'gray'">
-                    Total Refund: {{ shopper_money_format($refundedTotal, (string) $order->currency_code) }}
-                </x-filament::badge>
-            </div>
-        </x-slot:title>
-
-        <div class="space-y-4">
-            @if ($refunds->isNotEmpty())
-                <div class="space-y-2">
-                    @foreach ($refunds as $refund)
-                        @php
-                            $refundStatus = $refund->status instanceof \BackedEnum ? $refund->status->value : (string) $refund->status;
-                        @endphp
-                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2.5 text-xs ring-1 ring-gray-200 dark:bg-gray-950 dark:ring-white/10">
-                            <div>
-                                <p class="font-semibold text-gray-900 dark:text-white om-tabular">
-                                    {{ shopper_money_format((int) $refund->amount, (string) $refund->currency) }}
-                                    <span class="font-normal text-gray-500">· {{ $refund->method ?: 'manual' }} ({{ $refund->reference ?: '-' }})</span>
-                                </p>
-                                <p class="mt-0.5 text-gray-600 dark:text-gray-300">{{ $refund->reason }}</p>
-                            </div>
-                            <x-filament::badge size="sm" :color="$refundStatus === 'refunded' ? 'success' : 'gray'">
-                                {{ $refundStatus }}
-                            </x-filament::badge>
-                        </div>
-                    @endforeach
-                </div>
-            @endif
-
-            @if ($refundedTotal < (int) $order->price_amount && in_array($order->payment_status?->value, ['paid', 'partially_refunded'], true))
-                <form wire:submit="recordRefund" class="space-y-4 border-t border-gray-200 pt-4 dark:border-white/10">
-                    {{ $this->refundForm }}
-
-                    <div class="flex justify-end">
-                        <x-filament::button type="submit" size="sm" color="warning" icon="phosphor-arrow-u-up-left">
-                            Catat Refund
-                        </x-filament::button>
+    @php
+        $refundFormOpen = $errors->hasAny(['refundAmount', 'refundMethod', 'refundReference', 'refundReason']);
+    @endphp
+    <div x-data="{ open: {{ $refundFormOpen ? 'true' : 'false' }} }">
+        <x-shopper::card>
+            <x-slot:title>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <x-filament::section.heading class="font-heading font-semibold text-gray-950 dark:text-white">
+                            Buku Besar Refund
+                        </x-filament::section.heading>
+                        <x-filament::badge size="sm" :color="$refundedTotal > 0 ? 'warning' : 'gray'">
+                            Total Refund: {{ shopper_money_format($refundedTotal, (string) $order->currency_code) }}
+                        </x-filament::badge>
                     </div>
-                </form>
-            @elseif ($refunds->isEmpty())
-                <p class="text-xs text-gray-500 dark:text-gray-400">
-                    Belum ada catatan refund untuk pesanan ini.
-                </p>
-            @endif
-        </div>
-    </x-shopper::card>
+                    @if ($refundedTotal < (int) $order->price_amount && in_array($order->payment_status?->value, ['paid', 'partially_refunded'], true))
+                        <x-filament::button
+                            type="button"
+                            size="xs"
+                            color="gray"
+                            x-on:click="open = ! open"
+                        >
+                            <span x-show="! open">Catat Refund</span>
+                            <span x-show="open" x-cloak>Tutup Form</span>
+                        </x-filament::button>
+                    @endif
+                </div>
+            </x-slot:title>
+
+            <div class="space-y-4">
+                @if ($refunds->isNotEmpty())
+                    <div class="divide-y divide-gray-200 dark:divide-white/10">
+                        @foreach ($refunds as $refund)
+                            @php
+                                $refundStatus = $refund->status instanceof \BackedEnum ? $refund->status->value : (string) $refund->status;
+                            @endphp
+                            <div class="flex flex-wrap items-center justify-between gap-2 {{ $loop->first ? '' : 'pt-3' }} {{ $loop->last ? '' : 'pb-3' }} text-xs">
+                                <div>
+                                    <p class="font-semibold text-gray-900 dark:text-white om-tabular">
+                                        {{ shopper_money_format((int) $refund->amount, (string) $refund->currency) }}
+                                        <span class="font-normal text-gray-500">· {{ $refund->method ?: 'manual' }} ({{ $refund->reference ?: '-' }})</span>
+                                    </p>
+                                    <p class="mt-0.5 text-gray-600 dark:text-gray-300">{{ $refund->reason }}</p>
+                                </div>
+                                <x-filament::badge size="sm" :color="$refundStatus === 'refunded' ? 'success' : 'gray'">
+                                    {{ $refundStatus }}
+                                </x-filament::badge>
+                            </div>
+                        @endforeach
+                    </div>
+                @elseif ($refundedTotal < (int) $order->price_amount && in_array($order->payment_status?->value, ['paid', 'partially_refunded'], true))
+                    <p x-show="! open" class="text-sm text-gray-500 dark:text-gray-400">
+                        Belum ada catatan refund untuk pesanan ini.
+                    </p>
+                @else
+                    <p class="text-sm text-gray-500 dark:text-gray-400">
+                        Belum ada catatan refund untuk pesanan ini.
+                    </p>
+                @endif
+
+                @if ($refundedTotal < (int) $order->price_amount && in_array($order->payment_status?->value, ['paid', 'partially_refunded'], true))
+                    <form
+                        wire:submit="recordRefund"
+                        x-show="open"
+                        x-cloak
+                        class="space-y-4 {{ $refunds->isNotEmpty() ? 'border-t border-gray-200 pt-4 dark:border-white/10' : '' }}"
+                    >
+                        {{ $this->refundForm }}
+
+                        <div class="flex justify-end">
+                            <x-filament::button type="submit" size="sm" color="warning" icon="phosphor-arrow-u-up-left">
+                                Catat Refund
+                            </x-filament::button>
+                        </div>
+                    </form>
+                @endif
+            </div>
+        </x-shopper::card>
+    </div>
 </div>

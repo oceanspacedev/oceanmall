@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Cpanel;
 use App\Http\Controllers\Controller;
 use App\Models\OrderShipment;
 use App\Shipping\ParcelHandover;
+use App\Support\OrderDocumentPdf;
 use App\Support\OrderPaymentType;
 use App\Support\OrderShipmentOpsPresenter;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -24,7 +25,7 @@ final class WarehouseDocsController extends Controller
 {
     public function __construct(private readonly ParcelHandover $handover) {}
 
-    public function pickList(Request $request): View
+    public function pickList(Request $request): View|Response
     {
         Gate::authorize('print-shipment-label');
 
@@ -35,23 +36,51 @@ final class WarehouseDocsController extends Controller
             ->get()
             ->partition(static fn (Order $order): bool => OrderPaymentType::canFulfill($order));
 
+        $warehouses = $this->pickListByWarehouse($orders);
+        $generatedAt = now();
+
+        if ($request->boolean('download')) {
+            return response(
+                OrderDocumentPdf::pickList($orders, $skipped, $warehouses, $generatedAt),
+                200,
+                [
+                    'Content-Type' => 'application/pdf',
+                    'Content-Disposition' => 'attachment; filename="pick-list-'.$generatedAt->format('Ymd-His').'.pdf"',
+                ],
+            );
+        }
+
         return view('shopper.shipping.pick-list', [
             'orders' => $orders,
             'skipped' => $skipped,
-            'warehouses' => $this->pickListByWarehouse($orders),
-            'generatedAt' => now(),
+            'warehouses' => $warehouses,
+            'generatedAt' => $generatedAt,
         ]);
     }
 
-    public function packingSlip(Order $order, OrderShipmentOpsPresenter $presenter): View
+    public function packingSlip(Request $request, Order $order, OrderShipmentOpsPresenter $presenter): View|Response
     {
         Gate::authorize('print-shipment-label', $order);
 
         $order->loadMissing(['items', 'shippingAddress', 'customer']);
+        $shipments = $presenter->shipments($order);
+
+        if ($request->boolean('download')) {
+            $safeNumber = preg_replace('/[^A-Za-z0-9._-]+/', '-', trim((string) $order->number)) ?: (string) $order->id;
+
+            return response(
+                OrderDocumentPdf::packingSlip($order, $shipments),
+                200,
+                [
+                    'Content-Type' => 'application/pdf',
+                    'Content-Disposition' => 'attachment; filename="packing-slip-'.$safeNumber.'.pdf"',
+                ],
+            );
+        }
 
         return view('shopper.shipping.packing-slip', [
             'order' => $order,
-            'shipments' => $presenter->shipments($order),
+            'shipments' => $shipments,
         ]);
     }
 
@@ -113,6 +142,17 @@ final class WarehouseDocsController extends Controller
                     ? route('shopper.orders.detail', $primaryOrder)
                     : route('shopper.orders.index'),
             ], 422);
+        }
+
+        if ($request->boolean('download')) {
+            return response(
+                OrderDocumentPdf::bulkLabels($labels),
+                200,
+                [
+                    'Content-Type' => 'application/pdf',
+                    'Content-Disposition' => 'attachment; filename="bulk-labels-'.now()->format('Ymd-His').'.pdf"',
+                ],
+            );
         }
 
         return view('shopper.shipping.bulk-labels', [

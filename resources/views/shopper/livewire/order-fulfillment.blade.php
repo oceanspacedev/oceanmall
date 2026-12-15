@@ -1,27 +1,31 @@
 {{--
     Rendered by App\Livewire\Shopper\OrderFulfillment only for orders whose
     shipments a provider fulfils (App\Shipping\Contracts\FulfillsShipments).
-    Shopper's own fulfillment view is included untouched (its "create shipping
-    label" button is suppressed via OrderFulfillment::hasUnfulfilledItems());
-    this wrapper only puts the provider AWB / sticker bar above it.
+    Shopper's own fulfillment card renders first (with its manual label action
+    suppressed via OrderFulfillment::hasUnfulfilledItems()), followed by the
+    provider's native-style action bar right underneath.
 --}}
 <div>
-    <div class="mb-5 flex flex-col gap-3 rounded-xl bg-gray-50/80 p-4 sm:flex-row sm:items-center sm:justify-between dark:bg-gray-800/50">
-        <div class="text-sm text-gray-600 dark:text-gray-300">
+    @include('shopper::livewire.components.orders.fulfillment')
+
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="text-sm text-gray-500 dark:text-gray-400">
             @if ($providerAwbs)
-                <p class="font-medium">
+                <span>
                     Resi {{ $providerName }}:
-                    <span class="font-bold text-gray-900 dark:text-white">{{ implode(', ', $providerAwbs) }}</span>
-                </p>
-                <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Shopper hanya mencatat AWB resmi. Nomor resi tidak diketik manual.</p>
+                    <span class="font-medium text-gray-900 dark:text-white om-mono">{{ implode(', ', $providerAwbs) }}</span>
+                </span>
+                <span class="block text-xs text-gray-400 dark:text-gray-500">
+                    Shopper hanya mencatat AWB resmi. Nomor resi tidak diketik manual.
+                </span>
             @elseif ($allShipmentsCancelled ?? false)
-                <p>Semua pengiriman pada pesanan ini sudah dibatalkan.</p>
+                <span>Semua pengiriman pada pesanan ini sudah dibatalkan.</span>
             @elseif ($hasPickupRequested)
-                <p>Pickup kurir sudah dijadwalkan (<x-filament::badge size="sm" color="warning">Sedang Dipacking</x-filament::badge>). Menunggu nomor resi diterbitkan kurir.</p>
+                <span>Pickup kurir sudah dijadwalkan (<x-filament::badge size="sm" color="warning">Sedang Dipacking</x-filament::badge>). Menunggu nomor resi diterbitkan kurir.</span>
             @elseif ($orderIsPaid)
-                <p>{{ ($isCodOrder ?? false) ? 'Pesanan COD siap diproses.' : 'Pembayaran lunas.' }} Terbitkan AWB dan stiker dari {{ $providerName }} — bukan form resi Shopper.</p>
+                <span>{{ ($isCodOrder ?? false) ? 'Pesanan COD siap diproses.' : 'Pembayaran lunas.' }} Terbitkan AWB dan stiker dari {{ $providerName }} — bukan form resi Shopper.</span>
             @else
-                <p>Menunggu pelunasan. Setelah lunas, resi {{ $providerName }} terbit otomatis.</p>
+                <span>Menunggu pelunasan. Setelah lunas, resi {{ $providerName }} terbit otomatis.</span>
             @endif
         </div>
 
@@ -30,22 +34,24 @@
                 <x-filament::button
                     tag="a"
                     :href="$printProviderLabelRoute"
-                    target="_blank"
+                    download
                     icon="heroicon-o-printer"
                     color="primary"
+                    size="sm"
                 >
                     {{ $printProviderLabelText ?? ($providerAwbs !== [] ? "Cetak Stiker {$providerName}" : 'Cetak Stiker Resi') }}
                 </x-filament::button>
             @endif
 
             @if ($allShipmentsCancelled ?? false)
-                {{-- Cancelled shipments cannot issue a new AWB; reship from shipment card if needed. --}}
+                {{-- Cancelled shipments cannot issue a new AWB; reship from shipment list if needed. --}}
             @elseif ($hasPickupRequested)
                 <x-filament::button
                     wire:click="issueProviderFulfillment"
                     wire:loading.attr="disabled"
                     icon="heroicon-o-arrow-path"
                     color="gray"
+                    size="sm"
                 >
                     <span wire:loading.remove wire:target="issueProviderFulfillment">Cek / Perbarui Resi Kurir</span>
                     <span wire:loading wire:target="issueProviderFulfillment">Memeriksa…</span>
@@ -56,6 +62,7 @@
                     wire:loading.attr="disabled"
                     icon="heroicon-o-paper-airplane"
                     color="primary"
+                    size="sm"
                 >
                     <span wire:loading.remove wire:target="issueProviderFulfillment">Terbitkan Resi {{ $providerName }}</span>
                     <span wire:loading wire:target="issueProviderFulfillment">Menerbitkan…</span>
@@ -65,33 +72,35 @@
     </div>
 
     @if (! empty($fulfillmentErrors ?? []))
-        <div class="mb-4 rounded-xl border border-danger-300 bg-danger-50 p-3 text-xs text-danger-800 dark:border-danger-800 dark:bg-danger-950/40 dark:text-danger-200">
-            <div class="flex items-center justify-between gap-2">
-                <div>
-                    <p class="font-semibold">Kendala Fulfillment {{ $providerName }}</p>
-                    <p class="mt-0.5">{{ implode(' | ', $fulfillmentErrors) }}</p>
-                </div>
-                @if ($orderIsPaid)
+        <div class="mt-4 space-y-2">
+            <x-shopper::alert
+                color="danger"
+                icon="heroicon-o-exclamation-triangle"
+                :title="'Kendala Fulfillment ' . $providerName"
+                :message="implode(' | ', $fulfillmentErrors)"
+            />
+            @if ($orderIsPaid)
+                <div class="flex justify-end">
                     <x-filament::button wire:click="issueProviderFulfillment" size="xs" color="danger">
                         Coba Ulang
                     </x-filament::button>
-                @endif
-            </div>
+                </div>
+            @endif
         </div>
     @endif
 
     @if (! empty($shipmentCards ?? []))
-        <div class="mb-4 space-y-2">
+        <div class="mt-4 divide-y divide-gray-200 border-t border-gray-200 pt-2 dark:divide-white/10 dark:border-white/10">
             @foreach ($shipmentCards as $card)
-                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs dark:border-white/10 dark:bg-gray-900">
-                    <div class="space-y-0.5">
-                        <span class="font-semibold text-gray-900 dark:text-white">{{ $card['carrier_name_display'] ?: $card['carrier'] }} ({{ $card['service'] }})</span>
-                        <span class="text-gray-500"> · {{ $card['status_label'] }}</span>
+                <div class="flex items-center justify-between gap-3 py-2 text-xs">
+                    <div class="min-w-0 flex-1 text-gray-500 dark:text-gray-400">
+                        <span class="font-medium text-gray-900 dark:text-white">{{ $card['carrier_name_display'] ?: $card['carrier'] }} ({{ $card['service'] }})</span>
+                        <span> · {{ $card['status_label'] }}</span>
                         @if ($card['delivery_order_no'])
-                            <span class="text-gray-500"> · Ref: <code>{{ $card['delivery_order_no'] }}</code></span>
+                            <span> · Ref: <code class="om-mono">{{ $card['delivery_order_no'] }}</code></span>
                         @endif
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex shrink-0 items-center gap-2">
                         @if ($card['can_track'] ?? false)
                             <x-filament::button wire:click="refreshShipmentTracking({{ $card['id'] }})" size="xs" color="gray">
                                 Lacak
@@ -107,6 +116,4 @@
             @endforeach
         </div>
     @endif
-
-    @include('shopper::livewire.components.orders.fulfillment')
 </div>

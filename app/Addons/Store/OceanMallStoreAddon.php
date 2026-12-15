@@ -109,21 +109,6 @@ final class OceanMallStoreAddon extends BaseAddon
         });
 
         $panel->renderHook(
-            OrderRenderHook::DETAIL_MAIN_BEFORE,
-            static function (): string {
-                $order = OrderFromRequest::resolve();
-
-                if (! $order instanceof Order) {
-                    return '';
-                }
-
-                return view('shopper.partials.order-allocation-override-hook', [
-                    'order' => $order,
-                ])->render();
-            },
-        );
-
-        $panel->renderHook(
             OrderRenderHook::DETAIL_MAIN_AFTER,
             static function (): string {
                 $order = OrderFromRequest::resolve();

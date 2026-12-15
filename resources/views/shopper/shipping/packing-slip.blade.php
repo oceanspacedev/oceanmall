@@ -15,6 +15,7 @@
 </head>
 <body>
 <div class="no-print" style="margin-bottom: 12px;">
+    <a href="{{ request()->fullUrlWithQuery(['download' => '1']) }}" download style="display:inline-block; padding: 8px 14px; background:#1d4ed8; color:#fff; border-radius:4px; text-decoration:none; margin-right:6px;">Unduh PDF</a>
     <button onclick="window.print()" style="padding: 8px 14px; background:#111827; color:#fff; border:none; border-radius:4px; cursor:pointer;">Cetak Packing Slip</button>
 </div>
 <div class="header">

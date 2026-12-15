@@ -269,4 +269,71 @@ final class RefreshShipmentTrackingFailureTest extends TestCase
 
         CarbonImmutable::setTestNow();
     }
+
+    public function test_unscanned_awb_errors_return_clear_indonesian_message_without_api_fallback(): void
+    {
+        $this->requireModules('Komerce');
+
+        config()->set('komerce.shipping_cost_api_key', 'cost-key');
+        config()->set('komerce.shipping_delivery_api_key', 'delivery-key');
+        config()->set('komerce.rajaongkir.cost_base_url', 'https://cost.example.invalid');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
+
+        $customer = User::factory()->create();
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'currency_code' => 'IDR',
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Shipped,
+        ]);
+        $inventory = Inventory::factory()->create(['rajaongkir_origin_id' => '17248']);
+
+        $deliveryShipment = OrderShipment::query()->create([
+            'order_id' => $order->id,
+            'inventory_id' => $inventory->id,
+            'driver' => 'komerce',
+            'carrier_code' => 'jnt',
+            'carrier_name' => 'JNT',
+            'external_reference' => 'KOM-UNSCANNED-1',
+            'status' => 'labeled',
+            'awb' => 'JO9001583032',
+            'tracking_number' => 'JO9001583032',
+            'metadata' => ['komerce' => ['order_no' => 'KOM-UNSCANNED-1', 'shipping' => 'JNT']],
+        ]);
+
+        $costShipment = OrderShipment::query()->create([
+            'order_id' => $order->id,
+            'inventory_id' => $inventory->id,
+            'driver' => 'rajaongkir',
+            'carrier_code' => 'jnt',
+            'status' => 'labeled',
+            'awb' => 'JO9001583033',
+            'tracking_number' => 'JO9001583033',
+        ]);
+
+        Http::fake([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
+                'meta' => ['message' => 'invalid cnote/airway bill', 'code' => 400, 'status' => 'error'],
+                'data' => [],
+            ], 400),
+            'https://cost.example.invalid/api/v1/track/waybill*' => Http::response([
+                'meta' => ['message' => 'Invalid Awb', 'code' => 404, 'status' => 'error'],
+                'data' => null,
+            ], 404),
+        ]);
+
+        $expected = 'Nomor resi belum tercatat di pelacakan kurir. Paket masih dipacking atau belum di-scan oleh kurir.';
+        $this->assertTrue(RefreshShipmentTracking::isUnscannedAwbMessage($expected));
+
+        Sanctum::actingAs($customer);
+
+        foreach ([$deliveryShipment, $costShipment] as $shipment) {
+            $this->postJson("/api/v1/orders/{$order->number}/shipments/{$shipment->id}/track")
+                ->assertStatus(422)
+                ->assertJsonPath('message', $expected);
+
+            $this->assertFalse(Cache::has('shipment-track-cooldown:'.$shipment->getKey()));
+        }
+    }
 }

@@ -30,6 +30,35 @@ final class Code128Svg
 
     public static function render(string $value, int $height = 46): string
     {
+        ['sanitized' => $sanitized, 'totalWidth' => $totalWidth, 'bars' => $bars] = self::encodeRuns($value);
+
+        $rects = array_map(
+            static fn (array $bar): string => sprintf(
+                '<rect x="%d" y="0" width="%d" height="%d" fill="#000"/>',
+                $bar['x'],
+                $bar['w'],
+                $height,
+            ),
+            $bars,
+        );
+
+        return sprintf(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="100%%" height="%d" role="img" aria-label="%s" shape-rendering="crispEdges"><rect width="%d" height="%d" fill="#fff"/>%s</svg>',
+            $totalWidth,
+            $height,
+            $height,
+            htmlspecialchars($sanitized, ENT_QUOTES, 'UTF-8'),
+            $totalWidth,
+            $height,
+            implode('', $rects),
+        );
+    }
+
+    /**
+     * @return array{sanitized: string, totalWidth: int, bars: list<array{x: int, w: int}>}
+     */
+    public static function encodeRuns(string $value): array
+    {
         $sanitized = preg_replace('/[^\x20-\x7E]/', '', trim($value)) ?: 'ORDER';
 
         $codes = [104]; // Start Code B
@@ -56,25 +85,17 @@ final class Code128Svg
                 $width = (int) $pattern[$j];
 
                 if ($j % 2 === 0) {
-                    $bars[] = sprintf('<rect x="%d" y="0" width="%d" height="%d" fill="#000"/>', $x, $width, $height);
+                    $bars[] = ['x' => $x, 'w' => $width];
                 }
 
                 $x += $width;
             }
         }
 
-        $totalWidth = $x + 10; // Quiet zone right
-        $rects = implode('', $bars);
-
-        return sprintf(
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="100%%" height="%d" role="img" aria-label="%s" shape-rendering="crispEdges"><rect width="%d" height="%d" fill="#fff"/>%s</svg>',
-            $totalWidth,
-            $height,
-            $height,
-            htmlspecialchars($sanitized, ENT_QUOTES, 'UTF-8'),
-            $totalWidth,
-            $height,
-            $rects,
-        );
+        return [
+            'sanitized' => $sanitized,
+            'totalWidth' => $x + 10,
+            'bars' => $bars,
+        ];
     }
 }

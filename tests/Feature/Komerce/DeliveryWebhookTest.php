@@ -449,4 +449,55 @@ final class DeliveryWebhookTest extends TestCase
         $this->assertSame('RO-REAL-ADOPT', data_get($shipment->metadata, 'komerce.order_no'));
         $this->assertSame('in_transit', $shipment->status);
     }
+
+    public function test_delivery_webhook_acknowledges_200_when_detail_succeeds_but_awb_is_not_yet_scanned(): void
+    {
+        config()->set('komerce.shipping_delivery_api_key', 'test-komerce-key');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
+
+        $order = Order::factory()->create([
+            'currency_code' => 'IDR',
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Shipped,
+        ]);
+        $shipment = OrderShipment::query()->create([
+            'order_id' => $order->id,
+            'inventory_id' => Inventory::factory()->create(['shipping_origins' => ['komerce' => '17248']])->id,
+            'driver' => 'komerce',
+            'external_reference' => 'KOM-PACKING-1',
+            'carrier_code' => 'jnt',
+            'awb' => 'JO9001583032',
+            'tracking_number' => 'JO9001583032',
+            'status' => 'labeled',
+            'metadata' => ['komerce' => ['order_no' => 'KOM-PACKING-1']],
+        ]);
+
+        Http::fake([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
+                'meta' => ['code' => 200, 'status' => 'success'],
+                'data' => [
+                    'order_no' => 'KOM-PACKING-1',
+                    'awb' => 'JO9001583032',
+                    'order_status' => 'Dipacking',
+                ],
+            ]),
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
+                'meta' => ['code' => 400, 'status' => 'error', 'message' => 'invalid cnote/airway bill'],
+                'data' => [],
+            ], 400),
+        ]);
+
+        $this->postJson(route('webhooks.komerce.delivery'), [
+            'order_no' => 'KOM-PACKING-1',
+            'cnote' => 'JO9001583032',
+            'status' => 'Dipacking',
+        ])
+            ->assertOk()
+            ->assertJson(['status' => 'handled']);
+
+        $shipment->refresh();
+        $this->assertSame('Dipacking', data_get($shipment->metadata, 'komerce.webhook_reported_status'));
+        $this->assertSame('labeled', $shipment->status);
+    }
 }

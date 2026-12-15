@@ -29,6 +29,7 @@
 </head>
 <body>
     <div class="print-bar">
+        <a class="btn" style="text-decoration: none;" href="{{ request()->fullUrlWithQuery(['download' => '1']) }}" download>Unduh PDF</a>
         <button class="btn" type="button" onclick="window.print()">Cetak / Simpan PDF</button>
     </div>
 

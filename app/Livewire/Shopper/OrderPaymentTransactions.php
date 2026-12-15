@@ -49,15 +49,14 @@ final class OrderPaymentTransactions extends Component implements HasActions, Ha
             ->columns([
                 TextColumn::make('created_at')
                     ->label('Waktu')
-                    ->dateTime('d M Y H:i'),
-                TextColumn::make('driver')
-                    ->label('Driver')
-                    ->fontFamily(FontFamily::Mono),
+                    ->dateTime('d M Y')
+                    ->description(static fn (PaymentTransaction $record): string => $record->created_at?->format('H:i') ?? ''),
                 TextColumn::make('type')
-                    ->label('Tipe')
+                    ->label('Transaksi')
                     ->formatStateUsing(static fn (mixed $state): string => strtoupper(
                         $state instanceof BackedEnum ? (string) $state->value : (string) $state
-                    )),
+                    ))
+                    ->description(static fn (PaymentTransaction $record): ?string => filled($record->driver) ? (string) $record->driver : null),
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
@@ -84,11 +83,9 @@ final class OrderPaymentTransactions extends Component implements HasActions, Ha
                     ->label('Referensi')
                     ->placeholder('-')
                     ->fontFamily(FontFamily::Mono)
+                    ->wrap()
+                    ->description(static fn (PaymentTransaction $record): ?string => filled($record->notes) ? (string) $record->notes : null)
                     ->copyable(),
-                TextColumn::make('notes')
-                    ->label('Catatan')
-                    ->placeholder('-')
-                    ->wrap(),
             ])
             ->paginated(false)
             ->emptyStateHeading('Belum ada transaksi pembayaran')

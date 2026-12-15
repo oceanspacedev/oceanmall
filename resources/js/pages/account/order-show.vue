@@ -614,9 +614,8 @@ function submitReturn(): void {
         </div>
         <Button variant="outline" size="sm" as-child>
             <a
-                :href="`/account/orders/${order.id}/invoice`"
-                target="_blank"
-                rel="noopener"
+                :href="`/account/orders/${order.id}/invoice?download=1`"
+                download
             >
                 Cetak Invoice
             </a>

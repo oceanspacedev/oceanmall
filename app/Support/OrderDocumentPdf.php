@@ -1,0 +1,572 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Support;
+
+use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Shopper\Core\Models\Order;
+
+/**
+ * Renders downloadable PDF documents for Cpanel order operations (invoices,
+ * thermal labels, pick lists, packing slips) without requiring an external
+ * browser or PDF binary.
+ */
+final class OrderDocumentPdf
+{
+    /** @var array{0: float, 1: float, 2: float} */
+    private const TEXT_PRIMARY = [0.067, 0.094, 0.153];
+
+    /** @var array{0: float, 1: float, 2: float} */
+    private const TEXT_MUTED = [0.420, 0.447, 0.502];
+
+    /** @var array{0: float, 1: float, 2: float} */
+    private const BORDER_GRAY = [0.850, 0.870, 0.900];
+
+    /** @var array{0: float, 1: float, 2: float} */
+    private const SURFACE_GRAY = [0.953, 0.957, 0.965];
+
+    /** @var array{0: float, 1: float, 2: float} */
+    private const BLACK = [0.0, 0.0, 0.0];
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public static function invoice(array $data): string
+    {
+        /** @var Order $order */
+        $order = $data['order'];
+        $pdf = (new SimplePdfWriter)->addPage(SimplePdfWriter::A4_WIDTH, SimplePdfWriter::A4_HEIGHT);
+
+        $left = 36.0;
+        $right = SimplePdfWriter::A4_WIDTH - 36.0;
+        $contentWidth = $right - $left;
+        $y = 36.0;
+
+        $storeName = (string) ($data['storeName'] ?? 'OceanMall');
+        $legalName = (string) ($data['legalName'] ?? $storeName);
+        $storeAddress = (string) ($data['storeAddress'] ?? '');
+        $storePhone = (string) ($data['storePhone'] ?? '');
+        $storeEmail = (string) ($data['storeEmail'] ?? '');
+        $isPkp = (bool) ($data['isPkp'] ?? false);
+        $companyNpwp = (string) ($data['companyNpwp'] ?? '');
+
+        $pdf->text($left, $y, $storeName, 17, true, self::TEXT_PRIMARY);
+        $leftY = $y + 22.0;
+
+        if ($legalName !== '' && $legalName !== $storeName) {
+            $leftY += $pdf->wrappedText($left, $leftY, 270.0, $legalName, 9.5, false, self::TEXT_MUTED);
+        }
+        if ($storeAddress !== '') {
+            $leftY += $pdf->wrappedText($left, $leftY, 270.0, $storeAddress, 9.0, false, self::TEXT_MUTED);
+        }
+        if ($storePhone !== '' || $storeEmail !== '') {
+            $leftY += $pdf->wrappedText($left, $leftY, 270.0, trim($storePhone.' '.$storeEmail), 9.0, false, self::TEXT_MUTED);
+        }
+        if ($isPkp && $companyNpwp !== '') {
+            $leftY += $pdf->wrappedText($left, $leftY, 270.0, 'NPWP PKP: '.$companyNpwp, 9.0, true, self::TEXT_PRIMARY);
+        }
+
+        $invoiceLabel = (string) ($order->invoice_number ?: 'DRAFT / '.$order->number);
+        $issuedAt = Carbon::parse($order->paid_at ?? $order->created_at ?? now())
+            ->timezone('Asia/Jakarta')
+            ->format('d M Y H:i').' WIB';
+        $paymentStatus = strtoupper((string) ($order->payment_status?->value ?? $order->payment_status ?? 'PENDING'));
+
+        $metaWidth = 220.0;
+        $metaX = $right - $metaWidth;
+        $pdf->text($metaX, $y, 'INVOICE', 15, true, self::TEXT_PRIMARY, 'right', $metaWidth);
+        $pdf->text($metaX, $y + 20.0, $invoiceLabel, 11, true, self::TEXT_PRIMARY, 'right', $metaWidth);
+        $pdf->text($metaX, $y + 35.0, 'Pesanan: '.$order->number, 9.0, false, self::TEXT_MUTED, 'right', $metaWidth);
+        $pdf->text($metaX, $y + 47.0, 'Tanggal: '.$issuedAt, 9.0, false, self::TEXT_MUTED, 'right', $metaWidth);
+        $badgeW = max(56.0, $pdf->measureText($paymentStatus, 8.0, true) + 14.0);
+        $pdf->rect($right - $badgeW, $y + 60.0, $badgeW, 16.0, [0.878, 0.949, 0.996]);
+        $pdf->text($right - $badgeW, $y + 64.0, $paymentStatus, 8.0, true, [0.012, 0.412, 0.631], 'center', $badgeW);
+
+        $y = max($leftY, $y + 84.0) + 10.0;
+        $pdf->line($left, $y, $right, $y, self::BORDER_GRAY, 0.8);
+        $y += 14.0;
+
+        // Buyer & Payment section
+        $col1W = 310.0;
+        $col2X = $left + $col1W + 24.0;
+        $col2W = $right - $col2X;
+
+        $recipientName = (string) ($order->shippingAddress?->full_name ?: $order->customer?->full_name ?: '-');
+        $recipientStreet = (string) ($order->shippingAddress?->street_address ?: '-');
+        $recipientArea = trim(implode(', ', array_filter([
+            $order->shippingAddress?->city,
+            $order->shippingAddress?->state,
+            $order->shippingAddress?->postal_code,
+        ])));
+        $recipientPhone = (string) ($order->shippingAddress?->phone_number ?: '');
+
+        $pdf->text($left, $y, 'Ditagihkan / Dikirim Kepada:', 8.5, false, self::TEXT_MUTED);
+        $buyerY = $y + 13.0;
+        $buyerY += $pdf->wrappedText($left, $buyerY, $col1W, $recipientName, 10.0, true, self::TEXT_PRIMARY);
+        $buyerY += $pdf->wrappedText($left, $buyerY, $col1W, $recipientStreet, 9.0, false, self::TEXT_MUTED);
+        if ($recipientArea !== '') {
+            $buyerY += $pdf->wrappedText($left, $buyerY, $col1W, $recipientArea, 9.0, false, self::TEXT_MUTED);
+        }
+        if ($recipientPhone !== '') {
+            $buyerY += $pdf->wrappedText($left, $buyerY, $col1W, 'Telp: '.$recipientPhone, 9.0, false, self::TEXT_MUTED);
+        }
+
+        $paymentTitle = (string) ($order->paymentMethod?->title ?: 'Manual');
+        $pdf->text($col2X, $y, 'Metode Pembayaran:', 8.5, false, self::TEXT_MUTED);
+        $methodY = $y + 13.0 + $pdf->wrappedText($col2X, $y + 13.0, $col2W, $paymentTitle, 10.0, true, self::TEXT_PRIMARY);
+
+        $y = max($buyerY, $methodY) + 14.0;
+
+        // Items table
+        $colName = 215.0;
+        $colSku = 88.0;
+        $colQty = 40.0;
+        $colUnit = 90.0;
+        $colSub = $contentWidth - $colName - $colSku - $colQty - $colUnit;
+
+        $drawHeader = static function (float $top) use ($pdf, $left, $right, $colName, $colSku, $colQty, $colUnit, $colSub): float {
+            $pdf->rect($left, $top, $right - $left, 22.0, self::SURFACE_GRAY);
+            $x = $left + 6.0;
+            $pdf->text($x, $top + 6.5, 'Produk', 8.5, true, self::TEXT_PRIMARY);
+            $x += $colName;
+            $pdf->text($x, $top + 6.5, 'SKU', 8.5, true, self::TEXT_PRIMARY);
+            $x += $colSku;
+            $pdf->text($x, $top + 6.5, 'Qty', 8.5, true, self::TEXT_PRIMARY, 'right', $colQty - 6.0);
+            $x += $colQty;
+            $pdf->text($x, $top + 6.5, 'Harga Satuan', 8.5, true, self::TEXT_PRIMARY, 'right', $colUnit - 6.0);
+            $x += $colUnit;
+            $pdf->text($x, $top + 6.5, 'Subtotal', 8.5, true, self::TEXT_PRIMARY, 'right', $colSub - 8.0);
+            $pdf->line($left, $top + 22.0, $right, $top + 22.0, self::BORDER_GRAY, 0.8);
+
+            return $top + 22.0;
+        };
+
+        $y = $drawHeader($y);
+
+        foreach ($order->items as $item) {
+            $nameLines = $pdf->wrapText((string) $item->name, $colName - 10.0, 9.0);
+            $skuLines = $pdf->wrapText((string) ($item->sku ?: '-'), $colSku - 8.0, 8.5);
+            $lineCount = max(count($nameLines), count($skuLines), 1);
+            $rowHeight = ($lineCount * 12.5) + 10.0;
+
+            if ($y + $rowHeight > SimplePdfWriter::A4_HEIGHT - 60.0) {
+                $pdf->addPage(SimplePdfWriter::A4_WIDTH, SimplePdfWriter::A4_HEIGHT);
+                $y = $drawHeader(36.0);
+            }
+
+            $x = $left + 6.0;
+            foreach ($nameLines as $idx => $line) {
+                $pdf->text($x, $y + 5.5 + ($idx * 12.5), $line, 9.0, false, self::TEXT_PRIMARY);
+            }
+            $x += $colName;
+            foreach ($skuLines as $idx => $line) {
+                $pdf->text($x, $y + 5.5 + ($idx * 12.5), $line, 8.5, false, self::TEXT_MUTED);
+            }
+            $x += $colSku;
+            $pdf->text($x, $y + 5.5, (string) $item->quantity, 9.0, false, self::TEXT_PRIMARY, 'right', $colQty - 6.0);
+            $x += $colQty;
+            $currency = (string) ($order->currency_code ?: 'IDR');
+            $unitPrice = self::money((int) $item->unit_price_amount, $currency);
+            $lineTotal = self::money((int) $item->unit_price_amount * (int) $item->quantity, $currency);
+            $pdf->text($x, $y + 5.5, $unitPrice, 9.0, false, self::TEXT_PRIMARY, 'right', $colUnit - 6.0);
+            $x += $colUnit;
+            $pdf->text($x, $y + 5.5, $lineTotal, 9.0, false, self::TEXT_PRIMARY, 'right', $colSub - 8.0);
+
+            $y += $rowHeight;
+            $pdf->line($left, $y, $right, $y, self::BORDER_GRAY, 0.5);
+        }
+
+        $y += 14.0;
+        $currency = (string) ($order->currency_code ?: 'IDR');
+        $totalsHeight = 120.0;
+        if ($y + $totalsHeight > SimplePdfWriter::A4_HEIGHT - 40.0) {
+            $pdf->addPage(SimplePdfWriter::A4_WIDTH, SimplePdfWriter::A4_HEIGHT);
+            $y = 40.0;
+        }
+
+        $totW = 250.0;
+        $totX = $right - $totW;
+        $valW = 110.0;
+        $valX = $right - $valW;
+
+        $drawTotalRow = static function (string $label, string $value, bool $bold = false, ?array $labelColor = null) use ($pdf, &$y, $totX, $valX, $valW): void {
+            $pdf->text($totX, $y, $label, $bold ? 10.5 : 9.0, $bold, $labelColor ?? self::TEXT_MUTED);
+            $pdf->text($valX, $y, $value, $bold ? 10.5 : 9.0, $bold, self::TEXT_PRIMARY, 'right', $valW);
+            $y += $bold ? 18.0 : 15.0;
+        };
+
+        $drawTotalRow('Subtotal Produk', self::money((int) ($data['itemsSubtotal'] ?? 0), $currency));
+        if ((int) ($data['discountAmount'] ?? 0) > 0) {
+            $drawTotalRow('Diskon Promo', '-'.self::money((int) $data['discountAmount'], $currency));
+        }
+        $drawTotalRow('Ongkos Kirim', self::money((int) ($data['shippingAmount'] ?? 0), $currency));
+        if ($isPkp) {
+            $drawTotalRow('DPP (Dasar Pengenaan Pajak)', self::money((int) ($data['dpp'] ?? 0), $currency));
+            $drawTotalRow('PPN 11% (Inklusif)', self::money((int) ($data['ppn'] ?? 0), $currency));
+        }
+
+        $pdf->line($totX, $y + 2.0, $right, $y + 2.0, self::TEXT_PRIMARY, 1.0);
+        $y += 8.0;
+        $drawTotalRow('Total Tagihan', self::money((int) ($data['grandTotal'] ?? 0), $currency), true, self::TEXT_PRIMARY);
+
+        $refunded = (int) ($data['refundedTotal'] ?? 0);
+        if ($refunded > 0) {
+            $drawTotalRow('Total Refund Disetujui', '-'.self::money($refunded, $currency));
+            $drawTotalRow('Net Dibayar', self::money(max(0, ((int) ($data['grandTotal'] ?? 0)) - $refunded), $currency), true, self::TEXT_PRIMARY);
+        }
+
+        return $pdf->output();
+    }
+
+    /**
+     * @param  iterable<int, array<string, mixed>>  $shipmentPresentations
+     */
+    public static function thermalLabels(Order $order, iterable $shipmentPresentations): string
+    {
+        $entries = [];
+        foreach ($shipmentPresentations as $shipment) {
+            $entries[] = ['order' => $order, 'shipment' => $shipment];
+        }
+
+        return self::bulkLabels($entries);
+    }
+
+    /**
+     * @param  iterable<int, array{order: Order, shipment: array<string, mixed>}>  $labels
+     */
+    public static function bulkLabels(iterable $labels): string
+    {
+        $pdf = new SimplePdfWriter;
+
+        foreach ($labels as $entry) {
+            /** @var Order $order */
+            $order = $entry['order'];
+            /** @var array<string, mixed> $shipment */
+            $shipment = $entry['shipment'];
+
+            $barcodeValue = trim((string) (($shipment['awb'] ?? '') ?: ($shipment['tracking_number'] ?? '')));
+            if ($barcodeValue === '') {
+                continue;
+            }
+
+            $pdf->addPage(SimplePdfWriter::THERMAL_WIDTH, SimplePdfWriter::THERMAL_HEIGHT);
+            self::renderThermalLabelPage($pdf, $order, $shipment, $barcodeValue);
+        }
+
+        return $pdf->output();
+    }
+
+    /**
+     * @param  Collection<int, Order>  $orders
+     * @param  Collection<int, Order>  $skipped
+     * @param  list<array{inventory_id: int|null, name: string, items: list<array{name: string, sku: string, qty: int, orders: list<string>}>}>  $warehouses
+     */
+    public static function pickList(
+        Collection $orders,
+        Collection $skipped,
+        array $warehouses,
+        CarbonInterface $generatedAt,
+    ): string {
+        $pdf = (new SimplePdfWriter)->addPage(SimplePdfWriter::A4_WIDTH, SimplePdfWriter::A4_HEIGHT);
+        $left = 36.0;
+        $right = SimplePdfWriter::A4_WIDTH - 36.0;
+        $contentWidth = $right - $left;
+        $y = 36.0;
+
+        $pdf->text($left, $y, 'Pick List Pengambilan Barang Gudang', 15, true, self::TEXT_PRIMARY);
+        $y += 20.0;
+        $pdf->text($left, $y, sprintf('Dicetak: %s | Total Pesanan: %d', $generatedAt->format('d M Y H:i'), $orders->count()), 9.5, false, self::TEXT_MUTED);
+        $y += 16.0;
+
+        if ($skipped->isNotEmpty()) {
+            $skipMsg = 'Tidak dimasukkan karena dibatalkan, sudah selesai, atau belum dibayar: '.$skipped->pluck('number')->implode(', ');
+            $y += $pdf->wrappedText($left, $y, $contentWidth, $skipMsg, 9.0, false, [0.725, 0.110, 0.110]);
+            $y += 8.0;
+        }
+
+        $colIdx = 28.0;
+        $colSku = 90.0;
+        $colName = 205.0;
+        $colQty = 55.0;
+        $colOrders = $contentWidth - $colIdx - $colSku - $colName - $colQty;
+
+        $drawHeader = static function (float $top) use ($pdf, $left, $right, $colIdx, $colSku, $colName, $colQty): float {
+            $pdf->rect($left, $top, $right - $left, 20.0, self::SURFACE_GRAY, self::BORDER_GRAY, 0.6);
+            $x = $left + 5.0;
+            $pdf->text($x, $top + 5.5, '#', 8.5, true);
+            $x += $colIdx;
+            $pdf->text($x, $top + 5.5, 'SKU', 8.5, true);
+            $x += $colSku;
+            $pdf->text($x, $top + 5.5, 'Nama Produk', 8.5, true);
+            $x += $colName;
+            $pdf->text($x, $top + 5.5, 'Qty', 8.5, true, self::TEXT_PRIMARY, 'center', $colQty - 6.0);
+            $x += $colQty;
+            $pdf->text($x, $top + 5.5, 'Nomor Pesanan', 8.5, true);
+
+            return $top + 20.0;
+        };
+
+        if ($warehouses === []) {
+            $pdf->text($left, $y + 6.0, 'Tidak ada barang yang siap diambil.', 10.0, false, self::TEXT_MUTED);
+
+            return $pdf->output();
+        }
+
+        foreach ($warehouses as $warehouse) {
+            if ($y + 52.0 > SimplePdfWriter::A4_HEIGHT - 40.0) {
+                $pdf->addPage(SimplePdfWriter::A4_WIDTH, SimplePdfWriter::A4_HEIGHT);
+                $y = 36.0;
+            }
+
+            $pdf->text($left, $y + 4.0, (string) $warehouse['name'], 11.5, true, self::TEXT_PRIMARY);
+            $y += 22.0;
+            $y = $drawHeader($y);
+
+            foreach ($warehouse['items'] as $idx => $item) {
+                $nameLines = $pdf->wrapText((string) $item['name'], $colName - 10.0, 8.5);
+                $skuLines = $pdf->wrapText((string) $item['sku'], $colSku - 8.0, 8.5);
+                $orderLines = $pdf->wrapText(implode(', ', array_unique($item['orders'])), $colOrders - 8.0, 8.5);
+                $lineCount = max(count($nameLines), count($skuLines), count($orderLines), 1);
+                $rowH = ($lineCount * 11.5) + 8.0;
+
+                if ($y + $rowH > SimplePdfWriter::A4_HEIGHT - 40.0) {
+                    $pdf->addPage(SimplePdfWriter::A4_WIDTH, SimplePdfWriter::A4_HEIGHT);
+                    $y = $drawHeader(36.0);
+                }
+
+                $pdf->rect($left, $y, $contentWidth, $rowH, null, self::BORDER_GRAY, 0.5);
+                $x = $left + 5.0;
+                $pdf->text($x, $y + 4.5, (string) ($idx + 1), 8.5);
+                $x += $colIdx;
+                foreach ($skuLines as $i => $line) {
+                    $pdf->text($x, $y + 4.5 + ($i * 11.5), $line, 8.5, false, self::TEXT_MUTED);
+                }
+                $x += $colSku;
+                foreach ($nameLines as $i => $line) {
+                    $pdf->text($x, $y + 4.5 + ($i * 11.5), $line, 8.5);
+                }
+                $x += $colName;
+                $pdf->text($x, $y + 4.5, (string) $item['qty'], 9.0, true, self::TEXT_PRIMARY, 'center', $colQty - 6.0);
+                $x += $colQty;
+                foreach ($orderLines as $i => $line) {
+                    $pdf->text($x, $y + 4.5 + ($i * 11.5), $line, 8.5);
+                }
+
+                $y += $rowH;
+            }
+
+            $y += 14.0;
+        }
+
+        return $pdf->output();
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $shipments
+     */
+    public static function packingSlip(Order $order, array $shipments = []): string
+    {
+        $pdf = (new SimplePdfWriter)->addPage(SimplePdfWriter::A4_WIDTH, SimplePdfWriter::A4_HEIGHT);
+        $left = 36.0;
+        $right = SimplePdfWriter::A4_WIDTH - 36.0;
+        $contentWidth = $right - $left;
+        $y = 36.0;
+
+        $storeName = (string) (shopper_setting('name') ?: config('app.name', 'OceanMall'));
+        $pdf->text($left, $y, $storeName, 16, true, self::TEXT_PRIMARY);
+        $pdf->text($left, $y + 21.0, 'PACKING SLIP PENGEMASAN', 10.0, true, self::TEXT_MUTED);
+
+        $pdf->text($right - 200.0, $y, 'Order: #'.$order->number, 10.5, true, self::TEXT_PRIMARY, 'right', 200.0);
+        $pdf->text($right - 200.0, $y + 15.0, 'Tanggal: '.($order->created_at?->format('d M Y H:i') ?? '-'), 9.0, false, self::TEXT_MUTED, 'right', 200.0);
+
+        $y += 42.0;
+        $pdf->line($left, $y, $right, $y, self::TEXT_PRIMARY, 1.2);
+        $y += 12.0;
+
+        $receiverName = (string) ($order->shippingAddress?->full_name ?: ($order->customer?->full_name ?? 'Pelanggan'));
+        $receiverLine = sprintf(
+            'Penerima: %s - %s, %s %s (%s)',
+            $receiverName,
+            (string) ($order->shippingAddress?->street_address ?? ''),
+            (string) ($order->shippingAddress?->city ?? ''),
+            (string) ($order->shippingAddress?->postal_code ?? ''),
+            (string) ($order->shippingAddress?->phone_number ?? '-'),
+        );
+        $y += $pdf->wrappedText($left, $y, $contentWidth, $receiverLine, 9.5, false, self::TEXT_PRIMARY);
+        $y += 10.0;
+
+        $colItem = 270.0;
+        $colSku = 120.0;
+        $colQty = 60.0;
+        $colCheck = $contentWidth - $colItem - $colSku - $colQty;
+
+        $drawHeader = static function (float $top) use ($pdf, $left, $right, $colItem, $colSku, $colQty): float {
+            $pdf->rect($left, $top, $right - $left, 20.0, self::SURFACE_GRAY, self::BORDER_GRAY, 0.6);
+            $x = $left + 6.0;
+            $pdf->text($x, $top + 5.5, 'Item', 9.0, true);
+            $x += $colItem;
+            $pdf->text($x, $top + 5.5, 'SKU', 9.0, true);
+            $x += $colSku;
+            $pdf->text($x, $top + 5.5, 'Qty', 9.0, true, self::TEXT_PRIMARY, 'center', $colQty - 6.0);
+            $x += $colQty;
+            $pdf->text($x, $top + 5.5, 'Check', 9.0, true);
+
+            return $top + 20.0;
+        };
+
+        $y = $drawHeader($y);
+
+        foreach ($order->items as $item) {
+            $nameLines = $pdf->wrapText((string) $item->name, $colItem - 10.0, 9.0);
+            $skuLines = $pdf->wrapText((string) ($item->sku ?: '-'), $colSku - 8.0, 9.0);
+            $rowH = (max(count($nameLines), count($skuLines), 1) * 12.0) + 8.0;
+
+            if ($y + $rowH > SimplePdfWriter::A4_HEIGHT - 40.0) {
+                $pdf->addPage(SimplePdfWriter::A4_WIDTH, SimplePdfWriter::A4_HEIGHT);
+                $y = $drawHeader(36.0);
+            }
+
+            $pdf->rect($left, $y, $contentWidth, $rowH, null, self::BORDER_GRAY, 0.5);
+            $x = $left + 6.0;
+            foreach ($nameLines as $i => $line) {
+                $pdf->text($x, $y + 4.5 + ($i * 12.0), $line, 9.0);
+            }
+            $x += $colItem;
+            foreach ($skuLines as $i => $line) {
+                $pdf->text($x, $y + 4.5 + ($i * 12.0), $line, 9.0, false, self::TEXT_MUTED);
+            }
+            $x += $colSku;
+            $pdf->text($x, $y + 4.5, (string) $item->quantity, 9.5, true, self::TEXT_PRIMARY, 'center', $colQty - 6.0);
+            $x += $colQty;
+            $pdf->text($x, $y + 4.5, '[   ]', 9.0, false, self::TEXT_MUTED);
+
+            $y += $rowH;
+        }
+
+        return $pdf->output();
+    }
+
+    /**
+     * @param  array<string, mixed>  $shipment
+     */
+    private static function renderThermalLabelPage(SimplePdfWriter $pdf, Order $order, array $shipment, string $barcodeValue): void
+    {
+        $pad = 16.0;
+        $innerW = SimplePdfWriter::THERMAL_WIDTH - ($pad * 2.0);
+        $innerX = $pad + 8.0;
+        $textW = $innerW - 16.0;
+        $boxBottom = SimplePdfWriter::THERMAL_HEIGHT - $pad;
+
+        // Outer label border
+        $pdf->rect($pad, $pad, $innerW, $boxBottom - $pad, null, self::BLACK, 1.4);
+
+        // Header: carrier + service badge
+        $y = $pad + 8.0;
+        $carrier = strtoupper((string) ($shipment['carrier'] ?? 'COURIER'));
+        $service = strtoupper((string) ($shipment['service'] ?? 'REG'));
+        $badgeW = min(90.0, max(44.0, $pdf->measureText($service, 9.5, true) + 12.0));
+        $pdf->text($innerX, $y + 2.0, $carrier, 12.0, true, self::BLACK);
+        $pdf->rect($pad + $innerW - 8.0 - $badgeW, $y, $badgeW, 18.0, null, self::BLACK, 1.2);
+        $pdf->text($pad + $innerW - 8.0 - $badgeW, $y + 4.0, $service, 9.5, true, self::BLACK, 'center', $badgeW);
+
+        $y += 24.0;
+        $pdf->line($pad, $y, $pad + $innerW, $y, self::BLACK, 1.2);
+        $y += 8.0;
+
+        // Barcode + AWB
+        $barcodeW = min($textW, 220.0);
+        $barcodeX = $pad + (($innerW - $barcodeW) / 2.0);
+        $pdf->barcodeCode128($barcodeX, $y, $barcodeW, 38.0, $barcodeValue);
+        $y += 42.0;
+        $pdf->text($innerX, $y, $barcodeValue, 11.0, true, self::BLACK, 'center', $textW, true);
+        $y += 17.0;
+        $pdf->line($pad, $y, $pad + $innerW, $y, self::BLACK, 1.2);
+        $y += 7.0;
+
+        // COD Banner if applicable
+        $codAmount = (int) ($shipment['cod_amount'] ?? 0);
+        if ($codAmount > 0) {
+            $codText = 'COD: '.self::money($codAmount, (string) ($order->currency_code ?: 'IDR'));
+            $pdf->rect($innerX, $y, $textW, 18.0, null, self::BLACK, 1.2);
+            $pdf->text($innerX, $y + 4.0, $codText, 9.5, true, self::BLACK, 'center', $textW);
+            $y += 24.0;
+        }
+
+        // Order metadata strip
+        $orderNo = '#'.$order->number;
+        $doNo = (string) ($shipment['delivery_order_no'] ?? '');
+        $metaLine = $doNo !== '' ? "Order: {$orderNo} | DO: {$doNo}" : "Order: {$orderNo}";
+        $pdf->text($innerX, $y, $metaLine, 8.0, true, self::BLACK);
+        $y += 13.0;
+        $pdf->line($pad, $y, $pad + $innerW, $y, self::BLACK, 0.8);
+        $y += 7.0;
+
+        // Address grid (Pengirim / Penerima)
+        $colW = ($textW - 10.0) / 2.0;
+        $col2X = $innerX + $colW + 10.0;
+
+        $pdf->text($innerX, $y, 'PENGIRIM:', 7.5, true, self::BLACK);
+        $pdf->text($col2X, $y, 'PENERIMA:', 7.5, true, self::BLACK);
+        $addrTop = $y + 10.0;
+
+        $shipperY = $addrTop;
+        $shipperY += $pdf->wrappedText($innerX, $shipperY, $colW, (string) ($shipment['shipper_name'] ?? 'OceanMall'), 8.0, true, self::BLACK, 10.0);
+        $shipperY += $pdf->wrappedText($innerX, $shipperY, $colW, (string) ($shipment['shipper_address'] ?? ''), 7.5, false, self::BLACK, 9.5);
+        if (! empty($shipment['shipper_phone'])) {
+            $shipperY += $pdf->wrappedText($innerX, $shipperY, $colW, 'Telp: '.$shipment['shipper_phone'], 7.5, false, self::BLACK, 9.5);
+        }
+
+        $receiverY = $addrTop;
+        $receiverY += $pdf->wrappedText($col2X, $receiverY, $colW, (string) ($shipment['receiver_name'] ?? 'Pelanggan'), 8.0, true, self::BLACK, 10.0);
+        $receiverText = trim((string) ($shipment['receiver_address'] ?? '')).' ('.trim((string) ($shipment['receiver_phone'] ?? '-')).')';
+        $receiverY += $pdf->wrappedText($col2X, $receiverY, $colW, $receiverText, 7.5, false, self::BLACK, 9.5);
+
+        $gridBottom = max($shipperY, $receiverY) + 4.0;
+        $pdf->line($innerX + $colW + 5.0, $y - 2.0, $innerX + $colW + 5.0, $gridBottom, self::BLACK, 0.6);
+        $y = $gridBottom;
+        $pdf->line($pad, $y, $pad + $innerW, $y, self::BLACK, 0.8);
+        $y += 7.0;
+
+        // Item list inside remaining vertical budget
+        $qtyW = 32.0;
+        $prodW = $textW - $qtyW;
+        $pdf->rect($innerX, $y, $textW, 14.0, self::SURFACE_GRAY, self::BLACK, 0.6);
+        $pdf->text($innerX + 4.0, $y + 3.0, 'Produk', 7.5, true, self::BLACK);
+        $pdf->text($innerX + $prodW, $y + 3.0, 'Qty', 7.5, true, self::BLACK, 'center', $qtyW);
+        $y += 14.0;
+
+        $lines = (array) ($shipment['lines'] ?? []);
+        $maxItemY = $boxBottom - 10.0;
+
+        foreach ($lines as $idx => $line) {
+            if ($y + 14.0 > $maxItemY) {
+                $remaining = count($lines) - $idx;
+                $pdf->text($innerX + 4.0, $y + 2.0, sprintf('... +%d item lainnya', $remaining), 7.5, true, self::TEXT_MUTED);
+                break;
+            }
+
+            $nameLines = $pdf->wrapText((string) ($line['name'] ?? 'Item'), $prodW - 8.0, 7.5);
+            $nameLines = array_slice($nameLines, 0, 2);
+            $rowH = max(13.0, (count($nameLines) * 9.5) + 4.0);
+
+            if ($y + $rowH > $maxItemY) {
+                break;
+            }
+
+            $pdf->rect($innerX, $y, $textW, $rowH, null, self::BLACK, 0.5);
+            foreach ($nameLines as $i => $txt) {
+                $pdf->text($innerX + 4.0, $y + 2.5 + ($i * 9.5), $txt, 7.5, false, self::BLACK);
+            }
+            $pdf->text($innerX + $prodW, $y + 2.5, (string) ($line['qty'] ?? 1), 7.5, true, self::BLACK, 'center', $qtyW);
+            $y += $rowH;
+        }
+    }
+
+    private static function money(int $amount, string $currency): string
+    {
+        return shopper_money_format($amount, $currency);
+    }
+}

@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Events\Orders\OrderCancelled;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
@@ -256,5 +257,32 @@ final class ReconcileKomerceShipmentTest extends TestCase
             ->assertStatus(503)
             ->assertHeader('Retry-After', '30')
             ->assertJson(['status' => 'lookup_failed']);
+    }
+
+    public function test_reconcile_keeps_diajukan_without_awb_at_pending_instead_of_marking_labeled(): void
+    {
+        $this->fakeDelivery();
+        [$order, $shipment] = $this->registeredShipment([
+            'status' => NormalizeShipmentStatus::PENDING,
+        ]);
+
+        Http::fake([
+            'https://delivery.example.invalid/order/api/v1/orders/detail*' => Http::response([
+                'meta' => ['code' => 200, 'status' => 'success'],
+                'data' => [
+                    'order_no' => 'RO-SYNC-1',
+                    'order_id' => 44,
+                    'awb' => '',
+                    'order_status' => 'Diajukan',
+                ],
+            ]),
+        ]);
+
+        $reconciled = resolve(ReconcileKomerceShipment::class)->handle($shipment);
+
+        $this->assertNull($reconciled->awb);
+        $this->assertSame(NormalizeShipmentStatus::PENDING, $reconciled->status);
+        $this->assertSame('Diajukan', data_get($reconciled->metadata, 'komerce.tracking_status'));
+        $this->assertSame(ShippingStatus::Unfulfilled, $order->refresh()->shipping_status);
     }
 }

@@ -7,6 +7,7 @@ namespace App\Integrations\Komerce\Actions\Shipping;
 use App\Actions\Shipping\RefreshShipmentTracking;
 use App\Integrations\Komerce\Support\KomerceShipments;
 use App\Models\OrderShipment;
+use RuntimeException;
 
 /**
  * Apply a Komerce Shipping Delivery webhook payload
@@ -52,7 +53,17 @@ final readonly class ApplyDeliveryWebhookStatus
         $persistedAwb = $shipment->awb ?: $shipment->tracking_number ?: data_get($shipment->metadata, 'komerce.awb');
 
         if (is_scalar($persistedAwb) && trim((string) $persistedAwb) !== '') {
-            $shipment = $this->refreshTracking->handle($shipment);
+            try {
+                $shipment = $this->refreshTracking->handle($shipment);
+            } catch (RuntimeException $e) {
+                // Reconcile already succeeded: when Komerce says Dipacking before
+                // the first courier hub scan, history-airway-bill returns
+                // "invalid cnote/airway bill". Acknowledge the webhook instead of
+                // returning 503 retry loops on an unscanned AWB.
+                if (! RefreshShipmentTracking::isUnscannedAwbMessage($e->getMessage())) {
+                    throw $e;
+                }
+            }
         }
 
         $metadata = is_array($shipment->metadata) ? $shipment->metadata : [];

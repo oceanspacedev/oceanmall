@@ -17,6 +17,7 @@ use App\Support\EnabledCarriers;
 use RuntimeException;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Inventory;
+use Shopper\Core\Models\Zone;
 use Throwable;
 
 /**
@@ -107,6 +108,7 @@ final readonly class KomerceCarrierSync
         $enabledSlugs = [];
         $disabledSlugs = [];
         $syncedIds = [];
+        $enabledCarriers = [];
         $syncedAt = now()->toIso8601String();
         $codes = array_values(array_unique(array_merge(array_keys(RajaOngkirCouriers::OFFICIAL), array_keys($deliverable))));
 
@@ -160,9 +162,14 @@ final readonly class KomerceCarrierSync
 
             if ($enabled) {
                 $enabledSlugs[] = (string) $carrier->slug;
+                $enabledCarriers[] = $carrier;
             } else {
                 $disabledSlugs[] = (string) $carrier->slug;
             }
+        }
+
+        if (! $dryRun && $enabledCarriers !== []) {
+            $this->attachOrphanEnabledCarriersToRajaOngkirZones($enabledCarriers);
         }
 
         // Other carriers this driver owns are not something the providers ship for us.
@@ -195,6 +202,34 @@ final readonly class KomerceCarrierSync
             headers: self::HEADERS,
             rows: $rows,
         );
+    }
+
+    /**
+     * Newly discovered couriers (e.g. spx) have no zone rows when sync creates
+     * them; attach un-zoned enabled couriers to active zones already offering
+     * RajaOngkir couriers so checkout does not drop them silently.
+     *
+     * @param  list<Carrier>  $enabledCarriers
+     */
+    private function attachOrphanEnabledCarriersToRajaOngkirZones(array $enabledCarriers): void
+    {
+        $orphanIds = collect($enabledCarriers)
+            ->filter(static fn (Carrier $carrier): bool => ! $carrier->zones()->exists())
+            ->pluck('id')
+            ->all();
+
+        if ($orphanIds === []) {
+            return;
+        }
+
+        $zones = Zone::query()
+            ->where('is_enabled', true)
+            ->whereHas('carriers', static fn ($query) => $query->where('driver', RajaOngkirDriver::CODE))
+            ->get();
+
+        foreach ($zones as $zone) {
+            $zone->carriers()->syncWithoutDetaching($orphanIds);
+        }
     }
 
     /**

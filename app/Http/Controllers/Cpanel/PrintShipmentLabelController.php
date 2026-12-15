@@ -11,6 +11,7 @@ use App\Models\OrderShipment;
 use App\Shipping\Contracts\PrintsLabels;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
+use App\Support\OrderDocumentPdf;
 use App\Support\OrderShipmentOpsPresenter;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -58,6 +59,8 @@ final class PrintShipmentLabelController extends Controller
         $validated = $validator->validated();
         $page = $validated['page'] ?? null;
         $shipmentId = isset($validated['shipment']) ? (int) $validated['shipment'] : null;
+        $download = $request->boolean('download');
+        $filename = $this->labelFilename($order, $shipmentId);
 
         $allOrderShipments = OrderShipment::query()
             ->where('order_id', $order->id)
@@ -158,6 +161,13 @@ final class PrintShipmentLabelController extends Controller
                     : (bool) ($s['can_print_label'] ?? false),
             );
 
+            if ($download) {
+                return $this->pdfDownloadResponse(
+                    OrderDocumentPdf::thermalLabels($order, $shipmentPresentations),
+                    $filename,
+                );
+            }
+
             return view('shopper.shipping.thermal-label', [
                 'order' => $order,
                 'shipmentPresentations' => $shipmentPresentations,
@@ -165,6 +175,21 @@ final class PrintShipmentLabelController extends Controller
         }
 
         if ($hasLocalThermal && $hasProviderPrintable && $printableTargets->every(static fn (OrderShipment $s): bool => $isLocalThermal($s) || $isProviderPrintable($s))) {
+            if ($download) {
+                $allShipments = $presenter->shipments($order);
+                $shipmentPresentations = array_filter(
+                    $allShipments,
+                    static fn (array $s): bool => $shipmentId !== null
+                        ? (int) $s['id'] === $shipmentId
+                        : (bool) ($s['can_print_label'] ?? false),
+                );
+
+                return $this->pdfDownloadResponse(
+                    OrderDocumentPdf::thermalLabels($order, $shipmentPresentations),
+                    $filename,
+                );
+            }
+
             $providerLabelUrl = null;
 
             try {
@@ -188,6 +213,7 @@ final class PrintShipmentLabelController extends Controller
                             'order' => $order,
                             'shipment' => (int) $s['id'],
                             'page' => $page,
+                            'download' => 1,
                         ], static fn (mixed $v): bool => $v !== null));
                     }
 
@@ -223,6 +249,33 @@ final class PrintShipmentLabelController extends Controller
             );
         }
 
+        if ($download) {
+            $pdf = $response['pdf'] ?? null;
+
+            if (is_string($pdf) && $pdf !== '') {
+                return $this->pdfDownloadResponse($pdf, $filename);
+            }
+
+            $remotePdf = $this->fetchRemotePdf($response['label_url'] ?? null);
+
+            if ($remotePdf !== null) {
+                return $this->pdfDownloadResponse($remotePdf, $filename);
+            }
+
+            $allShipments = $presenter->shipments($order);
+            $shipmentPresentations = array_filter(
+                $allShipments,
+                static fn (array $s): bool => $shipmentId !== null
+                    ? (int) $s['id'] === $shipmentId
+                    : (bool) ($s['can_print_label'] ?? false),
+            );
+
+            return $this->pdfDownloadResponse(
+                OrderDocumentPdf::thermalLabels($order, $shipmentPresentations),
+                $filename,
+            );
+        }
+
         $labelUrl = $this->reachableLabelUrl($response['label_url'] ?? null);
 
         if ($labelUrl !== null) {
@@ -232,8 +285,6 @@ final class PrintShipmentLabelController extends Controller
         $pdf = $response['pdf'];
 
         if ($pdf !== null) {
-            $filename = sprintf('label-order-%s.pdf', $order->number);
-
             return response($pdf, 200, [
                 'Content-Type' => 'application/pdf',
                 'Content-Disposition' => 'inline; filename="'.$filename.'"',
@@ -304,6 +355,53 @@ final class PrintShipmentLabelController extends Controller
         }
 
         return $message;
+    }
+
+    private function labelFilename(Order $order, ?int $shipmentId): string
+    {
+        $safeNumber = preg_replace('/[^A-Za-z0-9._-]+/', '-', trim((string) $order->number)) ?: (string) $order->id;
+
+        return $shipmentId !== null
+            ? sprintf('label-order-%s-shipment-%d.pdf', $safeNumber, $shipmentId)
+            : sprintf('label-order-%s.pdf', $safeNumber);
+    }
+
+    private function pdfDownloadResponse(string $pdf, string $filename): Response
+    {
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+        ]);
+    }
+
+    private function fetchRemotePdf(?string $labelUrl): ?string
+    {
+        if (! is_string($labelUrl) || trim($labelUrl) === '') {
+            return null;
+        }
+
+        try {
+            $remote = Http::timeout(10)->get(trim($labelUrl));
+        } catch (Throwable) {
+            return null;
+        }
+
+        if (! $remote->successful()) {
+            return null;
+        }
+
+        $body = $remote->body();
+        $contentType = strtolower((string) $remote->header('Content-Type'));
+
+        if ($body === '') {
+            return null;
+        }
+
+        if (str_starts_with($body, '%PDF-') || str_contains($contentType, 'application/pdf')) {
+            return $body;
+        }
+
+        return null;
     }
 
     private function reachableLabelUrl(?string $labelUrl): ?string

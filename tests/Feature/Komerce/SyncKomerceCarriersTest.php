@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Inventory;
+use Shopper\Core\Models\Zone;
 use Tests\TestCase;
 
 final class SyncKomerceCarriersTest extends TestCase
@@ -206,6 +207,27 @@ final class SyncKomerceCarriersTest extends TestCase
         $this->artisan('shipping:sync-carriers')->assertFailed();
 
         $this->assertTrue(resolve(KomerceCapabilities::class)->quotaExhausted('shipping_delivery'));
+    }
+
+    public function test_sync_attaches_newly_discovered_enabled_carriers_to_active_rajaongkir_zones(): void
+    {
+        $this->fakeProviders();
+        $idr = $this->sellInRupiah();
+        $jne = Carrier::query()->create(['slug' => 'jne', 'name' => 'JNE', 'driver' => 'rajaongkir', 'is_enabled' => true]);
+        $manual = Carrier::query()->create(['slug' => 'manual', 'name' => 'Manual', 'driver' => 'manual', 'is_enabled' => true]);
+
+        $domesticZone = Zone::query()->create(['name' => 'Indonesia', 'slug' => 'indonesia', 'code' => 'ID', 'currency_id' => $idr->id, 'is_enabled' => true]);
+        $domesticZone->carriers()->attach($jne->id);
+
+        $foreignZone = Zone::query()->create(['name' => 'Singapore', 'slug' => 'singapore', 'code' => 'SG', 'currency_id' => $idr->id, 'is_enabled' => true]);
+        $foreignZone->carriers()->attach($manual->id);
+
+        $this->artisan('shipping:sync-carriers')->assertSuccessful();
+
+        $spx = Carrier::query()->where('slug', 'spx')->firstOrFail();
+        $this->assertTrue((bool) $spx->is_enabled);
+        $this->assertTrue($domesticZone->carriers()->whereKey($spx->id)->exists());
+        $this->assertFalse($foreignZone->carriers()->whereKey($spx->id)->exists());
     }
 
     /**

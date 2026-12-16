@@ -10,6 +10,7 @@ use App\Integrations\Csa\Exceptions\CsaNotConfiguredException;
 use App\Integrations\Csa\Models\CsaSyncRecord;
 use App\Integrations\Csa\Services\CsaClient;
 use App\Integrations\Csa\Support\CsaPayloadBuilder;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Shopper\Core\Models\Order;
@@ -18,6 +19,10 @@ use Throwable;
 /**
  * Cancels a previously posted CSA document (`bjual_x` or `bso_x` action:cancel)
  * using the exact (ccusid, pos_reference, cconum/csonum) triple stored on add.
+ *
+ * Always acquires the per-order sync lock BEFORE checking `canCancel()` so a
+ * concurrent `SyncOrderToCsa` HTTP call in flight finishes first and is never
+ * bypassed by an early local cancellation.
  */
 final readonly class CancelOrderInCsa
 {
@@ -26,47 +31,56 @@ final readonly class CancelOrderInCsa
         private CsaClient $client,
     ) {}
 
-    public function handle(Order $order): ?CsaSyncRecord
+    public function handle(Order $order, ?CsaSyncRecord $targetRecord = null): ?CsaSyncRecord
     {
-        $existing = CsaSyncRecord::query()
-            ->where('order_id', $order->id)
-            ->where('document_kind', CsaSyncRecord::KIND_SALE)
-            ->first();
+        $lockKey = $targetRecord instanceof CsaSyncRecord && $targetRecord->isReturn()
+            ? "csa.sync.record.{$targetRecord->id}"
+            : "csa.sync.order.{$order->id}";
 
-        if (! $existing instanceof CsaSyncRecord) {
-            return null;
-        }
+        $lock = Cache::lock($lockKey, 60);
 
-        if ($existing->isCancelled()) {
-            return $existing;
-        }
-
-        // Never posted to CSA: simply mark cancelled locally with no API call.
-        if (! $existing->canCancel()) {
-            $existing->forceFill([
-                'status' => CsaSyncRecord::STATUS_CANCELLED,
-                'cancelled_at' => now(),
-                'last_error' => null,
-            ])->save();
-
-            return $existing->refresh();
-        }
-
-        if (! Csa::configured()) {
-            throw CsaNotConfiguredException::make('CSA_BASE_URL dan CSA_SECRET_KEY belum diisi di .env.');
-        }
-
-        $lock = Cache::lock("csa.sync.order.{$order->id}", 30);
-
-        if (! $lock->get()) {
-            return $existing;
+        try {
+            $lock->block(5);
+        } catch (LockTimeoutException $e) {
+            throw new CsaApiException(
+                message: "Pembatalan CSA untuk pesanan #{$order->number} menunggu proses sinkronisasi lain selesai; akan dicoba ulang.",
+                httpStatus: null,
+                responsePayload: null,
+                retryable: true,
+                previous: $e,
+            );
         }
 
         try {
-            $record = $existing->fresh() ?? $existing;
+            $record = $targetRecord instanceof CsaSyncRecord
+                ? CsaSyncRecord::query()->find($targetRecord->id)
+                : CsaSyncRecord::query()
+                    ->where('order_id', $order->id)
+                    ->where('document_kind', CsaSyncRecord::KIND_SALE)
+                    ->first();
 
-            if ($record->isCancelled() || ! $record->canCancel()) {
+            if (! $record instanceof CsaSyncRecord) {
+                return null;
+            }
+
+            if ($record->isCancelled()) {
                 return $record;
+            }
+
+            // Never posted to CSA (verified under the per-order lock): mark
+            // cancelled locally with no API call.
+            if (! $record->canCancel()) {
+                $record->forceFill([
+                    'status' => CsaSyncRecord::STATUS_CANCELLED,
+                    'cancelled_at' => now(),
+                    'last_error' => null,
+                ])->save();
+
+                return $record->refresh();
+            }
+
+            if (! Csa::configured()) {
+                throw CsaNotConfiguredException::make('CSA_BASE_URL dan CSA_SECRET_KEY belum diisi di .env.');
             }
 
             $payload = $this->builder->buildCancelPayload($record);

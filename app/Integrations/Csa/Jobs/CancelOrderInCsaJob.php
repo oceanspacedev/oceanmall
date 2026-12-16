@@ -8,6 +8,7 @@ use App\Integrations\Csa\Actions\CancelOrderInCsa;
 use App\Integrations\Csa\Csa;
 use App\Integrations\Csa\Exceptions\CsaApiException;
 use App\Integrations\Csa\Exceptions\CsaNotConfiguredException;
+use App\Integrations\Csa\Models\CsaSyncRecord;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -27,11 +28,16 @@ final class CancelOrderInCsaJob implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 300;
 
-    public function __construct(public readonly int $orderId) {}
+    public function __construct(
+        public readonly int $orderId,
+        public readonly ?int $recordId = null,
+    ) {}
 
     public function uniqueId(): string
     {
-        return 'csa-cancel-order-'.$this->orderId;
+        return $this->recordId !== null
+            ? 'csa-cancel-record-'.$this->recordId
+            : 'csa-cancel-order-'.$this->orderId;
     }
 
     /**
@@ -55,7 +61,10 @@ final class CancelOrderInCsaJob implements ShouldBeUnique, ShouldQueue
         }
 
         try {
-            $cancel->handle($order);
+            $target = $this->recordId !== null
+                ? CsaSyncRecord::query()->find($this->recordId)
+                : null;
+            $cancel->handle($order, $target);
         } catch (CsaNotConfiguredException) {
             return;
         } catch (CsaApiException $e) {

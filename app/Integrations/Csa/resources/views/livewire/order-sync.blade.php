@@ -82,6 +82,15 @@
                 />
             @endif
 
+            @if (count($splitWarehouses ?? []) > 1)
+                <x-shopper::alert
+                    color="warning"
+                    icon="heroicon-o-exclamation-triangle"
+                    title="Pesanan Split Multi-Gudang"
+                    :message="'API CSA hanya menerima 1 kode gudang (cwhseid) per dokumen. Pesanan ini dikirim dari: '.implode(', ', $splitWarehouses).' (header memakai gudang utama pertama).'"
+                />
+            @endif
+
             @if ($record)
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <x-shopper::description-list.item icon="phosphor-receipt" heading="Nomor Dokumen CSA">
@@ -124,8 +133,10 @@
                     <span>
                         @if (! $configured)
                             Isi <code class="om-mono">CSA_BASE_URL</code> dan <code class="om-mono">CSA_SECRET_KEY</code> di <code class="om-mono">.env</code> untuk mengaktifkan pengiriman ke CSA.
-                        @elseif (! $isPaid)
+                        @elseif (! $isPaid && $apiType !== 'bso_x')
                             Pesanan belum lunas. Akan otomatis dikirim ke CSA setelah pembayaran terkonfirmasi.
+                        @elseif (! $isPaid)
+                            Pesanan belum lunas (mode <code class="om-mono">bso_x</code> dapat dikirim sebagai Sales Order tanpa paymentInfo). Klik <strong>Kirim ke CSA</strong> untuk mengirim manual.
                         @else
                             Pesanan belum tercatat di CSA. Klik <strong>Kirim ke CSA</strong> untuk mengirim manual.
                         @endif
@@ -136,6 +147,47 @@
                     >
                         Konfigurasi CSA &rarr;
                     </x-shopper::link>
+                </div>
+            @endif
+
+            @if ($record?->isSynced() && ($eligibleReturns ?? collect())->isNotEmpty())
+                <div class="space-y-2 border-t border-gray-100 pt-3 dark:border-white/10">
+                    <p class="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        Retur Penjualan CSA (bjual_x · qty minus)
+                    </p>
+                    <div class="space-y-2">
+                        @foreach ($eligibleReturns as $rma)
+                            @php($rmaRec = ($returnRecords ?? collect())->get('rma-'.$rma->id))
+                            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2 text-xs dark:bg-gray-900/60">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="font-medium text-gray-900 dark:text-white">RMA #{{ $rma->id }}</span>
+                                    <span class="text-gray-500 dark:text-gray-400">({{ $rma->status }})</span>
+                                    @if ($rmaRec?->isSynced())
+                                        <x-filament::badge color="success" size="sm">
+                                            Tersinkron · {{ $rmaRec->csa_document_number }}
+                                        </x-filament::badge>
+                                    @elseif ($rmaRec?->isCancelled())
+                                        <x-filament::badge color="gray" size="sm">Dibatalkan</x-filament::badge>
+                                    @elseif ($rmaRec?->status === 'failed')
+                                        <x-filament::badge color="danger" size="sm">Gagal</x-filament::badge>
+                                    @else
+                                        <x-filament::badge color="warning" size="sm">Belum Dikirim</x-filament::badge>
+                                    @endif
+                                </div>
+                                @if (($canManage ?? false) && $configured && ($rmaRec === null || $rmaRec->canPush()))
+                                    <x-filament::button
+                                        type="button"
+                                        wire:click="syncReturn({{ $rma->id }})"
+                                        wire:loading.attr="disabled"
+                                        color="warning"
+                                        size="xs"
+                                    >
+                                        Kirim Retur ke CSA
+                                    </x-filament::button>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
                 </div>
             @endif
 

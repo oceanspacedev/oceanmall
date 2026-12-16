@@ -61,7 +61,7 @@ final class CsaSettings
             'api_type' => in_array($values['api_type'] ?? '', [CsaSyncRecord::API_BJUAL, CsaSyncRecord::API_BSO], true)
                 ? (string) $values['api_type']
                 : CsaSyncRecord::API_BJUAL,
-            'trigger' => in_array($values['trigger'] ?? '', ['on_paid', 'on_completed', 'manual'], true)
+            'trigger' => in_array($values['trigger'] ?? '', ['on_created', 'on_paid', 'on_completed', 'manual'], true)
                 ? (string) $values['trigger']
                 : 'on_paid',
             'auto_cancel' => (bool) ($values['auto_cancel'] ?? true),
@@ -72,11 +72,12 @@ final class CsaSettings
             'default_warehouse_id' => trim((string) ($values['default_warehouse_id'] ?? '')),
             'default_bank_code' => trim((string) ($values['default_bank_code'] ?? '')),
             'doc_number_prefix' => trim((string) ($values['doc_number_prefix'] ?? '')),
-            'default_uom' => trim((string) ($values['default_uom'] ?? 'PCS')) ?: 'PCS',
+            'default_uom' => trim((string) ($values['default_uom'] ?? '')),
             'ppn_percent' => ($values['ppn_percent'] === null || trim((string) $values['ppn_percent']) === '')
                 ? null
                 : (float) $values['ppn_percent'],
             'include_shipping' => (bool) ($values['include_shipping'] ?? true),
+            'require_reason_code' => (bool) ($values['require_reason_code'] ?? true),
             'shipping_reason_code' => trim((string) ($values['shipping_reason_code'] ?? '')),
             'shipping_description' => trim((string) ($values['shipping_description'] ?? 'Ongkos Kirim')) ?: 'Ongkos Kirim',
             'other_fee_reason_code' => trim((string) ($values['other_fee_reason_code'] ?? '')),
@@ -120,7 +121,7 @@ final class CsaSettings
     {
         $trigger = (string) ($this->all()['trigger'] ?? 'on_paid');
 
-        return in_array($trigger, ['on_paid', 'on_completed', 'manual'], true)
+        return in_array($trigger, ['on_created', 'on_paid', 'on_completed', 'manual'], true)
             ? $trigger
             : 'on_paid';
     }
@@ -157,7 +158,17 @@ final class CsaSettings
 
     public function defaultUom(): string
     {
-        return trim((string) ($this->all()['default_uom'] ?? 'PCS')) ?: 'PCS';
+        return trim((string) ($this->all()['default_uom'] ?? ''));
+    }
+
+    public function requireReasonCode(): bool
+    {
+        return (bool) ($this->all()['require_reason_code'] ?? true);
+    }
+
+    public function paymentAmountAsString(): bool
+    {
+        return (bool) config('csa.payment_amount_as_string', false);
     }
 
     public function ppnPercent(): ?float
@@ -251,9 +262,10 @@ final class CsaSettings
             'default_warehouse_id' => (string) config('csa.default_warehouse_id', ''),
             'default_bank_code' => (string) config('csa.default_bank_code', ''),
             'doc_number_prefix' => (string) config('csa.doc_number_prefix', ''),
-            'default_uom' => (string) config('csa.default_uom', 'PCS'),
+            'default_uom' => trim((string) config('csa.default_uom', 'PCS')),
             'ppn_percent' => config('csa.ppn_percent'),
             'include_shipping' => (bool) config('csa.include_shipping', true),
+            'require_reason_code' => (bool) config('csa.require_reason_code', true),
             'shipping_reason_code' => (string) config('csa.shipping_reason_code', ''),
             'shipping_description' => (string) config('csa.shipping_description', 'Ongkos Kirim'),
             'other_fee_reason_code' => (string) config('csa.other_fee_reason_code', ''),

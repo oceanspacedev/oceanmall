@@ -41,7 +41,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | api_type: 'bjual_x' (direct sale) or 'bso_x' (sales order + optional DP)
-    | trigger:  'on_paid' (OrderPaid), 'on_completed' (OrderCompleted), or 'manual'
+    | trigger:  'on_created' (OrderCreated, bso_x only), 'on_paid' (OrderPaid),
+    |           'on_completed' (OrderCompleted), or 'manual'
     |
     */
     'api_type' => trim((string) env('CSA_API_TYPE', 'bjual_x')) ?: 'bjual_x',
@@ -65,14 +66,18 @@ return [
 
     'doc_number_prefix' => trim((string) env('CSA_DOC_NUMBER_PREFIX', '')),
 
-    'default_uom' => trim((string) env('CSA_DEFAULT_UOM', 'PCS')) ?: 'PCS',
+    // Required on bjual_x (spec page 5); may be empty on bso_x to follow CSA Master Item UOM (spec page 9).
+    'default_uom' => trim((string) env('CSA_DEFAULT_UOM', 'PCS')),
 
-    // Leave empty to let CSA use Parameter Khusus PPN on bjual_x (bso_x falls back to 11 when empty).
+    // Leave empty to let CSA use Parameter Khusus PPN on bjual_x (bso_x reads the order's actual tax rate, 0 when untaxed).
     'ppn_percent' => env('CSA_PPN_PERCENT') === null || trim((string) env('CSA_PPN_PERCENT', '')) === ''
         ? null
         : (float) env('CSA_PPN_PERCENT'),
 
     'include_shipping' => filter_var(env('CSA_INCLUDE_SHIPPING', true), FILTER_VALIDATE_BOOLEAN),
+
+    // Fail fast before calling CSA when nadj/nadj2 != 0 without a mapped Master Reason code (spec pages 4 & 8).
+    'require_reason_code' => filter_var(env('CSA_REQUIRE_REASON_CODE', true), FILTER_VALIDATE_BOOLEAN),
 
     'shipping_reason_code' => trim((string) env('CSA_SHIPPING_REASON_CODE', '')),
 
@@ -84,6 +89,10 @@ return [
 
     // Spec page 10 uses `custpo` for bso_x cancel (while page 7 uses `ccustpo` for add).
     'bso_cancel_po_field' => trim((string) env('CSA_BSO_CANCEL_PO_FIELD', 'custpo')) ?: 'custpo',
+
+    // Spec pages 4 & 8 show quoted examples for paymentInfo[].namount/namtchg while using `n*` numeric prefix;
+    // keep numeric by default and toggle true via env if live CSA JSON parser requires strings.
+    'payment_amount_as_string' => filter_var(env('CSA_PAYMENT_AMOUNT_AS_STRING', false), FILTER_VALIDATE_BOOLEAN),
 
     /*
     |--------------------------------------------------------------------------

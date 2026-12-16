@@ -46,6 +46,8 @@ final class CsaSyncRecord extends Model
 
     public const KIND_RETURN = 'return';
 
+    public const STALE_PROCESSING_SECONDS = 120;
+
     public const STATUS_PENDING = 'pending';
 
     public const STATUS_PROCESSING = 'processing';
@@ -95,6 +97,23 @@ final class CsaSyncRecord extends Model
         return $this->status === self::STATUS_CANCELLED;
     }
 
+    public function isReturn(): bool
+    {
+        return $this->document_kind === self::KIND_RETURN
+            || str_starts_with((string) $this->document_kind, 'rma-');
+    }
+
+    public function isStaleProcessing(): bool
+    {
+        if ($this->status !== self::STATUS_PROCESSING || filled($this->csa_document_number)) {
+            return false;
+        }
+
+        $since = $this->last_attempted_at ?? $this->updated_at;
+
+        return $since === null || $since->lte(now()->subSeconds(self::STALE_PROCESSING_SECONDS));
+    }
+
     public function canCancel(): bool
     {
         return in_array($this->status, [self::STATUS_SYNCED, self::STATUS_CANCEL_PENDING, self::STATUS_CANCEL_FAILED], true)
@@ -105,7 +124,18 @@ final class CsaSyncRecord extends Model
 
     public function canPush(): bool
     {
+        if (filled($this->csa_document_number)) {
+            return false;
+        }
+
         return in_array($this->status, [self::STATUS_PENDING, self::STATUS_FAILED], true)
+            || $this->isStaleProcessing();
+    }
+
+    public function canReconcile(): bool
+    {
+        return ! $this->isSynced()
+            && ! $this->isCancelled()
             && ! filled($this->csa_document_number);
     }
 }

@@ -7,10 +7,12 @@ namespace App\Integrations\Csa\Actions;
 use App\Integrations\Csa\Csa;
 use App\Integrations\Csa\Exceptions\CsaApiException;
 use App\Integrations\Csa\Exceptions\CsaNotConfiguredException;
+use App\Integrations\Csa\Jobs\CancelOrderInCsaJob;
 use App\Integrations\Csa\Models\CsaSyncRecord;
 use App\Integrations\Csa\Services\CsaClient;
 use App\Integrations\Csa\Support\CsaPayloadBuilder;
 use App\Integrations\Csa\Support\CsaSettings;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
@@ -42,16 +44,17 @@ final readonly class SyncOrderToCsa
             throw CsaNotConfiguredException::make('CSA_BASE_URL dan CSA_SECRET_KEY belum diisi di .env.');
         }
 
-        $lock = Cache::lock("csa.sync.order.{$order->id}", 30);
+        $lock = Cache::lock("csa.sync.order.{$order->id}", 60);
 
-        if (! $lock->get()) {
-            return CsaSyncRecord::query()->firstOrCreate(
-                ['order_id' => $order->id, 'document_kind' => CsaSyncRecord::KIND_SALE],
-                [
-                    'api_type' => $apiType ?: $this->settings->apiType(),
-                    'pos_reference' => (string) $order->number,
-                    'status' => CsaSyncRecord::STATUS_PROCESSING,
-                ],
+        try {
+            $lock->block(5);
+        } catch (LockTimeoutException $e) {
+            throw new CsaApiException(
+                message: "Sinkronisasi CSA untuk pesanan #{$order->number} sedang diproses oleh worker lain; akan dicoba ulang.",
+                httpStatus: null,
+                responsePayload: null,
+                retryable: true,
+                previous: $e,
             );
         }
 
@@ -110,22 +113,44 @@ final readonly class SyncOrderToCsa
                 $result = $this->client->send($activeApi, $payload);
                 $onsuccess = $result['onsuccess'];
 
-                $docNumber = $activeApi === CsaSyncRecord::API_BSO
-                    ? trim((string) ($onsuccess['csonum'] ?? ''))
-                    : trim((string) ($onsuccess['cconum'] ?? ''));
+                $docField = $activeApi === CsaSyncRecord::API_BSO ? 'csonum' : 'cconum';
+                $docNumber = trim((string) ($onsuccess[$docField] ?? ''));
+
+                if ($docNumber === '') {
+                    throw new CsaApiException(
+                        message: "CSA mengembalikan result=true tetapi nomor dokumen ({$docField}) kosong. Periksa di CSA lalu gunakan Rekonsiliasi Manual jika transaksi sudah tercatat.",
+                        httpStatus: $result['http_status'],
+                        responsePayload: $result['body'],
+                        retryable: false,
+                    );
+                }
+
+                $sentCustomerId = $activeApi === CsaSyncRecord::API_BSO
+                    ? ($payload['soHeaderInfo']['ccusid'] ?? null)
+                    : ($payload['bjualHeaderInfo']['ccusid'] ?? null);
 
                 $record->forceFill([
                     'status' => CsaSyncRecord::STATUS_SYNCED,
                     'csa_site_id' => $this->nullableString($onsuccess['csiteid'] ?? null),
-                    'csa_customer_id' => $this->nullableString($onsuccess['ccusid'] ?? null),
+                    'csa_customer_id' => $this->nullableString($onsuccess['ccusid'] ?? $sentCustomerId),
                     'csa_customer_name' => $this->nullableString($onsuccess['ccusnam'] ?? null),
                     'csa_warehouse_id' => $this->nullableString($onsuccess['cwhseid'] ?? null),
-                    'csa_document_number' => $docNumber !== '' ? $docNumber : null,
+                    'csa_document_number' => $docNumber,
                     'last_http_status' => $result['http_status'],
                     'last_error' => null,
                     'response_payload' => $result['body'],
                     'synced_at' => now(),
                 ])->save();
+
+                // Close cancel-during-HTTP-in-flight race: if the order was cancelled
+                // while action:add was in flight, immediately queue action:cancel.
+                $freshOrder = $order->fresh();
+                if ($freshOrder instanceof Order
+                    && $freshOrder->status === OrderStatus::Cancelled
+                    && $this->settings->autoCancel()
+                ) {
+                    CancelOrderInCsaJob::dispatch((int) $order->id)->afterCommit();
+                }
 
                 return $record->refresh();
             } catch (CsaApiException $e) {

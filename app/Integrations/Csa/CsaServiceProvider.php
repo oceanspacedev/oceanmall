@@ -8,6 +8,7 @@ use App\Integrations\Csa\Console\CsaStatusCommand;
 use App\Integrations\Csa\Console\CsaSyncPendingCommand;
 use App\Integrations\Csa\Listeners\QueueCsaCancelOnOrderCancelled;
 use App\Integrations\Csa\Listeners\QueueCsaSyncOnOrderCompleted;
+use App\Integrations\Csa\Listeners\QueueCsaSyncOnOrderCreated;
 use App\Integrations\Csa\Listeners\QueueCsaSyncOnOrderPaid;
 use App\Integrations\Csa\Support\CsaSettings;
 use Illuminate\Console\Scheduling\Schedule;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Shopper\Core\Events\Orders\OrderCancelled;
 use Shopper\Core\Events\Orders\OrderCompleted;
+use Shopper\Core\Events\Orders\OrderCreated;
 use Shopper\Core\Events\Orders\OrderPaid;
 use Shopper\ShopperPanel;
 
@@ -79,6 +81,7 @@ final class CsaServiceProvider extends ServiceProvider
 
     private function registerListeners(): void
     {
+        Event::listen(OrderCreated::class, QueueCsaSyncOnOrderCreated::class);
         Event::listen(OrderPaid::class, QueueCsaSyncOnOrderPaid::class);
         Event::listen(OrderCompleted::class, QueueCsaSyncOnOrderCompleted::class);
         Event::listen(OrderCancelled::class, QueueCsaCancelOnOrderCancelled::class);

@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Integrations\Csa\Livewire;
 
 use App\Integrations\Csa\Actions\CancelOrderInCsa;
+use App\Integrations\Csa\Actions\ReconcileCsaRecord;
 use App\Integrations\Csa\Actions\SyncOrderToCsa;
+use App\Integrations\Csa\Actions\SyncReturnToCsa;
 use App\Integrations\Csa\Csa;
 use App\Integrations\Csa\Models\CsaSyncRecord;
 use App\Integrations\Csa\Support\CsaSettings;
+use App\Models\OrderReturnRequest;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -92,7 +95,10 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
                 TextColumn::make('api_type')
                     ->label('API')
                     ->badge()
-                    ->color('gray'),
+                    ->formatStateUsing(static fn (string $state, CsaSyncRecord $record): string => $record->isReturn()
+                        ? "{$state} · Retur"
+                        : $state)
+                    ->color(static fn (CsaSyncRecord $record): string => $record->isReturn() ? 'warning' : 'gray'),
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
@@ -159,12 +165,18 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
                     ->action(function (CsaSyncRecord $record): void {
                         abort_unless($this->canManageSync(), 403);
 
-                        if (! $record->order instanceof Order) {
-                            return;
-                        }
-
                         try {
-                            $updated = resolve(SyncOrderToCsa::class)->handle($record->order, forceWhenDisabled: true);
+                            if ($record->isReturn()) {
+                                $rmaId = (int) str_replace('rma-', '', (string) $record->document_kind);
+                                $rma = OrderReturnRequest::query()->findOrFail($rmaId);
+                                $updated = resolve(SyncReturnToCsa::class)->handle($rma, forceWhenDisabled: true);
+                            } else {
+                                if (! $record->order instanceof Order) {
+                                    return;
+                                }
+                                $updated = resolve(SyncOrderToCsa::class)->handle($record->order, forceWhenDisabled: true);
+                            }
+
                             Notification::make()
                                 ->title("Pesanan #{$record->pos_reference} tersinkron ke CSA ({$updated->csa_document_number}).")
                                 ->success()
@@ -172,6 +184,54 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
                         } catch (Throwable $e) {
                             Notification::make()
                                 ->title("Gagal sinkron #{$record->pos_reference}")
+                                ->body($e->getMessage())
+                                ->danger()
+                                ->send();
+                        }
+                    }),
+                Action::make('reconcileManual')
+                    ->label('Rekonsiliasi')
+                    ->icon('heroicon-o-link')
+                    ->color('warning')
+                    ->modalHeading('Rekonsiliasi Manual Dokumen CSA')
+                    ->modalDescription(static fn (CsaSyncRecord $record): string => "Gunakan bila transaksi #{$record->pos_reference} sebenarnya sudah tercatat di CSA (mis. setelah timeout jaringan sehingga retry ditolak duplikat). Masukkan ccusid & nomor dokumen dari CSA agar status tersinkron dan dapat dibatalkan di kemudian hari.")
+                    ->schema([
+                        TextInput::make('csa_customer_id')
+                            ->label('Kode Customer CSA (ccusid)')
+                            ->required()
+                            ->maxLength(80),
+                        TextInput::make('csa_document_number')
+                            ->label('Nomor Dokumen CSA (cconum / csonum)')
+                            ->required()
+                            ->maxLength(100),
+                        TextInput::make('csa_site_id')
+                            ->label('Site CSA (csiteid, opsional)')
+                            ->placeholder('PUSAT')
+                            ->maxLength(60),
+                        TextInput::make('csa_warehouse_id')
+                            ->label('Gudang CSA (cwhseid, opsional)')
+                            ->maxLength(80),
+                    ])
+                    ->visible(fn (CsaSyncRecord $record): bool => $this->canManageSync() && $record->canReconcile())
+                    ->action(function (CsaSyncRecord $record, array $data): void {
+                        abort_unless($this->canManageSync(), 403);
+
+                        try {
+                            $reconciled = resolve(ReconcileCsaRecord::class)->handle(
+                                record: $record,
+                                csaCustomerId: (string) ($data['csa_customer_id'] ?? ''),
+                                csaDocumentNumber: (string) ($data['csa_document_number'] ?? ''),
+                                csaSiteId: isset($data['csa_site_id']) ? (string) $data['csa_site_id'] : null,
+                                csaWarehouseId: isset($data['csa_warehouse_id']) ? (string) $data['csa_warehouse_id'] : null,
+                            );
+
+                            Notification::make()
+                                ->title("Record #{$reconciled->pos_reference} direkonsiliasi ke dokumen {$reconciled->csa_document_number}.")
+                                ->success()
+                                ->send();
+                        } catch (Throwable $e) {
+                            Notification::make()
+                                ->title("Gagal rekonsiliasi #{$record->pos_reference}")
                                 ->body($e->getMessage())
                                 ->danger()
                                 ->send();
@@ -193,7 +253,7 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
                         }
 
                         try {
-                            resolve(CancelOrderInCsa::class)->handle($record->order);
+                            resolve(CancelOrderInCsa::class)->handle($record->order, $record);
                             Notification::make()
                                 ->title("Dokumen CSA #{$record->pos_reference} dibatalkan.")
                                 ->success()
@@ -325,6 +385,10 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
                             ->label('Masukkan Ongkir ke Field nadj')
                             ->helperText('Ongkir dicatat di nadj (tidak kena PPN) agar total paymentInfo sama persis dengan nominal bayar customer.')
                             ->columnSpanFull(),
+                        Toggle::make('require_reason_code')
+                            ->label('Wajibkan Kode Reason (creason) saat nadj / nadj2 ≠ 0')
+                            ->helperText('Direkomendasikan aktif: mencegah request gagal di CSA ketika Master Kode Reason Penjualan belum diisi.')
+                            ->columnSpanFull(),
                         Select::make('api_type')
                             ->label('Jenis API CSA')
                             ->options([
@@ -336,6 +400,7 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
                         Select::make('trigger')
                             ->label('Trigger Otomatis')
                             ->options([
+                                'on_created' => 'Saat Order Dibuat (khusus bso_x / COD)',
                                 'on_paid' => 'Saat Order Lunas (OrderPaid)',
                                 'on_completed' => 'Saat Order Selesai (OrderCompleted)',
                                 'manual' => 'Manual (cPanel / CLI saja)',
@@ -368,8 +433,8 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
                             ->maxValue(100),
                         TextInput::make('default_uom')
                             ->label('Satuan Default (cuom)')
-                            ->placeholder('PCS / GR')
-                            ->required()
+                            ->placeholder('PCS / GR (bso_x boleh kosong = ikut Master Item)')
+                            ->helperText('Wajib untuk bjual_x; pada bso_x boleh dikosongkan agar mengikuti satuan Master Item CSA.')
                             ->maxLength(20),
                         TextInput::make('shipping_reason_code')
                             ->label('Kode Reason Ongkir (creason)')
@@ -428,11 +493,12 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
             'default_warehouse_id' => (string) ($state['default_warehouse_id'] ?? ''),
             'default_bank_code' => (string) ($state['default_bank_code'] ?? ''),
             'doc_number_prefix' => (string) ($state['doc_number_prefix'] ?? ''),
-            'default_uom' => (string) ($state['default_uom'] ?? 'PCS'),
+            'default_uom' => (string) ($state['default_uom'] ?? ''),
             'ppn_percent' => ($state['ppn_percent'] === null || $state['ppn_percent'] === '')
                 ? null
                 : (float) $state['ppn_percent'],
             'include_shipping' => (bool) ($state['include_shipping'] ?? true),
+            'require_reason_code' => (bool) ($state['require_reason_code'] ?? true),
             'shipping_reason_code' => (string) ($state['shipping_reason_code'] ?? ''),
             'shipping_description' => (string) ($state['shipping_description'] ?? 'Ongkos Kirim'),
             'other_fee_reason_code' => (string) ($state['other_fee_reason_code'] ?? ''),
@@ -516,6 +582,26 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
             ],
         ];
 
+        $settings = resolve(CsaSettings::class);
+        $warnings = [];
+        $unmappedBanks = PaymentMethod::query()
+            ->where('is_enabled', true)
+            ->orderBy('id')
+            ->get()
+            ->filter(static fn (PaymentMethod $m): bool => $settings->resolveBankCode($m) === '')
+            ->pluck('title')
+            ->all();
+        if ($unmappedBanks !== []) {
+            $warnings[] = 'Metode bayar aktif tanpa Kode Bank CSA (cbnkid): '.implode(', ', array_slice($unmappedBanks, 0, 5))
+                .(count($unmappedBanks) > 5 ? ' (+'.(count($unmappedBanks) - 5).' lainnya)' : '').'.';
+        }
+        if ($settings->includeShipping() && $settings->requireReasonCode() && $settings->shippingReasonCode() === '') {
+            $warnings[] = 'Ongkir dimasukkan ke nadj tetapi Kode Reason Ongkir (creason) masih kosong. Lengkapi di tab Konfigurasi sebelum sinkron live.';
+        }
+        if ($settings->apiType() === CsaSyncRecord::API_BJUAL && $settings->defaultUom() === '') {
+            $warnings[] = 'Mode bjual_x mewajibkan Satuan Default (cuom) terisi (mis. PCS atau GR).';
+        }
+
         return view('csa::livewire.integration-page', [
             'configured' => Csa::configured(),
             'activeEnabled' => Csa::enabled(),
@@ -523,6 +609,7 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
             'canManageSettings' => $this->canManageSettings(),
             'counts' => $counts,
             'tabs' => $tabs,
+            'warnings' => $warnings,
         ])->title('Integrasi CSA');
     }
 
@@ -567,6 +654,7 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
             'default_uom' => (string) ($all['default_uom'] ?? 'PCS'),
             'ppn_percent' => $all['ppn_percent'] !== null ? (string) $all['ppn_percent'] : null,
             'include_shipping' => (bool) ($all['include_shipping'] ?? true),
+            'require_reason_code' => (bool) ($all['require_reason_code'] ?? true),
             'shipping_reason_code' => (string) ($all['shipping_reason_code'] ?? ''),
             'shipping_description' => (string) ($all['shipping_description'] ?? 'Ongkos Kirim'),
             'other_fee_reason_code' => (string) ($all['other_fee_reason_code'] ?? ''),

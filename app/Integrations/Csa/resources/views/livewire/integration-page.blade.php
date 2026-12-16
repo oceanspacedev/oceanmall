@@ -41,6 +41,14 @@
         :active="$activeTab"
     />
 
+    @if (! empty($warnings))
+        <div class="space-y-2">
+            @foreach ($warnings as $warning)
+                <x-shopper::alert color="warning" icon="heroicon-o-exclamation-triangle" :message="$warning" />
+            @endforeach
+        </div>
+    @endif
+
     @if ($activeTab === 'queue')
         <div class="om-stat-grid-4">
             <x-shopper::card>

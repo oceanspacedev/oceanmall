@@ -70,23 +70,36 @@ final class CsaSyncPendingCommand extends Command
                 $order = Order::query()->find($record->order_id);
                 if ($order instanceof Order) {
                     try {
-                        $cancelAction->handle($order);
-                        $this->info("Cancelled in CSA: #{$order->number}");
+                        $cancelAction->handle($order, $record);
+                        $this->info("Cancelled in CSA: #{$record->pos_reference}");
                     } catch (Throwable $e) {
-                        $this->error("Cancel failed #{$order->number}: {$e->getMessage()}");
+                        $this->error("Cancel failed #{$record->pos_reference}: {$e->getMessage()}");
                     }
                 }
             } else {
-                CancelOrderInCsaJob::dispatch((int) $record->order_id);
+                CancelOrderInCsaJob::dispatch((int) $record->order_id, (int) $record->id);
             }
             $dispatched++;
         }
 
-        // 2. Retry pending/failed sales.
+        // 2. Retry pending, failed, and stale-processing sales.
+        $staleCutoff = now()->subSeconds(CsaSyncRecord::STALE_PROCESSING_SECONDS);
         $failedOrderIds = CsaSyncRecord::query()
             ->where('document_kind', CsaSyncRecord::KIND_SALE)
-            ->whereIn('status', [CsaSyncRecord::STATUS_PENDING, CsaSyncRecord::STATUS_FAILED])
             ->whereNull('csa_document_number')
+            ->where(static function ($q) use ($staleCutoff): void {
+                $q->whereIn('status', [CsaSyncRecord::STATUS_PENDING, CsaSyncRecord::STATUS_FAILED])
+                    ->orWhere(static function ($stale) use ($staleCutoff): void {
+                        $stale->where('status', CsaSyncRecord::STATUS_PROCESSING)
+                            ->where(static function ($ts) use ($staleCutoff): void {
+                                $ts->where('last_attempted_at', '<=', $staleCutoff)
+                                    ->orWhere(static function ($fallback) use ($staleCutoff): void {
+                                        $fallback->whereNull('last_attempted_at')
+                                            ->where('updated_at', '<=', $staleCutoff);
+                                    });
+                            });
+                    });
+            })
             ->limit(max(0, $limit - $dispatched))
             ->pluck('order_id');
 
@@ -100,20 +113,28 @@ final class CsaSyncPendingCommand extends Command
             $dispatched++;
         }
 
-        // 3. Backfill eligible paid/completed orders that have no CSA record yet.
+        // 3. Backfill eligible orders that have no CSA sale record yet.
         $trigger = $settings->trigger();
         $remaining = max(0, $limit - $dispatched);
 
-        if ($remaining > 0 && in_array($trigger, ['on_paid', 'on_completed'], true)) {
+        if ($remaining > 0 && in_array($trigger, ['on_created', 'on_paid', 'on_completed'], true)) {
             $query = Order::query()
-                ->where('payment_status', PaymentStatus::Paid->value)
                 ->where('status', '!=', OrderStatus::Cancelled->value)
                 ->whereNotIn('id', CsaSyncRecord::query()->where('document_kind', CsaSyncRecord::KIND_SALE)->select('order_id'))
                 ->orderBy('id')
                 ->limit($remaining);
 
-            if ($trigger === 'on_completed') {
-                $query->where('status', OrderStatus::Completed->value);
+            if ($trigger === 'on_created') {
+                // Only bso_x supports unpaid sales orders; bjual_x still requires paid orders.
+                if ($settings->apiType() !== CsaSyncRecord::API_BSO) {
+                    $query->where('payment_status', PaymentStatus::Paid->value);
+                }
+            } else {
+                $query->where('payment_status', PaymentStatus::Paid->value);
+
+                if ($trigger === 'on_completed') {
+                    $query->where('status', OrderStatus::Completed->value);
+                }
             }
 
             foreach ($query->get() as $order) {

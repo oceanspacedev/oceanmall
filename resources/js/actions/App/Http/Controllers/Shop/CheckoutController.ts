@@ -1,9 +1,9 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::index
- * @see app/Http/Controllers/Shop/CheckoutController.php:77
- * @route '/checkout'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:80
+* @route '/checkout'
+*/
 export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: index.url(options),
     method: 'get',
@@ -16,72 +16,75 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::index
- * @see app/Http/Controllers/Shop/CheckoutController.php:77
- * @route '/checkout'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:80
+* @route '/checkout'
+*/
 index.url = (options?: RouteQueryOptions) => {
     return index.definition.url + queryParams(options)
 }
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::index
- * @see app/Http/Controllers/Shop/CheckoutController.php:77
- * @route '/checkout'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:80
+* @route '/checkout'
+*/
 index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: index.url(options),
     method: 'get',
 })
+
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::index
- * @see app/Http/Controllers/Shop/CheckoutController.php:77
- * @route '/checkout'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:80
+* @route '/checkout'
+*/
 index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: index.url(options),
     method: 'head',
 })
 
-    /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::index
- * @see app/Http/Controllers/Shop/CheckoutController.php:77
- * @route '/checkout'
- */
-    const indexForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-        action: index.url(options),
-        method: 'get',
-    })
+* @see app/Http/Controllers/Shop/CheckoutController.php:80
+* @route '/checkout'
+*/
+const indexForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: index.url(options),
+    method: 'get',
+})
 
-            /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::index
- * @see app/Http/Controllers/Shop/CheckoutController.php:77
- * @route '/checkout'
- */
-        indexForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-            action: index.url(options),
-            method: 'get',
-        })
-            /**
+* @see app/Http/Controllers/Shop/CheckoutController.php:80
+* @route '/checkout'
+*/
+indexForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: index.url(options),
+    method: 'get',
+})
+
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::index
- * @see app/Http/Controllers/Shop/CheckoutController.php:77
- * @route '/checkout'
- */
-        indexForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-            action: index.url({
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'HEAD',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'get',
-        })
-    
-    index.form = indexForm
+* @see app/Http/Controllers/Shop/CheckoutController.php:80
+* @route '/checkout'
+*/
+indexForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: index.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'HEAD',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'get',
+})
+
+index.form = indexForm
+
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::saveShippingAddress
- * @see app/Http/Controllers/Shop/CheckoutController.php:328
- * @route '/checkout/shipping-address'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:420
+* @route '/checkout/shipping-address'
+*/
 export const saveShippingAddress = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: saveShippingAddress.url(options),
     method: 'post',
@@ -94,49 +97,50 @@ saveShippingAddress.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::saveShippingAddress
- * @see app/Http/Controllers/Shop/CheckoutController.php:328
- * @route '/checkout/shipping-address'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:420
+* @route '/checkout/shipping-address'
+*/
 saveShippingAddress.url = (options?: RouteQueryOptions) => {
     return saveShippingAddress.definition.url + queryParams(options)
 }
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::saveShippingAddress
- * @see app/Http/Controllers/Shop/CheckoutController.php:328
- * @route '/checkout/shipping-address'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:420
+* @route '/checkout/shipping-address'
+*/
 saveShippingAddress.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: saveShippingAddress.url(options),
     method: 'post',
 })
 
-    /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::saveShippingAddress
- * @see app/Http/Controllers/Shop/CheckoutController.php:328
- * @route '/checkout/shipping-address'
- */
-    const saveShippingAddressForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-        action: saveShippingAddress.url(options),
-        method: 'post',
-    })
+* @see app/Http/Controllers/Shop/CheckoutController.php:420
+* @route '/checkout/shipping-address'
+*/
+const saveShippingAddressForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: saveShippingAddress.url(options),
+    method: 'post',
+})
 
-            /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::saveShippingAddress
- * @see app/Http/Controllers/Shop/CheckoutController.php:328
- * @route '/checkout/shipping-address'
- */
-        saveShippingAddressForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: saveShippingAddress.url(options),
-            method: 'post',
-        })
-    
-    saveShippingAddress.form = saveShippingAddressForm
+* @see app/Http/Controllers/Shop/CheckoutController.php:420
+* @route '/checkout/shipping-address'
+*/
+saveShippingAddressForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: saveShippingAddress.url(options),
+    method: 'post',
+})
+
+saveShippingAddress.form = saveShippingAddressForm
+
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::saveShippingOption
- * @see app/Http/Controllers/Shop/CheckoutController.php:393
- * @route '/checkout/shipping-option'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:477
+* @route '/checkout/shipping-option'
+*/
 export const saveShippingOption = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: saveShippingOption.url(options),
     method: 'post',
@@ -149,49 +153,50 @@ saveShippingOption.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::saveShippingOption
- * @see app/Http/Controllers/Shop/CheckoutController.php:393
- * @route '/checkout/shipping-option'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:477
+* @route '/checkout/shipping-option'
+*/
 saveShippingOption.url = (options?: RouteQueryOptions) => {
     return saveShippingOption.definition.url + queryParams(options)
 }
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::saveShippingOption
- * @see app/Http/Controllers/Shop/CheckoutController.php:393
- * @route '/checkout/shipping-option'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:477
+* @route '/checkout/shipping-option'
+*/
 saveShippingOption.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: saveShippingOption.url(options),
     method: 'post',
 })
 
-    /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::saveShippingOption
- * @see app/Http/Controllers/Shop/CheckoutController.php:393
- * @route '/checkout/shipping-option'
- */
-    const saveShippingOptionForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-        action: saveShippingOption.url(options),
-        method: 'post',
-    })
+* @see app/Http/Controllers/Shop/CheckoutController.php:477
+* @route '/checkout/shipping-option'
+*/
+const saveShippingOptionForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: saveShippingOption.url(options),
+    method: 'post',
+})
 
-            /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::saveShippingOption
- * @see app/Http/Controllers/Shop/CheckoutController.php:393
- * @route '/checkout/shipping-option'
- */
-        saveShippingOptionForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: saveShippingOption.url(options),
-            method: 'post',
-        })
-    
-    saveShippingOption.form = saveShippingOptionForm
+* @see app/Http/Controllers/Shop/CheckoutController.php:477
+* @route '/checkout/shipping-option'
+*/
+saveShippingOptionForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: saveShippingOption.url(options),
+    method: 'post',
+})
+
+saveShippingOption.form = saveShippingOptionForm
+
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::preparePayment
- * @see app/Http/Controllers/Shop/CheckoutController.php:544
- * @route '/checkout/prepare-payment'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:631
+* @route '/checkout/prepare-payment'
+*/
 export const preparePayment = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: preparePayment.url(options),
     method: 'post',
@@ -204,49 +209,50 @@ preparePayment.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::preparePayment
- * @see app/Http/Controllers/Shop/CheckoutController.php:544
- * @route '/checkout/prepare-payment'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:631
+* @route '/checkout/prepare-payment'
+*/
 preparePayment.url = (options?: RouteQueryOptions) => {
     return preparePayment.definition.url + queryParams(options)
 }
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::preparePayment
- * @see app/Http/Controllers/Shop/CheckoutController.php:544
- * @route '/checkout/prepare-payment'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:631
+* @route '/checkout/prepare-payment'
+*/
 preparePayment.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: preparePayment.url(options),
     method: 'post',
 })
 
-    /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::preparePayment
- * @see app/Http/Controllers/Shop/CheckoutController.php:544
- * @route '/checkout/prepare-payment'
- */
-    const preparePaymentForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-        action: preparePayment.url(options),
-        method: 'post',
-    })
+* @see app/Http/Controllers/Shop/CheckoutController.php:631
+* @route '/checkout/prepare-payment'
+*/
+const preparePaymentForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: preparePayment.url(options),
+    method: 'post',
+})
 
-            /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::preparePayment
- * @see app/Http/Controllers/Shop/CheckoutController.php:544
- * @route '/checkout/prepare-payment'
- */
-        preparePaymentForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: preparePayment.url(options),
-            method: 'post',
-        })
-    
-    preparePayment.form = preparePaymentForm
+* @see app/Http/Controllers/Shop/CheckoutController.php:631
+* @route '/checkout/prepare-payment'
+*/
+preparePaymentForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: preparePayment.url(options),
+    method: 'post',
+})
+
+preparePayment.form = preparePaymentForm
+
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::placeOrder
- * @see app/Http/Controllers/Shop/CheckoutController.php:625
- * @route '/checkout/place-order'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:732
+* @route '/checkout/place-order'
+*/
 export const placeOrder = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: placeOrder.url(options),
     method: 'post',
@@ -259,49 +265,50 @@ placeOrder.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::placeOrder
- * @see app/Http/Controllers/Shop/CheckoutController.php:625
- * @route '/checkout/place-order'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:732
+* @route '/checkout/place-order'
+*/
 placeOrder.url = (options?: RouteQueryOptions) => {
     return placeOrder.definition.url + queryParams(options)
 }
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::placeOrder
- * @see app/Http/Controllers/Shop/CheckoutController.php:625
- * @route '/checkout/place-order'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:732
+* @route '/checkout/place-order'
+*/
 placeOrder.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: placeOrder.url(options),
     method: 'post',
 })
 
-    /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::placeOrder
- * @see app/Http/Controllers/Shop/CheckoutController.php:625
- * @route '/checkout/place-order'
- */
-    const placeOrderForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-        action: placeOrder.url(options),
-        method: 'post',
-    })
+* @see app/Http/Controllers/Shop/CheckoutController.php:732
+* @route '/checkout/place-order'
+*/
+const placeOrderForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: placeOrder.url(options),
+    method: 'post',
+})
 
-            /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::placeOrder
- * @see app/Http/Controllers/Shop/CheckoutController.php:625
- * @route '/checkout/place-order'
- */
-        placeOrderForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: placeOrder.url(options),
-            method: 'post',
-        })
-    
-    placeOrder.form = placeOrderForm
+* @see app/Http/Controllers/Shop/CheckoutController.php:732
+* @route '/checkout/place-order'
+*/
+placeOrderForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: placeOrder.url(options),
+    method: 'post',
+})
+
+placeOrder.form = placeOrderForm
+
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::confirmReturn
- * @see app/Http/Controllers/Shop/CheckoutController.php:748
- * @route '/checkout/confirm/{driver}/return'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:894
+* @route '/checkout/confirm/{driver}/return'
+*/
 export const confirmReturn = (args: { driver: string | number } | [driver: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: confirmReturn.url(args, options),
     method: 'get',
@@ -314,26 +321,25 @@ confirmReturn.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::confirmReturn
- * @see app/Http/Controllers/Shop/CheckoutController.php:748
- * @route '/checkout/confirm/{driver}/return'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:894
+* @route '/checkout/confirm/{driver}/return'
+*/
 confirmReturn.url = (args: { driver: string | number } | [driver: string | number ] | string | number, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { driver: args }
     }
 
-    
     if (Array.isArray(args)) {
         args = {
-                    driver: args[0],
-                }
+            driver: args[0],
+        }
     }
 
     args = applyUrlDefaults(args)
 
     const parsedArgs = {
-                        driver: args.driver,
-                }
+        driver: args.driver,
+    }
 
     return confirmReturn.definition.url
             .replace('{driver}', parsedArgs.driver.toString())
@@ -342,63 +348,66 @@ confirmReturn.url = (args: { driver: string | number } | [driver: string | numbe
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::confirmReturn
- * @see app/Http/Controllers/Shop/CheckoutController.php:748
- * @route '/checkout/confirm/{driver}/return'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:894
+* @route '/checkout/confirm/{driver}/return'
+*/
 confirmReturn.get = (args: { driver: string | number } | [driver: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: confirmReturn.url(args, options),
     method: 'get',
 })
+
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::confirmReturn
- * @see app/Http/Controllers/Shop/CheckoutController.php:748
- * @route '/checkout/confirm/{driver}/return'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:894
+* @route '/checkout/confirm/{driver}/return'
+*/
 confirmReturn.head = (args: { driver: string | number } | [driver: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: confirmReturn.url(args, options),
     method: 'head',
 })
 
-    /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::confirmReturn
- * @see app/Http/Controllers/Shop/CheckoutController.php:748
- * @route '/checkout/confirm/{driver}/return'
- */
-    const confirmReturnForm = (args: { driver: string | number } | [driver: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-        action: confirmReturn.url(args, options),
-        method: 'get',
-    })
+* @see app/Http/Controllers/Shop/CheckoutController.php:894
+* @route '/checkout/confirm/{driver}/return'
+*/
+const confirmReturnForm = (args: { driver: string | number } | [driver: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: confirmReturn.url(args, options),
+    method: 'get',
+})
 
-            /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::confirmReturn
- * @see app/Http/Controllers/Shop/CheckoutController.php:748
- * @route '/checkout/confirm/{driver}/return'
- */
-        confirmReturnForm.get = (args: { driver: string | number } | [driver: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-            action: confirmReturn.url(args, options),
-            method: 'get',
-        })
-            /**
+* @see app/Http/Controllers/Shop/CheckoutController.php:894
+* @route '/checkout/confirm/{driver}/return'
+*/
+confirmReturnForm.get = (args: { driver: string | number } | [driver: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: confirmReturn.url(args, options),
+    method: 'get',
+})
+
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::confirmReturn
- * @see app/Http/Controllers/Shop/CheckoutController.php:748
- * @route '/checkout/confirm/{driver}/return'
- */
-        confirmReturnForm.head = (args: { driver: string | number } | [driver: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-            action: confirmReturn.url(args, {
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'HEAD',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'get',
-        })
-    
-    confirmReturn.form = confirmReturnForm
+* @see app/Http/Controllers/Shop/CheckoutController.php:894
+* @route '/checkout/confirm/{driver}/return'
+*/
+confirmReturnForm.head = (args: { driver: string | number } | [driver: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: confirmReturn.url(args, {
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'HEAD',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'get',
+})
+
+confirmReturn.form = confirmReturnForm
+
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::stripeReturn
- * @see app/Http/Controllers/Shop/CheckoutController.php:783
- * @route '/checkout/stripe-return'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:929
+* @route '/checkout/stripe-return'
+*/
 export const stripeReturn = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: stripeReturn.url(options),
     method: 'get',
@@ -411,72 +420,75 @@ stripeReturn.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::stripeReturn
- * @see app/Http/Controllers/Shop/CheckoutController.php:783
- * @route '/checkout/stripe-return'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:929
+* @route '/checkout/stripe-return'
+*/
 stripeReturn.url = (options?: RouteQueryOptions) => {
     return stripeReturn.definition.url + queryParams(options)
 }
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::stripeReturn
- * @see app/Http/Controllers/Shop/CheckoutController.php:783
- * @route '/checkout/stripe-return'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:929
+* @route '/checkout/stripe-return'
+*/
 stripeReturn.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: stripeReturn.url(options),
     method: 'get',
 })
+
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::stripeReturn
- * @see app/Http/Controllers/Shop/CheckoutController.php:783
- * @route '/checkout/stripe-return'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:929
+* @route '/checkout/stripe-return'
+*/
 stripeReturn.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: stripeReturn.url(options),
     method: 'head',
 })
 
-    /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::stripeReturn
- * @see app/Http/Controllers/Shop/CheckoutController.php:783
- * @route '/checkout/stripe-return'
- */
-    const stripeReturnForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-        action: stripeReturn.url(options),
-        method: 'get',
-    })
+* @see app/Http/Controllers/Shop/CheckoutController.php:929
+* @route '/checkout/stripe-return'
+*/
+const stripeReturnForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: stripeReturn.url(options),
+    method: 'get',
+})
 
-            /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::stripeReturn
- * @see app/Http/Controllers/Shop/CheckoutController.php:783
- * @route '/checkout/stripe-return'
- */
-        stripeReturnForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-            action: stripeReturn.url(options),
-            method: 'get',
-        })
-            /**
+* @see app/Http/Controllers/Shop/CheckoutController.php:929
+* @route '/checkout/stripe-return'
+*/
+stripeReturnForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: stripeReturn.url(options),
+    method: 'get',
+})
+
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::stripeReturn
- * @see app/Http/Controllers/Shop/CheckoutController.php:783
- * @route '/checkout/stripe-return'
- */
-        stripeReturnForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-            action: stripeReturn.url({
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'HEAD',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'get',
-        })
-    
-    stripeReturn.form = stripeReturnForm
+* @see app/Http/Controllers/Shop/CheckoutController.php:929
+* @route '/checkout/stripe-return'
+*/
+stripeReturnForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: stripeReturn.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'HEAD',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'get',
+})
+
+stripeReturn.form = stripeReturnForm
+
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::legacyPaymentPage
- * @see app/Http/Controllers/Shop/CheckoutController.php:793
- * @route '/checkout/payment/{number}'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:939
+* @route '/checkout/payment/{number}'
+*/
 export const legacyPaymentPage = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: legacyPaymentPage.url(args, options),
     method: 'get',
@@ -489,26 +501,25 @@ legacyPaymentPage.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::legacyPaymentPage
- * @see app/Http/Controllers/Shop/CheckoutController.php:793
- * @route '/checkout/payment/{number}'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:939
+* @route '/checkout/payment/{number}'
+*/
 legacyPaymentPage.url = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { number: args }
     }
 
-    
     if (Array.isArray(args)) {
         args = {
-                    number: args[0],
-                }
+            number: args[0],
+        }
     }
 
     args = applyUrlDefaults(args)
 
     const parsedArgs = {
-                        number: args.number,
-                }
+        number: args.number,
+    }
 
     return legacyPaymentPage.definition.url
             .replace('{number}', parsedArgs.number.toString())
@@ -517,58 +528,61 @@ legacyPaymentPage.url = (args: { number: string | number } | [number: string | n
 
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::legacyPaymentPage
- * @see app/Http/Controllers/Shop/CheckoutController.php:793
- * @route '/checkout/payment/{number}'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:939
+* @route '/checkout/payment/{number}'
+*/
 legacyPaymentPage.get = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: legacyPaymentPage.url(args, options),
     method: 'get',
 })
+
 /**
 * @see \App\Http\Controllers\Shop\CheckoutController::legacyPaymentPage
- * @see app/Http/Controllers/Shop/CheckoutController.php:793
- * @route '/checkout/payment/{number}'
- */
+* @see app/Http/Controllers/Shop/CheckoutController.php:939
+* @route '/checkout/payment/{number}'
+*/
 legacyPaymentPage.head = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: legacyPaymentPage.url(args, options),
     method: 'head',
 })
 
-    /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::legacyPaymentPage
- * @see app/Http/Controllers/Shop/CheckoutController.php:793
- * @route '/checkout/payment/{number}'
- */
-    const legacyPaymentPageForm = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-        action: legacyPaymentPage.url(args, options),
-        method: 'get',
-    })
+* @see app/Http/Controllers/Shop/CheckoutController.php:939
+* @route '/checkout/payment/{number}'
+*/
+const legacyPaymentPageForm = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: legacyPaymentPage.url(args, options),
+    method: 'get',
+})
 
-            /**
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::legacyPaymentPage
- * @see app/Http/Controllers/Shop/CheckoutController.php:793
- * @route '/checkout/payment/{number}'
- */
-        legacyPaymentPageForm.get = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-            action: legacyPaymentPage.url(args, options),
-            method: 'get',
-        })
-            /**
+* @see app/Http/Controllers/Shop/CheckoutController.php:939
+* @route '/checkout/payment/{number}'
+*/
+legacyPaymentPageForm.get = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: legacyPaymentPage.url(args, options),
+    method: 'get',
+})
+
+/**
 * @see \App\Http\Controllers\Shop\CheckoutController::legacyPaymentPage
- * @see app/Http/Controllers/Shop/CheckoutController.php:793
- * @route '/checkout/payment/{number}'
- */
-        legacyPaymentPageForm.head = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-            action: legacyPaymentPage.url(args, {
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'HEAD',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'get',
-        })
-    
-    legacyPaymentPage.form = legacyPaymentPageForm
+* @see app/Http/Controllers/Shop/CheckoutController.php:939
+* @route '/checkout/payment/{number}'
+*/
+legacyPaymentPageForm.head = (args: { number: string | number } | [number: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: legacyPaymentPage.url(args, {
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'HEAD',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'get',
+})
+
+legacyPaymentPage.form = legacyPaymentPageForm
+
 const CheckoutController = { index, saveShippingAddress, saveShippingOption, preparePayment, placeOrder, confirmReturn, stripeReturn, legacyPaymentPage }
 
 export default CheckoutController

@@ -84,7 +84,7 @@ test.describe('TC-UI-CART — Cart & checkout (browser)', () => {
         if (await rate.isVisible().catch(() => false)) {
             await chooseRate(rate);
             await expect(
-                page.getByText(/pengiriman|kurir|ongkir|pembayaran|qris|transfer|lanjut/i).first(),
+                page.locator('main').getByText(/pengiriman|kurir|ongkir|pembayaran|qris|transfer|lanjut/i).filter({ visible: true }).first(),
             ).toBeVisible({ timeout: 15_000 });
             await expectNoCriticalA11y(page, 'checkout');
 

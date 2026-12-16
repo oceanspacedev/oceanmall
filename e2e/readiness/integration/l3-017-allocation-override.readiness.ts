@@ -16,7 +16,7 @@ import { evidence, fixture } from './support';
 
 const log = 'l3-017-allocation-override.txt';
 
-type Shipment = { id: number; inventory_id: number; status: string; awb: string | null; cost: number; lines: { qty: number; purchasable_type: string; purchasable_id: number }[] };
+type Shipment = { id: number; inventory_id: number; status: string; awb: string | null; cost: number; service_code?: string | null; lines: { qty: number; purchasable_type: string; purchasable_id: number }[] };
 
 async function override(page: Page, orderId: number, body: Record<string, unknown>): Promise<APIResponse> {
     const xsrf = (await page.context().cookies()).find(cookie => cookie.name === 'XSRF-TOKEN')?.value ?? '';

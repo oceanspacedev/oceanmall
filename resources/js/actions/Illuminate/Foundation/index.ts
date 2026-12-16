@@ -1,6 +1,7 @@
 import Http from './Http'
-const DevTools = {
+
+const Foundation = {
     Http: Object.assign(Http, Http),
 }
 
-export default DevTools
+export default Foundation

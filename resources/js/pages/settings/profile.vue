@@ -81,6 +81,9 @@ function submit(): void {
 
 const deleteOpen = ref<boolean>(false);
 const deleteForm = useForm({ password: '' });
+const deleteAccountError = computed<string | undefined>(
+    () => (deleteForm.errors as Record<string, string | undefined>).account,
+);
 
 const canDelete = computed(
     () => deleteForm.password.length > 0 && !deleteForm.processing,
@@ -229,11 +232,11 @@ function confirmDelete(): void {
                     :error="deleteForm.errors.password"
                 />
                 <p
-                    v-if="deleteForm.errors.account"
+                    v-if="deleteAccountError"
                     role="alert"
                     class="rounded-md bg-red-50 px-3 py-2 text-[13px] font-medium text-red-700 ring-1 ring-red-200"
                 >
-                    {{ deleteForm.errors.account }}
+                    {{ deleteAccountError }}
                 </p>
                 <div class="flex justify-end gap-2">
                     <button

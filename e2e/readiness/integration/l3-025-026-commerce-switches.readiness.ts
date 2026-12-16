@@ -20,7 +20,7 @@ function api(playwright: { request: { newContext: (options: object) => Promise<A
     return playwright.request.newContext({ baseURL, extraHTTPHeaders: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
 }
 
-async function footer(page: Page) {
+async function footer(page: Page): Promise<{ couriers: string[]; payments: string[] }> {
     const props = await inertiaProps(page, '/');
 
     return { couriers: props.shop.shipping_couriers.map((row: { code: string }) => row.code), payments: props.shop.payment_methods.map((row: { key: string }) => row.key) };
@@ -179,7 +179,7 @@ test('L3-026 payment switches and the active payment provider show at once in ch
         expect(none.apiMethods.length).toBeGreaterThan(0);
         expect(none.apiMethods.every(method => method.startsWith('manual:'))).toBe(true);
         expect(none.webMethods.every(method => method.startsWith('manual:'))).toBe(true);
-        expect(none.footerMethods.every(key => !key.startsWith('komerce'))).toBe(true);
+        expect(none.footerMethods.every((key: string) => !key.startsWith('komerce'))).toBe(true);
 
         await switchProvider(page, 'payment-methods', 'komerce', 'payment');
         evidence(log, `payment provider switched back to komerce: ${providerLine('payment')}`);

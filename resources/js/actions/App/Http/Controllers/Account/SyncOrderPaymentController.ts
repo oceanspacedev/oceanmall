@@ -1,9 +1,9 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Account\SyncOrderPaymentController::__invoke
- * @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
- * @route '/account/orders/{order}/sync-payment'
- */
+* @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
+* @route '/account/orders/{order}/sync-payment'
+*/
 const SyncOrderPaymentController = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: SyncOrderPaymentController.url(args, options),
     method: 'post',
@@ -16,31 +16,31 @@ SyncOrderPaymentController.definition = {
 
 /**
 * @see \App\Http\Controllers\Account\SyncOrderPaymentController::__invoke
- * @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
- * @route '/account/orders/{order}/sync-payment'
- */
+* @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
+* @route '/account/orders/{order}/sync-payment'
+*/
 SyncOrderPaymentController.url = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
     }
 
-            if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-            args = { order: args.id }
-        }
-    
+    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
+        args = { order: args.id }
+    }
+
     if (Array.isArray(args)) {
         args = {
-                    order: args[0],
-                }
+            order: args[0],
+        }
     }
 
     args = applyUrlDefaults(args)
 
     const parsedArgs = {
-                        order: typeof args.order === 'object'
-                ? args.order.id
-                : args.order,
-                }
+        order: typeof args.order === 'object'
+        ? args.order.id
+        : args.order,
+    }
 
     return SyncOrderPaymentController.definition.url
             .replace('{order}', parsedArgs.order.toString())
@@ -49,33 +49,34 @@ SyncOrderPaymentController.url = (args: { order: number | { id: number } } | [or
 
 /**
 * @see \App\Http\Controllers\Account\SyncOrderPaymentController::__invoke
- * @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
- * @route '/account/orders/{order}/sync-payment'
- */
+* @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
+* @route '/account/orders/{order}/sync-payment'
+*/
 SyncOrderPaymentController.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: SyncOrderPaymentController.url(args, options),
     method: 'post',
 })
 
-    /**
+/**
 * @see \App\Http\Controllers\Account\SyncOrderPaymentController::__invoke
- * @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
- * @route '/account/orders/{order}/sync-payment'
- */
-    const SyncOrderPaymentControllerForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-        action: SyncOrderPaymentController.url(args, options),
-        method: 'post',
-    })
+* @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
+* @route '/account/orders/{order}/sync-payment'
+*/
+const SyncOrderPaymentControllerForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: SyncOrderPaymentController.url(args, options),
+    method: 'post',
+})
 
-            /**
+/**
 * @see \App\Http\Controllers\Account\SyncOrderPaymentController::__invoke
- * @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
- * @route '/account/orders/{order}/sync-payment'
- */
-        SyncOrderPaymentControllerForm.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: SyncOrderPaymentController.url(args, options),
-            method: 'post',
-        })
-    
-    SyncOrderPaymentController.form = SyncOrderPaymentControllerForm
+* @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
+* @route '/account/orders/{order}/sync-payment'
+*/
+SyncOrderPaymentControllerForm.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: SyncOrderPaymentController.url(args, options),
+    method: 'post',
+})
+
+SyncOrderPaymentController.form = SyncOrderPaymentControllerForm
+
 export default SyncOrderPaymentController

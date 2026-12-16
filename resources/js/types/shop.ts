@@ -55,9 +55,13 @@ export type Collection = BaseCollection &
         products_count?: number;
     };
 
-export type ProductVariant = BaseProductVariant & WithStorefrontMedia;
+export type ProductVariant = Omit<BaseProductVariant, 'thumbnail' | 'images'> &
+    WithStorefrontMedia;
 
-export type Product = BaseProduct &
+export type Product = Omit<
+    BaseProduct,
+    'variants' | 'related_products' | 'thumbnail' | 'images'
+> &
     WithStorefrontMedia & {
         variants?: ProductVariant[];
         related_products?: Product[];

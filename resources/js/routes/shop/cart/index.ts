@@ -2,9 +2,9 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 import coupon from './coupon'
 /**
 * @see \App\Http\Controllers\Shop\CartController::add
- * @see app/Http/Controllers/Shop/CartController.php:43
- * @route '/cart'
- */
+* @see app/Http/Controllers/Shop/CartController.php:62
+* @route '/cart'
+*/
 export const add = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: add.url(options),
     method: 'post',
@@ -17,49 +17,50 @@ add.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CartController::add
- * @see app/Http/Controllers/Shop/CartController.php:43
- * @route '/cart'
- */
+* @see app/Http/Controllers/Shop/CartController.php:62
+* @route '/cart'
+*/
 add.url = (options?: RouteQueryOptions) => {
     return add.definition.url + queryParams(options)
 }
 
 /**
 * @see \App\Http\Controllers\Shop\CartController::add
- * @see app/Http/Controllers/Shop/CartController.php:43
- * @route '/cart'
- */
+* @see app/Http/Controllers/Shop/CartController.php:62
+* @route '/cart'
+*/
 add.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: add.url(options),
     method: 'post',
 })
 
-    /**
+/**
 * @see \App\Http\Controllers\Shop\CartController::add
- * @see app/Http/Controllers/Shop/CartController.php:43
- * @route '/cart'
- */
-    const addForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-        action: add.url(options),
-        method: 'post',
-    })
+* @see app/Http/Controllers/Shop/CartController.php:62
+* @route '/cart'
+*/
+const addForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: add.url(options),
+    method: 'post',
+})
 
-            /**
+/**
 * @see \App\Http\Controllers\Shop\CartController::add
- * @see app/Http/Controllers/Shop/CartController.php:43
- * @route '/cart'
- */
-        addForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: add.url(options),
-            method: 'post',
-        })
-    
-    add.form = addForm
+* @see app/Http/Controllers/Shop/CartController.php:62
+* @route '/cart'
+*/
+addForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: add.url(options),
+    method: 'post',
+})
+
+add.form = addForm
+
 /**
 * @see \App\Http\Controllers\Shop\CartController::update
- * @see app/Http/Controllers/Shop/CartController.php:88
- * @route '/cart/{line}'
- */
+* @see app/Http/Controllers/Shop/CartController.php:107
+* @route '/cart/{line}'
+*/
 export const update = (args: { line: string | number } | [line: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: update.url(args, options),
     method: 'patch',
@@ -72,26 +73,25 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CartController::update
- * @see app/Http/Controllers/Shop/CartController.php:88
- * @route '/cart/{line}'
- */
+* @see app/Http/Controllers/Shop/CartController.php:107
+* @route '/cart/{line}'
+*/
 update.url = (args: { line: string | number } | [line: string | number ] | string | number, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { line: args }
     }
 
-    
     if (Array.isArray(args)) {
         args = {
-                    line: args[0],
-                }
+            line: args[0],
+        }
     }
 
     args = applyUrlDefaults(args)
 
     const parsedArgs = {
-                        line: args.line,
-                }
+        line: args.line,
+    }
 
     return update.definition.url
             .replace('{line}', parsedArgs.line.toString())
@@ -100,50 +100,51 @@ update.url = (args: { line: string | number } | [line: string | number ] | strin
 
 /**
 * @see \App\Http\Controllers\Shop\CartController::update
- * @see app/Http/Controllers/Shop/CartController.php:88
- * @route '/cart/{line}'
- */
+* @see app/Http/Controllers/Shop/CartController.php:107
+* @route '/cart/{line}'
+*/
 update.patch = (args: { line: string | number } | [line: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: update.url(args, options),
     method: 'patch',
 })
 
-    /**
+/**
 * @see \App\Http\Controllers\Shop\CartController::update
- * @see app/Http/Controllers/Shop/CartController.php:88
- * @route '/cart/{line}'
- */
-    const updateForm = (args: { line: string | number } | [line: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-        action: update.url(args, {
-                    [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                        _method: 'PATCH',
-                        ...(options?.query ?? options?.mergeQuery ?? {}),
-                    }
-                }),
-        method: 'post',
-    })
+* @see app/Http/Controllers/Shop/CartController.php:107
+* @route '/cart/{line}'
+*/
+const updateForm = (args: { line: string | number } | [line: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: update.url(args, {
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'PATCH',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
 
-            /**
+/**
 * @see \App\Http\Controllers\Shop\CartController::update
- * @see app/Http/Controllers/Shop/CartController.php:88
- * @route '/cart/{line}'
- */
-        updateForm.patch = (args: { line: string | number } | [line: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: update.url(args, {
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'PATCH',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'post',
-        })
-    
-    update.form = updateForm
+* @see app/Http/Controllers/Shop/CartController.php:107
+* @route '/cart/{line}'
+*/
+updateForm.patch = (args: { line: string | number } | [line: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: update.url(args, {
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'PATCH',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
+
+update.form = updateForm
+
 /**
 * @see \App\Http\Controllers\Shop\CartController::destroy
- * @see app/Http/Controllers/Shop/CartController.php:123
- * @route '/cart/{line}'
- */
+* @see app/Http/Controllers/Shop/CartController.php:166
+* @route '/cart/{line}'
+*/
 export const destroy = (args: { line: string | number } | [line: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: destroy.url(args, options),
     method: 'delete',
@@ -156,26 +157,25 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CartController::destroy
- * @see app/Http/Controllers/Shop/CartController.php:123
- * @route '/cart/{line}'
- */
+* @see app/Http/Controllers/Shop/CartController.php:166
+* @route '/cart/{line}'
+*/
 destroy.url = (args: { line: string | number } | [line: string | number ] | string | number, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { line: args }
     }
 
-    
     if (Array.isArray(args)) {
         args = {
-                    line: args[0],
-                }
+            line: args[0],
+        }
     }
 
     args = applyUrlDefaults(args)
 
     const parsedArgs = {
-                        line: args.line,
-                }
+        line: args.line,
+    }
 
     return destroy.definition.url
             .replace('{line}', parsedArgs.line.toString())
@@ -184,50 +184,51 @@ destroy.url = (args: { line: string | number } | [line: string | number ] | stri
 
 /**
 * @see \App\Http\Controllers\Shop\CartController::destroy
- * @see app/Http/Controllers/Shop/CartController.php:123
- * @route '/cart/{line}'
- */
+* @see app/Http/Controllers/Shop/CartController.php:166
+* @route '/cart/{line}'
+*/
 destroy.delete = (args: { line: string | number } | [line: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: destroy.url(args, options),
     method: 'delete',
 })
 
-    /**
+/**
 * @see \App\Http\Controllers\Shop\CartController::destroy
- * @see app/Http/Controllers/Shop/CartController.php:123
- * @route '/cart/{line}'
- */
-    const destroyForm = (args: { line: string | number } | [line: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-        action: destroy.url(args, {
-                    [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                        _method: 'DELETE',
-                        ...(options?.query ?? options?.mergeQuery ?? {}),
-                    }
-                }),
-        method: 'post',
-    })
+* @see app/Http/Controllers/Shop/CartController.php:166
+* @route '/cart/{line}'
+*/
+const destroyForm = (args: { line: string | number } | [line: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: destroy.url(args, {
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'DELETE',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
 
-            /**
+/**
 * @see \App\Http\Controllers\Shop\CartController::destroy
- * @see app/Http/Controllers/Shop/CartController.php:123
- * @route '/cart/{line}'
- */
-        destroyForm.delete = (args: { line: string | number } | [line: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: destroy.url(args, {
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'DELETE',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'post',
-        })
-    
-    destroy.form = destroyForm
+* @see app/Http/Controllers/Shop/CartController.php:166
+* @route '/cart/{line}'
+*/
+destroyForm.delete = (args: { line: string | number } | [line: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: destroy.url(args, {
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'DELETE',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
+
+destroy.form = destroyForm
+
 /**
 * @see \App\Http\Controllers\Shop\CartController::clear
- * @see app/Http/Controllers/Shop/CartController.php:147
- * @route '/cart'
- */
+* @see app/Http/Controllers/Shop/CartController.php:197
+* @route '/cart'
+*/
 export const clear = (options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: clear.url(options),
     method: 'delete',
@@ -240,60 +241,61 @@ clear.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CartController::clear
- * @see app/Http/Controllers/Shop/CartController.php:147
- * @route '/cart'
- */
+* @see app/Http/Controllers/Shop/CartController.php:197
+* @route '/cart'
+*/
 clear.url = (options?: RouteQueryOptions) => {
     return clear.definition.url + queryParams(options)
 }
 
 /**
 * @see \App\Http\Controllers\Shop\CartController::clear
- * @see app/Http/Controllers/Shop/CartController.php:147
- * @route '/cart'
- */
+* @see app/Http/Controllers/Shop/CartController.php:197
+* @route '/cart'
+*/
 clear.delete = (options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: clear.url(options),
     method: 'delete',
 })
 
-    /**
+/**
 * @see \App\Http\Controllers\Shop\CartController::clear
- * @see app/Http/Controllers/Shop/CartController.php:147
- * @route '/cart'
- */
-    const clearForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-        action: clear.url({
-                    [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                        _method: 'DELETE',
-                        ...(options?.query ?? options?.mergeQuery ?? {}),
-                    }
-                }),
-        method: 'post',
-    })
+* @see app/Http/Controllers/Shop/CartController.php:197
+* @route '/cart'
+*/
+const clearForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: clear.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'DELETE',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
 
-            /**
+/**
 * @see \App\Http\Controllers\Shop\CartController::clear
- * @see app/Http/Controllers/Shop/CartController.php:147
- * @route '/cart'
- */
-        clearForm.delete = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: clear.url({
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'DELETE',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'post',
-        })
-    
-    clear.form = clearForm
+* @see app/Http/Controllers/Shop/CartController.php:197
+* @route '/cart'
+*/
+clearForm.delete = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: clear.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'DELETE',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
+
+clear.form = clearForm
+
 const cart = {
     add: Object.assign(add, add),
-coupon: Object.assign(coupon, coupon),
-update: Object.assign(update, update),
-destroy: Object.assign(destroy, destroy),
-clear: Object.assign(clear, clear),
+    coupon: Object.assign(coupon, coupon),
+    update: Object.assign(update, update),
+    destroy: Object.assign(destroy, destroy),
+    clear: Object.assign(clear, clear),
 }
 
 export default cart

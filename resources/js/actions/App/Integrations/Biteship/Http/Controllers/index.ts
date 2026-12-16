@@ -1,4 +1,5 @@
 import BiteshipWebhookController from './BiteshipWebhookController'
+
 const Controllers = {
     BiteshipWebhookController: Object.assign(BiteshipWebhookController, BiteshipWebhookController),
 }

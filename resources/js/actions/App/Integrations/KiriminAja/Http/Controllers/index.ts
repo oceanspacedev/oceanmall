@@ -1,4 +1,5 @@
 import KiriminAjaWebhookController from './KiriminAjaWebhookController'
+
 const Controllers = {
     KiriminAjaWebhookController: Object.assign(KiriminAjaWebhookController, KiriminAjaWebhookController),
 }

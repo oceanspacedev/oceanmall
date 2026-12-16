@@ -1,9 +1,9 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Account\RetryOrderPaymentController::__invoke
- * @see app/Http/Controllers/Account/RetryOrderPaymentController.php:16
- * @route '/account/orders/{order}/retry-payment'
- */
+* @see app/Http/Controllers/Account/RetryOrderPaymentController.php:16
+* @route '/account/orders/{order}/retry-payment'
+*/
 const RetryOrderPaymentController = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: RetryOrderPaymentController.url(args, options),
     method: 'post',
@@ -16,31 +16,31 @@ RetryOrderPaymentController.definition = {
 
 /**
 * @see \App\Http\Controllers\Account\RetryOrderPaymentController::__invoke
- * @see app/Http/Controllers/Account/RetryOrderPaymentController.php:16
- * @route '/account/orders/{order}/retry-payment'
- */
+* @see app/Http/Controllers/Account/RetryOrderPaymentController.php:16
+* @route '/account/orders/{order}/retry-payment'
+*/
 RetryOrderPaymentController.url = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
     }
 
-            if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-            args = { order: args.id }
-        }
-    
+    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
+        args = { order: args.id }
+    }
+
     if (Array.isArray(args)) {
         args = {
-                    order: args[0],
-                }
+            order: args[0],
+        }
     }
 
     args = applyUrlDefaults(args)
 
     const parsedArgs = {
-                        order: typeof args.order === 'object'
-                ? args.order.id
-                : args.order,
-                }
+        order: typeof args.order === 'object'
+        ? args.order.id
+        : args.order,
+    }
 
     return RetryOrderPaymentController.definition.url
             .replace('{order}', parsedArgs.order.toString())
@@ -49,33 +49,34 @@ RetryOrderPaymentController.url = (args: { order: number | { id: number } } | [o
 
 /**
 * @see \App\Http\Controllers\Account\RetryOrderPaymentController::__invoke
- * @see app/Http/Controllers/Account/RetryOrderPaymentController.php:16
- * @route '/account/orders/{order}/retry-payment'
- */
+* @see app/Http/Controllers/Account/RetryOrderPaymentController.php:16
+* @route '/account/orders/{order}/retry-payment'
+*/
 RetryOrderPaymentController.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: RetryOrderPaymentController.url(args, options),
     method: 'post',
 })
 
-    /**
+/**
 * @see \App\Http\Controllers\Account\RetryOrderPaymentController::__invoke
- * @see app/Http/Controllers/Account/RetryOrderPaymentController.php:16
- * @route '/account/orders/{order}/retry-payment'
- */
-    const RetryOrderPaymentControllerForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-        action: RetryOrderPaymentController.url(args, options),
-        method: 'post',
-    })
+* @see app/Http/Controllers/Account/RetryOrderPaymentController.php:16
+* @route '/account/orders/{order}/retry-payment'
+*/
+const RetryOrderPaymentControllerForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: RetryOrderPaymentController.url(args, options),
+    method: 'post',
+})
 
-            /**
+/**
 * @see \App\Http\Controllers\Account\RetryOrderPaymentController::__invoke
- * @see app/Http/Controllers/Account/RetryOrderPaymentController.php:16
- * @route '/account/orders/{order}/retry-payment'
- */
-        RetryOrderPaymentControllerForm.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: RetryOrderPaymentController.url(args, options),
-            method: 'post',
-        })
-    
-    RetryOrderPaymentController.form = RetryOrderPaymentControllerForm
+* @see app/Http/Controllers/Account/RetryOrderPaymentController.php:16
+* @route '/account/orders/{order}/retry-payment'
+*/
+RetryOrderPaymentControllerForm.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: RetryOrderPaymentController.url(args, options),
+    method: 'post',
+})
+
+RetryOrderPaymentController.form = RetryOrderPaymentControllerForm
+
 export default RetryOrderPaymentController

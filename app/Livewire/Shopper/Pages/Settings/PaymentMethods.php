@@ -73,7 +73,9 @@ class PaymentMethods extends \Shopper\Livewire\Pages\Settings\PaymentMethods
             ->columns([
                 ImageColumn::make('logo')
                     ->label(__('shopper::forms.label.logo'))
-                    ->circular()
+                    ->imageWidth(72)
+                    ->imageHeight(36)
+                    ->extraImgAttributes(['class' => 'om-provider-logo'])
                     ->getStateUsing(static fn (PaymentMethod $record): ?string => resolve(PaymentProcessingService::class)->getLogoUrl($record))
                     ->defaultImageUrl(shopper_fallback_url()),
                 TextColumn::make('title')

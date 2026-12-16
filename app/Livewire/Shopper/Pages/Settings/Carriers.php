@@ -68,7 +68,9 @@ class Carriers extends \Shopper\Livewire\Pages\Settings\Carriers
             ->columns([
                 ImageColumn::make('logo')
                     ->label(__('shopper::forms.label.logo'))
-                    ->circular()
+                    ->imageWidth(72)
+                    ->imageHeight(36)
+                    ->extraImgAttributes(['class' => 'om-provider-logo'])
                     ->getStateUsing(static fn (Carrier $record): ?string => resolve(CarrierRateService::class)->getLogoUrl($record))
                     ->defaultImageUrl(shopper_fallback_url()),
                 TextColumn::make('name')

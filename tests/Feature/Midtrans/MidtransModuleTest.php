@@ -89,8 +89,8 @@ final class MidtransModuleTest extends TestCase
         $this->assertSame('webhooks/midtrans/notification', $route->uri());
         $this->assertSame(['POST'], $route->methods());
         $this->assertSame(MidtransNotificationController::class, $route->getActionName());
-        $this->assertContains('web', $route->gatherMiddleware());
-        $this->assertContains('throttle:120,1', $route->gatherMiddleware());
+        $this->assertNotContains('web', $route->gatherMiddleware());
+        $this->assertContains('throttle:midtrans-webhook', $route->gatherMiddleware());
     }
 
     public function test_without_a_key_the_module_is_inert(): void

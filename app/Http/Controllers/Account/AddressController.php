@@ -12,6 +12,7 @@ use App\Shipping\AddressRules;
 use App\Shipping\ShippingCapabilities;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -134,11 +135,14 @@ final class AddressController extends Controller
 
     private function applyDefault(Address $address, string $column): void
     {
-        auth()->user()->addresses()
-            ->where($column, true)
-            ->update([$column => false]);
+        $user = auth()->user();
+        DB::transaction(static function () use ($user, $address, $column): void {
+            $user->addresses()
+                ->where($column, true)
+                ->update([$column => false]);
 
-        $address->update([$column => true]);
+            $address->update([$column => true]);
+        });
     }
 
     /**

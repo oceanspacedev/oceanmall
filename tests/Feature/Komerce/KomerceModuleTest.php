@@ -83,7 +83,7 @@ final class KomerceModuleTest extends TestCase
             $this->assertNotNull($route, "{$name} is registered");
             $this->assertSame($uri, $route->uri());
             $this->assertSame($controller, $route->getActionName());
-            $this->assertContains('web', $route->gatherMiddleware());
+            $this->assertNotContains('web', $route->gatherMiddleware());
         }
 
         // Still a uniform acknowledgement while the product is off.

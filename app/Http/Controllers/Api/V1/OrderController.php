@@ -29,10 +29,11 @@ use App\Support\CarrierLogos;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\OrderPaymentType;
 use App\Support\OrderTotals;
+use App\Support\StorageDisk;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -63,13 +64,25 @@ final class OrderController extends Controller
             ->latest()
             ->paginate(10);
 
-        $counts = [];
-        foreach (self::TABS as $key) {
-            $counts[$key] = $this->applyTab(Order::query()->where('customer_id', $user->id), $key)->count();
+        $pageOrders = $orders->getCollection();
+        $firstItems = $pageOrders
+            ->map(static fn (Order $order) => $order->items->first())
+            ->filter();
+        if ($firstItems->isNotEmpty()) {
+            (new Collection($firstItems->all()))->loadMorph('product', [
+                ProductVariant::class => ['media', 'product.media'],
+                Product::class => ['media'],
+            ]);
         }
 
+        $driverCodes = resolve(PaymentActions::class)->driverCodesForOrders($pageOrders);
+        $counts = $this->tabCountsForUser((int) $user->id);
+
         return response()->json([
-            'data' => $orders->getCollection()->map(fn (Order $order): array => $this->orderSummary($order))->values()->all(),
+            'data' => $pageOrders
+                ->map(fn (Order $order): array => $this->orderSummary($order, $driverCodes[(int) $order->id] ?? null))
+                ->values()
+                ->all(),
             'meta' => [
                 'current_page' => $orders->currentPage(),
                 'last_page' => $orders->lastPage(),
@@ -77,6 +90,68 @@ final class OrderController extends Controller
                 'counts' => $counts,
             ],
         ]);
+    }
+
+    /**
+     * Compute all 5 marketplace order-tab counts in a single SQL aggregation
+     * query instead of 5 separate COUNT(*) + subquery scans.
+     *
+     * @return array<string, int>
+     */
+    private function tabCountsForUser(int $userId): array
+    {
+        $ordersTable = shopper_table('orders');
+        $methodsTable = shopper_table('payment_methods');
+
+        $row = Order::query()
+            ->leftJoin($methodsTable, "{$methodsTable}.id", '=', "{$ordersTable}.payment_method_id")
+            ->where("{$ordersTable}.customer_id", $userId)
+            ->selectRaw(
+                "SUM(CASE WHEN {$ordersTable}.payment_status IN (?, ?) AND {$ordersTable}.shipping_status = ? AND {$ordersTable}.status NOT IN (?, ?, ?) AND COALESCE({$methodsTable}.slug, '') != 'cod' THEN 1 ELSE 0 END) as unpaid_cnt, "
+                ."SUM(CASE WHEN ({$ordersTable}.payment_status = ? OR {$methodsTable}.slug = 'cod') AND {$ordersTable}.status IN (?, ?) AND {$ordersTable}.shipping_status = ? THEN 1 ELSE 0 END) as processing_cnt, "
+                ."SUM(CASE WHEN {$ordersTable}.payment_status NOT IN (?, ?) AND {$ordersTable}.status NOT IN (?, ?, ?) AND {$ordersTable}.shipping_status NOT IN (?, ?, ?) THEN 1 ELSE 0 END) as shipped_cnt, "
+                ."SUM(CASE WHEN {$ordersTable}.status = ? AND {$ordersTable}.payment_status NOT IN (?, ?) THEN 1 ELSE 0 END) as completed_cnt, "
+                ."SUM(CASE WHEN {$ordersTable}.status = ? OR {$ordersTable}.payment_status IN (?, ?) THEN 1 ELSE 0 END) as cancelled_cnt",
+                [
+                    PaymentStatus::Pending->value,
+                    PaymentStatus::Authorized->value,
+                    ShippingStatus::Unfulfilled->value,
+                    OrderStatus::Cancelled->value,
+                    OrderStatus::Archived->value,
+                    OrderStatus::Completed->value,
+
+                    PaymentStatus::Paid->value,
+                    OrderStatus::New->value,
+                    OrderStatus::Processing->value,
+                    ShippingStatus::Unfulfilled->value,
+
+                    PaymentStatus::Voided->value,
+                    PaymentStatus::Refunded->value,
+                    OrderStatus::Cancelled->value,
+                    OrderStatus::Completed->value,
+                    OrderStatus::Archived->value,
+                    ShippingStatus::Unfulfilled->value,
+                    ShippingStatus::Returned->value,
+                    ShippingStatus::PartiallyReturned->value,
+
+                    OrderStatus::Completed->value,
+                    PaymentStatus::Voided->value,
+                    PaymentStatus::Refunded->value,
+
+                    OrderStatus::Cancelled->value,
+                    PaymentStatus::Voided->value,
+                    PaymentStatus::Refunded->value,
+                ],
+            )
+            ->first();
+
+        return [
+            'unpaid' => (int) ($row?->unpaid_cnt ?? 0),
+            'processing' => (int) ($row?->processing_cnt ?? 0),
+            'shipped' => (int) ($row?->shipped_cnt ?? 0),
+            'completed' => (int) ($row?->completed_cnt ?? 0),
+            'cancelled' => (int) ($row?->cancelled_cnt ?? 0),
+        ];
     }
 
     /**
@@ -114,6 +189,10 @@ final class OrderController extends Controller
         $order = $this->ownedOrder($request, $number);
         $user = $this->customer($request);
         $order->load(['items.product', 'shippingAddress', 'shippingOption', 'paymentMethod']);
+        $order->items->loadMorph('product', [
+            ProductVariant::class => ['media', 'product.media'],
+            Product::class => ['media'],
+        ]);
 
         $orderShipments = OrderShipment::query()
             ->where('order_id', $order->id)
@@ -451,9 +530,8 @@ final class OrderController extends Controller
     {
         $order = $this->ownedOrder($request, $number);
         abort_unless((int) $proof->order_id === (int) $order->id, 404);
-        abort_unless(Storage::disk($proof->disk)->exists($proof->path), 404);
 
-        return Storage::disk($proof->disk)->response($proof->path, $proof->original_name, [
+        return StorageDisk::streamPrivate($proof->disk, $proof->path, $proof->original_name, [
             'Content-Type' => $proof->mime_type,
         ]);
     }
@@ -461,7 +539,7 @@ final class OrderController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function orderSummary(Order $order): array
+    private function orderSummary(Order $order, ?string $paymentDriver = null): array
     {
         $first = $order->items->first();
         $presenter = resolve(CustomerCatalogPresenter::class);
@@ -484,7 +562,7 @@ final class OrderController extends Controller
             ] : null,
             'payment_method' => $order->paymentMethod?->title,
             // The driver the order pays through, not its method's current one.
-            'payment_driver' => resolve(PaymentActions::class)->driverCode($order),
+            'payment_driver' => $paymentDriver ?? resolve(PaymentActions::class)->driverCode($order),
         ];
     }
 

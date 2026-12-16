@@ -1,0 +1,13 @@
+Include HTTP QUERY verb in Wayfinder's Method union so Laravel 13 Route::any() / RedirectController definitions type-check cleanly under vue-tsc.
+
+--- a/resources/js/wayfinder.ts
++++ b/resources/js/wayfinder.ts
+@@ -9,7 +9,7 @@ export type QueryParams = {
+         | QueryParams;
+ };
+ 
+-type Method = "get" | "post" | "put" | "delete" | "patch" | "head" | "options";
++type Method = "get" | "post" | "put" | "delete" | "patch" | "head" | "options" | "query";
+ type UrlDefaults = Record<string, unknown>;
+ 
+ let urlDefaults: () => UrlDefaults = () => ({});

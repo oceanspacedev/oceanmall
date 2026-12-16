@@ -44,6 +44,11 @@ final class FinanceExportController extends Controller
             [$from, $to] = [$to, $from];
         }
 
+        // Prevent OOM on unbounded multi-decade export requests.
+        if ($from->diffInDays($to) > 366) {
+            $from = $to->copy()->subDays(366);
+        }
+
         [$headers, $rows] = match ($tab) {
             'ppn' => [
                 ['Invoice', 'No Order', 'Tanggal Bayar', 'Pelanggan', 'DPP', 'PPN 11%', 'Total'],

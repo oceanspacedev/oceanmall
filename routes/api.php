@@ -38,10 +38,10 @@ Route::prefix('v1')->group(function (): void {
         Route::post('cart/items', [CartController::class, 'add'])->middleware('throttle:mobile-cart');
         Route::post('cart/buy-now', [CartController::class, 'buyNow'])->middleware('throttle:mobile-cart');
         Route::patch('cart/items/{line}', [CartController::class, 'update'])->middleware('throttle:mobile-cart')->whereNumber('line');
-        Route::delete('cart/items/{line}', [CartController::class, 'destroy'])->whereNumber('line');
-        Route::delete('cart', [CartController::class, 'clear']);
+        Route::delete('cart/items/{line}', [CartController::class, 'destroy'])->middleware('throttle:mobile-cart')->whereNumber('line');
+        Route::delete('cart', [CartController::class, 'clear'])->middleware('throttle:mobile-cart');
         Route::post('cart/coupon', [CartController::class, 'applyCoupon'])->middleware('throttle:coupon');
-        Route::delete('cart/coupon', [CartController::class, 'removeCoupon']);
+        Route::delete('cart/coupon', [CartController::class, 'removeCoupon'])->middleware('throttle:mobile-cart');
     });
 
     Route::middleware('auth:sanctum')->group(function (): void {
@@ -50,7 +50,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('auth/email/verification-notification', [AuthController::class, 'resendVerificationEmail'])
             ->middleware('throttle:mobile-verify-resend');
         Route::delete('auth/me', [AuthController::class, 'destroy'])->middleware('throttle:mobile-account-delete');
-        Route::patch('auth/profile', [ProfileController::class, 'update']);
+        Route::patch('auth/profile', [ProfileController::class, 'update'])->middleware('throttle:account-profile');
         Route::put('auth/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:mobile-password-change');
         Route::get('auth/two-factor', [TwoFactorController::class, 'show']);
         Route::post('auth/two-factor/enable', [TwoFactorController::class, 'enable'])->middleware('throttle:mobile-two-factor');
@@ -89,15 +89,16 @@ Route::prefix('v1')->group(function (): void {
             ->whereNumber('review');
 
         Route::get('addresses', [AddressController::class, 'index']);
-        Route::post('addresses', [AddressController::class, 'store']);
-        Route::patch('addresses/{address}', [AddressController::class, 'update'])->whereNumber('address');
-        Route::delete('addresses/{address}', [AddressController::class, 'destroy'])->whereNumber('address');
-        Route::patch('addresses/{address}/default-shipping', [AddressController::class, 'setDefaultShipping'])->whereNumber('address');
-        Route::patch('addresses/{address}/default-billing', [AddressController::class, 'setDefaultBilling'])->whereNumber('address');
+        Route::post('addresses', [AddressController::class, 'store'])->middleware('throttle:account-address');
+        Route::patch('addresses/{address}', [AddressController::class, 'update'])->whereNumber('address')->middleware('throttle:account-address');
+        Route::delete('addresses/{address}', [AddressController::class, 'destroy'])->whereNumber('address')->middleware('throttle:account-address');
+        Route::patch('addresses/{address}/default-shipping', [AddressController::class, 'setDefaultShipping'])->whereNumber('address')->middleware('throttle:account-address');
+        Route::patch('addresses/{address}/default-billing', [AddressController::class, 'setDefaultBilling'])->whereNumber('address')->middleware('throttle:account-address');
 
         Route::get('notifications', [NotificationController::class, 'index']);
-        Route::post('notifications/read-all', [NotificationController::class, 'markAllRead']);
+        Route::post('notifications/read-all', [NotificationController::class, 'markAllRead'])->middleware('throttle:account-notification');
         Route::post('notifications/{notification}/read', [NotificationController::class, 'markRead'])
-            ->whereUuid('notification');
+            ->whereUuid('notification')
+            ->middleware('throttle:account-notification');
     });
 });

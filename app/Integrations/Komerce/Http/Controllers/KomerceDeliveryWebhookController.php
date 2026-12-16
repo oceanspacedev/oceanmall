@@ -10,6 +10,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 use RuntimeException;
 
 /**
@@ -28,11 +29,20 @@ final class KomerceDeliveryWebhookController extends Controller
     public function __invoke(Request $request, ApplyDeliveryWebhookStatus $apply): JsonResponse
     {
         // Disabled-product requests are acknowledged by AcknowledgeDisabledWebhook.
-        $payload = $request->validate([
-            'order_no' => ['required', 'string'],
-            'cnote' => ['nullable', 'string'],
-            'status' => ['required', 'string'],
+        $validator = Validator::make($request->all(), [
+            'order_no' => ['required', 'string', 'max:120'],
+            'cnote' => ['nullable', 'string', 'max:120'],
+            'status' => ['required', 'string', 'max:120'],
         ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'Invalid delivery webhook payload.',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $payload = $validator->validated();
 
         $orderNo = trim((string) ($payload['order_no'] ?? ''));
         $cnote = isset($payload['cnote']) ? trim((string) $payload['cnote']) : null;

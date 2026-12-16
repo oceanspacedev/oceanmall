@@ -168,11 +168,14 @@ final class BiteshipClient
 
     private function request(): PendingRequest
     {
+        $timeout = max(1, (int) config('biteship.timeout', 30));
+
         return Http::baseUrl(Biteship::baseUrl())
             // The raw key, as in Biteship's own examples (`authorization: <key>`).
             ->withHeaders(['Authorization' => Biteship::apiKey()])
             ->acceptJson()
             ->asJson()
-            ->timeout((int) config('biteship.timeout', 30));
+            ->connectTimeout(min(5, $timeout))
+            ->timeout($timeout);
     }
 }

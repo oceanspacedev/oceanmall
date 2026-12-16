@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\CustomerCart;
 use Illuminate\Auth\Events\Registered;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -45,13 +46,20 @@ final class AuthController extends Controller
             'password' => $this->passwordRules(),
         ]);
 
-        $user = User::query()->create([
-            'first_name' => $data['first_name'],
-            'last_name' => $data['last_name'],
-            'email' => $data['email'],
-            'phone_number' => filled($data['phone_number'] ?? null) ? trim($data['phone_number']) : null,
-            'password' => $data['password'],
-        ]);
+        try {
+            $user = User::query()->create([
+                'first_name' => $data['first_name'],
+                'last_name' => $data['last_name'],
+                'email' => $data['email'],
+                'phone_number' => filled($data['phone_number'] ?? null) ? trim($data['phone_number']) : null,
+                'password' => $data['password'],
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            return response()->json([
+                'message' => 'Email sudah terdaftar.',
+                'errors' => ['email' => ['Email sudah terdaftar.']],
+            ], 422);
+        }
 
         $role = config('shopper.admin.roles.user');
         if (is_string($role) && $role !== '' && Role::query()->where('name', $role)->exists()) {

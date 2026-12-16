@@ -100,8 +100,8 @@ final class KiriminAjaModuleTest extends TestCase
         $this->assertSame('webhooks/kiriminaja', $route->uri());
         $this->assertSame(['POST'], $route->methods());
         $this->assertSame(KiriminAjaWebhookController::class, $route->getActionName());
-        $this->assertContains('web', $route->gatherMiddleware());
-        $this->assertContains('throttle:300,1', $route->gatherMiddleware());
+        $this->assertNotContains('web', $route->gatherMiddleware());
+        $this->assertContains('throttle:kiriminaja-webhook', $route->gatherMiddleware());
     }
 
     public function test_it_registers_its_command(): void

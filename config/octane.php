@@ -22,6 +22,9 @@ use Laravel\Octane\Listeners\FlushUploadedFiles;
 use Laravel\Octane\Listeners\ReportException;
 use Laravel\Octane\Listeners\StopWorkerIfNecessary;
 use Laravel\Octane\Octane;
+use Shopper\Core\Contracts\TaxCalculationProvider;
+use Shopper\Core\Taxes\SystemTaxProvider;
+use Shopper\Core\Taxes\TaxCalculator;
 
 return [
 
@@ -135,7 +138,9 @@ return [
     ],
 
     'flush' => [
-        //
+        TaxCalculator::class,
+        TaxCalculationProvider::class,
+        SystemTaxProvider::class,
     ],
 
     /*

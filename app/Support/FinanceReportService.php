@@ -154,7 +154,7 @@ final class FinanceReportService
      */
     public function promoRoi(CarbonInterface $from, CarbonInterface $to): array
     {
-        $orders = $this->paidOrdersInRange($from, $to)->filter(static fn (Order $o): bool => $o->discount_id !== null);
+        $orders = $this->paidOrdersInRange($from, $to, onlyDiscounted: true);
         $refundsByOrder = self::refundsByOrder($orders->pluck('id')->all());
         $freightByOrder = self::parcelFreightByOrder($orders->pluck('id')->all());
         $unitsOut = self::unitsOutOfCancelled($orders);
@@ -354,13 +354,14 @@ final class FinanceReportService
     /**
      * @return Collection<int, Order>
      */
-    private function paidOrdersInRange(CarbonInterface $from, CarbonInterface $to): Collection
+    private function paidOrdersInRange(CarbonInterface $from, CarbonInterface $to, bool $onlyDiscounted = false): Collection
     {
         $start = $from->copy()->startOfDay();
         $end = $to->copy()->endOfDay();
 
         return Order::query()
             ->with(['items', 'customer', 'paymentMethod', 'shippingAddress'])
+            ->when($onlyDiscounted, static fn ($q) => $q->whereNotNull('discount_id'))
             ->whereIn('payment_status', [
                 PaymentStatus::Paid->value,
                 PaymentStatus::PartiallyRefunded->value,
@@ -386,16 +387,23 @@ final class FinanceReportService
             return [];
         }
 
-        return OrderRefund::query()
-            ->whereIn('order_id', $orderIds)
-            // Money actually returned, the rule RecordOrderRefund uses: a ticket
-            // still awaiting processing is not a refund yet.
-            ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
-            ->selectRaw('order_id, SUM(amount) as total_refund')
-            ->groupBy('order_id')
-            ->pluck('total_refund', 'order_id')
-            ->map(static fn ($v): int => (int) $v)
-            ->all();
+        $out = [];
+        foreach (array_chunk(array_values(array_unique($orderIds)), 1000) as $chunk) {
+            $rows = OrderRefund::query()
+                ->whereIn('order_id', $chunk)
+                // Money actually returned, the rule RecordOrderRefund uses: a ticket
+                // still awaiting processing is not a refund yet.
+                ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
+                ->selectRaw('order_id, SUM(amount) as total_refund')
+                ->groupBy('order_id')
+                ->pluck('total_refund', 'order_id');
+
+            foreach ($rows as $oid => $total) {
+                $out[(int) $oid] = (int) $total;
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -404,11 +412,25 @@ final class FinanceReportService
      */
     private static function parcelFreightByOrder(array $orderIds): array
     {
-        return OrderShipment::query()
-            ->whereIn('order_id', $orderIds)
-            ->get(['id', 'order_id', 'status', 'cost', 'metadata'])
-            ->groupBy('order_id')
-            ->map(static fn (Collection $shipments): ?int => ShipmentMetadata::freight($shipments))
-            ->all();
+        if ($orderIds === []) {
+            return [];
+        }
+
+        $out = [];
+        foreach (array_chunk(array_values(array_unique($orderIds)), 1000) as $chunk) {
+            $grouped = OrderShipment::query()
+                ->whereIn('order_id', $chunk)
+                ->get(['id', 'order_id', 'status', 'cost', 'metadata'])
+                ->groupBy('order_id');
+
+            foreach ($grouped as $oid => $shipments) {
+                $freight = ShipmentMetadata::freight($shipments);
+                if ($freight !== null) {
+                    $out[(int) $oid] = $freight;
+                }
+            }
+        }
+
+        return $out;
     }
 }

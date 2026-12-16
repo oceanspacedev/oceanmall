@@ -13,5 +13,5 @@ use Illuminate\Support\Facades\Route;
  | module is off it answers 200 {status: disabled}.
  */
 Route::post('webhooks/biteship', BiteshipWebhookController::class)
-    ->middleware(['throttle:120,1', AcknowledgeDisabledBiteshipWebhook::class])
+    ->middleware(['throttle:biteship-webhook', AcknowledgeDisabledBiteshipWebhook::class])
     ->name('webhooks.biteship.order');

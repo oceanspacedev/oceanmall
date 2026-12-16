@@ -63,8 +63,8 @@ final class XenditModuleTest extends TestCase
         $this->assertSame('webhooks/xendit/invoice', $route->uri());
         $this->assertSame(['POST'], $route->methods());
         $this->assertSame(XenditInvoiceWebhookController::class, $route->getActionName());
-        $this->assertContains('web', $route->gatherMiddleware());
-        $this->assertContains('throttle:60,1', $route->gatherMiddleware());
+        $this->assertNotContains('web', $route->gatherMiddleware());
+        $this->assertContains('throttle:xendit-webhook', $route->gatherMiddleware());
     }
 
     public function test_without_a_key_the_webhook_is_acknowledged_and_nothing_is_processed(): void

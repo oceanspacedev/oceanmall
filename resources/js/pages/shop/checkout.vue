@@ -691,6 +691,10 @@ function isQrisMethod(method: CheckoutPaymentOption): boolean {
     return /qris/i.test(method.title) || method.payment_type === 'qris';
 }
 
+function isCardMethod(method: CheckoutPaymentOption): boolean {
+    return Boolean(method.confirm_in_page) || method.payment_type === 'card';
+}
+
 function paymentMethodSubtitle(method: CheckoutPaymentOption): string | null {
     if (method.driver === 'manual') {
         return method.description?.trim() || null;
@@ -700,7 +704,7 @@ function paymentMethodSubtitle(method: CheckoutPaymentOption): string | null {
         return 'Scan dari aplikasi bank atau e-wallet mana saja';
     }
 
-    if (method.driver === 'stripe') {
+    if (isCardMethod(method)) {
         return 'Kartu kredit atau debit';
     }
 
@@ -712,7 +716,7 @@ function paymentMethodFallbackIcon(method: CheckoutPaymentOption): Component {
         return QrCode;
     }
 
-    if (method.driver === 'stripe') {
+    if (isCardMethod(method)) {
         return CreditCard;
     }
 

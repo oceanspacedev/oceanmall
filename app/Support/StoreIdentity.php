@@ -10,33 +10,44 @@ namespace App\Support;
  */
 final class StoreIdentity
 {
+    private const array KEYS = [
+        'name',
+        'legal_name',
+        'street_address',
+        'city',
+        'state',
+        'postal_code',
+        'email',
+        'phone_number',
+    ];
+
     /**
      * @return array{name: string, legal_name: string|null, address: string|null, email: string|null, phone: string|null}
      */
     public static function current(): array
     {
-        $name = self::setting('name') ?? (string) config('app.name');
-        $legalName = self::setting('legal_name');
+        $raw = resolve(StoreSettings::class)->many(self::KEYS, ttl: 600);
+        $get = static function (string $key) use ($raw): ?string {
+            $value = $raw[$key] ?? null;
+
+            return is_scalar($value) && trim((string) $value) !== '' ? trim((string) $value) : null;
+        };
+
+        $name = $get('name') ?? (string) config('app.name');
+        $legalName = $get('legal_name');
         $address = implode(', ', array_filter([
-            self::setting('street_address'),
-            self::setting('city'),
-            self::setting('state'),
-            self::setting('postal_code'),
+            $get('street_address'),
+            $get('city'),
+            $get('state'),
+            $get('postal_code'),
         ]));
 
         return [
             'name' => $name,
             'legal_name' => $legalName !== $name ? $legalName : null,
             'address' => $address !== '' ? $address : null,
-            'email' => self::setting('email'),
-            'phone' => self::setting('phone_number'),
+            'email' => $get('email'),
+            'phone' => $get('phone_number'),
         ];
-    }
-
-    private static function setting(string $key): ?string
-    {
-        $value = shopper_setting($key);
-
-        return is_scalar($value) && trim((string) $value) !== '' ? trim((string) $value) : null;
     }
 }

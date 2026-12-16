@@ -27,16 +27,21 @@ final class CollectionController extends Controller
             $sort = 'latest';
         }
 
+        $productsTable = shopper_table('products');
         $query = $collection->products()
+            ->select("{$productsTable}.id", "{$productsTable}.name", "{$productsTable}.slug", "{$productsTable}.brand_id", "{$productsTable}.featured", "{$productsTable}.published_at", "{$productsTable}.created_at", "{$productsTable}.updated_at")
             ->scopes('publish')
-            ->with(['media', 'brand'])
+            ->with(['media', 'brand:id,name,slug'])
             ->withCurrentPrices();
 
         $query = Product::applyCatalogSort($query, $sort);
+        $pageNumber = min(max(1, $request->integer('page', 1)), 500);
+        $products = $query->paginate(12, ['*'], 'page', $pageNumber)->withQueryString();
+        Product::prepareCardsForStorefront($products->getCollection());
 
         return Inertia::render('shop/collection', [
             'collection' => $collection->load('media'),
-            'products' => $query->paginate(12)->withQueryString(),
+            'products' => $products,
             'filters' => ['sort' => $sort],
         ]);
     }

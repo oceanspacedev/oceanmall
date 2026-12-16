@@ -8,15 +8,20 @@ use App\Models\OrderNote;
 use App\Models\OrderPaymentProof;
 use App\Models\User;
 use App\Support\OrderPaymentType;
+use App\Support\StorageDisk;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
+use Throwable;
 
 final class UploadPaymentProof
 {
+    public const int MAX_PENDING_PER_ORDER = 5;
+
     public function canUpload(Order $order): bool
     {
         if (! OrderPaymentType::isManualBankTransfer($order)) {
@@ -49,40 +54,68 @@ final class UploadPaymentProof
             ]);
         }
 
+        $disk = StorageDisk::private();
         $sha256 = hash_file('sha256', $file->getRealPath()) ?: null;
-        $path = $file->store('payment-proofs/'.$order->id, 'local');
+        $path = $file->store('payment-proofs/'.$order->id, StorageDisk::privateStoreOptions($disk));
 
-        return DB::transaction(static function () use ($order, $customer, $file, $path, $sha256, $senderName, $senderBank, $transferAmount, $notes): OrderPaymentProof {
-            $proof = OrderPaymentProof::query()->create([
-                'order_id' => $order->id,
-                'user_id' => $customer->id,
-                'disk' => 'local',
-                'path' => $path,
-                'original_name' => $file->getClientOriginalName(),
-                'mime_type' => $file->getMimeType() ?: $file->getClientMimeType() ?: 'application/octet-stream',
-                'size' => (int) $file->getSize(),
-                'sha256' => $sha256,
-                'sender_name' => $senderName !== null ? trim($senderName) : null,
-                'sender_bank' => $senderBank !== null ? trim($senderBank) : null,
-                'transfer_amount' => $transferAmount,
-                'transferred_at' => now(),
-                'notes' => $notes !== null ? trim($notes) : null,
-                'status' => OrderPaymentProof::STATUS_PENDING,
-            ]);
+        try {
+            return DB::transaction(function () use ($order, $customer, $file, $disk, $path, $sha256, $senderName, $senderBank, $transferAmount, $notes): OrderPaymentProof {
+                $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
-            OrderNote::query()->create([
-                'order_id' => $order->id,
-                'user_id' => $customer->id,
-                'type' => OrderNote::TYPE_AUDIT,
-                'body' => sprintf(
-                    'Pelanggan mengunggah bukti transfer #%d (%s).',
-                    $proof->id,
-                    $senderBank ? trim($senderBank).' — '.trim((string) $senderName) : 'Menunggu verifikasi Finance',
-                ),
-                'metadata' => ['payment_proof_id' => $proof->id],
-            ]);
+                if (! $this->canUpload($locked)) {
+                    throw ValidationException::withMessages([
+                        'proof' => __('Pesanan ini tidak memerlukan atau tidak dapat menerima unggahan bukti transfer.'),
+                    ]);
+                }
 
-            return $proof;
-        });
+                $pendingCount = OrderPaymentProof::query()
+                    ->where('order_id', $locked->id)
+                    ->where('status', OrderPaymentProof::STATUS_PENDING)
+                    ->count();
+
+                if ($pendingCount >= self::MAX_PENDING_PER_ORDER) {
+                    throw ValidationException::withMessages([
+                        'proof' => __('Terlalu banyak bukti transfer menunggu verifikasi untuk pesanan ini.'),
+                    ]);
+                }
+
+                $proof = OrderPaymentProof::query()->create([
+                    'order_id' => $locked->id,
+                    'user_id' => $customer->id,
+                    'disk' => $disk,
+                    'path' => $path,
+                    'original_name' => $file->getClientOriginalName(),
+                    'mime_type' => $file->getMimeType() ?: $file->getClientMimeType() ?: 'application/octet-stream',
+                    'size' => (int) $file->getSize(),
+                    'sha256' => $sha256,
+                    'sender_name' => $senderName !== null ? trim($senderName) : null,
+                    'sender_bank' => $senderBank !== null ? trim($senderBank) : null,
+                    'transfer_amount' => $transferAmount,
+                    'transferred_at' => now(),
+                    'notes' => $notes !== null ? trim($notes) : null,
+                    'status' => OrderPaymentProof::STATUS_PENDING,
+                ]);
+
+                OrderNote::query()->create([
+                    'order_id' => $locked->id,
+                    'user_id' => $customer->id,
+                    'type' => OrderNote::TYPE_AUDIT,
+                    'body' => sprintf(
+                        'Pelanggan mengunggah bukti transfer #%d (%s).',
+                        $proof->id,
+                        $senderBank ? trim($senderBank).' — '.trim((string) $senderName) : 'Menunggu verifikasi Finance',
+                    ),
+                    'metadata' => ['payment_proof_id' => $proof->id],
+                ]);
+
+                return $proof;
+            });
+        } catch (Throwable $e) {
+            if (is_string($path) && $path !== '') {
+                Storage::disk($disk)->delete($path);
+            }
+
+            throw $e;
+        }
     }
 }

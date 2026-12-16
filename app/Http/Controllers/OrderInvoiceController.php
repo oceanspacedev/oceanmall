@@ -11,8 +11,10 @@ use App\Models\OrderShipment;
 use App\Models\User;
 use App\Shipping\ShipmentMetadata;
 use App\Support\OrderDocumentPdf;
+use App\Support\StoreSettings;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Shopper\Core\Enum\OrderRefundStatus;
@@ -64,11 +66,21 @@ final class OrderInvoiceController extends Controller
         ]);
 
         if ($order->payment_status === PaymentStatus::Paid && (! is_string($order->invoice_number) || trim($order->invoice_number) === '')) {
-            $invoiceNumber = resolve(GenerateInvoiceNumber::class)->handle($order);
-            $order->forceFill([
-                'invoice_number' => $invoiceNumber,
-                'paid_at' => $order->paid_at ?? now(),
-            ])->save();
+            DB::transaction(static function () use ($order): void {
+                $locked = Order::query()->whereKey($order->id)->lockForUpdate()->first();
+                if (! $locked instanceof Order) {
+                    return;
+                }
+                if ($locked->payment_status !== PaymentStatus::Paid || (is_string($locked->invoice_number) && trim($locked->invoice_number) !== '')) {
+                    return;
+                }
+
+                $invoiceNumber = resolve(GenerateInvoiceNumber::class)->handle($locked);
+                $locked->forceFill([
+                    'invoice_number' => $invoiceNumber,
+                    'paid_at' => $locked->paid_at ?? now(),
+                ])->save();
+            }, 5);
             $order->refresh();
         }
 
@@ -98,7 +110,22 @@ final class OrderInvoiceController extends Controller
             ->where('status', '!=', OrderRefundStatus::Cancelled->value)
             ->sum('amount');
 
-        $isPkp = (bool) (shopper_setting('is_pkp', false) ?? false);
+        $settings = resolve(StoreSettings::class)->many([
+            'is_pkp',
+            'name',
+            'pkp_name',
+            'legal_name',
+            'email',
+            'phone_number',
+            'pkp_address',
+            'street_address',
+            'city',
+            'state',
+            'postal_code',
+            'company_npwp',
+        ], ttl: 300);
+
+        $isPkp = (bool) ($settings['is_pkp'] ?? false);
         $grandTotal = (int) $order->price_amount;
         $dpp = $isPkp ? (int) round($grandTotal / 1.11) : $grandTotal;
         $ppn = $isPkp ? max(0, $grandTotal - $dpp) : 0;
@@ -106,18 +133,18 @@ final class OrderInvoiceController extends Controller
         $data = [
             'order' => $order,
             'isStaff' => $isStaff,
-            'storeName' => (string) (shopper_setting('name', false) ?: config('app.name', 'OceanMall')),
-            'legalName' => (string) (shopper_setting('pkp_name', false) ?: shopper_setting('legal_name', false) ?: shopper_setting('name', false) ?: config('app.name')),
-            'storeEmail' => (string) (shopper_setting('email', false) ?: ''),
-            'storePhone' => (string) (shopper_setting('phone_number', false) ?: ''),
-            'storeAddress' => (string) (shopper_setting('pkp_address', false) ?: trim(implode(', ', array_filter([
-                shopper_setting('street_address', false),
-                shopper_setting('city', false),
-                shopper_setting('state', false),
-                shopper_setting('postal_code', false),
+            'storeName' => (string) (($settings['name'] ?? null) ?: config('app.name', 'OceanMall')),
+            'legalName' => (string) (($settings['pkp_name'] ?? null) ?: ($settings['legal_name'] ?? null) ?: ($settings['name'] ?? null) ?: config('app.name')),
+            'storeEmail' => (string) (($settings['email'] ?? null) ?: ''),
+            'storePhone' => (string) (($settings['phone_number'] ?? null) ?: ''),
+            'storeAddress' => (string) (($settings['pkp_address'] ?? null) ?: trim(implode(', ', array_filter([
+                $settings['street_address'] ?? null,
+                $settings['city'] ?? null,
+                $settings['state'] ?? null,
+                $settings['postal_code'] ?? null,
             ])))),
             'isPkp' => $isPkp,
-            'companyNpwp' => (string) (shopper_setting('company_npwp', false) ?: ''),
+            'companyNpwp' => (string) (($settings['company_npwp'] ?? null) ?: ''),
             'itemsSubtotal' => $itemsSubtotal,
             'discountAmount' => $discountAmount,
             'shippingAmount' => $shippingAmount,

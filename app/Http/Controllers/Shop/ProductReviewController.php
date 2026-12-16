@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Shopper\Core\Models\Review;
@@ -39,18 +40,27 @@ final class ProductReviewController extends Controller
             ]);
         }
 
-        if ($purchased->alreadyReviewed($user, $product)) {
+        $inserted = Cache::lock("review:{$product->id}:{$user->getAuthIdentifier()}", 10)
+            ->block(5, static function () use ($purchased, $addReview, $product, $user, $data): bool {
+                if ($purchased->alreadyReviewed($user, $product)) {
+                    return false;
+                }
+
+                $addReview->execute($product, [
+                    'rating' => (int) $data['rating'],
+                    'title' => $data['title'] ?? null,
+                    'content' => $data['content'] ?? null,
+                    'is_recommended' => (bool) ($data['is_recommended'] ?? ((int) $data['rating'] >= 3)),
+                ], $user);
+
+                return true;
+            });
+
+        if (! $inserted) {
             return back()->withErrors([
                 'review' => 'Kamu sudah menulis ulasan untuk produk ini.',
             ]);
         }
-
-        $addReview->execute($product, [
-            'rating' => (int) $data['rating'],
-            'title' => $data['title'] ?? null,
-            'content' => $data['content'] ?? null,
-            'is_recommended' => (bool) ($data['is_recommended'] ?? ((int) $data['rating'] >= 3)),
-        ], $user);
 
         Inertia::flash('toast', [
             'type' => 'success',

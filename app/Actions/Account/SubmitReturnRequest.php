@@ -8,13 +8,16 @@ use App\Models\OrderNote;
 use App\Models\OrderReturnRequest;
 use App\Models\User;
 use App\Support\DeliveredUnits;
+use App\Support\StorageDisk;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
+use Throwable;
 
 final class SubmitReturnRequest
 {
@@ -60,39 +63,61 @@ final class SubmitReturnRequest
             ]);
         }
 
-        // Measured and written while the order row is held: two requests
-        // sent together never both claim the same delivered unit.
-        return DB::transaction(function () use ($order, $customer, $reason, $description, $requestedItems, $evidenceFiles): OrderReturnRequest {
-            $order = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
-            $normalizedItems = $this->normalizedItems($order, $requestedItems);
-
-            $evidencePaths = [];
-            foreach ($evidenceFiles as $file) {
-                if ($file instanceof UploadedFile) {
-                    $evidencePaths[] = $file->store('return-evidence/'.$order->id, 'local');
+        // Store uploaded evidence files outside the order row lock so disk/S3
+        // I/O never holds exclusive DB locks; clean them up if the transaction fails.
+        $disk = StorageDisk::private();
+        $evidencePaths = [];
+        foreach ($evidenceFiles as $file) {
+            if ($file instanceof UploadedFile) {
+                $stored = $file->store('return-evidence/'.$order->id, StorageDisk::privateStoreOptions($disk));
+                if (is_string($stored) && $stored !== '') {
+                    $evidencePaths[] = $stored;
                 }
             }
+        }
 
-            $returnRequest = OrderReturnRequest::query()->create([
-                'order_id' => $order->id,
-                'user_id' => $customer->id,
-                'status' => OrderReturnRequest::STATUS_REQUESTED,
-                'reason' => trim($reason),
-                'description' => $description !== null ? trim($description) : null,
-                'items' => $normalizedItems,
-                'evidence_paths' => $evidencePaths,
-            ]);
+        // Measured and written while the order row is held: two requests
+        // sent together never both claim the same delivered unit.
+        try {
+            return DB::transaction(function () use ($order, $customer, $reason, $description, $requestedItems, $disk, $evidencePaths): OrderReturnRequest {
+                $order = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
 
-            OrderNote::query()->create([
-                'order_id' => $order->id,
-                'user_id' => $customer->id,
-                'type' => OrderNote::TYPE_AUDIT,
-                'body' => sprintf('Pelanggan mengajukan retur/RMA #%d (%s).', $returnRequest->id, trim($reason)),
-                'metadata' => ['return_request_id' => $returnRequest->id],
-            ]);
+                if (! $this->canRequest($order)) {
+                    throw ValidationException::withMessages([
+                        'return' => __('Pesanan ini belum selesai dikirim atau sudah melewati batas waktu pengajuan retur (7 hari).'),
+                    ]);
+                }
 
-            return $returnRequest;
-        });
+                $normalizedItems = $this->normalizedItems($order, $requestedItems);
+
+                $returnRequest = OrderReturnRequest::query()->create([
+                    'order_id' => $order->id,
+                    'user_id' => $customer->id,
+                    'status' => OrderReturnRequest::STATUS_REQUESTED,
+                    'reason' => trim($reason),
+                    'description' => $description !== null ? trim($description) : null,
+                    'items' => $normalizedItems,
+                    'evidence_paths' => $evidencePaths,
+                    'evidence_disk' => $evidencePaths !== [] ? $disk : null,
+                ]);
+
+                OrderNote::query()->create([
+                    'order_id' => $order->id,
+                    'user_id' => $customer->id,
+                    'type' => OrderNote::TYPE_AUDIT,
+                    'body' => sprintf('Pelanggan mengajukan retur/RMA #%d (%s).', $returnRequest->id, trim($reason)),
+                    'metadata' => ['return_request_id' => $returnRequest->id],
+                ]);
+
+                return $returnRequest;
+            });
+        } catch (Throwable $e) {
+            foreach ($evidencePaths as $storedPath) {
+                Storage::disk($disk)->delete($storedPath);
+            }
+
+            throw $e;
+        }
     }
 
     /**

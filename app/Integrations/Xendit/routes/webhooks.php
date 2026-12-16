@@ -14,5 +14,5 @@ use Illuminate\Support\Facades\Route;
  | and verification token it answers 200 {status: disabled}.
  */
 Route::post('webhooks/xendit/invoice', XenditInvoiceWebhookController::class)
-    ->middleware(['throttle:60,1', AcknowledgeDisabledXenditWebhook::class])
+    ->middleware(['throttle:xendit-webhook', AcknowledgeDisabledXenditWebhook::class])
     ->name('webhooks.xendit.invoice');

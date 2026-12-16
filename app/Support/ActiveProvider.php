@@ -117,7 +117,7 @@ final class ActiveProvider
     private static function stored(string $section): mixed
     {
         try {
-            return shopper_setting("active_{$section}_provider", false);
+            return resolve(StoreSettings::class)->fresh("active_{$section}_provider", ttl: 5);
         } catch (Throwable) {
             // Fall back cleanly before sh_settings exists (fresh install/migrations).
             return null;

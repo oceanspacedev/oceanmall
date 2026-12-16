@@ -7,9 +7,9 @@
         />
     </x-shopper::breadcrumb>
 
-    <x-shopper::heading title="Laporan Keuangan, Pajak PPN & Settlement">
+    <x-shopper::heading title="Laporan Keuangan & Pajak">
         <x-slot:action>
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex shrink-0 flex-wrap items-center gap-2">
                 <x-filament::button
                     tag="a"
                     :href="route('cpanel.reports.finance.export', ['tab' => $activeTab, 'format' => 'csv', 'from' => $fromDate, 'to' => $toDate])"

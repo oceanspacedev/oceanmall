@@ -6,6 +6,7 @@ use App\Actions\ZoneSessionManager;
 use App\DTO\CountryByZoneData;
 use App\Models\Channel;
 use App\Support\CartOwner;
+use App\Support\CatalogCache;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\TaxZone;
 
@@ -58,18 +59,25 @@ if (! function_exists('current_tax_label')) {
                 return '';
             }
 
-            $taxZone = TaxZone::query()
-                ->whereHas('country', fn ($q) => $q->where('cca2', $zone->countryCode))
-                ->whereNull('province_code')
-                ->first();
+            return CatalogCache::remember(
+                CatalogCache::TAX,
+                'tax_label.'.strtoupper($zone->countryCode),
+                3600,
+                static function () use ($zone): string {
+                    $taxZone = TaxZone::query()
+                        ->whereHas('country', fn ($q) => $q->where('cca2', $zone->countryCode))
+                        ->whereNull('province_code')
+                        ->first();
 
-            if (! $taxZone instanceof TaxZone) {
-                return '';
-            }
+                    if (! $taxZone instanceof TaxZone) {
+                        return '';
+                    }
 
-            return $taxZone->is_tax_inclusive
-                ? 'termasuk pajak'
-                : 'belum pajak';
+                    return $taxZone->is_tax_inclusive
+                        ? 'termasuk pajak'
+                        : 'belum pajak';
+                },
+            );
         });
     }
 }

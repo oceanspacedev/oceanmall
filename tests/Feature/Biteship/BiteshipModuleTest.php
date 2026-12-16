@@ -73,8 +73,8 @@ final class BiteshipModuleTest extends BiteshipTestCase
         $this->assertNotNull($route);
         $this->assertSame('webhooks/biteship', $route->uri());
         $this->assertSame(BiteshipWebhookController::class, $route->getActionName());
-        $this->assertContains('web', $route->gatherMiddleware());
-        $this->assertContains('throttle:120,1', $route->gatherMiddleware());
+        $this->assertNotContains('web', $route->gatherMiddleware());
+        $this->assertContains('throttle:biteship-webhook', $route->gatherMiddleware());
     }
 
     public function test_generic_store_code_never_references_the_module(): void

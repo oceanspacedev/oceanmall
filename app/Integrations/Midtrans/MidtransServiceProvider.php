@@ -9,8 +9,11 @@ use App\Integrations\Midtrans\Exceptions\MidtransPaymentNeedsReview;
 use App\Integrations\Midtrans\Payment\MidtransDriver;
 use App\Support\PaymentLogos;
 use Database\Seeders\PaymentMethodSeeder;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Foundation\CachesRoutes;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Psr\Log\LogLevel;
@@ -55,12 +58,21 @@ final class MidtransServiceProvider extends ServiceProvider
 
         Payment::extend(MidtransDriver::CODE, static fn (): MidtransDriver => resolve(MidtransDriver::class));
 
+        $this->registerRateLimiters();
         $this->registerRoutes();
         $this->registerReportLevels();
 
         if ($this->app->runningInConsole()) {
             PaymentMethodSeeder::extend(MidtransPaymentMethodSeeder::class);
         }
+    }
+
+    private function registerRateLimiters(): void
+    {
+        RateLimiter::for(
+            'midtrans-webhook',
+            static fn (Request $request): Limit => Limit::perMinute(300)->by((string) $request->ip()),
+        );
     }
 
     /**
@@ -73,7 +85,7 @@ final class MidtransServiceProvider extends ServiceProvider
             return;
         }
 
-        Route::middleware('web')->group(__DIR__.'/routes/webhooks.php');
+        Route::group([], __DIR__.'/routes/webhooks.php');
     }
 
     /**

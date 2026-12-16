@@ -10,6 +10,7 @@ use App\Payment\Contracts\ReconcilesPayments;
 use App\Payment\Contracts\RetriesPayments;
 use App\Payment\Contracts\ServicesIssuedPayments;
 use App\Support\OperatorSwitch;
+use Illuminate\Support\Collection;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
@@ -81,10 +82,73 @@ final class PaymentActions
         return is_string($code) && trim($code) !== '' ? trim($code) : 'manual';
     }
 
+    /**
+     * Batch-resolve driverCode() for a collection of orders (1 query instead
+     * of 1 `sh_payment_transactions` query per order on paginated order lists).
+     *
+     * @param  Collection<int, Order>  $orders
+     * @return array<int, string> order_id => driver code
+     */
+    public function driverCodesForOrders(Collection $orders): array
+    {
+        if ($orders->isEmpty()) {
+            return [];
+        }
+
+        $orderIds = $orders->pluck('id')->map(static fn ($id): int => (int) $id)->values()->all();
+        $issuedByOrder = [];
+
+        $txRows = PaymentTransaction::query()
+            ->whereIn('order_id', $orderIds)
+            ->whereIn('type', [TransactionType::Initiate, TransactionType::Authorize, TransactionType::Capture])
+            ->whereNotNull('driver')
+            ->where('driver', '!=', '')
+            ->orderByDesc('id')
+            ->get(['order_id', 'driver']);
+
+        foreach ($txRows as $tx) {
+            $oid = (int) $tx->order_id;
+            if (! isset($issuedByOrder[$oid])) {
+                $issuedByOrder[$oid] = trim((string) $tx->driver);
+            }
+        }
+
+        $codes = [];
+        foreach ($orders as $order) {
+            $oid = (int) $order->id;
+            if (isset($issuedByOrder[$oid]) && $issuedByOrder[$oid] !== '') {
+                $codes[$oid] = $issuedByOrder[$oid];
+
+                continue;
+            }
+
+            $metadata = $order->getAttribute('metadata');
+            $metadata = is_string($metadata) ? json_decode($metadata, true) : $metadata;
+            $placed = data_get(is_array($metadata) ? $metadata : [], 'payment.driver');
+
+            if (is_string($placed) && trim($placed) !== '') {
+                $codes[$oid] = trim($placed);
+
+                continue;
+            }
+
+            $order->loadMissing('paymentMethod');
+            $code = $order->paymentMethod?->driver;
+            $codes[$oid] = is_string($code) && trim($code) !== '' ? trim($code) : 'manual';
+        }
+
+        return $codes;
+    }
+
     public function driver(Order $order): ?PaymentDriver
     {
+        return $this->driverByCode($this->driverCode($order));
+    }
+
+    private function driverByCode(string $code): ?PaymentDriver
+    {
         try {
-            return Payment::driver($this->driverCode($order));
+            return Payment::driver($code);
         } catch (Throwable) {
             return null;
         }
@@ -102,9 +166,8 @@ final class PaymentActions
             return null;
         }
 
-        $driver = $this->driver($order);
-
         $code = $this->driverCode($order);
+        $driver = $this->driverByCode($code);
 
         if ($driver instanceof ProvidesPaymentAction) {
             return $this->wrap($code, $this->safeAction($driver, $order));

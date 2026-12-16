@@ -9,6 +9,7 @@ use App\DTO\CountryByZoneData;
 use App\Models\CartCheckout;
 use App\Payment\ConfirmFirstAttempts;
 use App\Support\CartLock;
+use App\Support\StoreSettings;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Shopper\Cart\CartSessionManager;
@@ -121,12 +122,16 @@ final class ZoneSessionManager
 
     private static function defaultCountryCode(): string
     {
-        $countryId = shopper_setting('country_id');
+        $countryId = resolve(StoreSettings::class)->get('country_id', ttl: 600);
 
         if ($countryId) {
-            $code = Country::query()
-                ->whereKey($countryId)
-                ->value('cca2');
+            $code = Cache::remember(
+                'oceanmall.country_cca2.'.(int) $countryId,
+                86400,
+                static fn (): ?string => Country::query()
+                    ->whereKey($countryId)
+                    ->value('cca2'),
+            );
 
             if (is_string($code) && $code !== '') {
                 return $code;

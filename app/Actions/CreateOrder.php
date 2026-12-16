@@ -384,39 +384,79 @@ final class CreateOrder
 
     private function snapshotItemCosts(Order $order): void
     {
-        $currencyId = Currency::query()
-            ->where('code', $order->currency_code ?: shopper_currency())
-            ->value('id');
+        $currencyId = Product::currencyIdFor($order->currency_code ?: shopper_currency());
 
         if (! $currencyId) {
             return;
         }
 
-        $items = $order->items()->get();
+        $items = $order->items()->get()->filter(static fn ($item): bool => $item->unit_cost_amount === null);
+        if ($items->isEmpty()) {
+            return;
+        }
+
+        $byType = [];
+        foreach ($items as $item) {
+            $byType[(string) $item->product_type][(int) $item->product_id] = true;
+        }
+
+        $costs = [];
+        $priceRows = Price::query()
+            ->where('currency_id', $currencyId)
+            ->where(static function ($query) use ($byType): void {
+                foreach ($byType as $type => $ids) {
+                    $query->orWhere(static function ($sub) use ($type, $ids): void {
+                        $sub->where('priceable_type', $type)
+                            ->whereIn('priceable_id', array_keys($ids));
+                    });
+                }
+            })
+            ->get(['priceable_type', 'priceable_id', 'cost_amount']);
+
+        foreach ($priceRows as $row) {
+            if ($row->cost_amount !== null) {
+                $costs[$row->priceable_type.':'.$row->priceable_id] = $row->cost_amount;
+            }
+        }
+
+        $variantMorph = (new ProductVariant)->getMorphClass();
+        $productMorph = (new Product)->getMorphClass();
+        $missingVariantIds = [];
 
         foreach ($items as $item) {
-            if ($item->unit_cost_amount !== null) {
-                continue;
+            $key = $item->product_type.':'.$item->product_id;
+            if (! array_key_exists($key, $costs) && $item->product_type === $variantMorph) {
+                $missingVariantIds[] = (int) $item->product_id;
             }
+        }
 
-            $costAmount = Price::query()
-                ->where('currency_id', $currencyId)
-                ->where('priceable_type', $item->product_type)
-                ->where('priceable_id', $item->product_id)
-                ->value('cost_amount');
+        $variantParents = [];
+        $parentCosts = [];
+        if ($missingVariantIds !== []) {
+            $variantParents = ProductVariant::query()
+                ->whereIn('id', array_values(array_unique($missingVariantIds)))
+                ->pluck('product_id', 'id')
+                ->all();
 
-            if ($costAmount === null && $item->product_type === (new ProductVariant)->getMorphClass()) {
-                $parentProductId = ProductVariant::query()
-                    ->whereKey($item->product_id)
-                    ->value('product_id');
+            $parentIds = array_values(array_unique(array_filter(array_map('intval', $variantParents))));
+            if ($parentIds !== []) {
+                $parentCosts = Price::query()
+                    ->where('currency_id', $currencyId)
+                    ->where('priceable_type', $productMorph)
+                    ->whereIn('priceable_id', $parentIds)
+                    ->whereNotNull('cost_amount')
+                    ->pluck('cost_amount', 'priceable_id')
+                    ->all();
+            }
+        }
 
-                if ($parentProductId) {
-                    $costAmount = Price::query()
-                        ->where('currency_id', $currencyId)
-                        ->where('priceable_type', (new Product)->getMorphClass())
-                        ->where('priceable_id', $parentProductId)
-                        ->value('cost_amount');
-                }
+        foreach ($items as $item) {
+            $key = $item->product_type.':'.$item->product_id;
+            $costAmount = $costs[$key] ?? null;
+
+            if ($costAmount === null && $item->product_type === $variantMorph) {
+                $parentId = isset($variantParents[$item->product_id]) ? (int) $variantParents[$item->product_id] : 0;
+                $costAmount = $parentId > 0 ? ($parentCosts[$parentId] ?? null) : null;
             }
 
             if (is_numeric($costAmount)) {

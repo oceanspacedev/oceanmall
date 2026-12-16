@@ -35,12 +35,15 @@ use App\Http\Controllers\Shop\ZoneController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Support\LegalContent;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
 use Shopper\Core\Models\Order;
 
 // Storefront
 Route::get('/', HomeController::class)->name('home');
-Route::get('sitemap.xml', SitemapController::class)->name('sitemap');
+Route::get('sitemap.xml', SitemapController::class)
+    ->withoutMiddleware('web')
+    ->name('sitemap');
 
 // Public pages the store listings link to (privacy policy, terms, support, account deletion).
 Route::get('legal/{slug}', [LegalPageController::class, 'show'])
@@ -49,56 +52,71 @@ Route::get('legal/{slug}', [LegalPageController::class, 'show'])
 Route::get('bantuan', [LegalPageController::class, 'support'])->name('legal.support');
 Route::get('hapus-akun', [LegalPageController::class, 'accountDeletion'])->name('legal.account-deletion');
 
-// PWA assets & fallback routes
-Route::get('manifest.json', function () {
-    return response()->file(public_path('build/manifest.webmanifest'), [
-        'Content-Type' => 'application/manifest+json',
-    ]);
-});
-Route::get('manifest.webmanifest', function () {
-    return response()->file(public_path('build/manifest.webmanifest'), [
-        'Content-Type' => 'application/manifest+json',
-    ]);
-});
-Route::get('sw.js', function () {
-    return response()->file(public_path('build/sw.js'), [
-        'Content-Type' => 'application/javascript',
-        'Service-Worker-Allowed' => '/',
-    ]);
+// PWA assets & fallback routes (stateless: never start sessions or run Inertia/cart middleware)
+Route::withoutMiddleware('web')->group(function (): void {
+    Route::get('manifest.json', function () {
+        $path = public_path('build/manifest.webmanifest');
+        abort_unless(is_file($path), 404);
+
+        return response()->file($path, [
+            'Content-Type' => 'application/manifest+json',
+            'Cache-Control' => 'public, max-age=3600',
+        ]);
+    });
+    Route::get('manifest.webmanifest', function () {
+        $path = public_path('build/manifest.webmanifest');
+        abort_unless(is_file($path), 404);
+
+        return response()->file($path, [
+            'Content-Type' => 'application/manifest+json',
+            'Cache-Control' => 'public, max-age=3600',
+        ]);
+    });
+    Route::get('sw.js', function () {
+        $path = public_path('build/sw.js');
+        abort_unless(is_file($path), 404);
+
+        return response()->file($path, [
+            'Content-Type' => 'application/javascript',
+            'Service-Worker-Allowed' => '/',
+            'Cache-Control' => 'no-cache',
+        ]);
+    });
 });
 Route::get('shop', [ProductController::class, 'index'])->name('shop.index');
 Route::get('shop/{product:slug}', [ProductController::class, 'show'])->name('shop.product');
 Route::post('shop/{product:slug}/reviews', [ProductReviewController::class, 'store'])
-    ->middleware(['auth', 'throttle:10,1'])
+    ->middleware(['auth', 'throttle:web-review'])
     ->name('shop.product.reviews.store');
 Route::post('shop/reviews/{review}/report', [ProductReviewController::class, 'report'])
-    ->middleware(['auth', 'throttle:10,1'])
+    ->middleware(['auth', 'throttle:web-review-report'])
     ->whereNumber('review')
     ->name('shop.reviews.report');
 Route::get('email/verify/{id}/{hash}', VerifyEmailLinkController::class)
-    ->middleware(['signed', 'throttle:6,1'])
+    ->middleware(['signed', 'throttle:web-verify-email'])
+    ->whereNumber('id')
     ->name('verification.verify');
 Route::get('orders/{order:number}/invoice/signed', [OrderInvoiceController::class, 'signedCustomer'])
-    ->middleware(['signed', 'throttle:30,1'])
+    ->middleware(['signed', 'throttle:web-signed-invoice'])
     ->name('orders.invoice.signed');
 Route::get('categories', [CategoryController::class, 'index'])->name('shop.categories');
 Route::get('categories/{category:slug}', [CategoryController::class, 'show'])->name('shop.category');
 Route::get('collections/{collection:slug}', [CollectionController::class, 'show'])->name('shop.collection');
-Route::get('search', SearchController::class)->middleware('throttle:30,1')->name('shop.search');
+Route::get('search', SearchController::class)->middleware('throttle:web-search')->name('shop.search');
 
 // Cart
 Route::get('cart', [CartController::class, 'index'])->name('shop.cart');
-Route::middleware('throttle:60,1')->group(function (): void {
+Route::middleware('throttle:web-cart')->group(function (): void {
     Route::post('cart', [CartController::class, 'add'])->name('shop.cart.add');
     Route::post('cart/coupon', [CartCouponController::class, 'store'])->middleware('throttle:coupon')->name('shop.cart.coupon.store');
     Route::delete('cart/coupon', [CartCouponController::class, 'destroy'])->name('shop.cart.coupon.destroy');
-    Route::patch('cart/{line}', [CartController::class, 'update'])->name('shop.cart.update');
-    Route::delete('cart/{line}', [CartController::class, 'destroy'])->name('shop.cart.destroy');
+    Route::patch('cart/{line}', [CartController::class, 'update'])->whereNumber('line')->name('shop.cart.update');
+    Route::delete('cart/{line}', [CartController::class, 'destroy'])->whereNumber('line')->name('shop.cart.destroy');
     Route::delete('cart', [CartController::class, 'clear'])->name('shop.cart.clear');
 });
 
 // Zone
-Route::patch('zone', [ZoneController::class, 'update'])->middleware('throttle:30,1')->name('shop.zone.update');
+Route::patch('zone', [ZoneController::class, 'update'])->middleware('throttle:web-zone')->name('shop.zone.update');
 
 // Checkout (a session lost while a provider answered is not stored again:
 // KeepEndedSessionEnded, on every web route)
@@ -119,7 +137,7 @@ Route::middleware(['auth'])->group(function (): void {
     Route::get('checkout/stripe-return', [CheckoutController::class, 'stripeReturn'])->name('shop.checkout.stripe-return');
     // Links to the removed Stripe payment page; redirects to the order's payment status.
     Route::get('checkout/payment/{number}', [CheckoutController::class, 'legacyPaymentPage'])->name('shop.checkout.stripe');
-    Route::get('checkout/success/{order}', CheckoutSuccessController::class)->name('shop.checkout.success');
+    Route::get('checkout/success/{order}', CheckoutSuccessController::class)->whereNumber('order')->name('shop.checkout.success');
 });
 
 Route::get('payment/return/mobile/{order:number}', static function (Order $order) {
@@ -135,11 +153,12 @@ Route::get('payment/return/mobile/{order:number}', static function (Order $order
         200,
         ['Content-Type' => 'text/html; charset=UTF-8'],
     );
-})->name('payment.return.mobile');
+})->withoutMiddleware('web')->middleware(SubstituteBindings::class)->name('payment.return.mobile');
 
-// Webhooks
+// Webhooks (stateless: never allocate sessions)
 Route::post('webhooks/stripe', StripeWebhookController::class)
-    ->middleware('throttle:60,1')
+    ->withoutMiddleware('web')
+    ->middleware('throttle:webhook-stripe')
     ->name('webhooks.stripe');
 
 // Provider webhooks (e.g. webhooks/komerce/*) are registered by each
@@ -148,48 +167,58 @@ Route::post('webhooks/stripe', StripeWebhookController::class)
 // Account
 Route::middleware(['auth'])->prefix('account')->name('account.')->group(function (): void {
     Route::get('orders', [AccountOrderController::class, 'index'])->name('orders');
-    Route::get('orders/{order}', [AccountOrderController::class, 'show'])->name('orders.show');
-    Route::get('orders/{order}/invoice', [OrderInvoiceController::class, 'customer'])->name('orders.invoice');
+    Route::get('orders/{order}', [AccountOrderController::class, 'show'])->whereNumber('order')->name('orders.show');
+    Route::get('orders/{order}/invoice', [OrderInvoiceController::class, 'customer'])->whereNumber('order')->name('orders.invoice');
     Route::post('orders/{order}/retry-payment', RetryOrderPaymentController::class)
+        ->whereNumber('order')
         ->middleware('throttle:checkout-payment')
         ->name('orders.retry-payment');
     Route::post('orders/{order}/sync-payment', SyncOrderPaymentController::class)
-        ->middleware('throttle:12,1')
+        ->whereNumber('order')
+        ->middleware('throttle:web-sync-payment')
         ->name('orders.sync-payment');
     Route::post('orders/{order}/shipments/{shipment}/track', TrackShipmentController::class)
+        ->whereNumber(['order', 'shipment'])
         ->middleware('throttle:shipment-track')
         ->name('orders.shipments.track');
     Route::post('orders/{order}/confirm-received', ConfirmOrderReceivedController::class)
+        ->whereNumber('order')
         ->middleware('throttle:order-action')
         ->name('orders.confirm-received');
     Route::post('orders/{order}/cancel', [OrderActionController::class, 'cancel'])
+        ->whereNumber('order')
         ->middleware('throttle:order-action')
         ->name('orders.cancel');
     Route::post('orders/{order}/returns', [OrderActionController::class, 'storeReturn'])
+        ->whereNumber('order')
         ->middleware('throttle:order-action')
         ->name('orders.returns.store');
     Route::post('orders/{order}/payment-proof', [OrderActionController::class, 'uploadProof'])
+        ->whereNumber('order')
         ->middleware('throttle:order-action')
         ->name('orders.payment-proof.store');
     Route::get('orders/{order}/payment-proofs/{proof}', [OrderActionController::class, 'showProof'])
+        ->whereNumber(['order', 'proof'])
         ->name('orders.payment-proofs.show');
     Route::get('orders/{order}/returns/{returnRequest}/evidence/{index}', [OrderActionController::class, 'showReturnEvidence'])
-        ->whereNumber('index')
+        ->whereNumber(['order', 'returnRequest', 'index'])
         ->name('orders.returns.evidence');
 
     Route::get('notifications', [NotificationController::class, 'index'])->name('notifications');
     Route::post('notifications/{notification}/read', [NotificationController::class, 'markRead'])
         ->whereUuid('notification')
+        ->middleware('throttle:account-notification')
         ->name('notifications.read');
     Route::post('notifications/read-all', [NotificationController::class, 'markAllRead'])
+        ->middleware('throttle:account-notification')
         ->name('notifications.read-all');
 
     Route::get('addresses', [AddressController::class, 'index'])->name('addresses');
-    Route::post('addresses', [AddressController::class, 'store'])->name('addresses.store');
-    Route::patch('addresses/{address}', [AddressController::class, 'update'])->name('addresses.update');
-    Route::delete('addresses/{address}', [AddressController::class, 'destroy'])->name('addresses.destroy');
-    Route::patch('addresses/{address}/default-shipping', [AddressController::class, 'setDefaultShipping'])->name('addresses.default-shipping');
-    Route::patch('addresses/{address}/default-billing', [AddressController::class, 'setDefaultBilling'])->name('addresses.default-billing');
+    Route::post('addresses', [AddressController::class, 'store'])->middleware('throttle:account-address')->name('addresses.store');
+    Route::patch('addresses/{address}', [AddressController::class, 'update'])->whereNumber('address')->middleware('throttle:account-address')->name('addresses.update');
+    Route::delete('addresses/{address}', [AddressController::class, 'destroy'])->whereNumber('address')->middleware('throttle:account-address')->name('addresses.destroy');
+    Route::patch('addresses/{address}/default-shipping', [AddressController::class, 'setDefaultShipping'])->whereNumber('address')->middleware('throttle:account-address')->name('addresses.default-shipping');
+    Route::patch('addresses/{address}/default-billing', [AddressController::class, 'setDefaultBilling'])->whereNumber('address')->middleware('throttle:account-address')->name('addresses.default-billing');
 });
 
 // Second factor for a /cpanel staff session (EnsureStaffHasTwoFactor sends staff here).
@@ -199,7 +228,7 @@ Route::middleware('auth')
         Route::get('two-factor-challenge', [StaffTwoFactorChallengeController::class, 'show'])
             ->name('cpanel.two-factor.show');
         Route::post('two-factor-challenge', [StaffTwoFactorChallengeController::class, 'store'])
-            ->middleware('throttle:10,1')
+            ->middleware('throttle:cpanel-two-factor')
             ->name('cpanel.two-factor.store');
     });
 
@@ -208,23 +237,28 @@ Route::middleware(['auth', 'verified'])
     ->prefix(config('shopper.admin.prefix', 'cpanel'))
     ->group(function (): void {
         Route::get('orders/{order}/fulfillment/label', PrintShipmentLabelController::class)
+            ->whereNumber('order')
             ->name('shopper.orders.fulfillment.print-label');
         Route::post('orders/{order}/fulfillment/override-allocation', OverrideAllocationController::class)
+            ->whereNumber('order')
             ->name('shopper.orders.fulfillment.override-allocation');
         Route::get('orders/{order}/packing-slip', [WarehouseDocsController::class, 'packingSlip'])
+            ->whereNumber('order')
             ->name('shopper.orders.warehouse.packing-slip');
         Route::get('orders/warehouse/pick-list', [WarehouseDocsController::class, 'pickList'])
             ->name('shopper.orders.warehouse.pick-list');
         Route::get('orders/warehouse/bulk-labels', [WarehouseDocsController::class, 'bulkLabels'])
             ->name('shopper.orders.warehouse.bulk-labels');
         Route::get('orders/{order}/invoice', [OrderInvoiceController::class, 'staff'])
+            ->whereNumber('order')
             ->name('cpanel.orders.invoice');
         Route::get('reports/finance/export', FinanceExportController::class)
             ->name('cpanel.reports.finance.export');
         Route::get('orders/{order}/payment-proofs/{proof}', [OrderFileController::class, 'showProof'])
+            ->whereNumber(['order', 'proof'])
             ->name('shopper.orders.payment-proofs.show');
         Route::get('orders/{order}/returns/{returnRequest}/evidence/{index}', [OrderFileController::class, 'showReturnEvidence'])
-            ->whereNumber('index')
+            ->whereNumber(['order', 'returnRequest', 'index'])
             ->name('shopper.orders.returns.evidence');
     });
 

@@ -255,6 +255,10 @@ final class WarehouseDocsController extends Controller
         $raw = $request->input('orders', '');
         $parts = is_array($raw) ? $raw : explode(',', (string) $raw);
 
-        return array_values(array_unique(array_filter(array_map('intval', $parts), static fn (int $id): bool => $id > 0)));
+        return array_slice(
+            array_values(array_unique(array_filter(array_map('intval', $parts), static fn (int $id): bool => $id > 0))),
+            0,
+            100,
+        );
     }
 }

@@ -16,9 +16,21 @@ final class GetCountriesByZone
 
     public const int CACHE_TTL = 7200;
 
+    /** @var array<string, Collection<int, CountryByZoneData>> */
+    private array $memo = [];
+
     public static function flush(): void
     {
-        Cache::forget(self::CACHE_KEY.'_'.app()->getLocale());
+        $locale = app()->getLocale();
+        Cache::forget(self::CACHE_KEY.'_'.$locale);
+        if (app()->resolved(self::class)) {
+            app()->make(self::class)->clearMemo();
+        }
+    }
+
+    public function clearMemo(): void
+    {
+        $this->memo = [];
     }
 
     /**
@@ -27,6 +39,10 @@ final class GetCountriesByZone
     public function handle(): Collection
     {
         $cacheKey = self::CACHE_KEY.'_'.app()->getLocale();
+
+        if (! app()->runningUnitTests() && isset($this->memo[$cacheKey])) {
+            return $this->memo[$cacheKey];
+        }
 
         $rows = Cache::remember($cacheKey, self::CACHE_TTL, fn (): array => Zone::query()
             ->with(['currency', 'countries'])
@@ -45,6 +61,12 @@ final class GetCountriesByZone
             ->values()
             ->all());
 
-        return collect($rows)->map(fn (array $row): CountryByZoneData => CountryByZoneData::fromArray($row));
+        $collection = collect($rows)->map(fn (array $row): CountryByZoneData => CountryByZoneData::fromArray($row));
+
+        if (! app()->runningUnitTests()) {
+            $this->memo[$cacheKey] = $collection;
+        }
+
+        return $collection;
     }
 }

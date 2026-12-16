@@ -6,6 +6,7 @@ namespace App\Livewire\Shopper\Pages;
 
 use Filament\Actions\BulkAction;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
 use Shopper\Core\Models\Contracts\Order;
@@ -17,12 +18,21 @@ class OrderIndex extends Index
     {
         $configured = parent::table($table);
 
+        $statusColumn = $configured->getColumn('status');
+        if ($statusColumn instanceof ViewColumn) {
+            $statusColumn
+                ->view('shopper.livewire.tables.cells.orders.status')
+                ->extraCellAttributes(['class' => 'whitespace-nowrap', 'style' => 'min-width: 12rem;']);
+        }
+
         $totalColumn = $configured->getColumn('total');
         if ($totalColumn instanceof TextColumn) {
-            $totalColumn->state(fn (Order $record): string => shopper_money_format(
-                amount: $record->price_amount !== null ? (int) $record->price_amount : $record->total(),
-                currency: $record->currency_code,
-            ));
+            $totalColumn
+                ->state(fn (Order $record): string => shopper_money_format(
+                    amount: $record->price_amount !== null ? (int) $record->price_amount : $record->total(),
+                    currency: $record->currency_code,
+                ))
+                ->extraCellAttributes(['class' => 'whitespace-nowrap']);
         }
 
         return $configured

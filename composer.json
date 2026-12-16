@@ -19,6 +19,7 @@
         "laravel/sanctum": "^4.3",
         "laravel/tinker": "^3.0",
         "laravel/wayfinder": "^0.1.14",
+        "league/flysystem-aws-s3-v3": "^3.35",
         "predis/predis": "^3.5",
         "shopper/framework": "^2.11",
         "shopper/stripe": "^2.11",
@@ -91,6 +92,9 @@
             "dont-discover": []
         },
         "patches": {
+            "laravel/wayfinder": {
+                "Include HTTP QUERY verb in Wayfinder Method union for Laravel 13 RedirectController": "patches/laravel-wayfinder-query-method.patch"
+            },
             "shopper/cart": {
                 "Apply a limited coupon on its last allowed use (price the cart before reserving the discount)": "patches/shopper-cart-coupon-last-use.patch"
             },

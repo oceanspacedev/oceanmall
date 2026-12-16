@@ -11,9 +11,9 @@ use App\Http\Controllers\Controller;
 use App\Models\OrderPaymentProof;
 use App\Models\OrderReturnRequest;
 use App\Models\User;
+use App\Support\StorageDisk;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Shopper\Core\Models\Order;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -92,9 +92,8 @@ final class OrderActionController extends Controller
     public function showProof(Order $order, OrderPaymentProof $proof): StreamedResponse
     {
         abort_unless((int) $order->customer_id === (int) auth()->id() && (int) $proof->order_id === (int) $order->id, 403);
-        abort_unless(Storage::disk($proof->disk)->exists($proof->path), 404);
 
-        return Storage::disk($proof->disk)->response($proof->path, $proof->original_name, [
+        return StorageDisk::streamPrivate($proof->disk, $proof->path, $proof->original_name, [
             'Content-Type' => $proof->mime_type,
         ]);
     }
@@ -105,8 +104,8 @@ final class OrderActionController extends Controller
 
         $paths = (array) $returnRequest->evidence_paths;
         $path = $paths[$index] ?? null;
-        abort_unless(is_string($path) && Storage::disk('local')->exists($path), 404);
+        abort_unless(is_string($path), 404);
 
-        return Storage::disk('local')->response($path);
+        return StorageDisk::streamPrivate($returnRequest->evidenceDisk(), $path);
     }
 }

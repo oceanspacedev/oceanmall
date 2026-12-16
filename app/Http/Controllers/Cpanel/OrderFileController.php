@@ -9,8 +9,8 @@ use App\Http\Middleware\EnsureCpanelIsStaffOnly;
 use App\Models\OrderPaymentProof;
 use App\Models\OrderReturnRequest;
 use App\Models\User;
+use App\Support\StorageDisk;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use Shopper\Core\Models\Order;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -20,9 +20,8 @@ final class OrderFileController extends Controller
     {
         $this->ensureMayReadOrders();
         abort_unless((int) $proof->order_id === (int) $order->id, 404);
-        abort_unless(Storage::disk($proof->disk)->exists($proof->path), 404);
 
-        return Storage::disk($proof->disk)->response($proof->path, $proof->original_name, [
+        return StorageDisk::streamPrivate($proof->disk, $proof->path, $proof->original_name, [
             'Content-Type' => $proof->mime_type,
         ]);
     }
@@ -34,9 +33,9 @@ final class OrderFileController extends Controller
 
         $paths = (array) $returnRequest->evidence_paths;
         $path = $paths[$index] ?? null;
-        abort_unless(is_string($path) && Storage::disk('local')->exists($path), 404);
+        abort_unless(is_string($path), 404);
 
-        return Storage::disk('local')->response($path);
+        return StorageDisk::streamPrivate($returnRequest->evidenceDisk(), $path);
     }
 
     /** The staff invoice's rule (OrderInvoiceController::staff): these files show as much of the customer. */

@@ -22,6 +22,7 @@ use App\Support\CarrierLogos;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\OrderPaymentType;
 use App\Support\OrderTotals;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -86,23 +87,28 @@ final class OrderController extends Controller
         $orders = $query
             ->latest()
             ->paginate(10)
-            ->withQueryString()
-            ->through(static function (Order $order) use ($presenter): Order {
-                $order->items->loadMorph('product', [
-                    ProductVariant::class => ['media', 'product.media'],
-                    Product::class => ['media'],
-                ]);
-                foreach ($order->items as $item) {
-                    $thumb = $presenter->purchasableThumbnail($item->product);
-                    if (! is_string($thumb) || $thumb === '') {
-                        $thumb = $item->product?->images[0]['url'] ?? $item->product?->product?->images[0]['url'] ?? null;
-                    }
-                    $item->setAttribute('thumbnail_url', is_string($thumb) && $thumb !== '' ? $thumb : null);
-                    $item->setAttribute('product_slug', $presenter->purchasableSlug($item->product));
-                }
+            ->withQueryString();
 
-                return self::forCustomer($order);
-            });
+        $allItems = $orders->getCollection()->flatMap(static fn (Order $order) => $order->items);
+        if ($allItems->isNotEmpty()) {
+            (new Collection($allItems->all()))->loadMorph('product', [
+                ProductVariant::class => ['media', 'product.media'],
+                Product::class => ['media'],
+            ]);
+        }
+
+        $orders->through(static function (Order $order) use ($presenter): Order {
+            foreach ($order->items as $item) {
+                $thumb = $presenter->purchasableThumbnail($item->product);
+                if (! is_string($thumb) || $thumb === '') {
+                    $thumb = $item->product?->images[0]['url'] ?? $item->product?->product?->images[0]['url'] ?? null;
+                }
+                $item->setAttribute('thumbnail_url', is_string($thumb) && $thumb !== '' ? $thumb : null);
+                $item->setAttribute('product_slug', $presenter->purchasableSlug($item->product));
+            }
+
+            return self::forCustomer($order);
+        });
 
         return Inertia::render('account/orders', [
             'orders' => $orders,

@@ -6,6 +6,7 @@ namespace App\Payment\Drivers;
 
 use App\Payment\Contracts\ConfirmsBeforeOrder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
@@ -141,13 +142,19 @@ final class ConfirmFirstStripeDriver implements ConfirmsBeforeOrder, PaymentDriv
     public function attachOrder(Order $order, string $reference, PaymentStatus $status): void
     {
         if ($this->secretKey !== '') {
-            try {
-                $this->client()->paymentIntents->update($reference, [
-                    'metadata' => ['order_id' => $order->id, 'order_number' => $order->number],
-                ]);
-            } catch (Throwable) {
-                // Non-blocking: the transaction below links the order.
-            }
+            $orderId = $order->id;
+            $orderNumber = $order->number;
+            // Update Stripe metadata after commit so exclusive cart/stock/order
+            // row locks are never held across an external network call.
+            DB::afterCommit(function () use ($reference, $orderId, $orderNumber): void {
+                try {
+                    $this->client()->paymentIntents->update($reference, [
+                        'metadata' => ['order_id' => $orderId, 'order_number' => $orderNumber],
+                    ]);
+                } catch (Throwable) {
+                    // Non-blocking: the local payment transaction already links the order.
+                }
+            });
         }
 
         $stripeStatus = match ($status) {

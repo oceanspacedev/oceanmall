@@ -156,7 +156,7 @@ final class KomerceServiceProvider extends ServiceProvider
             return;
         }
 
-        Route::middleware('web')->group(__DIR__.'/routes/webhooks.php');
+        Route::group([], __DIR__.'/routes/webhooks.php');
     }
 
     private function registerCommands(): void

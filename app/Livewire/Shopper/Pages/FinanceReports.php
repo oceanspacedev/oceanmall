@@ -8,6 +8,8 @@ use App\Actions\Orders\RemitCodOrder;
 use App\Models\User;
 use App\Support\FinanceReportService;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
+use Carbon\Exceptions\InvalidFormatException;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -69,11 +71,15 @@ class FinanceReports extends Component
     {
         abort_unless(Gate::allows('finance-dashboard'), 403);
 
-        $from = Carbon::parse($this->dateFrom ?: now()->subDays(29)->toDateString());
-        $to = Carbon::parse($this->dateTo ?: now()->toDateString());
+        $from = $this->parseDate($this->dateFrom, now()->subDays(29));
+        $to = $this->parseDate($this->dateTo, now());
 
         if ($from->greaterThan($to)) {
             [$from, $to] = [$to, $from];
+        }
+
+        if ($from->diffInDays($to) > 366) {
+            $from = $to->copy()->subDays(366);
         }
 
         $report = match ($this->activeTab) {
@@ -88,5 +94,19 @@ class FinanceReports extends Component
             'fromDate' => $from->toDateString(),
             'toDate' => $to->toDateString(),
         ])->title('Laporan Keuangan, Pajak & Settlement');
+    }
+
+    private function parseDate(string $value, CarbonInterface $fallback): CarbonInterface
+    {
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return $fallback;
+        }
+
+        try {
+            return Carbon::parse($trimmed);
+        } catch (InvalidFormatException) {
+            return $fallback;
+        }
     }
 }

@@ -66,10 +66,18 @@ final class CarrierLogos
             return null;
         }
 
-        $carrier = Carrier::query()->where('slug', $slug)->first();
+        $metadataLogo = CatalogCache::remember(
+            CatalogCache::COMMERCE,
+            'carrier_logo_meta.'.$slug,
+            600,
+            function () use ($slug): ?string {
+                $carrier = Carrier::query()->where('slug', $slug)->first(['id', 'metadata']);
 
-        return ($carrier !== null ? $this->fromMetadata($carrier->metadata) : null)
-            ?? $this->forSlug($slug);
+                return $carrier !== null ? $this->fromMetadata($carrier->metadata) : null;
+            },
+        );
+
+        return $metadataLogo ?? $this->forSlug($slug);
     }
 
     private function forSlug(string $slug): ?string

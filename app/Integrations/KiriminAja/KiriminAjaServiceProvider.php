@@ -10,7 +10,10 @@ use App\Integrations\KiriminAja\Shipping\KiriminAjaDriver;
 use App\Integrations\KiriminAja\Support\KiriminAjaCouriers;
 use App\Support\CarrierLogos;
 use Database\Seeders\CarrierSeeder;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\CachesRoutes;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Shopper\Shipping\Facades\Shipping;
@@ -49,6 +52,7 @@ final class KiriminAjaServiceProvider extends ServiceProvider
 
         Shipping::extend(KiriminAjaDriver::CODE, static fn (): KiriminAjaDriver => resolve(KiriminAjaDriver::class));
 
+        $this->registerRateLimiters();
         $this->registerRoutes();
 
         if ($this->app->runningInConsole()) {
@@ -56,6 +60,14 @@ final class KiriminAjaServiceProvider extends ServiceProvider
 
             CarrierSeeder::extend(KiriminAjaCarrierSeeder::class);
         }
+    }
+
+    private function registerRateLimiters(): void
+    {
+        RateLimiter::for(
+            'kiriminaja-webhook',
+            static fn (Request $request): Limit => Limit::perMinute(600)->by((string) $request->ip()),
+        );
     }
 
     /**
@@ -68,7 +80,7 @@ final class KiriminAjaServiceProvider extends ServiceProvider
             return;
         }
 
-        Route::middleware('web')->group(__DIR__.'/routes/webhooks.php');
+        Route::group([], __DIR__.'/routes/webhooks.php');
     }
 
     /**

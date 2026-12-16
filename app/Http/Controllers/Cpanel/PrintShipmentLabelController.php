@@ -411,7 +411,10 @@ final class PrintShipmentLabelController extends Controller
         }
 
         try {
-            $check = Http::timeout(10)->get($labelUrl);
+            $check = Http::connectTimeout(3)->timeout(5)->head($labelUrl);
+            if ($check->status() === 405) {
+                $check = Http::connectTimeout(3)->timeout(5)->get($labelUrl);
+            }
 
             return $check->successful() ? $labelUrl : null;
         } catch (Throwable) {

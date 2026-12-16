@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Cart;
 
 use App\Models\DiscountRedemption;
+use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Support\CartLock;
 use App\Support\CartPricing;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
 use Shopper\Cart\Models\CartLineAdjustment;
+use Shopper\Cart\Pipelines\CartPipelineContext;
 use Shopper\Core\Models\Discount;
 
 /**
@@ -44,16 +46,33 @@ final readonly class RefreshCartLines
      */
     public function handle(Cart $cart): array
     {
-        if (! $this->outdated($cart)) {
-            return [];
+        return $this->handleWithQuote($cart)[0];
+    }
+
+    /**
+     * Clean the cart if outdated and return both the notices and the already-
+     * computed read-only CartPipelineContext so callers don't re-run
+     * CartPricing::quote() a second time on the same page load.
+     *
+     * @return array{0: list<string>, 1: CartPipelineContext}
+     */
+    public function handleWithQuote(Cart $cart): array
+    {
+        [$isOutdated, $priced] = $this->checkOutdated($cart);
+
+        if (! $isOutdated) {
+            return [[], $priced];
         }
 
-        return DB::transaction(function () use ($cart): array {
+        $notices = DB::transaction(function () use ($cart): array {
             CartLock::hold($cart);
             $cart->unsetRelation('lines')->refresh()->load('lines.purchasable');
+            $this->eagerLoadLinePricing($cart);
 
             return $cart->isCompleted() ? [] : $this->refresh($cart);
         });
+
+        return [$notices, $this->pricing->quote($cart)];
     }
 
     /**
@@ -152,25 +171,43 @@ final readonly class RefreshCartLines
 
     /**
      * Whether the cart as stored now (read into $cart) holds anything the
-     * cleanup changes.
+     * cleanup changes, returning the quote already computed so clean carts
+     * do not pay for a second quote pass.
+     *
+     * @return array{0: bool, 1: CartPipelineContext}
      */
-    private function outdated(Cart $cart): bool
+    private function checkOutdated(Cart $cart): array
     {
         $priced = $this->pricing->quote($cart);
+        $this->eagerLoadLinePricing($cart);
 
         if ($cart->lines->contains(fn (CartLine $line): bool => CustomerCart::unavailableReason($line) !== null || $this->changedPrice($cart, $line) !== null)) {
-            return true;
+            return [true, $priced];
         }
 
         if ($cart->lines->isEmpty() || blank($cart->coupon_code)) {
-            return false;
+            return [false, $priced];
         }
 
         $discount = $this->discountOf($cart);
 
-        return ($discount instanceof Discount && $discount->code !== $cart->coupon_code)
+        $outdated = ($discount instanceof Discount && $discount->code !== $cart->coupon_code)
             || self::usedByCustomer($discount, $cart)
             || $priced->discountTotal <= 0;
+
+        return [$outdated, $priced];
+    }
+
+    private function eagerLoadLinePricing(Cart $cart): void
+    {
+        if ($cart->lines->isEmpty()) {
+            return;
+        }
+
+        $cart->lines->loadMorph('purchasable', [
+            ProductVariant::class => ['product', 'prices.currency'],
+            Product::class => ['prices.currency'],
+        ]);
     }
 
     /**

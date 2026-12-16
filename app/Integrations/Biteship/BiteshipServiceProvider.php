@@ -9,7 +9,10 @@ use App\Integrations\Biteship\Shipping\BiteshipShippingDriver;
 use App\Integrations\Biteship\Support\BiteshipCouriers;
 use App\Support\CarrierLogos;
 use Database\Seeders\CarrierSeeder;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\CachesRoutes;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Shopper\Shipping\Facades\Shipping;
@@ -52,11 +55,20 @@ final class BiteshipServiceProvider extends ServiceProvider
 
         Shipping::extend(BiteshipShippingDriver::CODE, static fn (): BiteshipShippingDriver => resolve(BiteshipShippingDriver::class));
 
+        $this->registerRateLimiters();
         $this->registerRoutes();
 
         if ($this->app->runningInConsole()) {
             CarrierSeeder::extend(BiteshipCarrierSeeder::class);
         }
+    }
+
+    private function registerRateLimiters(): void
+    {
+        RateLimiter::for(
+            'biteship-webhook',
+            static fn (Request $request): Limit => Limit::perMinute(300)->by((string) $request->ip()),
+        );
     }
 
     /**
@@ -68,7 +80,7 @@ final class BiteshipServiceProvider extends ServiceProvider
             return;
         }
 
-        Route::middleware('web')->group(__DIR__.'/routes/webhooks.php');
+        Route::group([], __DIR__.'/routes/webhooks.php');
     }
 
     /**

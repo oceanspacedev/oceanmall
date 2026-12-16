@@ -13,5 +13,5 @@ use Illuminate\Support\Facades\Route;
  | URL and name stable: the URL is stored at KiriminAja.
  */
 Route::post('webhooks/kiriminaja', KiriminAjaWebhookController::class)
-    ->middleware([AcknowledgeDisabledKiriminAjaWebhook::class, 'throttle:300,1'])
+    ->middleware([AcknowledgeDisabledKiriminAjaWebhook::class, 'throttle:kiriminaja-webhook'])
     ->name('webhooks.kiriminaja.callback');

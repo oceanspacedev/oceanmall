@@ -24,9 +24,11 @@ final class SearchController extends Controller
         $pattern = "%{$escaped}%";
         $productsTable = shopper_table('products');
 
+        $pageNumber = min(max(1, $request->integer('page', 1)), 500);
         $products = mb_strlen($query) < 2
             ? null
             : Product::query()
+                ->select("{$productsTable}.id", "{$productsTable}.name", "{$productsTable}.slug", "{$productsTable}.brand_id", "{$productsTable}.featured", "{$productsTable}.published_at", "{$productsTable}.created_at", "{$productsTable}.updated_at")
                 ->scopes('publish')
                 ->where(function (Builder $sub) use ($pattern): void {
                     $sub->whereRaw("lower(name) like ? escape '!'", [$pattern])
@@ -43,10 +45,14 @@ final class SearchController extends Controller
                 ->orderByRaw("case when lower({$productsTable}.name) like ? escape '!' then 0 else 1 end", [$pattern])
                 ->orderBy("{$productsTable}.name")
                 ->orderBy("{$productsTable}.id")
-                ->with(['media', 'brand'])
+                ->with(['media', 'brand:id,name,slug'])
                 ->withCurrentPrices()
-                ->paginate(12)
+                ->paginate(12, ['*'], 'page', $pageNumber)
                 ->withQueryString();
+
+        if ($products !== null) {
+            Product::prepareCardsForStorefront($products->getCollection());
+        }
 
         return Inertia::render('shop/search', [
             'query' => $query,

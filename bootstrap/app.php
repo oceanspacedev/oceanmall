@@ -18,6 +18,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Session\Middleware\StartSession;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -49,6 +50,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(AuthenticatesRequests::class, EndRevokedSession::class);
         // Wraps the session handler before StartSession loads it (web group below).
         $middleware->prependToPriorityList(StartSession::class, KeepEndedSessionEnded::class);
+        // Resolve optional Bearer tokens before rate-limiting so authenticated
+        // mobile shoppers behind one carrier/office NAT IP get per-user budgets.
+        $middleware->prependToPriorityList(ThrottleRequests::class, OptionalSanctumAuth::class);
 
         $middleware->alias([
             'auth.optional' => OptionalSanctumAuth::class,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Actions\GetCountriesByZone;
 use App\Actions\Notify\NotifyOrderCustomer;
 use App\Actions\Shipping\MirrorManualShopperShipping;
 use App\Addons\Store\OceanMallStoreAddon;
@@ -31,11 +32,18 @@ use App\Livewire\Shopper\Pages\Settings\TeamIndex as ShopperTeamIndexPage;
 use App\Livewire\Shopper\Pages\Settings\TeamRoles as ShopperTeamRolesPage;
 use App\Livewire\Shopper\RefusePanelLoginEarly;
 use App\Livewire\Shopper\SlideOvers\ReviewDetail;
+use App\Models\Brand;
+use App\Models\Category;
+use App\Models\Channel;
+use App\Models\Collection;
 use App\Models\OrderNote;
 use App\Models\OrderPaymentProof;
 use App\Models\OrderReturnRequest;
 use App\Models\OrderShipment;
 use App\Models\PaymentDispute;
+use App\Models\Price;
+use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
 use App\Observers\InventoryObserver;
 use App\Observers\OrderShipmentObserver;
@@ -46,16 +54,26 @@ use App\Stock\AllocationPlanStockAllocator;
 use App\Support\CarrierLogos;
 use App\Support\CartLock;
 use App\Support\CartOwner;
+use App\Support\CatalogCache;
 use App\Support\CheckoutAllocationContext;
 use App\Support\CustomerCart;
+use App\Support\LegalContent;
 use App\Support\PaymentLogos;
 use App\Support\ProviderQuotaRegistry;
+use App\Support\StorageDisk;
+use App\Support\StoreSettings;
+use Aws\CommandInterface;
+use Aws\Middleware as AwsMiddleware;
 use Carbon\CarbonImmutable;
 use Closure;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
+use Illuminate\Filesystem\AwsS3V3Adapter;
+use Illuminate\Filesystem\FilesystemManager;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\StartSession as LaravelStartSession;
@@ -66,6 +84,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
@@ -82,11 +101,14 @@ use Shopper\Core\Events\Orders\OrderShipmentCreated;
 use Shopper\Core\Events\Orders\OrderShipmentDelivered;
 use Shopper\Core\Events\Orders\OrderShipped;
 use Shopper\Core\Models\Carrier;
+use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
 use Shopper\Core\Models\OrderShipping;
 use Shopper\Core\Models\PaymentMethod;
+use Shopper\Core\Models\Setting;
+use Shopper\Core\Models\TaxZone;
 use Shopper\Http\Middleware\Authenticate as ShopperAuthenticate;
 use Shopper\Http\Middleware\Dashboard as ShopperDashboardMiddleware;
 use Shopper\Http\Middleware\DispatchShopper;
@@ -101,8 +123,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->singleton(CheckoutAllocationContext::class);
+        $this->app->scoped(CheckoutAllocationContext::class);
         $this->app->scoped(ShippingQuoteContext::class);
+        $this->app->scoped(StoreSettings::class);
+        $this->app->scoped(CatalogCache::class);
+        $this->app->scoped(LegalContent::class);
+        $this->app->scoped(GetCountriesByZone::class);
         $this->app->singleton(ProviderQuotaRegistry::class);
         $this->app->bind(StockAllocator::class, AllocationPlanStockAllocator::class);
         $this->app->bind(DispatchShopper::class, DispatchShopperForStaffOnly::class);
@@ -184,6 +210,8 @@ class AppServiceProvider extends ServiceProvider
         Order::resolveRelationUsing('paymentDisputes', static fn (Order $order) => $order->hasMany(PaymentDispute::class, 'order_id'));
 
         $this->configureDefaults();
+        $this->configureStorage();
+        $this->configureCacheInvalidation();
         $this->configureRateLimits();
         $this->configureAuthorization();
         $this->configureShopperLogos();
@@ -361,6 +389,96 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
+     * Configure stateless S3 / S3-compatible (Cloudflare R2, MinIO, Spaces)
+     * storage support across Laravel Storage, Spatie MediaLibrary, Livewire
+     * direct S3 uploads, and Shopper/Filament cPanel forms.
+     */
+    protected function configureStorage(): void
+    {
+        Storage::extend('s3', static function (Application $app, array $config): AwsS3V3Adapter {
+            /** @var FilesystemManager $manager */
+            $manager = $app->make('filesystem');
+
+            /** @var AwsS3V3Adapter $adapter */
+            $adapter = $manager->createS3Driver($config);
+
+            if (($config['disable_acl'] ?? false) === true) {
+                $adapter->getClient()->getHandlerList()->prependInit(
+                    AwsMiddleware::mapCommand(static function (CommandInterface $command): CommandInterface {
+                        if (isset($command['ACL'])) {
+                            unset($command['ACL']);
+                        }
+
+                        return $command;
+                    }),
+                    'oceanmall_strip_s3_acl',
+                );
+            }
+
+            return $adapter;
+        });
+
+        // Shopper's SpatieMediaLibraryFileUpload components (products, variants,
+        // brands, categories, collections) rely on Filament's default disk; align
+        // both Filament upload components with StorageDisk::media() so cPanel
+        // never falls back to local disk when running on S3.
+        if (class_exists(SpatieMediaLibraryFileUpload::class)) {
+            SpatieMediaLibraryFileUpload::configureUsing(
+                static fn (SpatieMediaLibraryFileUpload $upload): SpatieMediaLibraryFileUpload => $upload
+                    ->disk(static fn (): string => StorageDisk::media()),
+            );
+        }
+
+        if (class_exists(FileUpload::class)) {
+            FileUpload::configureUsing(
+                static fn (FileUpload $upload): FileUpload => $upload
+                    ->disk(static fn (): string => StorageDisk::media()),
+            );
+        }
+    }
+
+    /**
+     * Invalidate versioned catalog/commerce/settings caches immediately when
+     * models change via cpanel, CLI seeders, or API operations.
+     */
+    protected function configureCacheInvalidation(): void
+    {
+        $flushSetting = static function (Setting $setting): void {
+            if (app()->resolved(StoreSettings::class)) {
+                app()->make(StoreSettings::class)->flush((string) $setting->key);
+            } else {
+                resolve(StoreSettings::class)->flush((string) $setting->key);
+            }
+
+            CatalogCache::bump(CatalogCache::COMMERCE);
+        };
+        Setting::saved($flushSetting);
+        Setting::deleted($flushSetting);
+
+        $bumpCatalog = static function (): void {
+            CatalogCache::bump(CatalogCache::CATALOG);
+        };
+        foreach ([Product::class, ProductVariant::class, Price::class, Category::class, Brand::class, Collection::class, Channel::class] as $model) {
+            $model::saved($bumpCatalog);
+            $model::deleted($bumpCatalog);
+        }
+
+        $bumpCommerce = static function (): void {
+            CatalogCache::bump(CatalogCache::COMMERCE);
+        };
+        foreach ([PaymentMethod::class, Carrier::class, Currency::class] as $model) {
+            $model::saved($bumpCommerce);
+            $model::deleted($bumpCommerce);
+        }
+
+        $bumpTax = static function (): void {
+            CatalogCache::bump(CatalogCache::TAX);
+        };
+        TaxZone::saved($bumpTax);
+        TaxZone::deleted($bumpTax);
+    }
+
+    /**
      * Mobile API limiters. Each one is named so routes never share a counter:
      * unnamed `throttle:N,1` keys only by user/IP, so a burst of searches used
      * to lock the same device out of login and password reset.
@@ -372,7 +490,6 @@ class AppServiceProvider extends ServiceProvider
 
         $limits = [
             'mobile-register' => [10, $byIp],
-            'mobile-login' => [10, $byIp],
             'mobile-password-reset' => [5, $byIp],
             'mobile-search' => [60, $byIp],
             'mobile-cart' => [60, $byUserOrIp],
@@ -384,11 +501,38 @@ class AppServiceProvider extends ServiceProvider
             'mobile-review' => [10, $byUserOrIp],
             'mobile-review-report' => [10, $byUserOrIp],
             'mobile-verify-resend' => [6, $byUserOrIp],
+            // Dedicated web/shared limiters so unrelated routes never share a counter.
+            'web-cart' => [60, $byUserOrIp],
+            'web-search' => [60, $byIp],
+            'web-review' => [10, $byUserOrIp],
+            'web-review-report' => [10, $byUserOrIp],
+            'web-zone' => [30, $byUserOrIp],
+            'web-sync-payment' => [12, $byUserOrIp],
+            'web-verify-email' => [6, $byUserOrIp],
+            'web-signed-invoice' => [30, $byIp],
+            'web-password-update' => [6, $byUserOrIp],
+            'cpanel-two-factor' => [10, $byUserOrIp],
+            'webhook-stripe' => [300, $byIp],
+            'account-address' => [30, $byUserOrIp],
+            'account-profile' => [15, $byUserOrIp],
+            'account-notification' => [60, $byUserOrIp],
         ];
 
         foreach ($limits as $name => [$perMinute, $key]) {
             RateLimiter::for($name, static fn (Request $request): Limit => Limit::perMinute($perMinute)->by($key($request)));
         }
+
+        // Guard both per-IP and per-account email so distributed credential stuffing
+        // against a single email cannot bypass the IP counter.
+        RateLimiter::for('mobile-login', static function (Request $request) use ($byIp): array {
+            $email = mb_strtolower(trim((string) $request->input('email', '')));
+            $buckets = [Limit::perMinute(10)->by('ip:'.$byIp($request))];
+            if ($email !== '') {
+                $buckets[] = Limit::perMinute(10)->by('email:'.$email);
+            }
+
+            return $buckets;
+        });
 
         // Shared by web and API so an account has one budget across both.
         // Quotes and destination lookups may spend an account-wide provider

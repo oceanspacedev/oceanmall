@@ -45,41 +45,47 @@ final readonly class ApplyBiteshipWebhook
 
         $fingerprint = 'biteship:webhook:'.sha1((string) json_encode($payload));
 
-        if (Cache::has($fingerprint)) {
+        if (! Cache::add($fingerprint, true, now()->addMinutes(self::DEDUPE_MINUTES))) {
             return 'duplicate';
         }
 
-        $shipment = $this->findShipment($orderId);
+        try {
+            $shipment = $this->findShipment($orderId);
 
-        if ($shipment === null) {
-            // An order created in the Biteship dashboard, or by another store.
-            return 'not_found';
-        }
+            if ($shipment === null) {
+                // An order created in the Biteship dashboard, or by another store.
+                Cache::forget($fingerprint);
 
-        $shipment = $this->reconcile->handle($shipment);
-
-        if (trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== '') {
-            try {
-                $shipment = $this->refreshTracking->handle($shipment);
-            } catch (Throwable $e) {
-                // The order itself is reconciled; the hourly refresh retries tracking.
-                report($e);
+                return 'not_found';
             }
+
+            $shipment = $this->reconcile->handle($shipment);
+
+            if (trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== '') {
+                try {
+                    $shipment = $this->refreshTracking->handle($shipment);
+                } catch (Throwable $e) {
+                    // The order itself is reconciled; the hourly refresh retries tracking.
+                    report($e);
+                }
+            }
+
+            $metadata = is_array($shipment->metadata) ? $shipment->metadata : [];
+            $bucket = is_array($metadata['biteship'] ?? null) ? $metadata['biteship'] : [];
+            $bucket['webhook'] = [
+                'event' => $event,
+                'reported_status' => is_scalar($payload['status'] ?? null) ? (string) $payload['status'] : null,
+                'received_at' => now()->toIso8601String(),
+            ];
+            $metadata['biteship'] = $bucket;
+            $shipment->forceFill(['metadata' => $metadata])->save();
+
+            return 'handled';
+        } catch (Throwable $e) {
+            Cache::forget($fingerprint);
+
+            throw $e;
         }
-
-        $metadata = is_array($shipment->metadata) ? $shipment->metadata : [];
-        $bucket = is_array($metadata['biteship'] ?? null) ? $metadata['biteship'] : [];
-        $bucket['webhook'] = [
-            'event' => $event,
-            'reported_status' => is_scalar($payload['status'] ?? null) ? (string) $payload['status'] : null,
-            'received_at' => now()->toIso8601String(),
-        ];
-        $metadata['biteship'] = $bucket;
-        $shipment->forceFill(['metadata' => $metadata])->save();
-
-        Cache::put($fingerprint, true, now()->addMinutes(self::DEDUPE_MINUTES));
-
-        return 'handled';
     }
 
     private function findShipment(string $orderId): ?OrderShipment

@@ -62,11 +62,14 @@ final class XenditClient
             throw XenditNotConfiguredException::make();
         }
 
+        $timeout = max(1, (int) config('xendit.timeout', 15));
+
         return Http::baseUrl((string) config('xendit.base_url', 'https://api.xendit.co'))
             ->withBasicAuth(Xendit::secretKey(), '')
             ->acceptJson()
             ->asJson()
-            ->timeout((int) config('xendit.timeout', 15));
+            ->connectTimeout(min(5, $timeout))
+            ->timeout($timeout);
     }
 
     /**

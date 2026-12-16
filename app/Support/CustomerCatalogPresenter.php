@@ -15,7 +15,7 @@ final class CustomerCatalogPresenter
     /**
      * @return array<string, mixed>
      */
-    public function product(Product $product): array
+    public function product(Product $product, ?string $currency = null): array
     {
         $product->append(['thumbnail', 'images']);
         $price = $product->prices->first();
@@ -39,7 +39,7 @@ final class CustomerCatalogPresenter
             ] : null,
             'price' => $price?->amount,
             'compare_price' => $price?->compare_amount,
-            'currency' => current_currency(),
+            'currency' => $currency ?? current_currency(),
         ];
     }
 
@@ -49,7 +49,9 @@ final class CustomerCatalogPresenter
      */
     public function products(Collection $products): array
     {
-        return $products->map(fn (Product $product): array => $this->product($product))->values()->all();
+        $currency = current_currency();
+
+        return $products->map(fn (Product $product): array => $this->product($product, $currency))->values()->all();
     }
 
     /**

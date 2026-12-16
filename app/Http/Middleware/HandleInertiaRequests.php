@@ -11,10 +11,12 @@ use App\Payment\PaymentMethodCatalog;
 use App\Shipping\Contracts\PresentsCarriers;
 use App\Shipping\ShippingCapabilities;
 use App\Support\CartOwner;
+use App\Support\CatalogCache;
 use App\Support\EnabledCarriers;
 use App\Support\LegalContent;
 use App\Support\StoreIdentity;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
 use InvalidArgumentException;
@@ -69,11 +71,23 @@ class HandleInertiaRequests extends Middleware
     {
         // Counted from one snapshot, the cart checked as the session's
         // (CartOwner::snapshot()): a page load waits for no cart lock.
-        [$cartId, $cartCount] = CartOwner::web()->snapshot(static fn (?Cart $cart): array => [
-            $cart?->getKey(),
-            (int) ($cart?->lines()->sum('quantity') ?? 0),
-        ]);
+        // A brand-new anonymous session with no cart id and no prior live
+        // session in the store cannot own a cart yet, so skip the empty
+        // REPEATABLE READ transaction and JSON scan.
+        $cartKey = (string) config('shopper.cart.session.key', 'shopper_cart');
+        $canHoldCart = Auth::check()
+            || session()->has($cartKey)
+            || CartOwner::loadedSessionKey() !== null;
+
+        [$cartId, $cartCount] = $canHoldCart
+            ? CartOwner::web()->snapshot(static fn (?Cart $cart): array => [
+                $cart?->getKey(),
+                (int) ($cart?->lines()->sum('quantity') ?? 0),
+            ])
+            : [null, 0];
         $zone = ZoneSessionManager::ensureSession();
+        $topCategories = $this->topCategories(6, 'footer');
+        $footerCommerce = $this->footerCommerceData();
 
         return [
             'cart_count' => $cartCount,
@@ -86,18 +100,23 @@ class HandleInertiaRequests extends Middleware
                 'currency_code' => $zone->currencyCode,
                 'zone_id' => $zone->zoneId,
             ] : null,
-            'currency' => current_currency(),
-            'channels' => Channel::query()
-                ->scopes('enabled')
-                ->select('id', 'name', 'slug')
-                ->get()
-                ->toArray(),
+            'currency' => $zone?->currencyCode ?? current_currency(),
+            'channels' => CatalogCache::remember(
+                CatalogCache::CATALOG,
+                'enabled_channels',
+                3600,
+                static fn (): array => Channel::query()
+                    ->scopes('enabled')
+                    ->select('id', 'name', 'slug')
+                    ->get()
+                    ->toArray(),
+            ),
             'available_zones' => fn (): array => resolve(GetCountriesByZone::class)->handle()->values()->toArray(),
             'tax_label' => current_tax_label(),
-            'nav_categories' => $this->topCategories(4, 'nav'),
-            'footer_categories' => $this->topCategories(6, 'footer'),
-            'payment_methods' => $this->footerPaymentMethods(),
-            'shipping_couriers' => $this->footerShippingCouriers(),
+            'nav_categories' => array_slice($topCategories, 0, 4),
+            'footer_categories' => $topCategories,
+            'payment_methods' => $footerCommerce['payment_methods'],
+            'shipping_couriers' => $footerCommerce['shipping_couriers'],
             'legal' => resolve(LegalContent::class)->links(),
             'seller' => StoreIdentity::current(),
             'mobile_apps' => $this->mobileAppLinks(),
@@ -135,16 +154,43 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
+     * Payment logos & shipping couriers advertised in the storefront footer,
+     * computed under a single cached catalog signature instead of running
+     * repeated DB queries to build two separate cache keys.
+     *
+     * @return array{
+     *     payment_methods: array<int, array{key: string, title: string, logo: string|null, driver: string}>,
+     *     shipping_couriers: array<int, array{code: string, label: string, logo: string|null}>
+     * }
+     */
+    private function footerCommerceData(): array
+    {
+        return CatalogCache::remember(
+            CatalogCache::COMMERCE,
+            'footer_commerce.v7',
+            60,
+            function (): array {
+                $catalog = new PaymentMethodCatalog;
+                $owners = $this->quotingCarrierDrivers();
+                $signature = $this->commerceCatalogSignature($catalog->signature(), $owners);
+
+                return [
+                    'payment_methods' => $this->footerPaymentMethods($catalog, $signature),
+                    'shipping_couriers' => $this->footerShippingCouriers($owners, $signature),
+                ];
+            },
+        );
+    }
+
+    /**
      * Payment logos shown in the storefront footer (enabled cpanel payment methods).
      *
      * @return array<int, array{key: string, title: string, logo: string|null, driver: string}>
      */
-    private function footerPaymentMethods(): array
+    private function footerPaymentMethods(PaymentMethodCatalog $catalog, string $signature): array
     {
-        $catalog = new PaymentMethodCatalog;
-
         return Cache::remember(
-            'footer.payment_methods.v6.'.$this->commerceCatalogSignature($catalog->signature(), $this->quotingCarrierDrivers()),
+            'footer.payment_methods.v6.'.$signature,
             600,
             function () use ($catalog): array {
                 $service = resolve(PaymentProcessingService::class);
@@ -184,19 +230,16 @@ class HandleInertiaRequests extends Middleware
      * carriers, PresentsCarriers), or the store's manual carriers when no
      * provider quotes.
      *
+     * @param  list<string>  $owners
      * @return array<int, array{code: string, label: string, logo: string|null}>
      */
-    private function footerShippingCouriers(): array
+    private function footerShippingCouriers(array $owners, string $signature): array
     {
-        $owners = $this->quotingCarrierDrivers();
         /** @var \Closure(Carrier): ?string $logoResolver */
         $logoResolver = app('shopper.carrier.logo');
 
         return Cache::remember(
-            'footer.shipping_couriers.v5.'.$this->commerceCatalogSignature(
-                (new PaymentMethodCatalog)->signature(),
-                $owners,
-            ),
+            'footer.shipping_couriers.v5.'.$signature,
             600,
             function () use ($owners, $logoResolver): array {
                 // Checkout offers provider quotes when a provider quotes, and the

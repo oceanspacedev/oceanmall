@@ -12,6 +12,7 @@ use App\Shipping\InventoryOrigins;
 use App\Shipping\ShippingCapabilities;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
@@ -31,7 +32,7 @@ final readonly class SuggestAllocation
         $shipments = [];
         $shipmentOrder = [];
         $inventories = $this->eligibleInventories();
-        $remainingStock = [];
+        $remainingStock = $this->preloadRemainingStock($inventories, $cart);
 
         foreach ($cart->lines->sortBy('id') as $line) {
             $purchasable = $line->purchasable;
@@ -179,6 +180,67 @@ final readonly class SuggestAllocation
         );
 
         return $candidates;
+    }
+
+    /**
+     * Batch-read warehouse stock for every (purchasable, inventory) pair in
+     * one unlocked GROUP BY query instead of N_lines * N_warehouses queries.
+     *
+     * @param  Collection<int, Inventory>  $inventories
+     * @return array<string, int>
+     */
+    private function preloadRemainingStock(Collection $inventories, Cart $cart): array
+    {
+        $inventoryIds = $inventories->pluck('id')->map(static fn ($id): int => (int) $id)->values()->all();
+        if ($inventoryIds === [] || $cart->lines->isEmpty()) {
+            return [];
+        }
+
+        $byType = [];
+        $keys = [];
+        foreach ($cart->lines as $line) {
+            $purchasable = $line->purchasable;
+            if (! $purchasable instanceof Model) {
+                continue;
+            }
+            $type = $purchasable->getMorphClass();
+            $id = (int) $purchasable->getKey();
+            $byType[$type][$id] = true;
+            foreach ($inventoryIds as $invId) {
+                $keys[$this->remainingStockKey($invId, $purchasable)] = 0;
+            }
+        }
+
+        if ($byType === []) {
+            return [];
+        }
+
+        $cutoff = now()->format('Y-m-d H:i:s');
+        $rows = DB::table(shopper_table('inventory_histories'))
+            ->selectRaw('inventory_id, stockable_type, stockable_id, SUM(quantity) as aggregate')
+            ->where('created_at', '<=', $cutoff)
+            ->whereIn('inventory_id', $inventoryIds)
+            ->where(static function ($query) use ($byType): void {
+                foreach ($byType as $type => $ids) {
+                    $query->orWhere(static function ($sub) use ($type, $ids): void {
+                        $sub->where('stockable_type', $type)
+                            ->whereIn('stockable_id', array_keys($ids));
+                    });
+                }
+            })
+            ->groupBy('inventory_id', 'stockable_type', 'stockable_id')
+            ->get();
+
+        foreach ($rows as $row) {
+            $key = implode(':', [
+                (int) $row->inventory_id,
+                (string) $row->stockable_type,
+                (string) $row->stockable_id,
+            ]);
+            $keys[$key] = (int) $row->aggregate;
+        }
+
+        return $keys;
     }
 
     /**

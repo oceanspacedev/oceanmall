@@ -13,6 +13,7 @@ use App\Shipping\AddressRules;
 use App\Shipping\ShippingCapabilities;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Shopper\Core\Enum\AddressType;
 use Shopper\Core\Models\Address;
@@ -197,8 +198,10 @@ final class AddressController extends Controller
 
     private function applyDefault(User $user, Address $address, string $column): void
     {
-        $user->addresses()->where($column, true)->update([$column => false]);
-        $address->update([$column => true]);
+        DB::transaction(static function () use ($user, $address, $column): void {
+            $user->addresses()->where($column, true)->update([$column => false]);
+            $address->update([$column => true]);
+        });
     }
 
     /**

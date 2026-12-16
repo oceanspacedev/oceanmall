@@ -13,5 +13,5 @@ use Illuminate\Support\Facades\Route;
  | server key it answers 200 {status: disabled}.
  */
 Route::post('webhooks/midtrans/notification', MidtransNotificationController::class)
-    ->middleware(['throttle:120,1', AcknowledgeDisabledMidtransWebhook::class])
+    ->middleware(['throttle:midtrans-webhook', AcknowledgeDisabledMidtransWebhook::class])
     ->name('webhooks.midtrans.notification');

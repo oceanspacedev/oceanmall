@@ -44,6 +44,17 @@ final class OrderReturnRequest extends Model
         return in_array($status, self::TRANSITIONS[$this->status] ?? [], true);
     }
 
+    /**
+     * Storage disk holding this return's evidence files (defaults to 'local'
+     * for legacy records created before configurable private/S3 storage).
+     */
+    public function evidenceDisk(): string
+    {
+        $disk = $this->evidence_disk;
+
+        return is_string($disk) && $disk !== '' ? $disk : 'local';
+    }
+
     /** @return BelongsTo<Order, $this> */
     public function order(): BelongsTo
     {

@@ -18,10 +18,15 @@ final class LegalContent
 {
     public const array SLUGS = ['syarat-ketentuan', 'kebijakan-privasi'];
 
+    /** @var array<string, array{mtime: int, draft: bool, data: array{draft: bool, docs: array<string, array{title: string, updated: string, sections: list<array{heading: string, body: string}>}>}}> */
+    private static array $fileCache = [];
+
     /** @var array{draft: bool, docs: array<string, array{title: string, updated: string, sections: list<array{heading: string, body: string}>}>}|null */
     private ?array $data = null;
 
     private bool $loaded = false;
+
+    private ?bool $draftMemo = null;
 
     /** The file is there and readable. */
     public function available(): bool
@@ -31,12 +36,21 @@ final class LegalContent
 
     public function isDraft(): bool
     {
-        $data = $this->data();
-        if ($data === null) {
-            return true;
+        if ($this->draftMemo !== null) {
+            return $this->draftMemo;
         }
 
-        return $data['draft'] || str_contains((string) json_encode($data['docs']), '[TODO');
+        $data = $this->data();
+        if ($data === null) {
+            return $this->draftMemo = true;
+        }
+
+        $path = (string) config('support.legal_source');
+        if (isset(self::$fileCache[$path])) {
+            return $this->draftMemo = self::$fileCache[$path]['draft'];
+        }
+
+        return $this->draftMemo = ($data['draft'] || str_contains((string) json_encode($data['docs']), '[TODO'));
     }
 
     public function supportEmail(): ?string
@@ -152,12 +166,32 @@ final class LegalContent
             return null;
         }
 
+        $mtime = (int) (filemtime($path) ?: 0);
+        if (isset(self::$fileCache[$path]) && self::$fileCache[$path]['mtime'] === $mtime) {
+            $this->draftMemo = self::$fileCache[$path]['draft'];
+
+            return $this->data = self::$fileCache[$path]['data'];
+        }
+
         $decoded = json_decode((string) file_get_contents($path), true);
         if (! is_array($decoded) || ! isset($decoded['docs']) || ! is_array($decoded['docs'])) {
             return null;
         }
 
         $decoded['draft'] = (bool) ($decoded['draft'] ?? true);
+        $isDraft = $decoded['draft'] || str_contains((string) json_encode($decoded['docs']), '[TODO');
+
+        // Keep at most 4 paths cached in case tests swap temp legal files.
+        if (count(self::$fileCache) >= 4) {
+            self::$fileCache = [];
+        }
+
+        self::$fileCache[$path] = [
+            'mtime' => $mtime,
+            'draft' => $isDraft,
+            'data' => $decoded,
+        ];
+        $this->draftMemo = $isDraft;
 
         return $this->data = $decoded;
     }

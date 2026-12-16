@@ -11,8 +11,11 @@ use App\Integrations\Xendit\Payment\XenditDriver;
 use App\Integrations\Xendit\Support\XenditChannels;
 use App\Support\PaymentLogos;
 use Database\Seeders\PaymentMethodSeeder;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Foundation\CachesRoutes;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Psr\Log\LogLevel;
@@ -53,6 +56,7 @@ final class XenditServiceProvider extends ServiceProvider
 
         Payment::extend(XenditDriver::CODE, static fn (): XenditDriver => resolve(XenditDriver::class));
 
+        $this->registerRateLimiters();
         $this->registerRoutes();
         $this->registerReportLevels();
 
@@ -61,6 +65,14 @@ final class XenditServiceProvider extends ServiceProvider
 
             PaymentMethodSeeder::extend(XenditPaymentMethodSeeder::class);
         }
+    }
+
+    private function registerRateLimiters(): void
+    {
+        RateLimiter::for(
+            'xendit-webhook',
+            static fn (Request $request): Limit => Limit::perMinute(300)->by((string) $request->ip()),
+        );
     }
 
     /**
@@ -73,7 +85,7 @@ final class XenditServiceProvider extends ServiceProvider
             return;
         }
 
-        Route::middleware('web')->group(__DIR__.'/routes/webhooks.php');
+        Route::group([], __DIR__.'/routes/webhooks.php');
     }
 
     /**

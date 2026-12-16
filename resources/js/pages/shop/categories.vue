@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { Smartphone } from 'lucide-vue-next';
 import AppPageHeader from '@/components/shop/app-page-header.vue';
 import ShopCard from '@/components/shop/card.vue';
 import Container from '@/components/shop/container.vue';
@@ -41,7 +40,7 @@ function productLabel(count: number): string {
         <EmptyState
             v-if="!categories.length"
             title="Tidak ada kategori"
-            :icon="Smartphone"
+            illustration="catalog-empty"
         />
 
         <div

@@ -1,0 +1,84 @@
+# L7 wave-3 fix round: red/green evidence (2026-12-11, worktree l7-parity)
+# SQLite: phpunit.xml defaults (:memory:). PostgreSQL 17: container oceanmall-qa-pg, 127.0.0.1:54329,
+# database l7_fix_phpunit, DB_CONNECTION=pgsql and DB_* in the process environment (local fixture password, not printed).
+
+## D-L7-006 CSA settings race (fix 1fe7393)
+# Red = test added, CsaSettings still caching csa:settings:v1 (parent 1222b42).
+$ php -d memory_limit=1G vendor/bin/phpunit --filter test_a_staff_save_that_lands_while_a_worker_reads_the_settings_reaches_the_next_job
+sqlite red: {"tool":"phpunit","result":"failed","tests":1,"passed":0,"assertions":4,"duration_ms":523,"failed":1,"failures":[{"test":"Tests\Feature\Csa\CsaSyncFlowTest::test_a_staff_save_that_lands_while_a_worker_reads_the_settings_reaches_the_next_job","file":"tests/Feature/Csa/CsaSyncFlowTest.php","line":371,"message":"Failed asserting that two arrays are identical.
+--- Expected
++++ Actual
+@@ @@
+ Array &0 [
+     0 => 11,
+-    1 => 12,
++    1 => 11,
+ ]"}]}
+pgsql  red: {"tool":"phpunit","result":"failed","tests":1,"passed":0,"assertions":4,"duration_ms":1119,"failed":1,"failures":[{"test":"Tests\Feature\Csa\CsaSyncFlowTest::test_a_staff_save_that_lands_while_a_worker_reads_the_settings_reaches_the_next_job","file":"tests/Feature/Csa/CsaSyncFlowTest.php","line":371,"message":"Failed asserting that two arrays are identical.
+--- Expected
++++ Actual
+@@ @@
+ Array &0 [
+     0 => 11,
+-    1 => 12,
++    1 => 11,
+ ]"}]}
+green (both): tests/Feature/Csa 13/13 passed on SQLite and PostgreSQL at 1fe7393
+
+## D-L7-001 notification order_id assertion (1b6bc37)
+# Mutant: OrderStatusNotification::toDatabase writes 'order_id' => $this->order->id.'x' (reverted after the runs).
+$ php -d memory_limit=1G vendor/bin/phpunit tests/Feature/QaRegression/CpanelCancelReleaseStockTest.php
+old helper (int) cast, mutant producer: {"tool":"phpunit","result":"passed","tests":16,"passed":16,"assertions":71,"duration_ms":1902}
+new strict helper, mutant producer: result=failed tests=16 failed=5
+   test_cpanel_cancel_of_unpaid_cod_order_releases_stock_voids_payment_closes_shipment_and_notifies -> Failed asserting that 0 is identical to 1.
+   test_cpanel_cancel_of_paid_manual_order_releases_stock_and_keeps_it_paid -> Failed asserting that 0 is identical to 1.
+   test_cpanel_archive_of_unpaid_manual_order_releases_stock_once -> Failed asserting that 0 is identical to 1.
+   test_archive_of_an_already_cancelled_order_does_not_release_again -> Failed asserting that 0 is identical to 1.
+   test_release_after_a_cancel_already_released_is_a_no_op -> Failed asserting that 0 is identical to 1.
+new strict helper, real producer: 16/16 passed on SQLite and PostgreSQL
+
+## D-L7-001 komerce:uat negative test environment (1b6bc37)
+$ BACKUP_DISK=review-fixture php -d memory_limit=1G vendor/bin/phpunit --filter test_uat_command_fails_closed_when_production_gates_are_missing
+pgsql before: {"tool":"phpunit","result":"failed","tests":1,"passed":0,"assertions":7,"duration_ms":1099,"failed":1,"failures":[{"test":"Tests\Feature\Komerce\KomerceUatCommandTest::test_uat_command_fails_closed_when_production_gates_are_missing","file":"tests/Feature/Komerce/KomerceUatCommandTest.php","line":49,"message":"Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'PARTIAL'
++'PASS'"}]}
+pgsql after:
+--- pgsql BACKUP_DISK=review-fixture:
+{"tool":"phpunit","result":"passed","tests":1,"passed":1,"assertions":10,"duration_ms":1043}
+
+--- pgsql DB_BACKUP_PATH=/review-fixture:
+{"tool":"phpunit","result":"passed","tests":1,"passed":1,"assertions":10,"duration_ms":967}
+
+--- pgsql with storage/app/backups/review-fixture.sql:
+{"tool":"phpunit","result":"passed","tests":1,"passed":1,"assertions":10,"duration_ms":1121}
+
+--- pgsql, no env:
+{"tool":"phpunit","result":"passed","tests":1,"passed":1,"assertions":10,"duration_ms":1133}
+
+control: after, minus the useStoragePath line, with storage/app/backups/review-fixture.sql present -> failed, 'PARTIAL' expected, 'PASS' actual (line restored)
+sqlite after, BACKUP_DISK=review-fixture: passed (1 test, 9 assertions)
+
+## D-L7-003 SQLite outcome pinned (6efa638)
+# Red = ->orderBy('id') removed from SyncOrderShippingFromShipments::sync() only (restored after the runs).
+$ php -d memory_limit=1G vendor/bin/phpunit --filter test_sync_order_shipping_keeps_id_order_after_first_shipment_is_updated
+sqlite red: {"tool":"phpunit","result":"failed","tests":1,"passed":0,"assertions":1,"duration_ms":760,"failed":1,"failures":[{"test":"Tests\Feature\QaRegression\PostgresDeterministicOrderingTest::test_sync_order_shipping_keeps_id_order_after_first_shipment_is_updated","file":"tests/Feature/QaRegression/PostgresDeterministicOrderingTest.php","line":157,"message":"Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'AWB-PG-1'
++'AWB-PG-2'"}]}
+pgsql  red: {"tool":"phpunit","result":"failed","tests":1,"passed":0,"assertions":1,"duration_ms":994,"failed":1,"failures":[{"test":"Tests\Feature\QaRegression\PostgresDeterministicOrderingTest::test_sync_order_shipping_keeps_id_order_after_first_shipment_is_updated","file":"tests/Feature/QaRegression/PostgresDeterministicOrderingTest.php","line":157,"message":"Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'AWB-PG-1'
++'AWB-PG-2'"}]}
+green: PostgresDeterministicOrderingTest 2/2 passed on SQLite and PostgreSQL
+
+## Full suites at 6efa638
+$ php -d memory_limit=1G vendor/bin/phpunit
+sqlite: {"tool":"phpunit","result":"passed","tests":1445,"passed":1445,"assertions":10562,"duration_ms":128187}
+pgsql:  {"tool":"phpunit","result":"passed","tests":1445,"passed":1444,"assertions":10562,"duration_ms":261567,"skipped":1}  # the skip is StandaloneAuditFixesTest 'SQLite-only pragma check.'

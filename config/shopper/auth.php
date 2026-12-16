@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+$requireTwoFactor = filter_var(
+    env('SHOPPER_REQUIRE_TWO_FACTOR', env('APP_ENV') === 'production'),
+    FILTER_VALIDATE_BOOLEAN,
+);
+
 return [
 
     /*
@@ -26,7 +31,11 @@ return [
     |
     */
 
-    '2fa_enabled' => env('SHOPPER_ENABLED_TWO_FACTOR', false),
+    '2fa_enabled' => filter_var(
+        env('SHOPPER_ENABLED_TWO_FACTOR', $requireTwoFactor),
+        FILTER_VALIDATE_BOOLEAN,
+    ) || $requireTwoFactor,
+    'require_two_factor' => $requireTwoFactor,
 
     /*
     |--------------------------------------------------------------------------

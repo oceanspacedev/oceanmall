@@ -30,8 +30,10 @@ class ProfileUpdateTest extends TestCase
         $response = $this
             ->actingAs($user)
             ->patch(route('profile.update'), [
-                'name' => 'Test User',
+                'first_name' => 'Test',
+                'last_name' => 'User',
                 'email' => 'test@example.com',
+                'current_password' => 'password',
             ]);
 
         $response
@@ -40,7 +42,8 @@ class ProfileUpdateTest extends TestCase
 
         $user->refresh();
 
-        $this->assertSame('Test User', $user->name);
+        $this->assertSame('Test', $user->first_name);
+        $this->assertSame('User', $user->last_name);
         $this->assertSame('test@example.com', $user->email);
         $this->assertNull($user->email_verified_at);
     }
@@ -52,7 +55,8 @@ class ProfileUpdateTest extends TestCase
         $response = $this
             ->actingAs($user)
             ->patch(route('profile.update'), [
-                'name' => 'Test User',
+                'first_name' => 'Test',
+                'last_name' => 'User',
                 'email' => $user->email,
             ]);
 
@@ -61,6 +65,24 @@ class ProfileUpdateTest extends TestCase
             ->assertRedirect(route('profile.edit'));
 
         $this->assertNotNull($user->refresh()->email_verified_at);
+    }
+
+    public function test_phone_number_can_be_saved_cleared_and_is_validated(): void
+    {
+        $user = User::factory()->create(['phone_number' => null]);
+        $data = ['first_name' => 'Test', 'last_name' => 'User', 'email' => $user->email];
+
+        $this->actingAs($user)->patch(route('profile.update'), $data + ['phone_number' => '0812 3456 7890'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('0812 3456 7890', $user->refresh()->phone_number);
+
+        $this->patch(route('profile.update'), $data + ['phone_number' => 'abc'])
+            ->assertSessionHasErrors('phone_number');
+        $this->assertSame('0812 3456 7890', $user->refresh()->phone_number);
+
+        $this->patch(route('profile.update'), $data + ['phone_number' => ''])
+            ->assertSessionHasNoErrors();
+        $this->assertNull($user->refresh()->phone_number);
     }
 
     public function test_user_can_delete_their_account(): void

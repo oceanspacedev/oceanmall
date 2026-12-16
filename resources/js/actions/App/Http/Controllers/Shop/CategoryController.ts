@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::index
-* @see app/Http/Controllers/Shop/CategoryController.php:16
+* @see app/Http/Controllers/Shop/CategoryController.php:20
 * @route '/categories'
 */
 export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::index
-* @see app/Http/Controllers/Shop/CategoryController.php:16
+* @see app/Http/Controllers/Shop/CategoryController.php:20
 * @route '/categories'
 */
 index.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ index.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::index
-* @see app/Http/Controllers/Shop/CategoryController.php:16
+* @see app/Http/Controllers/Shop/CategoryController.php:20
 * @route '/categories'
 */
 index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::index
-* @see app/Http/Controllers/Shop/CategoryController.php:16
+* @see app/Http/Controllers/Shop/CategoryController.php:20
 * @route '/categories'
 */
 index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::index
-* @see app/Http/Controllers/Shop/CategoryController.php:16
+* @see app/Http/Controllers/Shop/CategoryController.php:20
 * @route '/categories'
 */
 const indexForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -55,7 +55,7 @@ const indexForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => (
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::index
-* @see app/Http/Controllers/Shop/CategoryController.php:16
+* @see app/Http/Controllers/Shop/CategoryController.php:20
 * @route '/categories'
 */
 indexForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -65,7 +65,7 @@ indexForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::index
-* @see app/Http/Controllers/Shop/CategoryController.php:16
+* @see app/Http/Controllers/Shop/CategoryController.php:20
 * @route '/categories'
 */
 indexForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -82,7 +82,7 @@ index.form = indexForm
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::show
-* @see app/Http/Controllers/Shop/CategoryController.php:29
+* @see app/Http/Controllers/Shop/CategoryController.php:41
 * @route '/categories/{category}'
 */
 export const show = (args: { category: string | { slug: string } } | [category: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -97,7 +97,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::show
-* @see app/Http/Controllers/Shop/CategoryController.php:29
+* @see app/Http/Controllers/Shop/CategoryController.php:41
 * @route '/categories/{category}'
 */
 show.url = (args: { category: string | { slug: string } } | [category: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions) => {
@@ -130,7 +130,7 @@ show.url = (args: { category: string | { slug: string } } | [category: string | 
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::show
-* @see app/Http/Controllers/Shop/CategoryController.php:29
+* @see app/Http/Controllers/Shop/CategoryController.php:41
 * @route '/categories/{category}'
 */
 show.get = (args: { category: string | { slug: string } } | [category: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -140,7 +140,7 @@ show.get = (args: { category: string | { slug: string } } | [category: string | 
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::show
-* @see app/Http/Controllers/Shop/CategoryController.php:29
+* @see app/Http/Controllers/Shop/CategoryController.php:41
 * @route '/categories/{category}'
 */
 show.head = (args: { category: string | { slug: string } } | [category: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -150,7 +150,7 @@ show.head = (args: { category: string | { slug: string } } | [category: string |
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::show
-* @see app/Http/Controllers/Shop/CategoryController.php:29
+* @see app/Http/Controllers/Shop/CategoryController.php:41
 * @route '/categories/{category}'
 */
 const showForm = (args: { category: string | { slug: string } } | [category: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -160,7 +160,7 @@ const showForm = (args: { category: string | { slug: string } } | [category: str
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::show
-* @see app/Http/Controllers/Shop/CategoryController.php:29
+* @see app/Http/Controllers/Shop/CategoryController.php:41
 * @route '/categories/{category}'
 */
 showForm.get = (args: { category: string | { slug: string } } | [category: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -170,7 +170,7 @@ showForm.get = (args: { category: string | { slug: string } } | [category: strin
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::show
-* @see app/Http/Controllers/Shop/CategoryController.php:29
+* @see app/Http/Controllers/Shop/CategoryController.php:41
 * @route '/categories/{category}'
 */
 showForm.head = (args: { category: string | { slug: string } } | [category: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({

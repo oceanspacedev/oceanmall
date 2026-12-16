@@ -55,9 +55,13 @@ export type Collection = BaseCollection &
         products_count?: number;
     };
 
-export type ProductVariant = BaseProductVariant & WithStorefrontMedia;
+export type ProductVariant = Omit<BaseProductVariant, 'thumbnail' | 'images'> &
+    WithStorefrontMedia;
 
-export type Product = BaseProduct &
+export type Product = Omit<
+    BaseProduct,
+    'variants' | 'related_products' | 'thumbnail' | 'images'
+> &
     WithStorefrontMedia & {
         variants?: ProductVariant[];
         related_products?: Product[];
@@ -131,6 +135,38 @@ export type DeliveryOption = {
     currency: string;
     amount: number;
     estimated_days: number | null;
+    /** Shopper shipping driver that quoted the rate ('manual' for zone options). */
+    driver?: string | null;
+    is_cod?: boolean | null;
+    kiriminaja_cod?: boolean | null;
+    available_for_cash_on_delivery?: boolean | null;
+};
+
+/** What the configured shipping drivers need from the address form. */
+export type ShippingCapabilities = {
+    destinationSearch: boolean;
+    requiresDestination: boolean;
+    requiresCoordinates: boolean;
+};
+
+/**
+ * What the customer does to pay an order, as returned by the order's payment
+ * driver (App\Payment\PaymentActions). `data` depends on `kind`:
+ * instructions / qr: VA or QR payload; redirect: { url }; client_secret:
+ * { client_secret }; none: { title, description, instructions } of the method.
+ */
+export type PaymentAction = {
+    driver: string;
+    kind: 'instructions' | 'redirect' | 'client_secret' | 'qr' | 'none';
+    data: Record<string, unknown>;
+};
+
+/** Provider-neutral destination fields on an address. */
+export type AddressDestinationFields = {
+    destination_id?: string | null;
+    destination_label?: string | null;
+    destination_driver?: string | null;
+    pin_point?: string | null;
 };
 
 export type ZoneSession = {
@@ -155,6 +191,8 @@ export type FooterShippingCourier = {
 
 export type ShopSharedProps = {
     cart_count: number;
+    /** The cart this page shows (null when none): the country switch sends it back. */
+    cart_id: number | null;
     zone: ZoneSession | null;
     currency: string;
     channels: Channel[];
@@ -164,6 +202,30 @@ export type ShopSharedProps = {
     footer_categories: NavCategory[];
     payment_methods: FooterPaymentMethod[];
     shipping_couriers: FooterShippingCourier[];
+    // Null while the legal pages are not published.
+    legal: LegalLinks | null;
+    seller: StoreIdentity;
+    mobile_apps?: MobileAppLinks;
+};
+
+export type MobileAppLinks = {
+    play_store: string | null;
+    app_store: string | null;
+};
+
+export type LegalLinks = {
+    terms: string;
+    privacy: string;
+    returns: string;
+    support: string;
+};
+
+export type StoreIdentity = {
+    name: string;
+    legal_name: string | null;
+    address: string | null;
+    email: string | null;
+    phone: string | null;
 };
 
 export type StripePayment = {

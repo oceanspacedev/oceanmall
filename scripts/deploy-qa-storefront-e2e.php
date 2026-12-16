@@ -16,6 +16,7 @@ declare(strict_types=1);
  * Does NOT print secrets. Exit 1 on S1/S2 fail (or S3 when DEPLOY_QA_STRICT=YES).
  */
 
+use GuzzleHttp\Cookie\CookieJar;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Http;
 
@@ -62,7 +63,7 @@ final class QaHttp
 {
     public function __construct(
         public readonly string $base,
-        public \GuzzleHttp\Cookie\CookieJar $cookieJar = new \GuzzleHttp\Cookie\CookieJar,
+        public CookieJar $cookieJar = new CookieJar,
         public string $xsrf = '',
         public string $inertiaVersion = '',
     ) {}
@@ -117,7 +118,7 @@ final class QaHttp
                 'PATCH' => isset($options['json'])
                     ? $pending->asJson()->patch($path, $options['json'])
                     : $pending->asForm()->patch($path, $options['form'] ?? []),
-                'DELETE' => $pending->delete($path),
+                'DELETE' => $pending->asForm()->delete($path, $options['form'] ?? []),
                 default => throw new InvalidArgumentException("Unsupported method {$method}"),
             };
         };
@@ -210,6 +211,39 @@ function propsOf($response): array
     }
 
     return is_array($json['props'] ?? null) ? $json['props'] : [];
+}
+
+/**
+ * The cart the storefront shows (shop.cart_id): a cart-wide write (empty the
+ * cart, a coupon, the address, a prepared payment, the country switch) sends
+ * it back as cart_id, as the page does; without it the write is refused.
+ */
+function shownCartId($http): string
+{
+    $id = data_get(propsOf($http->request('GET', '/cart')), 'shop.cart_id');
+
+    return is_numeric($id) ? (string) $id : '';
+}
+
+/**
+ * The ids of the orders /account/orders lists now: an order counts as
+ * created by this run only when its id was not there before.
+ *
+ * @return list<int>|null null when the list could not be read
+ */
+function accountOrderIds(QaHttp $http): ?array
+{
+    $res = $http->request('GET', '/account/orders');
+    if ($res->status() !== 200) {
+        return null;
+    }
+    $props = propsOf($res);
+    $rows = data_get($props, 'orders.data') ?? data_get($props, 'orders') ?? [];
+
+    return array_values(array_filter(array_map(
+        static fn (mixed $row): int => is_array($row) ? (int) ($row['id'] ?? 0) : 0,
+        is_array($rows) ? $rows : [],
+    )));
 }
 
 function componentOf($response): ?string
@@ -489,12 +523,13 @@ try {
 $runCase('TC-SEC-003', static function () use ($assertOrFail, $http): void {
     $payload = json_encode(['payment_id' => 'QA-TEST', 'status' => 'PAID'], JSON_THROW_ON_ERROR);
     $res = $http->rawJsonPost('/webhooks/komerce/payment', $payload);
-    $ok = $res->status() === 401;
+    $disabled = $res->status() === 200 && $res->json('status') === 'disabled';
+    $ok = $res->status() === 401 || $res->status() === 404 || $disabled;
     $assertOrFail(
         'TC-SEC-003',
         $ok,
-        'HTTP 401 invalid_secret',
-        'HTTP '.$res->status(),
+        'HTTP 401 invalid_secret, 200 status=disabled, or 404 when module removed',
+        $disabled ? 'HTTP 200 status=disabled' : 'HTTP '.$res->status(),
         $res,
         'security',
     );
@@ -515,7 +550,7 @@ $runCase('TC-SEC-002', static function () use ($assertOrFail): void {
     );
 });
 
-$runCase('TC-SEC-001', static function () use ($assertOrFail, $http, $ctx): void {
+$runCase('TC-SEC-001', static function () use ($assertOrFail, $http): void {
     $fresh = $http->cloneFresh();
     $fresh->seedCsrfFromLoginPage();
     // Deliberately omit CSRF header
@@ -536,7 +571,7 @@ $runCase('TC-SEC-001', static function () use ($assertOrFail, $http, $ctx): void
 
 // ── Catalog ──────────────────────────────────────────────────────────────────
 
-$runCase('TC-CAT-001', static function () use ($assertOrFail, $http, $ctx, $slowThresholdMs): void {
+$runCase('TC-CAT-001', static function () use ($assertOrFail, $http, $ctx): void {
     $timed = timed($http, static fn () => $http->request('GET', '/'));
     $res = $timed['response'];
     $ctx->timings['home'] = $timed['ms'];
@@ -694,7 +729,7 @@ $runCase('TC-CAT-012', static function () use ($assertOrFail, $http, $ctx, $reco
 
 // ── Guest cart + checkout gate ───────────────────────────────────────────────
 
-$http->request('DELETE', '/cart');
+$http->request('DELETE', '/cart', ['form' => ['cart_id' => shownCartId($http)]]);
 
 $runCase('TC-CART-001', static function () use ($assertOrFail, $http, $ctx): void {
     if ($ctx->productId < 1) {
@@ -749,7 +784,7 @@ $runCase('TC-AUTH-001', static function () use ($assertOrFail, $http): void {
 
 $runCase('TC-CHK-001', static function () use ($assertOrFail, $http): void {
     $zone = $http->htmlRequest('PATCH', '/zone', [
-        'form' => ['country_code' => 'ID'],
+        'form' => ['country_code' => 'ID', 'cart_id' => shownCartId($http)],
         'referer' => $GLOBALS['base'].'/',
     ]);
     $ok = in_array($zone->status(), [200, 302, 303], true) && $zone->status() < 500;
@@ -921,7 +956,7 @@ $runCase('TC-CART-006', static function () use ($assertOrFail, $http, $ctx): voi
 });
 
 $runCase('TC-CART-007', static function () use ($assertOrFail, $http, $couponCode): void {
-    $coupon = $http->request('POST', '/cart/coupon', ['form' => ['code' => $couponCode]]);
+    $coupon = $http->request('POST', '/cart/coupon', ['form' => ['code' => $couponCode, 'cart_id' => shownCartId($http)]]);
     $cart = $http->request('GET', '/cart');
     $props = propsOf($cart);
     $applied = data_get($props, 'couponCode') ?? data_get($props, 'cart.coupon_code');
@@ -940,8 +975,8 @@ $runCase('TC-CART-007', static function () use ($assertOrFail, $http, $couponCod
 });
 
 $runCase('TC-CART-008', static function () use ($assertOrFail, $http): void {
-    $http->request('DELETE', '/cart/coupon');
-    $coupon = $http->request('POST', '/cart/coupon', ['form' => ['code' => 'BOGUS-QA-INVALID']]);
+    $http->request('DELETE', '/cart/coupon', ['form' => ['cart_id' => shownCartId($http)]]);
+    $coupon = $http->request('POST', '/cart/coupon', ['form' => ['code' => 'BOGUS-QA-INVALID', 'cart_id' => shownCartId($http)]]);
     $ok = $coupon->status() < 500 && hasValidationSignal($coupon);
     $assertOrFail(
         'TC-CART-008',
@@ -989,7 +1024,7 @@ $runCase('TC-CHK-002', static function () use ($assertOrFail, $http): void {
 });
 
 $runCase('TC-CHK-003', static function () use ($assertOrFail, $http): void {
-    $address = $http->request('POST', '/checkout/shipping-address', ['form' => []]);
+    $address = $http->request('POST', '/checkout/shipping-address', ['form' => ['cart_id' => shownCartId($http)]]);
     $ok = $address->status() < 500 && hasValidationSignal($address);
     $assertOrFail(
         'TC-CHK-003',
@@ -1001,9 +1036,18 @@ $runCase('TC-CHK-003', static function () use ($assertOrFail, $http): void {
     );
 });
 
-$runCase('TC-CHK-004', static function () use ($assertOrFail, $http): void {
+$runCase('TC-CHK-004', static function () use ($assertOrFail, $http, $recordSkip): void {
+    $checkout = $http->request('GET', '/checkout');
+    $requiresDestination = (bool) data_get(propsOf($checkout), 'shippingCapabilities.requiresDestination', true);
+    if (! $requiresDestination) {
+        $recordSkip('TC-CHK-004', 'requiresDestination=false (Shopper zone shipping)');
+
+        return;
+    }
+
     $address = $http->request('POST', '/checkout/shipping-address', [
         'form' => [
+            'cart_id' => shownCartId($http),
             'first_name' => 'QA',
             'last_name' => 'MissingDest',
             'street_address' => 'Jl. Test 1',
@@ -1040,51 +1084,57 @@ $runCase('TC-CHK-005', static function () use (
         return;
     }
 
-    $dest = $http->request('GET', '/checkout/destinations', [
-        'query' => ['q' => $destQuery, 'limit' => 5],
-    ]);
-    if (! $dest->successful()) {
-        $assertOrFail('TC-CHK-005', false, 'destination search OK', 'HTTP '.$dest->status(), $dest, 'checkout');
+    $capabilities = (array) data_get(propsOf($checkout), 'shippingCapabilities', []);
+    $destinationSearch = (bool) ($capabilities['destinationSearch'] ?? true);
 
-        return;
-    }
-    $destData = $dest->json('data') ?? [];
-    if (! is_array($destData) || $destData === []) {
-        $assertOrFail('TC-CHK-005', false, 'destination results', 'empty for q='.$destQuery, $dest, 'checkout');
+    $form = [
+        'first_name' => 'Deploy',
+        'last_name' => 'QaE2E',
+        'street_address' => 'Jl. Melawai Raya No. 1',
+        'street_address_plus' => '',
+        'postal_code' => '45153',
+        'city' => 'Cirebon',
+        'state' => 'Jawa Barat',
+        'phone_number' => '081234567890',
+    ];
 
-        return;
-    }
-    $ctx->destination = $destData[0];
-    $destination = $ctx->destination;
-    $postalCode = (string) (
-        $destination['postal_code']
-        ?? $destination['zip_code']
-        ?? $destination['postcode']
-        ?? ''
-    );
-    if ($postalCode === '' && preg_match('/\b(\d{5})\b/', (string) ($destination['label'] ?? ''), $mPostal)) {
-        $postalCode = $mPostal[1];
-    }
-    if ($postalCode === '') {
-        $postalCode = '12220';
-    }
-    $city = (string) ($destination['city_name'] ?? $destination['city'] ?? 'Jakarta Selatan');
-    $state = (string) ($destination['province_name'] ?? $destination['province'] ?? 'DKI Jakarta');
+    if ($destinationSearch) {
+        $dest = $http->request('GET', '/checkout/destinations', [
+            'query' => ['q' => $destQuery, 'limit' => 5],
+        ]);
+        if (! $dest->successful()) {
+            $assertOrFail('TC-CHK-005', false, 'destination search OK', 'HTTP '.$dest->status(), $dest, 'checkout');
 
-    $address = $http->request('POST', '/checkout/shipping-address', [
-        'form' => [
-            'first_name' => 'Deploy',
-            'last_name' => 'QaE2E',
-            'street_address' => 'Jl. Melawai Raya No. 1',
-            'street_address_plus' => '',
-            'postal_code' => $postalCode,
-            'city' => $city,
-            'state' => $state,
-            'phone_number' => '081234567890',
-            'rajaongkir_destination_id' => (string) $destination['id'],
-            'rajaongkir_destination_label' => (string) $destination['label'],
-        ],
-    ]);
+            return;
+        }
+        $destData = $dest->json('data') ?? [];
+        if (! is_array($destData) || $destData === []) {
+            $assertOrFail('TC-CHK-005', false, 'destination results', 'empty for q='.$destQuery, $dest, 'checkout');
+
+            return;
+        }
+        $ctx->destination = $destData[0];
+        $destination = $ctx->destination;
+        $postalCode = (string) (
+            $destination['postal_code']
+            ?? $destination['zip_code']
+            ?? $destination['postcode']
+            ?? ''
+        );
+        if ($postalCode === '' && preg_match('/\b(\d{5})\b/', (string) ($destination['label'] ?? ''), $mPostal)) {
+            $postalCode = $mPostal[1];
+        }
+        if ($postalCode === '') {
+            $postalCode = '12220';
+        }
+        $form['postal_code'] = $postalCode;
+        $form['city'] = (string) ($destination['city_name'] ?? $destination['city'] ?? 'Jakarta Selatan');
+        $form['state'] = (string) ($destination['province_name'] ?? $destination['province'] ?? 'DKI Jakarta');
+        $form['rajaongkir_destination_id'] = (string) $destination['id'];
+        $form['rajaongkir_destination_label'] = (string) $destination['label'];
+    }
+
+    $address = $http->request('POST', '/checkout/shipping-address', ['form' => ['cart_id' => shownCartId($http), ...$form]]);
     if (! in_array($address->status(), [200, 302, 303], true)) {
         $assertOrFail('TC-CHK-005', false, 'shipping address saved', 'HTTP '.$address->status(), $address, 'checkout');
 
@@ -1147,7 +1197,7 @@ $runCase('TC-CHK-007', static function () use ($assertOrFail, &$checkoutStep2Pro
     );
 });
 
-$runCase('TC-CHK-008', static function () use ($assertOrFail, $http, $ctx, &$checkoutStep2Props): void {
+$runCase('TC-CHK-008', static function () use ($assertOrFail, $http, &$checkoutStep2Props): void {
     if (! $GLOBALS['placeOrder']) {
         return;
     }
@@ -1175,8 +1225,10 @@ $runCase('TC-CHK-008', static function () use ($assertOrFail, $http, $ctx, &$che
         return;
     }
     $rate = $flatRates[0];
+    // The pick names the checkout the courier page showed.
+    $pickRevision = (string) ($props['checkoutRevision'] ?? '');
     if (is_array($allocation) && count($allocation) > 1) {
-        $payload = ['rates' => []];
+        $payload = ['rates' => [], 'checkout_revision' => $pickRevision];
         foreach ($allocation as $pkg) {
             $invId = $pkg['inventory_id'];
             $opts = $byShipment[$invId] ?? $byShipment[(string) $invId] ?? [];
@@ -1186,7 +1238,7 @@ $runCase('TC-CHK-008', static function () use ($assertOrFail, $http, $ctx, &$che
         $ship = $http->request('POST', '/checkout/shipping-option', ['form' => $payload]);
     } else {
         $ship = $http->request('POST', '/checkout/shipping-option', [
-            'form' => ['service_code' => $rate['service_code']],
+            'form' => ['service_code' => $rate['service_code'], 'checkout_revision' => $pickRevision],
         ]);
     }
     if (! in_array($ship->status(), [200, 302, 303], true)) {
@@ -1194,16 +1246,46 @@ $runCase('TC-CHK-008', static function () use ($assertOrFail, $http, $ctx, &$che
 
         return;
     }
+
+    // Place order sends what the payment step shows: its checkout version
+    // and total (the goods plus the stored freight).
+    $confirm = $http->request('GET', '/checkout', ['query' => ['step' => 3]]);
+    $confirmProps = propsOf($confirm);
+    $confirmRevision = (string) ($confirmProps['checkoutRevision'] ?? '');
+    if ($confirm->status() !== 200 || $confirmRevision === '' || ! is_array($confirmProps['confirmation'] ?? null)) {
+        $assertOrFail('TC-CHK-008', false, 'payment step shows the stored courier', 'HTTP '.$confirm->status().' errors='.json_encode($confirmProps['errors'] ?? null), $confirm, 'checkout');
+
+        return;
+    }
+    $expectedTotal = (int) data_get($confirmProps, 'cartContext.total', 0) + (int) data_get($confirmProps, 'confirmation.shipping_total', 0);
+    $ordersBefore = accountOrderIds($http);
+    if ($ordersBefore === null) {
+        $assertOrFail('TC-CHK-008', false, 'account orders readable', 'cannot list orders before placing', null, 'checkout');
+
+        return;
+    }
+
     $paymentMethod = $paymentOptions[0];
     $place = $http->request('POST', '/checkout/place-order', [
-        'form' => ['payment_method_id' => $paymentMethod['id']],
+        'form' => [
+            'payment_method_id' => $paymentMethod['id'],
+            'expected_total' => $expectedTotal,
+            'checkout_revision' => $confirmRevision,
+        ],
     ]);
-    $ok = in_array($place->status(), [200, 302, 303], true) && $place->status() < 500;
-    $assertOrFail('TC-CHK-008', $ok, 'unpaid order placed', 'HTTP '.$place->status(), $place, 'checkout');
+
+    // Only the order this submit created counts: the one its success
+    // redirect names. A refused order redirects back to checkout and creates
+    // none; an order another session put on the QA account meanwhile is not
+    // named by this answer and never counts.
+    $location = (string) ($place->header('Location') ?? '');
+    $orderId = preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m) ? (int) $m[1] : null;
+    $ok = in_array($place->status(), [200, 302, 303], true) && $orderId !== null && ! in_array($orderId, $ordersBefore, true);
+    $assertOrFail('TC-CHK-008', $ok, 'new unpaid order placed', 'HTTP '.$place->status().' order_id='.json_encode($orderId).' loc='.$location, $place, 'checkout');
 });
 
 $runCase('TC-CART-010', static function () use ($assertOrFail, $http): void {
-    $clear = $http->request('DELETE', '/cart');
+    $clear = $http->request('DELETE', '/cart', ['form' => ['cart_id' => shownCartId($http)]]);
     $ok = in_array($clear->status(), [200, 302, 303], true) && $clear->status() < 500;
     $assertOrFail('TC-CART-010', $ok, 'clear cart OK', 'HTTP '.$clear->status(), $clear, 'cart');
 });

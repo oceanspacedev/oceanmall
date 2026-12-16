@@ -1,0 +1,25 @@
+# L6-09  2026-12-11T06:03:35Z
+# commit efc983f
+# database oceanmall_l6_probe (PostgreSQL 17, container oceanmall-qa-pg), app http://127.0.0.1:8168, fake Komerce http://127.0.0.1:8169
+
+13:03:37.662  setup: order ORD-20261211-000060 placed through the API with QRIS (QRISLY), QR history 90015 (fake Komerce)
+13:03:37.986  3-4, 7 RetryStarts, RetryRetrievesPrev, RetryMarksFailed: "pay again" reconciled QR 90015 (unpaid), marked it failed, and is creating a new QR (held)
+13:03:38.003  5 CustomerPays(1): the customer pays the old QR 90015: {"ok":true,"status":"PAID"}
+13:03:38.265  2, 6 StaffStarts, CancelReconciles: staff cancel read the order, Komerce says QR 90015 is paid; its MarkOrderPaid is about to lock the order (held)
+    retry: {"http":200,"payment_id":"90016","message":null}
+13:03:38.576  8-9 RetryCreatesCharge, RetryPersists: the retry saved QR 90016 and showed it to the customer
+13:03:38.594  10 CustomerPays(2): the customer pays the new QR 90016 too: {"ok":true,"status":"PAID"}
+13:03:38.889  11-13 WebhookArrives, WebhookRead, WebhookRetrieve: QRISLY calls back for 90016; the order reads unpaid; its status read-back is in flight (held)
+    staff: {"status":"processing","payment":"paid"}
+13:03:39.012  14 CancelReconcileLock: staff cancel's reconcile captured QR 90015 and marked the order paid (the cancel stops there)
+    webhook: {"http":200,"body":{"success":true,"message":"Webhook received successfully"}}
+13:03:39.102  15 WebhookLock: the callback for 90016 reached MarkOrderPaid after the order was paid
+13:03:39.112  fake Komerce calls during the replay:
+    06:03:37.947	82086	qr-status	90015	PENDING
+    06:03:37.994	82085	pay	90015	PAID
+    06:03:38.217	82078	qr-status	90015	PAID
+    06:03:38.288	82086	qr-create	90016	PENDING
+    06:03:38.584	82084	pay	90016	PAID
+    06:03:39.033	82088	qr-status	90016	PAID
+13:03:39.126  final state (charge 90016 is paid at Komerce):
+{"order":"ORD-20261211-000060","status":"processing","payment_status":"paid","price_amount":115000,"discount_id":null,"payment_ref":"90016","stock_released_at":null,"transactions":[{"ref":"90015","type":"capture","status":"success","amount":115000},{"ref":"90016","type":"initiate","status":"pending","amount":115000}],"disputes":[],"stock_movements":[{"stockable_id":125,"quantity":-1,"event":"Dipesan untuk pesanan"}],"invoice_number":"INV-202612-00003","notifications":["awaiting_payment","paid"]}

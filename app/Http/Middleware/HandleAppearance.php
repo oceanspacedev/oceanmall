@@ -20,6 +20,12 @@ class HandleAppearance
     {
         View::share('appearance', $request->cookie('appearance') ?? 'light');
 
-        return $next($request);
+        try {
+            return $next($request);
+        } finally {
+            // Reset shared view state so a visitor's theme cookie never leaks
+            // to subsequent non-web views or mailables on long-lived Octane workers.
+            View::share('appearance', 'light');
+        }
     }
 }

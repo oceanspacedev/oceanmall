@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Head, useForm, usePage } from '@inertiajs/vue3';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { BadgeCheck } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AuthTextField from '@/components/auth/auth-text-field.vue';
 import AppPageHeader from '@/components/shop/app-page-header.vue';
 import Card from '@/components/shop/card.vue';
@@ -50,6 +50,7 @@ const page = usePage();
 const cart = useCart();
 
 const selectedOptions = ref<Record<number, number>>({});
+const flatVariantId = ref<number | null>(null);
 const quantity = ref<number>(1);
 const adding = ref<boolean>(false);
 
@@ -59,10 +60,63 @@ const reviewForm = useForm({
     content: '',
     is_recommended: true,
 });
+const recommendedTouched = ref<boolean>(false);
+
+watch(
+    () => reviewForm.rating,
+    (rating) => {
+        if (!recommendedTouched.value) {
+            reviewForm.is_recommended = rating >= 3;
+        }
+    },
+);
 
 const reviewError = computed(
     () => (page.props.errors as Record<string, string>)?.review,
 );
+const reviewFlashSuccess = computed(
+    () => (page.props.flash as { success?: string } | undefined)?.success ?? null,
+);
+const isSignedIn = computed(
+    () => Boolean((page.props.auth as { user?: unknown } | undefined)?.user),
+);
+
+const reportReasons = [
+    'Spam atau iklan',
+    'Bahasa kasar atau tidak pantas',
+    'Tidak sesuai dengan produk',
+] as const;
+const reportingReviewId = ref<number | null>(null);
+const selectedReportReason = ref<string>(reportReasons[0]);
+const submittingReport = ref(false);
+
+function startReportReview(reviewId: number): void {
+    if (!isSignedIn.value) {
+        router.visit('/login');
+
+        return;
+    }
+
+    reportingReviewId.value = reportingReviewId.value === reviewId ? null : reviewId;
+    selectedReportReason.value = reportReasons[0];
+}
+
+function submitReportReview(reviewId: number): void {
+    submittingReport.value = true;
+    router.post(
+        `/shop/reviews/${reviewId}/report`,
+        { reason: selectedReportReason.value },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                reportingReviewId.value = null;
+            },
+            onFinish: () => {
+                submittingReport.value = false;
+            },
+        },
+    );
+}
 
 const reviewSort = ref<'highest' | 'newest' | 'lowest'>('highest');
 
@@ -141,6 +195,8 @@ function submitReview(): void {
         onSuccess: () => {
             reviewForm.reset('title', 'content');
             reviewForm.rating = 5;
+            reviewForm.is_recommended = true;
+            recommendedTouched.value = false;
         },
     });
 }
@@ -181,16 +237,28 @@ const hasVariants = computed<boolean>(() =>
     Boolean(props.variantOptions?.hasStructuredAttributes),
 );
 
+const hasFlatVariants = computed<boolean>(
+    () => !hasVariants.value && (props.product.variants?.length ?? 0) > 0,
+);
+
+const anyVariants = computed<boolean>(
+    () => hasVariants.value || hasFlatVariants.value,
+);
+
 const selectedVariantId = computed<number | null>(() => {
+    if (hasFlatVariants.value) {
+        return flatVariantId.value;
+    }
+
     if (!props.variantOptions || !hasVariants.value) {
-return null;
-}
+        return null;
+    }
 
     const required = props.variantOptions.productOptions.length;
 
     if (Object.keys(selectedOptions.value).length !== required) {
-return null;
-}
+        return null;
+    }
 
     const key = Object.values(selectedOptions.value)
         .sort((a, b) => a - b)
@@ -207,8 +275,26 @@ const selectedVariant = computed(() =>
         : null,
 );
 
+// Before a variant is chosen, show the lowest variant price (same rule as
+// the catalog card) instead of "Harga belum tersedia".
+const lowestVariantPrice = computed(() => {
+    const prices = (props.product.variants ?? [])
+        .flatMap((variant) => variant.prices ?? [])
+        .filter((price) => price && price.amount != null);
+
+    if (prices.length === 0) {
+        return null;
+    }
+
+    return [...prices].sort((a, b) => (a.amount ?? 0) - (b.amount ?? 0))[0];
+});
+
 const displayPrice = computed(
-    () => selectedVariant.value?.prices?.[0] ?? props.product.prices?.[0],
+    () =>
+        selectedVariant.value?.prices?.[0] ??
+        props.product.prices?.[0] ??
+        lowestVariantPrice.value ??
+        undefined,
 );
 
 const salePercentage = computed<number | null>(() => {
@@ -228,7 +314,7 @@ const salePercentage = computed<number | null>(() => {
 });
 
 const outOfStock = computed<boolean>(() => {
-    if (hasVariants.value) {
+    if (anyVariants.value) {
         if (selectedVariant.value) {
             return (
                 selectedVariant.value.stock <= 0 &&
@@ -248,46 +334,77 @@ const outOfStock = computed<boolean>(() => {
 
 const maxQuantity = computed<number>(() => {
     let maxAllowed = 10;
-    
-    if (hasVariants.value && selectedVariant.value) {
+
+    if (anyVariants.value && selectedVariant.value) {
         if (!selectedVariant.value.allow_backorder) {
             maxAllowed = Math.min(maxAllowed, selectedVariant.value.stock);
         }
-    } else if (!hasVariants.value) {
+    } else if (!anyVariants.value) {
         const stock = (props.product as { stock?: number }).stock ?? 0;
 
         if (!props.product.allow_backorder) {
             maxAllowed = Math.min(maxAllowed, stock);
         }
     }
-    
+
     return Math.max(1, maxAllowed);
+});
+
+watch(selectedVariant, (variant) => {
+    const url = variant?.thumbnail ?? variant?.images?.[0]?.url ?? null;
+
+    if (url && !url.includes('placeholder')) {
+        activeImage.value = url;
+    }
+});
+
+watch(maxQuantity, (max) => {
+    if (quantity.value > max) {
+        quantity.value = max;
+    }
 });
 
 const canAdd = computed(
     () =>
         !adding.value &&
         !outOfStock.value &&
-        !(hasVariants.value && !selectedVariantId.value),
+        !(anyVariants.value && !selectedVariantId.value),
 );
 
 const ctaLabel = computed(() => {
     if (outOfStock.value) {
-return 'Stok habis';
-}
+        return 'Stok habis';
+    }
 
     if (adding.value) {
-return 'Menambahkan…';
-}
+        return 'Menambahkan…';
+    }
 
-    if (hasVariants.value && !selectedVariantId.value) {
-return 'Pilih opsi dulu';
-}
+    if (anyVariants.value && !selectedVariantId.value) {
+        return 'Pilih opsi dulu';
+    }
 
     return 'Tambah ke keranjang';
 });
 
 function isOptionAvailable(attributeId: number, valueId: number): boolean {
+    if (props.variantOptions?.variantMap) {
+        const otherValues = Object.entries(selectedOptions.value)
+            .filter(([attrId]) => Number(attrId) !== attributeId)
+            .map(([, vId]) => vId);
+
+        if (otherValues.length > 0) {
+            const variants = Object.values(props.variantOptions.variantMap);
+
+            return variants.some(
+                (v) =>
+                    (v.stock > 0 || v.allow_backorder) &&
+                    v.values.includes(valueId) &&
+                    otherValues.every((otherId) => v.values.includes(otherId)),
+            );
+        }
+    }
+
     return (
         props.variantOptions?.availabilityMatrix[attributeId]?.[valueId] ?? true
     );
@@ -477,6 +594,37 @@ return;
                     </div>
                 </div>
 
+                <div
+                    v-else-if="hasFlatVariants && product.variants?.length"
+                    class="mt-5 flex flex-col gap-2"
+                >
+                    <Label>Varian</Label>
+                    <ToggleGroup
+                        type="single"
+                        :model-value="flatVariantId ? String(flatVariantId) : undefined"
+                        variant="outline"
+                        :spacing="2"
+                        class="flex flex-wrap"
+                        @update:model-value="
+                            (value) => {
+                                if (typeof value === 'string' && value !== '') {
+                                    flatVariantId = Number(value);
+                                }
+                            }
+                        "
+                    >
+                        <ToggleGroupItem
+                            v-for="v in product.variants"
+                            :key="v.id"
+                            :value="String(v.id)"
+                            :disabled="v.stock <= 0 && !v.allow_backorder"
+                            class="h-9 px-3 text-[13px] font-medium data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                        >
+                            {{ v.name }}
+                        </ToggleGroupItem>
+                    </ToggleGroup>
+                </div>
+
                 <div class="mt-5 hidden items-center gap-3 lg:flex">
                     <QtyStepper v-model="quantity" :min="1" :max="maxQuantity" />
 
@@ -509,6 +657,16 @@ return;
             <h2 class="text-base font-semibold tracking-tight text-foreground">
                 Ulasan pembeli
             </h2>
+
+            <Alert
+                v-if="reviewFlashSuccess"
+                variant="success"
+                class="mt-3 py-2 text-[12px]"
+            >
+                <AlertDescription class="text-[12px]">
+                    {{ reviewFlashSuccess }}
+                </AlertDescription>
+            </Alert>
 
             <UiCard
                 v-if="reviews.totalCount > 0"
@@ -649,6 +807,13 @@ return;
                                 <span class="text-[11px] text-muted-foreground">
                                     {{ formatReviewDate(review.created_at) }}
                                 </span>
+                                <button
+                                    type="button"
+                                    class="ml-auto text-[11px] font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                                    @click="startReportReview(review.id)"
+                                >
+                                    Laporkan
+                                </button>
                             </div>
                             <p
                                 v-if="review.title"
@@ -662,6 +827,42 @@ return;
                             >
                                 {{ review.content }}
                             </p>
+                            <div
+                                v-if="reportingReviewId === review.id"
+                                class="mt-2.5 flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/40 p-2.5"
+                            >
+                                <select
+                                    v-model="selectedReportReason"
+                                    class="h-8 rounded border border-border bg-background px-2 text-[12px] text-foreground"
+                                >
+                                    <option
+                                        v-for="reason in reportReasons"
+                                        :key="reason"
+                                        :value="reason"
+                                    >
+                                        {{ reason }}
+                                    </option>
+                                </select>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="destructive"
+                                    class="h-8 px-3 text-[12px]"
+                                    :disabled="submittingReport"
+                                    @click="submitReportReview(review.id)"
+                                >
+                                    {{ submittingReport ? 'Mengirim…' : 'Kirim laporan' }}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    class="h-8 px-2 text-[12px]"
+                                    @click="reportingReviewId = null"
+                                >
+                                    Batal
+                                </Button>
+                            </div>
                         </div>
                     </div>
                 </li>
@@ -734,6 +935,15 @@ return;
                             {{ reviewForm.errors.content }}
                         </p>
                     </div>
+                    <label class="inline-flex cursor-pointer items-center gap-2 text-[13px] text-foreground">
+                        <input
+                            v-model="reviewForm.is_recommended"
+                            type="checkbox"
+                            class="size-4 rounded border-border text-primary"
+                            @change="recommendedTouched = true"
+                        />
+                        Saya merekomendasikan produk ini
+                    </label>
                     <Button
                         type="submit"
                         size="xl"

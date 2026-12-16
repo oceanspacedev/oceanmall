@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import { Search } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 import AppPageHeader from '@/components/shop/app-page-header.vue';
 import Container from '@/components/shop/container.vue';
@@ -31,6 +30,8 @@ const sort = ref<string>(props.filters.sort);
 const sortOptions = [
     { value: 'latest', label: 'Terbaru' },
     { value: 'name', label: 'Nama' },
+    { value: 'price_asc', label: 'Harga terendah' },
+    { value: 'price_desc', label: 'Harga tertinggi' },
 ];
 
 const description = computed(() =>
@@ -102,7 +103,7 @@ watch(sort, (value) => {
         <EmptyState
             v-if="!products.data.length"
             title="Tidak ada produk"
-            :icon="Search"
+            illustration="catalog-empty"
         />
 
         <template v-else>

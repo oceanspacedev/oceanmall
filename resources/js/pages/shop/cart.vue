@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { ShoppingBag, Trash2 } from 'lucide-vue-next';
+import { Trash2 } from 'lucide-vue-next';
 import { computed } from 'vue';
 import AppPageHeader from '@/components/shop/app-page-header.vue';
 import Container from '@/components/shop/container.vue';
@@ -24,7 +24,13 @@ const props = defineProps<{
 }>();
 
 const page = usePage();
-const { currency, taxLabel } = useShop();
+const shopContext = useShop();
+const { taxLabel } = shopContext;
+// The cart's money in the cart's own currency: the session's zone is only
+// what browsing without a cart is priced in.
+const currency = computed(
+    () => props.cart?.currency_code ?? shopContext.currency.value,
+);
 const cartActions = useCart();
 
 const isEmpty = computed(() => !props.cart || !props.cart.lines.length);
@@ -57,12 +63,48 @@ function productSlug(
 }
 
 function lineName(purchasable: Cart['lines'][number]['purchasable']): string {
-    return 'name' in purchasable ? purchasable.name : '';
+    const ownName = 'name' in purchasable ? String(purchasable.name ?? '') : '';
+    const parentName =
+        'product' in purchasable
+            ? String((purchasable as { product?: Product }).product?.name ?? '')
+            : '';
+
+    if (parentName && ownName && parentName !== ownName) {
+        return `${parentName} — ${ownName}`;
+    }
+
+    return parentName || ownName;
+}
+
+function lineThumbnail(
+    purchasable: Cart['lines'][number]['purchasable'],
+): string | null {
+    if (
+        'thumbnail' in purchasable &&
+        typeof purchasable.thumbnail === 'string' &&
+        purchasable.thumbnail
+    ) {
+        return purchasable.thumbnail;
+    }
+
+    const ownImage = purchasable.images?.[0]?.url;
+
+    if (typeof ownImage === 'string' && ownImage) {
+        return ownImage;
+    }
+
+    if ('product' in purchasable) {
+        const parent = (purchasable as { product?: Product }).product;
+
+        return parent?.thumbnail ?? parent?.images?.[0]?.url ?? null;
+    }
+
+    return null;
 }
 
 function confirmClear(): void {
     if (window.confirm('Yakin ingin mengosongkan keranjang?')) {
-        cartActions.clear();
+        cartActions.clear(props.cart?.id ?? null);
     }
 }
 </script>
@@ -109,7 +151,7 @@ function confirmClear(): void {
             v-if="isEmpty"
             title="Keranjang masih kosong"
             description="Yuk belanja dulu, produkmu muncul di sini."
-            :icon="ShoppingBag"
+            illustration="cart-empty"
             class="py-20"
         >
             <template #action>
@@ -134,8 +176,8 @@ function confirmClear(): void {
                                 class="size-16 shrink-0 overflow-hidden rounded-md bg-muted sm:size-[72px]"
                             >
                                 <img
-                                    v-if="line.purchasable.thumbnail"
-                                    :src="line.purchasable.thumbnail"
+                                    v-if="lineThumbnail(line.purchasable)"
+                                    :src="lineThumbnail(line.purchasable)!"
                                     :alt="lineName(line.purchasable)"
                                     class="size-full object-cover object-center"
                                 />
@@ -234,7 +276,11 @@ function confirmClear(): void {
                         <CardTitle class="text-[14px]">Ringkasan</CardTitle>
                     </CardHeader>
                     <CardContent class="flex flex-col gap-3 p-4">
-                        <CouponField :coupon-code="couponCode" />
+                        <CouponField
+                            :cart-id="cart?.id ?? null"
+                            :coupon-code="couponCode"
+                            :discount-total="cartContext?.discountTotal"
+                        />
                         <dl class="flex flex-col gap-2 text-[13px]">
                             <div
                                 class="flex justify-between text-muted-foreground"

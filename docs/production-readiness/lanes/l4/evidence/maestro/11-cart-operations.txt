@@ -1,0 +1,34 @@
+Running on oceanmall_l4
+ > Flow l4-cart-continue
+Launch app "id.oceanmall.app" without stopping app... COMPLETED
+Tap on "Keranjang"... COMPLETED
+Assert that "Subtotal Rp178.000" is visible... COMPLETED
+Tap on "^Pakai$", enabled... COMPLETED
+Assert that "Kode OCEAN10 dipakai" is visible... COMPLETED
+Assert that "Hemat Rp17.800" is visible... COMPLETED
+Take screenshot l4-008-cart-coupon-rerun... COMPLETED
+Tap on "Tambah jumlah"... COMPLETED
+Assert that "Subtotal Rp267.000" is visible... COMPLETED
+Tap on "Tambah jumlah"... COMPLETED
+Assert that "Subtotal Rp356.000" is visible... COMPLETED
+Tap on "Tambah jumlah"... COMPLETED
+Assert that "Subtotal Rp445.000" is visible... COMPLETED
+Tap on "Tambah jumlah"... COMPLETED
+Assert that "Subtotal Rp534.000" is visible... COMPLETED
+Tap on "Tambah jumlah"... COMPLETED
+Assert that "Subtotal Rp623.000" is visible... COMPLETED
+Tap on "Tambah jumlah"... COMPLETED
+Assert that "Subtotal Rp712.000" is visible... FAILED
+
+Assertion is false: "Subtotal Rp712.000" is visible
+
+Assertion '"Subtotal Rp712.000" is visible' failed. Check the UI hierarchy in debug artifacts to verify the element state and properties.
+
+Possible causes:
+- Element selector may be incorrect - check if there are similar elements with slightly different names/properties.
+- Element may be temporarily unavailable due to loading state
+- This could be a real regression that needs to be addressed
+
+==== Debug output (logs & screenshots) ====
+
+/tmp/l4-maestro-cart-continue/2026-12-11_160954

@@ -12,6 +12,7 @@ import * as shop from '@/routes/shop';
 import type { Brand, Category, Collection, Product } from '@/types/shop';
 
 defineProps<{
+    latestProducts: Product[];
     featuredProducts: Product[];
     promoProducts: Product[];
     featuredCollections: Collection[];
@@ -38,7 +39,7 @@ function brandShopUrl(brandId: number): string {
     <Head title="Beranda" />
 
     <div class="pb-6">
-        <Container class="pt-3">
+        <Container class="pt-3 lg:hidden">
             <Card
                 v-if="isGuest"
                 class="border-[var(--om-navy)]/25"
@@ -154,9 +155,16 @@ function brandShopUrl(brandId: number): string {
         </section>
 
         <ProductRail
+            v-if="latestProducts.length"
+            title="Baru datang"
+            :href="shop.index.url({ query: { sort: 'latest' } })"
+            :products="latestProducts"
+        />
+
+        <ProductRail
             v-if="promoProducts.length"
             title="Promo hari ini"
-            :href="shop.index.url()"
+            :href="shop.index.url({ query: { promo: 1 } })"
             :products="promoProducts"
             tone="soft"
         />
@@ -164,7 +172,7 @@ function brandShopUrl(brandId: number): string {
         <ProductRail
             v-if="featuredProducts.length"
             title="Produk unggulan"
-            :href="shop.index.url()"
+            :href="shop.index.url({ query: { featured: 1 } })"
             :products="featuredProducts"
         />
     </div>

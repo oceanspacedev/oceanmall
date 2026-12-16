@@ -40,10 +40,12 @@ return [
         'set_default_summary' => 'Inventaris di lokasi ini tersedia untuk dijual secara online dan akan digunakan sebagai default',
         'priority_summary' => 'Nilai yang lebih rendah dipenuhi terlebih dahulu saat mengalokasikan stok di beberapa lokasi.',
         'is_default' => 'Ini adalah lokasi default Anda. Untuk mengubah apakah Anda memproses pesanan online dari lokasi ini, pilih lokasi default lain terlebih dahulu.',
-        'rajaongkir_origin' => 'Origin RajaOngkir',
-        'rajaongkir_origin_summary' => 'ID destinasi yang dipakai sebagai origin gudang saat menghitung ongkir RajaOngkir Cost dan membuat order Komerce Delivery. Kosongkan untuk diisi otomatis dari alamat lokasi.',
-        'rajaongkir_origin_id' => 'ID origin RajaOngkir',
-        'rajaongkir_origin_helper' => 'ID subdistrict dari pencarian destinasi RajaOngkir. Wajib agar checkout menampilkan tarif dari gudang ini.',
+        'shipping_origin' => 'Origin pengiriman',
+        'shipping_origin_summary' => 'Titik keberangkatan paket dari gudang ini. Koordinat dipakai kurir yang butuh titik jemput; ID origin penyedia hanya muncul saat penyedia pengiriman seperti itu aktif.',
+        'shipping_origin_id' => 'ID origin :provider',
+        'shipping_origin_helper' => 'ID area dari pencarian destinasi :provider. Wajib agar checkout menampilkan tarif :provider dari gudang ini. Kosongkan untuk diisi otomatis dari alamat lokasi.',
+        'latitude_helper' => 'Koordinat lintang gudang, untuk kurir yang butuh titik jemput. Contoh: -6.7366',
+        'longitude_helper' => 'Koordinat bujur gudang, untuk kurir yang butuh titik jemput. Contoh: 108.5414',
     ],
 
     'analytics' => [

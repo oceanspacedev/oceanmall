@@ -3,7 +3,7 @@ const { hairlineWidth } = require('nativewind/theme');
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   darkMode: 'class',
-  content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}'],
+  content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}', './lib/**/*.{ts,tsx}'],
   presets: [require('nativewind/preset')],
   theme: {
     extend: {
@@ -40,6 +40,22 @@ module.exports = {
         card: {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))',
+        },
+        om: {
+          navy: 'hsl(var(--om-navy))',
+          'navy-hover': 'hsl(var(--om-navy-hover))',
+          disabled: 'hsl(var(--om-disabled))',
+          sale: 'hsl(var(--om-sale))',
+          'sale-soft': 'hsl(var(--om-sale-soft))',
+          success: 'hsl(var(--om-success))',
+          'success-soft': 'hsl(var(--om-success-soft))',
+          warning: 'hsl(var(--om-warning))',
+          'warning-soft': 'hsl(var(--om-warning-soft))',
+          surface: 'hsl(var(--om-surface))',
+          'navy-soft': 'hsl(var(--om-navy-soft))',
+          'sale-text': 'hsl(var(--om-sale-text))',
+          star: 'hsl(var(--om-star))',
+          'star-empty': 'hsl(var(--om-star-empty))',
         },
       },
       borderRadius: {

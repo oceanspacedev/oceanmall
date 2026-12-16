@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ShoppingBag } from 'lucide-vue-next';
 import { computed } from 'vue';
 import OrderStatusBadge from '@/components/account/order-status-badge.vue';
 import EmptyState from '@/components/shop/empty-state.vue';
@@ -19,10 +18,17 @@ type OrderItem = {
     sku: string | null;
     quantity: number;
     unit_price_amount: number;
+    thumbnail_url?: string | null;
+    product_slug?: string | null;
     product?: {
         slug?: string;
         thumbnail?: string | null;
         images?: Array<{ url: string }>;
+        product?: {
+            slug?: string;
+            thumbnail?: string | null;
+            images?: Array<{ url: string }>;
+        } | null;
     } | null;
 };
 
@@ -44,6 +50,7 @@ type Order = {
     status: string;
     payment_status: string;
     shipping_status: string;
+    payment_method?: { id: number; slug: string } | null;
     shipping_address: Address | null;
     items: OrderItem[];
 };
@@ -63,7 +70,10 @@ const props = defineProps<{
 
 const tabs = [
     { value: 'all', label: 'Semua' },
-    { value: 'not-shipped', label: 'Belum dikirim' },
+    { value: 'unpaid', label: 'Belum bayar' },
+    { value: 'processing', label: 'Diproses' },
+    { value: 'shipped', label: 'Dikirim' },
+    { value: 'completed', label: 'Selesai' },
     { value: 'cancelled', label: 'Dibatalkan' },
 ];
 
@@ -86,13 +96,29 @@ function formatDate(value: string): string {
 }
 
 function itemThumbnail(item: OrderItem): string | null {
-    return item.product?.thumbnail ?? item.product?.images?.[0]?.url ?? null;
+    return (
+        item.thumbnail_url ??
+        item.product?.thumbnail ??
+        item.product?.images?.[0]?.url ??
+        item.product?.product?.thumbnail ??
+        item.product?.product?.images?.[0]?.url ??
+        null
+    );
+}
+
+function itemProductSlug(item: OrderItem): string | null {
+    return (
+        item.product_slug ??
+        item.product?.slug ??
+        item.product?.product?.slug ??
+        null
+    );
 }
 
 function shippingLabel(order: Order): string {
     if (order.shipping_status === 'delivered') {
-return 'Terkirim';
-}
+        return 'Terkirim';
+    }
 
     if (
         order.shipping_status === 'shipped' ||
@@ -108,13 +134,18 @@ return 'Terkirim';
         return 'Dikembalikan';
     }
 
-    if (order.status === 'cancelled') {
-return 'Dibatalkan';
-}
-
     if (order.status === 'completed') {
-return 'Selesai';
-}
+        return 'Selesai';
+    }
+
+    if (
+        (order.payment_status === 'pending' ||
+            order.payment_status === 'authorized') &&
+        order.shipping_status === 'unfulfilled' &&
+        order.payment_method?.slug !== 'cod'
+    ) {
+        return 'Menunggu pembayaran';
+    }
 
     return 'Diproses';
 }
@@ -149,7 +180,7 @@ return 'Selesai';
         v-if="!orders.data.length"
         title="Belum ada pesanan"
         description="Pesananmu akan muncul di sini setelah checkout."
-        :icon="ShoppingBag"
+        illustration="orders-empty"
         class="mt-10"
     >
         <template #action>
@@ -189,9 +220,6 @@ return 'Selesai';
 
                 <CardContent class="px-3.5 py-3">
                     <div class="flex flex-wrap items-center gap-2">
-                        <p class="text-[13px] font-semibold text-foreground">
-                            {{ shippingLabel(order) }}
-                        </p>
                         <template v-if="order.status === 'cancelled'">
                             <OrderStatusBadge
                                 :status="order.status"
@@ -199,6 +227,11 @@ return 'Selesai';
                             />
                         </template>
                         <template v-else>
+                            <p
+                                class="text-[13px] font-semibold text-foreground"
+                            >
+                                {{ shippingLabel(order) }}
+                            </p>
                             <OrderStatusBadge
                                 :status="order.payment_status"
                                 type="payment"
@@ -229,10 +262,10 @@ return 'Selesai';
                             </div>
                             <div class="min-w-0 flex-1">
                                 <Link
-                                    v-if="item.product?.slug"
+                                    v-if="itemProductSlug(item)"
                                     :href="
                                         shop.product.url({
-                                            product: item.product.slug,
+                                            product: itemProductSlug(item)!,
                                         })
                                     "
                                     class="line-clamp-2 text-[13px] font-medium text-foreground"

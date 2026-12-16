@@ -1,0 +1,31 @@
+# maestro test 02-register  2026-12-11 12:59:54 WIB
+Running on oceanmall_l4
+ > Flow L4-004 Register a new account from the Akun tab
+Launch app "id.oceanmall.app"... COMPLETED
+Assert that "Akun" is visible... COMPLETED
+Tap on "Akun"... COMPLETED
+Tap on "Daftar"... COMPLETED
+Assert that "Buat akun baru" is visible... COMPLETED
+Tap on "Contoh: Budi"... COMPLETED
+Input text ${FIRST_NAME}... COMPLETED
+Tap on "Contoh: Santoso"... COMPLETED
+Input text ${LAST_NAME}... COMPLETED
+Tap on "contoh@email.com"... COMPLETED
+Input text ${EMAIL}... COMPLETED
+Tap on "0812 3456 7890"... COMPLETED
+Input text ${PHONE}... COMPLETED
+Hide Keyboard... COMPLETED
+Scrolling DOWN until "Buat kata sandi yang kuat" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Buat kata sandi yang kuat"... COMPLETED
+Input text ${PASSWORD}... COMPLETED
+Hide Keyboard... COMPLETED
+Scrolling DOWN until "Ketik ulang kata sandi" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Ketik ulang kata sandi"... COMPLETED
+Input text ${PASSWORD}... COMPLETED
+Hide Keyboard... COMPLETED
+Take screenshot l4-004-register-form... COMPLETED
+Scrolling DOWN until "Daftar", enabled is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Daftar", enabled... COMPLETED
+Assert that "Akunmu sudah aktif.*" is visible... COMPLETED
+Take screenshot l4-004-registered... COMPLETED
+exit=0

@@ -2,8 +2,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import OrderStatusBadge from '@/components/account/order-status-badge.vue';
-import KomercePaymentPanel from '@/components/shop/komerce-payment-panel.vue';
-import type { KomercePaymentInstructions } from '@/components/shop/komerce-payment-panel.vue';
+import PaymentActionPanel from '@/components/shop/payment-action-panel.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
     Breadcrumb,
@@ -22,10 +21,19 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import {
+    usePaymentCountdown,
+    usePaymentStatusPolling,
+} from '@/composables/usePaymentDeadline';
 import { formatMoney } from '@/lib/format';
+import {
+    expiredPaymentMessage,
+    paymentActionDeadline,
+} from '@/lib/payment-deadline';
 import { dashboard } from '@/routes';
 import { orders as accountOrders } from '@/routes/account';
 import * as shop from '@/routes/shop';
+import type { PaymentAction } from '@/types/shop';
 
 type OrderShipping = {
     price?: number | null;
@@ -38,10 +46,17 @@ type OrderItem = {
     sku: string | null;
     quantity: number;
     unit_price_amount: number;
+    thumbnail_url?: string | null;
+    product_slug?: string | null;
     product?: {
         slug?: string;
         thumbnail?: string | null;
         images?: Array<{ url: string }>;
+        product?: {
+            slug?: string;
+            thumbnail?: string | null;
+            images?: Array<{ url: string }>;
+        } | null;
     } | null;
 };
 
@@ -82,6 +97,7 @@ type Shipment = {
     id: number;
     inventory_name: string | null;
     status: string;
+    is_superseded?: boolean;
     awb: string | null;
     tracking_number: string | null;
     carrier: string | null;
@@ -89,14 +105,53 @@ type Shipment = {
     carrier_logo?: string | null;
     cost: number;
     currency: string;
+    can_track?: boolean;
     tracking_history: TrackingEvent[];
+};
+
+type PaymentProofItem = {
+    id: number;
+    status: string;
+    original_name: string;
+    sender_name?: string | null;
+    sender_bank?: string | null;
+    transfer_amount?: number | null;
+    verification_notes?: string | null;
+    created_at?: string | null;
+    file_url: string;
+};
+
+type ReturnRequestItem = {
+    id: number;
+    status: string;
+    reason: string;
+    description?: string | null;
+    items: Array<{ order_item_id: number; name?: string; qty: number }>;
+    resolution_notes?: string | null;
+    evidence_urls: string[];
+    created_at?: string | null;
 };
 
 const props = defineProps<{
     order: Order;
     shipments: Shipment[];
-    komercePayment?: KomercePaymentInstructions | null;
+    paymentAction?: PaymentAction | null;
     canRetryPayment?: boolean;
+    canCancel?: boolean;
+    canRequestReturn?: boolean;
+    canUploadPaymentProof?: boolean;
+    isCod?: boolean;
+    paymentProofs?: PaymentProofItem[];
+    returnRequests?: ReturnRequestItem[];
+    refundedTotal?: number;
+    summary?: {
+        subtotal: number;
+        discount: number;
+        tax: number;
+        tax_inclusive: boolean;
+        shipping: number;
+        total: number;
+    };
 }>();
 
 const page = usePage();
@@ -104,29 +159,151 @@ const paymentError = computed(
     () => (page.props.errors as Record<string, string> | undefined)?.payment,
 );
 const retryingPayment = ref(false);
-const checkingPayment = ref(false);
-const shippingPrice =
-    props.shipments.length > 0
-        ? props.shipments.reduce((sum, s) => sum + s.cost, 0)
-        : (props.order.shipping_option?.price ?? 0);
-const itemsTotal =
-    props.order.price_amount - (props.order.tax_amount ?? 0) - shippingPrice;
+// Online payment step is pending (manual / COD orders show an offline info card instead).
+const pendingPayment = computed<PaymentAction | null>(() =>
+    props.paymentAction && props.paymentAction.kind !== 'none'
+        ? props.paymentAction
+        : null,
+);
+const paymentDeadline = computed(() =>
+    paymentActionDeadline(pendingPayment.value),
+);
+const paymentCountdown = usePaymentCountdown(() => paymentDeadline.value);
+const paymentNeedsRenewal = computed<boolean>(() => {
+    const action = pendingPayment.value;
 
+    if (!action) {
+        return true;
+    }
+
+    const data = action.data ?? {};
+
+    if (action.kind === 'redirect') {
+        const url = data.url;
+
+        if (typeof url !== 'string' || url.trim() === '') {
+            return true;
+        }
+    } else if (action.kind === 'instructions' || action.kind === 'qr') {
+        const hasPayload =
+            (typeof data.virtual_account_number === 'string' &&
+                data.virtual_account_number.trim() !== '') ||
+            (typeof data.qris_string === 'string' &&
+                data.qris_string.trim() !== '') ||
+            (typeof data.payment_url === 'string' &&
+                data.payment_url.trim() !== '');
+
+        if (!hasPayload) {
+            return true;
+        }
+    } else if (action.kind === 'client_secret') {
+        const secret = data.client_secret;
+
+        if (typeof secret !== 'string' || secret.trim() === '') {
+            return true;
+        }
+    }
+
+    return paymentCountdown.value?.expired ?? false;
+});
+const offlinePayment = computed<PaymentAction | null>(() =>
+    props.order.status !== 'cancelled' &&
+    props.order.payment_status !== 'paid' &&
+    props.paymentAction?.kind === 'none'
+        ? props.paymentAction
+        : null,
+);
+const offlinePaymentTitle = computed<string | null>(() => {
+    const title = offlinePayment.value?.data?.title;
+
+    return typeof title === 'string' && title.trim() !== ''
+        ? title.trim()
+        : null;
+});
+// Instructions / QR are confirmed by the provider: offer a status check.
+const canCheckStatus = computed(
+    () =>
+        props.paymentAction?.kind === 'instructions' ||
+        props.paymentAction?.kind === 'qr' ||
+        props.paymentAction?.kind === 'redirect',
+);
+const checkingPayment = ref(false);
+let recheckQueued = false;
+const shippingPrice = computed(
+    () =>
+        props.summary?.shipping ??
+        (props.shipments.length > 0
+            ? props.shipments.reduce((sum, s) => sum + s.cost, 0)
+            : (props.order.shipping_option?.price ?? 0)),
+);
+const itemsTotal = computed(
+    () =>
+        props.summary?.subtotal ??
+        props.order.price_amount -
+            (props.order.tax_amount ?? 0) -
+            shippingPrice.value,
+);
+const cancellingOrder = ref(false);
+const cancelReason = ref('');
+const showCancelForm = ref(false);
+const cancelError = ref<string | null>(null);
+
+const proofFile = ref<File | null>(null);
+const proofSenderName = ref('');
+const proofSenderBank = ref('');
+const proofAmount = ref<number | ''>(props.order.price_amount);
+const uploadingProof = ref(false);
+const proofError = ref<string | null>(null);
+
+const showReturnForm = ref(false);
+const returnReason = ref('Barang rusak / cacat');
+const returnDescription = ref('');
+const returnEvidence = ref<File[]>([]);
+const returnSubmitting = ref(false);
+const returnError = ref<string | null>(null);
+const returnQuantities = ref<Record<number, number>>(
+    Object.fromEntries(
+        props.order.items.map((item) => [item.id, item.quantity]),
+    ),
+);
+
+const flashError = computed(() => {
+    const flash = page.props.flash as
+        { error?: string; info?: string; success?: string } | undefined;
+
+    return flash?.error ?? null;
+});
 const flashInfo = computed(() => {
     const flash = page.props.flash as
-        { info?: string; success?: string } | undefined;
+        { error?: string; info?: string; success?: string } | undefined;
 
     return flash?.info ?? null;
 });
 const flashSuccess = computed(() => {
     const flash = page.props.flash as
-        { info?: string; success?: string } | undefined;
+        { error?: string; info?: string; success?: string } | undefined;
 
     return flash?.success ?? null;
 });
 
 function thumbnail(item: OrderItem): string | null {
-    return item.product?.thumbnail ?? item.product?.images?.[0]?.url ?? null;
+    return (
+        item.thumbnail_url ??
+        item.product?.thumbnail ??
+        item.product?.images?.[0]?.url ??
+        item.product?.product?.thumbnail ??
+        item.product?.product?.images?.[0]?.url ??
+        null
+    );
+}
+
+function itemProductSlug(item: OrderItem): string | null {
+    return (
+        item.product_slug ??
+        item.product?.slug ??
+        item.product?.product?.slug ??
+        null
+    );
 }
 
 function formatDate(value: string): string {
@@ -137,10 +314,40 @@ function formatDate(value: string): string {
     });
 }
 
+// Same customer wording as the app (mobile/lib/format.ts STATUS_LABELS).
+const SHIPMENT_STATUS_LABELS: Record<string, string> = {
+    pending: 'Menunggu',
+    labeled: 'Menunggu penjemputan',
+    picked_up: 'Dijemput kurir',
+    in_transit: 'Dalam perjalanan',
+    delivered: 'Tiba di tujuan',
+    delivery_failed: 'Pengiriman gagal',
+    returned: 'Dikembalikan',
+    cancelled: 'Dibatalkan',
+};
+
+const PROOF_STATUS_LABELS: Record<string, string> = {
+    pending: 'Menunggu verifikasi',
+    approved: 'Disetujui',
+    rejected: 'Ditolak',
+};
+
+const RETURN_STATUS_LABELS: Record<string, string> = {
+    requested: 'Diajukan',
+    approved: 'Disetujui',
+    rejected: 'Ditolak',
+    received: 'Diterima toko',
+    restocked: 'Diterima toko',
+    refunded: 'Dana dikembalikan',
+};
+
 function formatShipmentStatus(value: string): string {
-    return value
-        .replace(/[-_]/g, ' ')
-        .replace(/\b\w/g, (letter) => letter.toUpperCase());
+    return (
+        SHIPMENT_STATUS_LABELS[value.toLowerCase()] ??
+        value
+            .replace(/[-_]/g, ' ')
+            .replace(/\b\w/g, (letter) => letter.toUpperCase())
+    );
 }
 
 function shipmentCarrierService(shipment: Shipment): string | null {
@@ -154,13 +361,30 @@ const trackingError = ref<{ id: number; message: string } | null>(null);
 const confirmingReceived = ref(false);
 const receivedError = ref<string | null>(null);
 
-const canConfirmReceived =
-    props.order.status !== 'cancelled' &&
-    props.order.status !== 'completed' &&
-    props.order.payment_status === 'paid' &&
-    props.shipments.some((shipment) =>
-        Boolean(shipment.awb || shipment.tracking_number),
+const canConfirmReceived = computed(() => {
+    const live = props.shipments.filter(
+        (shipment) =>
+            shipment.status.toLowerCase() !== 'cancelled' &&
+            !shipment.is_superseded,
     );
+
+    return (
+        props.order.status !== 'cancelled' &&
+        props.order.status !== 'completed' &&
+        props.order.shipping_status !== 'delivered' &&
+        (props.order.payment_status === 'paid' || Boolean(props.isCod)) &&
+        live.length > 0 &&
+        live.some(
+            (shipment) => shipment.status.toLowerCase() !== 'delivered',
+        ) &&
+        live.every(
+            (shipment) =>
+                shipment.status.toLowerCase() !== 'returned' &&
+                shipment.status.toLowerCase() !== 'delivery_failed' &&
+                Boolean(shipment.awb || shipment.tracking_number),
+        )
+    );
+});
 
 function trackShipment(shipment: Shipment): void {
     trackingShipmentId.value = shipment.id;
@@ -219,15 +443,140 @@ function retryPayment(): void {
     );
 }
 
-function syncPayment(): void {
+function syncPayment(silent = false): void {
+    if (checkingPayment.value) {
+        // The running check may have asked the provider before this moment (the buyer can pay
+        // in another app meanwhile), so ask again once it is done.
+        recheckQueued = recheckQueued || silent;
+
+        return;
+    }
+
     checkingPayment.value = true;
     router.post(
         `/account/orders/${props.order.id}/sync-payment`,
-        {},
+        { silent: silent ? 1 : 0 },
         {
             preserveScroll: true,
-            onFinish: () => {
+            // An automatic check keeps the page (open forms, polling) as it is.
+            preserveState: silent,
+            onFinish: (visit) => {
                 checkingPayment.value = false;
+                // A cancelled or interrupted check means the buyer moved on (retry, another page).
+                const recheck =
+                    recheckQueued && !visit.cancelled && !visit.interrupted;
+                recheckQueued = false;
+
+                if (recheck) {
+                    syncPayment(true);
+                }
+            },
+        },
+    );
+}
+
+usePaymentStatusPolling(
+    () => syncPayment(true),
+    () => pendingPayment.value !== null && canCheckStatus.value,
+    () => paymentDeadline.value,
+);
+
+function cancelOrder(): void {
+    cancellingOrder.value = true;
+    cancelError.value = null;
+    router.post(
+        `/account/orders/${props.order.id}/cancel`,
+        { reason: cancelReason.value || null },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                showCancelForm.value = false;
+            },
+            onError: (errors) => {
+                cancelError.value =
+                    errors.cancel ?? 'Gagal membatalkan pesanan.';
+            },
+            onFinish: () => {
+                cancellingOrder.value = false;
+            },
+        },
+    );
+}
+
+function submitPaymentProof(): void {
+    if (!proofFile.value) {
+        proofError.value = 'Pilih file bukti transfer terlebih dahulu.';
+
+        return;
+    }
+
+    uploadingProof.value = true;
+    proofError.value = null;
+    router.post(
+        `/account/orders/${props.order.id}/payment-proof`,
+        {
+            proof: proofFile.value,
+            sender_name: proofSenderName.value || null,
+            sender_bank: proofSenderBank.value || null,
+            transfer_amount: proofAmount.value || null,
+        },
+        {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                proofFile.value = null;
+            },
+            onError: (errors) => {
+                proofError.value =
+                    errors.proof ?? 'Gagal mengunggah bukti transfer.';
+            },
+            onFinish: () => {
+                uploadingProof.value = false;
+            },
+        },
+    );
+}
+
+function submitReturn(): void {
+    const items = props.order.items
+        .map((item) => ({
+            order_item_id: item.id,
+            qty: Number(returnQuantities.value[item.id] ?? 0),
+        }))
+        .filter((row) => row.qty > 0);
+
+    if (!items.length) {
+        returnError.value = 'Pilih minimal satu item untuk diretur.';
+
+        return;
+    }
+
+    returnSubmitting.value = true;
+    returnError.value = null;
+    router.post(
+        `/account/orders/${props.order.id}/returns`,
+        {
+            reason: returnReason.value,
+            description: returnDescription.value || null,
+            items,
+            evidence: returnEvidence.value,
+        },
+        {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                showReturnForm.value = false;
+                returnEvidence.value = [];
+                returnDescription.value = '';
+            },
+            onError: (errors) => {
+                returnError.value =
+                    errors.return ??
+                    Object.values(errors)[0] ??
+                    'Gagal mengajukan retur.';
+            },
+            onFinish: () => {
+                returnSubmitting.value = false;
             },
         },
     );
@@ -268,109 +617,161 @@ function syncPayment(): void {
         </p>
     </div>
 
-    <div class="mt-6 flex flex-wrap gap-2">
-        <template v-if="order.status === 'cancelled'">
-            <OrderStatusBadge :status="order.status" type="order" />
-        </template>
-        <template v-else>
-            <OrderStatusBadge :status="order.payment_status" type="payment" />
-            <OrderStatusBadge :status="order.shipping_status" type="shipping" />
-        </template>
+    <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap gap-2">
+            <template v-if="order.status === 'cancelled'">
+                <OrderStatusBadge :status="order.status" type="order" />
+            </template>
+            <template v-else>
+                <OrderStatusBadge
+                    :status="order.payment_status"
+                    type="payment"
+                />
+                <OrderStatusBadge
+                    :status="order.shipping_status"
+                    type="shipping"
+                />
+            </template>
+        </div>
+        <Button variant="outline" size="sm" as-child>
+            <a
+                :href="`/account/orders/${order.id}/invoice?download=1`"
+                download
+            >
+                Cetak Invoice
+            </a>
+        </Button>
     </div>
 
     <Alert
-        v-if="flashSuccess && !(komercePayment || canRetryPayment)"
+        v-if="flashError && !paymentError"
+        variant="destructive"
+        class="mt-5"
+    >
+        <AlertDescription>{{ flashError }}</AlertDescription>
+    </Alert>
+
+    <Alert
+        v-if="paymentError && !(pendingPayment || canRetryPayment)"
+        variant="destructive"
+        class="mt-5"
+    >
+        <AlertDescription>{{ paymentError }}</AlertDescription>
+    </Alert>
+
+    <Alert
+        v-if="flashSuccess && !(pendingPayment || canRetryPayment)"
         variant="success"
         class="mt-5"
     >
         <AlertDescription>{{ flashSuccess }}</AlertDescription>
     </Alert>
 
-    <Card
-        v-if="komercePayment || canRetryPayment"
-        class="mt-5 gap-0 overflow-hidden py-0 shadow-none"
+    <div
+        v-if="pendingPayment || canRetryPayment"
+        class="mt-5 flex flex-col gap-3"
     >
-        <div
-            class="border-b border-[var(--om-warning)]/20 bg-[var(--om-warning-soft)] px-4 py-3"
+        <Alert
+            v-if="paymentError"
+            variant="destructive"
+            class="py-2 text-[12px]"
         >
-            <h3 class="text-[13px] font-semibold text-[var(--om-warning)]">
+            <AlertDescription>{{ paymentError }}</AlertDescription>
+        </Alert>
+        <Alert v-else-if="flashInfo" variant="info" class="py-2 text-[12px]">
+            <AlertDescription>{{ flashInfo }}</AlertDescription>
+        </Alert>
+        <Alert
+            v-else-if="flashSuccess"
+            variant="success"
+            class="py-2 text-[12px]"
+        >
+            <AlertDescription>{{ flashSuccess }}</AlertDescription>
+        </Alert>
+
+        <PaymentActionPanel
+            v-if="pendingPayment"
+            :action="pendingPayment"
+            :expired-message="expiredPaymentMessage(Boolean(canRetryPayment))"
+        />
+        <section
+            v-else
+            class="flex flex-col gap-2 rounded-xl border border-border bg-card p-5"
+        >
+            <h3 class="text-[14px] font-semibold text-foreground">
                 Menunggu pembayaran
             </h3>
-            <p class="mt-0.5 text-[11px] text-[var(--om-warning)]/80">
-                Bayar dulu supaya pesanan bisa diproses & dikirim.
-            </p>
-        </div>
-        <CardContent class="flex flex-col gap-3 p-3.5">
-            <Alert
-                v-if="paymentError"
-                variant="destructive"
-                class="py-2 text-[12px]"
-            >
-                <AlertDescription>{{ paymentError }}</AlertDescription>
-            </Alert>
-            <Alert
-                v-else-if="flashInfo"
-                variant="info"
-                class="py-2 text-[12px]"
-            >
-                <AlertDescription>{{ flashInfo }}</AlertDescription>
-            </Alert>
-            <Alert
-                v-else-if="flashSuccess"
-                variant="success"
-                class="py-2 text-[12px]"
-            >
-                <AlertDescription>{{ flashSuccess }}</AlertDescription>
-            </Alert>
-            <KomercePaymentPanel
-                v-if="komercePayment"
-                :payment="komercePayment"
-            />
-            <p
-                v-else-if="canRetryPayment"
-                class="text-[13px] text-muted-foreground"
-            >
+            <p class="text-[13px] text-muted-foreground">
                 Instruksi pembayaran belum siap. Ketuk tombol di bawah untuk
                 membuatnya.
             </p>
-            <div class="flex flex-col gap-2 sm:flex-row">
-                <Button
-                    v-if="komercePayment"
-                    type="button"
-                    size="xl"
-                    class="flex-1"
-                    :disabled="checkingPayment"
-                    @click="syncPayment"
-                >
-                    {{
-                        checkingPayment
-                            ? 'Mengecek…'
-                            : 'Sudah bayar? Cek status'
-                    }}
-                </Button>
-                <Button
-                    v-if="canRetryPayment"
-                    type="button"
-                    variant="outline"
-                    size="xl"
-                    class="flex-1"
-                    :disabled="retryingPayment"
-                    @click="retryPayment"
-                >
-                    {{
-                        retryingPayment
-                            ? 'Memproses…'
-                            : komercePayment
-                              ? 'Buat ulang pembayaran'
-                              : 'Bayar sekarang'
-                    }}
-                </Button>
-            </div>
-        </CardContent>
-    </Card>
+        </section>
 
-    <div v-if="canConfirmReceived" class="mt-4">
+        <div class="flex flex-col gap-2 sm:flex-row">
+            <Button
+                v-if="canCheckStatus"
+                type="button"
+                size="xl"
+                :variant="
+                    canRetryPayment && paymentNeedsRenewal
+                        ? 'outline'
+                        : 'default'
+                "
+                class="flex-1 rounded-lg"
+                :disabled="checkingPayment"
+                @click="syncPayment()"
+            >
+                {{ checkingPayment ? 'Mengecek…' : 'Sudah bayar? Cek status' }}
+            </Button>
+            <Button
+                v-if="canRetryPayment && paymentNeedsRenewal"
+                type="button"
+                size="xl"
+                class="flex-1 rounded-lg"
+                :disabled="retryingPayment"
+                @click="retryPayment"
+            >
+                {{
+                    retryingPayment
+                        ? 'Memproses…'
+                        : pendingPayment
+                          ? 'Buat ulang pembayaran'
+                          : 'Bayar sekarang'
+                }}
+            </Button>
+        </div>
+    </div>
+
+    <section
+        v-else-if="offlinePayment"
+        class="mt-5 flex flex-col gap-3 rounded-xl border border-border bg-card p-5"
+    >
+        <div>
+            <h3 class="text-[14px] font-semibold text-foreground">
+                Informasi pembayaran
+            </h3>
+            <p
+                v-if="offlinePaymentTitle"
+                class="mt-0.5 text-[12px] text-muted-foreground"
+            >
+                {{ offlinePaymentTitle }}
+            </p>
+        </div>
+        <PaymentActionPanel :action="offlinePayment" />
+    </section>
+
+    <div
+        v-if="
+            canConfirmReceived ||
+            canCancel ||
+            canRequestReturn ||
+            (order.shipping_status === 'delivered' &&
+                order.status !== 'completed')
+        "
+        class="mt-4 flex flex-wrap items-center gap-3"
+    >
         <Button
+            v-if="canConfirmReceived"
             type="button"
             size="xl"
             :disabled="confirmingReceived"
@@ -378,13 +779,292 @@ function syncPayment(): void {
         >
             {{ confirmingReceived ? 'Memproses…' : 'Tandai sudah diterima' }}
         </Button>
-        <p v-if="receivedError" class="mt-2 text-sm text-destructive">
-            {{ receivedError }}
-        </p>
+        <Button
+            v-if="canCancel"
+            type="button"
+            variant="outline"
+            size="default"
+            @click="showCancelForm = !showCancelForm"
+        >
+            Batalkan pesanan
+        </Button>
+        <Button
+            v-if="canRequestReturn"
+            type="button"
+            variant="outline"
+            size="default"
+            @click="showReturnForm = !showReturnForm"
+        >
+            Ajukan retur
+        </Button>
     </div>
+    <Alert
+        v-if="
+            order.shipping_status === 'delivered' &&
+            order.status !== 'completed'
+        "
+        variant="info"
+        class="mt-4 py-2 text-[12px]"
+    >
+        <AlertDescription>
+            Paket sudah diterima · Menunggu konfirmasi penyelesaian pembayaran
+            oleh toko.
+        </AlertDescription>
+    </Alert>
+    <p v-if="receivedError" class="mt-2 text-sm text-destructive">
+        {{ receivedError }}
+    </p>
+
+    <Card
+        v-if="showCancelForm && canCancel"
+        class="mt-4 gap-0 py-0 shadow-none"
+    >
+        <CardContent class="space-y-3 p-4">
+            <p class="text-sm font-medium text-foreground">
+                Konfirmasi pembatalan pesanan
+            </p>
+            <input
+                v-model="cancelReason"
+                type="text"
+                placeholder="Alasan pembatalan (opsional)"
+                class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+            />
+            <p v-if="cancelError" class="text-sm text-destructive">
+                {{ cancelError }}
+            </p>
+            <div class="flex gap-2">
+                <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    :disabled="cancellingOrder"
+                    @click="cancelOrder"
+                >
+                    {{
+                        cancellingOrder
+                            ? 'Membatalkan…'
+                            : 'Ya, batalkan pesanan'
+                    }}
+                </Button>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    @click="showCancelForm = false"
+                    >Tutup</Button
+                >
+            </div>
+        </CardContent>
+    </Card>
+
+    <Card
+        v-if="canUploadPaymentProof || (paymentProofs?.length ?? 0) > 0"
+        class="mt-5 gap-0 py-0 shadow-none"
+    >
+        <CardHeader class="p-4 pb-2">
+            <CardTitle class="text-sm">Bukti Transfer Bank Manual</CardTitle>
+        </CardHeader>
+        <CardContent class="space-y-4 p-4 pt-2">
+            <div v-if="paymentProofs?.length" class="space-y-2">
+                <div
+                    v-for="proof in paymentProofs"
+                    :key="proof.id"
+                    class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs"
+                >
+                    <div>
+                        <p class="font-medium">
+                            {{ proof.original_name }} ·
+                            {{
+                                PROOF_STATUS_LABELS[proof.status] ??
+                                proof.status
+                            }}
+                        </p>
+                        <p
+                            v-if="proof.verification_notes"
+                            class="text-muted-foreground"
+                        >
+                            {{ proof.verification_notes }}
+                        </p>
+                    </div>
+                    <a
+                        :href="proof.file_url"
+                        target="_blank"
+                        class="text-primary underline"
+                        >Lihat bukti</a
+                    >
+                </div>
+            </div>
+            <form
+                v-if="canUploadPaymentProof"
+                class="grid gap-3 sm:grid-cols-2"
+                @submit.prevent="submitPaymentProof"
+            >
+                <input
+                    v-model="proofSenderBank"
+                    type="text"
+                    placeholder="Bank pengirim (mis. BCA)"
+                    class="rounded-md border border-border bg-background px-3 py-2 text-sm"
+                />
+                <input
+                    v-model="proofSenderName"
+                    type="text"
+                    placeholder="Nama pemilik rekening"
+                    class="rounded-md border border-border bg-background px-3 py-2 text-sm"
+                />
+                <input
+                    v-model.number="proofAmount"
+                    type="number"
+                    placeholder="Nominal transfer"
+                    class="rounded-md border border-border bg-background px-3 py-2 text-sm"
+                />
+                <input
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,.pdf"
+                    class="text-sm"
+                    @change="
+                        (e) =>
+                            (proofFile =
+                                (e.target as HTMLInputElement).files?.[0] ??
+                                null)
+                    "
+                />
+                <p
+                    v-if="proofError"
+                    class="text-sm text-destructive sm:col-span-2"
+                >
+                    {{ proofError }}
+                </p>
+                <div class="sm:col-span-2">
+                    <Button type="submit" size="sm" :disabled="uploadingProof">
+                        {{
+                            uploadingProof
+                                ? 'Mengunggah…'
+                                : 'Unggah bukti transfer'
+                        }}
+                    </Button>
+                </div>
+            </form>
+        </CardContent>
+    </Card>
+
+    <Card
+        v-if="showReturnForm || (returnRequests?.length ?? 0) > 0"
+        class="mt-5 gap-0 py-0 shadow-none"
+    >
+        <CardHeader class="p-4 pb-2">
+            <CardTitle class="text-sm">Retur / Garansi (RMA)</CardTitle>
+        </CardHeader>
+        <CardContent class="space-y-4 p-4 pt-2">
+            <div v-if="returnRequests?.length" class="space-y-2">
+                <div
+                    v-for="ret in returnRequests"
+                    :key="ret.id"
+                    class="rounded-md border border-border px-3 py-2 text-xs"
+                >
+                    <p class="font-medium">
+                        RMA #{{ ret.id }} · {{ ret.reason }} ({{
+                            RETURN_STATUS_LABELS[ret.status] ?? ret.status
+                        }})
+                    </p>
+                    <p
+                        v-if="ret.resolution_notes"
+                        class="text-muted-foreground"
+                    >
+                        {{ ret.resolution_notes }}
+                    </p>
+                    <ul
+                        v-if="ret.evidence_urls.length"
+                        class="mt-1 flex flex-wrap gap-2"
+                    >
+                        <li
+                            v-for="(url, index) in ret.evidence_urls"
+                            :key="url"
+                        >
+                            <a
+                                :href="url"
+                                target="_blank"
+                                rel="noopener"
+                                class="text-primary underline"
+                                >Bukti retur {{ index + 1 }}</a
+                            >
+                        </li>
+                    </ul>
+                </div>
+            </div>
+            <div
+                v-if="showReturnForm && canRequestReturn"
+                class="space-y-3 border-t border-border pt-3"
+            >
+                <input
+                    v-model="returnReason"
+                    type="text"
+                    placeholder="Alasan retur"
+                    class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+                />
+                <textarea
+                    v-model="returnDescription"
+                    rows="2"
+                    placeholder="Jelaskan kondisi barang"
+                    class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+                />
+                <div
+                    v-for="item in order.items"
+                    :key="item.id"
+                    class="flex items-center justify-between gap-2 text-xs"
+                >
+                    <span class="truncate"
+                        >{{ item.name }} (Maks {{ item.quantity }})</span
+                    >
+                    <input
+                        v-model.number="returnQuantities[item.id]"
+                        type="number"
+                        min="0"
+                        :max="item.quantity"
+                        class="w-20 rounded border border-border px-2 py-1 text-right"
+                    />
+                </div>
+                <div class="flex flex-col gap-1 text-sm">
+                    <label for="return_evidence">Bukti retur (opsional)</label>
+                    <input
+                        id="return_evidence"
+                        type="file"
+                        accept=".jpg,.jpeg,.png,.webp,.pdf"
+                        multiple
+                        aria-describedby="return_evidence_limit"
+                        @change="
+                            (event) =>
+                                (returnEvidence = Array.from(
+                                    (event.target as HTMLInputElement).files ??
+                                        [],
+                                ))
+                        "
+                    />
+                    <p
+                        id="return_evidence_limit"
+                        class="text-xs text-muted-foreground"
+                    >
+                        Maksimal 5 berkas, 5 MB per berkas.
+                    </p>
+                </div>
+                <p v-if="returnError" class="text-sm text-destructive">
+                    {{ returnError }}
+                </p>
+                <Button
+                    type="button"
+                    size="sm"
+                    :disabled="returnSubmitting"
+                    @click="submitReturn"
+                >
+                    {{
+                        returnSubmitting ? 'Mengirim…' : 'Kirim pengajuan retur'
+                    }}
+                </Button>
+            </div>
+        </CardContent>
+    </Card>
 
     <p
-        v-else-if="order.status === 'completed'"
+        v-if="order.status === 'completed'"
         class="mt-4 text-sm text-muted-foreground"
     >
         Pesanan selesai — terima kasih.
@@ -463,16 +1143,47 @@ function syncPayment(): void {
                         </dd>
                     </div>
                     <div
+                        v-if="(summary?.discount ?? 0) > 0"
+                        class="flex justify-between"
+                    >
+                        <dt class="text-muted-foreground">Diskon kupon</dt>
+                        <dd class="text-emerald-600">
+                            -{{
+                                formatMoney(
+                                    summary!.discount,
+                                    order.currency_code,
+                                )
+                            }}
+                        </dd>
+                    </div>
+                    <div
                         v-if="(order.tax_amount ?? 0) > 0"
                         class="flex justify-between"
                     >
-                        <dt class="text-muted-foreground">Pajak</dt>
+                        <dt class="text-muted-foreground">
+                            {{
+                                summary?.tax_inclusive
+                                    ? 'Pajak (termasuk PPN)'
+                                    : 'Pajak'
+                            }}
+                        </dt>
                         <dd class="text-[var(--om-navy)]">
                             {{
                                 formatMoney(
                                     order.tax_amount!,
                                     order.currency_code,
                                 )
+                            }}
+                        </dd>
+                    </div>
+                    <div
+                        v-if="(refundedTotal ?? 0) > 0"
+                        class="flex justify-between"
+                    >
+                        <dt class="text-muted-foreground">Sudah direfund</dt>
+                        <dd class="text-[var(--om-navy)]">
+                            -{{
+                                formatMoney(refundedTotal!, order.currency_code)
                             }}
                         </dd>
                     </div>
@@ -540,6 +1251,12 @@ function syncPayment(): void {
                     </div>
                     <p class="text-sm font-medium text-[var(--om-navy)]">
                         {{ formatShipmentStatus(shipment.status) }}
+                        <span
+                            v-if="shipment.is_superseded"
+                            class="ml-1 text-xs font-normal text-muted-foreground"
+                        >
+                            (Dikirim ulang)
+                        </span>
                     </p>
                 </div>
 
@@ -568,8 +1285,19 @@ function syncPayment(): void {
                     </div>
                 </dl>
 
-                <div v-if="shipment.awb" class="mt-4">
+                <div
+                    v-if="
+                        ((shipment.awb || shipment.tracking_number) &&
+                            shipment.can_track !== false) ||
+                        shipment.tracking_history.length
+                    "
+                    class="mt-4"
+                >
                     <Button
+                        v-if="
+                            (shipment.awb || shipment.tracking_number) &&
+                            shipment.can_track !== false
+                        "
                         type="button"
                         :disabled="trackingShipmentId === shipment.id"
                         variant="outline"
@@ -651,8 +1379,12 @@ function syncPayment(): void {
                 </div>
                 <div class="min-w-0 flex-1">
                     <Link
-                        v-if="item.product?.slug"
-                        :href="shop.product.url({ product: item.product.slug })"
+                        v-if="itemProductSlug(item)"
+                        :href="
+                            shop.product.url({
+                                product: itemProductSlug(item)!,
+                            })
+                        "
                         class="line-clamp-2 text-sm font-medium text-[var(--om-navy)] hover:underline"
                     >
                         {{ item.name }}

@@ -1,0 +1,54 @@
+appId: id.oceanmall.app
+name: L4-010 Buy now with the saved address, J&T EZ and one payment method
+tags:
+  - launch-critical
+env:
+  PRODUCT_SLUG: minimo-kabel-data-4-in-1-240w-spiral-fragrance-edition
+  VARIANT: Cable Spiral Fragrance Only
+  COURIER: J&T Express
+---
+# METHOD and SHOT are required and must come from the command line: a value in the env block
+# above would win over `-e` (Maestro 2.9).
+# Precondition: signed in, verified email, a saved address that already has a kecamatan (made by the
+# first checkout), so no destination search is spent. Run once per method:
+#   maestro test -e METHOD="QRIS" -e SHOT=l4-010-qris mobile/.maestro/05-buy-now-pay.yaml
+- launchApp:
+    stopApp: false
+# Start from Home even when the previous run finished on an order-detail screen.
+- openLink: 'oceanmall://'
+# A cold debug build can take a minute to load its bundle; a deep link sent before React is ready
+# is dropped by Android (the intent arrives before the context is ready).
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 180000
+- openLink: 'oceanmall://product/${PRODUCT_SLUG}'
+- extendedWaitUntil:
+    visible: 'Beli sekarang'
+    timeout: 60000
+- scrollUntilVisible:
+    element: '${VARIANT}'
+- tapOn: '${VARIANT}'
+- tapOn: 'Beli sekarang'
+- extendedWaitUntil:
+    visible: 'Pilih pengiriman'
+    timeout: 60000
+# The saved default address is applied and quoted without typing anything.
+- extendedWaitUntil:
+    visible: '${COURIER}'
+    timeout: 90000
+- tapOn: '${COURIER}'
+- extendedWaitUntil:
+    visible: 'Pilih metode pembayaran untuk melanjutkan.'
+    timeout: 60000
+- scrollUntilVisible:
+    element: '${METHOD}'
+    centerElement: true
+- tapOn: '${METHOD}'
+- takeScreenshot: ${SHOT}-checkout
+- tapOn:
+    text: 'Buat pesanan'
+    enabled: true
+- extendedWaitUntil:
+    visible: 'Pesanan (berhasil )?dibuat!?'
+    timeout: 90000
+- takeScreenshot: ${SHOT}-placed

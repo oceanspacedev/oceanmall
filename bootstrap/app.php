@@ -2,12 +2,25 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\AuthenticateWebSession;
+use App\Http\Middleware\BindCustomerWebCart;
+use App\Http\Middleware\EndRevokedSession;
+use App\Http\Middleware\EnsureCpanelIsStaffOnly;
+use App\Http\Middleware\EnsureEmailIsVerified;
+use App\Http\Middleware\EnsureStaffHasTwoFactor;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\KeepEndedSessionEnded;
+use App\Http\Middleware\OptionalSanctumAuth;
+use App\Http\Middleware\SecurityHeaders;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Session\Middleware\StartSession;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -16,8 +29,17 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    // Listeners are registered explicitly (AppServiceProvider and provider
+    // modules), so a provider's listeners only exist where it is wired in.
+    // Discovery would also register them a second time.
+    ->withEvents(discover: false)
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->trustProxies(at: '*');
+        // Trusted proxies come from config/trustedproxy.php (TRUSTED_PROXIES).
+        // Reject spoofed Host headers (password-reset links, absolute URLs).
+        // Laravel skips this check in the local environment and in tests.
+        $middleware->trustHosts();
+
+        $middleware->append(SecurityHeaders::class);
 
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
@@ -25,12 +47,50 @@ return Application::configure(basePath: dirname(__DIR__))
             'webhooks/*',
         ]);
 
-        $middleware->web(append: [
+        $middleware->prependToPriorityList(AuthenticatesRequests::class, EndRevokedSession::class);
+        // Wraps the session handler before StartSession loads it (web group below).
+        $middleware->prependToPriorityList(StartSession::class, KeepEndedSessionEnded::class);
+        // Resolve optional Bearer tokens before rate-limiting so authenticated
+        // mobile shoppers behind one carrier/office NAT IP get per-user budgets.
+        $middleware->prependToPriorityList(ThrottleRequests::class, OptionalSanctumAuth::class);
+
+        $middleware->alias([
+            'auth.optional' => OptionalSanctumAuth::class,
+            'verified' => EnsureEmailIsVerified::class,
+        ]);
+
+        $middleware->web(prepend: [
+            // A session that ended while the request ran is not stored again
+            // (a cache store would), nor handed back to the browser. StartSession
+            // itself (App\Http\Middleware\StartSession) never takes up an id
+            // the store does not hold.
+            KeepEndedSessionEnded::class,
+        ], append: [
+            // The session of a suspended, anonymized or deleted account ends
+            // before `auth`, the cart or Inertia read it (after CSRF).
+            EndRevokedSession::class,
+            // A password change or reset signs out every other web session
+            // (their stored password hash no longer matches).
+            AuthenticateWebSession::class,
+            // Storefront customers share the web guard; block them from web-group
+            // /cpanel/* routes after StartSession has loaded the session user.
+            EnsureCpanelIsStaffOnly::class,
+            // Staff routes in routes/web.php need the same second factor as Shopper's pages.
+            EnsureStaffHasTwoFactor::class,
             HandleAppearance::class,
+            // A signed-in customer's session reads the customer's open cart,
+            // the one the app shows, before any page or cart action does.
+            BindCustomerWebCart::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // Provider modules set their own report levels (see app/Integrations/*).
+
+        // Laravel's `verified` middleware answers JSON clients with an untranslated sentence.
+        $exceptions->map(HttpException::class, static fn (HttpException $e): HttpException => $e->getStatusCode() === 403
+            && $e->getMessage() === 'Your email address is not verified.'
+                ? new HttpException(403, __($e->getMessage()), $e, $e->getHeaders())
+                : $e);
     })->create();

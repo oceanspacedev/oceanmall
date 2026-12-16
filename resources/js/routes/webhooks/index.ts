@@ -1,8 +1,12 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition } from './../../wayfinder'
 import komerce from './komerce'
+import xendit from './xendit'
+import midtrans from './midtrans'
+import biteship from './biteship'
+import kiriminaja from './kiriminaja'
 /**
 * @see \App\Http\Controllers\StripeWebhookController::__invoke
-* @see app/Http/Controllers/StripeWebhookController.php:17
+* @see app/Http/Controllers/StripeWebhookController.php:40
 * @route '/webhooks/stripe'
 */
 export const stripe = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -17,7 +21,7 @@ stripe.definition = {
 
 /**
 * @see \App\Http\Controllers\StripeWebhookController::__invoke
-* @see app/Http/Controllers/StripeWebhookController.php:17
+* @see app/Http/Controllers/StripeWebhookController.php:40
 * @route '/webhooks/stripe'
 */
 stripe.url = (options?: RouteQueryOptions) => {
@@ -26,7 +30,7 @@ stripe.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\StripeWebhookController::__invoke
-* @see app/Http/Controllers/StripeWebhookController.php:17
+* @see app/Http/Controllers/StripeWebhookController.php:40
 * @route '/webhooks/stripe'
 */
 stripe.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -36,7 +40,7 @@ stripe.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\StripeWebhookController::__invoke
-* @see app/Http/Controllers/StripeWebhookController.php:17
+* @see app/Http/Controllers/StripeWebhookController.php:40
 * @route '/webhooks/stripe'
 */
 const stripeForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -46,7 +50,7 @@ const stripeForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> =>
 
 /**
 * @see \App\Http\Controllers\StripeWebhookController::__invoke
-* @see app/Http/Controllers/StripeWebhookController.php:17
+* @see app/Http/Controllers/StripeWebhookController.php:40
 * @route '/webhooks/stripe'
 */
 stripeForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -57,8 +61,12 @@ stripeForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => 
 stripe.form = stripeForm
 
 const webhooks = {
-    stripe: Object.assign(stripe, stripe),
     komerce: Object.assign(komerce, komerce),
+    xendit: Object.assign(xendit, xendit),
+    midtrans: Object.assign(midtrans, midtrans),
+    biteship: Object.assign(biteship, biteship),
+    kiriminaja: Object.assign(kiriminaja, kiriminaja),
+    stripe: Object.assign(stripe, stripe),
 }
 
 export default webhooks

@@ -1,0 +1,41 @@
+appId: id.co.oceanspace.mall
+name: L4-003 First launch shows the intro once, then Home
+tags:
+  - launch-critical
+---
+# Start with a fresh install on a test device and a running Metro server.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: 'Temukan favoritmu'
+    timeout: 300000
+- assertVisible: 'Lewati pengenalan'
+- takeScreenshot: l4-003-intro-1
+- tapOn: 'Lanjut'
+- assertVisible: 'Cek total belanja'
+- takeScreenshot: l4-003-intro-2
+# Android Back steps one page back inside the intro.
+- pressKey: back
+- assertVisible: 'Temukan favoritmu'
+- swipe:
+    direction: LEFT
+- assertVisible: 'Cek total belanja'
+- tapOn: 'Lanjut'
+- assertVisible: 'Pantau pesananmu'
+- assertNotVisible: 'Lewati pengenalan'
+- takeScreenshot: l4-003-intro-3
+- tapOn: 'Mulai belanja'
+- extendedWaitUntil:
+    visible: 'Beranda'
+    timeout: 60000
+- assertVisible: 'Cari produk'
+- takeScreenshot: l4-003-home
+# Relaunch: the intro must not come back.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: 'Beranda'
+    timeout: 300000
+- assertNotVisible: 'Temukan favoritmu'
+- assertVisible: 'Cari produk'
+- takeScreenshot: l4-003-relaunch-home

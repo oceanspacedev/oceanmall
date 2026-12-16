@@ -4,34 +4,114 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Account;
 
-use App\Actions\Checkout\ResolveKomercePaymentInstructions;
+use App\Actions\Account\CancelCustomerOrder;
+use App\Actions\Account\SubmitReturnRequest;
+use App\Actions\Account\UploadPaymentProof;
+use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Http\Controllers\Controller;
+use App\Models\OrderPaymentProof;
+use App\Models\OrderReturnRequest;
 use App\Models\OrderShipment;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Payment\PaymentActions;
+use App\Shipping\ShipmentMetadata;
+use App\Shipping\ShipmentTimeline;
+use App\Shipping\ShippingCapabilities;
+use App\Support\CarrierLogos;
+use App\Support\CustomerCatalogPresenter;
+use App\Support\OrderPaymentType;
+use App\Support\OrderTotals;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderRefund;
 
 final class OrderController extends Controller
 {
+    /** Staff-only columns of sh_orders: internal notes, provider data, settlement. */
+    private const STAFF_ORDER_FIELDS = ['metadata', 'notes', 'gateway_fee', 'net_settlement', 'actual_shipping_cost', 'cod_remitted_at', 'cod_remitted_by'];
+
+    /**
+     * Inertia serialises the model as-is: drop what only staff may see, such
+     * as the store's unit cost of each item and the settlement figures.
+     */
+    private static function forCustomer(Order $order): Order
+    {
+        $order->items->each->makeHidden(['unit_cost_amount']);
+
+        return $order->makeHidden(self::STAFF_ORDER_FIELDS);
+    }
+
     public function index(Request $request): Response
     {
         $tab = (string) $request->string('tab', 'all');
 
         $query = Order::query()
             ->where('customer_id', auth()->id())
-            ->with(['items.product.media', 'shippingAddress']);
+            ->with(['items.product', 'shippingAddress', 'paymentMethod:id,slug']);
 
         $query = match ($tab) {
-            'not-shipped' => $query->where('shipping_status', ShippingStatus::Unfulfilled),
-            'cancelled' => $query->where('status', OrderStatus::Cancelled),
+            'unpaid', 'not-shipped' => $query
+                ->whereIn('payment_status', [PaymentStatus::Pending, PaymentStatus::Authorized])
+                ->where('shipping_status', ShippingStatus::Unfulfilled)
+                ->whereNotIn('status', [OrderStatus::Cancelled, OrderStatus::Archived, OrderStatus::Completed])
+                ->whereDoesntHave('paymentMethod', static fn ($pm) => $pm->where('slug', 'cod')),
+            'processing' => $query
+                ->where(static function ($q): void {
+                    $q->where('payment_status', PaymentStatus::Paid)
+                        ->orWhereHas('paymentMethod', static fn ($pm) => $pm->where('slug', 'cod'));
+                })
+                ->whereIn('status', [OrderStatus::New, OrderStatus::Processing])
+                ->where('shipping_status', ShippingStatus::Unfulfilled),
+            'shipped' => $query
+                ->whereNotIn('payment_status', [PaymentStatus::Voided, PaymentStatus::Refunded])
+                ->whereNotIn('status', [OrderStatus::Cancelled, OrderStatus::Completed, OrderStatus::Archived])
+                ->whereNotIn('shipping_status', [ShippingStatus::Unfulfilled, ShippingStatus::Returned, ShippingStatus::PartiallyReturned]),
+            'completed' => $query->where('status', OrderStatus::Completed)
+                ->whereNotIn('payment_status', [PaymentStatus::Voided, PaymentStatus::Refunded]),
+            'cancelled' => $query->where(static fn ($q) => $q
+                ->where('status', OrderStatus::Cancelled)
+                ->orWhereIn('payment_status', [PaymentStatus::Voided, PaymentStatus::Refunded])),
             default => $query,
         };
 
+        $presenter = resolve(CustomerCatalogPresenter::class);
+
+        $orders = $query
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
+
+        $allItems = $orders->getCollection()->flatMap(static fn (Order $order) => $order->items);
+        if ($allItems->isNotEmpty()) {
+            (new Collection($allItems->all()))->loadMorph('product', [
+                ProductVariant::class => ['media', 'product.media'],
+                Product::class => ['media'],
+            ]);
+        }
+
+        $orders->through(static function (Order $order) use ($presenter): Order {
+            foreach ($order->items as $item) {
+                $thumb = $presenter->purchasableThumbnail($item->product);
+                if (! is_string($thumb) || $thumb === '') {
+                    $thumb = $item->product?->images[0]['url'] ?? $item->product?->product?->images[0]['url'] ?? null;
+                }
+                $item->setAttribute('thumbnail_url', is_string($thumb) && $thumb !== '' ? $thumb : null);
+                $item->setAttribute('product_slug', $presenter->purchasableSlug($item->product));
+            }
+
+            return self::forCustomer($order);
+        });
+
         return Inertia::render('account/orders', [
-            'orders' => $query->latest()->paginate(10)->withQueryString(),
+            'orders' => $orders,
             'filters' => ['tab' => $tab],
         ]);
     }
@@ -41,45 +121,130 @@ final class OrderController extends Controller
         abort_unless($order->customer_id === auth()->id(), 403);
 
         $order->load([
-            'items.product.media',
+            'items.product',
+            'items.taxLines',
             'shippingAddress',
             'billingAddress',
             'shippingOption.carrier',
+            'paymentMethod',
         ]);
+
+        $order->items->loadMorph('product', [
+            ProductVariant::class => ['media', 'product.media'],
+            Product::class => ['media'],
+        ]);
+        $presenter = resolve(CustomerCatalogPresenter::class);
+        foreach ($order->items as $item) {
+            $thumb = $presenter->purchasableThumbnail($item->product);
+            if (! is_string($thumb) || $thumb === '') {
+                $thumb = $item->product?->images[0]['url'] ?? $item->product?->product?->images[0]['url'] ?? null;
+            }
+            $item->setAttribute('thumbnail_url', is_string($thumb) && $thumb !== '' ? $thumb : null);
+            $item->setAttribute('product_slug', $presenter->purchasableSlug($item->product));
+        }
 
         $order->shippingAddress?->append('full_name');
         $order->billingAddress?->append('full_name');
 
-        $shipments = OrderShipment::query()
+        $orderShipments = OrderShipment::query()
             ->where('order_id', $order->id)
             ->with('inventory')
             ->orderBy('id')
-            ->get()
-            ->map(static function (OrderShipment $shipment): array {
-                $history = data_get($shipment->metadata, 'komerce.tracking_history', []);
+            ->get();
+        $timelines = ShipmentTimeline::forShipments((int) $order->id, $orderShipments);
+        $shippingCapabilities = resolve(ShippingCapabilities::class);
+
+        $shipments = $orderShipments
+            ->map(static function (OrderShipment $shipment) use ($orderShipments, $timelines, $shippingCapabilities): array {
+                $history = $timelines[(int) $shipment->id] ?? [];
+                $hasAwb = filled($shipment->awb)
+                    || filled($shipment->tracking_number)
+                    || collect((array) $shipment->metadata)->contains(
+                        static fn (mixed $bucket): bool => is_array($bucket) && filled($bucket['awb'] ?? null),
+                    );
+                $isCancelled = strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED;
+                $isSuperseded = ShipmentMetadata::isSupersededByReship($shipment, $orderShipments);
 
                 return [
                     'id' => $shipment->id,
                     'inventory_name' => $shipment->inventory?->name,
                     'status' => $shipment->status,
+                    'is_superseded' => $isSuperseded,
                     'awb' => $shipment->awb,
                     'tracking_number' => $shipment->tracking_number,
                     'carrier' => $shipment->carrier_name ?? $shipment->carrier_code,
                     'service' => $shipment->service_name ?? $shipment->service_code,
-                    'carrier_logo' => \App\Support\KomerceCourierAssets::logoUrl($shipment->carrier_code),
+                    'carrier_logo' => resolve(CarrierLogos::class)->forCode($shipment->carrier_code),
                     'cost' => $shipment->cost,
                     'currency' => $shipment->currency_code,
-                    'tracking_history' => is_array($history) ? array_values($history) : [],
+                    'can_track' => ! $isCancelled && ! $isSuperseded && $hasAwb && $shippingCapabilities->trackerFor($shipment) !== null,
+                    'tracking_history' => $history,
                 ];
             });
 
-        $resolvePayment = resolve(ResolveKomercePaymentInstructions::class);
+        $payments = resolve(PaymentActions::class);
+        $proofs = OrderPaymentProof::query()
+            ->where('order_id', $order->id)
+            ->latest('id')
+            ->get()
+            ->map(static fn (OrderPaymentProof $proof): array => [
+                'id' => $proof->id,
+                'status' => $proof->status,
+                'original_name' => $proof->original_name,
+                'sender_name' => $proof->sender_name,
+                'sender_bank' => $proof->sender_bank,
+                'transfer_amount' => $proof->transfer_amount,
+                'verification_notes' => $proof->verification_notes,
+                'created_at' => optional($proof->created_at)?->toIso8601String(),
+                'file_url' => route('account.orders.payment-proofs.show', ['order' => $order->id, 'proof' => $proof->id]),
+            ])
+            ->values()
+            ->all();
+
+        $returns = OrderReturnRequest::query()
+            ->where('order_id', $order->id)
+            ->latest('id')
+            ->get()
+            ->map(static fn (OrderReturnRequest $r): array => [
+                'id' => $r->id,
+                'status' => $r->status,
+                'reason' => $r->reason,
+                'description' => $r->description,
+                'items' => $r->items,
+                'resolution_notes' => $r->resolution_notes,
+                'evidence_urls' => array_map(
+                    static fn (int $index): string => route('account.orders.returns.evidence', [
+                        'order' => $order->id,
+                        'returnRequest' => $r->id,
+                        'index' => $index,
+                    ]),
+                    array_keys(array_values((array) $r->evidence_paths)),
+                ),
+                'created_at' => optional($r->created_at)?->toIso8601String(),
+            ])
+            ->values()
+            ->all();
+
+        $refundedTotal = (int) OrderRefund::query()
+            ->where('order_id', $order->id)
+            ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
+            ->sum('amount');
+
+        self::forCustomer($order);
 
         return Inertia::render('account/order-show', [
             'order' => $order,
             'shipments' => $shipments,
-            'komercePayment' => $resolvePayment->handle($order),
-            'canRetryPayment' => $resolvePayment->canRetry($order),
+            'paymentAction' => $payments->forOrder($order),
+            'canRetryPayment' => $payments->canRetry($order),
+            'canCancel' => resolve(CancelCustomerOrder::class)->canCancel($order),
+            'canRequestReturn' => resolve(SubmitReturnRequest::class)->canRequest($order),
+            'canUploadPaymentProof' => resolve(UploadPaymentProof::class)->canUpload($order),
+            'isCod' => OrderPaymentType::isCod($order),
+            'paymentProofs' => $proofs,
+            'returnRequests' => $returns,
+            'refundedTotal' => $refundedTotal,
+            'summary' => OrderTotals::of($order, $orderShipments),
         ]);
     }
 }

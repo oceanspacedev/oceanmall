@@ -1,0 +1,18 @@
+id,number,method,status,payment_status,price_amount,tx_id,tx_status,driver,reference,created_at
+51,ORD-20261211-000051,"BCA Virtual Account",completed,paid,367400,1,success,komerce,KPAY-58ff436c/KM/2026,"2026-12-11 13:37:31"
+52,ORD-20261211-000052,"BRI Virtual Account",new,pending,100000,2,pending,komerce,KPAY-e3a94d3d/KM/2026,"2026-12-11 13:49:59"
+53,ORD-20261211-000053,"BRI Virtual Account",new,pending,100000,3,pending,komerce,KPAY-bd563d2d/KM/2026,"2026-12-11 13:51:25"
+54,ORD-20261211-000054,"BRI Virtual Account",new,pending,100000,4,pending,komerce,KPAY-e5751c3f/KM/2026,"2026-12-11 13:52:00"
+55,ORD-20261211-000055,"Mandiri Virtual Account",new,pending,100000,5,pending,komerce,KPAY-2886dbf4/KM/2026,"2026-12-11 13:53:06"
+56,ORD-20261211-000056,"BNI Virtual Account",new,pending,100000,,,,,"2026-12-11 13:53:58"
+57,ORD-20261211-000057,"Permata Virtual Account",new,pending,100000,6,pending,komerce,KPAY-7d97d0ff/KM/2026,"2026-12-11 13:55:03"
+58,ORD-20261211-000058,"BSI Virtual Account",new,pending,100000,7,pending,komerce,KPAY-8752127e/KM/2026,"2026-12-11 13:56:02"
+59,ORD-20261211-000059,"CIMB Niaga Virtual Account",new,pending,100000,8,pending,komerce,KPAY-0aac86b1/KM/2026,"2026-12-11 13:57:12"
+60,ORD-20261211-000060,"Danamon Virtual Account",new,pending,100000,9,pending,komerce,KPAY-117cdaac/KM/2026,"2026-12-11 14:35:12"
+61,ORD-20261211-000061,"BNI Virtual Account",new,pending,100000,,,,,"2026-12-11 14:43:30"
+62,ORD-20261211-000062,"Bank Neo Commerce Virtual Account",new,pending,100000,10,pending,komerce,KPAY-93ff0cf3/KM/2026,"2026-12-11 14:44:40"
+63,ORD-20261211-000063,"SMBC Indonesia Virtual Account",new,pending,100000,11,pending,komerce,KPAY-18c58abb/KM/2026,"2026-12-11 14:45:55"
+64,ORD-20261211-000064,QRIS,new,pending,100000,12,pending,komerce,KPAY-79db5d8b/KM/2026,"2026-12-11 14:47:13"
+65,ORD-20261211-000065,"Bayar di tempat (COD)",new,pending,100000,13,success,manual,manual_01M9J1667AGF1BZ2KFC2JBX4A4,"2026-12-11 14:48:22"
+
+Notes: orders 52-54 are duplicate BRI rows caused by the first Maestro harness overriding -e METHOD; the harness was fixed and later methods ran once each. BNI orders 56 and 61 have no payment transaction because the sandbox payment API answered HTTP 500 "Payment service is temporarily unavailable"; the app showed the clear Indonesian payment-setup failure with retry copy instead of a crash (see screens/l4-010-bni-retry-placed.png and storage/logs/laravel.log 13:53/14:43). The other offered methods have a pending provider transaction, and COD has its manual success transaction.

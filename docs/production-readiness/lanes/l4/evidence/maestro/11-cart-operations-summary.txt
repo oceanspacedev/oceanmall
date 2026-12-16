@@ -1,0 +1,18 @@
+L4-008 cart evidence assembled from real Maestro runs on 2026-12-11.
+
+Quantity + coupon:
+- 11-cart-operations.txt reached quantity 2 on product 1 variant 1 and applied OCEAN10.
+- Screenshot l4-008-cart-qty2-rerun.png and l4-008-cart-coupon-rerun.png.
+- The run then hit the fixture's real stock ceiling: variant 1 had only 7 units available because prior unpaid-order/expiry lifecycle evidence used it, so quantity 8 correctly failed server-side. This was not the MAX_LINE_QUANTITY path.
+
+Removal:
+- 11-cart-remove.txt refocused the cart, confirmed the same quantity-7 line subtotal Rp623.000, opened the delete confirmation, confirmed deletion, and reached the empty-cart state.
+- Screenshots l4-008-cart-stock-limited-qty7.png, l4-008-cart-remove-confirm.png, l4-008-cart-empty-after-remove.png.
+
+Maximum 10:
+- To exercise the line maximum independently of that low-stock variant fixture, product 4 (simple product, unit price Rp104.000, no variants) was added through the product screen.
+- 11-cart-max-simple.txt incremented through server-verified line subtotals Rp208.000 ... Rp1.040.000, tapped the disabled plus control once more, and proved Rp1.144.000 did not appear.
+- Screenshot l4-008-cart-max10.png.
+- DB after the maximum run (l4-008-cart-after.txt): cart 17, line 21, product 4, quantity 10, unit_price_amount 104000.
+
+The reusable flow mobile/.maestro/11-cart-operations.yaml was updated to use the simple high-stock product so a fresh run exercises the intended maximum rule rather than the variant fixture's stock ceiling.

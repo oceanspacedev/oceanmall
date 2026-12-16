@@ -1,125 +1,84 @@
 # OceanMall
 
-E-commerce storefront starter berbasis [Laravel](https://laravel.com) + [Shopper](https://laravel.shopper.io) Vue Starter Kit.
+Platform e-commerce full-stack berbasis **Laravel 13** + **Shopper 2.11** (Filament/Livewire) dengan storefront **Inertia.js 3 + Vue 3**, Customer REST API (`/api/v1` Sanctum), aplikasi mobile **Expo** (`mobile/`), dan ekosistem integrasi pembayaran, pengiriman, serta **CSA ERP** yang modular (*plug-and-play*).
 
-## Stack
+---
 
-- PHP 8.3+, Laravel 13
-- Shopper 2.11
-- Inertia.js 3 + Vue 3 + TypeScript
-- Tailwind CSS 4 + Vite 8
-- Laravel Fortify (auth + 2FA)
-- PostgreSQL (Production) / SQLite (Dev)
+## Tech Stack
 
-## Fitur bawaan
+| Layer | Teknologi |
+| --- | --- |
+| **Backend** | PHP **8.4**, Laravel **13.8+**, Shopper **2.11**, Laravel Fortify (auth + 2FA), Laravel Sanctum (`/api/v1`) |
+| **Storefront Web** | Inertia.js 3, Vue 3, TypeScript, Tailwind CSS 4, Vite 8, Laravel Wayfinder, Reka UI, PWA (`vite-plugin-pwa`) |
+| **Admin Panel** | Shopper + Filament / Livewire di `/cpanel` (prefix via `SHOPPER_PREFIX`) |
+| **Mobile App** | Expo Router + React Native + NativeWind + React Native Reusables di [`mobile/`](mobile/README.md) |
+| **Database** | PostgreSQL 17+ atau MySQL 8.4+ / 9.x InnoDB (Production) · SQLite (Local Dev) |
+| **Runtime & Infra** | Laravel Octane (FrankenPHP `:8087`), Redis (cache/session/queue/lock), S3 / Cloudflare R2 / MinIO (`FILESYSTEM_DISK=s3`) |
 
-- Storefront: home, produk, kategori, koleksi, search
-- Cart & zone/shipping
-- Checkout (payment method dikonfigurasi di admin Shopper)
-- Account: orders & addresses
-- Admin panel Shopper di `/cpanel`
-- Customer API `/api/v1` (Sanctum Bearer) + aplikasi mobile Expo di `mobile/`
+---
+
+## Fitur Utama
+
+- **Storefront:** Beranda, katalog produk & varian, kategori, koleksi, pencarian, promo/kupon, ulasan terverifikasi, notifikasi, multi-zona & mata uang, alokasi stok multi-gudang, serta split shipment.
+- **Cart & Checkout:** Keranjang tamu ↔ akun otomatis sinkron (web & mobile berbagi satu keranjang aktif), *Buy Now*, validasi stok & harga atomic (tahan race condition pada PostgreSQL & MySQL InnoDB), 2FA web + mobile, dan klaim mutasi bank unik (`payment_claims`).
+- **Akun Pelanggan:** Riwayat & pelacakan pesanan, upload bukti transfer, pengajuan retur/RMA dengan bukti foto, buku alamat, verifikasi email, dan penghapusan akun mandiri.
+- **Admin `/cpanel`:** Manajemen katalog & stok multi-gudang, fulfillment & cetak label thermal, pindah alokasi gudang, verifikasi transfer manual, manajemen retur/RMA, moderasi ulasan, serta monitor & konfigurator integrasi (Komerce, CSA ERP, dll.).
+- **Customer API `/api/v1`:** Autentikasi Sanctum Bearer (masa berlaku 90 hari, dukungan 2FA) untuk aplikasi mobile Expo iOS/Android.
+
+---
 
 ## Requirements
 
-- PHP 8.3+ dengan ekstensi umum Laravel
-- Composer 2
-- Node.js 20+ / npm
-- Lisensi Shopper (paket private) — siapkan `auth.json` Composer di mesin lokal
+- **PHP 8.4** (`composer.lock` mematok `roave/better-reflection` yang mensyaratkan PHP 8.4) + ekstensi: `pdo_sqlite` (dev), `pdo_pgsql` / `pdo_mysql` (prod), `intl`, `gd`, `bcmath`, `zip`, `mbstring`, `exif`
+- **Composer 2**
+- **Node.js 22+** (sesuai CI; minimum 20+) & npm
 
-## Deployment (Production - 500 CCU Ready)
-
-Untuk menampung trafik tinggi (500 CCU+), aplikasi ini dikonfigurasi menggunakan **Laravel Octane (FrankenPHP)**, **PostgreSQL**, dan **Redis**.
-
-Pastikan server (Ubuntu/Debian) sudah terinstall:
-- PostgreSQL (`postgresql postgresql-contrib php8.4-pgsql`)
-- Redis Server (`redis-server`)
-- FrankenPHP / Octane (dari library `laravel/octane` + `predis/predis` yang sudah tersedia di codebase)
-
-### Konfigurasi `.env`
-Pastikan environment database, cache, session, dan queue menggunakan PostgreSQL dan Redis:
-
-```env
-OCTANE_SERVER=frankenphp
-OCTANE_PORT=8087
-
-DB_CONNECTION=pgsql
-DB_HOST=127.0.0.1
-DB_PORT=5432
-DB_DATABASE=oceanmall
-DB_USERNAME=oceanmall
-DB_PASSWORD=oceanmall123
-
-SESSION_DRIVER=redis
-SESSION_LIFETIME=120
-SESSION_ENCRYPT=false
-
-QUEUE_CONNECTION=redis
-CACHE_STORE=redis
-REDIS_CLIENT=predis
-REDIS_HOST=127.0.0.1
-REDIS_PASSWORD=null
-REDIS_PORT=6379
-```
-
-### Menjalankan Server
-Build frontend assets, kemudian jalankan Laravel Octane:
-
-```bash
-# Clear configs
-php artisan config:clear
-php artisan route:cache
-
-# Build frontend
-npm run build
-
-# Start server dengan Octane di port 8087 (di-reverse proxy oleh Nginx)
-npm run start
-```
-
-Octane akan berjalan di port `8087`. Pastikan Nginx server Anda diatur sebagai _reverse proxy_ yang meneruskan trafik ke `127.0.0.1:8087`.
+---
 
 ## Setup Development (Lokal)
 
-```bash
-git clone https://github.com/kungfufafa/oceanmall.git
-cd oceanmall
+### Cara Cepat
 
+```bash
+git clone https://github.com/oceanspacedev/oceanmall.git
+cd oceanmall
+composer run setup
+php artisan db:seed
+```
+
+> **Alur Branch:** `main` adalah branch default/production. Seluruh pengembangan masuk ke `staging` terlebih dahulu, lalu dirilis ke `main` melalui Pull Request (`staging` → `main`).
+
+### Atau Langkah Manual
+
+```bash
 composer install
 cp .env.example .env
 php artisan key:generate
 
-# SQLite (default)
+# Database lokal default: SQLite
 touch database/database.sqlite
 php artisan migrate
-
-# Demo catalog storefront (brand, kategori, koleksi, produk + harga/promo)
-php artisan db:seed --class=StorefrontDemoSeeder
+php artisan db:seed
+php artisan storage:link
 
 npm install
 npm run build
 ```
 
-Atau lewat script Composer:
-
-```bash
-composer run setup
-```
-
-## Development
+### Menjalankan App Lokal
 
 ```bash
 composer run dev
 ```
 
-Menjalankan `artisan serve`, queue listener, log viewer, dan Vite sekaligus.
+`composer run dev` menjalankan `php artisan serve`, `queue:listen`, `pail` (log viewer), dan Vite HMR secara bersamaan.
 
-App: [http://localhost:8000](http://localhost:8000)  
-Admin: [http://localhost:8000/cpanel](http://localhost:8000/cpanel)
+- **Storefront:** [http://localhost:8000](http://localhost:8000)
+- **Admin Panel:** [http://localhost:8000/cpanel](http://localhost:8000/cpanel)
 
-### Mobile (Expo)
+> **Penting:** Jangan jalankan `php artisan shopper:link` saat memakai `php artisan serve` — symlink `public/cpanel` akan menutupi route admin dan menyebabkan `/cpanel` mengembalikan 404.
 
-Aplikasi customer iOS/Android ada di `mobile/` (Expo Router + NativeWind + React Native Reusables), memakai `/api/v1`.
+### Mobile App (Expo)
 
 ```bash
 cd mobile
@@ -128,132 +87,108 @@ npm install
 npm run dev
 ```
 
-Detail: [`mobile/README.md`](mobile/README.md).
+Panduan lengkap mobile ada di [`mobile/README.md`](mobile/README.md) dan [`mobile/TESTING.md`](mobile/TESTING.md).
 
-## Environment
+---
 
-Salin dari `.env.example`. Prefix admin bisa diubah lewat `SHOPPER_PREFIX` (default: `cpanel`).
+## Integrasi Modular (Plug-and-Play)
 
-### Payment & shipping (Phase 1 — Komerce / RajaOngkir)
+Seluruh provider pihak ketiga hidup terisolasi di `app/Integrations/` dan **100% pasif (inert)** sampai API key diisi di `.env`. Tanpa API key apa pun, OceanMall berjalan murni dengan Shopper (pembayaran manual/COD, shipping option per zone, dan input resi manual di `/cpanel`).
 
-OceanMall checkout aktif memakai **Komerce Payment** (VA / QRIS) + **RajaOngkir Shipping Cost**.
-
-- **Driver** Shopper: `Payment::extend('komerce')`, `Shipping::extend('rajaongkir'|'komerce')` — pola yang sama dengan `shopper/stripe` / UPS. Checkout, webhook HMAC, retry/expire, AWB (`createShipment`), tracking, dan cetak label memakai facade Shopper.
-- **Addon** Shopper: `app/Addons/KomerceRajaOngkir` (`shopper.addons.komerce-rajaongkir`) — panel order, form origin gudang, dan override Livewire admin. Matikan lewat `config/shopper/addons.php` tanpa menyentuh driver checkout.
-
-Stripe **tetap mati** by default.
-
-| Variable | Keterangan |
-| --- | --- |
-| `KOMERCE_SHIPPING_COST_API_KEY` | Key **Shipping Cost** dari [collaborator settings](https://collaborator.komerce.id/settings) |
-| `KOMERCE_SHIPPING_DELIVERY_API_KEY` | Key **Shipping Delivery** |
-| `KOMERCE_PAYMENT_API_KEY` | Key **Payment API** (VA / bank transfer) |
-| `KOMERCE_QRISLY_API_KEY` | Key **QRISLY API** — **opsional**. Kosong = QRIS lewat Payment API |
-| `KOMERCE_QRISLY_QRIS_ID` | ID template QRIS dari upload di Collaborator (wajib kalau QRISLY aktif) |
-| `KOMERCE_QRISLY_BASE_URL` | Default = `KOMERCE_PAYMENT_BASE_URL` |
-| `KOMERCE_QRISLY_UNIQUE_AMOUNT` | Default `true` (generate-qris) |
-| `KOMERCE_PAYMENT_BASE_URL` | Default sandbox: `https://api-sandbox.collaborator.komerce.id/user` |
-| `RAJAONGKIR_COST_BASE_URL` | Default: `https://rajaongkir.komerce.id` |
-| `RAJAONGKIR_DELIVERY_BASE_URL` | Sandbox delivery / AWB base URL |
-| `RAJAONGKIR_COURIERS` | Kurir aktif, comma-separated (default: `jne,jnt,sicepat`) |
-| `KOMERCE_WEBHOOK_SECRET` | Secret buatan sendiri untuk **Payment callback**; dikirim sebagai `callback_API_KEY` dan diverifikasi melalui HMAC-SHA256 raw body |
-| `KOMERCE_PICKUP_VEHICLE` | Kendaraan pickup (default: `Motor`) |
-| `KOMERCE_PICKUP_TIME` | Jam pickup format `HH:mm:ss` (default: `10:00:00`) |
-| `KOMERCE_TIMEOUT` | Timeout HTTP client (detik) |
-| `PAYMENT_STRIPE_ENABLED` | **Harus `false`** untuk production OceanMall v1 |
-
-Webhook URL (expose ke Komerce sandbox/production):
-
-```
-POST {APP_URL}/webhooks/komerce/payment
-POST {APP_URL}/webhooks/komerce/delivery
-POST {APP_URL}/webhooks/komerce/qrisly
-```
-
-Hanya callback **Payment API** yang secara resmi mendefinisikan header `X-Callback-Api-Key` berisi HMAC-SHA256 raw body dengan `KOMERCE_WEBHOOK_SECRET`. Dokumentasi Delivery dan QRISLY tidak mendefinisikan signature; handler memperlakukan payload mereka sebagai sinyal lalu memeriksa status melalui API provider yang memakai dedicated key sebelum mengubah order.
-
-### Production ops (wajib jalan)
-
-Checkout Komerce bergantung pada background jobs. Tanpa ini AWB/tracking/expire unpaid tidak jalan:
-
-| Proses | Cara |
-| --- | --- |
-| Queue worker | `php artisan queue:work` (atau `composer run dev`) |
-| Scheduler | Cron tiap menit: `* * * * * php artisan schedule:run` (dev: `schedule:work`) |
-| Expire unpaid | `komerce:expire-unpaid-orders` (jadwal di `routes/console.php`) |
-| Tracking poll | `komerce:refresh-shipment-tracking` (hourly) |
-
-Inventory gudang **harus** punya `rajaongkir_origin_id` — tanpa itu checkout step 2 kosong.
-
-Di Collaborator → Developer → Webhook:
-
-- **Webhook Payment** — log callback; URL payment dikirim per-order via `callback_url` (tidak perlu set di form itu).
-- **Webhook Shipping Delivery** → **Add Webhook URL** → isi `{APP_URL}/webhooks/komerce/delivery`.
-- **Webhook QRISLY** → register `{APP_URL}/webhooks/komerce/qrisly` hanya jika QRISLY aktif (`KOMERCE_QRISLY_API_KEY` + `KOMERCE_QRISLY_QRIS_ID`). Kalau kosong, biarkan — checkout QRIS tetap lewat Payment API.
-
-Jangan commit `.env` atau API key asli.
-
-### Sandbox checklist (manual)
-
-1. Set keempat API key dari collaborator settings + `KOMERCE_WEBHOOK_SECRET`, biarkan `PAYMENT_STRIPE_ENABLED=false`.
-2. `php artisan migrate` — pastikan kolom `rajaongkir_origin_id` ada di inventories.
-3. Di admin Shopper (`/cpanel`): buat / set **Inventory default** (mis. Gudang Jakarta) dan isi `rajaongkir_origin_id` (ID origin dari RajaOngkir destination search).
-4. Buat Payment Method dengan `driver=komerce` (metadata `payment_type` = `bank_transfer` + `channel_code` bank, atau `qris`), aktifkan di zone Indonesia.
-5. Jalankan queue worker (`composer run dev` sudah include) + scheduler (`php artisan schedule:work`) untuk AWB create, tracking poll, dan expire unpaid.
-6. Di storefront checkout: isi alamat + **cari district** (RajaOngkir destination) → pilih kurir → pilih **QRIS** (atau VA) → Place order.
-7. Salin instruksi bayar (nomor VA / QRIS). Response Payment API memakai field `va_number` / `qr_string` / `expired_at` / `payment_url` — storefront sudah memetakan ke panel VA/QRIS.
-8. Order harus beralih ke `payment_status=paid`; job membuat AWB per shipment.
-9. Admin ops: buka `/cpanel/orders/{id}/detail` — panel **RajaOngkir / Komerce shipping** (cetak label / pindah gudang sebelum AWB).
-10. Customer di `/account/orders/{id}`: Track package → status dinormalisasi; atau **Mark as received** untuk menutup order.
-11. UAT otomatis hulu→hilir (QRIS): `php scripts/live-customer-qris-e2e-uat.php` — lihat juga `docs/superpowers/specs/2026-08-04-customer-storefront-walkthrough.md`.
-12. UAT gudang (paid → AWB → cetak label → webhook delivered): `php scripts/live-warehouse-ops-e2e-uat.php` — lihat `docs/superpowers/specs/2026-08-04-warehouse-ops-walkthrough.md`. Ops UI: `/cpanel/orders/{id}/detail` (Shopper only).
-
-Catatan QRISLY: tanpa `KOMERCE_QRISLY_QRIS_ID`, QRISLY dimatikan otomatis dan QRIS tetap lewat Payment API.
-
-### Staging happy path (beli → diterima)
-
-| Peran | Langkah | Endpoint / UI |
+| Modul | Kategori | Deskripsi Singkat |
 | --- | --- | --- |
-| Customer | Cari district → checkout → bayar | `/checkout` |
-| System | Webhook paid → create AWB | `POST /webhooks/komerce/payment` + queue |
-| Admin | Print label / override | `/cpanel/orders/{id}/detail` (panel RajaOngkir) |
-| Customer | Track / mark received | `/account/orders/{id}` |
-| System | Expire unpaid + release stock | `komerce:expire-unpaid-orders` (setiap 15 mnt) |
-| System | Poll tracking | `komerce:refresh-shipment-tracking` (hourly) |
+| **Komerce** (`app/Integrations/Komerce`) | Payment & Shipping | Payment API (VA & QRIS), QRISLY (opsional), RajaOngkir Cost, Komerce Shipping Delivery |
+| **Xendit** (`app/Integrations/Xendit`) | Payment | Xendit Invoice hosted (VA, QRIS, e-Wallet, Kartu Kredit) |
+| **Midtrans** (`app/Integrations/Midtrans`) | Payment | Midtrans Snap hosted (VA, QRIS, GoPay, ShopeePay, Kartu Kredit) |
+| **Biteship** (`app/Integrations/Biteship`) | Shipping | Pencarian area, tarif, booking + pickup, tracking, cancel |
+| **KiriminAja** (`app/Integrations/KiriminAja`) | Shipping | Pencarian kecamatan/kelurahan, tarif, request pickup, tracking, cancel |
+| **CSA ERP** (`app/Integrations/Csa`) | ERP (Paralel) | Pencatatan penjualan (`bjual_x`), Sales Order (`bso_x`), pembatalan (`cancel`), retur (`nqjual` minus), & rekonsiliasi manual di `/cpanel/integrations/csa` |
 
-Scheduler entries ada di `routes/console.php`. Di staging/production pastikan cron memanggil `php artisan schedule:run` tiap menit (atau `schedule:work` di dev).
+**Aturan utama:**
+- Hanya **1 payment provider** (`PAYMENT_PROVIDER`) dan **1 shipping provider** (`SHIPPING_PROVIDER`) yang berjualan sekaligus. Cek dengan `php artisan providers:status`.
+- **CSA ERP** bersifat paralel & opsional — berjalan bersama provider pembayaran/pengiriman apa pun begitu `CSA_BASE_URL` dan `CSA_SECRET_KEY` diisi. Cek dengan `php artisan csa:status`.
+- **Stripe** mati by default (`PAYMENT_STRIPE_ENABLED=false`).
 
-### Stripe
+Detail seluruh env variable, URL webhook, checklist sandbox, dan cara menambah/melepas modul tersedia di **[`docs/integrations.md`](docs/integrations.md)**.
 
-Stripe **dimatikan by default** (`PAYMENT_STRIPE_ENABLED=false`). Jangan set key Stripe kecuali memang mau dipakai untuk eksperimen; path storefront aktif adalah Komerce.
+---
 
-## Scripts berguna
+## Production & Operasional (Ringkasan)
+
+Konfigurasi production (500+ CCU & multi-node stateless) menggunakan:
+
+- **Laravel Octane (FrankenPHP)** di port `8087` (`npm run start`) di belakang Nginx reverse proxy (`TRUSTED_PROXIES`).
+- **PostgreSQL 17+** atau **MySQL 8.4+ / 9.x (InnoDB)** — MySQL otomatis terkunci pada `READ COMMITTED` dengan tabel lock `cart_owner_locks`.
+- **Redis** untuk `SESSION_DRIVER`, `CACHE_STORE`, `QUEUE_CONNECTION`, dan `APP_MAINTENANCE_DRIVER=cache`.
+- **S3 / Cloudflare R2 / MinIO** (`FILESYSTEM_DISK=s3` + opsional `AWS_PRIVATE_BUCKET`), diverifikasi via `php artisan storage:check --write`.
+- **Queue worker & Cron scheduler wajib berjalan** di semua instalasi (untuk email verifikasi akun, notifikasi pesanan, fulfillment resi, expire unpaid, prune cart, dan sync CSA):
+  - `php artisan queue:work`
+  - `* * * * * php artisan schedule:run`
+- **Seed production:** `ADMIN_EMAIL=... ADMIN_PASSWORD=... php artisan db:seed --force` (hanya membuat katalog + 1 admin; data demo otomatis ditolak).
+
+Panduan lengkap konfigurasi `.env`, database, object storage, jadwal Artisan, dan catatan upgrade historis tersedia di **[`docs/deployment.md`](docs/deployment.md)**.
+
+---
+
+## Testing & Quality Checks
+
+> Feature test merender halaman Inertia dan memerlukan Vite manifest — jalankan `npm run build` terlebih dahulu sebelum `composer test` atau `phpunit`.
 
 | Command | Keterangan |
 | --- | --- |
-| `composer run setup` | Install deps, key, migrate, build assets |
-| `composer run dev` | Dev server full stack |
-| `composer test` | Jalankan PHPUnit |
-| `npm run lint` | ESLint (auto-fix) |
-| `npm run format` | Prettier di `resources/` |
-| `npm run types:check` | Cek tipe Vue/TS |
+| `npm run build && composer test` | Build aset frontend & jalankan seluruh suite PHPUnit (SQLite) |
+| `php -d memory_limit=1G vendor/bin/phpunit` | Jalankan PHPUnit langsung dengan alokasi memori 1 GB |
+| `vendor/bin/pint --test` | Cek format kode PHP (Laravel Pint) |
+| `npm run lint:check` / `npm run lint` | Cek / perbaiki ESLint |
+| `npm run types:check` | Cek tipe TypeScript / Vue (`vue-tsc --noEmit`) |
+| `npm run format:check` / `npm run format` | Cek / format Prettier di `resources/` |
+| `npm run test:js` | Unit test helper JavaScript (`tests/js/*.test.mjs`) |
+| `npm run test:e2e` | Playwright E2E desktop (`chromium`) |
+| `npm run test:e2e:smoke` | Playwright smoke test (`@smoke`) |
+| `npm run test:e2e:mobile` | Playwright mobile viewport (`mobile-chrome`) |
+| `npm run test:e2e:a11y` | Audit aksesibilitas Axe (`e2e/a11y.spec.ts`) |
+| `npm run qa:http` / `npm run qa:full` | Skrip QA HTTP storefront & regresi penuh |
 
-## Struktur singkat
+**CI GitHub Actions** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) otomatis menjalankan 4 job pada setiap PR dan push ke `main` / `staging`:
+1. `Web` — ESLint, JS unit tests, Vite build, PHPUnit (SQLite)
+2. `Web PHPUnit (PostgreSQL 17)`
+3. `Web PHPUnit (MySQL 8.4)` — termasuk row-lock concurrency race replays (`OCEANMALL_PG_CONCURRENCY_TEST=1`)
+4. `Mobile` — typecheck, Prettier, color tokens, unit tests, & `expo-doctor`
 
+---
+
+## Struktur Direktori
+
+```text
+app/
+├── Actions/                 # Aksi domain (cart, checkout, order, shipping — provider-neutral)
+├── Addons/Store/            # Addon cPanel generik 'oceanmall-store'
+├── Console/Commands/        # Command operasional (storage:check, providers:status, shipping:*, orders:*, carts:*)
+├── Http/Controllers/        # Storefront web, Customer API (/api/v1), & account controllers
+├── Integrations/            # Modul plug-and-play: Komerce, Xendit, Midtrans, Biteship, KiriminAja, Csa
+├── Payment/ & Shipping/     # Kontrak driver netral, ActiveProvider, ShippingCapabilities, PaymentActions
+config/shopper/              # Konfigurasi Shopper & saklar operator driver
+docs/                        # Panduan deployment, integrasi, kontrak resmi API, & QA
+e2e/                         # Playwright E2E, mobile, a11y, & readiness tests
+mobile/                      # Aplikasi mobile Expo (iOS & Android)
+patches/                     # Composer patches (IDR zero-decimal, Wayfinder, Shopper fixes)
+resources/js/                # Storefront Vue 3 + Inertia + TypeScript
+routes/                      # web.php, api.php, console.php
+tests/                       # PHPUnit feature/unit tests & JS unit tests
 ```
-app/Http/Controllers/Shop/   # Storefront controllers
-app/Actions/                 # Cart, checkout, product actions
-resources/js/pages/shop/     # Vue pages (Inertia)
-config/shopper/              # Konfigurasi Shopper
-routes/web.php               # Storefront + checkout routes
-```
 
-## Catatan
+---
 
-- Jangan commit `.env` atau `auth.json`.
-- Kit sumber: `shopperlabs/vue-starter-kit` (lihat `.shopper-kit`).
-- Dokumentasi Shopper: https://laravel.shopper.io
+## Dokumentasi Terkait
 
-## License
+- **[`docs/deployment.md`](docs/deployment.md)** — Setup production Octane/FrankenPHP, PostgreSQL & MySQL InnoDB, S3/R2/MinIO, worker/scheduler, dan catatan upgrade rilis.
+- **[`docs/integrations.md`](docs/integrations.md)** — Konfigurasi lengkap Komerce, Xendit, Midtrans, Biteship, KiriminAja, CSA ERP, webhook, sandbox checklist, dan panduan tambah provider.
+- **[`docs/official-contracts/README.md`](docs/official-contracts/README.md)** — Ringkasan kontrak resmi Komerce (Payment API, QRISLY, Shipping Cost, Shipping Delivery).
+- **[`mobile/README.md`](mobile/README.md)** & **[`mobile/TESTING.md`](mobile/TESTING.md)** — Setup & pengujian aplikasi mobile Expo.
 
-MIT (kode aplikasi). Paket Shopper mengikuti lisensi masing-masing dari Shopper Labs.
+---
+
+## Catatan & Lisensi
+
+- **Jangan pernah commit `.env` atau API key/kredensial asli.**
+- Lisensi kode aplikasi: **MIT**. Paket Shopper mengikuti lisensi resmi dari [Shopper Labs](https://laravel.shopper.io).

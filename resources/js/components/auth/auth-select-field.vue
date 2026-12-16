@@ -31,8 +31,8 @@ const selected = computed(() => props.modelValue ?? '');
 
 function onUpdate(value: unknown): void {
     if (typeof value !== 'string') {
-return;
-}
+        return;
+    }
 
     emit('update:modelValue', value);
 }
@@ -40,10 +40,15 @@ return;
 
 <template>
     <div class="flex flex-col gap-1.5">
-        <Label :for="id">
-            {{ label }}
-            <span v-if="required" class="text-red-500">*</span>
-        </Label>
+        <div class="flex items-center gap-1">
+            <Label :for="id">{{ label }}</Label>
+            <span
+                v-if="required"
+                class="text-sm leading-none text-red-500"
+                aria-hidden="true"
+                >*</span
+            >
+        </div>
         <Select
             :model-value="selected || undefined"
             @update:model-value="onUpdate"
@@ -52,7 +57,7 @@ return;
                 :id="id"
                 :class="
                     cn(
-                        'h-[var(--om-control-height)] w-full text-[13px] shadow-none',
+                        'h-[var(--om-control-height)] w-full text-[13px] shadow-none data-[size=default]:h-[var(--om-control-height)]',
                         !selected && 'text-muted-foreground',
                         props.class,
                     )
@@ -61,7 +66,7 @@ return;
             >
                 <SelectValue :placeholder="placeholder ?? 'Pilih'" />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent class="storefront">
                 <SelectGroup>
                     <SelectItem
                         v-for="option in options"

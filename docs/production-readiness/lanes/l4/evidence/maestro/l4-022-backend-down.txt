@@ -1,0 +1,51 @@
+== stop the web server only (queue worker keeps running)
+backend_http=000
+backend unreachable (expected)
+== flow 24: backend down
+Running on oceanmall_l4
+ > Flow L4-022 Backend down shows an Indonesian error with Coba lagi, app stays usable
+Launch app "id.oceanmall.app"... COMPLETED
+Open oceanmall://... COMPLETED
+Assert that "Coba lagi" is visible... COMPLETED
+Take screenshot l4-022-backend-down-coba-lagi... COMPLETED
+Assert that "Tidak ada koneksi internet" is visible... COMPLETED
+Take screenshot l4-022-backend-down-offline-strip... COMPLETED
+24-backend-down.yaml_exit=0
+== restart the services
+scheduler stopped
+queue stopped
+web started (2726)
+queue started (2811)
+scheduler started (2812)
+backend_http=200
+== flow 25: backend back
+Running on oceanmall_l4
+ > Flow L4-022 App recovers when the backend returns, without a restart
+Launch app "id.oceanmall.app" without stopping app... COMPLETED
+Tap on "Coba lagi"... FAILED
+
+Element not found: Text matching regex: Coba lagi
+
+Element with Text matching regex: Coba lagi not found. Check the UI hierarchy in debug artifacts to verify if the element exists.
+
+Possible causes:
+- Element selector may be incorrect - check if there are similar elements with slightly different names/properties.
+- Element may be temporarily unavailable due to loading state.
+- This could be a real regression that needs to be addressed.
+
+==== Debug output (logs & screenshots) ====
+
+/tmp/l4-bkup/2026-12-11_185459
+25-backend-back.yaml_exit=1
+backend_down_done
+Running on oceanmall_l4
+ > Flow L4-022 App recovers when the backend returns, without a restart
+Launch app "id.oceanmall.app" without stopping app... COMPLETED
+Tap on (Optional) "Coba lagi"... WARNED
+
+
+ Warning: Element not found: Text matching regex: Coba lagi
+Assert that "Semua produk|Promo hari ini" is visible... COMPLETED
+Assert that "Tidak ada koneksi internet" is not visible... COMPLETED
+Take screenshot l4-022-recovered-after-backend-back... COMPLETED
+25-backend-back_rerun_exit=0

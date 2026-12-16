@@ -65,7 +65,7 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    'timezone' => env('APP_TIMEZONE', 'Asia/Jakarta'),
 
     /*
     |--------------------------------------------------------------------------
@@ -121,6 +121,40 @@ return [
     'maintenance' => [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Production Administrator
+    |--------------------------------------------------------------------------
+    |
+    | `php artisan db:seed` in production creates this single administrator
+    | (only when no administrator exists yet). The password is read here and
+    | never stored in the codebase; remove it from the environment after the
+    | first deploy and change it from the admin panel.
+    |
+    */
+
+    'admin' => [
+        'email' => env('ADMIN_EMAIL'),
+        'password' => env('ADMIN_PASSWORD'),
+        'first_name' => env('ADMIN_FIRST_NAME', 'Admin'),
+        'last_name' => env('ADMIN_LAST_NAME', 'OceanMall'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Mobile app store links
+    |--------------------------------------------------------------------------
+    |
+    | Shown as download badges in the storefront footer. A badge whose URL is
+    | empty or not http(s) is hidden (HandleInertiaRequests).
+    |
+    */
+
+    'mobile_apps' => [
+        'play_store' => env('PLAY_STORE_URL'),
+        'app_store' => env('APP_STORE_URL'),
     ],
 
 ];

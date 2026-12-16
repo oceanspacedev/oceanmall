@@ -6,8 +6,8 @@ namespace App\Http\Controllers\Shop;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -16,22 +16,43 @@ final class SearchController extends Controller
     public function __invoke(Request $request): Response
     {
         $request->validate([
-            'q' => ['nullable', 'string', 'min:2', 'max:100'],
+            'q' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $query = (string) $request->string('q', '');
+        $query = trim((string) $request->string('q', ''));
+        $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($query));
+        $pattern = "%{$escaped}%";
+        $productsTable = shopper_table('products');
 
-        $likeOperator = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-
+        $pageNumber = min(max(1, $request->integer('page', 1)), 500);
         $products = mb_strlen($query) < 2
             ? null
             : Product::query()
+                ->select("{$productsTable}.id", "{$productsTable}.name", "{$productsTable}.slug", "{$productsTable}.brand_id", "{$productsTable}.featured", "{$productsTable}.published_at", "{$productsTable}.created_at", "{$productsTable}.updated_at")
                 ->scopes('publish')
-                ->where('name', $likeOperator, '%'.str_replace(['%', '_'], ['\%', '\_'], $query).'%')
-                ->with(['media', 'brand'])
+                ->where(function (Builder $sub) use ($pattern): void {
+                    $sub->whereRaw("lower(name) like ? escape '!'", [$pattern])
+                        ->orWhereRaw("lower(sku) like ? escape '!'", [$pattern])
+                        ->orWhereHas('brand', static function (Builder $brand) use ($pattern): void {
+                            $brand->whereRaw("lower(name) like ? escape '!'", [$pattern]);
+                        })
+                        ->orWhereHas('categories', static function (Builder $category) use ($pattern): void {
+                            $category->whereRaw("lower(name) like ? escape '!'", [$pattern]);
+                        });
+                })
+                // Name matches before SKU, brand and category matches, then A–Z, then id so
+                // pages never repeat or skip a product.
+                ->orderByRaw("case when lower({$productsTable}.name) like ? escape '!' then 0 else 1 end", [$pattern])
+                ->orderBy("{$productsTable}.name")
+                ->orderBy("{$productsTable}.id")
+                ->with(['media', 'brand:id,name,slug'])
                 ->withCurrentPrices()
-                ->paginate(12)
+                ->paginate(12, ['*'], 'page', $pageNumber)
                 ->withQueryString();
+
+        if ($products !== null) {
+            Product::prepareCardsForStorefront($products->getCollection());
+        }
 
         return Inertia::render('shop/search', [
             'query' => $query,

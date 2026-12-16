@@ -1,0 +1,3 @@
+== rotation: force landscape while the app is open
+screenshot saved
+rotation_done

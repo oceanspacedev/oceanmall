@@ -6,6 +6,7 @@ namespace Tests\Feature\Cpanel;
 
 use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Warehouse\OverrideAllocation;
+use App\Models\AllocationOverrideLog;
 use App\Models\OrderShipment;
 use App\Models\OrderShipmentLine;
 use App\Models\Product;
@@ -14,6 +15,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderAddress;
@@ -78,6 +81,103 @@ final class OverrideAllocationTest extends TestCase
         // Source restored +1 (3), destination debited -1 (4 if started at 5)
         $this->assertSame(4, $fixture['product']->fresh()->stockInventory($fixture['fromInventory']->id));
         $this->assertSame(4, $fixture['product']->fresh()->stockInventory($fixture['toInventory']->id));
+    }
+
+    public function test_recalculation_never_moves_a_shipment_to_another_provider_module(): void
+    {
+        $this->requireModules('Komerce', 'Biteship');
+
+        $fixture = $this->shipmentFixture(['driver' => 'rajaongkir']);
+        // Both providers quote together; Biteship's identical JNE REG is cheaper
+        // and listed first. The RajaOngkir row carries a namespaced option key.
+        $rates = $this->fakeRates([
+            $fixture['fromInventory']->id => [
+                [...$this->rate('jne', 'REG', 5000), 'driver' => 'biteship'],
+                [...$this->rate('jne', 'rajaongkir|REG', 11000), 'provider_service_code' => 'REG', 'driver' => 'rajaongkir'],
+            ],
+            $fixture['toInventory']->id => [$this->rate('jnt', 'EZ', 15000)],
+        ]);
+        $this->app->instance(FetchDeliveryRates::class, $rates);
+        $fixture['product']->decreaseStock($fixture['fromInventory']->id, 2);
+
+        resolve(OverrideAllocation::class)->handle($fixture['order'], [[
+            'shipment_line_id' => $fixture['sourceLine']->id,
+            'purchasable_type' => $fixture['product']->getMorphClass(),
+            'purchasable_id' => $fixture['product']->id,
+            'qty' => 1,
+            'from_inventory_id' => $fixture['fromInventory']->id,
+            'to_inventory_id' => $fixture['toInventory']->id,
+        ]], $fixture['actor']);
+
+        $source = $fixture['sourceShipment']->refresh();
+        $this->assertSame('rajaongkir', $source->driver);
+        $this->assertSame('REG', $source->service_code);
+        $this->assertSame(11000, $source->cost);
+    }
+
+    public function test_a_manual_shipment_is_still_re_quoted_by_the_stores_provider(): void
+    {
+        $fixture = $this->shipmentFixture(['driver' => 'manual']);
+        $rates = $this->fakeRates([
+            $fixture['fromInventory']->id => [[...$this->rate('jne', 'YES', 11000), 'driver' => 'acme']],
+            $fixture['toInventory']->id => [$this->rate('jnt', 'EZ', 15000)],
+        ]);
+        $this->app->instance(FetchDeliveryRates::class, $rates);
+        $fixture['product']->decreaseStock($fixture['fromInventory']->id, 2);
+
+        resolve(OverrideAllocation::class)->handle($fixture['order'], [[
+            'shipment_line_id' => $fixture['sourceLine']->id,
+            'purchasable_type' => $fixture['product']->getMorphClass(),
+            'purchasable_id' => $fixture['product']->id,
+            'qty' => 1,
+            'from_inventory_id' => $fixture['fromInventory']->id,
+            'to_inventory_id' => $fixture['toInventory']->id,
+        ]], $fixture['actor']);
+
+        $this->assertSame('acme', $fixture['sourceShipment']->refresh()->driver);
+        $this->assertSame(11000, $fixture['sourceShipment']->cost);
+    }
+
+    public function test_rejects_shipments_already_registered_with_komerce(): void
+    {
+        $fixture = $this->shipmentFixture([
+            'metadata' => ['komerce' => ['order_no' => 'RO-LOCKED-1', 'order_id' => '88']],
+        ]);
+
+        $this->expectException(ValidationException::class);
+
+        resolve(OverrideAllocation::class)->handle($fixture['order'], [[
+            'shipment_line_id' => $fixture['sourceLine']->id,
+            'qty' => 1,
+            'from_inventory_id' => $fixture['fromInventory']->id,
+            'to_inventory_id' => $fixture['toInventory']->id,
+        ]]);
+    }
+
+    public function test_rejects_shipments_registered_by_any_provider_with_neutral_copy(): void
+    {
+        // A second provider's FulfillsShipments driver: registered (provider
+        // order number), no AWB yet, still pending. No Komerce bucket at all.
+        $fixture = $this->shipmentFixture([
+            'driver' => 'biteship',
+            'external_reference' => 'BS-ORDER-1',
+        ]);
+
+        try {
+            resolve(OverrideAllocation::class)->handle($fixture['order'], [[
+                'shipment_line_id' => $fixture['sourceLine']->id,
+                'qty' => 1,
+                'from_inventory_id' => $fixture['fromInventory']->id,
+                'to_inventory_id' => $fixture['toInventory']->id,
+            ]]);
+            $this->fail('A provider-registered shipment must be locked.');
+        } catch (ValidationException $e) {
+            $message = (string) collect($e->errors())->flatten()->first();
+            $this->assertStringContainsString('layanan pengiriman', $message);
+            $this->assertStringNotContainsString('Komerce', $message);
+        }
+
+        $this->assertSame($fixture['fromInventory']->id, (int) $fixture['sourceLine']->fresh()->shipment->inventory_id);
     }
 
     public function test_rejects_shipments_that_already_have_awb(): void
@@ -175,7 +275,7 @@ final class OverrideAllocationTest extends TestCase
 
         $this->assertNotEmpty($rates->addresses);
         foreach ($rates->addresses as $address) {
-            $this->assertSame('114', $address['rajaongkir_destination_id'] ?? null);
+            $this->assertSame('114', $address['destination_id'] ?? null);
             $this->assertSame(99, $address['country_id'] ?? null);
         }
     }
@@ -189,7 +289,6 @@ final class OverrideAllocationTest extends TestCase
             $fixture['toInventory']->id => [$this->rate('jnt', 'EZ', 15000)],
         ]));
 
-        // Under /cpanel, Shopper redirects AuthorizationException to its forbidden page.
         $this->actingAs(User::factory()->create())
             ->postJson(route('shopper.orders.fulfillment.override-allocation', $fixture['order']), [
                 'moves' => [[
@@ -199,7 +298,7 @@ final class OverrideAllocationTest extends TestCase
                     'to_inventory_id' => $fixture['toInventory']->id,
                 ]],
             ])
-            ->assertRedirect(route('shopper.forbidden'));
+            ->assertForbidden();
 
         $admin = User::factory()->create();
         Role::query()->firstOrCreate(['name' => config('shopper.admin.roles.admin'), 'guard_name' => 'web']);
@@ -215,6 +314,48 @@ final class OverrideAllocationTest extends TestCase
                 ]],
             ])
             ->assertNoContent();
+    }
+
+    public function test_override_route_records_the_reason_in_the_audit_row(): void
+    {
+        $this->configureShopperCpanel();
+        $fixture = $this->shipmentFixture();
+        $this->app->instance(FetchDeliveryRates::class, $this->fakeRates([
+            $fixture['fromInventory']->id => [$this->rate('jne', 'REG', 11000)],
+            $fixture['toInventory']->id => [$this->rate('jnt', 'EZ', 15000)],
+        ]));
+        $admin = User::factory()->create();
+        Role::query()->firstOrCreate(['name' => config('shopper.admin.roles.admin'), 'guard_name' => 'web']);
+        $admin->assignRole(config('shopper.admin.roles.admin'));
+
+        $this->actingAs($admin)
+            ->postJson(route('shopper.orders.fulfillment.override-allocation', $fixture['order']), [
+                'moves' => [[
+                    'shipment_line_id' => $fixture['sourceLine']->id,
+                    'qty' => 1,
+                    'from_inventory_id' => $fixture['fromInventory']->id,
+                    'to_inventory_id' => $fixture['toInventory']->id,
+                ]],
+                'reason' => '  Gudang tujuan lebih dekat  ',
+            ])
+            ->assertNoContent();
+
+        $log = AllocationOverrideLog::query()->where('order_id', $fixture['order']->id)->sole();
+        $this->assertSame($admin->id, $log->user_id);
+        $this->assertSame('Gudang tujuan lebih dekat', $log->payload['reason'] ?? null);
+
+        $this->actingAs($admin)
+            ->postJson(route('shopper.orders.fulfillment.override-allocation', $fixture['order']), [
+                'moves' => [[
+                    'shipment_line_id' => $fixture['sourceLine']->id,
+                    'qty' => 1,
+                    'from_inventory_id' => $fixture['fromInventory']->id,
+                    'to_inventory_id' => $fixture['toInventory']->id,
+                ]],
+                'reason' => str_repeat('x', 256),
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('reason');
     }
 
     /**
@@ -247,6 +388,8 @@ final class OverrideAllocationTest extends TestCase
             'shipping_address_id' => $shippingAddress->id,
             'price_amount' => 230000,
             'currency_code' => 'IDR',
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Pending,
         ]);
 
         $sourceShipment = OrderShipment::query()->create(array_merge([

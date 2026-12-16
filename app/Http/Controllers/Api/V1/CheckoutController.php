@@ -4,28 +4,52 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Actions\Checkout\BuildShippingPackages;
-use App\Actions\Checkout\CreateKomercePayment;
+use App\Actions\Cart\RefreshCartLines;
 use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Checkout\FetchPaymentMethods;
+use App\Actions\Checkout\InitiateOrderPayment;
 use App\Actions\Checkout\PersistUserShippingAddress;
+use App\Actions\Checkout\SaveCheckoutAddress;
+use App\Actions\Checkout\SelectedShipmentRates;
 use App\Actions\CreateOrder;
 use App\Actions\GetCountriesByZone;
 use App\Actions\Notify\NotifyOrderCustomer;
+use App\Actions\Shipping\DispatchShipmentFulfillment;
 use App\Actions\Warehouse\SuggestAllocation;
+use App\DTO\AllocationPlan;
 use App\DTO\CountryByZoneData;
 use App\Enums\OrderNotificationType;
 use App\Http\Controllers\Controller;
+use App\Models\CartCheckout;
+use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
+use App\Payment\PaymentActions;
+use App\Payment\PaymentMethodCatalog;
+use App\Shipping\AddressDestination;
+use App\Shipping\AddressRules;
+use App\Shipping\SelectedRate;
+use App\Shipping\ShippingCapabilities;
+use App\Shipping\ShippingQuoteContext;
+use App\Shipping\ShippingQuoteFailure;
+use App\Support\CartChanged;
+use App\Support\CartOwner;
+use App\Support\CartPricing;
+use App\Support\CheckoutCurrency;
 use App\Support\CustomerCart;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\CustomerCheckoutState;
+use App\Support\OrderPaymentType;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Shopper\Cart\CartManager;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+use LogicException;
 use Shopper\Cart\Models\Cart;
-use Shopper\Core\Enum\AddressType;
+use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\PaymentMethod;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 final class CheckoutController extends Controller
@@ -39,13 +63,64 @@ final class CheckoutController extends Controller
     public function show(Request $request): JsonResponse
     {
         $user = $this->customer($request);
-        $cart = $this->customerCart->current($user)->load(['lines.purchasable.media']);
-        $state = $this->checkoutState->get($user);
+        // The customer's cart (created when there is none) cleaned, priced
+        // and loaded while it is held and checked as the customer's
+        // (CartOwner::read()): the answer shows the lines and coupon it held
+        // then. The quotes below read no line of it again.
+        [$cart, $notices, $context, $stored] = CartOwner::app($user, null)?->read(static function (?Cart $cart): array {
+            if (! $cart instanceof Cart) {
+                throw new LogicException('CartOwner::read() creates the customer\'s cart.');
+            }
+
+            $notices = resolve(RefreshCartLines::class)->handle($cart);
+            // The cart as stored now, priced in memory: the answer writes no
+            // pricing row, and shows the coupon and total an order is charged.
+            $context = resolve(CartPricing::class)->quote($cart);
+            $cart->lines->loadMorph('purchasable', [
+                ProductVariant::class => ['media', 'product.media'],
+                Product::class => ['media'],
+            ]);
+
+            return [$cart, $notices, $context, CartCheckout::of($cart)];
+        }, create: []) ?? throw new LogicException('A signed-in request has a cart owner.');
+        $state = $stored->checkout();
         $address = is_array($state['shipping_address'] ?? null) ? $state['shipping_address'] : null;
+        $capabilities = resolve(ShippingCapabilities::class);
+        $destinationDriver = $capabilities->destinationDriverCode();
 
         $rates = [];
-        if (is_array($address) && $cart->lines->isNotEmpty()) {
-            $rates = $this->ratesForCart($cart, $address);
+        $allocationPayload = null;
+        $ratesByShipment = [];
+        $quotePlan = null;
+        // Checkout sells in rupiah only (CheckoutCurrency): a cart in another
+        // currency is quoted no courier and listed no payment method.
+        $sellable = CheckoutCurrency::accepts($cart->currency_code);
+        if (is_array($address) && $cart->lines->isNotEmpty() && $sellable) {
+            $quote = $this->quoteCart($cart, $address);
+            $rates = $quote['rates'];
+            $ratesByShipment = $quote['by_shipment'];
+            $quotePlan = $quote['plan'];
+            if ($quotePlan instanceof AllocationPlan) {
+                $inventoryIds = array_map(static fn ($s): int => $s->inventory_id, $quotePlan->shipments);
+                $inventories = Inventory::query()->whereIn('id', $inventoryIds)->get()->keyBy('id');
+                $allocationPayload = array_map(static fn ($s): array => [
+                    'inventory_id' => $s->inventory_id,
+                    'inventory_name' => $inventories->get($s->inventory_id)?->getAttribute('name') ?? (string) $s->inventory_id,
+                    'lines' => $s->lines,
+                ], $quotePlan->shipments);
+            }
+        }
+
+        $hasSelectedShipping = is_array($state['shipping_option'][0] ?? null)
+            || (is_array($state['shipping_options_by_shipment'] ?? null) && $state['shipping_options_by_shipment'] !== []);
+
+        // A courier whose price changed or that is no longer offered is
+        // picked again, as on web checkout: the order charges the picked rate.
+        $selectedRates = resolve(SelectedShipmentRates::class);
+        if ($hasSelectedShipping && (! $sellable || ($quotePlan instanceof AllocationPlan
+            && (! $selectedRates->coverPlan($quotePlan, $state) || ! $selectedRates->stillQuoted($quotePlan, $state, $ratesByShipment))))) {
+            unset($state['shipping_option'], $state['shipping_options_by_shipment'], $state['allocation_plan']);
+            $stored->dropDelivery();
         }
 
         $countryId = is_array($address) ? (int) ($address['country_id'] ?? 0) : 0;
@@ -53,19 +128,56 @@ final class CheckoutController extends Controller
             $countryId = (int) ($this->defaultCountry()?->countryId ?? 0);
         }
 
-        $methods = $countryId > 0 ? resolve(FetchPaymentMethods::class)->handle($countryId) : [];
+        $methods = $sellable ? $this->appPaymentMethods($countryId) : [];
 
-        $context = $cart->lines->isEmpty() ? null : resolve(CartManager::class)->calculate($cart);
+        $context = $cart->lines->isEmpty() ? null : $context;
+        $selectedByShipment = is_array($state['shipping_options_by_shipment'] ?? null)
+            ? array_map(static fn ($r): int|string|null => is_array($r) ? SelectedRate::optionKeyOf($r) : null, $state['shipping_options_by_shipment'])
+            : [];
+        $ratesFeedback = $sellable ? $this->shippingRatesFeedback(
+            $address,
+            $cart->lines->isEmpty(),
+            $allocationPayload,
+            $rates,
+            $ratesByShipment,
+        ) : ['hint' => CheckoutCurrency::message(), 'failure' => ['reason' => 'checkout_currency', 'retry_at_wib' => null]];
 
         return response()->json([
             'data' => [
-                'cart' => $this->presenter->cart($cart, $context),
-                'shipping_address' => $address,
-                'shipping_option' => $state['shipping_option'][0] ?? null,
+                'cart' => $this->presenter->cart($cart, $context, $notices),
+                // Neutral destination keys plus rajaongkir_* aliases for app
+                // builds released before the neutral keys existed. Like web
+                // checkout, a destination outside today's driver vocabulary
+                // (stale after a provider switch) is cleared, so the app never
+                // posts a foreign id back as the current driver's. Without a
+                // destination driver nothing reads the id and it is echoed;
+                // an address without one gets a free-text legacy id so old
+                // builds reuse it without a new search.
+                'shipping_address' => is_array($address)
+                    ? AddressDestination::withLegacyKeys($destinationDriver !== null
+                        ? AddressDestination::forDriver($address, $capabilities->destinationDriverFamilyCodes())
+                        : $address, freeTextFallback: $destinationDriver === null)
+                    : null,
+                // Echoed as the key it was picked by (one of shipping_rates),
+                // with the `amount` the app reads also on picks stored before
+                // the website wrote it (split deliveries).
+                'shipping_option' => is_array($state['shipping_option'][0] ?? null)
+                    ? [...SelectedRate::priced($state['shipping_option'][0]), 'service_code' => SelectedRate::optionKeyOf($state['shipping_option'][0])]
+                    : null,
                 'shipping_rates' => $rates,
+                'allocation' => $allocationPayload,
+                'shipping_rates_by_shipment' => $ratesByShipment === [] ? (object) [] : $ratesByShipment,
+                'shipping_options_by_shipment' => $selectedByShipment === [] ? (object) [] : $selectedByShipment,
+                'shipping_capabilities' => $capabilities->toApi(),
+                'shipping_rates_hint' => $ratesFeedback['hint'],
+                'shipping_rates_failure' => $ratesFeedback['failure'],
                 'payment_methods' => $methods,
-                'payment' => $state['payment'][0] ?? null,
-                'saved_addresses' => resolve(PersistUserShippingAddress::class)->mapSavedAddressesForCheckout($user),
+                // Picked for the checkout as shown here, not for an earlier one.
+                'payment' => $this->checkoutState->payment($user, $stored),
+                // The checkout this answer shows: place order sends it back,
+                // and orders nothing once web or another request changed it.
+                'checkout_revision' => $stored->version(),
+                'saved_addresses' => resolve(PersistUserShippingAddress::class)->mapSavedAddressesForCheckout($user, withLegacyKeys: true),
             ],
         ]);
     }
@@ -77,46 +189,50 @@ final class CheckoutController extends Controller
         ]);
 
         $user = $this->customer($request);
+        CartChanged::unlessShownBy($request, $this->customerCart->open($user));
         $address = $user->addresses()->whereKey($data['address_id'])->firstOrFail();
         $mapped = resolve(PersistUserShippingAddress::class)->toCheckoutShippingAddress($address);
         if ($mapped === null) {
             return response()->json([
-                'message' => 'Alamat belum punya kecamatan RajaOngkir. Pilih kecamatan dulu.',
+                'message' => array_values(AddressRules::errors($address->only(['phone_number', 'postal_code'])))[0]
+                    ?? 'Alamat belum punya kecamatan tujuan. Pilih kecamatan dulu.',
             ], 422);
         }
 
-        $this->checkoutState->putShippingAddress($user, $mapped);
+        $this->saveAddress($user, $this->shownCart($request, $user), $mapped, $this->heldCheck($request, $user));
 
         return $this->show($request);
     }
 
     public function saveShippingAddress(Request $request): JsonResponse
     {
-        $destinationRule = komerce_shipping_cost_enabled()
+        // A screen of a cart ordered meanwhile saves nothing, not even to the
+        // address book (and creates no cart).
+        CartChanged::unlessShownBy($request, $this->customerCart->open($this->customer($request)));
+        $capabilities = resolve(ShippingCapabilities::class);
+        $destinationRule = $capabilities->requiresDestination()
             ? ['required', 'string', 'max:50']
             : ['nullable', 'string', 'max:50'];
 
-        $request->merge([
-            'rajaongkir_destination_id' => $this->normalizeDestinationId(
-                $request->input('rajaongkir_destination_id') ?? $request->input('destination_id'),
-            ),
-        ]);
+        // Neutral fields; app builds already in the stores send rajaongkir_*
+        // holding an id of today's destination driver (see fromRequest()).
+        $request->merge(AddressDestination::fromRequest($request->all(), $capabilities->destinationDriverCode()));
+        AddressRules::normalizePhone($request);
 
-        $data = $request->validate([
+        $data = $this->validateWithLegacyErrorKeys($request, [
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'street_address' => ['required', 'string', 'max:255'],
             'street_address_plus' => ['nullable', 'string', 'max:255'],
-            'postal_code' => ['required', 'string', 'max:20'],
             'city' => ['required', 'string', 'max:255'],
             'state' => ['nullable', 'string', 'max:255'],
-            'phone_number' => ['required', 'string', 'max:20'],
-            'rajaongkir_destination_id' => $destinationRule,
-            'rajaongkir_destination_label' => ['nullable', 'string', 'max:255'],
-            'rajaongkir_pin_point' => ['nullable', 'string', 'max:64'],
+            ...AddressRules::rules(),
+            ...AddressDestination::rules($destinationRule),
             'latitude' => ['nullable', 'numeric'],
             'longitude' => ['nullable', 'numeric'],
         ]);
+
+        $data = AddressDestination::normalize($data, $capabilities->destinationDriverCode());
 
         $zone = $this->defaultCountry();
         $data['country_id'] = $zone?->countryId;
@@ -124,26 +240,28 @@ final class CheckoutController extends Controller
             return response()->json(['message' => 'Wilayah pengiriman belum tersedia.'], 422);
         }
 
-        if (filled($data['latitude'] ?? null) && filled($data['longitude'] ?? null) && blank($data['rajaongkir_pin_point'] ?? null)) {
-            $data['rajaongkir_pin_point'] = $data['latitude'].','.$data['longitude'];
+        if (filled($data['latitude'] ?? null) && filled($data['longitude'] ?? null) && blank($data[AddressDestination::PIN_POINT] ?? null)) {
+            $data[AddressDestination::PIN_POINT] = $data['latitude'].','.$data['longitude'];
         }
 
         $user = $this->customer($request);
-        $saved = resolve(PersistUserShippingAddress::class)->handle($user, $data);
-        $data['saved_address_id'] = $saved->id;
-        $this->checkoutState->putShippingAddress($user, $data);
 
-        $cart = $this->customerCart->current($user);
-        resolve(CartManager::class)->addAddress($cart, AddressType::Shipping, [
-            'first_name' => $data['first_name'],
-            'last_name' => $data['last_name'],
-            'address_1' => $data['street_address'],
-            'address_2' => $data['street_address_plus'] ?? null,
-            'postal_code' => $data['postal_code'],
-            'city' => $data['city'],
-            'phone' => $data['phone_number'] ?? null,
-            'country_id' => $data['country_id'],
-        ]);
+        $cart = $this->shownCart($request, $user);
+
+        // Builds released before shipping_capabilities reusing an address (no
+        // destination driver) send no province: keep the one of that region.
+        $current = CartCheckout::of($cart)->shipping_address;
+        if (! $request->has('state') && is_array($current)
+            && (string) ($current['postal_code'] ?? '') === (string) $data['postal_code']
+            && (string) ($current['city'] ?? '') === (string) $data['city']) {
+            $data['state'] = $current['state'] ?? null;
+        }
+
+        // The address book and the cart are written together, or neither.
+        // Another receiver voids the delivery and payment picked for the previous one.
+        if (resolve(SaveCheckoutAddress::class)->handle($user, $cart, $data, $this->heldCheck($request, $user))) {
+            $this->checkoutState->forget($user);
+        }
 
         return $this->show($request);
     }
@@ -151,57 +269,120 @@ final class CheckoutController extends Controller
     public function saveShippingOption(Request $request): JsonResponse
     {
         $user = $this->customer($request);
-        $state = $this->checkoutState->get($user);
-        $address = $state['shipping_address'] ?? null;
+        $cart = $this->customerCart->current($user);
+
+        // Picked on the screen that offered it, for the checkout that screen
+        // showed (checkout_revision): once the website saved another
+        // receiver, the courier is not stored for an address the buyer did
+        // not see. App builds released before it send none and pick for the
+        // address stored now. Quoted for that address, and stored only while
+        // the checkout still holds it.
+        $stored = CartCheckout::of($cart);
+        $shown = $request->input('checkout_revision');
+
+        if ($shown !== null && $stored->version() !== $shown) {
+            return response()->json(['message' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')], 422);
+        }
+
+        $address = $stored->shipping_address;
         if (! is_array($address)) {
             return response()->json(['message' => 'Alamat pengiriman belum diisi.'], 422);
         }
 
+        if (! CheckoutCurrency::accepts($cart->currency_code)) {
+            return response()->json(['message' => CheckoutCurrency::message()], 422);
+        }
+
+        ['plan' => $plan, 'by_shipment' => $ratesByShipment, 'rates' => $rates] = $this->quoteCart($cart, $address);
+
+        if (! $plan instanceof AllocationPlan) {
+            return response()->json(['message' => 'Opsi pengiriman tidak tersedia.'], 422);
+        }
+
+        $selectedRates = resolve(SelectedShipmentRates::class);
+
+        if ($request->has('rates') && is_array($request->input('rates'))) {
+            $data = $request->validate([
+                'rates' => ['required', 'array'],
+                'rates.*' => ['required'],
+            ]);
+
+            $selectedByShipment = [];
+            $totalPrice = 0;
+
+            foreach ($plan->shipments as $shipment) {
+                $code = $data['rates'][$shipment->inventory_id] ?? $data['rates'][(string) $shipment->inventory_id] ?? null;
+                if ($code === null || (! is_string($code) && ! is_int($code))) {
+                    return response()->json(['message' => 'Pilih kurir untuk setiap paket pengiriman.'], 422);
+                }
+
+                $row = SelectedRate::pick($ratesByShipment[$shipment->inventory_id] ?? [], $code);
+                if (! is_array($row)) {
+                    return response()->json(['message' => 'Opsi pengiriman tidak tersedia.'], 422);
+                }
+
+                $selectedByShipment[$shipment->inventory_id] = $selectedRates->stamp(SelectedRate::fromQuote($row), $shipment);
+                $totalPrice += (int) ($row['amount'] ?? 0);
+            }
+
+            if (count($plan->shipments) === 1) {
+                $onlyRate = reset($selectedByShipment);
+
+                return $this->pickDelivery($request, $stored, [is_array($onlyRate) ? $onlyRate : []], [], $plan);
+            }
+
+            return $this->pickDelivery($request, $stored, [SelectedRate::splitSummary($totalPrice, (string) $cart->currency_code)], $selectedByShipment, $plan);
+        }
+
         $data = $request->validate([
-            'service_code' => ['required', 'string'],
+            // Shopper service codes are string|int: Shopper zone options
+            // (manual carriers) quote the CarrierOption id as an integer.
+            'service_code' => ['required', static function (string $attribute, mixed $value, \Closure $fail): void {
+                if (! is_string($value) && ! is_int($value)) {
+                    $fail('validation.string')->translate();
+                }
+            }],
         ]);
 
-        $cart = $this->customerCart->current($user);
-        $rates = $this->ratesForCart($cart, $address);
-        $selected = collect($rates)->first(
-            fn (array $option): bool => (string) $option['service_code'] === (string) $data['service_code'],
-        );
+        $selected = SelectedRate::pick($rates, $data['service_code']);
 
         if (! is_array($selected)) {
             return response()->json(['message' => 'Opsi pengiriman tidak tersedia.'], 422);
         }
 
-        $this->checkoutState->putShippingOption($user, [[
-            'id' => $selected['service_code'],
-            'name' => $selected['service_name'],
-            'price' => (int) $selected['amount'],
-            'service_code' => $selected['service_code'],
-            'service_name' => $selected['service_name'],
-            'carrier_code' => $selected['carrier_code'],
-            'carrier_name' => $selected['carrier_name'] ?? null,
-            'shipping_name' => $selected['carrier_name'] ?? null,
-            'shipping_cost' => (int) $selected['amount'],
-            'amount' => (int) $selected['amount'],
-            'currency' => $selected['currency'] ?? 'IDR',
-            'estimated_days' => $selected['estimated_days'] ?? null,
-        ]]);
+        // Generic fields plus whatever details the quoting driver attached.
+        // A cart split over several warehouses ships every package with the
+        // picked service, each at its own rate; shipping_option then only
+        // sums them up (what the app shows and the payment amount checks).
+        $selectedByShipment = [];
 
-        $state = $this->checkoutState->get($user);
-        try {
-            $plan = resolve(SuggestAllocation::class)->handle($cart, $address);
-            $state['allocation_plan'] = $plan;
-            $this->checkoutState->put($user, $state);
-        } catch (Throwable $e) {
-            report($e);
+        if (count($plan->shipments) > 1) {
+            foreach ($plan->shipments as $shipment) {
+                $row = SelectedRate::pick($ratesByShipment[$shipment->inventory_id] ?? [], $data['service_code']);
+
+                if (! is_array($row)) {
+                    return response()->json(['message' => 'Opsi pengiriman tidak tersedia.'], 422);
+                }
+
+                $selectedByShipment[$shipment->inventory_id] = $selectedRates->stamp(SelectedRate::fromQuote($row), $shipment);
+            }
+
+            return $this->pickDelivery($request, $stored, [SelectedRate::fromQuote($selected)], $selectedByShipment, $plan);
         }
 
-        return $this->show($request);
+        return $this->pickDelivery($request, $stored, [$selectedRates->stamp(SelectedRate::fromQuote($selected), $plan->shipments[0])], [], $plan);
     }
 
     public function placeOrder(Request $request): JsonResponse
     {
         $data = $request->validate([
             'payment_method_id' => ['required', 'integer'],
+            // The total the app showed; builds released before it leave the key out.
+            'expected_total' => ['sometimes', 'required', 'integer', 'min:0'],
+            // The checkout the app showed (checkout_revision of the checkout
+            // endpoint); builds released before it leave the key out and
+            // order the checkout stored now (AGENTS.md).
+            'checkout_revision' => ['nullable', 'string', 'max:64'],
         ]);
 
         $user = $this->customer($request);
@@ -210,7 +391,20 @@ final class CheckoutController extends Controller
             return response()->json(['message' => 'Metode pembayaran tidak valid.'], 422);
         }
 
-        $countryId = (int) (data_get($this->checkoutState->get($user), 'shipping_address.country_id')
+        // The checkout this submit orders: the cart's stored delivery, read
+        // once, and only while it is the one the app showed. CreateOrder
+        // refuses it if another request changed it since.
+        $cart = $this->customerCart->current($user);
+        $stored = CartCheckout::of($cart);
+        $confirmed = isset($data['checkout_revision']) ? (string) $data['checkout_revision'] : null;
+
+        if ($confirmed !== null && $stored->version() !== $confirmed) {
+            return response()->json(['message' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')], 422);
+        }
+
+        $checkout = $stored->checkout();
+
+        $countryId = (int) (data_get($checkout, 'shipping_address.country_id')
             ?: $this->defaultCountry()?->countryId
             ?: 0);
         $options = $countryId > 0 ? resolve(FetchPaymentMethods::class)->handle($countryId) : [];
@@ -219,80 +413,399 @@ final class CheckoutController extends Controller
             return response()->json(['message' => 'Metode pembayaran tidak tersedia.'], 422);
         }
 
-        if (($selected['driver'] ?? null) === 'stripe') {
-            return response()->json(['message' => 'Stripe tidak dipakai di aplikasi pelanggan.'], 422);
+        // Confirm-first gateways (ConfirmsBeforeOrder: card / embedded form)
+        // must be confirmed before the order exists, which only web checkout
+        // can do; the app would be left with an order it cannot pay.
+        if (PaymentActions::confirmFirstDriver($selected['driver'] ?? null) !== null) {
+            return response()->json(['message' => 'Metode pembayaran ini hanya tersedia di website.'], 422);
         }
 
-        $this->checkoutState->putPayment($user, $selected);
-        $checkout = $this->checkoutState->get($user);
-        $cart = $this->customerCart->current($user);
+        // The method goes with this submit only: a refused submit leaves the
+        // checkout as another device or tab sees it.
+        $checkout['payment'] = [$selected];
 
         if ($cart->lines->isEmpty()) {
             return response()->json(['message' => 'Keranjang kosong.'], 422);
         }
 
+        if (! is_array(data_get($checkout, 'shipping_option.0'))) {
+            return response()->json(['message' => 'Pilih kurir pengiriman dulu.'], 422);
+        }
+
+        // Freight is added to the goods only in their currency.
+        if (! resolve(SelectedShipmentRates::class)->inCurrency($checkout, (string) $cart->currency_code)) {
+            return response()->json(['message' => SelectedShipmentRates::otherCurrencyMessage()], 422);
+        }
+
+        // Checkout sells in rupiah only (CreateOrder refuses it again).
+        if (! CheckoutCurrency::accepts($cart->currency_code)) {
+            return response()->json(['message' => CheckoutCurrency::message()], 422);
+        }
+
+        if (OrderPaymentType::methodIsCod($method)
+            && ! OrderPaymentType::shippingRatesSupportCod($checkout)) {
+            return response()->json(['message' => 'Kurir yang dipilih tidak mendukung Cash on Delivery (COD). Pilih kurir atau metode pembayaran lain.'], 422);
+        }
+
+        // Reject a method the gateway would refuse for this amount *before*
+        // the order exists (e.g. QRIS above its maximum).
+        $payable = (int) resolve(CartPricing::class)->quote($cart)->total
+            + (int) data_get($checkout, 'shipping_option.0.amount', data_get($checkout, 'shipping_option.0.price', 0));
+        if ($message = PaymentMethodCatalog::amountOutOfRange($selected, $payable)) {
+            return response()->json(['message' => $message], 422);
+        }
+
         try {
-            $order = resolve(CreateOrder::class)->handle($checkout, $cart);
-            resolve(NotifyOrderCustomer::class)->handle($order, OrderNotificationType::AwaitingPayment);
-
-            $instructions = null;
-            if (($selected['driver'] ?? null) === 'komerce') {
-                $instructions = resolve(CreateKomercePayment::class)->handle($order, $selected);
-            }
-
-            $this->checkoutState->forget($user);
-
+            $order = resolve(CreateOrder::class)->handle(
+                $checkout,
+                $cart,
+                isset($data['expected_total']) ? (int) $data['expected_total'] : null,
+                confirmedVersion: $confirmed,
+            );
+        } catch (HttpExceptionInterface $e) {
             return response()->json([
-                'data' => [
-                    'order_id' => $order->id,
-                    'number' => $order->number,
-                    'amount' => (int) $order->price_amount,
-                    'currency' => $order->currency_code,
-                    'payment_status' => $order->payment_status->value,
-                    'payment' => $instructions,
-                ],
-            ], 201);
+                'message' => $e->getMessage() !== '' ? $e->getMessage() : 'Gagal membuat pesanan.',
+            ], $e->getStatusCode());
         } catch (Throwable $e) {
             report($e);
 
-            return response()->json([
-                'message' => $e->getMessage() !== '' ? $e->getMessage() : 'Gagal membuat pesanan.',
-            ], 422);
+            return response()->json(['message' => 'Gagal membuat pesanan. Coba lagi sebentar.'], 422);
         }
+
+        // From here the order exists and the cart is completed: always answer
+        // with the order number, even if the payment step fails, so the app can
+        // open the order and offer "retry payment" instead of a dead end.
+        $this->checkoutState->forget($user);
+
+        try {
+            $notificationType = ($selected['driver'] ?? 'manual') === 'manual'
+                ? OrderNotificationType::OrderPlaced
+                : OrderNotificationType::AwaitingPayment;
+            resolve(NotifyOrderCustomer::class)->handle($order, $notificationType);
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        // Same shared step as web checkout: Shopper's PaymentProcessingService
+        // for every driver, answered with the driver's neutral payment action.
+        $action = null;
+        $paymentError = null;
+
+        try {
+            ['result' => $result, 'action' => $action] = resolve(InitiateOrderPayment::class)->handle(
+                $order,
+                $selected,
+                ['return_url' => route('payment.return.mobile', ['order' => $order->number])],
+            );
+
+            if (! $result->success) {
+                $paymentError = 'Pesanan dibuat, tetapi pembayaran belum bisa dibuat. Coba bayar ulang dari halaman pesanan.';
+            } elseif (OrderPaymentType::isCod($order)) {
+                resolve(DispatchShipmentFulfillment::class)->handle($order);
+            }
+        } catch (Throwable $e) {
+            report($e);
+            $paymentError = 'Pesanan dibuat, tetapi pembayaran belum bisa dibuat. Coba bayar ulang dari halaman pesanan.';
+        }
+
+        return response()->json([
+            'data' => [
+                'order_id' => $order->id,
+                'number' => $order->number,
+                'amount' => (int) $order->price_amount,
+                'currency' => $order->currency_code,
+                'payment_status' => $order->refresh()->payment_status->value,
+                'payment_action' => $action,
+                // Legacy key for app builds that predate payment_action.
+                'payment' => PaymentActions::legacyInstructions($action),
+                'payment_error' => $paymentError,
+                'can_retry_payment' => $paymentError !== null && resolve(PaymentActions::class)->canRetry($order),
+            ],
+        ], 201);
     }
 
+    /**
+     * Payment methods the app can pay with: every available method except
+     * confirm-first ones (embedded card forms the app cannot render).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function appPaymentMethods(int $countryId): array
+    {
+        if ($countryId < 1) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            resolve(FetchPaymentMethods::class)->handle($countryId),
+            static fn (array $method): bool => PaymentActions::confirmFirstDriver($method['driver'] ?? null) === null,
+        ));
+    }
+
+    /**
+     * @param  array<string, mixed>  $method
+     */
     /**
      * @param  array<string, mixed>  $address
      * @return list<array<string, mixed>>
      */
     private function ratesForCart(Cart $cart, array $address): array
     {
+        return $this->quoteCart($cart, $address)['rates'];
+    }
+
+    /**
+     * Quote every package of the cart's allocation plan. The app picks one
+     * service for the whole cart, so the rows it is offered are the services
+     * every package can ship with, priced as the sum of the packages.
+     *
+     * @param  array<string, mixed>  $address
+     * @return array{plan: AllocationPlan|null, by_shipment: array<int, list<array<string, mixed>>>, rates: list<array<string, mixed>>}
+     */
+    private function quoteCart(Cart $cart, array $address): array
+    {
+        resolve(ShippingQuoteContext::class)->restoreFailure(null);
+
         try {
             $plan = resolve(SuggestAllocation::class)->handle($cart, $address);
         } catch (Throwable) {
-            return [];
+            return ['plan' => null, 'by_shipment' => [], 'rates' => []];
         }
 
         if ($plan->shipments === []) {
-            return [];
+            return ['plan' => null, 'by_shipment' => [], 'rates' => []];
         }
 
-        $packages = resolve(BuildShippingPackages::class)->handleFromLines($plan->shipments[0]->lines);
+        $byShipment = resolve(FetchDeliveryRates::class)->forPlan($plan, $address, $cart);
 
-        return resolve(FetchDeliveryRates::class)->handle(
-            $address,
-            $packages,
-            $plan->shipments[0]->inventory_id,
-        );
+        $rates = $byShipment[$plan->shipments[0]->inventory_id];
+
+        if (count($plan->shipments) > 1) {
+            $rates = array_values(array_filter(array_map(
+                static function (array $rate) use ($byShipment): ?array {
+                    $amount = 0;
+                    $supportsCod = true;
+
+                    foreach ($byShipment as $packageRates) {
+                        $match = SelectedRate::pick($packageRates, $rate['service_code']);
+
+                        if (! is_array($match)) {
+                            return null;
+                        }
+
+                        foreach (['is_cod', 'kiriminaja_cod', 'available_for_cash_on_delivery'] as $flag) {
+                            if (array_key_exists($flag, $match) && $match[$flag] === false) {
+                                $supportsCod = false;
+                            }
+                        }
+
+                        $amount += (int) ($match['amount'] ?? 0);
+                    }
+
+                    $combined = [...$rate, 'amount' => $amount, 'shipping_cost' => $amount];
+
+                    if (! $supportsCod) {
+                        $combined['is_cod'] = false;
+                    }
+
+                    return $combined;
+                },
+                $rates,
+            )));
+        }
+
+        // Cheapest first; a stable sort keeps the provider order for ties.
+        usort($rates, static fn (array $a, array $b): int => (int) ($a['amount'] ?? 0) <=> (int) ($b['amount'] ?? 0));
+
+        return ['plan' => $plan, 'by_shipment' => $byShipment, 'rates' => $rates];
     }
 
-    private function normalizeDestinationId(mixed $value): ?string
-    {
-        if ($value === null || $value === '') {
-            return null;
+    /**
+     * Parity with Shop\CheckoutController::shippingRatesHint(): returns a
+     * customer-facing Indonesian hint and structured failure reason whenever
+     * single-package rates or any multi-package shipment lacks courier options.
+     *
+     * @param  array<string, mixed>|null  $address
+     * @param  list<array<string, mixed>>|null  $allocation
+     * @param  list<array<string, mixed>>  $rates
+     * @param  array<int|string, list<array<string, mixed>>>  $ratesByShipment
+     * @return array{hint: ?string, failure: ?array{reason: string, retry_at_wib: ?string}}
+     */
+    private function shippingRatesFeedback(
+        ?array $address,
+        bool $cartIsEmpty,
+        ?array $allocation,
+        array $rates,
+        array $ratesByShipment,
+    ): array {
+        if ($address === null || $cartIsEmpty) {
+            return ['hint' => null, 'failure' => null];
         }
 
-        return is_scalar($value) ? trim((string) $value) : null;
+        $allPackagesHaveRates = $ratesByShipment !== []
+            ? ! collect($ratesByShipment)->contains(
+                static fn (mixed $opts): bool => ! is_array($opts) || $opts === []
+            )
+            : $rates !== [];
+
+        if ($allPackagesHaveRates) {
+            return ['hint' => null, 'failure' => null];
+        }
+
+        $capabilities = resolve(ShippingCapabilities::class);
+        $destinationDrivers = $capabilities->destinationDriverCode() !== null
+            ? $capabilities->destinationDriverFamilyCodes()
+            : null;
+
+        if ($capabilities->requiresDestination()
+            && AddressDestination::id($address, $destinationDrivers) === null) {
+            return [
+                'hint' => __('Kecamatan tujuan pengiriman belum dipilih. Silakan kembali ke langkah Alamat dan pilih kecamatan dari hasil pencarian otomatis.'),
+                'failure' => ['reason' => 'no_destination', 'retry_at_wib' => null],
+            ];
+        }
+
+        if ($allocation === null || $allocation === []) {
+            return [
+                'hint' => __('Stok produk di keranjang tidak dapat dipenuhi oleh lokasi gudang toko saat ini.'),
+                'failure' => ['reason' => 'no_allocation', 'retry_at_wib' => null],
+            ];
+        }
+
+        $failure = resolve(ShippingQuoteContext::class)->lastFailure();
+
+        $context = [
+            'country_id' => $address['country_id'] ?? null,
+            'provider_failure' => $failure === null ? null : [
+                'driver' => $failure->driver,
+                'reason' => $failure->reason,
+                'message' => $failure->message,
+            ],
+            'configured_drivers' => $capabilities->drivers()->keys()->all(),
+            'hint' => 'Enable a carrier with a CarrierOption for this zone in /cpanel (Settings > Zones), configure a shipping provider, or set shopper.shipping.fallback_to_zone_options.',
+        ];
+        $fingerprint = sha1(json_encode([
+            $context['country_id'],
+            $address['postal_code'] ?? null,
+            $address['city'] ?? null,
+            AddressDestination::id($address),
+            $failure?->driver,
+            $failure?->reason,
+            $context['configured_drivers'],
+        ]) ?: '');
+
+        if (Cache::add('checkout:no-shipping-option:'.$fingerprint, true, now()->addHour())) {
+            Log::notice('Checkout found no shipping option for the address.', $context);
+        }
+
+        if ($failure?->isQuota()) {
+            $retryAtWib = $failure->retryAfter?->copy()->setTimezone('Asia/Jakarta')->format('d M Y H:i') ?? '00:00';
+
+            return [
+                'hint' => __('Batas cek ongkir harian toko ini sudah tercapai. Silakan coba lagi setelah :time WIB atau hubungi kami untuk menyelesaikan pesanan.', [
+                    'time' => $retryAtWib,
+                ]),
+                'failure' => ['reason' => ShippingQuoteFailure::QUOTA, 'retry_at_wib' => $retryAtWib],
+            ];
+        }
+
+        if ($failure !== null) {
+            return [
+                'hint' => __('Gagal mengambil tarif ongkir (gangguan koneksi ke layanan pengiriman). Silakan muat ulang halaman atau coba lagi beberapa saat.'),
+                'failure' => ['reason' => ShippingQuoteFailure::UNAVAILABLE, 'retry_at_wib' => null],
+            ];
+        }
+
+        return [
+            'hint' => __('Belum ada opsi pengiriman untuk alamat ini. Silakan periksa kembali alamat pengiriman atau hubungi kami.'),
+            'failure' => ['reason' => ShippingQuoteFailure::UNAVAILABLE, 'retry_at_wib' => null],
+        ];
+    }
+
+    /**
+     * Validate, and mirror errors on neutral destination fields under their
+     * legacy rajaongkir_* names so older app builds still highlight the field.
+     *
+     * @param  array<string, mixed>  $rules
+     * @return array<string, mixed>
+     */
+    private function validateWithLegacyErrorKeys(Request $request, array $rules): array
+    {
+        try {
+            return $request->validate($rules);
+        } catch (ValidationException $e) {
+            $errors = $e->errors();
+
+            foreach (AddressDestination::LEGACY_KEYS as $legacy => $neutral) {
+                if (isset($errors[$neutral]) && ! isset($errors[$legacy])) {
+                    $errors[$legacy] = $errors[$neutral];
+                }
+            }
+
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $address
+     * @param  (\Closure(Cart): void)|null  $heldCheck
+     */
+    private function saveAddress(User $user, Cart $cart, array $address, ?\Closure $heldCheck): void
+    {
+        // Another receiver voids the delivery and payment picked for the
+        // previous one. An ordered cart, or another than the screen showed
+        // once held, is refused (CartCheckout::holdOpen()).
+        if (CartCheckout::saveAddress($cart, $address, $heldCheck)) {
+            $this->checkoutState->forget($user);
+        }
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $shippingOption
+     * @param  array<int, array<string, mixed>>  $byShipment
+     */
+    private function pickDelivery(Request $request, CartCheckout $stored, array $shippingOption, array $byShipment, AllocationPlan $plan): JsonResponse
+    {
+        if (! $stored->pickDelivery($shippingOption, $byShipment, $plan)) {
+            return response()->json(['message' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')], 422);
+        }
+
+        return $this->show($request);
+    }
+
+    /**
+     * The account's open cart, while it is the cart the screen named
+     * (`cart_id`, optional: CartChanged::unlessShownBy()).
+     *
+     * @throws CartChanged
+     */
+    private function shownCart(Request $request, User $user): Cart
+    {
+        $cart = $this->customerCart->current($user);
+        CartChanged::unlessShownBy($request, $cart);
+
+        return $cart;
+    }
+
+    /**
+     * What an address write checks once it holds the cart
+     * (CartCheckout::holdOpen()): still the customer's (CartOwner), and the
+     * cart the screen named (CartChanged::heldCheck(), when it names one).
+     *
+     * @return \Closure(Cart): void
+     */
+    private function heldCheck(Request $request, User $user): \Closure
+    {
+        $owner = CartOwner::app($user, null);
+        $shown = CartChanged::heldCheck($request);
+
+        return static function (Cart $cart) use ($owner, $shown): void {
+            $owner?->confirmHeld($cart);
+
+            if ($shown !== null) {
+                $shown($cart);
+            }
+        };
     }
 
     private function customer(Request $request): User

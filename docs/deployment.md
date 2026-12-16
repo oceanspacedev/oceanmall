@@ -1,0 +1,241 @@
+# Panduan Deployment & Operasional Production
+
+Dokumen ini merangkum konfigurasi server production OceanMall (siap 500+ CCU & multi-node stateless), aturan PostgreSQL/MySQL, object storage S3/R2/MinIO, seeding awal, background worker, serta catatan upgrade rilis.
+
+---
+
+## 1. Arsitektur Production (500+ CCU / Multi-Node Ready)
+
+Stack yang direkomendasikan untuk production:
+
+- **App Server:** Laravel Octane dengan **FrankenPHP** di port `8087` (di belakang Nginx reverse proxy)
+- **Database:** **PostgreSQL 17+** atau **MySQL 8.4+ / 9.x (InnoDB)**
+- **Cache, Session, Queue, Lock:** **Redis** (`phpredis` direkomendasikan; `predis/predis` juga sudah tersedia)
+- **File & Media Storage:** **S3 / Cloudflare R2 / MinIO** (`FILESYSTEM_DISK=s3`) agar node aplikasi 100% stateless
+- **Background Processes:** Queue worker (`php artisan queue:work`) + Cron scheduler (`php artisan schedule:run`)
+
+Pastikan server (Ubuntu/Debian) memiliki PHP **8.4** dengan ekstensi: `pdo_pgsql` atau `pdo_mysql`, `intl`, `gd`, `bcmath`, `zip`, `mbstring`, `exif`, serta `redis` (bila memakai `phpredis`).
+
+---
+
+## 2. Konfigurasi `.env` Production
+
+```env
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://oceanmall.id
+APP_LOCALE=id
+APP_TIMEZONE=Asia/Jakarta
+
+# Reverse proxy tepercaya (Nginx/LB). Jangan pernah pakai '*' di production.
+TRUSTED_PROXIES=127.0.0.1,::1
+
+# Multi-node maintenance mode via Redis
+APP_MAINTENANCE_DRIVER=cache
+APP_MAINTENANCE_STORE=redis
+
+# Octane (FrankenPHP)
+OCTANE_SERVER=frankenphp
+OCTANE_PORT=8087
+
+# Session, Cache, Queue via Redis
+SESSION_DRIVER=redis
+SESSION_LIFETIME=120
+SESSION_ENCRYPT=false
+SESSION_SECURE_COOKIE=true
+
+QUEUE_CONNECTION=redis
+CACHE_STORE=redis
+REDIS_CLIENT=phpredis   # atau 'predis'
+REDIS_HOST=127.0.0.1
+REDIS_PASSWORD=null
+REDIS_PORT=6379
+```
+
+### Opsi Database A: PostgreSQL (Direkomendasikan)
+
+```env
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_DATABASE=oceanmall
+DB_USERNAME=oceanmall
+DB_PASSWORD=
+```
+
+### Opsi Database B: MySQL (InnoDB 8.4 / 9.x)
+
+MySQL (InnoDB) didukung penuh dan diuji otomatis di CI (`Web PHPUnit (MySQL 8.4)` beserta replay concurrency lock).
+
+```env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=oceanmall
+DB_USERNAME=oceanmall
+DB_PASSWORD=
+```
+
+Hal penting saat memakai MySQL:
+
+- **Isolation level dikunci ke `READ COMMITTED`** oleh `config/database.php` (bukan bawaan InnoDB `REPEATABLE READ`). Kunci keranjang, checkout, dan stok bergantung padanya — jangan diubah via konfigurasi server atau `SET SESSION`. Wajib `binlog_format=ROW` (bawaan MySQL 5.7.7+; dengan `STATEMENT` setiap write akan gagal).
+- **Tabel `cart_owner_locks`** menggantikan transaction-scoped advisory lock PostgreSQL. Migrasi mengisi **131.072 baris tetap** (~4 MB) yang hanya dikunci (`FOR UPDATE`), tidak pernah ditulis. **Jangan pernah `TRUNCATE` tabel ini.**
+- Zona waktu koneksi otomatis mengikuti `DB_TIMEZONE` (default `+07:00`).
+- MariaDB berbagi jalur kode yang sama, namun **belum diuji** di CI.
+- Migrasi data antar-engine (PostgreSQL ↔ MySQL) tidak disediakan oleh repo ini.
+
+---
+
+## 3. Stateless Object Storage (S3 / Cloudflare R2 / MinIO)
+
+Untuk deployment multi-node (atau agar media tidak hilang saat container/instance diganti), aktifkan `FILESYSTEM_DISK=s3`. Ketika diset ke `s3`, seluruh aset secara otomatis memakai object storage: media cPanel/Spatie MediaLibrary, upload sementara Livewire/Filament, bukti transfer bank, dan foto bukti retur/RMA (`App\Support\StorageDisk`).
+
+```env
+FILESYSTEM_DISK=s3
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+AWS_DEFAULT_REGION=ap-southeast-3
+AWS_BUCKET=oceanmall-media-public
+# Custom domain publik / CDN (mis. Cloudflare R2 atau CloudFront):
+AWS_URL=https://cdn.oceanmall.id
+# Endpoint kustom untuk R2 / MinIO / Spaces / Biznet GIO (kosongkan untuk AWS S3 standar):
+AWS_ENDPOINT=
+AWS_USE_PATH_STYLE_ENDPOINT=false
+# Set true untuk bucket modern tanpa ACL (AWS Bucket Owner Enforced / Cloudflare R2):
+AWS_DISABLE_ACL=true
+
+# Dual-bucket (direkomendasikan): pisahkan bucket privat untuk bukti transfer,
+# bukti retur RMA, dan livewire-tmp. Mewarisi kredensial AWS_* di atas.
+AWS_PRIVATE_BUCKET=oceanmall-private
+AWS_PRIVATE_DISABLE_ACL=true
+```
+
+Verifikasi kesiapan storage (wajib lulus di server production):
+
+```bash
+php artisan storage:check --write
+```
+
+Perintah ini akan menguji round-trip tulis/baca/hapus ke setiap disk (`media`, `private`, `livewire_tmp`) dan mengembalikan exit code gagal jika masih ada disk lokal aktif saat `APP_ENV=production`.
+
+---
+
+## 4. Build, Seed Awal & Menjalankan Server
+
+### Deploy & Start
+
+```bash
+composer install --no-dev --optimize-autoloader
+php artisan migrate --force
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+
+# Hanya diperlukan jika masih memakai disk lokal (tidak perlu bila FILESYSTEM_DISK=s3)
+php artisan storage:link
+
+npm ci
+npm run build
+
+# Jalankan Octane di 127.0.0.1:8087 (diteruskan oleh Nginx reverse proxy)
+npm run start
+```
+
+> **Catatan `php artisan shopper:link`:** Jangan jalankan `php artisan shopper:link` pada `php artisan serve` lokal karena symlink `public/cpanel` akan menutupi route `/cpanel` dan menyebabkan 404. Di production dengan Nginx/Octane, biarkan symlink bawaan repo apa adanya.
+
+### Data Awal Production (`db:seed`)
+
+Saat `APP_ENV=production`, `php artisan db:seed --force` (`DatabaseSeeder`) hanya mengisi:
+
+1. Negara, mata uang `IDR`, sales channel, dan gudang default.
+2. Katalog bawaan (Minimo, Rapa, Oraimo — brand, kategori, koleksi, atribut, produk + varian, harga, gambar, stok awal).
+3. **Satu akun administrator** dari `ADMIN_EMAIL` dan `ADMIN_PASSWORD` (minimal 12 karakter). Dilewati otomatis bila sudah ada administrator, dan password tidak pernah ditimpa ulang. **Hapus `ADMIN_PASSWORD` dari `.env` setelah deploy pertama.**
+
+Seeder demo (`CustomerSeeder`, `DiscountSeeder`, `OrderSeeder`) **ditolak otomatis** di production. Info toko, metode pembayaran, kurir, zona, pajak, dan halaman legal diatur di `/cpanel`.
+
+```bash
+ADMIN_EMAIL=admin@domain-anda.id ADMIN_PASSWORD='password-panjang-dan-acak' php artisan db:seed --force
+```
+
+---
+
+## 5. Background Worker & Scheduler (Wajib Jalan)
+
+**Queue worker wajib berjalan di semua instalasi**, termasuk toko tanpa provider eksternal: email verifikasi pendaftaran, notifikasi status pesanan, booking resi, dan sinkronisasi CSA semuanya berjalan via antrean. Tanpa worker, pelanggan baru tidak akan menerima email verifikasi (yang disyaratkan untuk checkout web).
+
+| Proses | Perintah Production |
+| --- | --- |
+| Queue worker (Supervisor / systemd) | `php artisan queue:work --tries=3 --timeout=90` |
+| Scheduler (Cron tiap menit) | `* * * * * cd /path/to/oceanmall && php artisan schedule:run >> /dev/null 2>&1` |
+
+### Jadwal & Perintah Operasional
+
+Semua jadwal terdaftar di [`routes/console.php`](../routes/console.php) (dan service provider masing-masing modul). Perintah yang bergantung pada provider eksternal **otomatis tidak dijalankan** bila tidak ada provider terkonfigurasi.
+
+| Command | Jadwal | Fungsi |
+| --- | --- | --- |
+| `shipping:fulfill-paid` | Tiap 5 menit | Mendaftarkan shipment order lunas yang belum punya resi ke driver `FulfillsShipments` |
+| `orders:expire-unpaid` | Tiap 15 menit | Membatalkan order belum bayar melewati batas waktu & melepaskan stok (termasuk grace period lokal 24 jam untuk driver yang dimatikan) |
+| `csa:sync-pending` | Tiap 15 menit (saat CSA aktif) | Retry antrean CSA gagal/`processing` stale & backfill pesanan yang belum terkirim ke CSA ERP |
+| `shipping:refresh-tracking` | Tiap jam | Rekonsiliasi & tarik status tracking shipment yang masih berjalan |
+| `komerce:capabilities` | Harian 00:05 (saat Komerce aktif) | Probe tier plan & produk aktif Komerce Collaborator |
+| `shipping:sync-carriers` | Harian 00:15 | Sinkronisasi daftar kurir, logo, & status aktif dari provider pengiriman |
+| `carts:prune` | Harian 02:30 | Menghapus keranjang terbengkalai (satu keranjang per transaksi via `CartLock`) |
+| `providers:status` | Manual | Menampilkan 1 payment provider & 1 shipping provider aktif saat ini |
+| `storage:check [--write]` | Manual | Verifikasi disk `media`, `private`, dan `livewire_tmp` (S3/R2/MinIO) |
+| `csa:status` | Manual | Diagnostik status, pemetaan bank/gudang/reason, warning kesiapan, & statistik antrean CSA |
+| `komerce:uat` | Manual | Skor kesiapan UAT Komerce Payment & RajaOngkir/Delivery |
+| `xendit:status` | Manual | Status konfigurasi, mode test/live, dan URL webhook Xendit |
+
+---
+
+## 6. Pengujian Database Production (PostgreSQL & MySQL Race Replays)
+
+```bash
+# MySQL suite lengkap
+DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=oceanmall_test DB_USERNAME=root DB_PASSWORD= \
+  php -d memory_limit=1G vendor/bin/phpunit
+
+# MySQL + row-lock concurrency race replays (2 proses PHP paralel)
+# Hanya berjalan pada loopback host + DB bernama *_test atau *_phpunit;
+# user MySQL butuh hak PROCESS dan SELECT pada performance_schema.
+OCEANMALL_PG_CONCURRENCY_TEST=1 DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=oceanmall_test DB_USERNAME=root DB_PASSWORD= \
+  php -d memory_limit=1G vendor/bin/phpunit tests/Feature/Checkout
+
+# PostgreSQL suite lengkap
+DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_DATABASE=oceanmall_test DB_USERNAME=oceanmall DB_PASSWORD=... \
+  php -d memory_limit=1G vendor/bin/phpunit
+```
+
+---
+
+## 7. Catatan Upgrade Rilis (Historis)
+
+### A. Upgrade ke Provider-Neutral Shipping (`2026_11_18_000100` – `000400`)
+
+Migrasi bersifat **expand-only** (tidak ada kolom yang dihapus/di-rename):
+
+- `000100`: Menyalin `sh_inventories.rajaongkir_origin_id` ke tabel `inventory_shipping_origins` (per driver).
+- `000200`: Menambah kolom nullable `order_shipments.driver` dan `external_reference` (di-backfill).
+- `000300`: Menyalin key alamat `rajaongkir_*` ke key netral (`destination_id`, `destination_label`, `pin_point`, `destination_driver`).
+- `000400`: Menambah `order_shipments.carrier_id` dan memindahkan URL CDN Komerce lama ke `metadata.provider_logo_url_backup`.
+
+**Urutan deploy:** `php artisan migrate` → naikkan instance web baru → **ganti seluruh queue worker sekaligus** (jangan campur worker lama & baru). Job antrean lama (`App\Jobs\CreateRajaOngkirDeliveryForShipment`) tetap jalan via `KomerceServiceProvider::LEGACY_CLASSES`.
+
+### B. Upgrade Klaim Mutasi Bank (`2026_12_12_000200_create_payment_claims_table`)
+
+Membuat tabel `payment_claims` agar satu referensi mutasi bank & satu file bukti transfer hanya dapat melunasi satu pesanan (`ClaimBankTransfer`), termasuk backfill riwayat lama.
+
+**Wajib deploy stop-the-world:**
+
+1. `php artisan down`, hentikan semua HTTP worker (Octane/PHP-FPM) dan queue worker lama.
+2. Deploy kode baru, jalankan `php artisan migrate --force`.
+3. Jalankan kembali HTTP worker dan queue worker baru, lalu `php artisan up`.
+
+Data lama yang tidak bisa dicocokkan dicatat di log dengan prefix `payment_claims backfill:` tanpa menghentikan migrasi. Setelah file bukti yang sempat tidak terbaca pulih, jalankan ulang backfill-nya secara idempoten:
+
+```bash
+php artisan tinker --execute="(require database_path('migrations/2026_12_12_000200_create_payment_claims_table.php'))->up();"
+```
+
+Catatan aturan bisnis: pelunasan COD tidak masuk `payment_claims` (satu setoran kurir mencakup banyak pesanan), dan klaim mutasi **tidak pernah dilepas** meskipun order di-refund.

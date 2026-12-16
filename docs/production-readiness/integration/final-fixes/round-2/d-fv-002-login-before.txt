@@ -1,0 +1,8 @@
+# RevokedAccountLoginTest at 66166c3 (before the round-2 fix)
+failed: 9 tests, 3 passed, 6 failed
+FAIL test_an_anonymized_account_cannot_sign_in_on_the_website: Session is missing expected key [errors].
+FAIL test_an_anonymized_account_gets_no_mobile_token: Expected response status code [422] but received 200.
+FAIL test_a_token_issued_after_the_revocation_does_not_authenticate with data set "suspended": Expected response status code [401] but received 200.
+FAIL test_a_token_issued_after_the_revocation_does_not_authenticate with data set "anonymized in cpanel": Expected response status code [401] but received 200.
+FAIL test_a_pending_two_factor_challenge_does_not_finish_after_the_revocation with data set "suspended": The user is authenticated
+FAIL test_a_pending_two_factor_challenge_does_not_finish_after_the_revocation with data set "anonymized in cpanel": The user is authenticated

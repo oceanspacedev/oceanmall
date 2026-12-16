@@ -1,0 +1,14 @@
+Running on oceanmall_l4
+ > Flow l4-remove-current
+Launch app "id.oceanmall.app" without stopping app... COMPLETED
+Tap on "Beranda"... COMPLETED
+Tap on "Keranjang"... COMPLETED
+Assert that "Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition" is visible... COMPLETED
+Assert that "Subtotal Rp623.000" is visible... COMPLETED
+Take screenshot l4-008-cart-stock-limited-qty7... COMPLETED
+Tap on "Hapus Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition dari keranjang"... COMPLETED
+Assert that "Hapus produk dari keranjang?" is visible... COMPLETED
+Take screenshot l4-008-cart-remove-confirm... COMPLETED
+Tap on id: android:id/button1... COMPLETED
+Assert that "Wah, keranjangmu kosong" is visible... COMPLETED
+Take screenshot l4-008-cart-empty-after-remove... COMPLETED

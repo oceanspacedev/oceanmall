@@ -9,6 +9,7 @@ defineOptions({
     layout: {
         title: 'Konfirmasi Password',
         description: 'Area aman. Masukkan passwordmu untuk melanjutkan.',
+        illustration: 'intro-checkout',
     },
 });
 

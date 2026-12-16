@@ -1,209 +1,244 @@
-# Official Contract Documentation: Komerce Payment API V1
+# Komerce Payment API V1: contract reference
 
-> **Source**: https://rajaongkir.com/docs/payment-api  
-> **Last Verified**: 12 Agustus 2026  
-> **Production Base URL**: `https://api.collaborator.komerce.id/user`  
-> **Sandbox Base URL**: `https://api-sandbox.collaborator.komerce.id/user`  
-> **Payment Page URLs**: `https://pay.komerce.id/{token}` (Prod), `https://pay-sandbox.komerce.id/{token}` (Sandbox)  
-> **Authentication**: Header `x-api-key: <PAYMENT_KEY>`
+> **Last verified**: 14 Desember 2026, against the live pages listed below.\
+> **Production base URL**: `https://api.collaborator.komerce.id/user`\
+> **Sandbox base URL**: `https://api-sandbox.collaborator.komerce.id/user`\
+> **Payment page**: `https://pay.komerce.id/{token}` (production), `https://pay-sandbox.komerce.id/{token}` (sandbox)\
+> **Authentication**: header `x-api-key: <PAYMENT_KEY>`
+
+## How to read this file
+
+- **Sections 1 to 7** hold only what the official pages state. Field names are exact. Example values
+  are illustrative, not copied.
+- **Section 8** lists places where the official pages disagree with each other, and which reading
+  OceanMall follows.
+- **Section 9** lists what the official pages do **not** define. Earlier versions of this file
+  presented some of these as official; they are not.
+- **Section 10** holds OceanMall's own sandbox observations. They are evidence, not contract.
+
+### Official source pages
+
+| Page | URL |
+|---|---|
+| Introduction | https://rajaongkir.com/docs/payment-api/getting-started/getting-started |
+| Authentication | https://rajaongkir.com/docs/payment-api/getting-started/authentication |
+| Endpoint | https://rajaongkir.com/docs/payment-api/getting-started/endpoint |
+| Available Endpoints | https://rajaongkir.com/docs/payment-api/getting-started/available-endpoints |
+| Callback Handling | https://rajaongkir.com/docs/payment-api/getting-started/callback-handling |
+| Payment Flow Overview | https://rajaongkir.com/docs/payment-api/getting-started/flow-overview-page |
+| Pricing | https://rajaongkir.com/docs/payment-api/getting-started/pricing |
+
+The short URL `https://rajaongkir.com/docs/payment-api` answers 404. The response examples sit
+behind a "Response Example" tab on each page.
+
+No official page publishes UAT cases for the Payment API. The UAT sheet linked from
+https://rajaongkir.com/docs/introduction/reference/how-to-input-uat holds 21 cases, all of them for
+Shipping Delivery. The Register page (https://rajaongkir.com/docs/introduction/register) says the
+Payment API starts in Sandbox mode and that Live mode needs a "document request"; no official page
+says what that request must contain.
 
 ---
 
-## 1. Get Available Payment Methods
+## 1. Environments and authentication
 
-- **Method**: `GET`
-- **Path**: `/api/v1/user/methods`
-- **Authentication**: Header `x-api-key`
+- Every request carries `x-api-key: <key>` and `Content-Type: application/json`.
+- The key comes from the Collaborator dashboard: Developer → API Key → Payment API.
+- Sandbox and production have separate keys (key prefix `sandbox` and `live`).
+- The sandbox does not move real money. The official introduction says payments there are completed
+  with a simulated action on the sandbox payment page (it names a "Simulate Payment" button).
 
-### Success Response Example (200 OK)
+## 2. Get payment methods
+
+- **Method / path**: `GET /api/v1/user/methods`
+- The provider caches this list for one hour.
+
+Response `data[]` fields:
+
+| Field | Meaning |
+|---|---|
+| `payment_type` | `va` or `qris` |
+| `display_name` | Name to show, e.g. the bank's full name |
+| `bank_code` | Channel code for VA (e.g. `BCA`); empty for QRIS |
+| `logo_url` | Logo image URL |
+| `min_amount` / `max_amount` | Amount bounds for the method |
+| `currency` | `IDR` |
 
 ```json
 {
-  "meta": {
-    "message": "success get payment methods",
-    "code": 200,
-    "status": "success"
-  },
+  "meta": { "message": "success get payment methods", "code": 200, "status": "success" },
   "data": [
-    {
-      "payment_type": "va",
-      "display_name": "Bank Central Asia",
-      "bank_code": "BCA",
-      "logo_url": "https://storage.googleapis.com/komerce/assets/logo/bca.png",
-      "min_amount": 10000,
-      "max_amount": 999999999999,
-      "currency": "IDR"
-    },
-    {
-      "payment_type": "qris",
-      "display_name": "QRIS",
-      "bank_code": "",
-      "logo_url": "https://storage.googleapis.com/komerce/assets/logo/qris.png",
-      "min_amount": 10000,
-      "max_amount": 10000000,
-      "currency": "IDR"
-    }
+    { "payment_type": "va", "display_name": "Bank Central Asia", "bank_code": "BCA",
+      "logo_url": "https://…/bca.png", "min_amount": 10000, "max_amount": 999999999999, "currency": "IDR" },
+    { "payment_type": "qris", "display_name": "QRIS", "bank_code": "",
+      "logo_url": "https://…/qris.png", "min_amount": 10000, "max_amount": 10000000, "currency": "IDR" }
   ]
 }
 ```
 
----
+## 3. Create payment: virtual account
 
-## 2. Create Payment (Virtual Account / QRIS)
+- **Method / path**: `POST /api/v1/user/payment/create`
 
-- **Method**: `POST`
-- **Path**: `/api/v1/user/payment/create`
-- **Authentication**: Header `x-api-key`
-- **Content-Type**: `application/json`
+| Field | Required | Rule |
+|---|---|---|
+| `order_id` | yes | Merchant reference, at most 100 characters |
+| `payment_type` | yes | `bank_transfer` |
+| `channel_code` | yes | A `bank_code` from the methods list |
+| `amount` | yes | Integer, at least Rp 10.000 |
+| `customer.name` | yes | |
+| `customer.email` | yes | Valid email |
+| `customer.phone` | yes | |
+| `items[].name`, `items[].quantity`, `items[].price` | yes | |
+| `expiry_duration` | no | Seconds, at least 3600 |
+| `callback_url` | no | Valid URL |
+| `callback_API_KEY` | when `callback_url` is sent | Secret generated by the merchant |
 
-### Virtual Account Request Example
-
-```json
-{
-  "order_id": "ORD-2026-001",
-  "payment_type": "bank_transfer",
-  "channel_code": "BCA",
-  "amount": 150000,
-  "customer": {
-    "name": "Budi Santoso",
-    "email": "budi@example.test",
-    "phone": "081234567890"
-  },
-  "items": [
-    {
-      "name": "Kopi Cirebon 500g",
-      "quantity": 1,
-      "price": 150000
-    }
-  ],
-  "expiry_duration": 86400,
-  "callback_url": "https://oceanmall.test/checkout/callback",
-  "callback_API_KEY": "your_webhook_secret_key"
-}
-```
-
-### QRIS Payment Request Example
+Response `data` fields: `payment_id`, `payment_url`, `va_number`, `bank_code`, `bank_name`,
+`amount`, `status` (`PENDING`), `expired_at`, `created_at`.
 
 ```json
 {
-  "order_id": "ORD-2026-002",
-  "payment_type": "qris",
-  "amount": 200000,
-  "customer": {
-    "name": "Sari Wulandari",
-    "email": "sari@example.test",
-    "phone": "081298765432"
-  },
-  "items": [
-    {
-      "name": "Batik Shirt",
-      "quantity": 1,
-      "price": 200000
-    }
-  ],
-  "callback_API_KEY": "your_webhook_secret_key"
-}
-```
-
-### Success Response Example (Virtual Account)
-
-```json
-{
-  "meta": {
-    "message": "success create payment",
-    "code": 200,
-    "status": "success"
-  },
+  "meta": { "message": "success create payment", "code": 200, "status": "success" },
   "data": {
-    "payment_id": "KPAY-5292/KM/2026",
-    "payment_url": "https://pay-sandbox.komerce.id/token123",
-    "va_number": "381659999574893",
-    "virtual_account_number": "381659999574893",
-    "qr_string": "",
+    "payment_id": "KOMPAY-…",
+    "payment_url": "https://pay.komerce.id/p/{token}",
+    "va_number": "8808…",
     "bank_code": "BCA",
+    "bank_name": "Bank Central Asia",
     "amount": 150000,
     "status": "PENDING",
-    "expired_at": "2026-08-13T10:00:00.000Z"
+    "expired_at": "2026-12-15T10:00:00Z",
+    "created_at": "2026-12-14T10:00:00Z"
   }
 }
 ```
 
----
+## 4. Create payment: QRIS
 
-## 3. Get Payment Status
+- **Method / path**: `POST /api/v1/user/payment/create` (same endpoint)
+- Same body as the virtual account, with these differences:
+  - `payment_type` is `qris`.
+  - No `channel_code`.
+  - The official request example carries no `expiry_duration`: the expiry is fixed at 5 minutes.
+  - Minimum amount Rp 1.000.
 
-- **Method**: `GET`
-- **Path**: `/api/v1/user/payment/status/{payment_id}`
-- **Authentication**: Header `x-api-key`
-- **Throttle Guidance**: Maximum 1 request per 3 seconds per payment ID.
+Response `data` fields: `payment_id`, `payment_url`, `payment_type`, `qr_string`, `amount`,
+`status` (`PENDING`), `expired_at`, `created_at`. The QR image is rendered from `qr_string`.
 
-### Success Response Example (200 OK)
+## 5. Get payment status
 
-```json
-{
-  "meta": {
-    "message": "success get payment status",
-    "code": 200,
-    "status": "success"
-  },
-  "data": {
-    "payment_id": "KPAY-5292/KM/2026",
-    "order_id": "ORD-2026-001",
-    "payment_type": "bank_transfer",
-    "channel_code": "BCA",
-    "amount": 150000,
-    "status": "PAID",
-    "paid_at": "2026-08-12T10:15:30.000Z"
-  }
-}
-```
+- **Method / path**: `GET /api/v1/user/payment/status/{payment_id}`
+- **Rate limit**: one request per 3 seconds per `payment_id`. The provider recommends retrying
+  with exponential backoff.
 
----
+| Status | Meaning |
+|---|---|
+| `PENDING` | Waiting for the customer to pay |
+| `PAID` | Paid |
+| `EXPIRED` | The payment period ended |
 
-## 4. Cancel Payment
+Response `data` fields: `payment_id`, `order_id`, `bank_code`, `va_number`, `amount`,
+`merchant_receives`, `currency`, `payment_type`, `status`, `sender_name`, `expired_at`,
+`created_at`, `paid_at`, `cancel_reason`, `canceled_at`.
 
-- **Method**: `POST`
-- **Path**: `/api/v1/user/payment/cancel`
-- **Authentication**: Header `x-api-key`
-- **Content-Type**: `application/json`
+The official example uses a `payment_id` of the form `KPAY-7a55/KM/2026` (it contains slashes) and
+timestamps of the form `YYYY-MM-DD HH:MM:SS` without a time zone.
 
-### Request Body Example
+## 6. Callback
 
-```json
-{
-  "payment_id": "KPAY-5292/KM/2026",
-  "reason": "Customer cancelled order"
-}
-```
-
----
-
-## 5. Webhook Callback Handling
-
-- **Method**: `POST` (incoming request from Komerce Payment API to merchant callback URL)
-- **Signature Header**: `X-Callback-Api-Key`
-- **Signature Algorithm**: Hex-encoded HMAC-SHA256 over raw request body using secret key `callback_API_KEY`:
+- Komerce sends a `POST` to the `callback_url` given at create.
+- The header `X-Callback-Api-Key` carries a **signature**, not the secret itself.
+- Verification, as the official page describes it:
+  1. Take the raw request body exactly as received (no parsing, no re-formatting).
+  2. Compute HMAC-SHA256 over it, with the callback key sent at create as the secret.
+  3. Compare with the header value.
+  4. Equal: process, and answer HTTP 200 at once. Not equal: answer HTTP 401 or 403.
 
 ```php
-$signature = hash_hmac('sha256', $rawRequestBody, $callbackSecretKey);
+$expected = hash_hmac('sha256', $rawRequestBody, $callbackKey);
 ```
 
-### Callback Payload Example
+## 7. HTTP status codes and pricing
 
-```json
-{
-  "payment_id": "KPAY-5292/KM/2026",
-  "order_id": "ORD-2026-001",
-  "status": "PAID",
-  "amount": 150000,
-  "paid_at": "2026-08-12T10:15:30.000Z"
-}
-```
+| Code | Meaning |
+|---|---|
+| 200 | Success |
+| 400 | Invalid parameters |
+| 401 | Invalid API key |
+| 404 | `payment_id` does not exist |
+| 500 | Internal server error |
 
-### Success Response Required (200 OK)
+Fees are deducted from the settlement and include VAT. The provider says they may change.
 
-```json
-{
-  "status": "handled"
-}
-```
+| Method | Fee |
+|---|---|
+| Virtual account | Rp 4.440 flat per transaction |
+| QRIS, amount up to Rp 100.000 | 0,29% processing fee |
+| QRIS, amount above Rp 100.000 | 0,7% MDR plus 0,29% processing fee |
+
+---
+
+## 8. Where the official pages disagree
+
+| Topic | Page A | Page B | OceanMall follows |
+|---|---|---|---|
+| Auth header | Introduction: "Bearer Token", shown as `key: YOUR_API_KEY` | Authentication, Endpoint: `x-api-key` | `x-api-key` |
+| Callback key name | Available Endpoints: `callback_API_KEY` | Endpoint: `callback_api_key` | `callback_API_KEY` |
+| QRIS minimum | QRIS section: Rp 1.000 | Methods example: `min_amount` 10000 | The live methods list |
+| Payment page path | Header: `pay.komerce.id/{token}` | Response example: `pay.komerce.id/p/{token}` | The `payment_url` returned |
+| Which key | Authentication: same key as Shipping | Same page: use the key labelled Payment API only | A dedicated Payment key |
+| Endpoint paths | Endpoint: short (`/methods`, `/create`, `/status/{id}`) | Available Endpoints: full `/api/v1/user/...` | The full paths |
+
+## 9. Not defined by the official pages
+
+Checked on 14 Desember 2026. None of the following appears on any Payment API page.
+
+- **A cancel endpoint.** The status response has `cancel_reason` and `canceled_at`, but no endpoint
+  to cancel a payment is published. OceanMall checks the payment status before local
+  cancellation or expiry when the provider is available. Local cancellation leaves the provider
+  charge payable until it expires. A verified payment that arrives after cancellation opens a
+  `paid_after_cancellation` dispute for staff review. See section 10 for the sandbox probe.
+  Since no charge can be cancelled, "pay again" (retry) fails closed across Komerce's two
+  payment products. It reads every earlier charge of the order at the product that issued it:
+  Payment API charges here, QRISLY QRs through QRISLY (`qrisly-v1.md` section 9). A new charge,
+  on either product, opens only when every earlier charge reads `EXPIRED`, `FAILED` or
+  `CANCELED`. A `PENDING` charge (QRISLY: `unpaid`) refuses the retry. So do a status read that
+  fails (401, 403, 5xx, timeout) and a removed key for that product. A `PAID` charge settles the
+  order instead, or opens an amount dispute. This holds after the store moved from the Payment
+  API to QRISLY or back: switching the selling product never skips the old product's charges.
+  The status check and the cancellation read every earlier charge the same way.
+- **The callback payload.** Only the signature is described. No field list or example is given.
+  The driver accepts `payment_id` / `payment_reference` and `status` / `payment_status`.
+  Only the signed body can supply a reference. A captured event triggers a status check
+  for a known payment, always at the Payment API, even when the order's latest charge is a
+  QRISLY QR. A missing or malformed amount on read-back leaves the order pending. Unknown events return 200 without a status lookup.
+  These are local replay results. The provider has not confirmed either body shape.
+- **The signature encoding.** The page does not say hex or base64. OceanMall compares lowercase
+  hex, which is what the PHP line in section 6 produces.
+- **A required response body.** Only the HTTP status is specified. OceanMall answers
+  `{"status": "handled"}` by its own choice.
+- **Callback redelivery.** Nothing says Komerce sends a callback again after a non-200 answer.
+  OceanMall answers 503 when its own status read-back fails; redelivery after that is an
+  expectation, not a documented behaviour.
+- **Statuses beyond `PENDING`, `PAID`, `EXPIRED`.** `FAILED` and `CANCELED` are tolerated by the
+  handler but are not listed.
+- **A rule that items must add up to `amount`.** See section 10.
+
+## 10. OceanMall sandbox observations (not official)
+
+Source: `docs/production-readiness/lanes/l1/komerce-coverage.md` and its evidence folder, run on
+11 Desember 2026 against the sandbox, unless noted. Sandbox behaviour may differ in production.
+
+| Observation | Detail |
+|---|---|
+| Cancel endpoint | `POST /api/v1/user/payment/cancel` answered 404 "404 page not found" (defect D-L1-005). A session note from 12 Oktober 2026, with no evidence stored in this repo, recorded one successful VA cancel on the same path. Ask Komerce whether a cancel exists in production. |
+| Callback from Komerce | Never received: the sandbox cannot reach a laptop. The callback path is tested only with locally signed replays. |
+| Paid status | Never observed for real. `komerce:simulate-payment` stubs `PAID`. OceanMall's notes say the sandbox payment page could not be completed, which conflicts with the official introduction (section 1); not re-checked on 14 Desember 2026. |
+| Items total | Create is rejected with "total item amount does not match amount" unless the items add up to `amount`. `KomerceDriver::paymentItems()` adds a line for shipping and other costs. |
+| `payment_id` with slashes | The status call works with the id URL-encoded. |
+| Status rate limit | 429 after about 6 status calls within a few seconds. |
+| BNI virtual account | Create answered 500 "Payment service is temporarily unavailable" on 3 of 3 attempts; nine other banks worked. |
+| QRIS expiry | Expired after 5 minutes, as documented. |
+| Follow-up, 14 December 2026 | QRIS, BCA and BNI each returned HTTP 200 and PENDING for Rp 10,000. QRIS expired after five minutes. Cancel returned a plain 404 and BCA still read PENDING. The returned payment links used `pay-sandbox.komerce.my.id`. |
+| Fields in the follow-up | QRIS Create omitted `payment_type` and returned `qr_string`. Status included `platform_fee` but omitted `cancel_reason` and `canceled_at`. A client must tolerate these differences from the examples. |
+| Methods list | 10 VA banks plus QRIS; minimum 10.000 (VA) and 1.000 (QRIS), QRIS maximum 9.999.999. |

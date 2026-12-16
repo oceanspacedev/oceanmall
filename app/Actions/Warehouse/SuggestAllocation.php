@@ -6,11 +6,18 @@ namespace App\Actions\Warehouse;
 
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Shipping\InventoryOrigins;
+use App\Shipping\ShippingCapabilities;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
+use Shopper\Core\Enum\ProductType;
+use Shopper\Core\Models\Contracts\Stockable;
 use Shopper\Core\Models\Inventory;
 
 final readonly class SuggestAllocation
@@ -25,9 +32,9 @@ final readonly class SuggestAllocation
         $shipments = [];
         $shipmentOrder = [];
         $inventories = $this->eligibleInventories();
-        $remainingStock = [];
+        $remainingStock = $this->preloadRemainingStock($inventories, $cart);
 
-        foreach ($cart->lines as $line) {
+        foreach ($cart->lines->sortBy('id') as $line) {
             $purchasable = $line->purchasable;
 
             if (! $purchasable instanceof Model) {
@@ -61,6 +68,15 @@ final readonly class SuggestAllocation
                 }
             }
 
+            if ($remaining > 0 && $this->canAllocateWithoutAvailableStock($purchasable)) {
+                $fallbackInventory = $inventories->sortByDesc('is_default')->first();
+
+                if ($fallbackInventory instanceof Inventory) {
+                    $allocated += $this->addShipmentLine($shipments, $shipmentOrder, $fallbackInventory->id, $purchasable, $remaining);
+                    $remaining = 0;
+                }
+            }
+
             if ($remaining > 0) {
                 throw new InsufficientStockException($purchasable, $allocated, (int) $line->quantity);
             }
@@ -74,24 +90,54 @@ final readonly class SuggestAllocation
         );
     }
 
+    private function canAllocateWithoutAvailableStock(Model $purchasable): bool
+    {
+        if ((bool) $purchasable->getAttribute('allow_backorder')) {
+            return true;
+        }
+
+        if ($purchasable instanceof ProductVariant) {
+            $purchasable->loadMissing('product');
+            $parent = $purchasable->product;
+
+            if ($parent instanceof Product && ((bool) $parent->allow_backorder || $parent->type === ProductType::Virtual)) {
+                return true;
+            }
+        }
+
+        if ($purchasable instanceof Product && $purchasable->type === ProductType::Virtual) {
+            return true;
+        }
+
+        return $purchasable instanceof Stockable && ! $purchasable->tracksInventory();
+    }
+
     /**
      * Inventories that can fulfill storefront shipments.
      *
-     * When Komerce/RajaOngkir is enabled, only warehouses with a
-     * `rajaongkir_origin_id` are used — otherwise rate quotes stay empty.
+     * When a configured shipping driver needs a warehouse origin (e.g. a
+     * provider area id), only warehouses with an origin for that driver are
+     * used — otherwise rate quotes stay empty.
      *
      * @return Collection<int, Inventory>
      */
     private function eligibleInventories(): Collection
     {
         $query = Inventory::query();
+        $originDrivers = resolve(ShippingCapabilities::class)->originDriverFamilyCodes();
 
-        if (komerce_shipping_cost_enabled()) {
-            $query->whereNotNull('rajaongkir_origin_id')
-                ->where('rajaongkir_origin_id', '!=', '');
+        if ($originDrivers !== []) {
+            $origins = resolve(InventoryOrigins::class);
+            $ids = [];
+
+            foreach ($originDrivers as $driver) {
+                array_push($ids, ...$origins->inventoryIdsFor($driver));
+            }
+
+            $query->whereIn('id', array_values(array_unique($ids)));
         }
 
-        return $query->get();
+        return $query->orderBy('id')->get();
     }
 
     /**
@@ -137,6 +183,67 @@ final readonly class SuggestAllocation
     }
 
     /**
+     * Batch-read warehouse stock for every (purchasable, inventory) pair in
+     * one unlocked GROUP BY query instead of N_lines * N_warehouses queries.
+     *
+     * @param  Collection<int, Inventory>  $inventories
+     * @return array<string, int>
+     */
+    private function preloadRemainingStock(Collection $inventories, Cart $cart): array
+    {
+        $inventoryIds = $inventories->pluck('id')->map(static fn ($id): int => (int) $id)->values()->all();
+        if ($inventoryIds === [] || $cart->lines->isEmpty()) {
+            return [];
+        }
+
+        $byType = [];
+        $keys = [];
+        foreach ($cart->lines as $line) {
+            $purchasable = $line->purchasable;
+            if (! $purchasable instanceof Model) {
+                continue;
+            }
+            $type = $purchasable->getMorphClass();
+            $id = (int) $purchasable->getKey();
+            $byType[$type][$id] = true;
+            foreach ($inventoryIds as $invId) {
+                $keys[$this->remainingStockKey($invId, $purchasable)] = 0;
+            }
+        }
+
+        if ($byType === []) {
+            return [];
+        }
+
+        $cutoff = now()->format('Y-m-d H:i:s');
+        $rows = DB::table(shopper_table('inventory_histories'))
+            ->selectRaw('inventory_id, stockable_type, stockable_id, SUM(quantity) as aggregate')
+            ->where('created_at', '<=', $cutoff)
+            ->whereIn('inventory_id', $inventoryIds)
+            ->where(static function ($query) use ($byType): void {
+                foreach ($byType as $type => $ids) {
+                    $query->orWhere(static function ($sub) use ($type, $ids): void {
+                        $sub->where('stockable_type', $type)
+                            ->whereIn('stockable_id', array_keys($ids));
+                    });
+                }
+            })
+            ->groupBy('inventory_id', 'stockable_type', 'stockable_id')
+            ->get();
+
+        foreach ($rows as $row) {
+            $key = implode(':', [
+                (int) $row->inventory_id,
+                (string) $row->stockable_type,
+                (string) $row->stockable_id,
+            ]);
+            $keys[$key] = (int) $row->aggregate;
+        }
+
+        return $keys;
+    }
+
+    /**
      * @param  array<string, int>  $remainingStock
      */
     private function remainingAvailable(array &$remainingStock, int $inventoryId, Model $purchasable): int
@@ -144,10 +251,27 @@ final readonly class SuggestAllocation
         $key = $this->remainingStockKey($inventoryId, $purchasable);
 
         if (! array_key_exists($key, $remainingStock)) {
-            $remainingStock[$key] = (int) $purchasable->stockInventory($inventoryId);
+            $remainingStock[$key] = $this->stockAt($purchasable, $inventoryId);
         }
 
         return $remainingStock[$key];
+    }
+
+    /**
+     * The warehouse's stock of the purchasable, read without a row lock also
+     * inside a transaction (Shopper's stockInventory() locks the history rows
+     * there). A plan only suggests: the order's reservation locks the product
+     * row and then its history rows (LockingStockReserver) and allocates only
+     * what the warehouse holds then (AllocationPlanStockAllocator). History
+     * rows locked here first, inside the web card return's transaction, made
+     * that return and another order wait on each other (PostgreSQL 40P01).
+     */
+    private function stockAt(Model $purchasable, int $inventoryId): int
+    {
+        return (int) $purchasable->inventoryHistories()
+            ->where('created_at', '<=', now()->format('Y-m-d H:i:s'))
+            ->where('inventory_id', $inventoryId)
+            ->sum('quantity');
     }
 
     /**

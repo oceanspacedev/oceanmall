@@ -1,0 +1,32 @@
+dataset	SQLite base	Postgres base	Postgres fix	Postgres fix assertions	base first failing assertion
+komerce unpaid control	PASS	not run	passed	25	-
+komerce paid read pending	FAIL	failed	passed	20	Failed asserting that 1 is identical to 0.
+komerce paid read paid	PASS	not run	passed	27	-
+komerce paid different capture	PASS	not run	passed	27	-
+komerce partial read pending	FAIL	not run	passed	20	Failed asserting that 1 is identical to 0.
+komerce partial read paid	PASS	not run	passed	27	-
+komerce partial different capture	PASS	not run	passed	27	-
+komerce full read pending	FAIL	not run	passed	20	Failed asserting that 1 is identical to 0.
+komerce full read paid	FAIL	not run	passed	27	Failed asserting that 1 is identical to 0.
+komerce full different capture	FAIL	not run	passed	27	Failed asserting that 1 is identical to 0.
+xendit unpaid control	PASS	not run	passed	23	-
+xendit paid read pending	FAIL	not run	passed	20	Failed asserting that 1 is identical to 0.
+xendit paid read paid	PASS	not run	passed	25	-
+xendit paid different capture	FAIL	not run	passed	25	Failed asserting that two arrays are identical. --- Expected +++ Actual @@ @@ -Array &0 [ -    'inv_1' => 'double_payment', -] +Array &0 []
+xendit partial read pending	FAIL	failed	passed	20	Failed asserting that 1 is identical to 0.
+xendit partial read paid	PASS	not run	passed	25	-
+xendit partial different capture	FAIL	not run	passed	25	Failed asserting that two arrays are identical. --- Expected +++ Actual @@ @@ -Array &0 [ -    'inv_1' => 'double_payment', -] +Array &0 []
+xendit full read pending	FAIL	not run	passed	20	Failed asserting that 1 is identical to 0.
+xendit full read paid	FAIL	failed	passed	25	Failed asserting that two arrays are identical. --- Expected +++ Actual @@ @@ -Array &0 [] +Array &0 [ +    'inv_1' => 'paid_after_cancellation', +]
+xendit full different capture	FAIL	not run	passed	25	Failed asserting that two arrays are identical. --- Expected +++ Actual @@ @@  Array &0 [ -    'inv_1' => 'double_payment', +    'inv_1' => 'paid_after_cancellation',  ]
+midtrans unpaid control	PASS	not run	passed	23	-
+midtrans paid read pending	PASS	not run	passed	20	-
+midtrans paid read paid	PASS	not run	passed	25	-
+midtrans paid different capture	FAIL	not run	passed	25	Failed asserting that two arrays are identical. --- Expected +++ Actual @@ @@ -Array &0 [ -    'ORD-2026-0001' => 'double_payment', -] +Array &0 []
+midtrans partial read pending	PASS	not run	passed	20	-
+midtrans partial read paid	PASS	not run	passed	25	-
+midtrans partial different capture	FAIL	failed	passed	25	Failed asserting that two arrays are identical. --- Expected +++ Actual @@ @@ -Array &0 [ -    'ORD-2026-0001' => 'double_payment', -] +Array &0 []
+midtrans full read pending	PASS	not run	passed	20	-
+midtrans full read paid	FAIL	failed	passed	25	Failed asserting that two arrays are identical. --- Expected +++ Actual @@ @@ -Array &0 [] +Array &0 [ +    'ORD-2026-0001' => 'paid_after_cancellation', +]
+midtrans full different capture	FAIL	not run	passed	25	Failed asserting that two arrays are identical. --- Expected +++ Actual @@ @@  Array &0 [ -    'ORD-2026-0001' => 'double_payment', +    'ORD-2026-0001' => 'paid_after_cancellation',  ]
+midtrans settles during second status read	FAIL	failed	passed	20	Failed asserting that 1 is identical to 0.

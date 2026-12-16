@@ -1,0 +1,4 @@
+
+ INFO Application key set successfully. 
+
+exit=0 in 0s

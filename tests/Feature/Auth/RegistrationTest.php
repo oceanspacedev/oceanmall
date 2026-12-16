@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Auth;
 
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Fortify\Features;
 use Tests\TestCase;
@@ -43,6 +44,45 @@ class RegistrationTest extends TestCase
             'first_name' => 'Test',
             'last_name' => 'User',
         ]);
+    }
+
+    public function test_phone_number_is_optional_and_saved_when_valid(): void
+    {
+        $this->post(route('register.store'), [
+            'first_name' => 'Test',
+            'last_name' => 'User',
+            'email' => 'with-phone@example.com',
+            'phone_number' => '0812 3456 7890',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('users', ['email' => 'with-phone@example.com', 'phone_number' => '0812 3456 7890']);
+
+        $this->post(route('logout'));
+        $this->post(route('register.store'), [
+            'first_name' => 'Test',
+            'last_name' => 'User',
+            'email' => 'no-phone@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertNull(User::findByEmail('no-phone@example.com')->phone_number);
+    }
+
+    public function test_an_invalid_phone_number_is_refused(): void
+    {
+        $this->from(route('register'))->post(route('register.store'), [
+            'first_name' => 'Test',
+            'last_name' => 'User',
+            'email' => 'bad-phone@example.com',
+            'phone_number' => 'abc123',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ])->assertSessionHasErrors('phone_number');
+
+        $this->assertGuest();
     }
 
     public function test_registration_requires_first_and_last_name(): void

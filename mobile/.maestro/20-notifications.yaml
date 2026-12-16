@@ -1,0 +1,36 @@
+appId: id.oceanmall.app
+name: L4-014 Notifications list, open one, mark all read
+tags:
+  - critical
+---
+# Precondition: signed in as the main customer, who has unread order notifications.
+# The shell harness compares the notifications table before/after (read_at set).
+- launchApp:
+    stopApp: false
+- openLink: 'oceanmall://'
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 180000
+- tapOn: 'Akun'
+- extendedWaitUntil:
+    visible: 'Daftar alamat'
+    timeout: 30000
+- tapOn: 'Info pesanan & pembayaran'
+- extendedWaitUntil:
+    visible: 'Tandai semua dibaca'
+    timeout: 30000
+- takeScreenshot: l4-014-notifications-list
+- tapOn: 'Pesanan ORD-[0-9]+-[0-9]+ .*'
+- extendedWaitUntil:
+    visible: 'ORD-[0-9]+-[0-9]+'
+    timeout: 30000
+- takeScreenshot: l4-014-notification-opened-order
+- back
+- extendedWaitUntil:
+    visible: 'Tandai semua dibaca'
+    timeout: 30000
+- tapOn: 'Tandai semua dibaca'
+- extendedWaitUntil:
+    notVisible: 'Tandai semua dibaca'
+    timeout: 30000
+- takeScreenshot: l4-014-all-marked-read

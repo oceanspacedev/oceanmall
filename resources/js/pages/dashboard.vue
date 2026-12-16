@@ -2,6 +2,7 @@
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import { Bell, ChevronRight, MapPin, ShoppingBag, User } from 'lucide-vue-next';
 import OrderStatusBadge from '@/components/account/order-status-badge.vue';
+import EmptyState from '@/components/shop/empty-state.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { formatMoney } from '@/lib/format';
@@ -60,8 +61,8 @@ const shortcuts = [
 
 function formatDate(value: string | null): string {
     if (!value) {
-return '';
-}
+        return '';
+    }
 
     return new Date(value).toLocaleDateString('id-ID', {
         day: 'numeric',
@@ -145,14 +146,20 @@ return '';
                     />
                 </Link>
             </template>
-            <div v-else class="flex flex-col items-start gap-3 px-3.5 py-5">
-                <p class="text-sm text-muted-foreground">
-                    Belum ada pesanan. Yuk mulai belanja.
-                </p>
-                <Button as-child size="sm">
-                    <Link :href="shop.index.url()">Belanja sekarang</Link>
-                </Button>
-            </div>
+            <EmptyState
+                v-else
+                illustration="orders-empty"
+                compact
+                title="Belum ada pesanan"
+                description="Pesananmu akan muncul di sini setelah checkout."
+                class="py-8"
+            >
+                <template #action>
+                    <Button as-child size="sm">
+                        <Link :href="shop.index.url()">Belanja sekarang</Link>
+                    </Button>
+                </template>
+            </EmptyState>
         </CardContent>
     </Card>
 

@@ -21,11 +21,12 @@ class ResetUserPassword implements ResetsUserPasswords
     public function reset(User $user, array $input): void
     {
         Validator::make($input, [
-            'password' => $this->passwordRules(),
+            'password' => $this->passwordRules($user),
         ])->validate();
 
         $user->forceFill([
             'password' => $input['password'],
         ])->save();
+        // The mobile app's tokens are signed out by App\Models\User::booted().
     }
 }

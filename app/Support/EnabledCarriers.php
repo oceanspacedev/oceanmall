@@ -12,35 +12,69 @@ use Shopper\Core\Models\Zone;
 final class EnabledCarriers
 {
     /**
+     * Carrier metadata key holding the provider's courier code. A driver that
+     * syncs carriers (SyncsCarriers) writes it, so the Shopper slug stays free
+     * (two providers can each own a "jne" courier under different slugs).
+     */
+    public const COURIER_CODE = 'courier_code';
+
+    /**
      * Enabled carriers for storefront display (global cpanel list).
      *
      * @return Collection<int, Carrier>
      */
-    public static function forDisplay(): Collection
+    public static function forDisplay(?Zone $zone = null): Collection
     {
-        return self::baseQuery()->get();
+        $sold = [];
+
+        // Couriers of a provider the store does not sell through
+        // (App\Support\ActiveProvider) stay enabled in the database for the
+        // day it is selected again, but are not shown: with two providers
+        // keyed, "JNE" would appear twice.
+        return self::baseQuery($zone)->get()
+            ->filter(static function (Carrier $carrier) use (&$sold): bool {
+                $driver = is_string($carrier->driver) ? trim($carrier->driver) : '';
+
+                return $sold[$driver] ??= self::sold($driver);
+            })
+            ->values();
     }
 
     /**
-     * RajaOngkir/Komerce courier codes for rate lookup (excludes manual driver).
-     *
-     * @return list<string>
+     * Manual carriers and carriers of an unregistered driver are the store's
+     * own; a provider driver's carriers count while it is the selected one.
      */
-    public static function rajaOngkirSlugs(?Zone $zone = null): array
+    private static function sold(string $driver): bool
     {
-        $slugs = self::baseQuery($zone)
-            ->where('driver', '!=', 'manual')
-            ->pluck('slug')
-            ->map(static fn (mixed $slug): string => strtolower(trim((string) $slug)))
-            ->filter(static fn (string $slug): bool => $slug !== '')
-            ->values()
-            ->all();
-
-        if ($slugs === []) {
-            return (array) config('komerce.couriers', ['jne', 'jnt', 'sicepat', 'anteraja', 'pos', 'tiki']);
+        if ($driver === '' || $driver === 'manual'
+            || OperatorSwitch::state(OperatorSwitch::SHIPPING, $driver) === null) {
+            return true;
         }
 
-        return $slugs;
+        return ActiveProvider::allows(OperatorSwitch::SHIPPING, $driver);
+    }
+
+    /**
+     * Enabled carriers a shipping driver owns (carriers.driver = $driver).
+     *
+     * @return Collection<int, Carrier>
+     */
+    public static function ownedBy(string $driver, ?Zone $zone = null): Collection
+    {
+        return self::baseQuery($zone)->where('driver', $driver)->get();
+    }
+
+    /**
+     * The provider courier code of a carrier: metadata courier_code, else the
+     * slug (rows created before the code was recorded).
+     */
+    public static function courierCode(Carrier $carrier): string
+    {
+        $code = data_get($carrier->metadata, self::COURIER_CODE);
+
+        return is_scalar($code) && trim((string) $code) !== ''
+            ? strtolower(trim((string) $code))
+            : strtolower(trim((string) $carrier->slug));
     }
 
     /**

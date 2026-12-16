@@ -5,72 +5,76 @@ declare(strict_types=1);
 namespace App\Actions\Shipping;
 
 use App\Models\OrderShipment;
-use App\Services\Komerce\ShippingDeliveryClient;
-use App\Shipping\Drivers\KomerceShippingDriver;
+use App\Shipping\Contracts\PrintsLabels;
+use App\Shipping\ShipmentMetadata;
+use App\Shipping\ShippingCapabilities;
 use RuntimeException;
 use Shopper\Core\Models\Order;
 use Shopper\Shipping\Exceptions\ShippingException;
-use Shopper\Shipping\Facades\Shipping;
 
 final readonly class PrintShipmentLabels
 {
+    public function __construct(private ShippingCapabilities $capabilities) {}
+
     /**
-     * Generate RajaOngkir shipping labels for an order's shipments.
+     * Provider labels for an order's shipments (or one shipment), printed by
+     * the configured driver that can (PrintsLabels).
      *
-     * Only shipments that already have a Komerce delivery order number
-     * (i.e. the delivery order has been stored) are eligible. When
-     * $shipmentId is provided, only that shipment is printed.
+     * @return array{label_url: string|null, pdf: string|null}
      *
-     * @return array<string, mixed> The raw Komerce print-label response.
-     *
-     * @throws RuntimeException When no eligible shipment/label is available.
+     * @throws RuntimeException When no provider can print, or the driver
+     *                          refuses (the message says why).
      */
-    public function handle(Order $order, string $page = ShippingDeliveryClient::DEFAULT_LABEL_PAGE, ?int $shipmentId = null): array
+    public function handle(Order $order, ?string $format = null, ?int $shipmentId = null): array
     {
-        $shipments = OrderShipment::query()
+        $allShipments = OrderShipment::query()
             ->where('order_id', $order->id)
-            ->when($shipmentId !== null, fn ($query) => $query->whereKey($shipmentId))
             ->orderBy('id')
             ->get();
 
-        $orderNos = $shipments
-            ->map(static fn (OrderShipment $shipment): ?string => self::deliveryOrderNo($shipment))
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+        $shipments = $allShipments
+            ->reject(static fn (OrderShipment $shipment): bool => strtolower((string) $shipment->status) === NormalizeShipmentStatus::CANCELLED);
 
-        if ($orderNos === []) {
-            throw new RuntimeException(
-                'This shipment is not ready for a label yet. Wait until payment is confirmed and the RajaOngkir delivery order (with pickup) has been created.',
+        if ($shipmentId !== null) {
+            $shipments = $shipments->where('id', $shipmentId);
+        } else {
+            $shipments = $shipments->reject(
+                static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $allShipments),
             );
         }
 
-        if (! komerce_shipping_delivery_enabled()) {
-            throw new RuntimeException(
-                'Shipping labels need Komerce delivery configured. Add your Shipping Delivery API key, then try again.',
-            );
+        $shipments = $shipments->values();
+
+        $byDriver = [];
+        $printers = [];
+
+        foreach ($shipments as $shipment) {
+            $printer = $this->capabilities->forShipmentSupporting($shipment, PrintsLabels::class);
+
+            if ($printer === null) {
+                continue;
+            }
+
+            $printers[$printer->code()] = $printer;
+            $byDriver[$printer->code()][] = $shipment;
         }
 
-        $driver = Shipping::driver('komerce');
-
-        if (! $driver instanceof KomerceShippingDriver) {
-            throw new RuntimeException('Komerce shipping driver is not registered.');
+        if ($printers === []) {
+            throw new RuntimeException(__('Label pengiriman otomatis belum tersedia untuk pesanan ini. Cetak label dari kurir, lalu isi nomor resi secara manual.'));
         }
+
+        // One provider prints the labels of one order.
+        $code = array_key_first($printers);
 
         try {
-            return $driver->printLabels($orderNos, $page);
+            $result = $printers[$code]->printShipmentLabels($byDriver[$code], $format);
         } catch (ShippingException $e) {
             throw new RuntimeException($e->getMessage(), 0, $e);
         }
-    }
 
-    private static function deliveryOrderNo(OrderShipment $shipment): ?string
-    {
-        $orderNo = data_get($shipment->metadata, 'komerce.order_no');
-
-        return is_scalar($orderNo) && trim((string) $orderNo) !== ''
-            ? trim((string) $orderNo)
-            : null;
+        return [
+            'label_url' => is_string($result['label_url'] ?? null) ? $result['label_url'] : null,
+            'pdf' => is_string($result['pdf'] ?? null) ? $result['pdf'] : null,
+        ];
     }
 }

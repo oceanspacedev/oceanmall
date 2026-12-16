@@ -93,8 +93,17 @@
             margin-top: 8px;
             font-size: 9px;
             text-align: center;
-            border-top: 1px stroke #ccc;
+            border-top: 1px solid #ccc;
             padding-top: 4px;
+        }
+        .cod-badge {
+            margin-top: 6px;
+            border: 2px solid #000;
+            padding: 4px 6px;
+            font-weight: 900;
+            font-size: 11px;
+            text-align: center;
+            background: #f3f4f6;
         }
         @media print {
             .no-print { display: none; }
@@ -107,9 +116,29 @@
     <button onclick="window.print()" style="padding: 8px 16px; font-size: 14px; font-weight: bold; background: #000; color: #fff; border: none; border-radius: 4px; cursor: pointer;">
         🖨️ Cetak Stiker Label Ini
     </button>
+    <a href="{{ request()->fullUrlWithQuery(['download' => '1']) }}" download style="display: inline-block; margin-left: 8px; padding: 8px 16px; font-size: 14px; font-weight: bold; background: #1d4ed8; color: #fff; border-radius: 4px; text-decoration: none;">
+        Unduh PDF
+    </a>
+    @if (! empty($isMixedLabelBatch))
+        <div style="margin-top: 8px; font-size: 12px; color: #374151;">
+            Pesanan ini menggabungkan pengiriman manual dan kurir terintegrasi. Semua stiker thermal ditampilkan di bawah.
+            @if (! empty($providerLabelUrl))
+                <a href="{{ $providerLabelUrl }}" download style="margin-left: 8px; font-weight: bold; color: #1d4ed8; text-decoration: underline;">
+                    Buka Label PDF Penyedia
+                </a>
+            @endif
+        </div>
+    @endif
 </div>
 
 @foreach ($shipmentPresentations as $shipment)
+    @if (! empty($shipment['provider_print_url']))
+        <div class="no-print" style="max-width: 100mm; margin: 0 auto 6px; text-align: right; font-size: 11px;">
+            <a href="{{ $shipment['provider_print_url'] }}" download style="color: #1d4ed8; text-decoration: underline;">
+                Unduh Label PDF Kurir ({{ $shipment['delivery_order_no'] }})
+            </a>
+        </div>
+    @endif
     <div class="label-container" style="page-break-after: always; margin-bottom: 16px;">
         <div class="header">
             <div class="logo-box">
@@ -120,10 +149,22 @@
             </div>
         </div>
 
+        @php
+            $barcodeValue = (string) ($shipment['awb'] ?: $shipment['tracking_number'] ?: $shipment['delivery_order_no'] ?: $order->number);
+        @endphp
         <div class="barcode-section">
-            <div style="font-size: 9px; text-transform: uppercase; margin-bottom: 2px;">NOMOR RESI / NO. DELIVERY ORDER</div>
-            <div class="barcode-text">{{ $shipment['delivery_order_no'] ?? $shipment['awb'] ?? $order->number }}</div>
+            <div style="font-size: 9px; text-transform: uppercase; margin-bottom: 4px;">NOMOR RESI / DELIVERY ORDER</div>
+            <div style="max-width: 82mm; margin: 0 auto 4px;">
+                {!! \App\Support\Code128Svg::render($barcodeValue, 44) !!}
+            </div>
+            <div class="barcode-text">{{ $barcodeValue }}</div>
         </div>
+
+        @if (($shipment['cod_amount'] ?? 0) > 0)
+            <div class="cod-badge">
+                COD TAGIHAN: {{ shopper_money_format((int) $shipment['cod_amount'], (string) $order->currency_code) }}
+            </div>
+        @endif
 
         <div class="address-grid">
             <div class="address-box" style="border-right: 1px solid #000; padding-right: 6px;">
@@ -161,7 +202,7 @@
         </div>
 
         <div class="footer-note">
-            Order #{{ $order->number }} · RajaOngkir / Komerce Shipping · OceanMall Official Store
+            Order #{{ $order->number }} · {{ $shipment['carrier_name_display'] ?? $shipment['carrier'] }} · {{ shopper_setting('name') ?: config('app.name', 'OceanMall') }}
         </div>
     </div>
 @endforeach

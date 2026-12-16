@@ -5,117 +5,40 @@ declare(strict_types=1);
 use App\Actions\ZoneSessionManager;
 use App\DTO\CountryByZoneData;
 use App\Models\Channel;
-use Shopper\Cart\CartSessionManager;
+use App\Support\CartOwner;
+use App\Support\CatalogCache;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\TaxZone;
 
 if (! function_exists('cartSession')) {
+    /**
+     * The web session's cart, created when there is none (CartOwner::web():
+     * the owner held, the cart looked up or created, held and checked, in
+     * one transaction). A signed-in customer's is the customer's one open
+     * cart, the one the app shows, so web and app never hold two. A write
+     * goes through CartOwner::web()->write() itself (AddToCart), so the line
+     * lands in the same transaction.
+     */
     function cartSession(): Cart
     {
-        $session = resolve(CartSessionManager::class);
-        $cart = $session->current();
-
-        if (! $cart) {
-            $zone = ZoneSessionManager::getSession();
-            $defaultChannel = Channel::query()->scopes('default')->first();
-
-            $cart = $session->create([
-                'currency_code' => current_currency(),
-                'channel_id' => $defaultChannel?->id,
-                'zone_id' => $zone?->zoneId,
-                'customer_id' => auth()->id(),
-            ]);
-        }
-
-        return $cart;
+        return CartOwner::web()->write(static fn (Cart $cart): Cart => $cart, create: newWebCartAttributes());
     }
 }
 
-if (! function_exists('komerce_service_enabled')) {
+if (! function_exists('newWebCartAttributes')) {
     /**
-     * Resolve one Komerce product independently from every other product key.
-     * KOMERCE_ENABLED=false is a master kill switch; true does not make a
-     * credential-less service ready.
+     * The zone, currency and channel of a cart the web session creates: the
+     * ones the session selected.
+     *
+     * @return array{currency_code: string, channel_id: int|null, zone_id: int|null}
      */
-    function komerce_service_enabled(string $apiKeyConfig): bool
-    {
-        if (config('komerce.enabled') === false) {
-            return false;
-        }
-
-        return trim((string) config($apiKeyConfig, '')) !== '';
-    }
-}
-
-if (! function_exists('komerce_payment_enabled')) {
-    function komerce_payment_enabled(): bool
-    {
-        return komerce_service_enabled('komerce.payment_api_key');
-    }
-}
-
-if (! function_exists('komerce_shipping_cost_enabled')) {
-    function komerce_shipping_cost_enabled(): bool
-    {
-        return komerce_service_enabled('komerce.shipping_cost_api_key');
-    }
-}
-
-if (! function_exists('komerce_shipping_delivery_enabled')) {
-    function komerce_shipping_delivery_enabled(): bool
-    {
-        return komerce_service_enabled('komerce.shipping_delivery_api_key');
-    }
-}
-
-if (! function_exists('komerce_enabled')) {
-    /**
-     * Whether at least one independently configured Komerce product is ready.
-     * Product-specific callers should use the corresponding readiness helper.
-     */
-    function komerce_enabled(): bool
-    {
-        if (config('komerce.enabled') === false) {
-            return false;
-        }
-
-        return komerce_payment_enabled()
-            || komerce_shipping_cost_enabled()
-            || komerce_shipping_delivery_enabled()
-            || qrisly_enabled();
-    }
-}
-
-if (! function_exists('qrisly_enabled')) {
-    /**
-     * QRISLY product API is opt-in: both API key and merchant qris_id must be set.
-     * When disabled, checkout QRIS falls back to Komerce Payment API (`payment_type=qris`).
-     */
-    function qrisly_enabled(): bool
-    {
-        return komerce_service_enabled('komerce.qrisly_api_key')
-            && trim((string) config('komerce.qrisly_qris_id', '')) !== '';
-    }
-}
-
-if (! function_exists('zero_decimal_currencies')) {
-    /**
-     * @return array<int, string>
-     */
-    function zero_decimal_currencies(): array
+    function newWebCartAttributes(): array
     {
         return [
-            'IDR', 'BIF', 'CLP', 'DJF', 'GNF', 'HTG', 'JPY', 'KMF', 'KRW',
-            'MGA', 'PYG', 'RWF', 'VND', 'VUV', 'XAF', 'XAG', 'XAU',
-            'XDR', 'XOF', 'XPF',
+            'currency_code' => current_currency(),
+            'channel_id' => Channel::query()->scopes('default')->value('id'),
+            'zone_id' => ZoneSessionManager::getSession()?->zoneId,
         ];
-    }
-}
-
-if (! function_exists('is_no_division_currency')) {
-    function is_no_division_currency(string $currency): bool
-    {
-        return in_array($currency, zero_decimal_currencies(), true);
     }
 }
 
@@ -136,14 +59,43 @@ if (! function_exists('current_tax_label')) {
                 return '';
             }
 
-            $taxZone = TaxZone::query()
-                ->whereHas('country', fn ($q) => $q->where('cca2', $zone->countryCode))
-                ->whereNull('province_code')
-                ->first();
+            return CatalogCache::remember(
+                CatalogCache::TAX,
+                'tax_label.'.strtoupper($zone->countryCode),
+                3600,
+                static function () use ($zone): string {
+                    $taxZone = TaxZone::query()
+                        ->whereHas('country', fn ($q) => $q->where('cca2', $zone->countryCode))
+                        ->whereNull('province_code')
+                        ->first();
 
-            return $taxZone?->is_tax_inclusive
-                ? 'termasuk pajak'
-                : 'belum pajak';
+                    if (! $taxZone instanceof TaxZone) {
+                        return '';
+                    }
+
+                    return $taxZone->is_tax_inclusive
+                        ? 'termasuk pajak'
+                        : 'belum pajak';
+                },
+            );
         });
+    }
+}
+
+if (! function_exists('total_tax_label')) {
+    /**
+     * What the checkout total says about tax. A computed tax is always inside
+     * it: inclusive prices hold it, exclusive prices get it added. Before the
+     * cart has a tax destination (CalculateTax needs its shipping country),
+     * the store's price convention holds. After that a zero tax is the whole
+     * tax, so the total gets no qualifier.
+     */
+    function total_tax_label(int $taxTotal, Cart $cart): string
+    {
+        if ($taxTotal > 0) {
+            return 'termasuk pajak';
+        }
+
+        return $cart->shippingAddress()?->country?->cca2 ? '' : current_tax_label();
     }
 }

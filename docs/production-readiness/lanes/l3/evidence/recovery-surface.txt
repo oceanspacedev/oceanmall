@@ -1,0 +1,49 @@
+2026-12-11 - L3 Chromium / PostgreSQL. No traces, session headers or secrets included.
+
+Recovered completed runs (single worker, QA_BASE_URL=http://127.0.0.1:8130,
+playwright test -c e2e/readiness/playwright.config.ts). Terminal 58598:
+  L3-014 PASS 7.1 s: default inventory 1; shipping_delivery lion REGPACK 10000,
+    jne JNEFlat 10900, spx SPXSTD 11000, jnt EZ 11000, plus SAP. No fresh quota spent for this check.
+  L3-024 PASS 7.9 s: providers:status shipping none -> none (Shopper manual),
+    then komerce -> komerce. None: one 15000 manual rate; provider: only shipping_delivery rates.
+Recovered second run (Grok T3 activity before position 333):
+  L3-015 PASS 14.2 s; L3-020 PASS 11.6 s; L3-021 PASS 7.2 s; L3-022 PASS 8.8 s.
+  Coupons were fixture-created, exercised on real web/API carts. This does not test the cpanel
+  discount editor or throttling: the local-only fixture clears per-user AND loopback coupon buckets.
+Recovered final run (terminal 89628; exit 1, 1 failed / 1 passed in 25.4 s):
+  L3-016+017 FAIL at warehouse create. L3-023 saved prefix QAL3; PASS 4.4 s.
+  No test was still running. The original test-results/readiness trace was not overwritten.
+
+Warehouse diagnosis: original trace shows the location name/email blur update;
+the later store request contains address, origin and coordinates but neither country_id nor
+priority. Its signed form snapshot has both null. The rendered error context has
+"Prioritas wajib diisi." and "Negara wajib diisi." The name field is live on blur and re-renders
+the form to set its hidden code. The runner edited the next controls across that re-render.
+Waiting for the generated code, without changing the controls, fixed the save. Database check
+on the resulting record: priority 1, related country ID (Indonesia). No warehouse app patch.
+
+Independent rerun, :8130:
+  playwright test -c e2e/readiness/playwright.config.ts l3 -g 'L3-016 warehouse setup|L3-015|L3-023'
+  3 passed in 22.7 s (test-results/recovery-local-1796975306).
+  015 product and variant: +10, -3 recorded by user 1 with both reasons;
+  invalid adjustments refused, on-hand 7. 023: DB and reloaded UI QAL3, rendered
+  QAL3-YYYYMM-NNNNN invoice, NPWP/address/PKP and PPN 11%. Separate from the prefix-only unit test.
+
+Independent combined checkout rerun: same lane app/DB, temporary 127.0.0.1:18130 server;
+Cost URL pinned to closed loopback, Delivery and Payment pinned to Komerce sandbox.
+  playwright test -c e2e/readiness/playwright.config.ts l3 -g 'L3-016 and L3-017'
+  First run: split order 75 created and cancelled; single order 76 created.
+  Then timed out in the runner's descendant selector. Snapshot identifies the actual
+  combobox "Gudang Tujuan" and the quantity input default 1, not the entire line of 2.
+  Rerun with the real control, qty 2, and audit FK user_id (not actor_id):
+  1 passed in 13.8 s (test-results/recovery-override-1796975535/.last-run.json).
+  Split order ORD-20261211-000077: WH1:2 + WH4:2, stock 0/1, cancellation restores 2/3.
+  Single order ORD-20261211-000078: WH1 qty 2, staff reallocated to WH4, stock 2/1;
+  DB audit reason and staff identity matched; both detail and audit log showed the reason.
+  016 complete. 017 covers the admin UI happy path only; see recovery.md.
+
+Tax rerun (:18130, -g 'L3-027', test-results/recovery-tax-1796975562): FAIL in 9.9 s.
+  The exclusive toggle and "belum pajak" label worked. Before a shipping address,
+  subtotal/total 111000, tax 0, expected 123210. finally restored the original zone setting.
+  Shopper Cart CalculateTax returns early without a shipping country. This result does not
+  determine the tax charged at addressed checkout or justify changing tax policy.

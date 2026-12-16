@@ -9,7 +9,10 @@ import * as shop from '@/routes/shop';
 import type {
     FooterPaymentMethod,
     FooterShippingCourier,
+    LegalLinks,
+    MobileAppLinks,
     NavCategory,
+    StoreIdentity,
 } from '@/types/shop';
 
 const page = usePage();
@@ -26,6 +29,24 @@ const paymentMethods = computed<FooterPaymentMethod[]>(
 
 const shippingCouriers = computed<FooterShippingCourier[]>(
     () => page.props.shop?.shipping_couriers ?? [],
+);
+
+const legal = computed<LegalLinks | null>(() => page.props.shop?.legal ?? null);
+
+const seller = computed<StoreIdentity | null>(
+    () => page.props.shop?.seller ?? null,
+);
+
+const mobileApps = computed<MobileAppLinks | null>(
+    () => page.props.shop?.mobile_apps ?? null,
+);
+
+const hasMobileApps = computed(() =>
+    Boolean(mobileApps.value?.play_store || mobileApps.value?.app_store),
+);
+
+const sellerContact = computed(() =>
+    [seller.value?.email, seller.value?.phone].filter(Boolean).join(' · '),
 );
 
 const footerGridClass = computed(() =>
@@ -58,13 +79,17 @@ const trustPoints = [
                         :href="home.url()"
                         class="inline-flex items-center gap-2.5"
                     >
-                        <BrandIcon class="h-10 w-auto" />
+                        <BrandIcon class="h-9 w-9" />
                         <div class="flex flex-col">
                             <span
-                                class="text-xl leading-none font-extrabold tracking-tight"
+                                class="inline-flex items-baseline text-[1.3125rem] leading-none tracking-[-0.03em]"
                             >
-                                <span class="text-[#0066FF]">OCEAN</span>
-                                <span class="text-[var(--om-navy)]">MALL</span>
+                                <span
+                                    class="font-extrabold text-[var(--om-navy)]"
+                                    >Ocean</span
+                                ><span class="font-medium text-zinc-500"
+                                    >Mall</span
+                                >
                             </span>
                             <span
                                 class="mt-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase"
@@ -85,25 +110,103 @@ const trustPoints = [
                             >seluruh Indonesia</span
                         >
                     </p>
+
+                    <div v-if="hasMobileApps" class="mt-6">
+                        <p class="text-xs font-semibold text-foreground">
+                            Unduh Aplikasi
+                        </p>
+                        <div class="mt-2.5 flex flex-wrap items-center gap-2.5">
+                            <a
+                                v-if="mobileApps?.play_store"
+                                :href="mobileApps.play_store"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="Dapatkan OceanMall di Google Play"
+                                class="inline-block rounded-[6px] transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+                            >
+                                <img
+                                    src="/images/badges/google-play.svg"
+                                    alt="Dapatkan di Google Play"
+                                    class="block h-10 w-auto"
+                                    loading="lazy"
+                                />
+                            </a>
+                            <a
+                                v-if="mobileApps?.app_store"
+                                :href="mobileApps.app_store"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="Download OceanMall di App Store"
+                                class="inline-block rounded-[6px] transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+                            >
+                                <img
+                                    src="/images/badges/app-store.svg"
+                                    alt="Download di App Store"
+                                    class="block h-10 w-auto"
+                                    loading="lazy"
+                                />
+                            </a>
+                        </div>
+                    </div>
                 </div>
-                <div>
-                    <h3 class="text-sm font-bold text-foreground">Belanja</h3>
-                    <ul role="list" class="mt-4 space-y-2.5">
-                        <li>
-                            <Link
-                                :href="shop.index.url()"
-                                class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
-                                >Semua produk</Link
-                            >
-                        </li>
-                        <li>
-                            <Link
-                                :href="shop.categories.url()"
-                                class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
-                                >Kategori</Link
-                            >
-                        </li>
-                    </ul>
+                <div class="space-y-8">
+                    <div>
+                        <h3 class="text-sm font-bold text-foreground">
+                            Belanja
+                        </h3>
+                        <ul role="list" class="mt-4 space-y-2.5">
+                            <li>
+                                <Link
+                                    :href="shop.index.url()"
+                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
+                                    >Semua produk</Link
+                                >
+                            </li>
+                            <li>
+                                <Link
+                                    :href="shop.categories.url()"
+                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
+                                    >Kategori</Link
+                                >
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div v-if="legal">
+                        <h3 class="text-sm font-bold text-foreground">
+                            Informasi
+                        </h3>
+                        <ul role="list" class="mt-4 space-y-2.5">
+                            <li>
+                                <a
+                                    :href="legal.terms"
+                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
+                                    >Syarat &amp; Ketentuan</a
+                                >
+                            </li>
+                            <li>
+                                <a
+                                    :href="legal.privacy"
+                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
+                                    >Kebijakan Privasi</a
+                                >
+                            </li>
+                            <li>
+                                <a
+                                    :href="legal.returns"
+                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
+                                    >Kebijakan Pengembalian</a
+                                >
+                            </li>
+                            <li>
+                                <a
+                                    :href="legal.support"
+                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
+                                    >Bantuan &amp; Kontak</a
+                                >
+                            </li>
+                        </ul>
+                    </div>
                 </div>
 
                 <div v-if="footerCategories.length">
@@ -197,9 +300,21 @@ const trustPoints = [
             <div
                 class="flex flex-col gap-4 border-t border-border py-6 sm:flex-row sm:items-center sm:justify-between"
             >
-                <p class="text-sm text-muted-foreground">
-                    © {{ currentYear }} OceanMall. Hak cipta dilindungi.
-                </p>
+                <div class="space-y-1 text-sm text-muted-foreground">
+                    <p>© {{ currentYear }} OceanMall. Hak cipta dilindungi.</p>
+                    <address v-if="seller" class="text-xs not-italic">
+                        Penjual:
+                        <span class="font-semibold text-foreground">{{
+                            seller.legal_name ?? seller.name
+                        }}</span>
+                        <template v-if="seller.address">
+                            · {{ seller.address }}</template
+                        >
+                        <template v-if="sellerContact">
+                            · {{ sellerContact }}</template
+                        >
+                    </address>
+                </div>
                 <ul
                     class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground"
                 >

@@ -14,7 +14,7 @@ use Shopper\Core\Models\Order;
 use Shopper\Payment\Enum\TransactionStatus;
 use Shopper\Payment\Enum\TransactionType;
 use Shopper\Payment\Models\PaymentTransaction;
-use Tests\Support\SignsKomercePaymentCallbacks;
+use Tests\Feature\Komerce\Concerns\SignsKomercePaymentCallbacks;
 use Tests\TestCase;
 
 final class PaymentWebhookTest extends TestCase
@@ -26,7 +26,7 @@ final class PaymentWebhookTest extends TestCase
     {
         config()->set('komerce.webhook_secret', 'webhook-secret');
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
 
         $order = Order::factory()->create([
             'number' => 'ORDER-1001',
@@ -47,7 +47,7 @@ final class PaymentWebhookTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-1001' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-1001' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-1001',
@@ -85,7 +85,7 @@ final class PaymentWebhookTest extends TestCase
         Http::assertSentCount(1);
         Http::assertSent(function (Request $request): bool {
             return $request->method() === 'GET'
-                && $request->url() === 'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-1001'
+                && $request->url() === 'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-1001'
                 && $request->hasHeader('x-api-key', 'test-komerce-key');
         });
     }
@@ -93,7 +93,9 @@ final class PaymentWebhookTest extends TestCase
     public function test_callback_with_invalid_hmac_signature_is_rejected(): void
     {
         config()->set('komerce.webhook_secret', 'webhook-secret');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        // The signature is only checked while the Payment product is enabled.
+        config()->set('komerce.payment_api_key', 'test-komerce-key');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
 
         Http::fake();
 
@@ -113,7 +115,7 @@ final class PaymentWebhookTest extends TestCase
     {
         config()->set('komerce.webhook_secret', 'webhook-secret');
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
         Http::fake();
 
         $this->withHeader('X-Callback-Api-Key', 'webhook-secret')
@@ -133,7 +135,7 @@ final class PaymentWebhookTest extends TestCase
     {
         config()->set('komerce.webhook_secret', 'webhook-secret');
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
 
         $order = Order::factory()->create([
             'number' => 'ORDER-AMOUNT',
@@ -154,7 +156,7 @@ final class PaymentWebhookTest extends TestCase
         ]);
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-AMOUNT' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-AMOUNT' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-AMOUNT',
@@ -181,7 +183,7 @@ final class PaymentWebhookTest extends TestCase
     {
         config()->set('komerce.webhook_secret', 'webhook-secret');
         config()->set('komerce.payment_api_key', 'test-komerce-key');
-        config()->set('komerce.payment_base_url', 'https://payment.example.test/user');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid/user');
 
         $order = Order::factory()->create([
             'number' => 'ORDER-1002',
@@ -198,7 +200,7 @@ final class PaymentWebhookTest extends TestCase
             ]);
 
         Http::fake([
-            'https://payment.example.test/user/api/v1/user/payment/status/KOMPAY-1002' => Http::response([
+            'https://payment.example.invalid/user/api/v1/user/payment/status/KOMPAY-1002' => Http::response([
                 'success' => true,
                 'data' => [
                     'payment_id' => 'KOMPAY-1002',

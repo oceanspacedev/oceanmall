@@ -17,11 +17,12 @@ trait InteractsWithStorefrontMedia
     protected function thumbnail(): Attribute
     {
         return Attribute::get(function (): ?string {
-            $url = $this->getFirstMediaUrl(
-                (string) config('shopper.media.storage.thumbnail_collection', 'thumbnail'),
-            );
+            $collection = (string) config('shopper.media.storage.thumbnail_collection', 'thumbnail');
+            // Avoid getFirstMediaUrl(): Shopper registers a cPanel placeholder fallback URL
+            // on the thumbnail collection, which would mask missing variant/product photos.
+            $url = $this->getFirstMedia($collection)?->getUrl();
 
-            return $url !== '' ? $url : null;
+            return is_string($url) && $url !== '' ? $url : null;
         });
     }
 

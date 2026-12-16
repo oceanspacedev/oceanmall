@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Truck } from 'lucide-vue-next';
 import { computed } from 'vue';
 import SelectableCard from '@/components/shop/selectable-card.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -119,6 +120,26 @@ return option.service_name;
 
     return `${carrier} - ${option.service_name}`;
 }
+
+function rateCodStatus(option: DeliveryOption): boolean | null {
+    if (
+        option.is_cod === false ||
+        option.kiriminaja_cod === false ||
+        option.available_for_cash_on_delivery === false
+    ) {
+        return false;
+    }
+
+    if (
+        option.is_cod === true ||
+        option.kiriminaja_cod === true ||
+        option.available_for_cash_on_delivery === true
+    ) {
+        return true;
+    }
+
+    return null;
+}
 </script>
 
 <template>
@@ -143,7 +164,7 @@ return option.service_name;
                     <AlertDescription class="text-sm text-current">
                         {{
                             emptyHint ||
-                            'Belum ada opsi pengiriman untuk paket ini. Pastikan gudang punya origin RajaOngkir dan destinasi sudah dipilih.'
+                            'Belum ada opsi pengiriman untuk paket ini. Silakan periksa kembali alamat pengiriman atau hubungi kami.'
                         }}
                     </AlertDescription>
                 </Alert>
@@ -164,30 +185,55 @@ return option.service_name;
                         class="items-center p-3"
                     >
                         <div class="flex items-center justify-between gap-4">
-                            <div class="flex items-start gap-3">
-                                <img
-                                    v-if="option.carrier_logo"
-                                    :src="option.carrier_logo"
-                                    :alt="option.carrier_name ?? ''"
-                                    class="mt-0.5 size-5 rounded-full object-cover"
-                                />
+                            <div class="flex items-center gap-3">
+                                <div
+                                    class="flex items-center justify-center h-10 w-16 rounded-md bg-white border border-border/60 p-1.5 shrink-0 shadow-2xs"
+                                >
+                                    <img
+                                        v-if="option.carrier_logo"
+                                        :src="option.carrier_logo"
+                                        :alt="option.carrier_name ?? ''"
+                                        class="max-h-full max-w-full object-contain"
+                                        loading="lazy"
+                                    />
+                                    <Truck
+                                        v-else
+                                        class="size-5 text-muted-foreground"
+                                    />
+                                </div>
                                 <div class="flex flex-col">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span
+                                            class="text-sm font-medium text-foreground"
+                                        >
+                                            {{ formatCourierTitle(option) }}
+                                        </span>
+                                        <Badge
+                                            v-if="rateCodStatus(option) === true"
+                                            variant="secondary"
+                                            class="text-[10px]"
+                                        >
+                                            Bisa COD
+                                        </Badge>
+                                        <Badge
+                                            v-else-if="rateCodStatus(option) === false"
+                                            variant="outline"
+                                            class="text-[10px] text-muted-foreground"
+                                        >
+                                            Tidak bisa COD
+                                        </Badge>
+                                    </div>
                                     <span
-                                        class="text-sm font-medium text-foreground"
+                                        v-if="option.description"
+                                        class="text-xs text-muted-foreground font-normal"
                                     >
-                                        {{ formatCourierTitle(option) }}
+                                        {{ option.description }}
                                     </span>
                                     <span
                                         v-if="option.estimated_days"
-                                        class="text-xs text-muted-foreground"
+                                        class="text-[11px] text-muted-foreground/80"
                                     >
-                                        {{ option.estimated_days }} hari
-                                    </span>
-                                    <span
-                                        v-else-if="option.description"
-                                        class="text-xs text-muted-foreground"
-                                    >
-                                        {{ option.description }}
+                                        Estimasi: {{ option.estimated_days }} hari
                                     </span>
                                 </div>
                             </div>

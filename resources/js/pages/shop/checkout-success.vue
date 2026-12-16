@@ -1,24 +1,24 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { Check, Clock3 } from 'lucide-vue-next';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { Check, Clock3, Copy } from 'lucide-vue-next';
+import { computed, ref } from 'vue';
 import AppPageHeader from '@/components/shop/app-page-header.vue';
 import Container from '@/components/shop/container.vue';
-import KomercePaymentPanel from '@/components/shop/komerce-payment-panel.vue';
-import type { KomercePaymentInstructions } from '@/components/shop/komerce-payment-panel.vue';
+import PaymentActionPanel from '@/components/shop/payment-action-panel.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
+    usePaymentCountdown,
+    usePaymentStatusPolling,
+} from '@/composables/usePaymentDeadline';
 import { formatMoney } from '@/lib/format';
+import {
+    expiredPaymentMessage,
+    paymentActionDeadline,
+} from '@/lib/payment-deadline';
 import { show as ordersShow } from '@/routes/account/orders';
 import * as shop from '@/routes/shop';
+import type { PaymentAction } from '@/types/shop';
 
 type OrderStatusLike = string | { value?: string; label?: string } | null;
 
@@ -33,7 +33,7 @@ type Order = {
 
 const props = defineProps<{
     order: Order;
-    komercePayment?: KomercePaymentInstructions | null;
+    paymentAction?: PaymentAction | null;
 }>();
 
 const page = usePage();
@@ -59,21 +59,31 @@ const paymentError = computed(
     () => (page.props.errors as Record<string, string> | undefined)?.payment,
 );
 
-const needsPayment = computed(() => Boolean(props.komercePayment));
+// Something to do online before the order is processed.
+const needsPayment = computed(
+    () => Boolean(props.paymentAction) && props.paymentAction?.kind !== 'none',
+);
+// Instructions / QR / Redirect are confirmed by the provider: poll its status.
+const canCheckStatus = computed(
+    () =>
+        props.paymentAction?.kind === 'instructions' ||
+        props.paymentAction?.kind === 'qr' ||
+        props.paymentAction?.kind === 'redirect',
+);
 
 const paymentStatus = computed(() => {
     const status = props.order.payment_status;
 
     if (typeof status === 'string') {
-return status;
-}
+        return status;
+    }
 
     return null;
 });
 
 const paymentSetupFailed = computed(
     () =>
-        !needsPayment.value &&
+        !props.paymentAction &&
         paymentStatus.value !== undefined &&
         paymentStatus.value !== null &&
         paymentStatus.value !== 'paid',
@@ -81,31 +91,35 @@ const paymentSetupFailed = computed(
 
 const pageTitle = computed(() => {
     if (needsPayment.value) {
-return 'Selesaikan pembayaran';
-}
+        return 'Selesaikan pembayaran';
+    }
 
     if (paymentSetupFailed.value) {
-return 'Pesanan dibuat';
-}
+        return 'Pesanan dibuat';
+    }
 
     return 'Pesanan dibuat';
 });
 
-const checkingPayment = ref(false);
-let pollTimer: ReturnType<typeof setInterval> | null = null;
-let pollCount = 0;
+const deadline = computed(() => paymentActionDeadline(props.paymentAction));
+const countdown = usePaymentCountdown(() => deadline.value);
+const expired = computed(() => countdown.value?.expired ?? false);
 
-function stopPolling(): void {
-    if (pollTimer) {
-        clearInterval(pollTimer);
-        pollTimer = null;
-    }
-}
+const checkingPayment = ref(false);
+let recheckQueued = false;
 
 function syncPayment(silent = false): void {
-    if (!needsPayment.value || checkingPayment.value) {
-return;
-}
+    if (!canCheckStatus.value) {
+        return;
+    }
+
+    if (checkingPayment.value) {
+        // The running check may have asked the provider before this moment (the buyer can pay
+        // in another app meanwhile), so ask again once it is done.
+        recheckQueued = recheckQueued || silent;
+
+        return;
+    }
 
     checkingPayment.value = true;
     router.post(
@@ -113,40 +127,37 @@ return;
         { silent: silent ? 1 : 0 },
         {
             preserveScroll: true,
-            onFinish: () => {
+            // An automatic check keeps the page (and its polling) as it is.
+            preserveState: silent,
+            onFinish: (visit) => {
                 checkingPayment.value = false;
+                // A cancelled or interrupted check means the buyer moved on (retry, another page).
+                const recheck =
+                    recheckQueued && !visit.cancelled && !visit.interrupted;
+                recheckQueued = false;
+
+                if (recheck) {
+                    syncPayment(true);
+                }
             },
         },
     );
 }
 
-onMounted(() => {
-    if (!needsPayment.value) {
-return;
+const numberCopied = ref(false);
+
+function copyNumber(): void {
+    navigator.clipboard.writeText(props.order.number).then(() => {
+        numberCopied.value = true;
+        setTimeout(() => (numberCopied.value = false), 2000);
+    });
 }
 
-    pollTimer = setInterval(() => {
-        pollCount += 1;
-
-        if (pollCount > 12 || !needsPayment.value) {
-            stopPolling();
-
-            return;
-        }
-
-        syncPayment(true);
-    }, 15000);
-});
-
-watch(needsPayment, (needs) => {
-    if (!needs) {
-stopPolling();
-}
-});
-
-onBeforeUnmount(() => {
-    stopPolling();
-});
+usePaymentStatusPolling(
+    () => syncPayment(true),
+    () => canCheckStatus.value,
+    () => deadline.value,
+);
 </script>
 
 <template>
@@ -163,33 +174,38 @@ onBeforeUnmount(() => {
         <div class="mx-auto max-w-xl">
             <!-- Unpaid: payment-first -->
             <template v-if="needsPayment">
-                <Card
-                    class="gap-0 rounded-md border-border bg-card py-0 text-card-foreground shadow-none"
-                >
-                    <CardHeader class="flex flex-row items-start gap-4 p-6">
-                        <div
-                            class="flex size-14 shrink-0 items-center justify-center rounded-md bg-amber-100 text-amber-800"
+                <header class="flex flex-col gap-1.5">
+                    <h1
+                        class="text-[22px] font-semibold tracking-tight text-foreground"
+                    >
+                        Selesaikan pembayaran
+                    </h1>
+                    <p
+                        class="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground"
+                    >
+                        Pesanan
+                        <span
+                            class="font-mono font-medium text-foreground tabular-nums"
+                            >#{{ order.number }}</span
                         >
-                            <Clock3 class="size-7" aria-hidden="true" />
-                        </div>
-                        <div class="flex flex-col gap-1.5">
-                            <CardTitle class="text-xl">
-                                Selesaikan pembayaran
-                            </CardTitle>
-                            <CardDescription class="text-base">
-                                Pesanan
-                                <span class="font-semibold text-foreground"
-                                    >#{{ order.number }}</span
-                                >
-                                sudah dibuat. Bayar sekarang supaya langsung
-                                diproses.
-                            </CardDescription>
-                            <Badge variant="warning" class="mt-2 w-fit">
-                                Belum dibayar
-                            </Badge>
-                        </div>
-                    </CardHeader>
-                </Card>
+                        <button
+                            type="button"
+                            class="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                            :aria-label="
+                                numberCopied
+                                    ? 'Nomor pesanan tersalin'
+                                    : 'Salin nomor pesanan'
+                            "
+                            @click="copyNumber"
+                        >
+                            <component
+                                :is="numberCopied ? Check : Copy"
+                                class="size-3.5 stroke-[1.5]"
+                                aria-hidden="true"
+                            />
+                        </button>
+                    </p>
+                </header>
 
                 <Alert
                     v-if="flashError || paymentError"
@@ -206,14 +222,19 @@ onBeforeUnmount(() => {
                     </AlertDescription>
                 </Alert>
 
-                <div class="mt-5">
-                    <KomercePaymentPanel :payment="komercePayment!" />
+                <div class="mt-4">
+                    <PaymentActionPanel
+                        :action="paymentAction!"
+                        :expired-message="expiredPaymentMessage(true, 'placed')"
+                    />
                 </div>
 
                 <Button
+                    v-if="canCheckStatus"
                     type="button"
                     size="xl"
-                    class="mt-4 w-full"
+                    :variant="expired ? 'outline' : 'default'"
+                    class="mt-4 w-full rounded-lg"
                     :disabled="checkingPayment"
                     @click="syncPayment(false)"
                 >
@@ -223,160 +244,170 @@ onBeforeUnmount(() => {
                             : 'Sudah bayar? Cek status'
                     }}
                 </Button>
-                <p class="mt-2 text-center text-[11px] text-muted-foreground">
-                    Status dicek otomatis tiap 15 detik. Atau ketuk tombol di
-                    atas setelah transfer/scan.
+                <p
+                    v-if="canCheckStatus && !expired"
+                    class="mt-2 text-center text-[12px] text-muted-foreground"
+                >
+                    Status dicek otomatis selama halaman ini terbuka
                 </p>
 
-                <p class="mt-4 text-center text-[11px] text-muted-foreground">
+                <p
+                    v-if="!expired"
+                    class="mt-4 text-center text-[12px] text-muted-foreground"
+                >
                     Belum sempat bayar? Instruksi tersimpan di
                     <Link
                         :href="ordersShow.url(order.id)"
-                        class="font-semibold text-[var(--om-navy)]"
+                        class="font-medium text-[var(--om-navy)]"
                     >
                         detail pesanan
                     </Link>
-                    .
                 </p>
 
-                <div class="mt-8 flex flex-col gap-3 sm:flex-row">
-                    <Button as-child variant="outline" size="xl" class="flex-1">
+                <div class="mt-6 flex flex-col gap-3 sm:flex-row">
+                    <Button
+                        as-child
+                        :variant="expired ? 'default' : 'outline'"
+                        size="xl"
+                        class="flex-1 rounded-lg"
+                    >
                         <Link :href="ordersShow.url(order.id)">
                             Lihat pesanan
                         </Link>
                     </Button>
                     <Button
                         as-child
-                        variant="ghost"
+                        variant="outline"
                         size="xl"
-                        class="flex-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        class="flex-1 rounded-lg"
                     >
-                        <Link :href="shop.index.url()">Belanja lagi</Link>
+                        <Link :href="shop.index.url()">Lanjut belanja</Link>
                     </Button>
                 </div>
             </template>
 
             <!-- Paid / no pending instructions -->
-            <template v-else>
-                <Card
-                    class="gap-0 rounded-md border-border bg-card py-0 text-center text-card-foreground shadow-none"
+            <section
+                v-else
+                class="overflow-hidden rounded-xl border border-border bg-card text-card-foreground"
+            >
+                <div
+                    class="flex flex-col items-center gap-3 p-6 text-center sm:p-8"
                 >
-                    <CardHeader class="items-center gap-4 p-6 sm:p-8">
-                        <div
-                            class="flex size-16 items-center justify-center rounded-full"
-                            :class="
-                                paymentSetupFailed
-                                    ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-emerald-100'
-                            "
-                        >
-                            <Clock3
-                                v-if="paymentSetupFailed"
-                                class="size-8"
-                                aria-hidden="true"
-                            />
-                            <Check
-                                v-else
-                                class="size-8 text-emerald-700"
-                                aria-hidden="true"
-                            />
-                        </div>
+                    <div
+                        class="flex size-12 items-center justify-center rounded-full"
+                        :class="
+                            paymentSetupFailed
+                                ? 'bg-[var(--om-warning-soft)] text-[var(--om-warning)]'
+                                : 'bg-[var(--om-success-soft)] text-[var(--om-success)]'
+                        "
+                    >
+                        <Clock3
+                            v-if="paymentSetupFailed"
+                            class="size-6 stroke-[1.75]"
+                            aria-hidden="true"
+                        />
+                        <Check
+                            v-else
+                            class="size-6 stroke-[1.75]"
+                            aria-hidden="true"
+                        />
+                    </div>
 
-                        <div class="flex flex-col gap-2">
-                            <CardTitle class="text-xl sm:text-2xl">
-                                {{
-                                    flashSuccess
-                                        ? 'Pembayaran berhasil'
-                                        : paymentSetupFailed
-                                          ? 'Pesanan dibuat — bayar belum siap'
-                                          : 'Pesanan berhasil dibuat'
-                                }}
-                            </CardTitle>
-                            <CardDescription class="text-base">
-                                Nomor pesanan
-                                <span class="font-semibold text-foreground"
-                                    >#{{ order.number }}</span
-                                >
-                                ·
-                                {{
-                                    formatMoney(
-                                        order.price_amount,
-                                        order.currency_code,
-                                    )
-                                }}
-                            </CardDescription>
-                            <Badge
-                                v-if="paymentSetupFailed"
-                                variant="warning"
-                                class="mx-auto mt-1 w-fit"
+                    <div class="flex flex-col gap-1">
+                        <h1
+                            class="text-[20px] font-semibold tracking-tight text-foreground sm:text-[22px]"
+                        >
+                            {{
+                                flashSuccess
+                                    ? 'Pembayaran diterima'
+                                    : paymentSetupFailed
+                                      ? 'Pesanan dibuat, pembayaran belum siap'
+                                      : 'Pesanan berhasil dibuat'
+                            }}
+                        </h1>
+                        <p class="text-[13px] text-muted-foreground">
+                            <span
+                                class="font-mono font-medium text-foreground tabular-nums"
+                                >#{{ order.number }}</span
                             >
-                                Pembayaran belum siap
-                            </Badge>
-                        </div>
-                    </CardHeader>
+                            ·
+                            <span class="tabular-nums">{{
+                                formatMoney(
+                                    order.price_amount,
+                                    order.currency_code,
+                                )
+                            }}</span>
+                        </p>
+                    </div>
+                </div>
 
-                    <CardContent class="flex flex-col gap-4 p-6 pt-0 sm:p-8 sm:pt-0">
-                        <Alert v-if="flashSuccess" variant="success">
-                            <AlertDescription class="text-[13px] text-current">
-                                {{ flashSuccess }}
-                            </AlertDescription>
-                        </Alert>
+                <div class="border-t border-dashed border-input" />
 
-                        <Alert
-                            v-else-if="flashError"
-                            variant="destructive"
-                            class="text-left"
-                        >
-                            <AlertDescription class="text-[13px] text-current">
-                                {{ flashError }}
-                                <Link
-                                    :href="ordersShow.url(order.id)"
-                                    class="mt-2 block font-semibold text-[var(--om-navy)]"
-                                >
-                                    Bayar di detail pesanan →
-                                </Link>
-                            </AlertDescription>
-                        </Alert>
+                <div class="flex flex-col gap-4 p-6 sm:p-8">
+                    <Alert v-if="flashSuccess" variant="success">
+                        <AlertDescription class="text-[13px] text-current">
+                            {{ flashSuccess }}
+                        </AlertDescription>
+                    </Alert>
 
-                        <Alert
-                            v-else-if="paymentSetupFailed"
-                            variant="warning"
-                            class="text-left"
-                        >
-                            <AlertDescription class="text-[13px] text-current">
-                                Instruksi pembayaran belum tersedia. Buka detail
-                                pesanan untuk mencoba bayar lagi.
-                                <Link
-                                    :href="ordersShow.url(order.id)"
-                                    class="mt-2 block font-semibold text-[var(--om-navy)]"
-                                >
-                                    Bayar di detail pesanan →
-                                </Link>
-                            </AlertDescription>
-                        </Alert>
-
-                        <div
-                            class="mt-4 flex flex-col gap-3 sm:flex-row sm:justify-center"
-                        >
-                            <Button as-child size="xl" class="sm:px-8">
-                                <Link :href="ordersShow.url(order.id)">
-                                    Lihat pesanan
-                                </Link>
-                            </Button>
-                            <Button
-                                as-child
-                                variant="outline"
-                                size="xl"
-                                class="sm:px-8"
+                    <Alert
+                        v-else-if="flashError"
+                        variant="destructive"
+                        class="text-left"
+                    >
+                        <AlertDescription class="text-[13px] text-current">
+                            {{ flashError }}
+                            <Link
+                                :href="ordersShow.url(order.id)"
+                                class="mt-2 block font-medium text-[var(--om-navy)]"
                             >
-                                <Link :href="shop.index.url()">
-                                    Lanjut belanja
-                                </Link>
-                            </Button>
-                        </div>
-                    </CardContent>
-                </Card>
-            </template>
+                                Bayar di detail pesanan →
+                            </Link>
+                        </AlertDescription>
+                    </Alert>
+
+                    <Alert
+                        v-else-if="paymentSetupFailed"
+                        variant="warning"
+                        class="text-left"
+                    >
+                        <AlertDescription class="text-[13px] text-current">
+                            Instruksi pembayaran belum tersedia. Buka detail
+                            pesanan untuk mencoba bayar lagi.
+                            <Link
+                                :href="ordersShow.url(order.id)"
+                                class="mt-2 block font-medium text-[var(--om-navy)]"
+                            >
+                                Bayar di detail pesanan →
+                            </Link>
+                        </AlertDescription>
+                    </Alert>
+
+                    <PaymentActionPanel
+                        v-if="paymentAction?.kind === 'none'"
+                        :action="paymentAction"
+                    />
+
+                    <div
+                        class="flex flex-col gap-3 sm:flex-row sm:justify-center"
+                    >
+                        <Button as-child size="xl" class="rounded-lg sm:px-8">
+                            <Link :href="ordersShow.url(order.id)">
+                                Lihat pesanan
+                            </Link>
+                        </Button>
+                        <Button
+                            as-child
+                            variant="outline"
+                            size="xl"
+                            class="rounded-lg sm:px-8"
+                        >
+                            <Link :href="shop.index.url()">Lanjut belanja</Link>
+                        </Button>
+                    </div>
+                </div>
+            </section>
         </div>
     </Container>
 </template>

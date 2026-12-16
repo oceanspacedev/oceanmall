@@ -1,0 +1,223 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 36 and seed -7312242800224871648 with 1 worker on 10 cores with 3641MB heap and 64MB offheap memory [pid: 85245] (Mac OS X 27.2.1 aarch64, JetBrains s.r.o. 21.0.9 x86_64, OffHeapDiskFPSet, DiskStateQueue).
+Parsing file /private/tmp/claude-501/-Users-apriansyahrs-Documents-Code-oceanmall/1f3a423b-4da4-48a3-b411-c88904733a1d/scratchpad/tlc-after/mutants/mutant-refunded-order-repaid/manual/OrderPaymentRaces.tla
+Parsing file /private/var/folders/9l/w5p3p7l572ng055_ml2y82p40000gn/T/Naturals.tla
+Parsing file /private/var/folders/9l/w5p3p7l572ng055_ml2y82p40000gn/T/FiniteSets.tla
+Parsing file /private/var/folders/9l/w5p3p7l572ng055_ml2y82p40000gn/T/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module OrderPaymentRaces
+Starting... (2026-12-12 03:07:54)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-12 03:07:54.
+Error: Invariant RefundedOrderNeverRepaid is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ stockReleases = 0
+/\ txn = <<"none", "none">>
+/\ prevR = 0
+/\ pay = "pending"
+/\ pcC = [expiry |-> "idle", staff |-> "idle"]
+/\ pcF = "idle"
+/\ paidEvents = 0
+/\ snap = [expiry |-> 0, staff |-> 0]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"idle", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "idle" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+/\ remote = <<"none", "none">>
+/\ acked = {}
+/\ status = "new"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 2: <ProofApprovalStarts line 583, col 5 to line 589, col 78 of module OrderPaymentRaces>
+/\ stockReleases = 0
+/\ txn = <<"none", "none">>
+/\ prevR = 0
+/\ pay = "pending"
+/\ pcC = [expiry |-> "idle", staff |-> "idle"]
+/\ pcF = "idle"
+/\ paidEvents = 0
+/\ snap = [expiry |-> 0, staff |-> 0]
+/\ proofTxn = <<"none", "none">>
+/\ pcP = <<"lock", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "idle" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+/\ remote = <<"none", "none">>
+/\ acked = {}
+/\ status = "new"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 3: <ProofApprovalLock line 593, col 5 to line 604, col 108 of module OrderPaymentRaces>
+/\ stockReleases = 0
+/\ txn = <<"none", "none">>
+/\ prevR = 0
+/\ pay = "paid"
+/\ pcC = [expiry |-> "idle", staff |-> "idle"]
+/\ pcF = "idle"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 0]
+/\ proofTxn = <<"captured", "none">>
+/\ pcP = <<"done", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "idle" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 0
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+/\ remote = <<"none", "none">>
+/\ acked = {}
+/\ status = "processing"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 4: <StaffRefunds line 570, col 5 to line 577, col 74 of module OrderPaymentRaces>
+/\ stockReleases = 0
+/\ txn = <<"none", "none">>
+/\ prevR = 0
+/\ pay = "refunded"
+/\ pcC = [expiry |-> "idle", staff |-> "idle"]
+/\ pcF = "idle"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 0]
+/\ proofTxn = <<"captured", "none">>
+/\ pcP = <<"done", "idle">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "idle" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 1
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+/\ remote = <<"none", "none">>
+/\ acked = {}
+/\ status = "processing"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 5: <ProofApprovalStarts line 583, col 5 to line 589, col 78 of module OrderPaymentRaces>
+/\ stockReleases = 0
+/\ txn = <<"none", "none">>
+/\ prevR = 0
+/\ pay = "refunded"
+/\ pcC = [expiry |-> "idle", staff |-> "idle"]
+/\ pcF = "idle"
+/\ paidEvents = 1
+/\ snap = [expiry |-> 0, staff |-> 0]
+/\ proofTxn = <<"captured", "none">>
+/\ pcP = <<"done", "lock">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "idle" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 1
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> FALSE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> FALSE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+/\ remote = <<"none", "none">>
+/\ acked = {}
+/\ status = "processing"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+State 6: <ProofApprovalLock line 593, col 5 to line 604, col 108 of module OrderPaymentRaces>
+/\ stockReleases = 0
+/\ txn = <<"none", "none">>
+/\ prevR = 0
+/\ pay = "paid"
+/\ pcC = [expiry |-> "idle", staff |-> "idle"]
+/\ pcF = "idle"
+/\ paidEvents = 2
+/\ snap = [expiry |-> 0, staff |-> 0]
+/\ proofTxn = <<"captured", "captured">>
+/\ pcP = <<"done", "done">>
+/\ pcR = "idle"
+/\ pcW = ( <<1, 1>> :> "idle" @@
+  <<1, 2>> :> "idle" @@
+  <<2, 1>> :> "idle" @@
+  <<2, 2>> :> "idle" )
+/\ cancelEvents = 0
+/\ refunds = 1
+/\ couponUse = 1
+/\ disputes = {}
+/\ lockHolder = "none"
+/\ ref = 1
+/\ ghost = [ paidWhileClosed |-> TRUE,
+  autoCancelledPaid |-> FALSE,
+  expiryCancelledIneligible |-> FALSE,
+  chargeForClosed |-> FALSE,
+  repaidAfterRefund |-> TRUE ]
+/\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+/\ remote = <<"none", "none">>
+/\ acked = {}
+/\ status = "processing"
+/\ couponReleases = 0
+/\ discountHeld = TRUE
+
+223 states generated, 140 distinct states found, 86 states left on queue.
+The depth of the complete state graph search is 6.
+The average outdegree of the complete state graph is 3 (minimum is 0, the maximum 5 and the 95th percentile is 5).
+Finished in 00s at (2026-12-12 03:07:54)

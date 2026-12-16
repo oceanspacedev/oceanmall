@@ -10,6 +10,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
+        "cweagans/composer-patches": "^1.7",
         "inertiajs/inertia-laravel": "^3.0",
         "laravel-lang/lang": "^15.34",
         "laravel/fortify": "^1.34",
@@ -18,6 +19,7 @@
         "laravel/sanctum": "^4.3",
         "laravel/tinker": "^3.0",
         "laravel/wayfinder": "^0.1.14",
+        "league/flysystem-aws-s3-v3": "^3.35",
         "predis/predis": "^3.5",
         "shopper/framework": "^2.11",
         "shopper/stripe": "^2.11",
@@ -54,6 +56,7 @@
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
             "@php artisan key:generate",
             "@php artisan migrate --force",
+            "@php artisan storage:link",
             "npm install --ignore-scripts",
             "npm run build"
         ],
@@ -87,7 +90,22 @@
     "extra": {
         "laravel": {
             "dont-discover": []
-        }
+        },
+        "patches": {
+            "laravel/wayfinder": {
+                "Include HTTP QUERY verb in Wayfinder Method union for Laravel 13 RedirectController": "patches/laravel-wayfinder-query-method.patch"
+            },
+            "shopper/cart": {
+                "Apply a limited coupon on its last allowed use (price the cart before reserving the discount)": "patches/shopper-cart-coupon-last-use.patch"
+            },
+            "shopper/core": {
+                "Treat IDR as zero-decimal currency (no /100, no fraction digits)": "patches/shopper-core-idr-zero-decimal.patch"
+            },
+            "shopper/framework": {
+                "Accept zero-decimal prices >= 1,000,000 and render orders whose product was deleted": "patches/shopper-framework-idr-prices-deleted-products.patch"
+            }
+        },
+        "composer-exit-on-patch-failure": true
     },
     "config": {
         "optimize-autoloader": true,
@@ -95,7 +113,8 @@
         "sort-packages": true,
         "allow-plugins": {
             "pestphp/pest-plugin": true,
-            "php-http/discovery": true
+            "php-http/discovery": true,
+            "cweagans/composer-patches": true
         }
     },
     "minimum-stability": "stable",

@@ -23,6 +23,12 @@ final class KomerceUatCommandTest extends TestCase
 
     public function test_uat_command_fails_closed_when_production_gates_are_missing(): void
     {
+        // The machine running the suite must not supply a backup: no backup env
+        // (BACKUP_DISK, DB_BACKUP_PATH) and no files under storage/app/backups.
+        config()->set('komerce.uat.backup_disk', null);
+        config()->set('komerce.uat.db_backup_path', null);
+        $this->app->useStoragePath(sys_get_temp_dir().'/oceanmall-uat-no-backups-'.bin2hex(random_bytes(4)));
+
         Http::fake([
             '*' => Http::response(['meta' => ['code' => 401]], 401),
         ]);
@@ -39,9 +45,17 @@ final class KomerceUatCommandTest extends TestCase
             'inventory_rajaongkir_origins',
             'volume_monitoring_oncall',
         ], array_column($payload['json']['gates'], 'id'));
+        $connection = (string) config('database.default');
+        $driver = (string) config('database.connections.'.$connection.'.driver', $connection);
+        $expectedDbGateStatus = in_array($driver, ['sqlite', ''], true) ? 'FAIL' : 'PARTIAL';
+
         $this->assertContains($this->gate($payload, 'live_sandbox_pay_to_awb')['status'], ['FAIL', 'BLOCKED']);
         $this->assertSame('FAIL', $this->gate($payload, 'production_keys_and_webhook')['status']);
-        $this->assertSame('FAIL', $this->gate($payload, 'production_database_and_backup')['status']);
+        $dbGate = $this->gate($payload, 'production_database_and_backup');
+        $this->assertSame($expectedDbGateStatus, $dbGate['status']);
+        if ($expectedDbGateStatus === 'PARTIAL') {
+            $this->assertStringContainsString('backup', $dbGate['detail']);
+        }
         $this->assertSame('FAIL', $this->gate($payload, 'queue_worker_and_scheduler')['status']);
         $this->assertSame('FAIL', $this->gate($payload, 'volume_monitoring_oncall')['status']);
     }
@@ -73,6 +87,8 @@ final class KomerceUatCommandTest extends TestCase
             'city' => 'Cirebon',
         ]);
         $inventory->setAttribute('rajaongkir_origin_id', '17248');
+        $inventory->setAttribute('latitude', -6.732);
+        $inventory->setAttribute('longitude', 108.5523);
         $inventory->save();
 
         Http::fake([
@@ -87,6 +103,29 @@ final class KomerceUatCommandTest extends TestCase
         $this->assertStringContainsString('17248', $origins['detail']);
     }
 
+    public function test_origins_fail_when_a_location_has_no_pin_point(): void
+    {
+        $inventory = Inventory::factory()->create([
+            'name' => 'OceanMall Cirebon',
+            'city' => 'Cirebon',
+            'latitude' => null,
+            'longitude' => null,
+        ]);
+        $inventory->setAttribute('rajaongkir_origin_id', '17248');
+        $inventory->save();
+
+        Http::fake([
+            '*' => Http::response(['meta' => ['code' => 200, 'status' => 'success'], 'data' => []]),
+        ]);
+
+        $payload = $this->runUat();
+        $origins = $this->gate($payload, 'inventory_rajaongkir_origins');
+
+        $this->assertSame('FAIL', $origins['status']);
+        $this->assertStringContainsString('Pinpoint', $origins['detail']);
+        $this->assertStringContainsString('OceanMall Cirebon', $origins['detail']);
+    }
+
     public function test_skip_live_probe_does_not_call_http(): void
     {
         Http::fake();
@@ -98,6 +137,40 @@ final class KomerceUatCommandTest extends TestCase
 
         $this->assertSame(1, $exit);
         Http::assertNothingSent();
+    }
+
+    public function test_uat_command_reads_backup_and_monitoring_flags_from_config_for_config_cache_parity(): void
+    {
+        config()->set('komerce.uat.backup_disk', 's3');
+        config()->set('komerce.uat.sentry_dsn', 'https://example@sentry.invalid/1');
+        config()->set('komerce.uat.nightwatch_enabled', true);
+
+        Http::fake();
+
+        $exit = Artisan::call('komerce:uat', [
+            '--json' => true,
+            '--skip-live-probe' => true,
+        ]);
+        $json = json_decode(Artisan::output(), true);
+        $this->assertIsArray($json);
+        $this->assertSame(1, $exit);
+
+        $payload = ['json' => $json];
+        $monitoring = $this->gate($payload, 'volume_monitoring_oncall');
+        $this->assertSame('PARTIAL', $monitoring['status']);
+        $this->assertStringContainsString('Ada alat observability', $monitoring['detail']);
+
+        $dbGate = $this->gate($payload, 'production_database_and_backup');
+        $connection = (string) config('database.default');
+        $driver = (string) config('database.connections.'.$connection.'.driver', $connection);
+
+        if (in_array($driver, ['sqlite', ''], true)) {
+            $this->assertSame('FAIL', $dbGate['status']);
+            $this->assertStringContainsString('env backup=yes', $dbGate['detail']);
+        } else {
+            $this->assertSame('PASS', $dbGate['status']);
+            $this->assertStringContainsString('backup terdeteksi', $dbGate['detail']);
+        }
     }
 
     /**

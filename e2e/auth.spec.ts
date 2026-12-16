@@ -18,7 +18,7 @@ test.describe('TC-UI-AUTH — Auth (browser)', () => {
         await page.getByRole('button', { name: /masuk/i }).click();
         await expect(page).toHaveURL(/\/login/);
         await expect(
-            page.getByText(/password|kredensial|salah|tidak cocok|credentials|akun/i).first(),
+            page.locator('main').getByText(/password|kredensial|salah|tidak cocok|credentials|akun/i).filter({ visible: true }).first(),
         ).toBeVisible({ timeout: 10_000 });
     });
 

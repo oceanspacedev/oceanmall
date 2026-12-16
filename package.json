@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "php artisan octane:start --server=frankenphp --host=0.0.0.0 --port=8087",
+    "start": "php artisan octane:start --server=frankenphp --host=127.0.0.1 --port=8087",
     "build": "vite build",
     "build:ssr": "vite build && vite build --ssr",
     "dev": "vite",
@@ -12,6 +12,7 @@
     "lint": "eslint . --fix",
     "lint:check": "eslint .",
     "types:check": "vue-tsc --noEmit",
+    "test:js": "node --test \"tests/js/*.test.mjs\"",
     "test:e2e": "playwright test --project=chromium",
     "test:e2e:smoke": "playwright test --project=chromium --grep @smoke",
     "test:e2e:mobile": "playwright test --project=mobile-chrome",

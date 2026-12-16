@@ -1,0 +1,55 @@
+appId: id.oceanmall.app
+name: L4-004 Register a new account from the Akun tab
+tags:
+  - launch-critical
+env:
+  FIRST_NAME: Rani
+  LAST_NAME: Android
+  # The backend checks `email:rfc,dns` outside tests: use a domain with an MX record.
+  EMAIL: l4qa.register1@gmail.com
+  PHONE: '081234567801'
+  PASSWORD: Oceanmall#2026x
+---
+# Precondition: app past the intro, signed out. Pass another EMAIL with `-e EMAIL=...` on reruns.
+# Reuse the running app: a cold start of the debug build takes minutes on a shared host.
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: 'Akun'
+    timeout: 120000
+- tapOn: 'Akun'
+- tapOn: 'Daftar'
+- extendedWaitUntil:
+    visible: 'Buat akun baru'
+    timeout: 30000
+- tapOn: 'Contoh: Budi'
+- inputText: ${FIRST_NAME}
+- tapOn: 'Contoh: Santoso'
+- inputText: ${LAST_NAME}
+- tapOn: 'contoh@email.com'
+- inputText: ${EMAIL}
+- tapOn: '0812 3456 7890'
+- inputText: ${PHONE}
+- hideKeyboard
+- scrollUntilVisible:
+    element: 'Buat kata sandi'
+- tapOn: 'Buat kata sandi'
+- inputText: ${PASSWORD}
+- hideKeyboard
+- scrollUntilVisible:
+    element: 'Ketik ulang kata sandi'
+- tapOn: 'Ketik ulang kata sandi'
+- inputText: ${PASSWORD}
+- hideKeyboard
+- takeScreenshot: l4-004-register-form
+- scrollUntilVisible:
+    element:
+      text: 'Daftar'
+      enabled: true
+- tapOn:
+    text: 'Daftar'
+    enabled: true
+- extendedWaitUntil:
+    visible: 'Akunmu sudah aktif.*'
+    timeout: 60000
+- takeScreenshot: l4-004-registered

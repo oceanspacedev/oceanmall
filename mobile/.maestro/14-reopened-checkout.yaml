@@ -1,0 +1,41 @@
+appId: id.oceanmall.app
+name: L4-025 Checkout state survives an app restart
+tags:
+  - launch-critical
+env:
+  COURIER: J&T Express
+---
+# Run after force-stopping the app from the prepared checkout. Cart, address and server-side
+# shipping selection are read back; payment selection is client-only until Buat pesanan, so the
+# customer picks it again and the chain continues on a fully chosen checkout.
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 180000
+- tapOn: 'Keranjang'
+- extendedWaitUntil:
+    visible: 'Checkout \([0-9]+\)'
+    timeout: 60000
+- tapOn:
+    text: 'Checkout \([0-9]+\)'
+    enabled: true
+- extendedWaitUntil:
+    visible: 'Pilih pengiriman'
+    timeout: 90000
+- extendedWaitUntil:
+    visible: '${COURIER}'
+    timeout: 90000
+- assertVisible: 'Rani Android.*'
+- assertVisible: 'Jl. Senopati No. 10 RT 01/RW 02'
+- scrollUntilVisible:
+    element: 'QRIS'
+    centerElement: true
+- tapOn: 'QRIS'
+- extendedWaitUntil:
+    visible: 'Buat pesanan'
+    timeout: 30000
+- scrollUntilVisible:
+    element: 'Buat pesanan'
+    centerElement: true
+- takeScreenshot: l4-025-checkout-after-restart

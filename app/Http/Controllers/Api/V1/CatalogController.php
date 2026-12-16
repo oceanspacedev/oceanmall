@@ -12,14 +12,19 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Collection;
 use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Support\CatalogCache;
 use App\Support\CustomerCatalogPresenter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Shopper\Core\Models\Currency;
-use Shopper\Core\Models\Price;
+use Illuminate\Support\Facades\Cache;
+use Shopper\Core\Models\Contracts\Stockable;
 
 final class CatalogController extends Controller
 {
+    private const int MAX_CATALOG_PAGE = 500;
+
     public function __construct(
         private readonly CustomerCatalogPresenter $presenter,
     ) {}
@@ -28,51 +33,116 @@ final class CatalogController extends Controller
     {
         $currency = current_currency();
 
-        $featured = Product::query()
-            ->select('id', 'name', 'slug', 'brand_id')
-            ->with(['media', 'brand'])
-            ->withCurrentPrices()
-            ->where('featured', true)
-            ->scopes('publish')
-            ->limit(10)
-            ->get();
+        $data = CatalogCache::remember(
+            CatalogCache::CATALOG,
+            'api_home.'.$currency,
+            60,
+            function () use ($currency): array {
+                $featured = Product::query()
+                    ->select('id', 'name', 'slug', 'brand_id')
+                    ->with(['media', 'brand:id,name,slug'])
+                    ->withCurrentPrices()
+                    ->where('featured', true)
+                    ->scopes('publish')
+                    ->limit(10)
+                    ->get();
 
-        $collections = Collection::query()
-            ->scopes('published')
-            ->has('products')
-            ->withCount('products')
-            ->with('media')
-            ->orderByDesc('products_count')
-            ->limit(6)
-            ->get()
-            ->map(fn (Collection $collection): array => [
-                'id' => $collection->id,
-                'name' => $collection->name,
-                'slug' => $collection->slug,
-                'thumbnail' => $collection->thumbnail ?? null,
-                'products_count' => (int) $collection->products_count,
-            ]);
+                $promo = Product::query()
+                    ->select('id', 'name', 'slug', 'brand_id')
+                    ->with(['media', 'brand:id,name,slug'])
+                    ->withCurrentPrices()
+                    ->scopes('publish')
+                    ->where(fn (Builder $q) => $this->whereDiscounted($q, $currency))
+                    ->latest()
+                    ->limit(10)
+                    ->get();
 
-        return response()->json([
-            'data' => [
-                'featured_products' => $this->presenter->products($featured),
-                'collections' => $collections->values()->all(),
-                'currency' => $currency,
-            ],
-        ]);
+                $featuredCollections = Collection::query()
+                    ->scopes('published')
+                    ->has('products')
+                    ->withCount('products')
+                    ->with('media')
+                    ->orderByRaw("CASE slug
+                            WHEN 'sales-promotions' THEN 0
+                            WHEN 'featured-products' THEN 1
+                            WHEN 'new-arrivals' THEN 2
+                            WHEN 'best-sellers' THEN 3
+                            WHEN 'premium' THEN 4
+                            ELSE 10
+                        END")
+                    ->orderByDesc('products_count')
+                    ->limit(6)
+                    ->get()
+                    ->map(fn (Collection $collection): array => [
+                        'id' => $collection->id,
+                        'name' => $collection->name,
+                        'slug' => $collection->slug,
+                        'thumbnail' => $collection->thumbnail ?? null,
+                        'products_count' => (int) $collection->products_count,
+                    ]);
+
+                $categories = Category::query()
+                    ->scopes('enabled')
+                    ->whereNull('parent_id')
+                    ->with('media')
+                    ->orderBy('position')
+                    // One past the 8 home tiles, so the app can tell there are more and show "Lainnya".
+                    ->limit(9)
+                    ->get()
+                    ->map(fn (Category $category): array => [
+                        'id' => $category->id,
+                        'name' => $category->name,
+                        'slug' => $category->slug,
+                        'thumbnail' => $category->thumbnail ?? null,
+                    ]);
+
+                $brands = Brand::query()
+                    ->scopes('enabled')
+                    ->whereHas('products', fn ($q) => $q->scopes('publish'))
+                    ->with('media')
+                    ->withCount(['products' => fn ($q) => $q->scopes('publish')])
+                    ->orderBy('position')
+                    ->limit(12)
+                    ->get()
+                    ->map(fn (Brand $brand): array => [
+                        'id' => $brand->id,
+                        'name' => $brand->name,
+                        'slug' => $brand->slug,
+                        'thumbnail' => $brand->thumbnail ?? null,
+                        'products_count' => (int) $brand->products_count,
+                    ]);
+
+                // Keep legacy keys for backward compat, add parity keys matching Web HomeController props
+                return [
+                    'featured_products' => $this->presenter->products($featured),
+                    'promo_products' => $this->presenter->products($promo),
+                    'featured_collections' => $featuredCollections->values()->all(),
+                    // legacy aliases
+                    'collections' => $featuredCollections->values()->all(),
+                    'categories' => $categories->values()->all(),
+                    'brands' => $brands->values()->all(),
+                    'currency' => $currency,
+                ];
+            },
+        );
+
+        return response()->json(['data' => $data]);
     }
 
     public function products(Request $request): JsonResponse
     {
         $query = Product::query()
+            ->select('id', 'name', 'slug', 'brand_id', 'featured', 'published_at', 'created_at', 'updated_at')
             ->scopes('publish')
-            ->with(['media', 'brand'])
+            ->with(['media', 'brand:id,name,slug'])
             ->withCurrentPrices();
 
-        $search = trim((string) $request->string('search', ''));
+        $search = mb_substr(trim((string) $request->string('search', '')), 0, 100);
         if ($search !== '') {
-            $escaped = str_replace(['%', '_'], ['\%', '\_'], $search);
-            $query->where('name', 'like', "%{$escaped}%");
+            // Explicit ESCAPE: SQLite has no default LIKE escape character.
+            // lower() on both sides: LIKE is case-sensitive on PostgreSQL.
+            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search));
+            $query->whereRaw("lower(name) like ? escape '!'", ["%{$escaped}%"]);
         }
 
         if ($categoryId = $request->integer('category')) {
@@ -83,24 +153,18 @@ final class CatalogController extends Controller
             $query->where('brand_id', $brandId);
         }
 
-        $sort = (string) $request->string('sort', 'latest');
-        $currencyId = Currency::query()->where('code', current_currency())->value('id');
-        $priceableType = (new Product)->getMorphClass();
-        $priceSubquery = fn () => Price::query()
-            ->select('amount')
-            ->whereColumn('priceable_id', shopper_table('products').'.id')
-            ->where('priceable_type', $priceableType)
-            ->when($currencyId, fn ($q) => $q->where('currency_id', $currencyId))
-            ->limit(1);
+        if ($request->boolean('featured')) {
+            $query->where('featured', true);
+        }
 
-        $query = match ($sort) {
-            'name' => $query->orderBy('name'),
-            'price_asc' => $query->orderBy($priceSubquery())->orderBy('name'),
-            'price_desc' => $query->orderByDesc($priceSubquery())->orderBy('name'),
-            default => $query->latest(),
-        };
+        if ($request->boolean('promo')) {
+            $currency = current_currency();
+            $query->where(fn (Builder $q) => $this->whereDiscounted($q, $currency));
+        }
 
-        $page = $query->paginate(20);
+        $pageNumber = min(max(1, $request->integer('page', 1)), self::MAX_CATALOG_PAGE);
+        $page = Product::applyCatalogSort($query, (string) $request->string('sort', 'latest'))
+            ->paginate(20, ['*'], 'page', $pageNumber);
 
         return response()->json([
             'data' => $this->presenter->products($page->getCollection()),
@@ -117,21 +181,37 @@ final class CatalogController extends Controller
     {
         $product = Product::query()
             ->scopes('publish')
-            ->with(['media', 'brand', 'variants.media'])
+            ->with(['media', 'brand:id,name,slug', 'variants.media', 'variants.values.attribute'])
             ->withCurrentPrices()
             ->where('slug', $slug)
             ->firstOrFail();
 
         $payload = $this->presenter->product($product);
         $payload['description'] = $product->description;
-        $payload['variants'] = $product->variants->map(static function ($variant): array {
+        $payload['allow_backorder'] = (bool) $product->allow_backorder;
+
+        if ($product->variants->isNotEmpty()) {
+            ProductVariant::loadCurrentStock($product->variants); // @phpstan-ignore argument.type
+        }
+
+        $payload['variants'] = $product->variants->map(static function ($variant) use ($product): array {
             return [
                 'id' => $variant->id,
                 'sku' => $variant->sku,
                 'name' => $variant->name,
                 'price' => $variant->prices->first()?->amount,
+                'compare_price' => $variant->prices->first()?->compare_amount,
+                'stock' => self::availableStock($variant),
+                'allow_backorder' => (bool) ($variant->allow_backorder ?? $product->allow_backorder),
+                // The variant's own photo (null = none); the app swaps the gallery to it on pick.
+                // Not `->thumbnail`: that falls back to the cpanel placeholder image.
+                'thumbnail' => $variant->getFirstMedia(
+                    (string) config('shopper.media.storage.thumbnail_collection', 'thumbnail'),
+                )?->getUrl(),
             ];
         })->values()->all();
+        // Null = stock is not tracked (unlimited); the app caps quantity with it.
+        $payload['stock'] = $product->variants->isEmpty() ? self::availableStock($product) : null;
 
         try {
             $payload['options'] = resolve(BuildVariantOptions::class)->handle($product);
@@ -141,13 +221,24 @@ final class CatalogController extends Controller
 
         $payload['reviews'] = $this->reviewsPayload($product);
 
+        $productsTable = shopper_table('products');
+        $related = $product->relatedProducts()
+            ->select("{$productsTable}.id", "{$productsTable}.name", "{$productsTable}.slug", "{$productsTable}.brand_id")
+            ->scopes('publish')
+            ->with(['media', 'brand:id,name,slug'])
+            ->withCurrentPrices()
+            ->limit(12)
+            ->get();
+        $payload['related_products'] = $this->presenter->products($related);
+
         return response()->json(['data' => $payload]);
     }
 
     public function search(Request $request): JsonResponse
     {
         $request->validate([
-            'q' => ['nullable', 'string', 'min:2', 'max:100'],
+            // Short queries return an empty page below instead of a 422.
+            'q' => ['nullable', 'string', 'max:100'],
         ]);
 
         $query = trim((string) $request->string('q', ''));
@@ -183,16 +274,19 @@ final class CatalogController extends Controller
     {
         $collection = Collection::query()
             ->scopes('published')
+            ->with('media')
             ->where('slug', $slug)
             ->firstOrFail();
 
-        $sort = (string) $request->string('sort', 'latest');
+        $sort = $request->string('sort')->value() === 'name' ? 'name' : 'latest';
+        $productsTable = shopper_table('products');
         $query = $collection->products()
+            ->select("{$productsTable}.id", "{$productsTable}.name", "{$productsTable}.slug", "{$productsTable}.brand_id", "{$productsTable}.featured", "{$productsTable}.published_at", "{$productsTable}.created_at", "{$productsTable}.updated_at")
             ->scopes('publish')
-            ->with(['media', 'brand'])
+            ->with(['media', 'brand:id,name,slug'])
             ->withCurrentPrices();
-        $query = $sort === 'name' ? $query->orderBy('name') : $query->latest();
-        $page = $query->paginate(20);
+        $pageNumber = min(max(1, $request->integer('page', 1)), self::MAX_CATALOG_PAGE);
+        $page = Product::applyCatalogSort($query, $sort)->paginate(20, ['*'], 'page', $pageNumber);
 
         return response()->json([
             'data' => [
@@ -230,20 +324,75 @@ final class CatalogController extends Controller
                 'message' => 'Hanya pembeli yang sudah menerima pesanan yang dapat menulis ulasan.',
             ], 422);
         }
-        if ($purchased->alreadyReviewed($user, $product)) {
+        $inserted = Cache::lock("review:{$product->id}:{$user->getAuthIdentifier()}", 10)
+            ->block(5, static function () use ($purchased, $product, $user, $data): bool {
+                if ($purchased->alreadyReviewed($user, $product)) {
+                    return false;
+                }
+
+                resolve(AddProductReviewAction::class)->execute($product, [
+                    'rating' => (int) $data['rating'],
+                    'title' => $data['title'] ?? null,
+                    'content' => $data['content'] ?? null,
+                    'is_recommended' => (bool) ($data['is_recommended'] ?? ((int) $data['rating'] >= 3)),
+                ], $user);
+
+                return true;
+            });
+
+        if (! $inserted) {
             return response()->json(['message' => 'Kamu sudah menulis ulasan untuk produk ini.'], 422);
         }
-
-        resolve(AddProductReviewAction::class)->execute($product, [
-            'rating' => (int) $data['rating'],
-            'title' => $data['title'] ?? null,
-            'content' => $data['content'] ?? null,
-            'is_recommended' => (bool) ($data['is_recommended'] ?? true),
-        ], $user);
 
         return response()->json([
             'message' => 'Ulasan terkirim dan menunggu moderasi.',
         ], 201);
+    }
+
+    private static function availableStock(object $stockable): ?int
+    {
+        if (! $stockable instanceof Stockable || ! $stockable->tracksInventory()) {
+            return null;
+        }
+
+        // Reuse batch-preloaded `real_stock` (from ProductVariant::loadCurrentStock)
+        // instead of firing a per-variant `SUM(quantity)` query on every product detail hit.
+        if (method_exists($stockable, 'getAttributes') && array_key_exists('real_stock', $stockable->getAttributes())) {
+            return max(0, (int) $stockable->getAttribute('real_stock'));
+        }
+
+        return max(0, $stockable->getStock());
+    }
+
+    /**
+     * Discounted at product level, or (for variant products, which carry no
+     * product-level price) on any variant — matching what the presenter shows.
+     *
+     * @param  Builder<Product>  $query
+     */
+    private function whereDiscounted(Builder $query, string $currency): void
+    {
+        $discounted = static fn ($q) => $q
+            ->whereRelation('currency', 'code', $currency)
+            ->whereNotNull('compare_amount')
+            ->whereColumn('compare_amount', '>', 'amount');
+
+        $query->whereHas('prices', $discounted)
+            ->orWhereHas('variants', static fn ($variants) => $variants->whereHas('prices', $discounted));
+    }
+
+    /**
+     * Reviews are public, guests included, so the reviewer is shown as first name plus the
+     * initial of the last name ("Budi S."), never the full name.
+     */
+    private static function reviewerName(?string $firstName, ?string $lastName): string
+    {
+        $first = trim((string) $firstName);
+        $initial = mb_strtoupper(mb_substr(trim((string) $lastName), 0, 1));
+
+        $name = trim($first.($initial !== '' ? ' '.$initial.'.' : ''));
+
+        return $name !== '' ? $name : 'Pembeli';
     }
 
     /**
@@ -252,52 +401,187 @@ final class CatalogController extends Controller
     private function reviewsPayload(Product $product): array
     {
         $approvedQuery = $product->ratings()->where('approved', true);
-        $items = (clone $approvedQuery)
-            ->with('author')
-            ->orderByDesc('rating')
-            ->latest()
-            ->limit(20)
-            ->get()
-            ->map(static fn ($review): array => [
-                'id' => $review->id,
-                'rating' => (int) $review->rating,
-                'title' => $review->title,
-                'content' => $review->content,
-                'is_recommended' => (bool) $review->is_recommended,
-                'created_at' => $review->created_at?->toIso8601String(),
-                'author_name' => trim(implode(' ', array_filter([
-                    $review->author?->first_name ?? null,
-                    $review->author?->last_name ?? null,
-                ]))) ?: 'Pembeli',
-            ])
-            ->values()
-            ->all();
+        $stats = (clone $approvedQuery)
+            ->selectRaw('COUNT(*) as total_count, AVG(rating) as avg_rating')
+            ->first();
+        $count = (int) ($stats?->total_count ?? 0);
+
+        $items = $count > 0
+            ? (clone $approvedQuery)
+                ->with('author:id,first_name,last_name')
+                ->orderByDesc('rating')
+                ->latest()
+                ->limit(20)
+                ->get()
+                ->map(static fn ($review): array => [
+                    'id' => $review->id,
+                    'rating' => (int) $review->rating,
+                    'title' => $review->title,
+                    'content' => $review->content,
+                    'is_recommended' => (bool) $review->is_recommended,
+                    'created_at' => $review->created_at?->toIso8601String(),
+                    'author_name' => self::reviewerName($review->author?->first_name ?? null, $review->author?->last_name ?? null),
+                ])
+                ->values()
+                ->all()
+            : [];
 
         return [
-            'average' => round((float) (clone $approvedQuery)->avg('rating'), 1),
-            'count' => (clone $approvedQuery)->count(),
+            'average' => $count > 0 ? round((float) ($stats?->avg_rating ?? 0), 1) : 0.0,
+            'count' => $count,
             'items' => $items,
         ];
     }
 
     public function categories(): JsonResponse
     {
-        $categories = Category::query()
-            ->scopes('enabled')
-            ->whereNull('parent_id')
-            ->orderBy('position')
-            ->get(['id', 'name', 'slug']);
+        $data = CatalogCache::remember(
+            CatalogCache::CATALOG,
+            'api_categories',
+            120,
+            static function (): array {
+                $categories = Category::query()
+                    ->scopes('enabled')
+                    ->whereNull('parent_id')
+                    ->with('media')
+                    ->orderBy('position')
+                    ->get()
+                    ->map(fn (Category $c): array => [
+                        'id' => $c->id,
+                        'name' => $c->name,
+                        'slug' => $c->slug,
+                        'thumbnail' => $c->thumbnail ?? null,
+                    ]);
 
-        $brands = Brand::query()
-            ->scopes('enabled')
-            ->orderBy('name')
-            ->get(['id', 'name', 'slug']);
+                $brands = Brand::query()
+                    ->scopes('enabled')
+                    ->with('media')
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'slug'])
+                    ->toArray();
 
-        return response()->json([
-            'data' => [
-                'categories' => $categories,
-                'brands' => $brands,
-            ],
-        ]);
+                return [
+                    'categories' => $categories->values()->all(),
+                    'brands' => $brands,
+                ];
+            },
+        );
+
+        return response()->json(['data' => $data]);
+    }
+
+    public function featured(): JsonResponse
+    {
+        $currency = current_currency();
+
+        $data = CatalogCache::remember(
+            CatalogCache::CATALOG,
+            'api_featured.'.$currency,
+            60,
+            function (): array {
+                $products = Product::query()
+                    ->select('id', 'name', 'slug', 'brand_id')
+                    ->with(['media', 'brand:id,name,slug'])
+                    ->withCurrentPrices()
+                    ->where('featured', true)
+                    ->scopes('publish')
+                    ->limit(10)
+                    ->get();
+
+                return $this->presenter->products($products);
+            },
+        );
+
+        return response()->json(['data' => $data]);
+    }
+
+    public function promo(): JsonResponse
+    {
+        $currency = current_currency();
+
+        $data = CatalogCache::remember(
+            CatalogCache::CATALOG,
+            'api_promo.'.$currency,
+            60,
+            function () use ($currency): array {
+                $products = Product::query()
+                    ->select('id', 'name', 'slug', 'brand_id')
+                    ->with(['media', 'brand:id,name,slug'])
+                    ->withCurrentPrices()
+                    ->scopes('publish')
+                    ->where(fn (Builder $q) => $this->whereDiscounted($q, $currency))
+                    ->latest()
+                    ->limit(10)
+                    ->get();
+
+                return $this->presenter->products($products);
+            },
+        );
+
+        return response()->json(['data' => $data]);
+    }
+
+    public function brands(): JsonResponse
+    {
+        $data = CatalogCache::remember(
+            CatalogCache::CATALOG,
+            'api_brands',
+            120,
+            static fn (): array => Brand::query()
+                ->scopes('enabled')
+                ->whereHas('products', fn ($q) => $q->scopes('publish'))
+                ->with('media')
+                ->withCount(['products' => fn ($q) => $q->scopes('publish')])
+                ->orderBy('position')
+                ->limit(12)
+                ->get()
+                ->map(fn (Brand $b): array => [
+                    'id' => $b->id,
+                    'name' => $b->name,
+                    'slug' => $b->slug,
+                    'thumbnail' => $b->thumbnail ?? null,
+                    'products_count' => (int) $b->products_count,
+                ])
+                ->values()
+                ->all(),
+        );
+
+        return response()->json(['data' => $data]);
+    }
+
+    public function collections(): JsonResponse
+    {
+        $data = CatalogCache::remember(
+            CatalogCache::CATALOG,
+            'api_collections',
+            120,
+            static fn (): array => Collection::query()
+                ->scopes('published')
+                ->has('products')
+                ->withCount('products')
+                ->with('media')
+                ->orderByRaw("CASE slug
+                        WHEN 'sales-promotions' THEN 0
+                        WHEN 'featured-products' THEN 1
+                        WHEN 'new-arrivals' THEN 2
+                        WHEN 'best-sellers' THEN 3
+                        WHEN 'premium' THEN 4
+                        ELSE 10
+                    END")
+                ->orderByDesc('products_count')
+                ->limit(6)
+                ->get()
+                ->map(fn (Collection $collection): array => [
+                    'id' => $collection->id,
+                    'name' => $collection->name,
+                    'slug' => $collection->slug,
+                    'thumbnail' => $collection->thumbnail ?? null,
+                    'products_count' => (int) $collection->products_count,
+                ])
+                ->values()
+                ->all(),
+        );
+
+        return response()->json(['data' => $data]);
     }
 }

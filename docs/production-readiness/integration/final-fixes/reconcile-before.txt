@@ -1,0 +1,3 @@
+ORDER_TOTAL order ORD-20261212-000079: price 132210 but items - discounts + shipping = 120000 [app/Actions/CreateOrder.php:149]
+reconcile: 21 order(s) checked on pgsql, 1 violation(s)
+exit 1

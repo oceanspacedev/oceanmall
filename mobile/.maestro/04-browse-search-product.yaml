@@ -1,0 +1,67 @@
+appId: id.oceanmall.app
+name: L4-007 Browse a category, search, open a product and switch variants
+tags:
+  - launch-critical
+---
+# Precondition: app past the intro. Product data from the demo seed: "Minimo Kabel Data 4 in 1 240W Spiral
+# Fragrance Edition" has four variants (Rp89.000, Rp198.000, Rp214.000, Rp214.000), 20 in stock each.
+# Reuse the running app: a cold start of the debug build takes minutes on a shared host.
+- launchApp:
+    stopApp: false
+# Unknown or bare deep links land on Home (app/+native-intent.tsx).
+- openLink: 'oceanmall://'
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 120000
+# Category grid on Home.
+- tapOn: 'Audio'
+- extendedWaitUntil:
+    visible: '.*Rp.*'
+    timeout: 60000
+- takeScreenshot: l4-007-category-audio
+- pressKey: back
+# Search.
+- tapOn: 'Cari'
+# The search tab keeps the last keyword.
+- tapOn:
+    text: 'Hapus kata kunci'
+    optional: true
+- tapOn: 'Cari produk'
+- inputText: 'm'
+- extendedWaitUntil:
+    visible: 'Ketik minimal 2 huruf untuk mencari'
+    timeout: 20000
+- inputText: 'inimo'
+- extendedWaitUntil:
+    visible: '.*produk untuk.*'
+    timeout: 60000
+- assertVisible: 'Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition'
+- takeScreenshot: l4-007-search-minimo
+- tapOn: 'Hapus kata kunci'
+- tapOn: 'Cari produk'
+- inputText: 'zzqxwv'
+- extendedWaitUntil:
+    visible: 'Produk tidak ditemukan'
+    timeout: 60000
+- takeScreenshot: l4-007-search-no-hit
+- tapOn: 'Hapus kata kunci'
+- tapOn: 'Cari produk'
+- inputText: 'fragrance edition'
+- extendedWaitUntil:
+    visible: 'Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition'
+    timeout: 60000
+- hideKeyboard
+- tapOn: 'Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition'
+# Product detail: base variant price, then a dearer variant.
+- extendedWaitUntil:
+    visible: 'Beli sekarang'
+    timeout: 60000
+- assertVisible: '.*Rp89\.000.*'
+- takeScreenshot: l4-007-product-default-variant
+- scrollUntilVisible:
+    element: 'Charger 20W \+ Cable 4 in 1'
+- tapOn: 'Charger 20W \+ Cable 4 in 1'
+- extendedWaitUntil:
+    visible: '.*Rp198\.000.*'
+    timeout: 10000
+- takeScreenshot: l4-007-product-variant-198k

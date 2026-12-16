@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
-         bootstrap="vendor/autoload.php"
+         bootstrap="tests/bootstrap.php"
          colors="true"
 >
     <testsuites>
@@ -19,25 +19,41 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- id_ID Faker emits "(+62) …" phone formats that fail Filament tel() validation. -->
+        <env name="APP_FAKER_LOCALE" value="en_US"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
+        <env name="FILESYSTEM_DISK" value="local"/>
         <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
+        <env name="SHOPPER_REQUIRE_TWO_FACTOR" value="false"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
-        <env name="KOMERCE_API_KEY" value=""/>
         <env name="KOMERCE_PAYMENT_API_KEY" value=""/>
         <env name="KOMERCE_SHIPPING_COST_API_KEY" value=""/>
         <env name="KOMERCE_SHIPPING_DELIVERY_API_KEY" value=""/>
         <env name="KOMERCE_QRISLY_API_KEY" value=""/>
         <env name="KOMERCE_QRISLY_QRIS_ID" value=""/>
         <env name="KOMERCE_WEBHOOK_SECRET" value=""/>
+        <env name="XENDIT_SECRET_KEY" value=""/>
+        <env name="XENDIT_CALLBACK_TOKEN" value=""/>
+        <env name="MIDTRANS_SERVER_KEY" value=""/>
+        <env name="MIDTRANS_CLIENT_KEY" value=""/>
+        <env name="BITESHIP_API_KEY" value=""/>
+        <env name="BITESHIP_WEBHOOK_SECRET" value=""/>
+        <env name="KIRIMINAJA_API_KEY" value=""/>
+        <env name="KIRIMINAJA_WEBHOOK_SECRET" value=""/>
+        <env name="SHIPPING_DESTINATION_DRIVER" value=""/>
+        <env name="PAYMENT_PROVIDER" value=""/>
+        <env name="SHIPPING_PROVIDER" value=""/>
+        <env name="SHIPPING_FALLBACK_TO_ZONE_OPTIONS" value="false"/>
+        <env name="SHIPPING_COMBINE_ZONE_OPTIONS" value="false"/>
     </php>
 </phpunit>

@@ -104,6 +104,7 @@ onUnmounted(() => clearTwoFactorAuthData());
                 name="password"
                 autocomplete="new-password"
                 placeholder="Password baru *"
+                show-minimum
                 :passwordrules="props.passwordRules"
                 :error="errors.password"
             />

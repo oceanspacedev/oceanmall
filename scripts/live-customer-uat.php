@@ -9,14 +9,13 @@ declare(strict_types=1);
  * Does NOT print API keys. Exits non-zero on failure.
  */
 
+use App\Integrations\Komerce\Komerce;
 use App\Models\User;
+use GuzzleHttp\Cookie\CookieJar;
 use Illuminate\Contracts\Console\Kernel;
-use Illuminate\Http\Client\RequestException;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
-use Shopper\Cart\CartSessionManager;
 use Shopper\Core\Models\Country;
-use Shopper\Core\Models\PaymentMethod;
+use Shopper\Core\Models\Order;
 use Shopper\Core\Models\Product;
 
 require __DIR__.'/../vendor/autoload.php';
@@ -24,13 +23,13 @@ $app = require __DIR__.'/../bootstrap/app.php';
 $kernel = $app->make(Kernel::class);
 $kernel->bootstrap();
 
-if (! komerce_enabled()) {
-    fwrite(STDERR, "FAIL: komerce_enabled() is false — set Komerce keys in .env\n");
+if (! Komerce::enabled()) {
+    fwrite(STDERR, "FAIL: Komerce::enabled() is false — set Komerce keys in .env\n");
     exit(1);
 }
 
 $base = rtrim((string) (getenv('UAT_BASE_URL') ?: 'http://127.0.0.1:8000'), '/');
-$cookieJar = new \GuzzleHttp\Cookie\CookieJar;
+$cookieJar = new CookieJar;
 $client = Http::baseUrl($base)
     ->withOptions(['cookies' => $cookieJar, 'allow_redirects' => false])
     ->timeout(60)
@@ -170,7 +169,11 @@ if (! $countryId) {
 }
 
 // --- Save shipping address ---
+// The cart the page shows goes back as cart_id (WebCart::shown()), as the page sends it.
+$shownCart = data_get($withCsrf()->withHeaders(['X-Inertia' => 'true'])->get('/checkout')->json(), 'props.shop.cart_id');
+$refreshXsrf();
 $address = $withCsrf()->asForm()->post('/checkout/shipping-address', [
+    'cart_id' => is_numeric($shownCart) ? (string) $shownCart : '',
     'first_name' => 'Budi',
     'last_name' => 'Santoso',
     'street_address' => 'Jl. Melawai Raya No. 1',
@@ -224,9 +227,13 @@ $vaMethod = collect($paymentOptions)->first(fn ($m) => ($m['payment_type'] ?? nu
     ?? $paymentOptions[0];
 $ok('payment_methods', 'count='.count($paymentOptions).' selected='.($vaMethod['title'] ?? $vaMethod['id']));
 
-// --- Save shipping option ---
+// --- Save shipping option (for the checkout the courier page showed) ---
+$pickRevision = (string) ($props['checkoutRevision'] ?? '');
+if ($pickRevision === '') {
+    $fail('delivery_rates', 'courier page carries no checkoutRevision');
+}
 if (is_array($allocation) && count($allocation) > 1) {
-    $payload = ['rates' => []];
+    $payload = ['rates' => [], 'checkout_revision' => $pickRevision];
     foreach ($allocation as $pkg) {
         $invId = $pkg['inventory_id'];
         $opts = $byShipment[$invId] ?? $byShipment[(string) $invId] ?? [];
@@ -237,6 +244,7 @@ if (is_array($allocation) && count($allocation) > 1) {
 } else {
     $ship = $withCsrf()->asForm()->post('/checkout/shipping-option', [
         'service_code' => $rate['service_code'],
+        'checkout_revision' => $pickRevision,
     ]);
 }
 $refreshXsrf();
@@ -245,9 +253,26 @@ if (! in_array($ship->status(), [200, 302, 303, 409], true)) {
 }
 $ok('shipping_option', 'HTTP '.$ship->status());
 
+// --- Payment step: the checkout version and total place order confirms ---
+$confirm = $withCsrf()->get('/checkout?step=3');
+$refreshXsrf();
+$confirmProps = $confirm->json('props') ?? [];
+$confirmRevision = (string) ($confirmProps['checkoutRevision'] ?? '');
+if ($confirmRevision === '' || ! is_array($confirmProps['confirmation'] ?? null)) {
+    $fail('checkout_confirm', 'HTTP '.$confirm->status().' payment step shows no stored courier');
+}
+$expectedTotal = (int) data_get($confirmProps, 'cartContext.total', 0) + (int) data_get($confirmProps, 'confirmation.shipping_total', 0);
+$ok('checkout_confirm', 'revision='.$confirmRevision.' expected_total='.$expectedTotal);
+
+// The customer's newest order before this run: only a later one is "created".
+$customer = User::query()->where('email', 'customer@oceanmall.test')->first();
+$lastOrderBefore = $customer ? (int) Order::query()->where('customer_id', $customer->id)->max('id') : 0;
+
 // --- Place order (live Komerce VA) ---
 $place = $withCsrf()->asForm()->post('/checkout/place-order', [
     'payment_method_id' => $vaMethod['id'],
+    'expected_total' => $expectedTotal,
+    'checkout_revision' => $confirmRevision,
 ]);
 $refreshXsrf();
 $location = $place->header('Location') ?? '';
@@ -261,20 +286,13 @@ if ($location === '' && $place->status() !== 409) {
 }
 $ok('place_order', 'HTTP '.$place->status().' loc='.$location);
 
-// Follow redirect to success or account
-$orderId = null;
-if (preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m)) {
-    $orderId = (int) $m[1];
-}
-if (! $orderId) {
-    // Try latest order for customer
-    $user = User::query()->where('email', 'customer@oceanmall.test')->first();
-    $orderId = $user
-        ? \Shopper\Core\Models\Order::query()->where('customer_id', $user->id)->latest('id')->value('id')
-        : null;
-}
-if (! $orderId) {
-    $fail('order_id', 'could not resolve created order from redirect '.$location);
+// Only the order this submit created: the one its success redirect names (a
+// refused order redirects back to checkout and creates none). The QA account
+// may get orders from other sessions meanwhile: an order this answer does not
+// name never counts, and one older than this run is not a new order.
+$orderId = preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m) ? (int) $m[1] : null;
+if ($orderId === null || $orderId <= $lastOrderBefore) {
+    $fail('order_id', 'the answer names no newly created order (redirect '.$location.')');
 }
 $ok('order_created', 'order_id='.$orderId);
 

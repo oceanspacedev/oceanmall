@@ -1,0 +1,4 @@
+Danamon Virtual Account              ORD-20261211-000070  bank_code=DANAMON  va=8797501004286987  VA shown
+Bank Neo Commerce Virtual Account    ORD-20261211-000071  bank_code=BNC      va=90100111501022773614  VA shown
+SMBC Indonesia Virtual Account       ORD-20261211-000072  bank_code=SMBC     va=80000205010798452611  VA shown
+BNI Virtual Account                  ORD-20261211-000073  bank_code=-        va=(none)  NO VA

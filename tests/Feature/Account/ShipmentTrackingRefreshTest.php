@@ -24,7 +24,7 @@ final class ShipmentTrackingRefreshTest extends TestCase
     private function fakeDeliveryConfig(): void
     {
         config()->set('komerce.shipping_delivery_api_key', 'test-komerce-key');
-        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.test');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
     }
 
     /**
@@ -37,8 +37,14 @@ final class ShipmentTrackingRefreshTest extends TestCase
         $order = Order::factory()->create([
             'customer_id' => $customer->id,
             'currency_code' => 'IDR',
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Unfulfilled,
         ]);
-        $inventory = Inventory::factory()->create(['name' => 'Gudang Jakarta']);
+        $inventory = Inventory::factory()->create([
+            'name' => 'Gudang Jakarta',
+            'shipping_origins' => ['komerce' => '17248'],
+        ]);
 
         $shipment = OrderShipment::query()->create(array_merge([
             'order_id' => $order->id,
@@ -60,7 +66,7 @@ final class ShipmentTrackingRefreshTest extends TestCase
     private function fakeTrackingResponse(): void
     {
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'airway_bill' => 'JNE123456789',
@@ -86,6 +92,8 @@ final class ShipmentTrackingRefreshTest extends TestCase
 
     public function test_customer_can_refresh_tracking_and_history_is_stored(): void
     {
+        $this->requireModules('Komerce');
+
         $this->fakeDeliveryConfig();
         $this->fakeTrackingResponse();
 
@@ -113,10 +121,12 @@ final class ShipmentTrackingRefreshTest extends TestCase
 
     public function test_delivered_tracking_syncs_order_shipping_status_and_completes_order(): void
     {
+        $this->requireModules('Komerce');
+
         $this->fakeDeliveryConfig();
 
         Http::fake([
-            'https://delivery.example.test/order/api/v1/orders/history-airway-bill*' => Http::response([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
                 'meta' => ['code' => 200, 'status' => 'success'],
                 'data' => [
                     'airway_bill' => 'JNE123456789',
@@ -193,6 +203,8 @@ final class ShipmentTrackingRefreshTest extends TestCase
 
     public function test_order_show_exposes_tracking_history_after_refresh(): void
     {
+        $this->requireModules('Komerce');
+
         $this->withoutVite();
         $this->fakeDeliveryConfig();
         $this->fakeTrackingResponse();

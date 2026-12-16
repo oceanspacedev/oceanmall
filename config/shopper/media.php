@@ -17,7 +17,9 @@ return [
     'storage' => [
         'collection_name' => 'uploads',
         'thumbnail_collection' => 'thumbnail',
-        'disk_name' => 'public',
+        'disk_name' => env('SHOPPER_MEDIA_DISK')
+            ?: env('MEDIA_DISK')
+            ?: (env('FILESYSTEM_DISK', 'local') === 'local' ? 'public' : env('FILESYSTEM_DISK', 'public')),
     ],
 
     /*

@@ -9,6 +9,7 @@ use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
 use App\Models\Product;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
@@ -108,8 +109,14 @@ final class SuggestAllocationTest extends TestCase
 
     public function test_komerce_enabled_skips_inventories_without_rajaongkir_origin(): void
     {
+        $this->requireModules('Komerce');
+
         config()->set('komerce.enabled', true);
         config()->set('komerce.shipping_cost_api_key', 'test-key');
+        // InventoryObserver looks the origin up via RajaOngkir on save; never
+        // let that reach the real API from a test (an "Invalid API key" answer
+        // would correctly switch the product off via KomerceCapabilities).
+        Http::fake(['*/destination/domestic-destination*' => Http::response(['meta' => ['code' => 200, 'status' => 'success'], 'data' => []])]);
 
         $cart = $this->cart();
         $withoutOrigin = Inventory::factory()->create([
@@ -129,6 +136,31 @@ final class SuggestAllocationTest extends TestCase
 
         $this->assertCount(1, $plan->shipments);
         $this->assertSame($withOrigin->id, $plan->shipments[0]->inventory_id);
+    }
+
+    public function test_delivery_only_mode_allocates_inventory_holding_migrated_rajaongkir_origin(): void
+    {
+        $this->requireModules('Komerce');
+
+        config()->set('komerce.enabled', true);
+        config()->set('komerce.shipping_cost_api_key', '');
+        config()->set('komerce.shipping_delivery_api_key', 'delivery-key');
+        Http::fake();
+
+        $cart = $this->cart();
+        $inventoryWithRajaongkirOrigin = Inventory::factory()->create([
+            'is_default' => true,
+            'rajaongkir_origin_id' => '17248',
+        ]);
+        $product = Product::factory()->standard()->create();
+        $product->mutateStock($inventoryWithRajaongkirOrigin->id, 5);
+        $this->addCartLine($cart, $product, 2);
+
+        $plan = resolve(SuggestAllocation::class)->handle($cart, ['city' => 'Jakarta']);
+
+        $this->assertCount(1, $plan->shipments);
+        $this->assertSame($inventoryWithRajaongkirOrigin->id, $plan->shipments[0]->inventory_id);
+        Http::assertNothingSent();
     }
 
     private function cart(): Cart

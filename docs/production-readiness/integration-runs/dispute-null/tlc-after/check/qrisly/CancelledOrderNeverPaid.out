@@ -1,0 +1,24 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 2 and seed -957738871149464229 with 1 worker on 10 cores with 3641MB heap and 64MB offheap memory [pid: 81360] (Mac OS X 27.2.1 aarch64, JetBrains s.r.o. 21.0.9 x86_64, OffHeapDiskFPSet, DiskStateQueue).
+Parsing file /private/tmp/claude-501/-Users-apriansyahrs-Documents-Code-oceanmall/1f3a423b-4da4-48a3-b411-c88904733a1d/scratchpad/tlc-after/check/qrisly/OrderPaymentRaces.tla
+Parsing file /private/var/folders/9l/w5p3p7l572ng055_ml2y82p40000gn/T/Naturals.tla
+Parsing file /private/var/folders/9l/w5p3p7l572ng055_ml2y82p40000gn/T/FiniteSets.tla
+Parsing file /private/var/folders/9l/w5p3p7l572ng055_ml2y82p40000gn/T/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module OrderPaymentRaces
+Starting... (2026-12-12 02:54:55)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-12 02:54:55.
+Progress(20) at 2026-12-12 02:54:58: 945,381 states generated (945,381 s/min), 237,562 distinct states found (237,562 ds/min), 73,901 states left on queue.
+Progress(32) at 2026-12-12 02:55:58: 20,912,244 states generated (19,966,863 s/min), 3,787,216 distinct states found (3,549,654 ds/min), 210,311 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 4.6E-6
+  based on the actual fingerprints:  val = 4.2E-7
+24177166 states generated, 4234973 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 42.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 8 and the 95th percentile is 3).
+Finished in 01min 13s at (2026-12-12 02:56:08)

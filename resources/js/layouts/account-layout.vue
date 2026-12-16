@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { MailWarning } from 'lucide-vue-next';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import AppPageHeader from '@/components/shop/app-page-header.vue';
 import Container from '@/components/shop/container.vue';
 import { Button } from '@/components/ui/button';
@@ -14,6 +15,7 @@ import {
 } from '@/routes/account';
 import * as profile from '@/routes/profile';
 import * as security from '@/routes/security';
+import * as verification from '@/routes/verification';
 
 type NavItem = {
     href: string;
@@ -25,28 +27,26 @@ const page = usePage();
 
 const path = computed(() => (page.url ?? '').split('?')[0] || '/');
 
-const isSettings = computed(() => path.value.startsWith('/settings'));
-
 const headerTitle = computed(() => {
     if (path.value.startsWith('/account/notifications')) {
-return 'Notifikasi';
-}
+        return 'Notifikasi';
+    }
 
     if (path.value.startsWith('/account/orders')) {
-return 'Pesanan';
-}
+        return 'Pesanan';
+    }
 
     if (path.value.startsWith('/account/addresses')) {
-return 'Alamat';
-}
+        return 'Alamat';
+    }
 
     if (path.value.startsWith('/settings/security')) {
-return 'Keamanan';
-}
+        return 'Keamanan';
+    }
 
     if (path.value.startsWith('/settings')) {
-return 'Profil';
-}
+        return 'Profil';
+    }
 
     return 'Akun';
 });
@@ -75,14 +75,6 @@ const items = computed<NavItem[]>(() => [
     {
         href: profile.edit.url(),
         label: 'Profil',
-        match: (p) => p.startsWith('/settings'),
-    },
-]);
-
-const settingsItems = computed<NavItem[]>(() => [
-    {
-        href: profile.edit.url(),
-        label: 'Profil',
         match: (p) => p.startsWith('/settings/profile'),
     },
     {
@@ -94,6 +86,59 @@ const settingsItems = computed<NavItem[]>(() => [
 
 function isActive(item: NavItem): boolean {
     return item.match(path.value);
+}
+
+// The mobile chip strip scrolls sideways: bring the current page's chip into view,
+// otherwise Profil / Keamanan sit half cut off at the right edge.
+const chipStrip = ref<HTMLElement | null>(null);
+
+function revealActiveChip(): void {
+    const strip = chipStrip.value;
+    const active = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+
+    if (!strip || !active) {
+        return;
+    }
+
+    strip.scrollTo({
+        left: active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2,
+    });
+}
+
+onMounted(() => void nextTick(revealActiveChip));
+watch(path, () => void nextTick(revealActiveChip));
+
+// Verification proves the address for notifications; it never blocks buying.
+const user = computed(
+    () =>
+        page.props.auth.user as {
+            email?: string;
+            email_verified_at?: string | null;
+        } | null,
+);
+const unverifiedEmail = computed(() =>
+    Boolean(user.value && !user.value.email_verified_at),
+);
+const resendingVerification = ref(false);
+const verificationSent = ref(false);
+
+function resendVerification(): void {
+    router.post(
+        verification.send.url(),
+        {},
+        {
+            preserveScroll: true,
+            onStart: () => {
+                resendingVerification.value = true;
+            },
+            onSuccess: () => {
+                verificationSent.value = true;
+            },
+            onFinish: () => {
+                resendingVerification.value = false;
+            },
+        },
+    );
 }
 
 function onLogout(): void {
@@ -124,37 +169,16 @@ function onLogout(): void {
 
                 <!-- Mobile chips -->
                 <nav
+                    ref="chipStrip"
                     role="navigation"
-                    class="mb-3 flex [scrollbar-width:none] gap-1 overflow-x-auto lg:hidden [&::-webkit-scrollbar]:hidden"
+                    class="relative mb-3 flex [scrollbar-width:none] gap-1 overflow-x-auto lg:hidden [&::-webkit-scrollbar]:hidden"
                     aria-label="Menu akun"
                 >
                     <Link
                         v-for="item in items"
                         :key="item.href"
                         :href="item.href"
-                        :class="
-                            cn(
-                                'shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold transition',
-                                isActive(item)
-                                    ? 'bg-primary text-primary-foreground'
-                                    : 'bg-muted text-muted-foreground',
-                            )
-                        "
-                    >
-                        {{ item.label }}
-                    </Link>
-                </nav>
-
-                <nav
-                    v-if="isSettings"
-                    role="navigation"
-                    class="mb-4 flex [scrollbar-width:none] gap-1 overflow-x-auto lg:hidden [&::-webkit-scrollbar]:hidden"
-                    aria-label="Pengaturan"
-                >
-                    <Link
-                        v-for="item in settingsItems"
-                        :key="`m-${item.href}`"
-                        :href="item.href"
+                        :aria-current="isActive(item) ? 'page' : undefined"
                         :class="
                             cn(
                                 'shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold transition',
@@ -190,35 +214,12 @@ function onLogout(): void {
                         {{ item.label }}
                     </Link>
 
-                    <Separator v-if="isSettings" class="my-2" />
-
-                    <template v-if="isSettings">
-                        <p
-                            class="px-3 pt-1 pb-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
-                        >
-                            Pengaturan
-                        </p>
-                        <Link
-                            v-for="item in settingsItems"
-                            :key="`ds-${item.href}`"
-                            :href="item.href"
-                            :class="
-                                cn(
-                                    'rounded-md px-3 py-2 text-sm transition',
-                                    isActive(item)
-                                        ? 'bg-muted font-semibold text-primary'
-                                        : 'text-muted-foreground hover:bg-muted',
-                                )
-                            "
-                        >
-                            {{ item.label }}
-                        </Link>
-                    </template>
+                    <Separator class="my-2" />
 
                     <Button
                         type="button"
                         variant="ghost"
-                        class="mt-3 justify-start px-3 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        class="justify-start px-3 text-destructive hover:bg-destructive/10 hover:text-destructive"
                         @click="onLogout"
                     >
                         Keluar
@@ -233,6 +234,56 @@ function onLogout(): void {
                     >
                         {{ headerTitle }}
                     </h1>
+                </div>
+                <div
+                    v-if="unverifiedEmail"
+                    class="mb-5 flex flex-col gap-3 rounded-lg border border-[var(--om-warning)]/25 bg-[var(--om-warning-soft)]/70 p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                    <div class="flex items-start gap-3">
+                        <MailWarning
+                            class="mt-0.5 size-[18px] shrink-0 text-[var(--om-warning)]"
+                            :stroke-width="1.75"
+                            aria-hidden="true"
+                        />
+                        <div class="min-w-0">
+                            <p
+                                class="text-[13px] font-semibold text-foreground"
+                            >
+                                Email belum terverifikasi
+                            </p>
+                            <p
+                                class="mt-0.5 text-xs leading-relaxed text-foreground/75"
+                            >
+                                Verifikasi
+                                <span class="font-medium text-foreground">{{
+                                    user?.email
+                                }}</span>
+                                agar info pesanan dan notifikasi masuk ke alamat
+                                yang valid. Kamu tetap bisa belanja dan checkout
+                                tanpa menunggu verifikasi.
+                            </p>
+                            <p
+                                v-if="verificationSent"
+                                class="mt-1.5 text-xs font-medium text-[var(--om-success)]"
+                            >
+                                Tautan verifikasi baru sudah dikirim ke emailmu.
+                            </p>
+                        </div>
+                    </div>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        :disabled="resendingVerification"
+                        class="h-9 shrink-0 self-start border-[var(--om-warning)]/30 bg-card px-3 text-xs font-semibold text-primary hover:bg-accent sm:self-center"
+                        @click="resendVerification"
+                    >
+                        {{
+                            resendingVerification
+                                ? 'Mengirim…'
+                                : 'Kirim ulang verifikasi'
+                        }}
+                    </Button>
                 </div>
                 <slot />
             </div>

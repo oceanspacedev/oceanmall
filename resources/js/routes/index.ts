@@ -219,7 +219,7 @@ register.form = registerForm
 
 /**
 * @see \App\Http\Controllers\Shop\HomeController::__invoke
-* @see app/Http/Controllers/Shop/HomeController.php:17
+* @see app/Http/Controllers/Shop/HomeController.php:18
 * @route '/'
 */
 export const home = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -234,7 +234,7 @@ home.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\HomeController::__invoke
-* @see app/Http/Controllers/Shop/HomeController.php:17
+* @see app/Http/Controllers/Shop/HomeController.php:18
 * @route '/'
 */
 home.url = (options?: RouteQueryOptions) => {
@@ -243,7 +243,7 @@ home.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Shop\HomeController::__invoke
-* @see app/Http/Controllers/Shop/HomeController.php:17
+* @see app/Http/Controllers/Shop/HomeController.php:18
 * @route '/'
 */
 home.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -253,7 +253,7 @@ home.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\HomeController::__invoke
-* @see app/Http/Controllers/Shop/HomeController.php:17
+* @see app/Http/Controllers/Shop/HomeController.php:18
 * @route '/'
 */
 home.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -263,7 +263,7 @@ home.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\HomeController::__invoke
-* @see app/Http/Controllers/Shop/HomeController.php:17
+* @see app/Http/Controllers/Shop/HomeController.php:18
 * @route '/'
 */
 const homeForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -273,7 +273,7 @@ const homeForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\HomeController::__invoke
-* @see app/Http/Controllers/Shop/HomeController.php:17
+* @see app/Http/Controllers/Shop/HomeController.php:18
 * @route '/'
 */
 homeForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -283,7 +283,7 @@ homeForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\HomeController::__invoke
-* @see app/Http/Controllers/Shop/HomeController.php:17
+* @see app/Http/Controllers/Shop/HomeController.php:18
 * @route '/'
 */
 homeForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -297,6 +297,87 @@ homeForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 })
 
 home.form = homeForm
+
+/**
+* @see \App\Http\Controllers\SitemapController::__invoke
+* @see app/Http/Controllers/SitemapController.php:19
+* @route '/sitemap.xml'
+*/
+export const sitemap = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: sitemap.url(options),
+    method: 'get',
+})
+
+sitemap.definition = {
+    methods: ["get","head"],
+    url: '/sitemap.xml',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\SitemapController::__invoke
+* @see app/Http/Controllers/SitemapController.php:19
+* @route '/sitemap.xml'
+*/
+sitemap.url = (options?: RouteQueryOptions) => {
+    return sitemap.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\SitemapController::__invoke
+* @see app/Http/Controllers/SitemapController.php:19
+* @route '/sitemap.xml'
+*/
+sitemap.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: sitemap.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\SitemapController::__invoke
+* @see app/Http/Controllers/SitemapController.php:19
+* @route '/sitemap.xml'
+*/
+sitemap.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: sitemap.url(options),
+    method: 'head',
+})
+
+/**
+* @see \App\Http\Controllers\SitemapController::__invoke
+* @see app/Http/Controllers/SitemapController.php:19
+* @route '/sitemap.xml'
+*/
+const sitemapForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: sitemap.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\SitemapController::__invoke
+* @see app/Http/Controllers/SitemapController.php:19
+* @route '/sitemap.xml'
+*/
+sitemapForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: sitemap.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\SitemapController::__invoke
+* @see app/Http/Controllers/SitemapController.php:19
+* @route '/sitemap.xml'
+*/
+sitemapForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: sitemap.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'HEAD',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'get',
+})
+
+sitemap.form = sitemapForm
 
 /**
 * @see \App\Http\Controllers\DashboardController::__invoke

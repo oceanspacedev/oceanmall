@@ -1,0 +1,31 @@
+appId: id.oceanmall.app
+name: L4-017 Add a product to the signed-in cart in the app
+tags:
+  - launch-critical
+env:
+  PRODUCT_SLUG: minimo-kabel-data-4-in-1-240w-spiral-fragrance-edition
+  VARIANT: Cable Spiral Fragrance Only
+  PRODUCT_NAME: Minimo Kabel Data 4 in 1 240W Spiral Fragrance Edition
+---
+# Leaves one app-added line in the signed-in server cart for the Web agreement test.
+- launchApp:
+    stopApp: false
+- openLink: 'oceanmall://'
+- extendedWaitUntil:
+    visible: 'Promo hari ini'
+    timeout: 180000
+- openLink: 'oceanmall://product/${PRODUCT_SLUG}'
+- extendedWaitUntil:
+    visible: 'Beli sekarang'
+    timeout: 60000
+- scrollUntilVisible:
+    element: '${VARIANT}'
+- tapOn: '${VARIANT}'
+- tapOn: '\+ Keranjang'
+# The success toast is transient; the server cart line below is the durable assertion.
+- openLink: 'oceanmall://cart'
+- extendedWaitUntil:
+    visible: '${PRODUCT_NAME}'
+    timeout: 60000
+- assertVisible: 'Checkout \([0-9]+\)'
+- takeScreenshot: l4-017-app-cart-line

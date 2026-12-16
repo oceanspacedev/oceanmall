@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition } from './../../../wayfinder'
 /**
-* @see \App\Http\Controllers\Webhooks\KomercePaymentWebhookController::__invoke
-* @see app/Http/Controllers/Webhooks/KomercePaymentWebhookController.php:16
+* @see \App\Integrations\Komerce\Http\Controllers\KomercePaymentWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomercePaymentWebhookController.php:17
 * @route '/webhooks/komerce/payment'
 */
 export const payment = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -15,8 +15,8 @@ payment.definition = {
 } satisfies RouteDefinition<["post"]>
 
 /**
-* @see \App\Http\Controllers\Webhooks\KomercePaymentWebhookController::__invoke
-* @see app/Http/Controllers/Webhooks/KomercePaymentWebhookController.php:16
+* @see \App\Integrations\Komerce\Http\Controllers\KomercePaymentWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomercePaymentWebhookController.php:17
 * @route '/webhooks/komerce/payment'
 */
 payment.url = (options?: RouteQueryOptions) => {
@@ -24,8 +24,8 @@ payment.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see \App\Http\Controllers\Webhooks\KomercePaymentWebhookController::__invoke
-* @see app/Http/Controllers/Webhooks/KomercePaymentWebhookController.php:16
+* @see \App\Integrations\Komerce\Http\Controllers\KomercePaymentWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomercePaymentWebhookController.php:17
 * @route '/webhooks/komerce/payment'
 */
 payment.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -34,8 +34,8 @@ payment.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 })
 
 /**
-* @see \App\Http\Controllers\Webhooks\KomercePaymentWebhookController::__invoke
-* @see app/Http/Controllers/Webhooks/KomercePaymentWebhookController.php:16
+* @see \App\Integrations\Komerce\Http\Controllers\KomercePaymentWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomercePaymentWebhookController.php:17
 * @route '/webhooks/komerce/payment'
 */
 const paymentForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -44,8 +44,8 @@ const paymentForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> =
 })
 
 /**
-* @see \App\Http\Controllers\Webhooks\KomercePaymentWebhookController::__invoke
-* @see app/Http/Controllers/Webhooks/KomercePaymentWebhookController.php:16
+* @see \App\Integrations\Komerce\Http\Controllers\KomercePaymentWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomercePaymentWebhookController.php:17
 * @route '/webhooks/komerce/payment'
 */
 paymentForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -56,8 +56,8 @@ paymentForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> =>
 payment.form = paymentForm
 
 /**
-* @see \App\Http\Controllers\Webhooks\KomerceDeliveryWebhookController::__invoke
-* @see app/Http/Controllers/Webhooks/KomerceDeliveryWebhookController.php:24
+* @see \App\Integrations\Komerce\Http\Controllers\KomerceDeliveryWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomerceDeliveryWebhookController.php:29
 * @route '/webhooks/komerce/delivery'
 */
 export const delivery = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -66,13 +66,13 @@ export const delivery = (options?: RouteQueryOptions): RouteDefinition<'post'> =
 })
 
 delivery.definition = {
-    methods: ["post"],
+    methods: ["post","put"],
     url: '/webhooks/komerce/delivery',
-} satisfies RouteDefinition<["post"]>
+} satisfies RouteDefinition<["post","put"]>
 
 /**
-* @see \App\Http\Controllers\Webhooks\KomerceDeliveryWebhookController::__invoke
-* @see app/Http/Controllers/Webhooks/KomerceDeliveryWebhookController.php:24
+* @see \App\Integrations\Komerce\Http\Controllers\KomerceDeliveryWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomerceDeliveryWebhookController.php:29
 * @route '/webhooks/komerce/delivery'
 */
 delivery.url = (options?: RouteQueryOptions) => {
@@ -80,8 +80,8 @@ delivery.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see \App\Http\Controllers\Webhooks\KomerceDeliveryWebhookController::__invoke
-* @see app/Http/Controllers/Webhooks/KomerceDeliveryWebhookController.php:24
+* @see \App\Integrations\Komerce\Http\Controllers\KomerceDeliveryWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomerceDeliveryWebhookController.php:29
 * @route '/webhooks/komerce/delivery'
 */
 delivery.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -90,8 +90,18 @@ delivery.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 })
 
 /**
-* @see \App\Http\Controllers\Webhooks\KomerceDeliveryWebhookController::__invoke
-* @see app/Http/Controllers/Webhooks/KomerceDeliveryWebhookController.php:24
+* @see \App\Integrations\Komerce\Http\Controllers\KomerceDeliveryWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomerceDeliveryWebhookController.php:29
+* @route '/webhooks/komerce/delivery'
+*/
+delivery.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+    url: delivery.url(options),
+    method: 'put',
+})
+
+/**
+* @see \App\Integrations\Komerce\Http\Controllers\KomerceDeliveryWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomerceDeliveryWebhookController.php:29
 * @route '/webhooks/komerce/delivery'
 */
 const deliveryForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -100,8 +110,8 @@ const deliveryForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> 
 })
 
 /**
-* @see \App\Http\Controllers\Webhooks\KomerceDeliveryWebhookController::__invoke
-* @see app/Http/Controllers/Webhooks/KomerceDeliveryWebhookController.php:24
+* @see \App\Integrations\Komerce\Http\Controllers\KomerceDeliveryWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomerceDeliveryWebhookController.php:29
 * @route '/webhooks/komerce/delivery'
 */
 deliveryForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -109,11 +119,26 @@ deliveryForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> =
     method: 'post',
 })
 
+/**
+* @see \App\Integrations\Komerce\Http\Controllers\KomerceDeliveryWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomerceDeliveryWebhookController.php:29
+* @route '/webhooks/komerce/delivery'
+*/
+deliveryForm.put = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: delivery.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'PUT',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
+
 delivery.form = deliveryForm
 
 /**
-* @see \App\Http\Controllers\Webhooks\KomerceQrislyWebhookController::__invoke
-* @see app/Http/Controllers/Webhooks/KomerceQrislyWebhookController.php:24
+* @see \App\Integrations\Komerce\Http\Controllers\KomerceQrislyWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomerceQrislyWebhookController.php:24
 * @route '/webhooks/komerce/qrisly'
 */
 export const qrisly = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -127,8 +152,8 @@ qrisly.definition = {
 } satisfies RouteDefinition<["post"]>
 
 /**
-* @see \App\Http\Controllers\Webhooks\KomerceQrislyWebhookController::__invoke
-* @see app/Http/Controllers/Webhooks/KomerceQrislyWebhookController.php:24
+* @see \App\Integrations\Komerce\Http\Controllers\KomerceQrislyWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomerceQrislyWebhookController.php:24
 * @route '/webhooks/komerce/qrisly'
 */
 qrisly.url = (options?: RouteQueryOptions) => {
@@ -136,8 +161,8 @@ qrisly.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see \App\Http\Controllers\Webhooks\KomerceQrislyWebhookController::__invoke
-* @see app/Http/Controllers/Webhooks/KomerceQrislyWebhookController.php:24
+* @see \App\Integrations\Komerce\Http\Controllers\KomerceQrislyWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomerceQrislyWebhookController.php:24
 * @route '/webhooks/komerce/qrisly'
 */
 qrisly.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -146,8 +171,8 @@ qrisly.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 })
 
 /**
-* @see \App\Http\Controllers\Webhooks\KomerceQrislyWebhookController::__invoke
-* @see app/Http/Controllers/Webhooks/KomerceQrislyWebhookController.php:24
+* @see \App\Integrations\Komerce\Http\Controllers\KomerceQrislyWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomerceQrislyWebhookController.php:24
 * @route '/webhooks/komerce/qrisly'
 */
 const qrislyForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -156,8 +181,8 @@ const qrislyForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> =>
 })
 
 /**
-* @see \App\Http\Controllers\Webhooks\KomerceQrislyWebhookController::__invoke
-* @see app/Http/Controllers/Webhooks/KomerceQrislyWebhookController.php:24
+* @see \App\Integrations\Komerce\Http\Controllers\KomerceQrislyWebhookController::__invoke
+* @see app/Integrations/Komerce/Http/Controllers/KomerceQrislyWebhookController.php:24
 * @route '/webhooks/komerce/qrisly'
 */
 qrislyForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

@@ -1,20 +1,21 @@
-import { Button } from '@/components/ui/button';
-import { Text } from '@/components/ui/text';
-import { Link, Stack } from 'expo-router';
-import { View } from 'react-native';
+import { EmptyState } from '@/components/empty-state';
+import { Screen } from '@/components/screen';
+import { useRouter } from 'expo-router';
 
 export default function NotFoundScreen() {
+  const router = useRouter();
+
   return (
-    <>
-      <Stack.Screen options={{ title: 'Tidak ditemukan' }} />
-      <View className="flex-1 items-center justify-center gap-4 p-6">
-        <Text className="text-center text-muted-foreground">Halaman ini tidak ada.</Text>
-        <Link href="/" asChild>
-          <Button>
-            <Text>Kembali ke beranda</Text>
-          </Button>
-        </Link>
-      </View>
-    </>
+    <Screen title="Halaman tidak ditemukan">
+      <EmptyState
+        illustration="load-error"
+        title="Halaman tidak ditemukan"
+        message="Halaman yang kamu cari tidak ada atau sudah dipindahkan."
+        actionLabel="Ke beranda"
+        onAction={() =>
+          router.canGoBack() ? router.dismissTo('/(tabs)') : router.replace('/(tabs)')
+        }
+      />
+    </Screen>
   );
 }

@@ -15,6 +15,8 @@ return [
     |
     */
 
+    // The staff second factor runs on every Shopper route, not only this
+    // group: see App\Http\Middleware\DispatchShopperForStaffOnly.
     'middleware' => [],
 
     /*

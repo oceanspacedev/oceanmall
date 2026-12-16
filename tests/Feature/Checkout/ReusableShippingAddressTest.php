@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Checkout;
 
-use App\CheckoutSession;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -70,6 +69,7 @@ final class ReusableShippingAddressTest extends TestCase
                 'zone_country_code' => 'ID',
             ])
             ->post(route('shop.checkout.shipping-address'), [
+                'cart_id' => $this->shownCartId(),
                 'first_name' => 'Budi',
                 'last_name' => 'Santoso',
                 'street_address' => 'Jl. Melawai Raya No. 1',
@@ -92,10 +92,10 @@ final class ReusableShippingAddressTest extends TestCase
             ? json_decode($address->metadata, true)
             : $address->metadata;
         $this->assertIsArray($metadata);
-        $this->assertSame('17549', data_get($metadata, 'rajaongkir_destination_id'));
+        $this->assertSame('17549', data_get($metadata, 'destination_id'));
         $this->assertSame(
             'KEBAYORAN LAMA SELATAN, JAKARTA SELATAN',
-            data_get($metadata, 'rajaongkir_destination_label'),
+            data_get($metadata, 'destination_label'),
         );
     }
 
@@ -127,6 +127,7 @@ final class ReusableShippingAddressTest extends TestCase
                 'zone_country_code' => 'ID',
             ])
             ->post(route('shop.checkout.shipping-address'), [
+                'cart_id' => $this->shownCartId(),
                 'first_name' => 'Budi',
                 'last_name' => 'Santoso',
                 'street_address' => 'Jl. Melawai Raya No. 1',
@@ -143,12 +144,14 @@ final class ReusableShippingAddressTest extends TestCase
         $metadata = is_string($address->metadata)
             ? json_decode($address->metadata, true)
             : $address->metadata;
-        $this->assertSame('17549', data_get($metadata, 'rajaongkir_destination_id'));
+        $this->assertSame('17549', data_get($metadata, 'destination_id'));
         $this->assertSame('081234567890', $address->phone_number);
     }
 
     public function test_checkout_auto_applies_default_saved_address_with_district(): void
     {
+        $this->requireModules('Komerce');
+
         [$user, $country, $cart] = $this->customerWithCart();
 
         Address::query()->create([
@@ -178,12 +181,12 @@ final class ReusableShippingAddressTest extends TestCase
             ->get(route('shop.checkout.index'), ['X-Inertia' => 'true'])
             ->assertOk()
             ->assertJsonPath('props.shippingAddress.street_address', 'Jl. Melawai Raya No. 1')
-            ->assertJsonPath('props.shippingAddress.rajaongkir_destination_id', '17549')
+            ->assertJsonPath('props.shippingAddress.destination_id', '17549')
             ->assertJsonPath('props.step', 2);
 
         $this->assertSame(
             '17549',
-            session(CheckoutSession::SHIPPING_ADDRESS.'.rajaongkir_destination_id'),
+            data_get($this->cartCheckout(), 'shipping_address.destination_id'),
         );
     }
 
@@ -208,27 +211,57 @@ final class ReusableShippingAddressTest extends TestCase
             ], JSON_THROW_ON_ERROR),
         ]);
 
+        $this->storeCheckout($cart, [
+            'shipping_address' => [
+                'first_name' => 'Temp',
+                'last_name' => 'User',
+                'street_address' => 'Temp',
+                'postal_code' => '11111',
+                'city' => 'Jakarta',
+                'country_id' => $country->id,
+                'rajaongkir_destination_id' => '1',
+                'rajaongkir_destination_label' => 'TEMP',
+            ],
+        ]);
+
         // Put a session address so checkout does not auto-apply and stay on step 1 listing.
         $this->actingAs($user)
             ->withSession([
                 config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
                 'zone_country_code' => 'ID',
-                CheckoutSession::KEY => [
-                    'shipping_address' => [
-                        'first_name' => 'Temp',
-                        'last_name' => 'User',
-                        'street_address' => 'Temp',
-                        'postal_code' => '11111',
-                        'city' => 'Jakarta',
-                        'country_id' => $country->id,
-                        'rajaongkir_destination_id' => '1',
-                        'rajaongkir_destination_label' => 'TEMP',
-                    ],
-                ],
             ])
             ->get(route('shop.checkout.index', ['step' => 1]), ['X-Inertia' => 'true'])
             ->assertOk()
-            ->assertJsonPath('props.savedAddresses.0.rajaongkir_destination_id', '99001')
-            ->assertJsonPath('props.savedAddresses.0.rajaongkir_destination_label', 'BANDUNG WETAN');
+            ->assertJsonPath('props.savedAddresses.0.destination_id', '99001')
+            ->assertJsonPath('props.savedAddresses.0.destination_label', 'BANDUNG WETAN');
+    }
+
+    public function test_missing_address_fields_report_indonesian_attribute_names(): void
+    {
+        $this->requireModules('Komerce');
+
+        [$user, , $cart] = $this->customerWithCart();
+        app()->setLocale('id');
+
+        $this->actingAs($user)
+            ->withSession([
+                config('shopper.cart.session.key', 'shopper_cart') => $cart->id,
+                'zone_country_code' => 'ID',
+            ])
+            ->from(route('shop.checkout.index'))
+            ->post(route('shop.checkout.shipping-address'), [
+                'cart_id' => $this->shownCartId(),
+                'state' => str_repeat('x', 256),
+            ])
+            ->assertRedirect(route('shop.checkout.index'))
+            ->assertSessionHasErrors([
+                'first_name' => 'Nama depan wajib diisi.',
+                'last_name' => 'Nama belakang wajib diisi.',
+                'street_address' => 'Alamat wajib diisi.',
+                'city' => 'Kota wajib diisi.',
+                'postal_code' => 'Kode pos wajib diisi.',
+                'state' => 'Provinsi maksimal berisi 255 karakter.',
+                'destination_id' => 'Kecamatan wajib diisi.',
+            ]);
     }
 }

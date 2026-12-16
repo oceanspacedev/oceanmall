@@ -1,0 +1,7 @@
+# scripts/qa/reconcile.php (round 3) against oceanmall_candidate (pgsql, read-only transaction, rolled back)
+$ php scripts/qa/reconcile.php; echo "exit $?"
+reconcile: 22 order(s) checked on pgsql, 0 violation(s), 0 ambiguous
+exit 0
+
+# province tax zones in that database:
+0

@@ -1,13 +1,22 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
-import { Check, ChevronRight, Lock, ShoppingBag } from 'lucide-vue-next';
-import { computed, defineAsyncComponent, ref, watch } from 'vue';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import {
+    Banknote,
+    Check,
+    ChevronRight,
+    CreditCard,
+    Landmark,
+    QrCode,
+    ShieldCheck,
+    ShoppingBag,
+    Truck,
+} from 'lucide-vue-next';
+import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue';
+import type { Component } from 'vue';
 import AuthTextField from '@/components/auth/auth-text-field.vue';
 import AppPageHeader from '@/components/shop/app-page-header.vue';
 import Container from '@/components/shop/container.vue';
 import CouponField from '@/components/shop/coupon-field.vue';
-import KomercePaymentPanel from '@/components/shop/komerce-payment-panel.vue';
-import type { KomercePaymentInstructions } from '@/components/shop/komerce-payment-panel.vue';
 import SelectableCard from '@/components/shop/selectable-card.vue';
 import ShipmentRatePicker from '@/components/shop/shipment-rate-picker.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -22,11 +31,30 @@ import { useShop } from '@/composables/useShop';
 import { formatMoney } from '@/lib/format';
 import { cart as cartRoute } from '@/routes/shop';
 import * as checkout from '@/routes/shop/checkout';
-import type { Address, Cart, CartContext, DeliveryOption } from '@/types/shop';
+import type {
+    Address,
+    AddressDestinationFields,
+    Cart,
+    CartContext,
+    DeliveryOption,
+    PaymentAction,
+    Product,
+    ShippingCapabilities,
+} from '@/types/shop';
 
-const StripePaymentForm = defineAsyncComponent(
-    () => import('@/components/shop/stripe-payment-form.vue'),
-);
+// Embedded payment forms for paymentAction kind 'client_secret', by driver.
+// A gateway that confirms in the page registers its form here.
+const inPagePaymentForms: Record<string, Component> = {
+    stripe: defineAsyncComponent(
+        () => import('@/components/shop/stripe-payment-form.vue'),
+    ),
+};
+
+type ClientSecretData = {
+    client_secret: string;
+    publishable_key?: string;
+    return_url?: string;
+};
 
 type ShipmentPackage = {
     inventory_id: number;
@@ -47,28 +75,47 @@ type ShippingAddressForm = {
     city: string;
     state: string;
     phone_number: string;
-    rajaongkir_destination_id: string;
-    rajaongkir_destination_label: string;
+    destination_id: string;
+    destination_label: string;
+    pin_point: string;
 };
 
-type SavedCheckoutAddress = Address & {
-    rajaongkir_destination_id?: string | null;
-    rajaongkir_destination_label?: string | null;
-};
+type SavedCheckoutAddress = Address & AddressDestinationFields;
 
+// Neutral destination search row (ResolvesDestinations): region keys are null
+// when the shipping provider does not know them.
 type DestinationResult = {
     id: string;
     label: string;
-    province_name: string | null;
-    city_name: string | null;
-    district_name: string | null;
-    subdistrict_name: string | null;
-    zip_code: string | null;
+    postal_code: string | null;
+    city: string | null;
+    state: string | null;
+    district?: string | null;
+};
+
+type RegionField = 'state' | 'city' | 'postal_code';
+
+type CheckoutConfirmation = {
+    receiver: string;
+    phone_number: string | null;
+    street_address: string | null;
+    street_address_plus: string | null;
+    city: string | null;
+    state: string | null;
+    postal_code: string | null;
+    shipping: Array<{
+        carrier_name: string | null;
+        service_name: string | null;
+        amount: number;
+        currency: string;
+    }>;
+    shipping_total: number;
 };
 
 const props = defineProps<{
     cart: Cart;
     cartContext: CartContext;
+    totalTaxLabel: string;
     savedAddresses: SavedCheckoutAddress[];
     shippingAddress: ShippingAddressForm | null;
     deliveryOptions: DeliveryOption[];
@@ -79,25 +126,34 @@ const props = defineProps<{
     paymentOptions: Array<{
         id: number;
         title: string;
+        slug?: string | null;
         driver: string;
+        description?: string | null;
         logo?: string | null;
         channel_code?: string | null;
         payment_type?: string | null;
+        min_amount?: number | null;
+        max_amount?: number | null;
+        confirm_in_page?: boolean;
     }>;
     selectedPaymentMethod: number | null;
+    /** The checkout this page shows; a courier pick and place order send it back. */
+    checkoutRevision: string;
+    /** Who and where that checkout ships to, with which couriers (payment step). */
+    confirmation: CheckoutConfirmation | null;
     step: 1 | 2 | 3;
-    stripeData: {
-        client_secret: string;
-        publishable_key: string;
-        return_url: string;
-    } | null;
-    komercePayment: KomercePaymentInstructions | null;
-    komerceEnabled: boolean;
+    paymentAction: PaymentAction | null;
+    shippingCapabilities: ShippingCapabilities;
     shippingRatesHint?: string | null;
     couponCode?: string | null;
 }>();
 
-const { currency, taxLabel } = useShop();
+const shopContext = useShop();
+// The cart's money in the cart's own currency: the session's zone is only
+// what browsing without a cart is priced in.
+const currency = computed(
+    () => props.cart.currency_code ?? shopContext.currency.value,
+);
 
 const step = computed<1 | 2 | 3>(() => props.step);
 
@@ -144,26 +200,101 @@ const addressForm = useForm<ShippingAddressForm>({
     city: props.shippingAddress?.city ?? '',
     state: props.shippingAddress?.state ?? '',
     phone_number: props.shippingAddress?.phone_number ?? '',
-    rajaongkir_destination_id:
-        props.shippingAddress?.rajaongkir_destination_id ?? '',
-    rajaongkir_destination_label:
-        props.shippingAddress?.rajaongkir_destination_label ?? '',
+    destination_id: props.shippingAddress?.destination_id ?? '',
+    destination_label: props.shippingAddress?.destination_label ?? '',
+    pin_point: props.shippingAddress?.pin_point ?? '',
 });
 
-const destinationQuery = ref(
-    props.shippingAddress?.rajaongkir_destination_label ?? '',
-);
+// A shipping driver that quotes by coordinates (shippingCapabilities
+// .requiresCoordinates) gets the customer's own location when they share
+// it; otherwise the driver resolves the pin from the address itself.
+const locating = ref<boolean>(false);
+const locationError = ref<string | null>(null);
+const canUseLocation =
+    typeof navigator !== 'undefined' && 'geolocation' in navigator;
+
+function useCurrentLocation(): void {
+    if (!canUseLocation) {
+        locationError.value = 'Browser ini tidak bisa membagikan lokasi.';
+
+        return;
+    }
+
+    locating.value = true;
+    locationError.value = null;
+    navigator.geolocation.getCurrentPosition(
+        (position) => {
+            addressForm.pin_point = `${position.coords.latitude.toFixed(6)},${position.coords.longitude.toFixed(6)}`;
+            locating.value = false;
+        },
+        () => {
+            locationError.value =
+                'Lokasi tidak bisa diambil. Alamat tetap bisa dipakai tanpa titik lokasi.';
+            locating.value = false;
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    );
+}
+
+function clearLocation(): void {
+    addressForm.pin_point = '';
+    locationError.value = null;
+}
+
+const destinationQuery = ref(props.shippingAddress?.destination_label ?? '');
 const destinationResults = ref<DestinationResult[]>([]);
 const destinationSearching = ref(false);
 const destinationSearchError = ref<string | null>(null);
 let destinationSearchTimer: ReturnType<typeof setTimeout> | null = null;
+
+// Province / city / postal code come from the picked destination only when the
+// configured shipping needs a destination id; otherwise they are typed freely
+// (Shopper's own carriers and zone options need nothing more). A field the
+// picked destination does not provide stays editable, so a provider whose
+// search rows lack e.g. a postal code never leaves an empty read-only field.
+const regionFromDestination = computed<boolean>(
+    () => props.shippingCapabilities.requiresDestination,
+);
+
+const providedByDestination = reactive<Record<RegionField, boolean>>({
+    state: Boolean(
+        props.shippingAddress?.destination_id && props.shippingAddress?.state,
+    ),
+    city: Boolean(
+        props.shippingAddress?.destination_id && props.shippingAddress?.city,
+    ),
+    postal_code: Boolean(
+        props.shippingAddress?.destination_id &&
+        props.shippingAddress?.postal_code,
+    ),
+});
+
+function regionLocked(field: RegionField): boolean {
+    if (!regionFromDestination.value) {
+        return false;
+    }
+
+    // Before a destination is picked the region waits for it.
+    return !addressForm.destination_id || providedByDestination[field];
+}
+
+function regionPlaceholder(field: RegionField, example: string): string {
+    if (regionLocked(field)) {
+        return 'Pilih dari kecamatan';
+    }
+
+    return example;
+}
 
 watch(destinationQuery, (value) => {
     if (destinationSearchTimer) {
         clearTimeout(destinationSearchTimer);
     }
 
-    if (!props.komerceEnabled || value.trim().length < 2) {
+    if (
+        !props.shippingCapabilities.destinationSearch ||
+        value.trim().length < 2
+    ) {
         destinationResults.value = [];
         destinationSearchError.value = null;
 
@@ -171,10 +302,7 @@ watch(destinationQuery, (value) => {
     }
 
     // Keep selected label when it matches the selected id's label.
-    if (
-        addressForm.rajaongkir_destination_id &&
-        value === addressForm.rajaongkir_destination_label
-    ) {
+    if (addressForm.destination_id && value === addressForm.destination_label) {
         return;
     }
 
@@ -199,13 +327,24 @@ async function searchDestinations(query: string): Promise<void> {
             },
         );
 
+        const payload = (await response.json().catch(() => ({}))) as {
+            data?: DestinationResult[];
+            message?: string;
+        };
+
         if (!response.ok) {
-            throw new Error('Destination search failed');
+            destinationResults.value = [];
+            destinationSearchError.value =
+                typeof payload.message === 'string' &&
+                payload.message.trim() !== ''
+                    ? payload.message
+                    : response.status === 429
+                      ? 'Batas kuota pencarian destinasi harian sudah tercapai. Silakan coba lagi nanti.'
+                      : 'Tidak dapat mencari tujuan saat ini.';
+
+            return;
         }
 
-        const payload = (await response.json()) as {
-            data?: DestinationResult[];
-        };
         destinationResults.value = Array.isArray(payload.data)
             ? payload.data
             : [];
@@ -217,14 +356,46 @@ async function searchDestinations(query: string): Promise<void> {
     }
 }
 
+function rateSupportsCod(option: DeliveryOption | null | undefined): boolean {
+    if (!option) {
+        return true;
+    }
+
+    return (
+        option.is_cod !== false &&
+        option.kiriminaja_cod !== false &&
+        option.available_for_cash_on_delivery !== false
+    );
+}
+
+function rateCodStatus(option: DeliveryOption): boolean | null {
+    if (
+        option.is_cod === false ||
+        option.kiriminaja_cod === false ||
+        option.available_for_cash_on_delivery === false
+    ) {
+        return false;
+    }
+
+    if (
+        option.is_cod === true ||
+        option.kiriminaja_cod === true ||
+        option.available_for_cash_on_delivery === true
+    ) {
+        return true;
+    }
+
+    return null;
+}
+
 function formatCourierTitle(option: DeliveryOption): string {
     const carrier =
         option.carrier_name ||
         (option.carrier_code ? option.carrier_code.toUpperCase() : '');
 
     if (!carrier) {
-return option.service_name;
-}
+        return option.service_name;
+    }
 
     if (option.service_name.toLowerCase().includes(carrier.toLowerCase())) {
         return option.service_name;
@@ -234,35 +405,46 @@ return option.service_name;
 }
 
 function selectDestination(result: DestinationResult): void {
-    addressForm.rajaongkir_destination_id = String(result.id);
-    addressForm.rajaongkir_destination_label = result.label;
+    addressForm.destination_id = String(result.id);
+    addressForm.destination_label = result.label;
     destinationQuery.value = result.label;
     destinationResults.value = [];
-    addressForm.clearErrors('rajaongkir_destination_id', 'postal_code', 'city', 'state');
+    addressForm.clearErrors('destination_id', 'postal_code', 'city', 'state');
 
-    // Always sync city/zip from RajaOngkir so typed placeholders don't
-    // leave the form looking filled while Inertia still posts blanks.
-    if (result.province_name) {
-        addressForm.state = result.province_name;
-    }
+    // Always sync the region from the picked destination so typed placeholders
+    // don't leave the form looking filled while Inertia still posts blanks.
+    // Fields the destination does not provide stay editable.
+    const region: Record<RegionField, string | null | undefined> = {
+        state: result.state,
+        city: result.city,
+        postal_code: result.postal_code,
+    };
 
-    if (result.city_name) {
-        addressForm.city = result.city_name;
-    }
+    for (const field of Object.keys(region) as RegionField[]) {
+        const value = (region[field] ?? '').trim();
+        // Checkout takes a 5-digit postal code: any other value stays editable.
+        providedByDestination[field] =
+            field === 'postal_code' ? /^\d{5}$/.test(value) : value !== '';
 
-    if (result.zip_code) {
-        addressForm.postal_code = result.zip_code;
+        if (value !== '') {
+            addressForm[field] = value;
+        } else if (regionFromDestination.value) {
+            addressForm[field] = '';
+        }
     }
 }
 
 function clearDestination(): void {
-    addressForm.rajaongkir_destination_id = '';
-    addressForm.rajaongkir_destination_label = '';
+    addressForm.destination_id = '';
+    addressForm.destination_label = '';
     destinationQuery.value = '';
     destinationResults.value = [];
     addressForm.state = '';
     addressForm.city = '';
     addressForm.postal_code = '';
+    providedByDestination.state = false;
+    providedByDestination.city = false;
+    providedByDestination.postal_code = false;
 }
 
 const shippingForm = useForm<{ service_code: string }>({
@@ -294,8 +476,8 @@ const multiShippingTotal = computed<number>(() => {
         const code = ratesByShipment.value[pkg.inventory_id];
 
         if (!code) {
-continue;
-}
+            continue;
+        }
 
         const options = props.deliveryOptionsByShipment[pkg.inventory_id] ?? [];
         const opt = options.find(
@@ -303,8 +485,8 @@ continue;
         );
 
         if (opt) {
-sum += opt.amount;
-}
+            sum += opt.amount;
+        }
     }
 
     return sum;
@@ -315,8 +497,8 @@ const multiShippingCurrency = computed<string>(() => {
         const code = ratesByShipment.value[pkg.inventory_id];
 
         if (!code) {
-continue;
-}
+            continue;
+        }
 
         const options = props.deliveryOptionsByShipment[pkg.inventory_id] ?? [];
         const opt = options.find(
@@ -324,8 +506,8 @@ continue;
         );
 
         if (opt?.currency) {
-return opt.currency;
-}
+            return opt.currency;
+        }
     }
 
     return 'IDR';
@@ -340,7 +522,10 @@ const allPackagesSelected = computed<boolean>(() =>
 function submitMultiShipping(): void {
     router.post(
         checkout.shippingOption.url(),
-        { rates: ratesByShipment.value },
+        {
+            rates: ratesByShipment.value,
+            checkout_revision: props.checkoutRevision,
+        },
         { preserveScroll: true },
     );
 }
@@ -348,6 +533,38 @@ function submitMultiShipping(): void {
 const paymentForm = useForm<{ payment_method_id: number | null }>({
     payment_method_id: props.selectedPaymentMethod ?? null,
 });
+
+// A POST answer keeps this page's state, so what it shows as picked is
+// taken from the server again whenever the checkout moves to another
+// version (a courier, address or coupon changed here, in another tab or in
+// the app) or the server no longer holds the method: a pick made for the
+// previous checkout is never shown, or submitted, for the new one.
+watch(
+    () => [props.checkoutRevision, props.selectedPaymentMethod] as const,
+    ([revision], [previousRevision]) => {
+        paymentForm.payment_method_id = props.selectedPaymentMethod ?? null;
+
+        if (revision !== previousRevision) {
+            shippingForm.service_code =
+                props.selectedDeliveryOption !== null
+                    ? String(props.selectedDeliveryOption)
+                    : '';
+            ratesByShipment.value = { ...props.selectedRatesByShipment };
+        }
+    },
+);
+
+// Server-side refusals that belong to no single field (sold out meanwhile,
+// a package without a delivery option, payment setup) arrive as page errors.
+const page = usePage();
+const pageErrors = computed(
+    () => (page.props.errors ?? {}) as Record<string, string | undefined>,
+);
+const checkoutErrors = computed(() =>
+    [pageErrors.value.order, pageErrors.value.payment].filter(
+        (message): message is string => !!message,
+    ),
+);
 
 const selectedPaymentMethodValue = computed<string>({
     get: () =>
@@ -362,7 +579,9 @@ const selectedPaymentMethodValue = computed<string>({
 const selectedDelivery = computed<DeliveryOption | null>(
     () =>
         props.deliveryOptions.find(
-            (o) => o.service_code === props.selectedDeliveryOption,
+            (o) =>
+                props.selectedDeliveryOption !== null &&
+                String(o.service_code) === String(props.selectedDeliveryOption),
         ) ?? null,
 );
 
@@ -373,26 +592,157 @@ const currentPaymentMethod = computed(
         ) ?? null,
 );
 
-const isStripeSelected = computed<boolean>(
-    () => currentPaymentMethod.value?.driver === 'stripe',
+// The method is paid in an embedded form before the order exists.
+const isInPageSelected = computed<boolean>(() =>
+    Boolean(currentPaymentMethod.value?.confirm_in_page),
 );
-const isKomerceSelected = computed<boolean>(
-    () => currentPaymentMethod.value?.driver === 'komerce',
+// The prepared client-secret action for the selected method, if any.
+const inPageAction = computed<{
+    form: Component;
+    data: ClientSecretData;
+} | null>(() => {
+    const action = props.paymentAction;
+    const form = action ? inPagePaymentForms[action.driver] : undefined;
+
+    if (
+        !action ||
+        action.kind !== 'client_secret' ||
+        !form ||
+        action.driver !== currentPaymentMethod.value?.driver ||
+        typeof action.data.client_secret !== 'string'
+    ) {
+        return null;
+    }
+
+    return { form, data: action.data as ClientSecretData };
+});
+const total = computed<number>(() => {
+    const sub = props.cartContext?.total ?? 0;
+    const delivery = isMultiPackage.value
+        ? multiShippingTotal.value
+        : (selectedDelivery.value?.amount ?? 0);
+
+    return sub + delivery;
+});
+
+type CheckoutPaymentOption = (typeof props.paymentOptions)[number];
+
+const selectedRatesSupportCod = computed<boolean>(() => {
+    if (isMultiPackage.value) {
+        return (props.allocation ?? []).every((pkg) => {
+            const code =
+                ratesByShipment.value[pkg.inventory_id] ||
+                props.selectedRatesByShipment[pkg.inventory_id];
+
+            if (!code) {
+                return true;
+            }
+
+            const opt = (
+                props.deliveryOptionsByShipment[pkg.inventory_id] ?? []
+            ).find((o) => String(o.service_code) === String(code));
+
+            return rateSupportsCod(opt);
+        });
+    }
+
+    return rateSupportsCod(selectedDelivery.value);
+});
+
+function isCodMethod(method: CheckoutPaymentOption): boolean {
+    const slug = method.slug?.toLowerCase().trim() ?? '';
+    const paymentType = method.payment_type?.toLowerCase().trim() ?? '';
+
+    return slug === 'cod' || paymentType === 'cod';
+}
+
+function paymentLimitNote(
+    method: CheckoutPaymentOption,
+    amount: number,
+    curr: string,
+): string | null {
+    if (method.min_amount && amount < method.min_amount) {
+        return `Minimal ${formatMoney(method.min_amount, curr)} untuk metode ini.`;
+    }
+
+    if (method.max_amount && amount > method.max_amount) {
+        return `Maksimal ${formatMoney(method.max_amount, curr)} untuk metode ini.`;
+    }
+
+    return null;
+}
+
+function paymentDisabledReason(method: CheckoutPaymentOption): string | null {
+    const limitNote = paymentLimitNote(method, total.value, currency.value);
+
+    if (limitNote) {
+        return limitNote;
+    }
+
+    if (isCodMethod(method) && !selectedRatesSupportCod.value) {
+        return 'Kurir yang dipilih tidak mendukung Cash on Delivery (COD).';
+    }
+
+    return null;
+}
+
+// One line under each method, the same wording as the app (mobile/app/checkout.tsx).
+function isQrisMethod(method: CheckoutPaymentOption): boolean {
+    return /qris/i.test(method.title) || method.payment_type === 'qris';
+}
+
+function isCardMethod(method: CheckoutPaymentOption): boolean {
+    return Boolean(method.confirm_in_page) || method.payment_type === 'card';
+}
+
+function paymentMethodSubtitle(method: CheckoutPaymentOption): string | null {
+    if (method.driver === 'manual') {
+        return method.description?.trim() || null;
+    }
+
+    if (isQrisMethod(method)) {
+        return 'Scan dari aplikasi bank atau e-wallet mana saja';
+    }
+
+    if (isCardMethod(method)) {
+        return 'Kartu kredit atau debit';
+    }
+
+    return 'Verifikasi otomatis setelah transfer';
+}
+
+function paymentMethodFallbackIcon(method: CheckoutPaymentOption): Component {
+    if (isQrisMethod(method)) {
+        return QrCode;
+    }
+
+    if (isCardMethod(method)) {
+        return CreditCard;
+    }
+
+    return method.driver === 'manual' ? Banknote : Landmark;
+}
+
+// Any driver other than Shopper's manual one takes the payment online.
+const isOnlinePaymentSelected = computed<boolean>(
+    () =>
+        Boolean(currentPaymentMethod.value) &&
+        (currentPaymentMethod.value?.driver ?? 'manual') !== 'manual',
 );
 const canPlaceOrder = computed<boolean>(
     () =>
         Boolean(currentPaymentMethod.value) &&
-        !isStripeSelected.value &&
-        (!isKomerceSelected.value || !props.komercePayment),
+        !isInPageSelected.value &&
+        paymentDisabledReason(currentPaymentMethod.value!) === null,
 );
-const preparingStripe = ref<boolean>(false);
-const stripeMounted = ref<boolean>(false);
+const preparingInPage = ref<boolean>(false);
+const inPageMounted = ref<boolean>(false);
 
 watch(
-    () => isStripeSelected.value && Boolean(props.stripeData),
+    () => isInPageSelected.value && Boolean(inPageAction.value),
     (active) => {
         if (active) {
-            stripeMounted.value = true;
+            inPageMounted.value = true;
         }
     },
     { immediate: true },
@@ -407,32 +757,23 @@ watch(
 
         const method = props.paymentOptions.find((m) => m.id === id) ?? null;
 
-        if (!method) {
+        if (!method || paymentDisabledReason(method) !== null) {
             return;
         }
 
-        if (method.driver === 'stripe' && !props.stripeData) {
-            preparingStripe.value = true;
+        if (method.confirm_in_page && !inPageAction.value) {
+            preparingInPage.value = true;
             router.post(
                 checkout.preparePayment.url(),
-                { payment_method_id: id },
+                { payment_method_id: id, cart_id: props.cart.id },
                 {
                     preserveScroll: true,
-                    onFinish: () => (preparingStripe.value = false),
+                    onFinish: () => (preparingInPage.value = false),
                 },
             );
         }
     },
 );
-
-const total = computed<number>(() => {
-    const sub = props.cartContext?.total ?? 0;
-    const delivery = isMultiPackage.value
-        ? multiShippingTotal.value
-        : (selectedDelivery.value?.amount ?? 0);
-
-    return sub + delivery;
-});
 
 function selectAddress(address: SavedCheckoutAddress): void {
     selectedAddressId.value = address.id;
@@ -444,29 +785,42 @@ function selectAddress(address: SavedCheckoutAddress): void {
     addressForm.city = address.city;
     addressForm.state = address.state ?? '';
     addressForm.phone_number = address.phone_number ?? '';
+    addressForm.pin_point = address.pin_point ?? '';
 
-    const destinationId = String(
-        address.rajaongkir_destination_id ?? '',
-    ).trim();
-    const destinationLabel = String(
-        address.rajaongkir_destination_label ?? '',
-    ).trim();
+    const destinationId = String(address.destination_id ?? '').trim();
+    const destinationLabel = String(address.destination_label ?? '').trim();
 
-    if (destinationId !== '') {
-        addressForm.rajaongkir_destination_id = destinationId;
-        addressForm.rajaongkir_destination_label = destinationLabel;
+    if (destinationId !== '' && props.shippingCapabilities.destinationSearch) {
+        addressForm.destination_id = destinationId;
+        addressForm.destination_label = destinationLabel;
+        providedByDestination.state = Boolean(address.state);
+        providedByDestination.city = Boolean(address.city);
+        providedByDestination.postal_code = Boolean(address.postal_code);
         destinationQuery.value = destinationLabel || destinationId;
         destinationResults.value = [];
-        addressForm.clearErrors('rajaongkir_destination_id');
+        addressForm.clearErrors('destination_id');
         // One tap: reuse street + district and jump to courier rates.
         submitAddress();
 
         return;
     }
 
+    addressForm.destination_id = '';
+    addressForm.destination_label = '';
+
+    if (!props.shippingCapabilities.requiresDestination) {
+        // City / postal code are enough for the configured shipping: one tap
+        // reuses the saved address and jumps to courier rates.
+        destinationQuery.value = '';
+        destinationResults.value = [];
+        submitAddress();
+
+        return;
+    }
+
     // Legacy saved addresses without district — prompt search.
-    addressForm.rajaongkir_destination_id = '';
-    addressForm.rajaongkir_destination_label = '';
+    addressForm.destination_id = '';
+    addressForm.destination_label = '';
     destinationQuery.value = [address.city, address.postal_code]
         .filter(Boolean)
         .join(' ');
@@ -500,11 +854,11 @@ function goToStep(target: 1 | 2 | 3): void {
 
 function submitAddress(): void {
     if (
-        props.komerceEnabled &&
-        !String(addressForm.rajaongkir_destination_id ?? '').trim()
+        props.shippingCapabilities.requiresDestination &&
+        !String(addressForm.destination_id ?? '').trim()
     ) {
         addressForm.setError(
-            'rajaongkir_destination_id',
+            'destination_id',
             'Pilih kecamatan dari daftar pencarian.',
         );
 
@@ -514,34 +868,95 @@ function submitAddress(): void {
     addressForm
         .transform((data) => ({
             ...data,
-            rajaongkir_destination_id: String(
-                data.rajaongkir_destination_id ?? '',
-            ).trim(),
-            rajaongkir_destination_label: String(
-                data.rajaongkir_destination_label ?? '',
-            ).trim(),
+            destination_id: String(data.destination_id ?? '').trim(),
+            destination_label: String(data.destination_label ?? '').trim(),
             postal_code: String(data.postal_code ?? '').trim(),
             city: String(data.city ?? '').trim(),
+            // Saved for the cart this page shows: refused once another tab
+            // or the app replaced the session's cart.
+            cart_id: props.cart.id,
         }))
         .post(checkout.shippingAddress.url(), { preserveScroll: true });
 }
 
 function submitShipping(): void {
-    shippingForm.post(checkout.shippingOption.url(), { preserveScroll: true });
+    // Picked for the checkout this page offered the couriers for: refused
+    // once another tab or the app saved another address.
+    shippingForm
+        .transform((data) => ({
+            ...data,
+            checkout_revision: props.checkoutRevision,
+        }))
+        .post(checkout.shippingOption.url(), { preserveScroll: true });
+}
+
+const confirmationRegion = computed<string>(() => {
+    const c = props.confirmation;
+
+    if (!c) {
+        return '';
+    }
+
+    return [c.city, [c.state, c.postal_code].filter(Boolean).join(' ')]
+        .filter(Boolean)
+        .join(', ');
+});
+
+function confirmationCourier(
+    rate: CheckoutConfirmation['shipping'][number],
+): string {
+    const carrier = rate.carrier_name ?? '';
+    const service = rate.service_name ?? '';
+
+    if (!carrier || service.toLowerCase().includes(carrier.toLowerCase())) {
+        return service || carrier;
+    }
+
+    return service ? `${carrier} - ${service}` : carrier;
 }
 
 function placeOrder(): void {
-    paymentForm.post(checkout.placeOrder.url(), { preserveScroll: true });
+    // The server refuses the order when it would charge another total, or
+    // ship to a checkout another tab or the app changed since this page.
+    paymentForm
+        .transform((data) => ({
+            ...data,
+            expected_total: total.value,
+            checkout_revision: props.checkoutRevision,
+        }))
+        .post(checkout.placeOrder.url(), { preserveScroll: true });
 }
 
 function lineImage(line: Cart['lines'][number]): string | null {
-    return (
-        line.purchasable.thumbnail ?? line.purchasable.images?.[0]?.url ?? null
-    );
+    const purchasable = line.purchasable;
+    const own = purchasable.thumbnail ?? purchasable.images?.[0]?.url ?? null;
+
+    if (own) {
+        return own;
+    }
+
+    if ('product' in purchasable) {
+        const parent = (purchasable as { product?: Product }).product;
+
+        return parent?.thumbnail ?? parent?.images?.[0]?.url ?? null;
+    }
+
+    return null;
 }
 
 function lineName(line: Cart['lines'][number]): string {
-    return (line.purchasable as { name?: string })?.name ?? '';
+    const purchasable = line.purchasable;
+    const ownName = 'name' in purchasable ? String(purchasable.name ?? '') : '';
+    const parentName =
+        'product' in purchasable
+            ? String((purchasable as { product?: Product }).product?.name ?? '')
+            : '';
+
+    if (parentName && ownName && parentName !== ownName) {
+        return `${parentName} — ${ownName}`;
+    }
+
+    return parentName || ownName;
 }
 
 const steps = [
@@ -627,8 +1042,11 @@ const steps = [
                             Alamat tersimpan
                         </h2>
                         <p class="mt-1 text-[11px] text-muted-foreground">
-                            Ketuk sekali untuk pakai lagi — district tersimpan
-                            ikut dipakai.
+                            {{
+                                shippingCapabilities.destinationSearch
+                                    ? 'Ketuk sekali untuk pakai lagi — kecamatan tersimpan ikut dipakai.'
+                                    : 'Ketuk sekali untuk langsung memakai alamat ini.'
+                            }}
                         </p>
                         <RadioGroup
                             v-model="selectedSavedAddressValue"
@@ -650,10 +1068,10 @@ const steps = [
                                     {{ address.postal_code }}
                                 </p>
                                 <p
-                                    v-if="address.rajaongkir_destination_label"
+                                    v-if="address.destination_label"
                                     class="mt-1 text-[11px] text-emerald-700"
                                 >
-                                    {{ address.rajaongkir_destination_label }}
+                                    {{ address.destination_label }}
                                 </p>
                                 <p class="text-xs text-muted-foreground">
                                     {{ address.country?.name }}
@@ -737,10 +1155,19 @@ const steps = [
                             :error="addressForm.errors.phone_number"
                         />
 
-                        <div class="flex flex-col gap-1.5">
+                        <div
+                            v-if="shippingCapabilities.destinationSearch"
+                            class="flex flex-col gap-1.5"
+                        >
                             <Label for="destination_search">
                                 Kecamatan pengiriman
-                                <span class="text-red-500">*</span>
+                                <span
+                                    v-if="
+                                        shippingCapabilities.requiresDestination
+                                    "
+                                    class="text-red-500"
+                                    >*</span
+                                >
                             </Label>
                             <p
                                 class="text-[11px] leading-snug text-muted-foreground"
@@ -755,11 +1182,7 @@ const steps = [
                                     type="search"
                                     autocomplete="off"
                                     class="h-[var(--om-control-height)] w-full pr-14 text-[13px] [&::-webkit-search-cancel-button]:hidden"
-                                    :placeholder="
-                                        komerceEnabled
-                                            ? 'Contoh: Kedawung Cirebon'
-                                            : 'Opsional saat Komerce dinonaktifkan'
-                                    "
+                                    placeholder="Contoh: Kedawung Cirebon"
                                     @focus="
                                         destinationQuery.trim().length >= 2 &&
                                         searchDestinations(
@@ -768,7 +1191,7 @@ const steps = [
                                     "
                                 />
                                 <Button
-                                    v-if="addressForm.rajaongkir_destination_id"
+                                    v-if="addressForm.destination_id"
                                     type="button"
                                     variant="ghost"
                                     size="sm"
@@ -808,9 +1231,7 @@ const steps = [
                                 {{ destinationSearchError }}
                             </p>
                             <Alert
-                                v-else-if="
-                                    addressForm.rajaongkir_destination_id
-                                "
+                                v-else-if="addressForm.destination_id"
                                 variant="success"
                                 class="py-2"
                             >
@@ -819,27 +1240,25 @@ const steps = [
                                 >
                                     ✓
                                     {{
-                                        addressForm.rajaongkir_destination_label ||
+                                        addressForm.destination_label ||
                                         destinationQuery
                                     }}
                                 </AlertDescription>
                             </Alert>
                             <p
-                                v-else-if="komerceEnabled"
+                                v-else-if="
+                                    shippingCapabilities.requiresDestination
+                                "
                                 class="text-xs text-amber-700"
                             >
                                 Wajib pilih dari daftar pencarian (jangan ketik
                                 manual saja).
                             </p>
                             <p
-                                v-if="
-                                    addressForm.errors.rajaongkir_destination_id
-                                "
+                                v-if="addressForm.errors.destination_id"
                                 class="text-xs text-red-600"
                             >
-                                {{
-                                    addressForm.errors.rajaongkir_destination_id
-                                }}
+                                {{ addressForm.errors.destination_id }}
                             </p>
                         </div>
 
@@ -848,29 +1267,100 @@ const steps = [
                                 id="state"
                                 v-model="addressForm.state"
                                 label="Provinsi"
-                                placeholder="Pilih dari kecamatan"
+                                :placeholder="
+                                    regionPlaceholder(
+                                        'state',
+                                        'Contoh: Jawa Barat',
+                                    )
+                                "
                                 :error="addressForm.errors.state"
-                                readonly
+                                :readonly="regionLocked('state')"
                                 required
                             />
                             <AuthTextField
                                 id="city"
                                 v-model="addressForm.city"
                                 label="Kota"
-                                placeholder="Pilih dari kecamatan"
+                                :placeholder="
+                                    regionPlaceholder('city', 'Contoh: Cirebon')
+                                "
                                 :error="addressForm.errors.city"
-                                readonly
+                                :readonly="regionLocked('city')"
+                                autocomplete="address-level2"
                                 required
                             />
                             <AuthTextField
                                 id="postal_code"
                                 v-model="addressForm.postal_code"
                                 label="Kode pos"
-                                placeholder="Pilih dari kecamatan"
+                                :placeholder="
+                                    regionPlaceholder(
+                                        'postal_code',
+                                        'Contoh: 45153',
+                                    )
+                                "
                                 :error="addressForm.errors.postal_code"
-                                readonly
+                                :readonly="regionLocked('postal_code')"
+                                inputmode="numeric"
+                                autocomplete="postal-code"
                                 required
                             />
+                        </div>
+
+                        <div
+                            v-if="shippingCapabilities.requiresCoordinates"
+                            class="flex flex-col gap-1.5"
+                        >
+                            <Label>Titik lokasi (opsional)</Label>
+                            <p
+                                class="text-[11px] leading-snug text-muted-foreground"
+                            >
+                                Bagikan lokasi Anda saat ini agar kurir lebih
+                                mudah menemukan alamat.
+                            </p>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    :disabled="locating"
+                                    @click="useCurrentLocation"
+                                >
+                                    {{
+                                        locating
+                                            ? 'Mengambil lokasi…'
+                                            : addressForm.pin_point
+                                              ? 'Perbarui lokasi'
+                                              : 'Gunakan lokasi saya'
+                                    }}
+                                </Button>
+                                <template v-if="addressForm.pin_point">
+                                    <span class="text-xs text-muted-foreground">
+                                        ✓ {{ addressForm.pin_point }}
+                                    </span>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        class="h-auto px-2 text-xs text-muted-foreground"
+                                        @click="clearLocation"
+                                    >
+                                        Hapus
+                                    </Button>
+                                </template>
+                            </div>
+                            <p
+                                v-if="locationError"
+                                class="text-xs text-amber-700"
+                            >
+                                {{ locationError }}
+                            </p>
+                            <p
+                                v-if="addressForm.errors.pin_point"
+                                class="text-xs text-red-600"
+                            >
+                                {{ addressForm.errors.pin_point }}
+                            </p>
                         </div>
 
                         <div class="flex">
@@ -879,8 +1369,8 @@ const steps = [
                                 size="xl"
                                 :disabled="
                                     addressForm.processing ||
-                                    (komerceEnabled &&
-                                        !addressForm.rajaongkir_destination_id)
+                                    (shippingCapabilities.requiresDestination &&
+                                        !addressForm.destination_id)
                                 "
                             >
                                 Lanjut ke pengiriman
@@ -967,32 +1457,109 @@ const steps = [
                             >
                                 {{ shippingForm.errors.service_code }}
                             </p>
-
-                        <RadioGroup
-                            v-model="selectedShippingServiceValue"
-                            class="flex flex-col gap-2"
-                        >
-                            <label
-                                v-for="option in deliveryOptions"
-                                :key="option.service_code"
-                                class="flex items-center justify-between p-3 border rounded-md cursor-pointer hover:bg-muted/50"
-                                :class="selectedShippingServiceValue === String(option.service_code) ? 'border-primary bg-primary/5' : 'border-border'"
+                            <p
+                                v-if="pageErrors.rates"
+                                class="text-xs text-red-600"
                             >
-                                <div class="flex items-center gap-3">
-                                    <input
-                                        type="radio"
-                                        class="sr-only"
-                                        v-model="selectedShippingServiceValue"
-                                        :value="String(option.service_code)"
-                                    />
-                                    <div class="flex flex-col">
-                                        <span class="text-sm font-medium text-foreground">{{ formatCourierTitle(option) }}</span>
-                                        <span class="text-xs text-muted-foreground">{{ option.estimated_days ? option.estimated_days + ' hari' : '' }}</span>
+                                {{ pageErrors.rates }}
+                            </p>
+
+                            <RadioGroup
+                                v-model="selectedShippingServiceValue"
+                                class="flex flex-col gap-2"
+                            >
+                                <label
+                                    v-for="option in deliveryOptions"
+                                    :key="option.service_code"
+                                    class="flex cursor-pointer items-center justify-between rounded-md border p-3 hover:bg-muted/50"
+                                    :class="
+                                        selectedShippingServiceValue ===
+                                        String(option.service_code)
+                                            ? 'border-primary bg-primary/5'
+                                            : 'border-border'
+                                    "
+                                >
+                                    <div class="flex items-center gap-3">
+                                        <input
+                                            type="radio"
+                                            class="sr-only"
+                                            v-model="
+                                                selectedShippingServiceValue
+                                            "
+                                            :value="String(option.service_code)"
+                                        />
+                                        <div
+                                            class="flex h-10 w-16 shrink-0 items-center justify-center rounded-md border border-border/60 bg-white p-1.5 shadow-2xs"
+                                        >
+                                            <img
+                                                v-if="option.carrier_logo"
+                                                :src="option.carrier_logo"
+                                                :alt="option.carrier_name ?? ''"
+                                                class="max-h-full max-w-full object-contain"
+                                                loading="lazy"
+                                            />
+                                            <Truck
+                                                v-else
+                                                class="size-5 text-muted-foreground"
+                                            />
+                                        </div>
+                                        <div class="flex flex-col">
+                                            <div
+                                                class="flex flex-wrap items-center gap-1.5"
+                                            >
+                                                <span
+                                                    class="text-sm font-medium text-foreground"
+                                                    >{{
+                                                        formatCourierTitle(
+                                                            option,
+                                                        )
+                                                    }}</span
+                                                >
+                                                <Badge
+                                                    v-if="
+                                                        rateCodStatus(
+                                                            option,
+                                                        ) === true
+                                                    "
+                                                    variant="secondary"
+                                                    class="text-[10px]"
+                                                >
+                                                    Bisa COD
+                                                </Badge>
+                                                <Badge
+                                                    v-else-if="
+                                                        rateCodStatus(
+                                                            option,
+                                                        ) === false
+                                                    "
+                                                    variant="outline"
+                                                    class="text-[10px] text-muted-foreground"
+                                                >
+                                                    Tidak bisa COD
+                                                </Badge>
+                                            </div>
+                                            <span
+                                                v-if="option.description"
+                                                class="text-xs font-normal text-muted-foreground"
+                                                >{{ option.description }}</span
+                                            >
+                                            <span
+                                                v-if="option.estimated_days"
+                                                class="text-[11px] text-muted-foreground/80"
+                                                >Estimasi:
+                                                {{ option.estimated_days }}
+                                                hari</span
+                                            >
+                                        </div>
                                     </div>
-                                </div>
-                                <span class="text-sm font-semibold">{{ formatMoney(option.amount, option.currency) }}</span>
-                            </label>
-                        </RadioGroup>
+                                    <span class="text-sm font-semibold">{{
+                                        formatMoney(
+                                            option.amount,
+                                            option.currency,
+                                        )
+                                    }}</span>
+                                </label>
+                            </RadioGroup>
 
                             <div class="flex">
                                 <Button
@@ -1012,23 +1579,26 @@ const steps = [
 
                 <template v-else>
                     <div class="flex flex-col gap-5">
-                        <div>
-                            <h2
-                                class="text-base font-semibold tracking-tight text-foreground"
-                            >
-                                Metode pembayaran
-                            </h2>
-                            <p class="text-sm text-muted-foreground">
-                                Semua transaksi aman dan terenkripsi.
-                            </p>
-                        </div>
+                        <h2
+                            class="text-[16px] font-semibold tracking-tight text-foreground"
+                        >
+                            Metode pembayaran
+                        </h2>
 
                         <p
                             v-if="paymentForm.errors.payment_method_id"
-                            class="text-xs text-red-600"
+                            class="text-xs text-destructive"
                         >
                             {{ paymentForm.errors.payment_method_id }}
                         </p>
+
+                        <Alert
+                            v-for="message in checkoutErrors"
+                            :key="message"
+                            variant="destructive"
+                        >
+                            <AlertDescription>{{ message }}</AlertDescription>
+                        </Alert>
 
                         <p
                             v-if="!paymentOptions.length"
@@ -1040,79 +1610,241 @@ const steps = [
                         <template v-else>
                             <RadioGroup
                                 v-model="selectedPaymentMethodValue"
-                                class="flex flex-col gap-1"
+                                class="flex flex-col gap-2"
                             >
                                 <SelectableCard
                                     v-for="method in paymentOptions"
                                     :key="method.id"
                                     :id="`payment_method_${method.id}`"
                                     :value="String(method.id)"
-                                    class="items-center px-3 py-3"
+                                    :disabled="
+                                        Boolean(paymentDisabledReason(method))
+                                    "
+                                    class="items-center rounded-lg px-4 py-3 has-[[data-state=checked]]:border-[var(--om-navy)] has-[[data-state=checked]]:bg-[var(--om-navy)]/[0.04]"
                                 >
-                                    <div
-                                        class="flex items-center justify-between gap-6"
-                                    >
-                                        <span
-                                            class="text-sm font-medium text-foreground"
-                                            >{{ method.title }}</span
+                                    <div class="flex items-center gap-3">
+                                        <div
+                                            class="flex h-9 w-12 shrink-0 items-center justify-center rounded-md border border-border bg-white p-1.5"
                                         >
-                                        <img
-                                            v-if="method.logo"
-                                            :src="method.logo!"
-                                            :alt="method.title"
-                                            class="h-5 w-auto object-cover"
-                                        />
+                                            <img
+                                                v-if="method.logo"
+                                                :src="method.logo!"
+                                                :alt="method.title"
+                                                class="max-h-6 max-w-full object-contain"
+                                            />
+                                            <component
+                                                :is="
+                                                    paymentMethodFallbackIcon(
+                                                        method,
+                                                    )
+                                                "
+                                                v-else
+                                                class="size-4 stroke-[1.5] text-muted-foreground"
+                                                aria-hidden="true"
+                                            />
+                                        </div>
+                                        <div class="min-w-0 flex-1">
+                                            <span
+                                                class="block text-[14px] font-medium text-foreground"
+                                                >{{ method.title }}</span
+                                            >
+                                            <p
+                                                v-if="
+                                                    paymentDisabledReason(
+                                                        method,
+                                                    )
+                                                "
+                                                class="mt-0.5 text-[12px] text-destructive"
+                                            >
+                                                {{
+                                                    paymentDisabledReason(
+                                                        method,
+                                                    )
+                                                }}
+                                            </p>
+                                            <p
+                                                v-else-if="
+                                                    paymentMethodSubtitle(
+                                                        method,
+                                                    )
+                                                "
+                                                class="mt-0.5 text-[12px] text-muted-foreground"
+                                            >
+                                                {{
+                                                    paymentMethodSubtitle(
+                                                        method,
+                                                    )
+                                                }}
+                                            </p>
+                                        </div>
                                     </div>
                                 </SelectableCard>
                             </RadioGroup>
 
+                            <section
+                                v-if="confirmation"
+                                aria-label="Periksa pengiriman"
+                                class="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 p-4 text-[13px]"
+                            >
+                                <div class="flex flex-col gap-1">
+                                    <div
+                                        class="flex items-center justify-between gap-4"
+                                    >
+                                        <h3
+                                            class="text-sm font-semibold text-foreground"
+                                        >
+                                            Dikirim ke
+                                        </h3>
+                                        <Button
+                                            type="button"
+                                            variant="link"
+                                            size="sm"
+                                            class="h-auto px-0 text-[12px] font-medium text-[var(--om-navy)]"
+                                            @click="goToStep(1)"
+                                        >
+                                            Ubah alamat
+                                        </Button>
+                                    </div>
+                                    <p class="font-medium text-foreground">
+                                        {{ confirmation.receiver }}
+                                        <span
+                                            v-if="confirmation.phone_number"
+                                            class="font-normal text-muted-foreground"
+                                            >·
+                                            {{
+                                                confirmation.phone_number
+                                            }}</span
+                                        >
+                                    </p>
+                                    <p class="text-foreground">
+                                        {{ confirmation.street_address
+                                        }}<template
+                                            v-if="
+                                                confirmation.street_address_plus
+                                            "
+                                            >,
+                                            {{
+                                                confirmation.street_address_plus
+                                            }}</template
+                                        >
+                                    </p>
+                                    <p
+                                        v-if="confirmationRegion"
+                                        class="text-muted-foreground"
+                                    >
+                                        {{ confirmationRegion }}
+                                    </p>
+                                </div>
+
+                                <div
+                                    class="border-t border-dashed border-input"
+                                />
+
+                                <div class="flex flex-col gap-1">
+                                    <div
+                                        class="flex items-center justify-between gap-4"
+                                    >
+                                        <h3
+                                            class="text-sm font-semibold text-foreground"
+                                        >
+                                            Kurir
+                                        </h3>
+                                        <Button
+                                            type="button"
+                                            variant="link"
+                                            size="sm"
+                                            class="h-auto px-0 text-[12px] font-medium text-[var(--om-navy)]"
+                                            @click="goToStep(2)"
+                                        >
+                                            Ubah kurir
+                                        </Button>
+                                    </div>
+                                    <div
+                                        v-for="(
+                                            rate, index
+                                        ) in confirmation.shipping"
+                                        :key="index"
+                                        class="flex items-center justify-between gap-4"
+                                    >
+                                        <span
+                                            class="inline-flex items-center gap-2 text-foreground"
+                                        >
+                                            <Truck
+                                                class="size-4 shrink-0 text-muted-foreground"
+                                                aria-hidden="true"
+                                            />
+                                            <span
+                                                ><template
+                                                    v-if="
+                                                        confirmation.shipping
+                                                            .length > 1
+                                                    "
+                                                    >Paket
+                                                    {{ index + 1 }}: </template
+                                                >{{
+                                                    confirmationCourier(rate)
+                                                }}</span
+                                            >
+                                        </span>
+                                        <span
+                                            class="font-medium text-foreground tabular-nums"
+                                            >{{
+                                                rate.amount > 0
+                                                    ? formatMoney(
+                                                          rate.amount,
+                                                          rate.currency,
+                                                      )
+                                                    : 'Gratis'
+                                            }}</span
+                                        >
+                                    </div>
+                                </div>
+                            </section>
+
                             <div
-                                v-if="isStripeSelected && stripeData"
+                                v-if="isInPageSelected && inPageAction"
                                 class="flex flex-col gap-4 pt-2"
                             >
                                 <div class="flex items-center gap-3">
                                     <h3
-                                        class="text-xs font-medium tracking-wider text-muted-foreground uppercase"
+                                        class="text-[13px] font-medium text-muted-foreground"
                                     >
                                         Detail kartu
                                     </h3>
                                     <Separator class="flex-1" />
                                 </div>
 
-                                <StripePaymentForm
-                                    v-if="stripeMounted && stripeData"
-                                    :key="stripeData.client_secret"
-                                    :client-secret="stripeData.client_secret"
-                                    :publishable-key="
-                                        stripeData.publishable_key
+                                <component
+                                    :is="inPageAction.form"
+                                    v-if="inPageMounted"
+                                    :key="inPageAction.data.client_secret"
+                                    :client-secret="
+                                        inPageAction.data.client_secret
                                     "
-                                    :return-url="stripeData.return_url"
+                                    :publishable-key="
+                                        inPageAction.data.publishable_key
+                                    "
+                                    :return-url="inPageAction.data.return_url"
                                     :total="total"
-                                />
-                            </div>
-
-                            <div
-                                v-if="isKomerceSelected && komercePayment"
-                                class="pt-2"
-                            >
-                                <KomercePaymentPanel
-                                    :payment="komercePayment"
+                                    :currency="currency"
+                                    :total-tax-label="totalTaxLabel"
                                 />
                             </div>
 
                             <template v-if="canPlaceOrder">
-                                <div class="flex flex-col gap-3 pt-2">
-                                    <Separator />
+                                <div
+                                    class="flex flex-col gap-3 border-t border-dashed border-input pt-4"
+                                >
                                     <div
                                         class="flex items-center justify-between gap-4"
                                     >
                                         <div class="flex flex-col">
                                             <span
                                                 class="text-xs text-muted-foreground"
-                                                >Total {{ taxLabel }}</span
+                                                >Total {{ totalTaxLabel }}</span
                                             >
                                             <span
-                                                class="text-lg font-semibold text-foreground"
+                                                class="text-[20px] font-semibold text-[var(--om-navy)] tabular-nums"
                                                 >{{
                                                     formatMoney(total, currency)
                                                 }}</span
@@ -1121,13 +1853,14 @@ const steps = [
                                         <Button
                                             type="button"
                                             size="xl"
+                                            class="h-11 rounded-lg px-6"
                                             :disabled="paymentForm.processing"
                                             @click="placeOrder"
                                         >
                                             {{
                                                 paymentForm.processing
                                                     ? 'Memproses…'
-                                                    : isKomerceSelected
+                                                    : isOnlinePaymentSelected
                                                       ? 'Bayar sekarang'
                                                       : 'Buat pesanan'
                                             }}
@@ -1136,20 +1869,20 @@ const steps = [
                                     <p
                                         class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
                                     >
-                                        <Lock
-                                            class="size-3"
+                                        <ShieldCheck
+                                            class="size-3.5 stroke-[1.5]"
                                             aria-hidden="true"
                                         />
-                                        Aman &amp; terenkripsi
+                                        Transaksi aman dan terenkripsi
                                     </p>
                                 </div>
                             </template>
 
                             <div
                                 v-if="
-                                    isStripeSelected &&
-                                    !stripeData &&
-                                    preparingStripe
+                                    isInPageSelected &&
+                                    !inPageAction &&
+                                    preparingInPage
                                 "
                                 class="flex items-center gap-2 pt-3 text-sm text-muted-foreground"
                             >
@@ -1229,7 +1962,11 @@ const steps = [
                             class="mt-4 flex flex-col gap-3 text-sm text-muted-foreground"
                         >
                             <div class="border-b border-border pb-3">
-                                <CouponField :coupon-code="couponCode" />
+                                <CouponField
+                                    :cart-id="cart.id"
+                                    :coupon-code="couponCode"
+                                    :discount-total="cartContext?.discountTotal"
+                                />
                             </div>
 
                             <dl class="flex flex-col gap-3">
@@ -1308,7 +2045,7 @@ const steps = [
                                     <dt
                                         class="text-base font-semibold text-foreground"
                                     >
-                                        Total {{ taxLabel }}
+                                        Total {{ totalTaxLabel }}
                                     </dt>
                                     <dd
                                         class="text-base font-semibold text-foreground"

@@ -13,6 +13,11 @@ defineOptions({
             'Masukkan email terdaftar. Kami kirim link untuk atur ulang password.',
         actionLabel: 'Masuk',
         actionHref: login.url(),
+        footerPrompt: 'Sudah ingat passwordmu?',
+        illustration: 'intro-delivery',
+        brandTitle: 'Akses akunmu kembali dengan aman',
+        brandSubtitle:
+            'Kami kirim tautan pemulihan ke emailmu agar kamu bisa lanjut belanja tanpa hambatan.',
     },
 });
 

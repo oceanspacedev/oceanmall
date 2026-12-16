@@ -1,11 +1,12 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../wayfinder'
 import productD87513 from './product'
+import reviews from './reviews'
 import cartB8cf73 from './cart'
 import zone from './zone'
 import checkout from './checkout'
 /**
 * @see \App\Http\Controllers\Shop\ProductController::index
-* @see app/Http/Controllers/Shop/ProductController.php:22
+* @see app/Http/Controllers/Shop/ProductController.php:24
 * @route '/shop'
 */
 export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -20,7 +21,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\ProductController::index
-* @see app/Http/Controllers/Shop/ProductController.php:22
+* @see app/Http/Controllers/Shop/ProductController.php:24
 * @route '/shop'
 */
 index.url = (options?: RouteQueryOptions) => {
@@ -29,7 +30,7 @@ index.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Shop\ProductController::index
-* @see app/Http/Controllers/Shop/ProductController.php:22
+* @see app/Http/Controllers/Shop/ProductController.php:24
 * @route '/shop'
 */
 index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -39,7 +40,7 @@ index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\ProductController::index
-* @see app/Http/Controllers/Shop/ProductController.php:22
+* @see app/Http/Controllers/Shop/ProductController.php:24
 * @route '/shop'
 */
 index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -49,7 +50,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\ProductController::index
-* @see app/Http/Controllers/Shop/ProductController.php:22
+* @see app/Http/Controllers/Shop/ProductController.php:24
 * @route '/shop'
 */
 const indexForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -59,7 +60,7 @@ const indexForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => (
 
 /**
 * @see \App\Http\Controllers\Shop\ProductController::index
-* @see app/Http/Controllers/Shop/ProductController.php:22
+* @see app/Http/Controllers/Shop/ProductController.php:24
 * @route '/shop'
 */
 indexForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -69,7 +70,7 @@ indexForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\ProductController::index
-* @see app/Http/Controllers/Shop/ProductController.php:22
+* @see app/Http/Controllers/Shop/ProductController.php:24
 * @route '/shop'
 */
 indexForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -86,7 +87,7 @@ index.form = indexForm
 
 /**
 * @see \App\Http\Controllers\Shop\ProductController::product
-* @see app/Http/Controllers/Shop/ProductController.php:93
+* @see app/Http/Controllers/Shop/ProductController.php:130
 * @route '/shop/{product}'
 */
 export const product = (args: { product: string | { slug: string } } | [product: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -101,7 +102,7 @@ product.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\ProductController::product
-* @see app/Http/Controllers/Shop/ProductController.php:93
+* @see app/Http/Controllers/Shop/ProductController.php:130
 * @route '/shop/{product}'
 */
 product.url = (args: { product: string | { slug: string } } | [product: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions) => {
@@ -134,7 +135,7 @@ product.url = (args: { product: string | { slug: string } } | [product: string |
 
 /**
 * @see \App\Http\Controllers\Shop\ProductController::product
-* @see app/Http/Controllers/Shop/ProductController.php:93
+* @see app/Http/Controllers/Shop/ProductController.php:130
 * @route '/shop/{product}'
 */
 product.get = (args: { product: string | { slug: string } } | [product: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -144,7 +145,7 @@ product.get = (args: { product: string | { slug: string } } | [product: string |
 
 /**
 * @see \App\Http\Controllers\Shop\ProductController::product
-* @see app/Http/Controllers/Shop/ProductController.php:93
+* @see app/Http/Controllers/Shop/ProductController.php:130
 * @route '/shop/{product}'
 */
 product.head = (args: { product: string | { slug: string } } | [product: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -154,7 +155,7 @@ product.head = (args: { product: string | { slug: string } } | [product: string 
 
 /**
 * @see \App\Http\Controllers\Shop\ProductController::product
-* @see app/Http/Controllers/Shop/ProductController.php:93
+* @see app/Http/Controllers/Shop/ProductController.php:130
 * @route '/shop/{product}'
 */
 const productForm = (args: { product: string | { slug: string } } | [product: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -164,7 +165,7 @@ const productForm = (args: { product: string | { slug: string } } | [product: st
 
 /**
 * @see \App\Http\Controllers\Shop\ProductController::product
-* @see app/Http/Controllers/Shop/ProductController.php:93
+* @see app/Http/Controllers/Shop/ProductController.php:130
 * @route '/shop/{product}'
 */
 productForm.get = (args: { product: string | { slug: string } } | [product: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -174,7 +175,7 @@ productForm.get = (args: { product: string | { slug: string } } | [product: stri
 
 /**
 * @see \App\Http\Controllers\Shop\ProductController::product
-* @see app/Http/Controllers/Shop/ProductController.php:93
+* @see app/Http/Controllers/Shop/ProductController.php:130
 * @route '/shop/{product}'
 */
 productForm.head = (args: { product: string | { slug: string } } | [product: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -191,7 +192,7 @@ product.form = productForm
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::categories
-* @see app/Http/Controllers/Shop/CategoryController.php:16
+* @see app/Http/Controllers/Shop/CategoryController.php:20
 * @route '/categories'
 */
 export const categories = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -206,7 +207,7 @@ categories.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::categories
-* @see app/Http/Controllers/Shop/CategoryController.php:16
+* @see app/Http/Controllers/Shop/CategoryController.php:20
 * @route '/categories'
 */
 categories.url = (options?: RouteQueryOptions) => {
@@ -215,7 +216,7 @@ categories.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::categories
-* @see app/Http/Controllers/Shop/CategoryController.php:16
+* @see app/Http/Controllers/Shop/CategoryController.php:20
 * @route '/categories'
 */
 categories.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -225,7 +226,7 @@ categories.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::categories
-* @see app/Http/Controllers/Shop/CategoryController.php:16
+* @see app/Http/Controllers/Shop/CategoryController.php:20
 * @route '/categories'
 */
 categories.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -235,7 +236,7 @@ categories.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::categories
-* @see app/Http/Controllers/Shop/CategoryController.php:16
+* @see app/Http/Controllers/Shop/CategoryController.php:20
 * @route '/categories'
 */
 const categoriesForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -245,7 +246,7 @@ const categoriesForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'>
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::categories
-* @see app/Http/Controllers/Shop/CategoryController.php:16
+* @see app/Http/Controllers/Shop/CategoryController.php:20
 * @route '/categories'
 */
 categoriesForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -255,7 +256,7 @@ categoriesForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> =
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::categories
-* @see app/Http/Controllers/Shop/CategoryController.php:16
+* @see app/Http/Controllers/Shop/CategoryController.php:20
 * @route '/categories'
 */
 categoriesForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -272,7 +273,7 @@ categories.form = categoriesForm
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::category
-* @see app/Http/Controllers/Shop/CategoryController.php:29
+* @see app/Http/Controllers/Shop/CategoryController.php:41
 * @route '/categories/{category}'
 */
 export const category = (args: { category: string | { slug: string } } | [category: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -287,7 +288,7 @@ category.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::category
-* @see app/Http/Controllers/Shop/CategoryController.php:29
+* @see app/Http/Controllers/Shop/CategoryController.php:41
 * @route '/categories/{category}'
 */
 category.url = (args: { category: string | { slug: string } } | [category: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions) => {
@@ -320,7 +321,7 @@ category.url = (args: { category: string | { slug: string } } | [category: strin
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::category
-* @see app/Http/Controllers/Shop/CategoryController.php:29
+* @see app/Http/Controllers/Shop/CategoryController.php:41
 * @route '/categories/{category}'
 */
 category.get = (args: { category: string | { slug: string } } | [category: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -330,7 +331,7 @@ category.get = (args: { category: string | { slug: string } } | [category: strin
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::category
-* @see app/Http/Controllers/Shop/CategoryController.php:29
+* @see app/Http/Controllers/Shop/CategoryController.php:41
 * @route '/categories/{category}'
 */
 category.head = (args: { category: string | { slug: string } } | [category: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -340,7 +341,7 @@ category.head = (args: { category: string | { slug: string } } | [category: stri
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::category
-* @see app/Http/Controllers/Shop/CategoryController.php:29
+* @see app/Http/Controllers/Shop/CategoryController.php:41
 * @route '/categories/{category}'
 */
 const categoryForm = (args: { category: string | { slug: string } } | [category: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -350,7 +351,7 @@ const categoryForm = (args: { category: string | { slug: string } } | [category:
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::category
-* @see app/Http/Controllers/Shop/CategoryController.php:29
+* @see app/Http/Controllers/Shop/CategoryController.php:41
 * @route '/categories/{category}'
 */
 categoryForm.get = (args: { category: string | { slug: string } } | [category: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -360,7 +361,7 @@ categoryForm.get = (args: { category: string | { slug: string } } | [category: s
 
 /**
 * @see \App\Http\Controllers\Shop\CategoryController::category
-* @see app/Http/Controllers/Shop/CategoryController.php:29
+* @see app/Http/Controllers/Shop/CategoryController.php:41
 * @route '/categories/{category}'
 */
 categoryForm.head = (args: { category: string | { slug: string } } | [category: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -377,7 +378,7 @@ category.form = categoryForm
 
 /**
 * @see \App\Http\Controllers\Shop\CollectionController::collection
-* @see app/Http/Controllers/Shop/CollectionController.php:15
+* @see app/Http/Controllers/Shop/CollectionController.php:16
 * @route '/collections/{collection}'
 */
 export const collection = (args: { collection: string | { slug: string } } | [collection: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -392,7 +393,7 @@ collection.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CollectionController::collection
-* @see app/Http/Controllers/Shop/CollectionController.php:15
+* @see app/Http/Controllers/Shop/CollectionController.php:16
 * @route '/collections/{collection}'
 */
 collection.url = (args: { collection: string | { slug: string } } | [collection: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions) => {
@@ -425,7 +426,7 @@ collection.url = (args: { collection: string | { slug: string } } | [collection:
 
 /**
 * @see \App\Http\Controllers\Shop\CollectionController::collection
-* @see app/Http/Controllers/Shop/CollectionController.php:15
+* @see app/Http/Controllers/Shop/CollectionController.php:16
 * @route '/collections/{collection}'
 */
 collection.get = (args: { collection: string | { slug: string } } | [collection: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -435,7 +436,7 @@ collection.get = (args: { collection: string | { slug: string } } | [collection:
 
 /**
 * @see \App\Http\Controllers\Shop\CollectionController::collection
-* @see app/Http/Controllers/Shop/CollectionController.php:15
+* @see app/Http/Controllers/Shop/CollectionController.php:16
 * @route '/collections/{collection}'
 */
 collection.head = (args: { collection: string | { slug: string } } | [collection: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -445,7 +446,7 @@ collection.head = (args: { collection: string | { slug: string } } | [collection
 
 /**
 * @see \App\Http\Controllers\Shop\CollectionController::collection
-* @see app/Http/Controllers/Shop/CollectionController.php:15
+* @see app/Http/Controllers/Shop/CollectionController.php:16
 * @route '/collections/{collection}'
 */
 const collectionForm = (args: { collection: string | { slug: string } } | [collection: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -455,7 +456,7 @@ const collectionForm = (args: { collection: string | { slug: string } } | [colle
 
 /**
 * @see \App\Http\Controllers\Shop\CollectionController::collection
-* @see app/Http/Controllers/Shop/CollectionController.php:15
+* @see app/Http/Controllers/Shop/CollectionController.php:16
 * @route '/collections/{collection}'
 */
 collectionForm.get = (args: { collection: string | { slug: string } } | [collection: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -465,7 +466,7 @@ collectionForm.get = (args: { collection: string | { slug: string } } | [collect
 
 /**
 * @see \App\Http\Controllers\Shop\CollectionController::collection
-* @see app/Http/Controllers/Shop/CollectionController.php:15
+* @see app/Http/Controllers/Shop/CollectionController.php:16
 * @route '/collections/{collection}'
 */
 collectionForm.head = (args: { collection: string | { slug: string } } | [collection: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -563,7 +564,7 @@ search.form = searchForm
 
 /**
 * @see \App\Http\Controllers\Shop\CartController::cart
-* @see app/Http/Controllers/Shop/CartController.php:22
+* @see app/Http/Controllers/Shop/CartController.php:30
 * @route '/cart'
 */
 export const cart = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -578,7 +579,7 @@ cart.definition = {
 
 /**
 * @see \App\Http\Controllers\Shop\CartController::cart
-* @see app/Http/Controllers/Shop/CartController.php:22
+* @see app/Http/Controllers/Shop/CartController.php:30
 * @route '/cart'
 */
 cart.url = (options?: RouteQueryOptions) => {
@@ -587,7 +588,7 @@ cart.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Shop\CartController::cart
-* @see app/Http/Controllers/Shop/CartController.php:22
+* @see app/Http/Controllers/Shop/CartController.php:30
 * @route '/cart'
 */
 cart.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -597,7 +598,7 @@ cart.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\CartController::cart
-* @see app/Http/Controllers/Shop/CartController.php:22
+* @see app/Http/Controllers/Shop/CartController.php:30
 * @route '/cart'
 */
 cart.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -607,7 +608,7 @@ cart.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\CartController::cart
-* @see app/Http/Controllers/Shop/CartController.php:22
+* @see app/Http/Controllers/Shop/CartController.php:30
 * @route '/cart'
 */
 const cartForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -617,7 +618,7 @@ const cartForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\CartController::cart
-* @see app/Http/Controllers/Shop/CartController.php:22
+* @see app/Http/Controllers/Shop/CartController.php:30
 * @route '/cart'
 */
 cartForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -627,7 +628,7 @@ cartForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Shop\CartController::cart
-* @see app/Http/Controllers/Shop/CartController.php:22
+* @see app/Http/Controllers/Shop/CartController.php:30
 * @route '/cart'
 */
 cartForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -645,6 +646,7 @@ cart.form = cartForm
 const shop = {
     index: Object.assign(index, index),
     product: Object.assign(product, productD87513),
+    reviews: Object.assign(reviews, reviews),
     categories: Object.assign(categories, categories),
     category: Object.assign(category, category),
     collection: Object.assign(collection, collection),

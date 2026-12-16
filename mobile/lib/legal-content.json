@@ -1,0 +1,81 @@
+{
+  "draft": false,
+  "docs": {
+    "syarat-ketentuan": {
+      "title": "Syarat & Ketentuan",
+      "updated": "2026-12-15",
+      "sections": [
+        {
+          "heading": "1. Tentang OceanMall",
+          "body": "OceanMall adalah toko online yang menjual produk fisik dan mengirimkannya ke alamat yang kamu pilih. Dengan memakai aplikasi ini atau mendaftar akun, kamu menyetujui syarat dan ketentuan di halaman ini.\n\nLayanan ini dioperasikan secara resmi oleh OceanMall Official Store Indonesia (CV Top Selular / Complete Selular Group), Jl. Tuparev No. 109F, Kertawinangun, Kedawung, Kabupaten Cirebon, Jawa Barat, Indonesia."
+        },
+        {
+          "heading": "2. Akun kamu",
+          "body": "Untuk membeli, kamu perlu akun dengan nama, email, dan kata sandi. Gunakan kata sandi minimal 8 karakter. Nomor HP boleh dikosongkan saat mendaftar, tetapi kurir memerlukannya untuk menghubungimu saat pengiriman.\n\nJaga kerahasiaan kata sandimu. Satu akun hanya aktif di satu perangkat: masuk di perangkat lain akan mengeluarkan perangkat yang sebelumnya, dan mengubah kata sandi akan mengeluarkan semua perangkat lain."
+        },
+        {
+          "heading": "3. Produk, harga, dan stok",
+          "body": "Harga dalam Rupiah dan mengikuti yang tampil saat kamu membuat pesanan. Stok bisa berubah kapan saja. Barang yang ada di keranjang belum tentu tersedia sampai pesanan dibuat."
+        },
+        {
+          "heading": "4. Pembayaran",
+          "body": "Pembayaran dilakukan dengan metode yang tersedia saat checkout, misalnya virtual account bank, QRIS, atau bayar di tempat (COD). Pembayaran non-tunai diproses oleh penyedia pembayaran yang bekerja sama dengan kami. Kamu membayar di halaman atau aplikasi bank atau e-wallet, bukan di aplikasi OceanMall, dan OceanMall tidak meminta atau menyimpan nomor kartu maupun rekeningmu.\n\nSetiap pembayaran punya batas waktu yang tertera di detail pesanan. Status pesanan diperbarui otomatis setelah pembayaran diterima. Pesanan yang tidak dibayar sampai batas waktu akan dibatalkan otomatis."
+        },
+        {
+          "heading": "5. Pengiriman",
+          "body": "Kamu memilih kurir dan layanan saat checkout. Ongkos kirim dihitung dari alamat tujuan dan berat barang. Nomor resi muncul di detail pesanan setelah pesanan dikemas, dan kamu bisa melacak pengiriman dari sana. Pengiriman dilakukan oleh kurir pihak ketiga; waktu tiba mengikuti layanan kurir yang dipilih."
+        },
+        {
+          "heading": "6. Pembatalan, pengembalian, dan garansi",
+          "body": "Pembatalan: pesanan yang belum dibayar sampai batas waktu yang tertera di halaman pembayaran dibatalkan otomatis dan stoknya dikembalikan. Selama paket belum dikirim oleh gudang, kamu juga dapat mengajukan pembatalan langsung lewat tombol Batalkan pesanan di halaman detail pesanan, atau menghubungi {{contact}} jika membutuhkan bantuan lebih lanjut.\n\nPengembalian: kalau barang yang kamu terima rusak, salah kirim, atau tidak sesuai deskripsi, ajukan melalui menu Ajukan retur pada halaman detail pesanan atau laporkan lewat {{contact}} paling lambat 2x24 jam setelah paket diterima dengan menyertakan nomor pesanan serta foto/video saat membuka paket. Setelah pengajuan disetujui, kirim barang kembali dalam kondisi dan kemasan semula; ongkos kirim pengembalian untuk kesalahan dari pihak OceanMall kami tanggung. Pengembalian dana atau pengiriman ulang dilakukan paling lambat 14 hari kerja setelah barang kami terima. Perubahan pikiran bukan alasan pengembalian.\n\nGaransi: produk bergaransi mengikuti ketentuan garansi resmi produsen atau distributor yang tertulis di halaman produk. Simpan nota dan kartu garansi; kami membantu mengarahkan klaim ke pusat layanan resmi."
+        },
+        {
+          "heading": "7. Ulasan produk",
+          "body": "Hanya pembeli yang pesanannya sudah diterima yang bisa menulis ulasan. Ulasan ditinjau dulu sebelum tampil, dan setelah tampil bisa dilihat semua pengunjung aplikasi, termasuk yang belum punya akun, dengan nama depan dan nama belakangmu. Tulis dengan sopan dan jujur. Ulasan yang kasar, menyesatkan, atau melanggar hukum akan kami sembunyikan atau hapus. Kalau kamu menemukan ulasan yang tidak pantas, hubungi {{contact}}."
+        },
+        {
+          "heading": "8. Penggunaan aplikasi",
+          "body": "Gunakan aplikasi ini dengan wajar. Jangan mencoba mengakses akun orang lain, mengganggu layanan, atau memakai aplikasi untuk tujuan yang melanggar hukum."
+        },
+        {
+          "heading": "9. Perubahan dan kontak",
+          "body": "Syarat ini bisa diperbarui. Versi terbaru selalu ada di halaman ini, lengkap dengan tanggal pembaruannya. Ada pertanyaan? Hubungi {{contact}}."
+        }
+      ]
+    },
+    "kebijakan-privasi": {
+      "title": "Kebijakan Privasi",
+      "updated": "2026-11-26",
+      "sections": [
+        {
+          "heading": "1. Data yang kami kumpulkan",
+          "body": "Saat kamu memakai OceanMall, kami menyimpan:\n\n• Nama dan email, saat kamu mendaftar.\n• Nomor HP, kalau kamu mengisinya (opsional).\n• Alamat pengiriman yang kamu simpan atau isi saat checkout.\n• Riwayat pesanan dan status pembayaran serta pengirimannya.\n• Ulasan produk yang kamu tulis (bintang, judul, isi, dan apakah kamu merekomendasikan produknya).\n• Penanda akun dan penanda keranjang, supaya keranjangmu tetap tersimpan sebelum dan sesudah masuk."
+        },
+        {
+          "heading": "2. Untuk apa data dipakai",
+          "body": "Data dipakai untuk menjalankan toko: membuat dan mengelola akunmu, memproses pesanan dan pembayaran, mengirim barang, dan memberi tahu status pesananmu. Kami tidak memakai data ini untuk iklan dan tidak menjualnya. Aplikasi ini tidak memuat pelacak iklan atau SDK analitik pihak ketiga."
+        },
+        {
+          "heading": "3. Dengan siapa data dibagikan",
+          "body": "Hanya sejauh yang diperlukan untuk menyelesaikan pesananmu:\n\n• Penyedia pembayaran yang bekerja sama dengan kami menerima data pesanan untuk membuat virtual account atau kode QRIS. Data kartu atau rekeningmu tidak pernah melewati aplikasi ini.\n• Kurir, langsung atau lewat penyedia layanan pengiriman yang bekerja sama dengan kami, menerima nama penerima, nomor HP, dan alamat tujuan untuk mengantar paketmu.\n\nSatu hal lagi bersifat publik: ulasan produk yang sudah disetujui tampil untuk semua pengunjung aplikasi, termasuk yang tanpa akun, bersama nama depan dan nama belakangmu. Data lain di akunmu tidak pernah tampil ke pengguna lain."
+        },
+        {
+          "heading": "4. Keamanan",
+          "body": "Data dikirim lewat koneksi terenkripsi (https). Tanda masuk disimpan di penyimpanan aman perangkatmu, dan kata sandi disimpan dalam bentuk yang tidak bisa dibaca kembali. Kamu juga bisa keluar dari akun kapan saja dari menu Akun."
+        },
+        {
+          "heading": "5. Berapa lama data disimpan",
+          "body": "Data akun (nama, email, nomor HP) dan alamat tersimpan kami simpan selama akunmu aktif, dan dihapus saat kamu menghapus akun dari aplikasi atau situs web.\n\nCatatan pesanan, termasuk nama penerima, nomor HP, alamat pengiriman, dan nilai pembayaran, kami simpan paling lama 10 tahun sejak transaksi, mengikuti kewajiban penyimpanan pembukuan dalam peraturan perpajakan Indonesia, lalu dihapus atau dianonimkan. Catatan ini tetap ada setelah akunmu dihapus, tetapi tidak lagi terhubung ke akun mana pun.\n\nUlasan produk dihapus bersama akunmu. Keranjang yang tidak jadi dibeli dan tanda masuk perangkat dihapus saat kamu keluar atau menghapus akun."
+        },
+        {
+          "heading": "6. Hak dan permintaanmu",
+          "body": "Kamu bisa melihat dan mengubah nama, email, nomor HP, dan alamatmu di menu Akun.\n\nKamu juga bisa menghapus akunmu sendiri, kapan saja, dari aplikasi: buka Akun, pilih Profil & keamanan, lalu Hapus akun, dan konfirmasi dengan kata sandimu. Penghapusan langsung berlaku dan tidak bisa dibatalkan. Yang ikut terhapus: data profil (nama, email, nomor HP), alamat tersimpan, notifikasi, ulasan produk yang kamu tulis, keranjang, dan semua sesi masuk di semua perangkatmu.\n\nRiwayat pesanan tidak ikut terhapus. Nama penerima, nomor HP, alamat pengiriman, dan nilai pesanan tetap kami simpan sebagai catatan transaksi, tetapi tidak lagi terhubung ke akun mana pun. Catatan itu diperlukan untuk pesanan yang masih berjalan, urusan pajak, dan penyelesaian sengketa.\n\nKalau kamu tidak bisa masuk ke akunmu, atau untuk permintaan lain soal datamu, hubungi {{contact}} dan sebutkan email akunmu."
+        },
+        {
+          "heading": "7. Perubahan dan kontak",
+          "body": "Kebijakan ini bisa diperbarui. Versi terbaru selalu ada di halaman ini, lengkap dengan tanggal pembaruannya. Pertanyaan soal data pribadimu? Hubungi {{contact}}."
+        }
+      ]
+    }
+  }
+}

@@ -4,42 +4,64 @@ declare(strict_types=1);
 
 namespace App\Livewire\Shopper;
 
+use Closure;
 use Illuminate\Contracts\View\View;
-use Livewire\Attributes\Computed;
-use Livewire\Attributes\Locked;
-use Livewire\Component;
-use Shopper\Core\Models\Contracts\Order;
-use Shopper\Traits\HandlesAuthorizationExceptions;
+use Shopper\Core\Models\Order;
+use Shopper\Livewire\Components\Orders\OrderCustomer as ShopperOrderCustomer;
 
-final class OrderCustomer extends Component
+/**
+ * Shopper's order customer card. Shopper's shipping-address block stays,
+ * except on orders where a provider panel already shows the destination
+ * (registered by that provider's addon through hideShippingAddressWhen());
+ * the billing address is then shown only when it differs.
+ */
+final class OrderCustomer extends ShopperOrderCustomer
 {
-    use HandlesAuthorizationExceptions;
+    /** @var array<string, Closure(Order): bool> */
+    private static array $shippingAddressShownElsewhere = [];
 
-    #[Locked]
-    public Order $order;
-
-    #[Computed]
-    public function customer(): mixed
+    /**
+     * Keyed so re-registering on every panel resolve (Octane) stays one entry.
+     *
+     * @param  Closure(Order): bool  $callback
+     */
+    public static function hideShippingAddressWhen(string $key, Closure $callback): void
     {
-        $userModel = config('auth.providers.users.model');
-        $customer = null;
+        self::$shippingAddressShownElsewhere[$key] = $callback;
+    }
 
-        if ($this->order->customer_id) {
-            $customer = $userModel::query()
-                ->withCount('orders')
-                ->find($this->order->customer_id);
-        }
-
-        return $customer;
+    public static function flushShippingAddressCallbacks(): void
+    {
+        self::$shippingAddressShownElsewhere = [];
     }
 
     public function render(): View
     {
+        if (! $this->shippingAddressShownElsewhere()) {
+            return parent::render();
+        }
+
         $this->order->loadMissing(['shippingAddress', 'billingAddress']);
 
-        return view('shopper::livewire.components.orders.order-customer', [
-            'shippingAddress' => $this->order->shippingAddress,
-            'billingAddress' => $this->order->billingAddress,
+        $shippingAddress = $this->order->shippingAddress;
+        $billingAddress = $this->order->billingAddress;
+
+        return view('shopper.livewire.order-customer', [
+            'billingAddress' => $billingAddress,
+            'separateBillingAddress' => $billingAddress && (! $shippingAddress || ! $billingAddress->is($shippingAddress))
+                ? $billingAddress
+                : null,
         ]);
+    }
+
+    private function shippingAddressShownElsewhere(): bool
+    {
+        foreach (self::$shippingAddressShownElsewhere as $callback) {
+            if ($callback($this->order)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

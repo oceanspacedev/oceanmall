@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Account\AddressController::index
-* @see app/Http/Controllers/Account/AddressController.php:21
+* @see app/Http/Controllers/Account/AddressController.php:25
 * @route '/account/addresses'
 */
 export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::index
-* @see app/Http/Controllers/Account/AddressController.php:21
+* @see app/Http/Controllers/Account/AddressController.php:25
 * @route '/account/addresses'
 */
 index.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ index.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::index
-* @see app/Http/Controllers/Account/AddressController.php:21
+* @see app/Http/Controllers/Account/AddressController.php:25
 * @route '/account/addresses'
 */
 index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::index
-* @see app/Http/Controllers/Account/AddressController.php:21
+* @see app/Http/Controllers/Account/AddressController.php:25
 * @route '/account/addresses'
 */
 index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::index
-* @see app/Http/Controllers/Account/AddressController.php:21
+* @see app/Http/Controllers/Account/AddressController.php:25
 * @route '/account/addresses'
 */
 const indexForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -55,7 +55,7 @@ const indexForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => (
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::index
-* @see app/Http/Controllers/Account/AddressController.php:21
+* @see app/Http/Controllers/Account/AddressController.php:25
 * @route '/account/addresses'
 */
 indexForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -65,7 +65,7 @@ indexForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::index
-* @see app/Http/Controllers/Account/AddressController.php:21
+* @see app/Http/Controllers/Account/AddressController.php:25
 * @route '/account/addresses'
 */
 indexForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -82,7 +82,7 @@ index.form = indexForm
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::store
-* @see app/Http/Controllers/Account/AddressController.php:42
+* @see app/Http/Controllers/Account/AddressController.php:64
 * @route '/account/addresses'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -97,7 +97,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::store
-* @see app/Http/Controllers/Account/AddressController.php:42
+* @see app/Http/Controllers/Account/AddressController.php:64
 * @route '/account/addresses'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -106,7 +106,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::store
-* @see app/Http/Controllers/Account/AddressController.php:42
+* @see app/Http/Controllers/Account/AddressController.php:64
 * @route '/account/addresses'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -116,7 +116,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::store
-* @see app/Http/Controllers/Account/AddressController.php:42
+* @see app/Http/Controllers/Account/AddressController.php:64
 * @route '/account/addresses'
 */
 const storeForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -126,7 +126,7 @@ const storeForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => 
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::store
-* @see app/Http/Controllers/Account/AddressController.php:42
+* @see app/Http/Controllers/Account/AddressController.php:64
 * @route '/account/addresses'
 */
 storeForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -138,7 +138,7 @@ store.form = storeForm
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::update
-* @see app/Http/Controllers/Account/AddressController.php:56
+* @see app/Http/Controllers/Account/AddressController.php:78
 * @route '/account/addresses/{address}'
 */
 export const update = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -153,7 +153,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::update
-* @see app/Http/Controllers/Account/AddressController.php:56
+* @see app/Http/Controllers/Account/AddressController.php:78
 * @route '/account/addresses/{address}'
 */
 update.url = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -186,7 +186,7 @@ update.url = (args: { address: number | { id: number } } | [address: number | { 
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::update
-* @see app/Http/Controllers/Account/AddressController.php:56
+* @see app/Http/Controllers/Account/AddressController.php:78
 * @route '/account/addresses/{address}'
 */
 update.patch = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -196,7 +196,7 @@ update.patch = (args: { address: number | { id: number } } | [address: number | 
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::update
-* @see app/Http/Controllers/Account/AddressController.php:56
+* @see app/Http/Controllers/Account/AddressController.php:78
 * @route '/account/addresses/{address}'
 */
 const updateForm = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -211,7 +211,7 @@ const updateForm = (args: { address: number | { id: number } } | [address: numbe
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::update
-* @see app/Http/Controllers/Account/AddressController.php:56
+* @see app/Http/Controllers/Account/AddressController.php:78
 * @route '/account/addresses/{address}'
 */
 updateForm.patch = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -228,7 +228,7 @@ update.form = updateForm
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::destroy
-* @see app/Http/Controllers/Account/AddressController.php:72
+* @see app/Http/Controllers/Account/AddressController.php:94
 * @route '/account/addresses/{address}'
 */
 export const destroy = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -243,7 +243,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::destroy
-* @see app/Http/Controllers/Account/AddressController.php:72
+* @see app/Http/Controllers/Account/AddressController.php:94
 * @route '/account/addresses/{address}'
 */
 destroy.url = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -276,7 +276,7 @@ destroy.url = (args: { address: number | { id: number } } | [address: number | {
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::destroy
-* @see app/Http/Controllers/Account/AddressController.php:72
+* @see app/Http/Controllers/Account/AddressController.php:94
 * @route '/account/addresses/{address}'
 */
 destroy.delete = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -286,7 +286,7 @@ destroy.delete = (args: { address: number | { id: number } } | [address: number 
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::destroy
-* @see app/Http/Controllers/Account/AddressController.php:72
+* @see app/Http/Controllers/Account/AddressController.php:94
 * @route '/account/addresses/{address}'
 */
 const destroyForm = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -301,7 +301,7 @@ const destroyForm = (args: { address: number | { id: number } } | [address: numb
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::destroy
-* @see app/Http/Controllers/Account/AddressController.php:72
+* @see app/Http/Controllers/Account/AddressController.php:94
 * @route '/account/addresses/{address}'
 */
 destroyForm.delete = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -318,7 +318,7 @@ destroy.form = destroyForm
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::setDefaultShipping
-* @see app/Http/Controllers/Account/AddressController.php:86
+* @see app/Http/Controllers/Account/AddressController.php:108
 * @route '/account/addresses/{address}/default-shipping'
 */
 export const setDefaultShipping = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -333,7 +333,7 @@ setDefaultShipping.definition = {
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::setDefaultShipping
-* @see app/Http/Controllers/Account/AddressController.php:86
+* @see app/Http/Controllers/Account/AddressController.php:108
 * @route '/account/addresses/{address}/default-shipping'
 */
 setDefaultShipping.url = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -366,7 +366,7 @@ setDefaultShipping.url = (args: { address: number | { id: number } } | [address:
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::setDefaultShipping
-* @see app/Http/Controllers/Account/AddressController.php:86
+* @see app/Http/Controllers/Account/AddressController.php:108
 * @route '/account/addresses/{address}/default-shipping'
 */
 setDefaultShipping.patch = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -376,7 +376,7 @@ setDefaultShipping.patch = (args: { address: number | { id: number } } | [addres
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::setDefaultShipping
-* @see app/Http/Controllers/Account/AddressController.php:86
+* @see app/Http/Controllers/Account/AddressController.php:108
 * @route '/account/addresses/{address}/default-shipping'
 */
 const setDefaultShippingForm = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -391,7 +391,7 @@ const setDefaultShippingForm = (args: { address: number | { id: number } } | [ad
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::setDefaultShipping
-* @see app/Http/Controllers/Account/AddressController.php:86
+* @see app/Http/Controllers/Account/AddressController.php:108
 * @route '/account/addresses/{address}/default-shipping'
 */
 setDefaultShippingForm.patch = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -408,7 +408,7 @@ setDefaultShipping.form = setDefaultShippingForm
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::setDefaultBilling
-* @see app/Http/Controllers/Account/AddressController.php:100
+* @see app/Http/Controllers/Account/AddressController.php:122
 * @route '/account/addresses/{address}/default-billing'
 */
 export const setDefaultBilling = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -423,7 +423,7 @@ setDefaultBilling.definition = {
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::setDefaultBilling
-* @see app/Http/Controllers/Account/AddressController.php:100
+* @see app/Http/Controllers/Account/AddressController.php:122
 * @route '/account/addresses/{address}/default-billing'
 */
 setDefaultBilling.url = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -456,7 +456,7 @@ setDefaultBilling.url = (args: { address: number | { id: number } } | [address: 
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::setDefaultBilling
-* @see app/Http/Controllers/Account/AddressController.php:100
+* @see app/Http/Controllers/Account/AddressController.php:122
 * @route '/account/addresses/{address}/default-billing'
 */
 setDefaultBilling.patch = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -466,7 +466,7 @@ setDefaultBilling.patch = (args: { address: number | { id: number } } | [address
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::setDefaultBilling
-* @see app/Http/Controllers/Account/AddressController.php:100
+* @see app/Http/Controllers/Account/AddressController.php:122
 * @route '/account/addresses/{address}/default-billing'
 */
 const setDefaultBillingForm = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -481,7 +481,7 @@ const setDefaultBillingForm = (args: { address: number | { id: number } } | [add
 
 /**
 * @see \App\Http\Controllers\Account\AddressController::setDefaultBilling
-* @see app/Http/Controllers/Account/AddressController.php:100
+* @see app/Http/Controllers/Account/AddressController.php:122
 * @route '/account/addresses/{address}/default-billing'
 */
 setDefaultBillingForm.patch = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

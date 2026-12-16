@@ -1,0 +1,33 @@
+appId: id.oceanmall.app
+name: L4-018 A Web order is listed and opens in the app
+tags:
+  - launch-critical
+env:
+  ORDER: ORD-20261211-000066
+  TOTAL: Rp1.598.400
+---
+# Precondition: signed in as the Web order's customer and ORDER/TOTAL copied from the Web evidence.
+- launchApp:
+    stopApp: false
+- openLink: 'oceanmall://orders'
+- extendedWaitUntil:
+    visible: 'Pesanan saya'
+    timeout: 60000
+- extendedWaitUntil:
+    visible: '.*000066.*'
+    timeout: 60000
+- assertVisible: '.*Rp1.598.400.*'
+- takeScreenshot: l4-018-app-order-list
+- tapOn: '.*000066.*'
+- extendedWaitUntil:
+    visible: 'Detail pesanan'
+    timeout: 60000
+- scrollUntilVisible:
+    element: 'Total belanja'
+- assertVisible: '${TOTAL}'
+- takeScreenshot: l4-018-app-order-detail
+- scrollUntilVisible:
+    element: 'Info pesanan'
+- assertVisible: '.*000066.*'
+- assertVisible: 'Belum bayar'
+- takeScreenshot: l4-018-app-order-info

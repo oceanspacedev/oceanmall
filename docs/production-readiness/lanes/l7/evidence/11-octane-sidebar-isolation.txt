@@ -1,0 +1,47 @@
+# L7-008 sidebar isolation on one Octane worker (FrankenPHP 1.13.6 / PHP 8.5.13, --workers=1, worker reloaded before each sequence)
+# Measure: links inside the sidebar <nav class="sh-si-nav"> elements only (desktop + mobile), read in Chromium after load.
+# staff-restricted-l7 holds only access_dashboard; admin@oceanmall.test is administrator.
+
+## Upgraded stack (Octane 2.27.0, Shopper 2.12.4, Laravel 13.46.0), port 8171
+staff #1         HTTP 200 | sidebar navs 2 | links per nav 1/1 | /dashboard
+staff #2         HTTP 200 | sidebar navs 2 | links per nav 1/1 | /dashboard
+admin #3         HTTP 200 | sidebar navs 2 | links per nav 19/19 | /dashboard,/products,/products/attributes,/products/tags,/categories,/collections,/brands,/orders,/orders/shipments,/orders/abandoned-carts,/orders/payment-proofs,/orders/returns,/orders/disputes,/orders/allocation-logs,/discounts,/customers,/reviews,/reports/finance,/integrations/csa
+admin #4         HTTP 200 | sidebar navs 2 | links per nav 19/19 | /dashboard,/products,/products/attributes,/products/tags,/categories,/collections,/brands,/orders,/orders/shipments,/orders/abandoned-carts,/orders/payment-proofs,/orders/returns,/orders/disputes,/orders/allocation-logs,/discounts,/customers,/reviews,/reports/finance,/integrations/csa
+staff #5         HTTP 200 | sidebar navs 2 | links per nav 1/1 | /dashboard
+admin #6         HTTP 200 | sidebar navs 2 | links per nav 19/19 | /dashboard,/products,/products/attributes,/products/tags,/categories,/collections,/brands,/orders,/orders/shipments,/orders/abandoned-carts,/orders/payment-proofs,/orders/returns,/orders/disputes,/orders/allocation-logs,/discounts,/customers,/reviews,/reports/finance,/integrations/csa
+staff #7         HTTP 200 | sidebar navs 2 | links per nav 1/1 | /dashboard
+admin #8         HTTP 200 | sidebar navs 2 | links per nav 19/19 | /dashboard,/products,/products/attributes,/products/tags,/categories,/collections,/brands,/orders,/orders/shipments,/orders/abandoned-carts,/orders/payment-proofs,/orders/returns,/orders/disputes,/orders/allocation-logs,/discounts,/customers,/reviews,/reports/finance,/integrations/csa
+staff #9         HTTP 200 | sidebar navs 2 | links per nav 1/1 | /dashboard
+admin #10        HTTP 200 | sidebar navs 2 | links per nav 19/19 | /dashboard,/products,/products/attributes,/products/tags,/categories,/collections,/brands,/orders,/orders/shipments,/orders/abandoned-carts,/orders/payment-proofs,/orders/returns,/orders/disputes,/orders/allocation-logs,/discounts,/customers,/reviews,/reports/finance,/integrations/csa
+staff #11        HTTP 200 | sidebar navs 2 | links per nav 1/1 | /dashboard
+admin #12        HTTP 200 | sidebar navs 2 | links per nav 19/19 | /dashboard,/products,/products/attributes,/products/tags,/categories,/collections,/brands,/orders,/orders/shipments,/orders/abandoned-carts,/orders/payment-proofs,/orders/returns,/orders/disputes,/orders/allocation-logs,/discounts,/customers,/reviews,/reports/finance,/integrations/csa
+
+## Pre-upgrade stack (Octane 2.18.0, Shopper 2.11.0; git archive 56c620e + composer install), port 8172
+staff #1         HTTP 200 | sidebar navs 2 | links per nav 1/1 | /dashboard
+staff #2         HTTP 200 | sidebar navs 2 | links per nav 1/1 | /dashboard
+admin #3         HTTP 200 | sidebar navs 2 | links per nav 19/19 | [full admin list]
+admin #4         HTTP 200 | sidebar navs 2 | links per nav 19/19 | [full admin list]
+staff #5         HTTP 200 | sidebar navs 2 | links per nav 1/1 | /dashboard
+admin #6         HTTP 200 | sidebar navs 2 | links per nav 19/19 | [full admin list]
+staff #7         HTTP 200 | sidebar navs 2 | links per nav 1/1 | /dashboard
+admin #8         HTTP 200 | sidebar navs 2 | links per nav 19/19 | [full admin list]
+staff #9         HTTP 200 | sidebar navs 2 | links per nav 1/1 | /dashboard
+admin #10        HTTP 200 | sidebar navs 2 | links per nav 19/19 | [full admin list]
+staff #11        HTTP 200 | sidebar navs 2 | links per nav 1/1 | /dashboard
+admin #12        HTTP 200 | sidebar navs 2 | links per nav 19/19 | [full admin list]
+
+## Pre-upgrade stack, fresh worker, whole-page link counts (the first agent's measure in 09; dashboard widgets included)
+1-admin {'/orders': 4, '/customers': 2, '/reports/finance': 3}
+2-admin {'/orders': 4, '/customers': 2, '/reports/finance': 3}
+3-staff {'/orders': 2, '/customers': 0, '/reports/finance': 0}
+4-admin {'/orders': 4, '/customers': 2, '/reports/finance': 3}
+
+## Conclusion
+No sidebar state crosses requests on either version. The counts in 09 (orders 2,2,4 / finance 1,0,3) mixed sidebar links with dashboard
+widget links (admins see order and finance widgets, restricted staff do not) and could not be reproduced with either measure.
+
+## Spec e2e/readiness/l7/sidebar.readiness.ts on the upgraded stack (fresh worker)
+Running 1 test using 1 worker
+restricted: [ 1, 1 ] | administrator: [ 19, 19 ]
+  ✓  1 [chromium] › e2e/readiness/l7/sidebar.readiness.ts:23:1 › L7-008 each staff member gets their own sidebar on one worker (3.6s)
+  1 passed (4.0s)

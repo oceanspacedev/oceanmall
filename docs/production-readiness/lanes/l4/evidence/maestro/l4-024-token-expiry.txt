@@ -1,0 +1,93 @@
+== sign in main (fresh mobile token)
+Running on oceanmall_l4
+ > Flow L4 helper sign in as the main customer
+Launch app "id.oceanmall.app" without stopping app... COMPLETED
+Open oceanmall://... COMPLETED
+Assert that "Promo hari ini" is visible... COMPLETED
+Tap on "Akun"... COMPLETED
+Scrolling UP until "Masuk" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... FAILED
+
+No visible element found: "Masuk"
+
+Could not find a visible element matching selector: "Masuk"
+Tip: Try adjusting the following settings to improve detection:
+- `timeout`: current = 20000ms → Increase if you need more time to find the element
+- `speed`: current = 40 (0-100 scale) → Increase for faster scrolling if element is far away
+- `waitToSettleTimeoutMs`: current = Not defined → Set this value (e.g., 500ms) if your UI updates frequently between scrolls
+- `visibilityPercentage`: current = 100% → Lower this value if you want to detect partially visible elements
+- `centerElement`: current = false → Enable if you want the element to be centered after finding it
+
+
+==== Debug output (logs & screenshots) ====
+
+/tmp/l4-token/2026-12-11_185714
+signin_exit=1
+== tokens before revocation
+id,name,created_at,last_used_at
+6,qa-debug,"2026-12-11 09:35:42","2026-12-11 17:06:08"
+12,mobile,"2026-12-11 17:25:13","2026-12-11 18:57:49"
+== PART A: revoke (delete) the mobile token row
+0
+Running on oceanmall_l4
+ > Flow L4-024 A revoked or expired token turns the app guest with no half-signed-in screens
+Launch app "id.oceanmall.app"... COMPLETED
+Open oceanmall://... COMPLETED
+Assert that "Promo hari ini" is visible... COMPLETED
+Tap on "Akun"... COMPLETED
+Assert that "Masuk" is visible... COMPLETED
+Assert that "Daftar" is visible... COMPLETED
+Assert that ".*Buka profil" is not visible... COMPLETED
+Take screenshot l4-024-guest-after-token-tampered... COMPLETED
+revoked_exit=0
+== sign in again for the expiry half
+Running on oceanmall_l4
+ > Flow L4 helper sign in as the main customer
+Launch app "id.oceanmall.app" without stopping app... COMPLETED
+Open oceanmall://... COMPLETED
+Assert that "Promo hari ini" is visible... COMPLETED
+Tap on "Akun"... COMPLETED
+Scrolling UP until "Masuk" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Masuk"... COMPLETED
+Assert that "contoh@email.com" is visible... COMPLETED
+Tap on "contoh@email.com"... COMPLETED
+Input text ${EMAIL}... COMPLETED
+Tap on "Masukkan kata sandi"... COMPLETED
+Input text ${PASSWORD}... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "Masuk", enabled... COMPLETED
+Assert that ".*Buka profil" is visible... COMPLETED
+signin2_exit=0
+== PART B: age the token 200 days (past the 90 day expiry)
+id,name,created_at
+6,qa-debug,"2026-12-11 09:35:42"
+14,mobile,"2026-05-25 11:59:29"
+Running on oceanmall_l4
+ > Flow L4-024 A revoked or expired token turns the app guest with no half-signed-in screens
+Launch app "id.oceanmall.app"... COMPLETED
+Open oceanmall://... COMPLETED
+Assert that "Promo hari ini" is visible... COMPLETED
+Tap on "Akun"... COMPLETED
+Assert that "Masuk" is visible... COMPLETED
+Assert that "Daftar" is visible... COMPLETED
+Assert that ".*Buka profil" is not visible... COMPLETED
+Take screenshot l4-024-guest-after-token-tampered... COMPLETED
+expired_exit=0
+== restore: sign in again, leave the emulator usable
+Running on oceanmall_l4
+ > Flow L4 helper sign in as the main customer
+Launch app "id.oceanmall.app" without stopping app... COMPLETED
+Open oceanmall://... COMPLETED
+Assert that "Promo hari ini" is visible... COMPLETED
+Tap on "Akun"... COMPLETED
+Scrolling UP until "Masuk" is visible with speed 40, visibility percentage 100%, timeout 20000 ms, with centering disabled... COMPLETED
+Tap on "Masuk"... COMPLETED
+Assert that "contoh@email.com" is visible... COMPLETED
+Tap on "contoh@email.com"... COMPLETED
+Input text ${EMAIL}... COMPLETED
+Tap on "Masukkan kata sandi"... COMPLETED
+Input text ${PASSWORD}... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "Masuk", enabled... COMPLETED
+Assert that ".*Buka profil" is visible... COMPLETED
+signin3_exit=0
+token_done

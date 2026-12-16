@@ -1,0 +1,22 @@
+# ReconcileOrderTotalTest against scripts/qa/reconcile.php at 22c3c99 (round 1, before the round-2 change)
+failed: 2 tests, 0 passed, 2 failed
+FAIL test_an_order_whose_tax_mode_the_lines_do_not_prove_is_ambiguous:
+ORDER_TOTAL order ORD-COINCIDE-ADDED: price 19010 but items - discounts + shipping (tax inside the prices) = 19000 [app/Actions/CreateOrder.php:148]
+ORDER_TOTAL order ORD-COINCIDE-NEITHER: price 19005 but items - discounts + shipping (tax inside the prices) = 19000 [app/Actions/CreateOrder.php:148]
+ORDER_TOTAL order ORD-TAX-WITHOUT-LINES: price 116000 but items - discounts + shipping (tax inside the prices) = 111000 [app/Actions/CreateOrder.php:148]
+ORDER_TOTAL order ORD-INSIDE-CHARGED-TWICE: price 133000 but items - discounts + shipping (tax inside the prices) = 122000 [app/Actions/CreateOrder.php:148]
+Failed asserting that two arrays are identical.
+ Array &0 [
+-    0 => 'ORD-COINCIDE-NEITHER',
+-    1 => 'ORD-INSIDE-CHARGED-TWICE',
++    0 => 'ORD-COINCIDE-ADDED',
++    1 => 'ORD-COINCIDE-NEITHER',
++    2 => 'ORD-INSIDE-CHARGED-TWICE',
++    3 => 'ORD-TAX-WITHOUT-LINES',
+ ]
+FAIL test_tax_lines_prove_no_mode_while_a_province_has_its_own_tax_zone:
+Failed asserting that two arrays are identical.
+-Array &0 [
+-    0 => 'ORD-ADDED',
+-]
++Array &0 []

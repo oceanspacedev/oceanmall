@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition } from './../../../../wayfinder'
 /**
 * @see \Livewire\Mechanisms\HandleRequests\HandleRequests::handleUpdate
-* @see vendor/livewire/livewire/src/Mechanisms/HandleRequests/HandleRequests.php:114
+* @see vendor/livewire/livewire/src/Mechanisms/HandleRequests/HandleRequests.php:117
 * @route '/livewire/update'
 */
 export const handleUpdate = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ handleUpdate.definition = {
 
 /**
 * @see \Livewire\Mechanisms\HandleRequests\HandleRequests::handleUpdate
-* @see vendor/livewire/livewire/src/Mechanisms/HandleRequests/HandleRequests.php:114
+* @see vendor/livewire/livewire/src/Mechanisms/HandleRequests/HandleRequests.php:117
 * @route '/livewire/update'
 */
 handleUpdate.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ handleUpdate.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Livewire\Mechanisms\HandleRequests\HandleRequests::handleUpdate
-* @see vendor/livewire/livewire/src/Mechanisms/HandleRequests/HandleRequests.php:114
+* @see vendor/livewire/livewire/src/Mechanisms/HandleRequests/HandleRequests.php:117
 * @route '/livewire/update'
 */
 handleUpdate.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -35,7 +35,7 @@ handleUpdate.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \Livewire\Mechanisms\HandleRequests\HandleRequests::handleUpdate
-* @see vendor/livewire/livewire/src/Mechanisms/HandleRequests/HandleRequests.php:114
+* @see vendor/livewire/livewire/src/Mechanisms/HandleRequests/HandleRequests.php:117
 * @route '/livewire/update'
 */
 const handleUpdateForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -45,7 +45,7 @@ const handleUpdateForm = (options?: RouteQueryOptions): RouteFormDefinition<'pos
 
 /**
 * @see \Livewire\Mechanisms\HandleRequests\HandleRequests::handleUpdate
-* @see vendor/livewire/livewire/src/Mechanisms/HandleRequests/HandleRequests.php:114
+* @see vendor/livewire/livewire/src/Mechanisms/HandleRequests/HandleRequests.php:117
 * @route '/livewire/update'
 */
 handleUpdateForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

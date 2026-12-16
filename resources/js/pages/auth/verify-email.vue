@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Form, Head, Link } from '@inertiajs/vue3';
 import AuthSubmitButton from '@/components/auth/auth-submit-button.vue';
-import { logout } from '@/routes';
+import { dashboard, logout } from '@/routes';
 import { send } from '@/routes/verification';
 
 defineOptions({
@@ -9,6 +9,10 @@ defineOptions({
         title: 'Verifikasi Email',
         description:
             'Cek inbox emailmu dan klik link verifikasi yang kami kirim.',
+        illustration: 'intro-delivery',
+        brandTitle: 'Pastikan info pesanan sampai ke emailmu',
+        brandSubtitle:
+            'Verifikasi email membantu kami mengirim resi, nota, dan pembaruan pengiriman.',
     },
 });
 
@@ -39,8 +43,17 @@ defineProps<{
         />
 
         <Link
+            :href="dashboard.url()"
+            class="cursor-pointer py-2 text-center text-[13px] font-semibold text-[var(--om-navy)]"
+        >
+            Lanjut ke akun dulu
+        </Link>
+
+        <Link
             :href="logout.url()"
-            class="py-2 text-center text-[13px] font-bold text-[var(--om-navy)]"
+            method="post"
+            as="button"
+            class="cursor-pointer py-2 text-center text-[13px] font-bold text-[var(--om-navy)]"
         >
             Keluar
         </Link>

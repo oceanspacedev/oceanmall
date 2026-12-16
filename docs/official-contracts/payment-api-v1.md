@@ -226,8 +226,7 @@ Checked on 14 Desember 2026. None of the following appears on any Payment API pa
 
 ## 10. OceanMall sandbox observations (not official)
 
-Source: `docs/production-readiness/lanes/l1/komerce-coverage.md` and its evidence folder, run on
-11 Desember 2026 against the sandbox, unless noted. Sandbox behaviour may differ in production.
+Observed against the Komerce sandbox on 11 Desember 2026, unless noted. Sandbox behaviour may differ in production.
 
 | Observation | Detail |
 |---|---|

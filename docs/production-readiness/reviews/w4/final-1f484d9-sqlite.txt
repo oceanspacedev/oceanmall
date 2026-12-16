@@ -1,2 +1,0 @@
-{"tool":"phpunit","result":"passed","tests":2328,"passed":2302,"assertions":18106,"duration_ms":210168,"skipped":26}
-sqlite exit 0

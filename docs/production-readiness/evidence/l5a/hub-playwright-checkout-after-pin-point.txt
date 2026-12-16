@@ -1,6 +1,0 @@
-
-Running 1 test using 1 worker
-
-  ✓  1 [chromium] › e2e/cart-checkout.spec.ts:60:5 › TC-UI-CART — Cart & checkout (browser) › TC-UI-CHK-001 checkout address + rates happy path @smoke (5.7s)
-
-  1 passed (6.8s)

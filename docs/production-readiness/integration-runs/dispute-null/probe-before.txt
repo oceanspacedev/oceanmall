@@ -1,8 +1,0 @@
-panel amount=NULL   shown="Nominal: Rp 0"                               one-click-refund=150000   payment_status=refunded           dispute.amount=NULL
-panel amount=0      shown="Nominal: Rp 0"                               one-click-refund=1        payment_status=partially_refunded dispute.amount=0
-panel amount=-1     shown="Nominal: -Rp 1"                              one-click-refund=1        payment_status=partially_refunded dispute.amount=-1
-panel amount=150000 shown="Nominal: Rp 150.000"                         one-click-refund=150000   payment_status=refunded           dispute.amount=150000
-queue amount=NULL   shown="(blank)"                                     one-click-refund=150000   payment_status=refunded           dispute.amount=NULL
-queue amount=0      shown="Rp 0"                                        one-click-refund=1        payment_status=partially_refunded dispute.amount=0
-queue amount=-1     shown="-Rp 1"                                       one-click-refund=1        payment_status=partially_refunded dispute.amount=-1
-queue amount=150000 shown="Rp 150.000"                                  one-click-refund=150000   payment_status=refunded           dispute.amount=150000

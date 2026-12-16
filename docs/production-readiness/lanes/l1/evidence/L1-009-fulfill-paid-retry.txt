@@ -1,2 +1,0 @@
-$ php artisan shipping:fulfill-paid   (2026-12-11 12:53:58)
-Fulfilled 1 paid shipment(s); 0 failed; 0 left to staff.

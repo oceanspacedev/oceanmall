@@ -1,8 +1,0 @@
-# L6-06  2026-12-11T06:49:26Z
-# commit 80983cb
-# database oceanmall_l6_probe (PostgreSQL 17, container oceanmall-qa-pg), cache redis, app http://127.0.0.1:8168, fake Komerce http://127.0.0.1:8169
-
-13:49:28.514  one prepared checkout, two place-order requests fire together
-    first: {"http":201,"order":"ORD-20261211-000096","message":null}
-    second: {"http":409,"order":null,"message":"Checkout sedang diproses."}
-13:49:30.524  stock of product 159 after: 4 (was 5)

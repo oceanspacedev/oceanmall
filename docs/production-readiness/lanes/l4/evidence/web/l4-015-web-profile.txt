@@ -1,6 +1,0 @@
-
-Running 1 test using 1 worker
-
-  ✓  1 [chromium] › e2e/readiness/l4/web-profile-consistency.readiness.ts:21:1 › L4-015 the Web profile shows the name and phone edited in the app (1.3s)
-
-  1 passed (1.6s)

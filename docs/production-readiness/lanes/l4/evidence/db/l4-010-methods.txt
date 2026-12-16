@@ -1,6 +1,0 @@
-# L4-010 one order per payment method (Maestro 05-buy-now-pay); BCA = ORD-20261211-000051 (L4-009), BRI = ORD-20261211-000052
-13:53:12 Mandiri Virtual Account -> exit=0; newest order: ORD-20261211-000055 komerce-va-mandiri 100000 pending tx=pending
-13:54:05 BNI Virtual Account -> exit=0; newest order: ORD-20261211-000056 komerce-va-bni 100000 pending tx=none
-13:55:12 Permata Virtual Account -> exit=0; newest order: ORD-20261211-000057 komerce-va-permata 100000 pending tx=pending
-13:56:09 BSI Virtual Account -> exit=0; newest order: ORD-20261211-000058 komerce-va-bsi 100000 pending tx=pending
-13:57:20 CIMB Niaga Virtual Account -> exit=0; newest order: ORD-20261211-000059 komerce-va-cimb 100000 pending tx=pending

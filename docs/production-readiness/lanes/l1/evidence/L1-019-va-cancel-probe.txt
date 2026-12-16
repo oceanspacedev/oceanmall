@@ -1,7 +1,0 @@
-payment base host: api-sandbox.collaborator.komerce.id/user
-GET  /api/v1/user/payment/status/{id} -> 200 {"status":"PENDING","meta":{"message":"success get payment","code":200,"status":"success"}}
-POST /api/v1/user/payment/cancel -> 404 404 page not found
-POST /api/v1/user/payment/cancel/{id} -> 404 404 page not found
-PUT /api/v1/user/payment/cancel/{id} -> 404 404 page not found
-POST /api/v1/user/payment/{id}/cancel -> 404 404 page not found
-GET  status again -> 429 null

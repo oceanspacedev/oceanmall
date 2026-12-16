@@ -2,6 +2,7 @@
 .DS_Store
 .env
 .env.backup
+.env.*.bak
 .env.production
 .phpactor.json
 .phpunit.result.cache
@@ -37,3 +38,5 @@ frankenphp-worker.php
 /storage/media-library
 graphify-out/
 **/graphify-out/
+/.claude/launch.json
+/mobile/store/video/

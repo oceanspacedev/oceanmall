@@ -1,2 +1,0 @@
-cart_id,coupon_code,line_id,purchasable_type,purchasable_id,quantity,unit_price_amount
-17,,21,product,4,1,104000

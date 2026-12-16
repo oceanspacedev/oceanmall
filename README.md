@@ -40,11 +40,13 @@ Platform e-commerce full-stack berbasis **Laravel 13** + **Shopper 2.11** (Filam
 ### Cara Cepat
 
 ```bash
-git clone --branch staging https://github.com/oceanspacedev/oceanmall.git
+git clone https://github.com/oceanspacedev/oceanmall.git
 cd oceanmall
 composer run setup
 php artisan db:seed
 ```
+
+> **Alur Branch:** `main` adalah branch default/production. Seluruh pengembangan masuk ke `staging` terlebih dahulu, lalu dirilis ke `main` melalui Pull Request (`staging` → `main`).
 
 ### Atau Langkah Manual
 
@@ -147,7 +149,7 @@ Panduan lengkap konfigurasi `.env`, database, object storage, jadwal Artisan, da
 | `npm run test:e2e:a11y` | Audit aksesibilitas Axe (`e2e/a11y.spec.ts`) |
 | `npm run qa:http` / `npm run qa:full` | Skrip QA HTTP storefront & regresi penuh |
 
-**CI GitHub Actions** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) otomatis menjalankan 4 job pada setiap PR dan push ke `staging`:
+**CI GitHub Actions** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) otomatis menjalankan 4 job pada setiap PR dan push ke `main` / `staging`:
 1. `Web` — ESLint, JS unit tests, Vite build, PHPUnit (SQLite)
 2. `Web PHPUnit (PostgreSQL 17)`
 3. `Web PHPUnit (MySQL 8.4)` — termasuk row-lock concurrency race replays (`OCEANMALL_PG_CONCURRENCY_TEST=1`)

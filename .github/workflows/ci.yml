@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [staging]
+    branches: [main, staging]
 
 permissions:
   contents: read

@@ -159,10 +159,10 @@
           "resizeMode": "contain",
           "backgroundColor": "#0a2a6b",
           "android": {
-            "image": "./assets/images/logo-mark-white.png",
-            "imageWidth": 160,
+            "image": "./assets/images/splash-icon.png",
+            "imageWidth": 144,
             "dark": {
-              "image": "./assets/images/logo-mark-white.png",
+              "image": "./assets/images/splash-icon.png",
               "backgroundColor": "#0a2a6b"
             }
           }

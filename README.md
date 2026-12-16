@@ -1,6 +1,6 @@
 # OceanMall
 
-Platform e-commerce full-stack berbasis **Laravel 13** + **Shopper 2.11** (Filament/Livewire) dengan storefront **Inertia.js 3 + Vue 3**, Customer REST API (`/api/v1` Sanctum), aplikasi mobile **Expo** (`mobile/`), dan ekosistem integrasi pembayaran, pengiriman, serta **CSA ERP** yang modular (*plug-and-play*).
+Platform e-commerce full-stack berbasis **Laravel 13** + **Shopper 2.12** (Filament/Livewire) dengan storefront **Inertia.js 3 + Vue 3**, Customer REST API (`/api/v1` Sanctum), aplikasi mobile **Expo** (`mobile/`), dan ekosistem integrasi pembayaran, pengiriman, serta **CSA ERP** yang modular (*plug-and-play*).
 
 ---
 
@@ -8,7 +8,7 @@ Platform e-commerce full-stack berbasis **Laravel 13** + **Shopper 2.11** (Filam
 
 | Layer | Teknologi |
 | --- | --- |
-| **Backend** | PHP **8.4**, Laravel **13.8+**, Shopper **2.11**, Laravel Fortify (auth + 2FA), Laravel Sanctum (`/api/v1`) |
+| **Backend** | PHP **8.4**, Laravel **13.8+**, Shopper **2.12.4**, Laravel Fortify (auth + 2FA), Laravel Sanctum (`/api/v1`) |
 | **Storefront Web** | Inertia.js 3, Vue 3, TypeScript, Tailwind CSS 4, Vite 8, Laravel Wayfinder, Reka UI, PWA (`vite-plugin-pwa`) |
 | **Admin Panel** | Shopper + Filament / Livewire di `/cpanel` (prefix via `SHOPPER_PREFIX`) |
 | **Mobile App** | Expo Router + React Native + NativeWind + React Native Reusables di [`mobile/`](mobile/README.md) |

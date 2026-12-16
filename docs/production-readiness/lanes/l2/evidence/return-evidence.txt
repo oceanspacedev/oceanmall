@@ -1,8 +1,0 @@
-    Error: expect(locator).toBeVisible() failed
-      - waiting for getByLabel('Bukti retur (opsional)')
-  ✓  1 [chromium] › e2e/readiness/l2/return-evidence.readiness.ts:10:1 › L2-010 customer attaches evidence to a partial return (2.5s)
-  1 passed (3.2s)
-    Locator: getByRole('link', { name: 'Bukti retur 1', exact: true })
-  ✓  1 [chromium] › e2e/readiness/l2/return-evidence.readiness.ts:29:1 › L2-010 staff opens the evidence on order detail (2.0s)
-  1 passed (3.0s)
-Both authenticated download routes returned the exact uploaded PNG bytes.

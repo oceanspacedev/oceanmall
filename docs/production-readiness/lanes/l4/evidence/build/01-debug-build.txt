@@ -1,7 +1,0 @@
-# Debug build, 2026-12-11T05:17:24Z
-cmd: ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a
-BUILD SUCCESSFUL in 5m 16s
-449 actionable tasks: 449 executed
-exit=0
-apk: 84899246 bytes
-Success

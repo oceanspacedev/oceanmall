@@ -1,3 +1,0 @@
-app address visible on web: Jl. Senopati No. 10 RT 01/RW 02
-web address visible on web: Jl. Web Agreement L4 No. 2
-The Android side must show the Web address in Daftar alamat; pair this file with the app screenshot/db row.

@@ -169,7 +169,7 @@ app/
 ├── Payment/ & Shipping/     # Kontrak driver netral, ActiveProvider, ShippingCapabilities, PaymentActions
 config/shopper/              # Konfigurasi Shopper & saklar operator driver
 docs/                        # Panduan deployment, integrasi, kontrak resmi API, & QA
-e2e/                         # Playwright E2E, mobile, a11y, & readiness tests
+e2e/                         # Playwright E2E, mobile, & a11y tests
 mobile/                      # Aplikasi mobile Expo (iOS & Android)
 patches/                     # Composer patches (IDR zero-decimal, Wayfinder, Shopper fixes)
 resources/js/                # Storefront Vue 3 + Inertia + TypeScript

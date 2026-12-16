@@ -1,8 +1,0 @@
-First sweep 2026-12-11 13:36-13:37 (test stopped at the CIMB cancel, which hit the route's throttle:10,1). Per order, from the database:
-komerce-va-bri ORD-20261211-000064 cancelled/voided va=1495750108465460 transactions=1
-komerce-va-mandiri ORD-20261211-000065 cancelled/voided va=8509750103384833 transactions=1
-komerce-va-bni ORD-20261211-000066 cancelled/voided va=(none) transactions=0
-komerce-va-permata ORD-20261211-000067 cancelled/voided va=7663501098689139 transactions=1
-komerce-va-bsi ORD-20261211-000068 cancelled/voided va=1026501093845266 transactions=1
-komerce-va-cimb ORD-20261211-000069 new/pending va=2211501054883888 transactions=1
-BNI create: HTTP 500 {"meta":{"message":"Payment service is temporarily unavailable. Please try again later"}} (laravel.log 13:36:58, also 13:10:12 for ORD-20261211-000056)

@@ -1,2 +1,0 @@
-id,first_name,last_name,street_address,shipping_default
-197,Rani,Android,"Jl. Senopati No. 10 RT 01/RW 02",1

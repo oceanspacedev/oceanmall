@@ -1,4 +1,0 @@
-# D-FV-001 before the fix: tests/Feature/Shop/TotalTaxLabelTest.php with the old page's total label (shop.tax_label) in place of totalTaxLabel
-failed tests 3 passed 1 failed 2
-test_the_total_label_matches_the_tax_inside_the_total with data set "PPN 11% exclusive" -> Property [shop.tax_label] does not match the expected value. Failed asserting that two strings are identical. --- Expected +++ Actual @@ @@ -'termasuk pajak' +'belum pajak'
-test_the_total_label_matches_the_tax_inside_the_total with data set "no tax zone" -> Property [shop.tax_label] does not match the expected value. Failed asserting that two strings are identical. --- Expected +++ Actual @@ @@ -'' +'belum pajak'

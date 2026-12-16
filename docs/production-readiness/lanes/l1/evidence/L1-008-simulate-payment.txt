@@ -1,3 +1,0 @@
-$ php artisan komerce:simulate-payment ORD-20261211-000052   (2026-12-11 12:41:35)
-Result: handled
-Order ORD-20261211-000052: payment=paid, status=processing

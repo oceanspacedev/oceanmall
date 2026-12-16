@@ -96,5 +96,5 @@ Sumber: halaman muka https://rajaongkir.com/docs dan halaman di bawah
 
 ## Dokumen terkait
 
-- Rencana historis per 12 Agustus 2026 (bagian `API-PY-004` dan `CON-014` masih mengasumsikan cancel Payment dan status `CANCELED` yang belum dikonfirmasi) — [komerce-rajaongkir-goal-loop.md](../chain-of-truth/komerce-rajaongkir-goal-loop.md)
-- Bukti run sandbox 11 Desember 2026: [komerce-coverage.md](../production-readiness/lanes/l1/komerce-coverage.md)
+- Panduan konfigurasi lengkap modul Komerce & provider lain: [integrations.md](../integrations.md)
+- Panduan operasional production & jadwal command: [deployment.md](../deployment.md)

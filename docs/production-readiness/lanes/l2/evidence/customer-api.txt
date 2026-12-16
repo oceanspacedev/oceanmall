@@ -1,5 +1,0 @@
-{"number":"ORD-20261211-000051","status":"completed","payment_status":"paid","shipping_status":"delivered","total":289000,"refunded":0,"invoice":"INV-202612-00001","proofs":[],"returns":["rejected"]}
-{"number":"ORD-20261211-000052","status":"completed","payment_status":"refunded","shipping_status":"partially_returned","total":573000,"refunded":573000,"invoice":"INV-202612-00002","proofs":["approved","rejected"],"returns":["restocked"]}
-ORD-20261211-000055 404
-{"number":"ORD-20261211-000056","status":"processing","payment_status":"partially_refunded","shipping_status":"unfulfilled","total":266100,"refunded":10000,"invoice":"INV-202612-00005","proofs":["pending","approved"],"returns":[]}
-{"number":"ORD-20261211-000057","status":"cancelled","payment_status":"voided","shipping_status":"shipped","total":261100,"refunded":0,"invoice":null,"proofs":[],"returns":[]}

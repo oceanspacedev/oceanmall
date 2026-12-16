@@ -1,9 +1,0 @@
-Order ORD-20261211-000057 was cancelled by support after a real Komerce booking. The sandbox returned Batal and the order list displayed both Dibatalkan and Dalam pengiriman before the fix.
-    Locator:  getByRole('listitem').filter({ hasText: 'ORD-20261211-000057' }).getByText('Dalam pengiriman', { exact: true })
-    Expected: 0
-    Received: 1
-      - waiting for getByRole('listitem').filter({ hasText: 'ORD-20261211-000057' }).getByText('Dalam pengiriman', { exact: true })
-    > 10 |     await expect(order.getByText('Dalam pengiriman', { exact: true })).toHaveCount(0);
-  1 failed
-After the fix, the order list showed the cancellation without an in-transit label.
-  ✓  1 [chromium] › e2e/readiness/l2/cancelled-order.readiness.ts:4:1 › L2-016 shows cancellation first when the order retains a shipping status (2.6s)

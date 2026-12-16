@@ -1,8 +1,0 @@
-# L4-005 tokens of user 103 after the corrected Maestro 03-sign-out-in, 2026-12-11 13:16:17 WIB
-before the run: token id 2 (13:14:13)
-id|name|tokenable_id|created_at|last_used_at
-3|mobile|103|2026-12-11 13:16:10|2026-12-11 13:16:14
-requests:
- 2026-12-11 13:15:14 /api/v1/auth/logout .. ~ 505.41ms
- 2026-12-11 13:15:48 /api/v1/auth/login .. ~ 0.11ms
- 2026-12-11 13:16:10 /api/v1/auth/login .. ~ 0.12ms

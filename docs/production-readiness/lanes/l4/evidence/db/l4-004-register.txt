@@ -1,9 +1,0 @@
-# L4-004 after app registration (Maestro 02-register) and the Web verify link, 2026-12-11 13:05:05 WIB
-id|email|first_name|last_name|phone_number|email_verified_at|created_at
-103|l4qa.register1@gmail.com|RRani|Android|081234567801|2026-12-11 13:04:56|2026-12-11 13:03:45
-role
-user
-name|tokenable_id|created_at|last_used_at
-mobile|103|2026-12-11 13:03:45|2026-12-11 13:03:58
-verification mail (MAIL_MAILER=log):
-68:To: l4qa.register1@gmail.com

@@ -373,9 +373,8 @@ Checked on 14 Desember 2026.
 
 ## 15. OceanMall sandbox observations (not official)
 
-Source: `docs/production-readiness/lanes/l1/komerce-coverage.md` and its evidence folder (run of
-11 Desember 2026), the curl run against the sandbox of 14 December 2026 (pickup branches, pickup
-cutoff, tracking), and comments in `app/Integrations/Komerce/` where noted. Sandbox behaviour may
+Observed against the Komerce sandbox on 11 Desember 2026 and 14 December 2026 (pickup branches, pickup
+cutoff, tracking), plus comments in `app/Integrations/Komerce/` where noted. Sandbox behaviour may
 differ in production.
 
 | Observation | Detail |

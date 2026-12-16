@@ -1,9 +1,0 @@
-id,email,first_name,last_name,email_verified_at
-103,l4qa.register1@gmail.com,Rani,Android,"2026-12-11 13:04:56"
-104,l4qa.password1@gmail.com,Pass,Change,"2026-12-11 14:56:54"
-105,l4qa.delete1@gmail.com,Delete,Me,"2026-12-11 14:56:55"
-id,number,customer_id,status,payment_status,price_amount
-67,ORD-20261211-000067,105,cancelled,voided,115000
-id,tokenable_id,name,last_used_at,created_at
-6,103,qa-debug,"2026-12-11 17:06:08","2026-12-11 09:35:42"
-9,105,mobile,"2026-12-11 17:07:21","2026-12-11 17:07:16"

@@ -1,3 +1,0 @@
-# php -d memory_limit=1G vendor/bin/phpunit (SQLite, full suite) at 74d4f5d, plus a comment-only test docblock edit
-{"tool":"phpunit","result":"passed","tests":1632,"passed":1632,"assertions":12444,"duration_ms":135027}
-exit 0

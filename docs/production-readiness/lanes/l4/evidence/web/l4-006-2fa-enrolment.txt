@@ -1,6 +1,0 @@
-
-Running 1 test using 1 worker
-
-  ✓  1 [chromium] › e2e/readiness/l4/web-2fa-enrolment.readiness.ts:56:1 › L4-006 enable two-step verification on the Web and keep the secret for the app test (3.4s)
-
-  1 passed (4.0s)

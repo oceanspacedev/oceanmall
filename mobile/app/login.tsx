@@ -138,13 +138,6 @@ export default function LoginScreen() {
           onPress={() => void submit()}>
           <Text className="font-bold">Masuk</Text>
         </Button>
-        {!ready && !busy ? (
-          <Text className="mt-2 text-center text-[12px] text-muted-foreground">
-            {needsCode
-              ? 'Isi kode verifikasi dua langkah untuk masuk'
-              : 'Isi email dan kata sandi untuk masuk'}
-          </Text>
-        ) : null}
       </View>
 
       <Pressable

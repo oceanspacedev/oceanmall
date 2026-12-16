@@ -19,22 +19,19 @@ import {
   type Collection,
   type Product,
 } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
 import { discountPercent, mediaUrl } from '@/lib/format';
 import { useNetwork } from '@/lib/network';
-import { getSecureItem, setSecureItem } from '@/lib/storage';
 import { COLORS } from '@/lib/theme';
 import { useRefresh } from '@/lib/use-refresh';
 import { cn } from '@/lib/utils';
-import { Link, useFocusEffect, useRouter, useScrollToTop } from 'expo-router';
-import { Grid3x3, UserRound, X } from 'lucide-react-native';
+import { Link, useFocusEffect, useScrollToTop } from 'expo-router';
+import { Grid3x3 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   AppState,
   NativeScrollEvent,
   NativeSyntheticEvent,
-  Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -50,7 +47,6 @@ const BANNER_INTERVAL_MS = 4000;
 /** After the user touches the banner, autoplay waits at least this long before moving it. */
 const BANNER_IDLE_MS = 2500;
 const MAX_CATEGORY_TILES = 8;
-const NUDGE_KEY = 'oceanmall.home-nudge-dismissed';
 /** Beranda data older than this is quietly reloaded when the tab regains focus or the app resumes. */
 const HOME_STALE_MS = 5 * 60 * 1000;
 
@@ -101,35 +97,6 @@ function HomeSkeleton() {
       <View className="mt-3 px-3">
         <ProductGridSkeleton count={4} />
       </View>
-    </View>
-  );
-}
-
-/** "Masuk untuk ..." strip for signed-out visitors. Dismissing it is remembered. */
-function GuestStrip({ onDismiss }: { onDismiss: () => void }) {
-  const router = useRouter();
-
-  return (
-    <View className="min-h-11 flex-row items-center gap-2 bg-om-navy-soft pl-4 pr-1">
-      <Icon as={UserRound} size={16} color={COLORS.navy} />
-      <Text className="flex-1 py-1.5 text-[12px] leading-4">
-        Masuk untuk lacak pesanan & checkout lebih cepat
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Masuk"
-        hitSlop={{ top: 4, bottom: 4 }}
-        onPress={() => router.push('/login')}
-        className="min-h-11 justify-center px-2 active:opacity-70">
-        <Text className="text-[12px] font-bold text-om-navy">Masuk</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Tutup"
-        onPress={onDismiss}
-        className="size-11 items-center justify-center active:opacity-70">
-        <Icon as={X} size={14} color={COLORS.slate} />
-      </Pressable>
     </View>
   );
 }
@@ -370,7 +337,6 @@ function BrandRail({ brands }: { brands: Brand[] }) {
 }
 
 export default function HomeScreen() {
-  const { user, sessionPending } = useAuth();
   const { offline } = useNetwork();
   const scrollRef = useRef<ScrollView>(null);
   const [featured, setFeatured] = useState<Product[]>([]);
@@ -380,9 +346,6 @@ export default function HomeScreen() {
   const [brands, setBrands] = useState<Brand[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  // null until the stored choice has been read, so the strip never flashes before it is hidden.
-  const [nudgeDismissed, setNudgeDismissed] = useState<boolean | null>(null);
-
   // Time of the last successful load (0 = never), the request in flight, and whether that request
   // is a background refresh whose failure should keep the screen as it is.
   const loadedAt = useRef(0);
@@ -462,30 +425,6 @@ export default function HomeScreen() {
     }
   }, [offline, load]);
 
-  useEffect(() => {
-    let active = true;
-    getSecureItem(NUDGE_KEY)
-      .then((value) => {
-        if (active) {
-          setNudgeDismissed(value === '1');
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setNudgeDismissed(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  function dismissNudge() {
-    setNudgeDismissed(true);
-    void setSecureItem(NUDGE_KEY, '1').catch(() => undefined);
-  }
-
   // The search pill rotates through hints taken from the real categories.
   const hints = useMemo(
     () => [
@@ -501,8 +440,6 @@ export default function HomeScreen() {
     collections.length === 0 &&
     categories.length === 0 &&
     brands.length === 0;
-  const showNudge = !user && !sessionPending && nudgeDismissed === false;
-
   // maxOff is the best discount among today's promo products (the API has no promo end time, so
   // there is deliberately no countdown).
   const maxOff = promo.reduce(
@@ -521,8 +458,6 @@ export default function HomeScreen() {
         className="flex-1 bg-om-surface"
         contentContainerClassName={empty ? 'grow' : 'pb-6'}
         refreshControl={<BrandRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
-        {showNudge ? <GuestStrip onDismiss={dismissNudge} /> : null}
-
         {empty && error ? (
           <EmptyState
             layout="content"

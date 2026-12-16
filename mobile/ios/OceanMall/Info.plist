@@ -57,6 +57,8 @@
 	<string>OceanMall memakai kamera untuk memotret barang saat kamu mengajukan retur.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>OceanMall memakai Face ID untuk membuka data masuk yang tersimpan di perangkat ini.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>OceanMall terhubung ke server di jaringan lokal saat pengujian.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>OceanMall menyimpan gambar QRIS ke Foto saat kamu memilih Simpan Gambar.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

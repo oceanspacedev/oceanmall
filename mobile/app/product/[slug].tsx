@@ -45,7 +45,6 @@ import {
   Flag,
   PackageCheck,
   Share2,
-  ShieldCheck,
   Star,
   Truck,
 } from 'lucide-react-native';
@@ -516,10 +515,6 @@ export default function ProductScreen() {
               ) : stock !== null ? (
                 <Text className="text-[12px] text-muted-foreground">Stok {stock}</Text>
               ) : null}
-            </View>
-            <View className="mt-2 flex-row items-center gap-1.5">
-              <Icon as={ShieldCheck} size={14} className="text-om-navy" />
-              <Text className="text-[12px] font-semibold text-om-navy">OceanMall Resmi</Text>
             </View>
           </View>
 

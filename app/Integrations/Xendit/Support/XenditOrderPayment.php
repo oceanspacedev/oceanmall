@@ -125,16 +125,43 @@ final class XenditOrderPayment
     }
 
     /**
-     * Whether an invoice's external_id was issued for this order.
+     * Whether an invoice was issued for this order: its external_id is the
+     * order's number, or that number plus "-{attempt}", and the order id
+     * the invoice was created with (metadata.order_id) is not another order's.
+     *
+     * An order the 2026_12_17_000100 migration renumbered keeps the invoices
+     * issued under the number it had (sh_orders.renumbered_from). The order
+     * that kept that number has the same external_ids, so an invoice matching
+     * the old number or its "-{attempt}" retry format counts only when its
+     * metadata.order_id names this order.
+     *
+     * @param  array<string, mixed>  $invoice  the invoice as the Xendit API returned it
      */
-    public static function belongsTo(Order $order, mixed $externalId): bool
+    public static function belongsTo(Order $order, array $invoice): bool
     {
+        $externalId = $invoice['external_id'] ?? null;
+        $createdFor = data_get($invoice, 'metadata.order_id');
+        $createdFor = is_scalar($createdFor) ? (string) $createdFor : null;
+
         if (! is_string($externalId) || $externalId === '') {
             return false;
         }
 
-        $number = (string) $order->number;
+        if ($createdFor !== null && $createdFor !== (string) $order->id) {
+            return false;
+        }
 
+        $previous = $order->getAttribute('renumbered_from');
+
+        if (is_string($previous) && $previous !== '' && self::issuedUnder($previous, $externalId)) {
+            return $createdFor !== null;
+        }
+
+        return self::issuedUnder((string) $order->number, $externalId);
+    }
+
+    private static function issuedUnder(string $number, string $externalId): bool
+    {
         return $externalId === $number
             || preg_match('/^'.preg_quote($number, '/').'-\d+$/', $externalId) === 1;
     }

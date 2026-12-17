@@ -57,6 +57,7 @@ trait FakesXendit
                     'currency' => $data['currency'] ?? 'IDR',
                     'invoice_url' => 'https://checkout-staging.xendit.co/web/'.$id,
                     'expiry_date' => now()->addSeconds((int) ($data['invoice_duration'] ?? 86400))->toIso8601String(),
+                    'metadata' => $data['metadata'] ?? null,
                 ];
 
                 return Http::response($this->xenditInvoices[$id]);
@@ -126,10 +127,10 @@ trait FakesXendit
      *
      * @param  array<string, mixed>  $state  metadata.xendit overrides
      */
-    protected function xenditOrder(string $invoiceId = 'inv_1', int $amount = 150000, array $state = []): Order
+    protected function xenditOrder(string $invoiceId = 'inv_1', int $amount = 150000, array $state = [], string $number = 'ORD-1001'): Order
     {
         $order = Order::factory()->create([
-            'number' => 'ORD-1001',
+            'number' => $number,
             'price_amount' => $amount,
             'currency_code' => 'IDR',
             'status' => OrderStatus::New,
@@ -138,7 +139,7 @@ trait FakesXendit
             'customer_id' => User::factory()->create()->id,
             'metadata' => json_encode(['xendit' => [
                 'invoice_id' => $invoiceId,
-                'external_id' => 'ORD-1001',
+                'external_id' => $number,
                 'invoice_url' => 'https://checkout-staging.xendit.co/web/'.$invoiceId,
                 'expiry_date' => now()->addDay()->toIso8601String(),
                 'status' => 'PENDING',

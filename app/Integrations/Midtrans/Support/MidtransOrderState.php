@@ -144,9 +144,14 @@ final class MidtransOrderState
         return is_string($reference) && $reference !== '' ? $reference : null;
     }
 
+    public static function normalizeBase(string $orderNumber): string
+    {
+        return preg_replace('/[^A-Za-z0-9\-_.]/', '-', $orderNumber) ?? '';
+    }
+
     public static function orderIdFor(Order $order, int $attempt): string
     {
-        $base = preg_replace('/[^A-Za-z0-9\-_.]/', '-', (string) $order->number) ?? '';
+        $base = self::normalizeBase((string) $order->number);
         $base = $base !== '' ? $base : 'order-'.$order->id;
         $suffix = $attempt > 1 ? '~'.$attempt : '';
 

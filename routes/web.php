@@ -96,9 +96,13 @@ Route::get('email/verify/{id}/{hash}', VerifyEmailLinkController::class)
     ->middleware(['signed', 'throttle:web-verify-email'])
     ->whereNumber('id')
     ->name('verification.verify');
-Route::get('orders/{order:number}/invoice/signed', [OrderInvoiceController::class, 'signedCustomer'])
+Route::get('orders/id/{order}/invoice/signed', [OrderInvoiceController::class, 'signedCustomerById'])
+    ->whereNumber('order')
     ->middleware(['signed', 'throttle:web-signed-invoice'])
     ->name('orders.invoice.signed');
+Route::get('orders/{number}/invoice/signed', [OrderInvoiceController::class, 'signedCustomer'])
+    ->middleware(['signed', 'throttle:web-signed-invoice'])
+    ->name('orders.invoice.signed.legacy');
 Route::get('categories', [CategoryController::class, 'index'])->name('shop.categories');
 Route::get('categories/{category:slug}', [CategoryController::class, 'show'])->name('shop.category');
 Route::get('collections/{collection:slug}', [CollectionController::class, 'show'])->name('shop.collection');

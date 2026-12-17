@@ -493,7 +493,7 @@ $retryOrder = Order::factory()->create([
     'currency_code' => 'IDR',
     'price_amount' => 50000,
     'payment_method_id' => PaymentMethod::query()->where('slug', 'komerce-qris')->value('id'),
-    'number' => 'ORD-UAT-RETRY-'.now()->format('His'),
+    'number' => 'ORD-UAT-RETRY-'.now()->format('YmdHis'),
 ]);
 PaymentTransaction::query()->create([
     'order_id' => $retryOrder->id,
@@ -517,7 +517,7 @@ $expireOrder = Order::factory()->create([
     'currency_code' => 'IDR',
     'price_amount' => 25000,
     'payment_method_id' => PaymentMethod::query()->where('slug', 'komerce-qris')->value('id'),
-    'number' => 'ORD-UAT-EXPIRE-'.now()->format('His'),
+    'number' => 'ORD-UAT-EXPIRE-'.now()->format('YmdHis'),
     'metadata' => json_encode([
         'komerce' => [
             'payment_ref' => 'KPAY-EXPIRE-UAT',

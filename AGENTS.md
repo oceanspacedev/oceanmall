@@ -475,6 +475,39 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `composer install`. Do NOT reintroduce `function_exists` helper overrides loaded before Composer
   (the old `bootstrap/pre_autoload.php`): Octane/FrankenPHP requires `vendor/autoload.php` directly
   and bypasses them. After bumping `shopper/core`, confirm the patch still applies.
+- **An order's number comes from its own id; `sh_orders.number` is unique.** Shopper's
+  `generate_number()` counts from the newest order it can read, so concurrent checkouts shared one
+  number. `patches/shopper-cart-order-number-from-id.patch` makes `CreateOrderFromCartAction` insert
+  the order with a placeholder and number it from its id in the same transaction (`-{id}`, then
+  `-{id}R2` and on — or `-{id}R1` when truncating with a non-1 `start_sequence_from` or integer
+  overflow — appended while the number is taken, every candidate cut to the column's 32 characters
+  with the suffix whole so distinct ids can never alias under truncation; the id is always appended
+  when sequence arithmetic overflows, `pad_string` is not `"0"`, `start_sequence_from < 1`, a
+  multi-part separator is empty/numeric/contains `R`, or the number is longer than the column); the
+  `2026_12_17_000100` migration adds a dedicated indexed `sh_orders.renumbered_from` column
+  (independent of mutable `metadata` JSON so concurrent payment metadata writes can never erase it),
+  locks each duplicate group in ascending id order (matching `SyncOrderToCsa`'s order-row lock before
+  `firstOrCreate`), keeps a shared number on any duplicate that already owns its CSA sale
+  `csa_sync_records.pos_reference` (otherwise the lowest id), and renumbers the rest
+  (`{number}-{id}`, storing the exact original number in `renumbered_from`, matching with the
+  column's own collation) before it adds the unique index. CSA retries always post the persisted
+  `pos_reference` rather than recomputing from a mutated order number, and Biteship `referenceId()`
+  keeps using `sh_orders.renumbered_from` so timeout retries match the original booking. Invoices
+  issued under the old number still pay the renumbered order: Xendit's
+  `XenditOrderPayment::belongsTo()` requires matching `metadata.order_id` for any `external_id`
+  matching the old number or its `-{attempt}` retry format (including when that overlaps the new
+  number) and refuses any invoice naming another order; Midtrans matches transaction references
+  case-sensitively and its by-number fallback checks competing current normalized numbers before
+  `renumbered_from` so neither static nor in-flight migration duplicates can miscredit an order;
+  `ClaimBankTransfer::reference()` rejects generated references built from `renumbered_from` as well
+  as `$order->number`; and signed invoice URLs bind to immutable order ids
+  (`/orders/id/{order}/invoice/signed`) while legacy number-based signed invoice URLs reject shared
+  numbers (`XenditRenumberedOrderTest`, `MidtransRenumberedOrderTest`, `CsaSyncFlowTest`,
+  `BiteshipFulfillmentTest`, `BankMutationReuseTest`, `StandaloneAuditFixesTest`). Rolling deploy
+  across `2026_12_17_000100` is NOT supported: deploy it in a maintenance window that drains old
+  HTTP/Octane and queue workers before `migrate`, rebuilds route caches, and starts only updated
+  workers (`docs/deployment.md`). Never number an order with `generate_number()` in code that can
+  run concurrently (`OrderNumberTest`, `OrderNumberPostgresTest`).
 - **Run the suite with `php -d memory_limit=1G vendor/bin/phpunit`.** At the default 128M the run
   dies with a Blade/icon-manifest memory exhaustion around the Auth tests (pre-existing).
 - **Checkout quotes go through the Shopper shipping drivers.** `FetchDeliveryRates` asks every

@@ -141,6 +141,29 @@ npm run build
 npm run start
 ```
 
+> **Wajib Maintenance Window saat Upgrade `2026_12_17_000100_enforce_unique_order_number`:** Jangan lakukan rolling deploy ketika migrasi ini belum terpasang. Migrasi menambahkan kolom `sh_orders.renumbered_from`, merenumber nomor pesanan duplikat (dengan mempertahankan pemilik `csa_sync_records`), lalu memasang indeks unik `sh_orders_number_unique`. Jika worker Octane/HTTP atau queue lama masih aktif saat migrasi berjalan, link invoice bertanda tangan lama yang belum kedaluwarsa bisa mengarah ke pesanan pelanggan lain, checkout lama masih memanggil `generate_number()`, dan worker CSA lama dapat berlomba dengan migrasi. Jalankan urutan berikut:
+>
+> ```bash
+> # 1. Masuk maintenance mode & hentikan/drain semua worker HTTP/Octane, queue, dan scheduler lama
+> php artisan down --retry=60
+> php artisan queue:restart
+> # Pastikan semua proses Octane/PHP-FPM dan queue:work lama sudah berhenti sebelum lanjut
+>
+> # 2. Deploy kode baru, build aset, dan jalankan migrasi
+> composer install --no-dev --optimize-autoloader
+> npm ci && npm run build
+> php artisan migrate --force
+>
+> # 3. Bangun ulang cache konfigurasi, route (memuat route signed invoice baru), dan view
+> php artisan config:cache
+> php artisan route:cache
+> php artisan view:cache
+>
+> # 4. Jalankan hanya worker HTTP/Octane & queue versi baru, lalu buka kembali trafik
+> # (start Octane & Supervisor queue:work)
+> php artisan up
+> ```
+
 > **Catatan `php artisan shopper:link`:** Jangan jalankan `php artisan shopper:link` pada `php artisan serve` lokal karena symlink `public/cpanel` akan menutupi route `/cpanel` dan menyebabkan 404. Di production dengan Nginx/Octane, biarkan symlink bawaan repo apa adanya.
 
 ### Data Awal Production (`db:seed`)

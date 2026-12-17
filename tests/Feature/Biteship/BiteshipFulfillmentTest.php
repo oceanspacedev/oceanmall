@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Biteship;
 
 use App\Actions\Shipping\DispatchShipmentFulfillment;
+use App\Integrations\Biteship\Exceptions\BiteshipApiException;
 use App\Jobs\FulfillOrderShipment;
 use App\Models\OrderShipment;
 use App\Shipping\ShipmentMetadata;
@@ -127,6 +128,63 @@ final class BiteshipFulfillmentTest extends BiteshipTestCase
         $shipment->refresh();
         $this->assertSame('BS-ORDER-1', $shipment->external_reference);
         $this->assertSame('JNE-WB-001', $shipment->awb);
+        $this->assertNull(ShipmentMetadata::fulfillmentError($shipment));
+    }
+
+    /**
+     * When a Biteship booking times out before saving external_reference and
+     * the 2026_12_17_000100 migration renumbers the order in between, the
+     * retry must still send the original reference_id ("{renumbered_from}-S{id}")
+     * so Biteship's duplicate-reference recovery adopts the original booking
+     * instead of creating a second parcel.
+     */
+    public function test_a_retry_after_order_renumbering_keeps_the_original_reference_id_and_adopts_the_booking(): void
+    {
+        [$order, $shipment] = $this->paidShipment();
+        $originalNumber = 'ORD-20261217-000096';
+        $order->forceFill(['number' => $originalNumber])->save();
+
+        $postedReferenceIds = [];
+        $attempt = 0;
+
+        Http::fake([
+            self::BASE.'/v1/orders' => function (Request $request) use (&$postedReferenceIds, &$attempt) {
+                $postedReferenceIds[] = (string) $request['reference_id'];
+                $attempt++;
+
+                if ($attempt === 1) {
+                    return Http::response(['success' => false, 'error' => 'Gateway Timeout'], 504);
+                }
+
+                return Http::response([
+                    'success' => false,
+                    'error' => 'Reference id has already been used before. Please input other reference id',
+                    'code' => 40002060,
+                    'details' => ['order_id' => 'BS-ORDER-1', 'waybill_id' => 'JNE-WB-999'],
+                ], 400);
+            },
+            self::BASE.'/v1/orders/BS-ORDER-1' => Http::response($this->biteshipOrder('allocated', 'JNE-WB-999')),
+        ]);
+
+        try {
+            Shipping::driver('biteship')->fulfillShipment($shipment);
+            $this->fail('Expected timeout BiteshipApiException on first attempt.');
+        } catch (BiteshipApiException) {
+        }
+
+        // Order is renumbered by the migration while the booking retry is queued.
+        $order->forceFill([
+            'number' => $originalNumber.'-'.$order->id,
+            'renumbered_from' => $originalNumber,
+        ])->save();
+
+        Shipping::driver('biteship')->fulfillShipment($shipment->refresh());
+
+        $expectedRef = $originalNumber.'-S'.$shipment->id;
+        $this->assertSame([$expectedRef, $expectedRef], $postedReferenceIds);
+        $shipment->refresh();
+        $this->assertSame('BS-ORDER-1', $shipment->external_reference);
+        $this->assertSame('JNE-WB-999', $shipment->awb);
         $this->assertNull(ShipmentMetadata::fulfillmentError($shipment));
     }
 

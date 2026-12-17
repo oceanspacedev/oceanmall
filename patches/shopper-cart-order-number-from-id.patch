@@ -1,0 +1,110 @@
+Number an order created from a cart from its own id instead of generate_number(). generate_number() reads the newest order without a lock and adds one, so checkouts that ran at the same time all read the same newest order and stored the same number (8 buyers got ORD-20261217-000096 in one QA run). The order is inserted with a unique placeholder, then numbered in the same transaction, before its items, stock or tax lines are written, as the generator config formats it with the sequence start_sequence_from - 1 + id (what generate_number() gave when no two orders overlapped). A number already taken by another row (typed in by hand, or left by an earlier generator setting) gets -{id} appended (or -{id}R1 when truncating with a non-1 start_sequence_from or integer overflow could alias another order's base number), then -{id}R2 and on until one is free; every candidate is cut at the number's end to the 32 characters of the column, the suffix kept whole, so no two distinct ids can alias under truncation. The id is appended from the start when the base number alone could collide across orders (sequence integer overflow, pad_string other than "0", start_sequence_from below 1, empty/digit/R separator across multiple parts, or longer than the column). sh_orders.number is unique since the 2026_12_17_000100 migration.
+
+--- a/src/Actions/CreateOrderFromCartAction.php
++++ b/src/Actions/CreateOrderFromCartAction.php
+@@ -6,6 +6,7 @@ namespace Shopper\Cart\Actions;
+ 
+ use Illuminate\Database\Eloquent\Model;
+ use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Str;
+ use Shopper\Cart\CartManager;
+ use Shopper\Cart\Events\CartCompleted;
+ use Shopper\Cart\Exceptions\CartCompletedException;
+@@ -25,6 +26,9 @@ use Shopper\Core\Models\ProductVariant as ProductVariantModel;
+ 
+ final readonly class CreateOrderFromCartAction
+ {
++    /** The length of sh_orders.number (create_orders_table). */
++    private const NUMBER_LENGTH = 32;
++
+     public function __construct(
+         private CartManager $cartManager,
+         private CreateOrderTaxLinesAction $createOrderTaxLines,
+@@ -53,7 +57,7 @@ final readonly class CreateOrderFromCartAction
+             $billingAddress = $this->createOrderAddress($cart->billingAddress(), $cart->customer_id);
+ 
+             $order = resolve(OrderContract::class)::query()->create([
+-                'number' => generate_number(),
++                'number' => 'TMP-'.Str::ulid(),
+                 'price_amount' => $context->total,
+                 'tax_amount' => $context->taxTotal,
+                 'currency_code' => $cart->currency_code,
+@@ -69,6 +73,8 @@ final readonly class CreateOrderFromCartAction
+                 'discount_currency_code' => $discount !== null ? $cart->currency_code : null,
+             ]);
+ 
++            $this->assignNumber($order);
++
+             $cart->lines->loadMorph('purchasable', [
+                 ProductVariantModel::class => ['product'],
+             ]);
+@@ -113,6 +119,69 @@ final readonly class CreateOrderFromCartAction
+         });
+     }
+ 
++    /**
++     * Numbers the order from its own id, which the database hands out once:
++     * generate_number() counts from the newest order it can read, so orders
++     * created at the same time all took the same number.
++     *
++     * The number is "{number}", else "{number}-{id}" (or "{number}-{id}R1"
++     * when truncation with a non-1 start_sequence_from could alias another
++     * order's base number), then "{number}-{id}R2" and on, the first no other
++     * row holds, each cut to the column's length at the number's end so the
++     * suffix stays whole. Because retry suffixes end in "R{attempt}" rather
++     * than "-{attempt}", no two distinct ids can alias each other's candidates
++     * under truncation. The id always follows when the base number alone could
++     * collide across orders (pad_string other than "0", start_sequence_from
++     * below 1, empty/digit/R separator across multiple parts, or longer than
++     * the column).
++     */
++    private function assignNumber(Order $order): void
++    {
++        $generator = config('shopper.orders.generator');
++
++        $parts = [];
++
++        if ($generator['prefix']) {
++            $parts[] = $generator['prefix'];
++        }
++
++        if ($generator['date_format']) {
++            $parts[] = date($generator['date_format']);
++        }
++
++        $sequence = $generator['start_sequence_from'] - 1 + $order->id;
++        $parts[] = mb_str_pad((string) $sequence, $generator['pad_length'], $generator['pad_string'], \STR_PAD_LEFT);
++
++        $separator = (string) $generator['separator'];
++        $number = implode($separator, $parts);
++
++        $ownsNumber = is_int($sequence)
++            && (string) $generator['pad_string'] === '0'
++            && (int) $generator['start_sequence_from'] >= 1
++            && (count($parts) === 1 || ($separator !== '' && preg_match('/[0-9rR]/', $separator) !== 1))
++            && mb_strlen($number) <= self::NUMBER_LENGTH;
++
++        $truncatesIntoSequence = ! is_int($sequence) || (int) $generator['start_sequence_from'] !== 1;
++
++        for ($attempt = $ownsNumber ? 0 : 1; ; $attempt++) {
++            $suffix = match ($attempt) {
++                0 => '',
++                1 => $truncatesIntoSequence && mb_strlen($number) + mb_strlen('-'.$order->id) > self::NUMBER_LENGTH
++                    ? '-'.$order->id.'R1'
++                    : '-'.$order->id,
++                default => '-'.$order->id.'R'.$attempt,
++            };
++            $candidate = mb_substr($number, 0, max(0, self::NUMBER_LENGTH - mb_strlen($suffix))).$suffix;
++
++            // Another row may hold it: typed in by hand, or left by an earlier generator setting.
++            if (! $order->newQueryWithoutScopes()->where('number', $candidate)->exists()) {
++                break;
++            }
++        }
++
++        $order->update(['number' => $candidate]);
++    }
++
+     private function reserveDiscount(Cart $cart): ?Discount
+     {
+         if (! $cart->coupon_code) {

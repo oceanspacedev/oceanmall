@@ -129,6 +129,7 @@ final class StandaloneAuditFixesTest extends TestCase
 
         // Tampered signature must fail with 403.
         $this->get($invoiceUrl.'tampered')->assertForbidden();
+        $this->assertStringContainsString("/orders/id/{$order->id}/invoice/signed", $invoiceUrl);
 
         // Web review report endpoint hides an approved review.
         $product = Product::factory()->create(['is_visible' => true, 'published_at' => now()->subDay()]);
@@ -151,6 +152,96 @@ final class StandaloneAuditFixesTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertFalse((bool) $review->fresh()->approved);
+    }
+
+    /**
+     * Newly issued signed invoice URLs bind to the immutable order id so
+     * renumbering during 2026_12_17_000100 keeps customer 1's link bound to
+     * customer 1's order. Legacy number-based signed URLs issued before the
+     * migration reject any shared number (both before and after renumbering)
+     * so customer 1's old link can never render customer 2's invoice.
+     */
+    public function test_signed_invoice_urls_stay_bound_to_their_customer_across_order_number_migration(): void
+    {
+        $migration = require database_path('migrations/2026_12_17_000100_enforce_unique_order_number.php');
+        $shared = 'ORD-INVOICE-SHARED';
+        $ids = [];
+
+        try {
+            $migration->down();
+
+            $customer1 = User::factory()->create(['first_name' => 'Alpha', 'last_name' => 'CustomerOne']);
+            $customer2 = User::factory()->create(['first_name' => 'Beta', 'last_name' => 'CustomerTwo']);
+
+            $order1 = Order::factory()->create([
+                'number' => $shared,
+                'customer_id' => $customer1->id,
+                'currency_code' => 'IDR',
+                'status' => OrderStatus::Processing,
+                'payment_status' => PaymentStatus::Paid,
+                'shipping_status' => ShippingStatus::Unfulfilled,
+                'invoice_number' => 'INV-ALPHA-001',
+            ]);
+            $order2 = Order::factory()->create([
+                'number' => $shared,
+                'customer_id' => $customer2->id,
+                'currency_code' => 'IDR',
+                'status' => OrderStatus::Processing,
+                'payment_status' => PaymentStatus::Paid,
+                'shipping_status' => ShippingStatus::Unfulfilled,
+                'invoice_number' => 'INV-BETA-002',
+            ]);
+            $uniqueOrder = Order::factory()->create([
+                'number' => 'ORD-INVOICE-UNIQUE',
+                'customer_id' => $customer1->id,
+                'currency_code' => 'IDR',
+                'status' => OrderStatus::Processing,
+                'payment_status' => PaymentStatus::Paid,
+                'shipping_status' => ShippingStatus::Unfulfilled,
+                'invoice_number' => 'INV-UNIQUE-003',
+            ]);
+            $ids = [$order1->id, $order2->id, $uniqueOrder->id];
+
+            // Higher-id order owns the CSA sale sync record, so migration keeps $shared on $order2.
+            DB::table('csa_sync_records')->insert([
+                'order_id' => $order2->id,
+                'api_type' => 'bjual_x',
+                'document_kind' => 'sale',
+                'pos_reference' => $shared,
+                'status' => 'synced',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $legacySharedUrl = URL::temporarySignedRoute('orders.invoice.signed.legacy', now()->addHours(2), ['number' => $shared]);
+            $legacyUniqueUrl = URL::temporarySignedRoute('orders.invoice.signed.legacy', now()->addHours(2), ['number' => 'ORD-INVOICE-UNIQUE']);
+            $newOrder1Url = (string) $this->actingAs($customer1, 'sanctum')
+                ->getJson("/api/v1/orders/{$shared}")
+                ->assertOk()
+                ->json('data.invoice_url');
+
+            // Before migration: ambiguous legacy URL is rejected; new ID-bound URL renders order 1.
+            $this->get($legacySharedUrl)->assertForbidden();
+            $this->get($newOrder1Url)->assertOk()->assertSee('INV-ALPHA-001')->assertDontSee('INV-BETA-002');
+
+            $migration->up();
+
+            $this->assertSame($shared, $order2->fresh()->number);
+            $this->assertSame($shared.'-'.$order1->id, $order1->fresh()->number);
+            $this->assertSame($shared, $order1->fresh()->renumbered_from);
+
+            // After migration: legacy shared URL is still rejected (never leaks customer 2's invoice),
+            // customer 1's ID-bound URL still renders customer 1's invoice, and non-shared legacy URL works.
+            $this->get($legacySharedUrl)->assertForbidden();
+            $this->get($newOrder1Url)->assertOk()->assertSee('INV-ALPHA-001')->assertDontSee('INV-BETA-002');
+            $this->get($legacyUniqueUrl)->assertOk()->assertSee('INV-UNIQUE-003');
+        } finally {
+            if ($ids !== []) {
+                DB::table('csa_sync_records')->whereIn('order_id', $ids)->delete();
+                DB::table(shopper_table('orders'))->whereIn('id', $ids)->delete();
+            }
+            $migration->up();
+        }
     }
 
     public function test_web_404_page_provides_storefront_navigation_links(): void

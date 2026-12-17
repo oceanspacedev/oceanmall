@@ -63,8 +63,8 @@ final class OverrideAllocation
 
             $this->deleteEmptyShipments($order);
             $this->recalculateRates($order, array_values(array_unique($affectedShipmentIds)));
-            $this->updateOrderShippingTotal($order, $oldShippingTotal);
-            $this->writeAuditLogs($order, $normalizedMoves, $actor, $cleanReason);
+            $priceDelta = $this->updateOrderShippingTotal($order, $oldShippingTotal);
+            $this->writeAuditLogs($order, $normalizedMoves, $actor, $cleanReason, $priceDelta);
 
             return $this->allocationPlan($order);
         });
@@ -687,7 +687,7 @@ final class OverrideAllocation
             ->sum(static fn (OrderShipment $shipment): int => ShipmentMetadata::effectiveCost($shipment, $allShipments));
     }
 
-    private function updateOrderShippingTotal(Order $order, int $oldShippingTotal): void
+    private function updateOrderShippingTotal(Order $order, int $oldShippingTotal): int
     {
         $newShippingTotal = $this->shipmentTotal($order);
 
@@ -708,12 +708,17 @@ final class OverrideAllocation
                 ])->save();
             }
 
-            return;
+            return 0;
         }
 
+        $oldPrice = (int) $order->price_amount;
+        $newPrice = max(0, $oldPrice - $oldShippingTotal + $newShippingTotal);
+
         $order->update([
-            'price_amount' => max(0, (int) $order->price_amount - $oldShippingTotal + $newShippingTotal),
+            'price_amount' => $newPrice,
         ]);
+
+        return $newPrice - $oldPrice;
     }
 
     private function isFinanciallyFrozen(Order $order): bool
@@ -736,9 +741,9 @@ final class OverrideAllocation
     /**
      * @param  list<array{shipment_line_id: int, purchasable_type: string, purchasable_id: int, qty: int, from_inventory_id: int, to_inventory_id: int}>  $moves
      */
-    private function writeAuditLogs(Order $order, array $moves, ?User $actor, ?string $reason = null): void
+    private function writeAuditLogs(Order $order, array $moves, ?User $actor, ?string $reason = null, int $priceDelta = 0): void
     {
-        foreach ($moves as $move) {
+        foreach (array_values($moves) as $index => $move) {
             DB::table('allocation_override_logs')->insert([
                 'order_id' => $order->id,
                 'user_id' => $actor?->id,
@@ -747,6 +752,7 @@ final class OverrideAllocation
                 'payload' => json_encode(array_filter([
                     'move' => $move,
                     'reason' => $reason,
+                    'price_delta' => $index === 0 ? $priceDelta : 0,
                 ], static fn (mixed $v): bool => $v !== null), JSON_THROW_ON_ERROR),
                 'created_at' => now(),
             ]);

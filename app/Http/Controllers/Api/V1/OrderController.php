@@ -343,7 +343,7 @@ final class OrderController extends Controller
                 'can_upload_payment_proof' => resolve(UploadPaymentProof::class)->canUpload($order),
                 'invoice_number' => $order->invoice_number,
                 'invoice_url' => $order->status !== OrderStatus::Cancelled
-                    ? URL::temporarySignedRoute('orders.invoice.signed', now()->addHours(2), ['order' => $order->number])
+                    ? URL::temporarySignedRoute('orders.invoice.signed', now()->addHours(2), ['order' => $order->id])
                     : null,
                 'is_cod' => OrderPaymentType::isCod($order),
                 'payment_proofs' => $proofs,

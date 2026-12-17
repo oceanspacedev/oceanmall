@@ -96,7 +96,8 @@
                 "Include HTTP QUERY verb in Wayfinder Method union for Laravel 13 RedirectController": "patches/laravel-wayfinder-query-method.patch"
             },
             "shopper/cart": {
-                "Apply a limited coupon on its last allowed use (price the cart before reserving the discount)": "patches/shopper-cart-coupon-last-use.patch"
+                "Apply a limited coupon on its last allowed use (price the cart before reserving the discount)": "patches/shopper-cart-coupon-last-use.patch",
+                "Number an order from its own id so concurrent checkouts never share a number": "patches/shopper-cart-order-number-from-id.patch"
             },
             "shopper/core": {
                 "Treat IDR as zero-decimal currency (no /100, no fraction digits)": "patches/shopper-core-idr-zero-decimal.patch"

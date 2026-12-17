@@ -37,9 +37,21 @@ final class ClaimBankTransfer
     {
         $reference = trim((string) $input);
         $key = self::key($reference);
-        $generated = '/^(MANUAL-|PROOF-\d+-|COD-REMIT-)?'.preg_quote(self::key((string) $order->number), '/').'$/u';
+        $previous = $order->getAttribute('renumbered_from');
+        $orderNumbers = array_values(array_unique(array_filter(
+            [(string) $order->number, is_string($previous) ? $previous : ''],
+            static fn (string $number): bool => $number !== '',
+        )));
+        $matchesGenerated = false;
+        foreach ($orderNumbers as $orderNumber) {
+            $generated = '/^(MANUAL-|PROOF-\d+-|COD-REMIT-)?'.preg_quote(self::key($orderNumber), '/').'$/u';
+            if (preg_match($generated, $key) === 1) {
+                $matchesGenerated = true;
+                break;
+            }
+        }
 
-        if (mb_strlen($key) < 6 || preg_match($generated, $key) === 1) {
+        if (mb_strlen($key) < 6 || $matchesGenerated) {
             throw new RuntimeException('Isi nomor referensi dari mutasi rekening (minimal 6 karakter), bukan nomor pesanan atau referensi buatan sistem.');
         }
 

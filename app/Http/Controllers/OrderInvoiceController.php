@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -34,8 +35,32 @@ final class OrderInvoiceController extends Controller
         return $this->renderInvoice($order, isStaff: false, download: $request->boolean('download'));
     }
 
-    public function signedCustomer(Request $request, Order $order): View|Response
+    public function signedCustomerById(Request $request, Order $order): View|Response
     {
+        return $this->renderInvoice($order, isStaff: false, download: $request->boolean('download'));
+    }
+
+    /**
+     * Legacy signed invoice URLs issued by order number before the
+     * 2026_12_17_000100 unique-number migration. Rejects any number shared by
+     * two orders (checked current-before-renumbered_from so an in-flight
+     * migration cannot slip through) to prevent cross-customer invoice leaks.
+     */
+    public function signedCustomer(Request $request, string $number): View|Response
+    {
+        $order = Order::query()->where('number', $number)->first();
+
+        if (! $order instanceof Order || (string) $order->number !== $number) {
+            abort(404);
+        }
+
+        $hasRenumberedColumn = Schema::hasColumn(shopper_table('orders'), 'renumbered_from');
+
+        if (Order::withTrashed()->where('id', '!=', $order->id)->where('number', $number)->exists()
+            || ($hasRenumberedColumn && Order::withTrashed()->where('renumbered_from', $number)->exists())) {
+            abort(403);
+        }
+
         return $this->renderInvoice($order, isStaff: false, download: $request->boolean('download'));
     }
 

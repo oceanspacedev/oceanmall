@@ -14,7 +14,8 @@ declare(strict_types=1);
  * stored data does not tell how much tax checkout added, or whether it was
  * inside the prices).
  * Exit 1 when something is wrong, else 2 when an order is ambiguous, else 0.
- * Every query runs in a read-only transaction (PostgreSQL) that is rolled back.
+ * Every query runs in a read-only REPEATABLE READ transaction (PostgreSQL,
+ * MySQL, MariaDB) that is rolled back.
  *
  * By default it checks orders placed through checkout (they carry metadata);
  * the demo seeder writes orders straight into the table, with random statuses
@@ -28,6 +29,7 @@ declare(strict_types=1);
 use App\Support\OrderPaymentType;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
 use Shopper\Core\Models\PaymentMethod;
@@ -54,25 +56,44 @@ $flag = static function (string $check, string $subject, string $detail, string 
 };
 
 // The formula that computed a stored tax line (SystemTaxProvider::calculateTaxAmount()),
-// when only one of the two gives its amount.
+// when only one of the two gives its amount. Checkout taxes a line net of its
+// coupon (CartPricing); a pipeline that taxes before the coupon, its full price.
+// Every formula that gives the amount on either price counts: when both do on
+// one of them, the line proves no mode.
 $taxLineMode = static function (object $item, object $line): ?string {
+    if ((int) $line->amount <= 0) {
+        return null;
+    }
     $gross = (int) $item->unit_price_amount * (int) $item->quantity;
     $rate = (float) $line->rate / 100;
-    $added = (int) round($gross * $rate);
-    $inside = (int) round($gross - $gross / (1 + $rate));
+    $modes = [];
+    foreach (array_unique([$gross, max(0, $gross - (int) $item->discount_amount)]) as $base) {
+        $added = (int) round($base * $rate);
+        $inside = (int) round($base - $base / (1 + $rate));
+        if ((int) $line->amount === $added) {
+            $modes[] = 'exclusive';
+        }
+        if ((int) $line->amount === $inside) {
+            $modes[] = 'inclusive';
+        }
+    }
+    $modes = array_values(array_unique($modes));
 
-    return match (true) {
-        (int) $line->amount <= 0, $added === $inside => null,
-        (int) $line->amount === $added => 'exclusive',
-        (int) $line->amount === $inside => 'inclusive',
-        default => null,
-    };
+    return count($modes) === 1 ? $modes[0] : null;
 };
 
 const PAID = ['paid', 'partially_refunded', 'refunded'];
 
+$hasOverrideLogsTable = Schema::hasTable('allocation_override_logs');
+$driver = DB::getDriverName();
+if (in_array($driver, ['mysql', 'mariadb'], true)) {
+    // MySQL and MariaDB scope SET TRANSACTION to the next transaction and
+    // refuse it once open; REPEATABLE READ + READ ONLY gives one consistent
+    // snapshot across orders, shipments, ledger rows and override logs.
+    DB::unprepared('set transaction isolation level repeatable read, read only');
+}
 DB::beginTransaction();
-if (DB::getDriverName() === 'pgsql') {
+if ($driver === 'pgsql') {
     // A concurrent commit between the orders and ledger queries is not drift.
     DB::statement('set transaction isolation level repeatable read, read only');
 }
@@ -93,7 +114,10 @@ try {
     $taxLines = DB::table($t('order_tax_lines'))->where('taxable_type', (new OrderItem)->getMorphClass())
         ->whereIn('taxable_id', $items->flatten()->pluck('id')->all())->get(['taxable_id', 'rate', 'amount'])->groupBy('taxable_id');
     $provinceTaxZones = DB::table($t('tax_zones'))->whereNotNull('province_code')->exists();
-    $shipments = DB::table('order_shipments')->whereIn('order_id', $ids)->get(['order_id', 'id', 'cost', 'status', 'awb', 'tracking_number'])->groupBy('order_id');
+    $shipments = DB::table('order_shipments')->whereIn('order_id', $ids)->get(['order_id', 'id', 'cost', 'status', 'awb', 'tracking_number', 'metadata'])->groupBy('order_id');
+    $overrideLogs = $hasOverrideLogsTable
+        ? DB::table('allocation_override_logs')->whereIn('order_id', $ids)->get(['order_id', 'payload'])->groupBy('order_id')
+        : collect();
     $refunds = DB::table($t('order_refunds'))->whereIn('order_id', $ids)->whereIn('status', ['refunded', 'partial_refund'])->get(['id', 'order_id', 'amount', 'currency', 'reference', 'payment_transaction_id', 'payment_dispute_id'])->groupBy('order_id');
     $codMethods = PaymentMethod::query()->get(['id', 'slug', 'metadata'])
         ->filter(static fn (PaymentMethod $method): bool => OrderPaymentType::methodIsCod($method))->keyBy('id');
@@ -148,9 +172,12 @@ try {
         // price = items - item discounts + shipping, + the tax when it was
         // added on top: an inclusive zone keeps the tax inside the prices, an
         // exclusive one adds it (vendor/shopper/cart/src/Pipelines/Calculate.php:13).
-        // The order stores neither the mode nor, while any province has its own
-        // tax zone, the tax checkout added: Shopper recomputes tax_amount and the
-        // tax lines from the country's zone alone (CreateOrderTaxLinesAction),
+        // Checkout records the mode in metadata.checkout_totals.tax_inclusive and
+        // stores the tax it charged as tax_amount (CreateOrder::storeCheckoutTotals(),
+        // read by App\Support\OrderTotals), so such an order's total is known.
+        // An older order stores neither the mode nor, while any province has its
+        // own tax zone, the tax checkout added: Shopper recomputed tax_amount and
+        // the tax lines from the country's zone alone (CreateOrderTaxLinesAction),
         // checkout used the province's. Then only a price below the untaxed sum
         // is provably wrong, since a tax is never negative. Otherwise the items'
         // tax lines tell the mode when exactly one formula gives their amounts,
@@ -160,22 +187,86 @@ try {
         if ($orderShipments->isNotEmpty()) {
             $orderItems = $items->get($order->id, collect());
             $tax = (int) $order->tax_amount;
-            $inside = (int) $orderItems->sum(static fn ($i): int => (int) $i->unit_price_amount * (int) $i->quantity)
-                - (int) $orderItems->sum('discount_amount')
-                + (int) $orderShipments->sum('cost');
+            $metadata = json_decode((string) $order->metadata, true);
+            $metadata = is_array($metadata) ? $metadata : [];
+            $recorded = $metadata['checkout_totals']['tax_inclusive'] ?? null;
             $modes = $orderItems
                 ->flatMap(static fn ($item) => $taxLines->get($item->id, collect())->map(static fn ($line): ?string => $taxLineMode($item, $line)))
                 ->filter()->unique()->values()->all();
-            $mode = $tax === 0 ? 'untaxed' : (count($modes) === 1 ? $modes[0] : null);
+            $mode = match (true) {
+                $tax === 0 => 'untaxed',
+                is_bool($recorded) => $recorded ? 'inclusive' : 'exclusive',
+                count($modes) === 1 => $modes[0],
+                default => null,
+            };
+            // Only two code paths ever write sh_orders.price_amount:
+            // CreateOrder (which records checkout_totals.shipping) and
+            // OverrideAllocation (which appends price_delta to the separate
+            // allocation_override_logs audit table — 0 when frozen,
+            // newPrice - oldPrice when unfrozen — immune to concurrent order
+            // metadata writes and independent of subsequent parcel cancellations,
+            // manual recoveries or chained reshipments).
+            // When checkout_totals.shipping is recorded and every override log
+            // carries price_delta, charged freight is exact:
+            //   checkout_totals.shipping + sum(price_delta).
+            // Older orders without checkout_totals.shipping (or with pre-patch
+            // override logs lacking price_delta) keep the raw parcel sum when
+            // untouched, and are classified AMBIGUOUS once parcels were mutated.
+            $goods = (int) $orderItems->sum(static fn ($i): int => (int) $i->unit_price_amount * (int) $i->quantity)
+                - (int) $orderItems->sum('discount_amount');
+            $shipped = (int) $orderShipments->sum('cost');
+            $recordedShipping = $metadata['checkout_totals']['shipping'] ?? null;
+            $orderOverrides = $overrideLogs->get($order->id, collect());
+            $varianceEntry = $metadata['allocation_shipping_variance'] ?? null;
+            $hasShipmentMutations = $orderShipments->contains(static function (object $s): bool {
+                $sm = json_decode((string) ($s->metadata ?? ''), true);
+
+                return is_array($sm) && (
+                    isset($sm['recovered_from_order_shipping_id'])
+                    || isset($sm['reship_of_shipment_id'])
+                    || isset($sm['reshipped_to_shipment_id'])
+                );
+            });
+            $freightUnknown = false;
+
+            if (is_int($recordedShipping)) {
+                $overrideDelta = 0;
+                foreach ($orderOverrides as $log) {
+                    $payload = json_decode((string) ($log->payload ?? ''), true);
+                    if (! is_array($payload) || ! is_int($payload['price_delta'] ?? null)) {
+                        $freightUnknown = true;
+                        break;
+                    }
+                    $overrideDelta += $payload['price_delta'];
+                }
+                if (! $freightUnknown && $orderOverrides->isEmpty() && is_array($varianceEntry)) {
+                    $freightUnknown = true;
+                }
+                $freight = $freightUnknown ? $shipped : ($recordedShipping + $overrideDelta);
+            } elseif ($orderOverrides->isNotEmpty() || is_array($varianceEntry) || $hasShipmentMutations) {
+                $freightUnknown = true;
+                $freight = $shipped;
+            } else {
+                $freight = $shipped;
+            }
+            $inside = $goods + $freight;
+            $shipping = $freight === $shipped ? 'shipping' : "shipping {$freight} (parcels re-costed to {$shipped})";
             $sums = [
-                'untaxed' => [$inside, 'items - discounts + shipping (no tax)'],
-                'inclusive' => [$inside, 'items - discounts + shipping (tax inside the prices)'],
-                'exclusive' => [$inside + $tax, "items - discounts + shipping + tax {$tax}"],
+                'untaxed' => [$inside, "items - discounts + {$shipping} (no tax)"],
+                'inclusive' => [$inside, "items - discounts + {$shipping} (tax inside the prices)"],
+                'exclusive' => [$inside + $tax, "items - discounts + {$shipping} + tax {$tax}"],
             ];
-            if ($provinceTaxZones && $price < $inside) {
-                $flag('ORDER_TOTAL', $subject, "price {$price} is below items - discounts + shipping = {$inside}", 'app/Actions/CreateOrder.php:148');
-            } elseif ($provinceTaxZones) {
-                $ambiguous[] = "AMBIGUOUS {$subject}: price {$price} is items - discounts + shipping = {$inside} plus a tax the order does not store, because checkout may have taxed it by a province zone";
+            if ($freightUnknown) {
+                $minTotal = $goods + ($mode === 'exclusive' && (is_bool($recorded) || ! $provinceTaxZones) ? $tax : 0);
+                if ($price < $minTotal) {
+                    $flag('ORDER_TOTAL', $subject, "price {$price} is below minimum goods total {$minTotal} (parcels re-costed to {$shipped})", 'app/Actions/CreateOrder.php:148');
+                } else {
+                    $ambiguous[] = "AMBIGUOUS {$subject}: parcels were re-costed to {$shipped} with allocation_shipping_variance that does not uniquely prove the charged freight";
+                }
+            } elseif (! is_bool($recorded) && $provinceTaxZones && $price < $inside) {
+                $flag('ORDER_TOTAL', $subject, "price {$price} is below items - discounts + {$shipping} = {$inside}", 'app/Actions/CreateOrder.php:148');
+            } elseif (! is_bool($recorded) && $provinceTaxZones) {
+                $ambiguous[] = "AMBIGUOUS {$subject}: price {$price} is items - discounts + {$shipping} = {$inside} plus a tax the order does not store, because checkout may have taxed it by a province zone";
             } elseif ($mode !== null && $sums[$mode][0] !== $price) {
                 $flag('ORDER_TOTAL', $subject, "price {$price} but {$sums[$mode][1]} = {$sums[$mode][0]}", 'app/Actions/CreateOrder.php:148');
             } elseif ($mode === null && ! in_array($price, [$inside, $inside + $tax], true)) {

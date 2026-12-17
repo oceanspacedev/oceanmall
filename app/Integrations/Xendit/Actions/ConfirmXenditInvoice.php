@@ -104,7 +104,7 @@ final readonly class ConfirmXenditInvoice
             return ['verdict' => self::LOOKUP_FAILED, 'order' => $order];
         }
 
-        if (! XenditOrderPayment::belongsTo($order, $invoice['external_id'] ?? null)) {
+        if (! XenditOrderPayment::belongsTo($order, $invoice)) {
             report(new RuntimeException(sprintf(
                 'Xendit invoice %s (external_id %s) does not belong to order %s.',
                 $invoiceId,
@@ -230,7 +230,7 @@ final readonly class ConfirmXenditInvoice
         $order = is_numeric($orderId) ? Order::query()->find((int) $orderId) : null;
 
         if (! $order instanceof Order
-            || ! XenditOrderPayment::belongsTo($order, $invoice['external_id'] ?? null)
+            || ! XenditOrderPayment::belongsTo($order, $invoice)
             || resolve(PaymentActions::class)->driverCode($order) !== XenditDriver::CODE) {
             return ['verdict' => self::NO_TRANSACTION, 'order' => null];
         }

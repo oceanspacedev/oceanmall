@@ -266,10 +266,16 @@ final readonly class BiteshipFulfillment
     /**
      * Stable per shipment (Biteship rejects a reused reference_id and tells
      * which order holds it), so a retry never registers a second parcel.
+     * An order renumbered by 2026_12_17_000100 keeps using its original number
+     * (sh_orders.renumbered_from) so a retry after a pre-migration timeout
+     * matches the original booking; "-S{shipment->id}" keeps every shipment unique.
      */
     private function referenceId(Order $order, OrderShipment $shipment): string
     {
-        return substr((string) $order->number, 0, 60).'-S'.$shipment->id;
+        $previous = $order->getAttribute('renumbered_from');
+        $number = is_string($previous) && $previous !== '' ? $previous : (string) $order->number;
+
+        return substr($number, 0, 60).'-S'.$shipment->id;
     }
 
     /**

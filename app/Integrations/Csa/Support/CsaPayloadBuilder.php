@@ -38,13 +38,13 @@ final readonly class CsaPayloadBuilder
     /**
      * @return array<string, mixed>
      */
-    public function buildAddPayload(Order $order, ?string $apiType = null): array
+    public function buildAddPayload(Order $order, ?string $apiType = null, ?string $posReference = null): array
     {
         $type = $apiType ?: $this->settings->apiType();
 
         return $type === CsaSyncRecord::API_BSO
-            ? $this->buildBsoAdd($order)
-            : $this->buildBjualAdd($order);
+            ? $this->buildBsoAdd($order, $posReference)
+            : $this->buildBjualAdd($order, $posReference);
     }
 
     /**
@@ -84,9 +84,9 @@ final readonly class CsaPayloadBuilder
     /**
      * @return array<string, mixed>
      */
-    public function buildBjualAdd(Order $order): array
+    public function buildBjualAdd(Order $order, ?string $posReference = null): array
     {
-        $ctx = $this->prepareOrderContext($order, requireUom: true);
+        $ctx = $this->prepareOrderContext($order, requireUom: true, posReference: $posReference);
         $this->assertReasonCodes($ctx);
         $bankCode = $this->requireBankCode($order);
 
@@ -156,9 +156,9 @@ final readonly class CsaPayloadBuilder
     /**
      * @return array<string, mixed>
      */
-    public function buildBsoAdd(Order $order): array
+    public function buildBsoAdd(Order $order, ?string $posReference = null): array
     {
-        $ctx = $this->prepareOrderContext($order, requireUom: false);
+        $ctx = $this->prepareOrderContext($order, requireUom: false, posReference: $posReference);
         $this->assertReasonCodes($ctx);
         $ppn = $this->resolveEffectivePpnPercent($order);
         $prePpnAmount = $ppn > 0
@@ -239,7 +239,7 @@ final readonly class CsaPayloadBuilder
      *
      * @return array<string, mixed>
      */
-    public function buildBjualReturn(Order $order, OrderReturnRequest $returnRequest): array
+    public function buildBjualReturn(Order $order, OrderReturnRequest $returnRequest, ?string $posReference = null): array
     {
         if ((int) $returnRequest->order_id !== (int) $order->id) {
             throw new InvalidArgumentException("Retur #{$returnRequest->id} tidak termasuk dalam pesanan #{$order->number}.");
@@ -314,10 +314,14 @@ final readonly class CsaPayloadBuilder
             ->timezone((string) config('app.timezone', 'Asia/Jakarta'));
         $address = $this->resolveShippingAddress($order);
 
+        $resolvedPosRef = ($posReference !== null && trim($posReference) !== '')
+            ? trim($posReference)
+            : trim((string) $order->number).'-RMA-'.$returnRequest->id;
+
         $header = [
             'ccusid' => $this->resolveCustomerId($order),
             'cwhseid' => $this->settings->resolveWarehouseCode($restockInventory),
-            'ctrxnum_pos' => trim((string) $order->number).'-RMA-'.$returnRequest->id,
+            'ctrxnum_pos' => $resolvedPosRef,
             'cconum' => $this->settings->docNumberPrefix(),
             'dcodate' => $date->format('Ymd'),
         ];
@@ -405,7 +409,7 @@ final readonly class CsaPayloadBuilder
      *     split_warehouses: list<string>
      * }
      */
-    private function prepareOrderContext(Order $order, bool $requireUom): array
+    private function prepareOrderContext(Order $order, bool $requireUom, ?string $posReference = null): array
     {
         $order->loadMissing(['items', 'customer', 'shippingAddress', 'shippingOption.carrier', 'paymentMethod']);
 
@@ -542,7 +546,7 @@ final readonly class CsaPayloadBuilder
         }
 
         return [
-            'pos_reference' => trim((string) $order->number),
+            'pos_reference' => ($posReference !== null && trim($posReference) !== '') ? trim($posReference) : trim((string) $order->number),
             'trx_date' => $date->format('Ymd'),
             'customer_id' => $this->resolveCustomerId($order),
             'warehouse_id' => $this->settings->resolveWarehouseCode($primaryInventory),

@@ -504,6 +504,119 @@ final class CsaSyncFlowTest extends TestCase
             'driver' => 'rajaongkir',
         ]);
 
-        return $order->refresh();
+        $order->refresh();
+
+        return $order;
+    }
+
+    /**
+     * When two orders shared a number before the 2026_12_17_000100 migration
+     * and the higher-id order already owns the CSA sale sync record (e.g.
+     * timed out on its first attempt), the migration keeps the shared number
+     * on the CSA owner and renumbers the other order so retries stay idempotent
+     * and the other order can sync under its own number. Retries also always
+     * post the persisted pos_reference rather than a mutated order number.
+     */
+    public function test_order_number_upgrade_preserves_higher_id_csa_owner_and_retries_reuse_persisted_pos_reference(): void
+    {
+        $migration = require database_path('migrations/2026_12_17_000100_enforce_unique_order_number.php');
+        $shared = 'ORD-CSA-SHARED';
+        $ids = [];
+
+        try {
+            $migration->down();
+
+            $order1 = $this->createPaidOrder(unitPrice: 100_000, qty: 1, lineDiscount: 0, headerDiscount: 0, shippingCost: 15_000);
+            $order2 = $this->createPaidOrder(unitPrice: 100_000, qty: 1, lineDiscount: 0, headerDiscount: 0, shippingCost: 15_000);
+            $ids = [$order1->id, $order2->id];
+            $order1->forceFill(['number' => $shared])->save();
+            $order2->forceFill(['number' => $shared])->save();
+
+            // Higher-id order reaches CSA first and times out (504).
+            $shouldTimeout = true;
+            $postedRefs = [];
+            Http::fake([
+                'https://csa-core.example.invalid/api/bjual_x' => function (Request $request) use (&$shouldTimeout, &$postedRefs) {
+                    if ($shouldTimeout) {
+                        return Http::response(['error' => 'Gateway Timeout'], 504);
+                    }
+
+                    $body = $request->data();
+                    $postedRefs[] = ($body['action'] ?? '').':'.($body['bjualHeaderInfo']['ctrxnum_pos'] ?? '');
+
+                    return Http::response([
+                        'result' => true,
+                        'onsuccess' => [
+                            'csiteid' => 'PUSAT',
+                            'ccusid' => 'CUST-OM',
+                            'ccusnam' => 'OCEANMALL ONLINE',
+                            'cwhseid' => 'GDG01',
+                            'cconum' => 'BJ-202612-'.count($postedRefs),
+                        ],
+                    ], 200);
+                },
+            ]);
+
+            try {
+                resolve(SyncOrderToCsa::class)->handle($order2->fresh());
+                $this->fail('Expected timeout CsaApiException on first attempt.');
+            } catch (CsaApiException) {
+            }
+
+            $record2 = CsaSyncRecord::query()->where('order_id', $order2->id)->where('document_kind', CsaSyncRecord::KIND_SALE)->sole();
+            $this->assertSame($shared, $record2->pos_reference);
+            $this->assertSame(CsaSyncRecord::STATUS_FAILED, $record2->status);
+
+            // Migration preserves the shared number on the CSA owner ($order2) and renumbers $order1.
+            $migration->up();
+
+            $this->assertSame($shared, $order2->fresh()->number);
+            $this->assertSame($shared.'-'.$order1->id, $order1->fresh()->number);
+            $this->assertSame($shared, $order1->fresh()->renumbered_from);
+
+            $shouldTimeout = false;
+
+            // Retry for $order2 posts the same original pos_reference, then $order1 syncs cleanly under its new number.
+            $synced2 = resolve(SyncOrderToCsa::class)->handle($order2->fresh());
+            $synced1 = resolve(SyncOrderToCsa::class)->handle($order1->fresh());
+            $cancelled2 = resolve(CancelOrderInCsa::class)->handle($order2->fresh());
+
+            $this->assertSame(CsaSyncRecord::STATUS_SYNCED, $synced2->status);
+            $this->assertSame($shared, $synced2->pos_reference);
+            $this->assertSame(CsaSyncRecord::STATUS_SYNCED, $synced1->status);
+            $this->assertSame($shared.'-'.$order1->id, $synced1->pos_reference);
+            $this->assertSame(CsaSyncRecord::STATUS_CANCELLED, $cancelled2->status);
+            $this->assertSame([
+                'add:'.$shared,
+                'add:'.$shared.'-'.$order1->id,
+                'cancel:'.$shared,
+            ], $postedRefs);
+
+            // Defense-in-depth: even if an order's number changes after a failed attempt,
+            // retrying SyncOrderToCsa still posts the persisted pos_reference.
+            $order3 = $this->createPaidOrder(unitPrice: 100_000, qty: 1, lineDiscount: 0, headerDiscount: 0, shippingCost: 15_000);
+            $ids[] = $order3->id;
+            $order3->forceFill(['number' => 'ORD-CSA-RENAMED-ORIG'])->save();
+            CsaSyncRecord::query()->create([
+                'order_id' => $order3->id,
+                'api_type' => CsaSyncRecord::API_BJUAL,
+                'document_kind' => CsaSyncRecord::KIND_SALE,
+                'pos_reference' => 'ORD-CSA-RENAMED-ORIG',
+                'status' => CsaSyncRecord::STATUS_FAILED,
+            ]);
+            $order3->forceFill(['number' => 'ORD-CSA-RENAMED-NEW'])->save();
+
+            $synced3 = resolve(SyncOrderToCsa::class)->handle($order3->fresh());
+            $this->assertSame(CsaSyncRecord::STATUS_SYNCED, $synced3->status);
+            $this->assertSame('ORD-CSA-RENAMED-ORIG', $synced3->pos_reference);
+            $this->assertSame('add:ORD-CSA-RENAMED-ORIG', end($postedRefs));
+        } finally {
+            if ($ids !== []) {
+                DB::table('csa_sync_records')->whereIn('order_id', $ids)->delete();
+                DB::table('order_shipments')->whereIn('order_id', $ids)->delete();
+                DB::table(shopper_table('order_items'))->whereIn('order_id', $ids)->delete();
+                DB::table(shopper_table('orders'))->whereIn('id', $ids)->delete();
+            }
+        }
     }
 }

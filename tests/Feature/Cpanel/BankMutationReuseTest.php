@@ -204,6 +204,41 @@ final class BankMutationReuseTest extends TestCase
         $this->assertStillUnpaid($proof);
     }
 
+    /**
+     * An order renumbered by 2026_12_17_000100 keeps its original number in
+     * sh_orders.renumbered_from: generated references built from that former
+     * number must be rejected just like those built from the current number.
+     */
+    public function test_renumbered_orders_also_reject_their_former_number_as_a_bank_reference(): void
+    {
+        $original = 'ORD-20261217-000096';
+        $order = $this->order();
+        $order->forceFill([
+            'number' => $original.'-'.$order->id,
+            'renumbered_from' => $original,
+        ])->save();
+        $proof = $this->proof($order, UploadedFile::fake()->image('bukti-renumbered.jpg'));
+        $staff = $this->admin();
+
+        foreach ([
+            $original,
+            'manual-'.$original,
+            'proof-'.$proof->id.'-'.$original,
+            'cod-remit-'.$original,
+            $order->number,
+            'manual-'.$order->number,
+        ] as $rejected) {
+            $this->assertRefused(
+                fn () => resolve(VerifyPaymentProof::class)->approve($proof, $staff, 150000, $rejected),
+                'Isi nomor referensi dari mutasi rekening',
+            );
+            $this->assertStillUnpaid($proof);
+        }
+
+        resolve(VerifyPaymentProof::class)->approve($proof, $staff, 150000, 'MUTASI-BCA-RENUM-01');
+        $this->assertSame(PaymentStatus::Paid, $order->fresh()->payment_status);
+    }
+
     public function test_every_staff_screen_needs_the_mutation_reference(): void
     {
         $staff = $this->admin();

@@ -12,74 +12,17 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Support\CatalogCache;
+use App\Support\CatalogPage;
 use App\Support\StorefrontSeo;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Shopper\Core\Models\InventoryHistory;
 
 final class ProductController extends Controller
 {
-    private const int MAX_CATALOG_PAGE = 500;
-
     public function index(Request $request): Response
     {
-        $query = Product::query()
-            ->select('id', 'name', 'slug', 'brand_id', 'featured', 'published_at', 'created_at', 'updated_at')
-            ->scopes('publish')
-            ->with(['media', 'brand:id,name,slug'])
-            ->withCurrentPrices();
-
-        $search = mb_substr(trim((string) $request->string('search', '')), 0, 100);
-
-        if ($search !== '') {
-            // Explicit ESCAPE (SQLite has no default one) and lower() on both
-            // sides (LIKE is case-sensitive on PostgreSQL).
-            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search));
-            $query->whereRaw("lower(name) like ? escape '!'", ["%{$escaped}%"]);
-        }
-
-        if ($categoryId = $request->integer('category')) {
-            $query->whereHas('categories', fn ($q) => $q->where('id', $categoryId));
-        }
-
-        if ($brandId = $request->integer('brand')) {
-            $query->where('brand_id', $brandId);
-        }
-
-        $featured = $request->boolean('featured');
-        if ($featured) {
-            $query->where('featured', true);
-        }
-
-        $promo = $request->boolean('promo');
-        if ($promo) {
-            $currency = current_currency();
-            $currencyId = Product::currencyIdFor($currency);
-            $discounted = static fn ($q) => $q
-                ->when(
-                    $currencyId !== null,
-                    static fn ($inner) => $inner->where('currency_id', $currencyId),
-                    static fn ($inner) => $inner->whereRelation('currency', 'code', $currency),
-                )
-                ->whereNotNull('compare_amount')
-                ->whereColumn('compare_amount', '>', 'amount');
-
-            $query->where(static fn ($q) => $q
-                ->whereHas('prices', $discounted)
-                ->orWhereHas('variants', static fn ($variants) => $variants->whereHas('prices', $discounted)));
-        }
-
-        $sort = (string) $request->string('sort', 'latest');
-        $allowedSorts = ['latest', 'name', 'price_asc', 'price_desc'];
-        if (! in_array($sort, $allowedSorts, true)) {
-            $sort = 'latest';
-        }
-
-        $query = Product::applyCatalogSort($query, $sort);
-        $pageNumber = min(max(1, $request->integer('page', 1)), self::MAX_CATALOG_PAGE);
-        $products = $query->paginate(20, ['*'], 'page', $pageNumber)->withQueryString();
-        Product::prepareCardsForStorefront($products->getCollection());
-
         $filters = CatalogCache::remember(
             CatalogCache::CATALOG,
             'shop_index_filters',
@@ -112,18 +55,13 @@ final class ProductController extends Controller
             ],
         );
 
+        $page = new CatalogPage($request, choices: $filters);
+
         return Inertia::render('shop/index', [
-            'products' => $products,
+            'products' => $page->products(),
             'categories' => $filters['categories'],
             'brands' => $filters['brands'],
-            'filters' => [
-                'search' => $search,
-                'category' => $categoryId ?: null,
-                'brand' => $brandId ?: null,
-                'featured' => $featured,
-                'promo' => $promo,
-                'sort' => $sort,
-            ],
+            'filters' => $page->filters(),
         ]);
     }
 
@@ -132,6 +70,59 @@ final class ProductController extends Controller
         abort_unless($product->isPublished(), 404);
 
         $currencyCode = current_currency();
+        $data = CatalogCache::remember(
+            CatalogCache::CATALOG,
+            "web_product.{$product->id}.{$currencyCode}",
+            60,
+            fn (): array => $this->productData($product, $currencyCode),
+        );
+
+        $item = $data['product'];
+        $variantOptions = $data['variantOptions'];
+        $variants = $item['variants'];
+        // Match Shopper's loadCurrentStock without hydrating the variants on a cache hit.
+        $stock = InventoryHistory::query()
+            ->selectRaw('stockable_id, SUM(quantity) as aggregate')
+            ->where('stockable_type', $variants ? (new ProductVariant)->getMorphClass() : $product->getMorphClass())
+            ->whereIn('stockable_id', $variants ? array_column($variants, 'id') : [$product->id])
+            ->where('created_at', '<=', now())
+            ->groupBy('stockable_id')
+            ->pluck('aggregate', 'stockable_id')
+            ->map(static fn ($quantity): int => (int) $quantity)
+            ->all();
+
+        if ($variants) {
+            foreach ($variants as $index => $variant) {
+                $quantity = $stock[$variant['id']] ?? 0;
+                $item['variants'][$index]['stock'] = $quantity;
+                $item['variants'][$index]['real_stock'] = $quantity;
+            }
+
+            if ($variantOptions !== null) {
+                $variantOptions = resolve(BuildVariantOptions::class)->withStock($variantOptions, $stock);
+            }
+        } else {
+            $item['stock'] = $stock[$product->id] ?? 0;
+            $item['real_stock'] = $item['stock'];
+        }
+
+        $user = request()->user();
+        $purchased = resolve(CustomerPurchasedProduct::class);
+        $canReview = $user !== null
+            && $purchased->handle($user, $product)
+            && ! $purchased->alreadyReviewed($user, $product);
+
+        return Inertia::render('shop/product', [
+            'product' => $item,
+            'variantOptions' => $variantOptions,
+            'reviews' => $data['reviews'],
+            'canReview' => $canReview,
+        ])->withViewData(['seo' => StorefrontSeo::product($item, $data['seo'])]);
+    }
+
+    /** @return array{product: array, variantOptions: ?array, reviews: array, seo: array} */
+    private function productData(Product $product, string $currencyCode): array
+    {
         $currencyId = Product::currencyIdFor($currencyCode);
         $priceConstraint = $currencyId !== null
             ? static fn ($q) => $q->where('currency_id', $currencyId)
@@ -158,19 +149,6 @@ final class ProductController extends Controller
         $product->brand?->setAppends([]);
         Product::prepareCardsForStorefront($product->relatedProducts);
 
-        $variantOptions = null;
-
-        if ($product->variants->isNotEmpty()) {
-            ProductVariant::loadCurrentStock($product->variants); // @phpstan-ignore argument.type
-            $product->variants->each(fn (ProductVariant $variant) => $variant->append('stock'));
-            $variantOptions = $product->canUseVariants()
-                ? resolve(BuildVariantOptions::class)->handle($product)
-                : null;
-        } else {
-            $product->setAttribute('real_stock', $product->getStock());
-            $product->append('stock');
-        }
-
         if (filled($product->description)) {
             $product->setAttribute(
                 'description',
@@ -178,6 +156,18 @@ final class ProductController extends Controller
             );
         }
 
+        return [
+            'product' => $product->toArray(),
+            'variantOptions' => $product->variants->isNotEmpty() && $product->canUseVariants()
+                ? resolve(BuildVariantOptions::class)->structure($product)
+                : null,
+            'seo' => StorefrontSeo::productFacts($product),
+            'reviews' => $this->approvedReviews($product),
+        ];
+    }
+
+    private function approvedReviews(Product $product): array
+    {
         $approvedQuery = $product->ratings()->where('approved', true);
         $breakdown = [5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0];
         $counts = (clone $approvedQuery)
@@ -215,28 +205,15 @@ final class ProductController extends Controller
                         $review->author?->first_name ?? null,
                         $review->author?->last_name ?? null,
                     ),
-                ])
-            : collect();
+                ])->all()
+            : [];
 
-        $user = request()->user();
-        $purchased = resolve(CustomerPurchasedProduct::class);
-        $canReview = $user !== null
-            && $purchased->handle($user, $product)
-            && ! $purchased->alreadyReviewed($user, $product);
-
-        return Inertia::render('shop/product', [
-            'product' => $product,
-            'variantOptions' => $variantOptions,
-            'reviews' => [
-                'items' => $reviews,
-                'averageRating' => $totalCount > 0
-                    ? round($ratingSum / $totalCount, 1)
-                    : 0.0,
-                'totalCount' => $totalCount,
-                'breakdown' => $breakdown,
-            ],
-            'canReview' => $canReview,
-        ])->withViewData(['seo' => StorefrontSeo::product($product)]);
+        return [
+            'items' => $reviews,
+            'averageRating' => $totalCount > 0 ? round($ratingSum / $totalCount, 1) : 0.0,
+            'totalCount' => $totalCount,
+            'breakdown' => $breakdown,
+        ];
     }
 
     private static function reviewerName(?string $firstName, ?string $lastName): string

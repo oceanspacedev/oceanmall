@@ -17,19 +17,9 @@ use Illuminate\Support\Str;
  */
 final class StorefrontSeo
 {
-    /**
-     * A published product with its current-currency prices (product and variants) and stock loaded.
-     *
-     * @return Seo
-     */
-    public static function product(Product $product): array
+    /** @return array{title: string, description: ?string, price: array{amount: int|float, currency: string}|null} */
+    public static function productFacts(Product $product): array
     {
-        $canonical = route('shop.product', $product->slug);
-        $description = self::description($product->seo_description, $product->description);
-        $images = array_values(array_unique(array_filter([
-            self::absolute($product->thumbnail),
-            ...array_map(static fn (array $image): ?string => self::absolute($image['url']), $product->images),
-        ])));
         $currency = current_currency();
         $amount = collect([$product->prices->min('amount')])
             ->merge($product->variants->map(static fn (ProductVariant $variant) => $variant->prices->min('amount')))
@@ -38,13 +28,30 @@ final class StorefrontSeo
         $price = $amount !== null
             ? ['amount' => is_no_division_currency($currency) ? (int) $amount : $amount / 100, 'currency' => $currency]
             : null;
-        $stock = $product->variants->isNotEmpty()
-            ? (int) $product->variants->sum(static fn (ProductVariant $variant): int => max(0, (int) $variant->stock))
-            : (int) $product->stock;
 
         return [
             'title' => self::title($product->seo_title, $product->name),
-            'description' => $description,
+            'description' => self::description($product->seo_description, $product->description),
+            'price' => $price,
+        ];
+    }
+
+    /** @return Seo */
+    public static function product(array $product, array $facts): array
+    {
+        $canonical = route('shop.product', $product['slug']);
+        $images = array_values(array_unique(array_filter([
+            self::absolute($product['thumbnail']),
+            ...array_map(static fn (array $image): ?string => self::absolute($image['url']), $product['images']),
+        ])));
+        $inStock = $product['variants']
+            ? array_any($product['variants'], static fn (array $variant): bool => $variant['stock'] > 0)
+            : $product['stock'] > 0;
+        $price = $facts['price'];
+
+        return [
+            'title' => $facts['title'],
+            'description' => $facts['description'],
             'canonical' => $canonical,
             'image' => $images[0] ?? null,
             'type' => 'product',
@@ -52,19 +59,19 @@ final class StorefrontSeo
             'json_ld' => array_filter([
                 '@context' => 'https://schema.org',
                 '@type' => 'Product',
-                'name' => $product->name,
-                'description' => $description,
+                'name' => $product['name'],
+                'description' => $facts['description'],
                 'image' => $images ?: null,
-                'sku' => filled($product->sku) ? $product->sku : null,
-                'brand' => $product->brand !== null ? ['@type' => 'Brand', 'name' => $product->brand->name] : null,
+                'sku' => filled($product['sku']) ? $product['sku'] : null,
+                'brand' => $product['brand'] !== null ? ['@type' => 'Brand', 'name' => $product['brand']['name']] : null,
                 'offers' => $price !== null ? [
                     '@type' => 'Offer',
                     'url' => $canonical,
                     'priceCurrency' => $price['currency'],
                     'price' => $price['amount'],
                     'availability' => match (true) {
-                        $stock > 0 => 'https://schema.org/InStock',
-                        (bool) $product->allow_backorder => 'https://schema.org/BackOrder',
+                        $inStock => 'https://schema.org/InStock',
+                        (bool) $product['allow_backorder'] => 'https://schema.org/BackOrder',
                         default => 'https://schema.org/OutOfStock',
                     },
                 ] : null,

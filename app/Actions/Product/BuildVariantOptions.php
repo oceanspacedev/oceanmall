@@ -7,6 +7,7 @@ namespace App\Actions\Product;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use Exception;
+use Illuminate\Database\Eloquent\Collection;
 use Shopper\Core\Enum\FieldType;
 
 final class BuildVariantOptions
@@ -24,6 +25,13 @@ final class BuildVariantOptions
      */
     public function handle(Product $product): array
     {
+        $options = $this->structure($product);
+
+        return $this->withStock($options, $product->variants->pluck('stock', 'id')->all());
+    }
+
+    public function structure(Product $product): array
+    {
         $product->loadMissing('variants.values.attribute');
 
         $variantMap = $this->buildVariantMap($product);
@@ -31,37 +39,53 @@ final class BuildVariantOptions
         $productOptions = $this->buildProductOptions($product);
         $hasStructuredAttributes = count($productOptions) > 0;
 
-        $availabilityMatrix = $hasStructuredAttributes
-            ? resolve(ResolveVariantAvailability::class)->handle($variantMap, [], $productOptions)
-            : [];
-
         return [
             'productOptions' => $productOptions,
             'variantIndex' => $variantIndex,
             'variantMap' => $variantMap,
             'hasStructuredAttributes' => $hasStructuredAttributes,
-            'availabilityMatrix' => $availabilityMatrix,
         ];
     }
 
+    /** @param array<int, int> $stockById */
+    public function withStock(array $options, array $stockById): array
+    {
+        foreach ($options['variantMap'] as $index => $variant) {
+            $options['variantMap'][$index]['stock'] = $stockById[$variant['id']] ?? 0;
+        }
+
+        // Shopper's placeholder is an absolute URL on the current host.
+        foreach ($options['productOptions'] as $i => $attribute) {
+            if ($attribute['type'] === FieldType::ColorPicker->value) {
+                foreach ($attribute['values'] as $j => $value) {
+                    $options['productOptions'][$i]['values'][$j]['image'] ??= shopper_fallback_url();
+                }
+            }
+        }
+
+        $options['availabilityMatrix'] = resolve(ResolveVariantAvailability::class)
+            ->handle($options['variantMap'], [], $options['productOptions']);
+
+        return $options;
+    }
+
     /**
-     * @return array<int, array{id: int, values: array<int, int>, stock: int, allow_backorder: bool}>
+     * @return array<int, array{id: int, values: array<int, int>, allow_backorder: bool}>
      */
     private function buildVariantMap(Product $product): array
     {
-        /** @var \Illuminate\Database\Eloquent\Collection<int, ProductVariant> $variants */
+        /** @var Collection<int, ProductVariant> $variants */
         $variants = $product->variants;
 
         return $variants->map(fn (ProductVariant $variant): array => [
             'id' => $variant->id,
             'values' => $variant->values->pluck('id')->all(),
-            'stock' => $variant->stock,
             'allow_backorder' => $variant->allow_backorder,
         ])->all();
     }
 
     /**
-     * @param  array<int, array{id: int, values: array<int, int>, stock: int, allow_backorder: bool}>  $variantMap
+     * @param  array<int, array{id: int, values: array<int, int>, allow_backorder: bool}>  $variantMap
      * @return array<string, int>
      */
     private function buildVariantIndex(array $variantMap): array
@@ -93,7 +117,6 @@ final class BuildVariantOptions
     private function buildProductOptions(Product $product): array
     {
         $grouped = collect();
-        $thumbnailCollection = config('shopper.media.storage.thumbnail_collection');
 
         foreach ($product->variants as $variant) {
             foreach ($variant->values as $value) {
@@ -115,7 +138,7 @@ final class BuildVariantOptions
                     $image = null;
 
                     if ($value->attribute->type === FieldType::ColorPicker) {
-                        $image = $variant->getFirstMediaUrl($thumbnailCollection) ?: null;
+                        $image = $variant->thumbnail;
                     }
 
                     $attr['values']->push([

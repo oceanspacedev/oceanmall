@@ -107,6 +107,7 @@ use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
 use Shopper\Core\Models\OrderShipping;
 use Shopper\Core\Models\PaymentMethod;
+use Shopper\Core\Models\Price as ShopperPrice;
 use Shopper\Core\Models\Setting;
 use Shopper\Core\Models\TaxZone;
 use Shopper\Http\Middleware\Authenticate as ShopperAuthenticate;
@@ -455,10 +456,13 @@ class AppServiceProvider extends ServiceProvider
         Setting::saved($flushSetting);
         Setting::deleted($flushSetting);
 
+        // Once committed: a visitor who reads while staff's transaction is still
+        // open would store the old rows under the new version.
         $bumpCatalog = static function (): void {
-            CatalogCache::bump(CatalogCache::CATALOG);
+            DB::afterCommit(static fn () => CatalogCache::bump(CatalogCache::CATALOG));
         };
-        foreach ([Product::class, ProductVariant::class, Price::class, Category::class, Brand::class, Collection::class, Channel::class] as $model) {
+        // Cpanel's price form saves Shopper's Price; model events follow the exact class.
+        foreach ([Product::class, ProductVariant::class, Price::class, ShopperPrice::class, Category::class, Brand::class, Collection::class, Channel::class] as $model) {
             $model::saved($bumpCatalog);
             $model::deleted($bumpCatalog);
         }

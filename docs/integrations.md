@@ -186,7 +186,6 @@ Integrasi ERP internal **Complete Group (CSA Core API v2026-01-22)** yang berjal
 | `CSA_TRIGGER` | `on_paid` | `on_paid`, `on_completed`, `on_created` (khusus `bso_x`), atau `manual`. |
 | `CSA_AUTO_CANCEL` | `true` | Otomatis kirim `action: cancel` saat order dibatalkan. |
 | `CSA_REQUIRE_REASON_CODE` | `true` | Fail-fast sebelum kirim bila `nadj`/`nadj2 != 0` tanpa kode `creason`/`creason2` terpetakan. |
-| `CSA_PAYMENT_AMOUNT_AS_STRING` | `false` | Set `true` bila server CSA mewajibkan `paymentInfo[].namount` & `namtchg` bertipe string JSON. |
 | `CSA_BSO_CANCEL_PO_FIELD` | `custpo` | Field nomor PO saat cancel `bso_x` (`custpo` sesuai PDF hal. 10; ubah ke `ccustpo` jika server memakai nama hal. 7). |
 | `CSA_DEFAULT_UOM` | `PCS` | Wajib diisi untuk `bjual_x`; boleh kosong untuk `bso_x` agar mengikuti Master Item CSA. |
 | `CSA_PPN_PERCENT` | *(kosong)* | Kosong = ikuti Parameter Khusus PPN CSA (`bjual_x`) / tarif pajak aktual order (`bso_x`, `0` bila non-PPN). |
@@ -195,7 +194,7 @@ Integrasi ERP internal **Complete Group (CSA Core API v2026-01-22)** yang berjal
 **Diagnostik & checklist live UAT CSA:**
 1. Isi `CSA_BASE_URL` dan `CSA_SECRET_KEY` di `.env`, lalu atur mapping `cbnkid` (Master Bank), `cwhseid` (Gudang), dan `creason`/`creason2` (Master Reason) di `/cpanel/integrations/csa`.
 2. Jalankan `php artisan csa:status` dan pastikan 0 peringatan kesiapan (bank, reason, UOM, SKU).
-3. Lakukan 1× uji kirim nyata di staging (`add` → verifikasi nomor `cconum`/`csonum` → `cancel`), termasuk cek apakah server CSA butuh `CSA_PAYMENT_AMOUNT_AS_STRING=true` atau `CSA_BSO_CANCEL_PO_FIELD=ccustpo`.
+3. Lakukan 1× uji kirim nyata di staging (`add` → verifikasi nomor `cconum`/`csonum` → `cancel`), termasuk cek apakah server CSA butuh `CSA_BSO_CANCEL_PO_FIELD=ccustpo`. `namount` (dan `namtchg`) selalu dikirim sebagai angka JSON, bukan string: tim CSA mengonfirmasi tipe `namount` numeric (contoh ber-tanda-kutip di PDF hal. 4 & 8 tidak diikuti).
 
 ---
 

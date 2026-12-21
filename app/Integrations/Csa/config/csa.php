@@ -90,10 +90,6 @@ return [
     // Spec page 10 uses `custpo` for bso_x cancel (while page 7 uses `ccustpo` for add).
     'bso_cancel_po_field' => trim((string) env('CSA_BSO_CANCEL_PO_FIELD', 'custpo')) ?: 'custpo',
 
-    // Spec pages 4 & 8 show quoted examples for paymentInfo[].namount/namtchg while using `n*` numeric prefix;
-    // keep numeric by default and toggle true via env if live CSA JSON parser requires strings.
-    'payment_amount_as_string' => filter_var(env('CSA_PAYMENT_AMOUNT_AS_STRING', false), FILTER_VALIDATE_BOOLEAN),
-
     /*
     |--------------------------------------------------------------------------
     | Static Fallback Maps (JSON env optional; cPanel configurator takes precedence)

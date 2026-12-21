@@ -140,8 +140,8 @@ final readonly class CsaPayloadBuilder
                 'nline' => 1,
                 'cbnkid' => $bankCode,
                 'ccrdnum' => '',
-                'namount' => $this->formatPaymentAmount($expectedPayment),
-                'namtchg' => $this->formatPaymentAmount(0),
+                'namount' => $expectedPayment,
+                'namtchg' => 0,
             ],
         ];
 
@@ -221,7 +221,7 @@ final readonly class CsaPayloadBuilder
                     'nline' => 1,
                     'cbnkid' => $bankCode,
                     'ccrdnum' => '',
-                    'namount' => $this->formatPaymentAmount($expectedPayment),
+                    'namount' => $expectedPayment,
                 ],
             ];
         }
@@ -348,8 +348,8 @@ final readonly class CsaPayloadBuilder
                     'nline' => 1,
                     'cbnkid' => $bankCode,
                     'ccrdnum' => '',
-                    'namount' => $this->formatPaymentAmount($returnNetTotal),
-                    'namtchg' => $this->formatPaymentAmount(0),
+                    'namount' => $returnNetTotal,
+                    'namtchg' => 0,
                 ],
             ],
             'lineItemsInfo' => $lineItems,
@@ -606,11 +606,6 @@ final readonly class CsaPayloadBuilder
         }
 
         return $bankCode;
-    }
-
-    private function formatPaymentAmount(int $amount): int|string
-    {
-        return $this->settings->paymentAmountAsString() ? (string) $amount : $amount;
     }
 
     private function isOrderTaxExclusive(Order $order): bool

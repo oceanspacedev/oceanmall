@@ -58,7 +58,6 @@ final class CsaHardeningTest extends TestCase
         config()->set('csa.require_reason_code', true);
         config()->set('csa.shipping_reason_code', 'R-ONGKIR');
         config()->set('csa.other_fee_reason_code', 'R-LAIN');
-        config()->set('csa.payment_amount_as_string', false);
         config()->set('csa.bank_map', ['komerce-va-bca' => 'BBCA1']);
         config()->set('csa.warehouse_map', ['wh-cirebon' => 'GDG-CRB', 'wh-jakarta' => 'GDG-JKT']);
 
@@ -268,16 +267,31 @@ final class CsaHardeningTest extends TestCase
         resolve(CsaPayloadBuilder::class)->buildBjualAdd($order);
     }
 
-    public function test_payment_amount_as_string_option_formats_namount_and_namtchg_as_strings(): void
+    /**
+     * CSA confirmed `namount` is numeric: the quoted examples on spec pages 4 & 8
+     * are not followed, and the retired CSA_PAYMENT_AMOUNT_AS_STRING switch of an
+     * old .env must not turn the amounts back into strings.
+     */
+    public function test_payment_amounts_are_json_numbers_even_with_the_retired_string_switch(): void
     {
         config()->set('csa.payment_amount_as_string', true);
         resolve(CsaSettings::class)->flush();
 
         $order = $this->makeOrder(unitPrice: 100_000, qty: 1, shippingCost: 15_000);
-        $payload = resolve(CsaPayloadBuilder::class)->buildBjualAdd($order);
+        $builder = resolve(CsaPayloadBuilder::class);
 
-        $this->assertSame('115000', $payload['paymentInfo'][0]['namount']);
-        $this->assertSame('0', $payload['paymentInfo'][0]['namtchg']);
+        $bjual = $builder->buildBjualAdd($order);
+        $this->assertSame(115_000, $bjual['paymentInfo'][0]['namount']);
+        $this->assertSame(0, $bjual['paymentInfo'][0]['namtchg']);
+
+        $json = (string) json_encode($bjual);
+        $this->assertStringContainsString('"namount":115000', $json);
+        $this->assertStringContainsString('"namtchg":0', $json);
+
+        // The order is paid, so bso_x carries paymentInfo too.
+        $bso = $builder->buildBsoAdd($order);
+        $this->assertSame(115_000, $bso['paymentInfo'][0]['namount']);
+        $this->assertIsInt($bso['soHeaderInfo']['namount']);
     }
 
     public function test_manual_reconciliation_recovers_duplicate_after_timeout_and_enables_cancel(): void

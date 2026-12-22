@@ -24,6 +24,8 @@ type OrderStatusLike = string | { value?: string; label?: string } | null;
 
 type Order = {
     id: number;
+    /** The code of the order's links. */
+    public_id: string;
     number: string;
     price_amount: number;
     currency_code: string;
@@ -123,7 +125,7 @@ function syncPayment(silent = false): void {
 
     checkingPayment.value = true;
     router.post(
-        `/account/orders/${props.order.id}/sync-payment`,
+        `/account/orders/${props.order.public_id}/sync-payment`,
         { silent: silent ? 1 : 0 },
         {
             preserveScroll: true,
@@ -166,7 +168,7 @@ usePaymentStatusPolling(
     <AppPageHeader
         class="lg:hidden"
         :title="pageTitle"
-        :back-href="ordersShow.url(order.id)"
+        :back-href="ordersShow.url(order.public_id)"
         max-width-class="max-w-7xl"
     />
 
@@ -257,7 +259,7 @@ usePaymentStatusPolling(
                 >
                     Belum sempat bayar? Instruksi tersimpan di
                     <Link
-                        :href="ordersShow.url(order.id)"
+                        :href="ordersShow.url(order.public_id)"
                         class="font-medium text-[var(--om-navy)]"
                     >
                         detail pesanan
@@ -271,7 +273,7 @@ usePaymentStatusPolling(
                         size="xl"
                         class="flex-1 rounded-lg"
                     >
-                        <Link :href="ordersShow.url(order.id)">
+                        <Link :href="ordersShow.url(order.public_id)">
                             Lihat pesanan
                         </Link>
                     </Button>
@@ -359,7 +361,7 @@ usePaymentStatusPolling(
                         <AlertDescription class="text-[13px] text-current">
                             {{ flashError }}
                             <Link
-                                :href="ordersShow.url(order.id)"
+                                :href="ordersShow.url(order.public_id)"
                                 class="mt-2 block font-medium text-[var(--om-navy)]"
                             >
                                 Bayar di detail pesanan →
@@ -376,7 +378,7 @@ usePaymentStatusPolling(
                             Instruksi pembayaran belum tersedia. Buka detail
                             pesanan untuk mencoba bayar lagi.
                             <Link
-                                :href="ordersShow.url(order.id)"
+                                :href="ordersShow.url(order.public_id)"
                                 class="mt-2 block font-medium text-[var(--om-navy)]"
                             >
                                 Bayar di detail pesanan →
@@ -393,7 +395,7 @@ usePaymentStatusPolling(
                         class="flex flex-col gap-3 sm:flex-row sm:justify-center"
                     >
                         <Button as-child size="xl" class="rounded-lg sm:px-8">
-                            <Link :href="ordersShow.url(order.id)">
+                            <Link :href="ordersShow.url(order.public_id)">
                                 Lihat pesanan
                             </Link>
                         </Button>

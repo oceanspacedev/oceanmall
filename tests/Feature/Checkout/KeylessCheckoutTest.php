@@ -161,7 +161,7 @@ final class KeylessCheckoutTest extends TestCase
         $response->assertSessionHasNoErrors();
 
         $order = Order::query()->latest('id')->firstOrFail();
-        $response->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
+        $response->assertRedirect(route('shop.checkout.success', ['order' => $order]));
 
         $this->assertSame(399000 + 15000, (int) $order->price_amount);
         $this->assertSame($this->option->id, (int) $order->shipping_option_id);
@@ -187,7 +187,7 @@ final class KeylessCheckoutTest extends TestCase
         $this->assertNull(data_get($metadata, 'komerce'), 'No provider bucket on a pure Shopper order.');
 
         // Success page: nothing to pay online, no "payment not ready" state.
-        $this->get(route('shop.checkout.success', ['order' => $order->id]))
+        $this->get(route('shop.checkout.success', ['order' => $order]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('shop/checkout-success')

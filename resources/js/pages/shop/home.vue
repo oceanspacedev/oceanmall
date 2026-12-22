@@ -30,8 +30,8 @@ const firstName = computed(() => {
     return user?.first_name ?? user?.name?.split(' ')[0] ?? '';
 });
 
-function brandShopUrl(brandId: number): string {
-    return shop.index.url({ query: { brand: brandId } });
+function brandShopUrl(brand: Brand): string {
+    return shop.index.url({ query: { brand: brand.slug || String(brand.id) } });
 }
 </script>
 
@@ -124,7 +124,7 @@ function brandShopUrl(brandId: number): string {
                     <Link
                         v-for="brand in brands"
                         :key="brand.id"
-                        :href="brandShopUrl(brand.id)"
+                        :href="brandShopUrl(brand)"
                         class="flex w-[4.25rem] shrink-0 flex-col items-center gap-1"
                     >
                         <div

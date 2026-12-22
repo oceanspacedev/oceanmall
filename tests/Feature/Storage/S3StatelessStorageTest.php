@@ -168,7 +168,7 @@ final class S3StatelessStorageTest extends TestCase
 
         // Customer web stream
         $this->actingAs($customer)
-            ->get(route('account.orders.payment-proofs.show', ['order' => $order->id, 'proof' => $proof->id]))
+            ->get(route('account.orders.payment-proofs.show', ['order' => $order, 'proof' => $proof->id]))
             ->assertOk()
             ->assertHeader('X-Content-Type-Options', 'nosniff');
 
@@ -232,7 +232,7 @@ final class S3StatelessStorageTest extends TestCase
 
         // Customer web stream reads from s3_private
         $this->actingAs($customer)
-            ->get(route('account.orders.returns.evidence', ['order' => $order->id, 'returnRequest' => $returnRequest->id, 'index' => 0]))
+            ->get(route('account.orders.returns.evidence', ['order' => $order, 'returnRequest' => $returnRequest->id, 'index' => 0]))
             ->assertOk()
             ->assertHeader('X-Content-Type-Options', 'nosniff');
 

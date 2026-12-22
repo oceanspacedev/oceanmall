@@ -108,6 +108,6 @@ final class ConfirmOrderReceivedTest extends TestCase
 
         $this->actingAs($intruder)
             ->post(route('account.orders.confirm-received', $order))
-            ->assertForbidden();
+            ->assertNotFound();
     }
 }

@@ -19,7 +19,7 @@ final class DashboardController extends Controller
             ->where('customer_id', $user->id)
             ->latest('id')
             ->limit(5)
-            ->get(['id', 'number', 'price_amount', 'currency_code', 'status', 'payment_status', 'created_at'])
+            ->get(['id', 'public_id', 'number', 'price_amount', 'currency_code', 'status', 'payment_status', 'created_at'])
             ->map(static function (Order $order): array {
                 $status = $order->status;
                 $payment = $order->payment_status;
@@ -33,6 +33,7 @@ final class DashboardController extends Controller
 
                 return [
                     'id' => $order->id,
+                    'public_id' => $order->public_id,
                     'number' => $order->number,
                     'price_amount' => (int) $order->price_amount,
                     'currency_code' => (string) $order->currency_code,

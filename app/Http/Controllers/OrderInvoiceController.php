@@ -30,14 +30,26 @@ final class OrderInvoiceController extends Controller
 {
     public function customer(Request $request, Order $order): View|Response
     {
-        abort_unless((int) $order->customer_id === (int) $request->user()?->id, 403);
+        abort_unless((int) $order->customer_id === (int) $request->user()?->id, 404);
 
         return $this->renderInvoice($order, isStaff: false, download: $request->boolean('download'));
     }
 
-    public function signedCustomerById(Request $request, Order $order): View|Response
+    /**
+     * {order} is the order's code, or its id in a link signed before the code.
+     * Looked up only once `signed` accepted the link, so an unsigned request
+     * learns nothing about which orders exist.
+     */
+    public function signedCustomerById(Request $request, string $order): View|Response
     {
-        return $this->renderInvoice($order, isStaff: false, download: $request->boolean('download'));
+        $id = filter_var($order, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $found = $id === false
+            ? Order::query()->where('public_id', $order)->first()
+            : Order::query()->whereKey($id)->first();
+
+        abort_unless($found instanceof Order, 404);
+
+        return $this->renderInvoice($found, isStaff: false, download: $request->boolean('download'));
     }
 
     /**

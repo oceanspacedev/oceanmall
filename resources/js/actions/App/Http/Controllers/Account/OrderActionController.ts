@@ -4,7 +4,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 * @see app/Http/Controllers/Account/OrderActionController.php:22
 * @route '/account/orders/{order}/cancel'
 */
-export const cancel = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const cancel = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: cancel.url(args, options),
     method: 'post',
 })
@@ -19,13 +19,13 @@ cancel.definition = {
 * @see app/Http/Controllers/Account/OrderActionController.php:22
 * @route '/account/orders/{order}/cancel'
 */
-cancel.url = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+cancel.url = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
     }
 
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { order: args.id }
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { order: args.public_id }
     }
 
     if (Array.isArray(args)) {
@@ -38,7 +38,7 @@ cancel.url = (args: { order: number | { id: number } } | [order: number | { id: 
 
     const parsedArgs = {
         order: typeof args.order === 'object'
-        ? args.order.id
+        ? args.order.public_id
         : args.order,
     }
 
@@ -52,7 +52,7 @@ cancel.url = (args: { order: number | { id: number } } | [order: number | { id: 
 * @see app/Http/Controllers/Account/OrderActionController.php:22
 * @route '/account/orders/{order}/cancel'
 */
-cancel.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+cancel.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: cancel.url(args, options),
     method: 'post',
 })
@@ -62,7 +62,7 @@ cancel.post = (args: { order: number | { id: number } } | [order: number | { id:
 * @see app/Http/Controllers/Account/OrderActionController.php:22
 * @route '/account/orders/{order}/cancel'
 */
-const cancelForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+const cancelForm = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: cancel.url(args, options),
     method: 'post',
 })
@@ -72,7 +72,7 @@ const cancelForm = (args: { order: number | { id: number } } | [order: number | 
 * @see app/Http/Controllers/Account/OrderActionController.php:22
 * @route '/account/orders/{order}/cancel'
 */
-cancelForm.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+cancelForm.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: cancel.url(args, options),
     method: 'post',
 })
@@ -84,7 +84,7 @@ cancel.form = cancelForm
 * @see app/Http/Controllers/Account/OrderActionController.php:37
 * @route '/account/orders/{order}/returns'
 */
-export const storeReturn = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const storeReturn = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: storeReturn.url(args, options),
     method: 'post',
 })
@@ -99,13 +99,13 @@ storeReturn.definition = {
 * @see app/Http/Controllers/Account/OrderActionController.php:37
 * @route '/account/orders/{order}/returns'
 */
-storeReturn.url = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+storeReturn.url = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
     }
 
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { order: args.id }
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { order: args.public_id }
     }
 
     if (Array.isArray(args)) {
@@ -118,7 +118,7 @@ storeReturn.url = (args: { order: number | { id: number } } | [order: number | {
 
     const parsedArgs = {
         order: typeof args.order === 'object'
-        ? args.order.id
+        ? args.order.public_id
         : args.order,
     }
 
@@ -132,7 +132,7 @@ storeReturn.url = (args: { order: number | { id: number } } | [order: number | {
 * @see app/Http/Controllers/Account/OrderActionController.php:37
 * @route '/account/orders/{order}/returns'
 */
-storeReturn.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+storeReturn.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: storeReturn.url(args, options),
     method: 'post',
 })
@@ -142,7 +142,7 @@ storeReturn.post = (args: { order: number | { id: number } } | [order: number | 
 * @see app/Http/Controllers/Account/OrderActionController.php:37
 * @route '/account/orders/{order}/returns'
 */
-const storeReturnForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+const storeReturnForm = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: storeReturn.url(args, options),
     method: 'post',
 })
@@ -152,7 +152,7 @@ const storeReturnForm = (args: { order: number | { id: number } } | [order: numb
 * @see app/Http/Controllers/Account/OrderActionController.php:37
 * @route '/account/orders/{order}/returns'
 */
-storeReturnForm.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+storeReturnForm.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: storeReturn.url(args, options),
     method: 'post',
 })
@@ -164,7 +164,7 @@ storeReturn.form = storeReturnForm
 * @see app/Http/Controllers/Account/OrderActionController.php:65
 * @route '/account/orders/{order}/payment-proof'
 */
-export const uploadProof = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const uploadProof = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: uploadProof.url(args, options),
     method: 'post',
 })
@@ -179,13 +179,13 @@ uploadProof.definition = {
 * @see app/Http/Controllers/Account/OrderActionController.php:65
 * @route '/account/orders/{order}/payment-proof'
 */
-uploadProof.url = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+uploadProof.url = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
     }
 
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { order: args.id }
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { order: args.public_id }
     }
 
     if (Array.isArray(args)) {
@@ -198,7 +198,7 @@ uploadProof.url = (args: { order: number | { id: number } } | [order: number | {
 
     const parsedArgs = {
         order: typeof args.order === 'object'
-        ? args.order.id
+        ? args.order.public_id
         : args.order,
     }
 
@@ -212,7 +212,7 @@ uploadProof.url = (args: { order: number | { id: number } } | [order: number | {
 * @see app/Http/Controllers/Account/OrderActionController.php:65
 * @route '/account/orders/{order}/payment-proof'
 */
-uploadProof.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+uploadProof.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: uploadProof.url(args, options),
     method: 'post',
 })
@@ -222,7 +222,7 @@ uploadProof.post = (args: { order: number | { id: number } } | [order: number | 
 * @see app/Http/Controllers/Account/OrderActionController.php:65
 * @route '/account/orders/{order}/payment-proof'
 */
-const uploadProofForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+const uploadProofForm = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: uploadProof.url(args, options),
     method: 'post',
 })
@@ -232,7 +232,7 @@ const uploadProofForm = (args: { order: number | { id: number } } | [order: numb
 * @see app/Http/Controllers/Account/OrderActionController.php:65
 * @route '/account/orders/{order}/payment-proof'
 */
-uploadProofForm.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+uploadProofForm.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: uploadProof.url(args, options),
     method: 'post',
 })
@@ -244,7 +244,7 @@ uploadProof.form = uploadProofForm
 * @see app/Http/Controllers/Account/OrderActionController.php:92
 * @route '/account/orders/{order}/payment-proofs/{proof}'
 */
-export const showProof = (args: { order: number | { id: number }, proof: number | { id: number } } | [order: number | { id: number }, proof: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+export const showProof = (args: { order: string | number | { public_id: string | number }, proof: string | number } | [order: string | number | { public_id: string | number }, proof: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: showProof.url(args, options),
     method: 'get',
 })
@@ -259,7 +259,7 @@ showProof.definition = {
 * @see app/Http/Controllers/Account/OrderActionController.php:92
 * @route '/account/orders/{order}/payment-proofs/{proof}'
 */
-showProof.url = (args: { order: number | { id: number }, proof: number | { id: number } } | [order: number | { id: number }, proof: number | { id: number } ], options?: RouteQueryOptions) => {
+showProof.url = (args: { order: string | number | { public_id: string | number }, proof: string | number } | [order: string | number | { public_id: string | number }, proof: string | number ], options?: RouteQueryOptions) => {
     if (Array.isArray(args)) {
         args = {
             order: args[0],
@@ -271,11 +271,9 @@ showProof.url = (args: { order: number | { id: number }, proof: number | { id: n
 
     const parsedArgs = {
         order: typeof args.order === 'object'
-        ? args.order.id
+        ? args.order.public_id
         : args.order,
-        proof: typeof args.proof === 'object'
-        ? args.proof.id
-        : args.proof,
+        proof: args.proof,
     }
 
     return showProof.definition.url
@@ -289,7 +287,7 @@ showProof.url = (args: { order: number | { id: number }, proof: number | { id: n
 * @see app/Http/Controllers/Account/OrderActionController.php:92
 * @route '/account/orders/{order}/payment-proofs/{proof}'
 */
-showProof.get = (args: { order: number | { id: number }, proof: number | { id: number } } | [order: number | { id: number }, proof: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+showProof.get = (args: { order: string | number | { public_id: string | number }, proof: string | number } | [order: string | number | { public_id: string | number }, proof: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: showProof.url(args, options),
     method: 'get',
 })
@@ -299,7 +297,7 @@ showProof.get = (args: { order: number | { id: number }, proof: number | { id: n
 * @see app/Http/Controllers/Account/OrderActionController.php:92
 * @route '/account/orders/{order}/payment-proofs/{proof}'
 */
-showProof.head = (args: { order: number | { id: number }, proof: number | { id: number } } | [order: number | { id: number }, proof: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+showProof.head = (args: { order: string | number | { public_id: string | number }, proof: string | number } | [order: string | number | { public_id: string | number }, proof: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: showProof.url(args, options),
     method: 'head',
 })
@@ -309,7 +307,7 @@ showProof.head = (args: { order: number | { id: number }, proof: number | { id: 
 * @see app/Http/Controllers/Account/OrderActionController.php:92
 * @route '/account/orders/{order}/payment-proofs/{proof}'
 */
-const showProofForm = (args: { order: number | { id: number }, proof: number | { id: number } } | [order: number | { id: number }, proof: number | { id: number } ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+const showProofForm = (args: { order: string | number | { public_id: string | number }, proof: string | number } | [order: string | number | { public_id: string | number }, proof: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: showProof.url(args, options),
     method: 'get',
 })
@@ -319,7 +317,7 @@ const showProofForm = (args: { order: number | { id: number }, proof: number | {
 * @see app/Http/Controllers/Account/OrderActionController.php:92
 * @route '/account/orders/{order}/payment-proofs/{proof}'
 */
-showProofForm.get = (args: { order: number | { id: number }, proof: number | { id: number } } | [order: number | { id: number }, proof: number | { id: number } ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+showProofForm.get = (args: { order: string | number | { public_id: string | number }, proof: string | number } | [order: string | number | { public_id: string | number }, proof: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: showProof.url(args, options),
     method: 'get',
 })
@@ -329,7 +327,7 @@ showProofForm.get = (args: { order: number | { id: number }, proof: number | { i
 * @see app/Http/Controllers/Account/OrderActionController.php:92
 * @route '/account/orders/{order}/payment-proofs/{proof}'
 */
-showProofForm.head = (args: { order: number | { id: number }, proof: number | { id: number } } | [order: number | { id: number }, proof: number | { id: number } ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+showProofForm.head = (args: { order: string | number | { public_id: string | number }, proof: string | number } | [order: string | number | { public_id: string | number }, proof: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: showProof.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'HEAD',
@@ -343,10 +341,10 @@ showProof.form = showProofForm
 
 /**
 * @see \App\Http\Controllers\Account\OrderActionController::showReturnEvidence
-* @see app/Http/Controllers/Account/OrderActionController.php:101
+* @see app/Http/Controllers/Account/OrderActionController.php:104
 * @route '/account/orders/{order}/returns/{returnRequest}/evidence/{index}'
 */
-export const showReturnEvidence = (args: { order: number | { id: number }, returnRequest: number | { id: number }, index: string | number } | [order: number | { id: number }, returnRequest: number | { id: number }, index: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+export const showReturnEvidence = (args: { order: string | number | { public_id: string | number }, returnRequest: string | number, index: string | number } | [order: string | number | { public_id: string | number }, returnRequest: string | number, index: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: showReturnEvidence.url(args, options),
     method: 'get',
 })
@@ -358,10 +356,10 @@ showReturnEvidence.definition = {
 
 /**
 * @see \App\Http\Controllers\Account\OrderActionController::showReturnEvidence
-* @see app/Http/Controllers/Account/OrderActionController.php:101
+* @see app/Http/Controllers/Account/OrderActionController.php:104
 * @route '/account/orders/{order}/returns/{returnRequest}/evidence/{index}'
 */
-showReturnEvidence.url = (args: { order: number | { id: number }, returnRequest: number | { id: number }, index: string | number } | [order: number | { id: number }, returnRequest: number | { id: number }, index: string | number ], options?: RouteQueryOptions) => {
+showReturnEvidence.url = (args: { order: string | number | { public_id: string | number }, returnRequest: string | number, index: string | number } | [order: string | number | { public_id: string | number }, returnRequest: string | number, index: string | number ], options?: RouteQueryOptions) => {
     if (Array.isArray(args)) {
         args = {
             order: args[0],
@@ -374,11 +372,9 @@ showReturnEvidence.url = (args: { order: number | { id: number }, returnRequest:
 
     const parsedArgs = {
         order: typeof args.order === 'object'
-        ? args.order.id
+        ? args.order.public_id
         : args.order,
-        returnRequest: typeof args.returnRequest === 'object'
-        ? args.returnRequest.id
-        : args.returnRequest,
+        returnRequest: args.returnRequest,
         index: args.index,
     }
 
@@ -391,50 +387,50 @@ showReturnEvidence.url = (args: { order: number | { id: number }, returnRequest:
 
 /**
 * @see \App\Http\Controllers\Account\OrderActionController::showReturnEvidence
-* @see app/Http/Controllers/Account/OrderActionController.php:101
+* @see app/Http/Controllers/Account/OrderActionController.php:104
 * @route '/account/orders/{order}/returns/{returnRequest}/evidence/{index}'
 */
-showReturnEvidence.get = (args: { order: number | { id: number }, returnRequest: number | { id: number }, index: string | number } | [order: number | { id: number }, returnRequest: number | { id: number }, index: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+showReturnEvidence.get = (args: { order: string | number | { public_id: string | number }, returnRequest: string | number, index: string | number } | [order: string | number | { public_id: string | number }, returnRequest: string | number, index: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: showReturnEvidence.url(args, options),
     method: 'get',
 })
 
 /**
 * @see \App\Http\Controllers\Account\OrderActionController::showReturnEvidence
-* @see app/Http/Controllers/Account/OrderActionController.php:101
+* @see app/Http/Controllers/Account/OrderActionController.php:104
 * @route '/account/orders/{order}/returns/{returnRequest}/evidence/{index}'
 */
-showReturnEvidence.head = (args: { order: number | { id: number }, returnRequest: number | { id: number }, index: string | number } | [order: number | { id: number }, returnRequest: number | { id: number }, index: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+showReturnEvidence.head = (args: { order: string | number | { public_id: string | number }, returnRequest: string | number, index: string | number } | [order: string | number | { public_id: string | number }, returnRequest: string | number, index: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: showReturnEvidence.url(args, options),
     method: 'head',
 })
 
 /**
 * @see \App\Http\Controllers\Account\OrderActionController::showReturnEvidence
-* @see app/Http/Controllers/Account/OrderActionController.php:101
+* @see app/Http/Controllers/Account/OrderActionController.php:104
 * @route '/account/orders/{order}/returns/{returnRequest}/evidence/{index}'
 */
-const showReturnEvidenceForm = (args: { order: number | { id: number }, returnRequest: number | { id: number }, index: string | number } | [order: number | { id: number }, returnRequest: number | { id: number }, index: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+const showReturnEvidenceForm = (args: { order: string | number | { public_id: string | number }, returnRequest: string | number, index: string | number } | [order: string | number | { public_id: string | number }, returnRequest: string | number, index: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: showReturnEvidence.url(args, options),
     method: 'get',
 })
 
 /**
 * @see \App\Http\Controllers\Account\OrderActionController::showReturnEvidence
-* @see app/Http/Controllers/Account/OrderActionController.php:101
+* @see app/Http/Controllers/Account/OrderActionController.php:104
 * @route '/account/orders/{order}/returns/{returnRequest}/evidence/{index}'
 */
-showReturnEvidenceForm.get = (args: { order: number | { id: number }, returnRequest: number | { id: number }, index: string | number } | [order: number | { id: number }, returnRequest: number | { id: number }, index: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+showReturnEvidenceForm.get = (args: { order: string | number | { public_id: string | number }, returnRequest: string | number, index: string | number } | [order: string | number | { public_id: string | number }, returnRequest: string | number, index: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: showReturnEvidence.url(args, options),
     method: 'get',
 })
 
 /**
 * @see \App\Http\Controllers\Account\OrderActionController::showReturnEvidence
-* @see app/Http/Controllers/Account/OrderActionController.php:101
+* @see app/Http/Controllers/Account/OrderActionController.php:104
 * @route '/account/orders/{order}/returns/{returnRequest}/evidence/{index}'
 */
-showReturnEvidenceForm.head = (args: { order: number | { id: number }, returnRequest: number | { id: number }, index: string | number } | [order: number | { id: number }, returnRequest: number | { id: number }, index: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+showReturnEvidenceForm.head = (args: { order: string | number | { public_id: string | number }, returnRequest: string | number, index: string | number } | [order: string | number | { public_id: string | number }, returnRequest: string | number, index: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: showReturnEvidence.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'HEAD',

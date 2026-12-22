@@ -508,6 +508,24 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   HTTP/Octane and queue workers before `migrate`, rebuilds route caches, and starts only updated
   workers (`docs/deployment.md`). Never number an order with `generate_number()` in code that can
   run concurrently (`OrderNumberTest`, `OrderNumberPostgresTest`).
+- **Customer order URLs carry a random code, not the id.** Customer web order routes bind `{order:public_id}`
+  (`sh_orders.public_id`, a UUID v4 string column, unique; set by the `creating` listener on
+  `Shopper\Core\Models\Order` in `AppServiceProvider`, backfilled by `2026_12_22_000100`, which needs
+  the same drained-worker window as `2026_12_17_000100`: an old release inserts orders without one).
+  Pass the model (or `public_id`) to `route()`, never `$order->id`; the API, the order number and
+  cpanel URLs keep their keys. A numeric `{order}` (mails, notifications, `tracking_url`, provider
+  return URLs sent before) reaches `App\Http\Responses\CustomerRecordMissing` (`->missing()` on the
+  account group and `checkout/success`): its owner is redirected to the code (302 GET, 307 otherwise,
+  query kept), anyone else gets 404. Someone else's order, proof, return, parcel or address answers
+  `abort(404)` like a missing one, in HTML and JSON (a ModelNotFoundException message would name the
+  model): never 403 there. Look a proof, return, parcel or address up within its owner in the controller
+  (`int` parameter), never by route binding: a binding's 404 skips Inertia, so its headers tell the two apart. `EnsureCpanelIsStaffOnly` and `DispatchShopper` run before `SubstituteBindings`
+  (priority list), so a customer on `/cpanel/*` gets the same answer for any id. The signed invoice
+  (`orders/id/{order}`) takes the code or, for links signed before it, the id, and looks the order up
+  only after `signed`. `payment/return/mobile/{order}` reads no database. `/shop` and
+  `/api/v1/catalog/products` take `?brand=` / `?category=` as a slug or an old id
+  (`App\Support\CatalogFilter`: slug first; unknown or non-string = empty list, never cached) and
+  `filters.*` echo the slug (`OrderLinkCodeTest`, `ForeignAndMissingRecordTest`, `CatalogPageCacheTest`).
 - **Run the suite with `php -d memory_limit=1G vendor/bin/phpunit`.** At the default 128M the run
   dies with a Blade/icon-manifest memory exhaustion around the Auth tests (pre-existing).
 - **Checkout quotes go through the Shopper shipping drivers.** `FetchDeliveryRates` asks every

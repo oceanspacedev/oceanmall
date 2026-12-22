@@ -591,7 +591,7 @@ export default function OrderScreen() {
   function pickProofWebFile() {
     if (Platform.OS !== 'web' || typeof document === 'undefined') {
       if (order) {
-        void Linking.openURL(`${WEB_URL}/account/orders/${order.id}`);
+        void Linking.openURL(`${WEB_URL}/account/orders/${order.public_id ?? order.id}`);
       }
       return;
     }

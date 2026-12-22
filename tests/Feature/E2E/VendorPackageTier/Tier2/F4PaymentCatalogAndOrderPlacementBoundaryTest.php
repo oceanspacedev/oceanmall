@@ -132,7 +132,7 @@ final class F4PaymentCatalogAndOrderPlacementBoundaryTest extends VendorPackageT
         $this->webPickShippingOption($exactVaWeb, 'jne:REG')->assertRedirect(route('shop.checkout.index'));
         $webVaRes = $this->webPlaceOrder($exactVaWeb, $this->fixtures->paymentMethods['bca']->id);
         $webVaOrder = Order::query()->where('customer_id', $exactVaWeb->id)->latest('id')->firstOrFail();
-        $webVaRes->assertRedirect(route('shop.checkout.success', ['order' => $webVaOrder->id]));
+        $webVaRes->assertRedirect(route('shop.checkout.success', ['order' => $webVaOrder]));
     }
 
     public function test_cod_rejected_pre_order_when_selected_shipping_rate_has_is_cod_false(): void

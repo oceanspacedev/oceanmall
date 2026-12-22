@@ -141,7 +141,7 @@ store.form = storeForm
 * @see app/Http/Controllers/Account/AddressController.php:78
 * @route '/account/addresses/{address}'
 */
-export const update = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
+export const update = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: update.url(args, options),
     method: 'patch',
 })
@@ -156,13 +156,9 @@ update.definition = {
 * @see app/Http/Controllers/Account/AddressController.php:78
 * @route '/account/addresses/{address}'
 */
-update.url = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+update.url = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { address: args }
-    }
-
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { address: args.id }
     }
 
     if (Array.isArray(args)) {
@@ -174,9 +170,7 @@ update.url = (args: { address: number | { id: number } } | [address: number | { 
     args = applyUrlDefaults(args)
 
     const parsedArgs = {
-        address: typeof args.address === 'object'
-        ? args.address.id
-        : args.address,
+        address: args.address,
     }
 
     return update.definition.url
@@ -189,7 +183,7 @@ update.url = (args: { address: number | { id: number } } | [address: number | { 
 * @see app/Http/Controllers/Account/AddressController.php:78
 * @route '/account/addresses/{address}'
 */
-update.patch = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
+update.patch = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: update.url(args, options),
     method: 'patch',
 })
@@ -199,7 +193,7 @@ update.patch = (args: { address: number | { id: number } } | [address: number | 
 * @see app/Http/Controllers/Account/AddressController.php:78
 * @route '/account/addresses/{address}'
 */
-const updateForm = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+const updateForm = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: update.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'PATCH',
@@ -214,7 +208,7 @@ const updateForm = (args: { address: number | { id: number } } | [address: numbe
 * @see app/Http/Controllers/Account/AddressController.php:78
 * @route '/account/addresses/{address}'
 */
-updateForm.patch = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+updateForm.patch = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: update.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'PATCH',
@@ -231,7 +225,7 @@ update.form = updateForm
 * @see app/Http/Controllers/Account/AddressController.php:94
 * @route '/account/addresses/{address}'
 */
-export const destroy = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+export const destroy = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: destroy.url(args, options),
     method: 'delete',
 })
@@ -246,13 +240,9 @@ destroy.definition = {
 * @see app/Http/Controllers/Account/AddressController.php:94
 * @route '/account/addresses/{address}'
 */
-destroy.url = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+destroy.url = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { address: args }
-    }
-
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { address: args.id }
     }
 
     if (Array.isArray(args)) {
@@ -264,9 +254,7 @@ destroy.url = (args: { address: number | { id: number } } | [address: number | {
     args = applyUrlDefaults(args)
 
     const parsedArgs = {
-        address: typeof args.address === 'object'
-        ? args.address.id
-        : args.address,
+        address: args.address,
     }
 
     return destroy.definition.url
@@ -279,7 +267,7 @@ destroy.url = (args: { address: number | { id: number } } | [address: number | {
 * @see app/Http/Controllers/Account/AddressController.php:94
 * @route '/account/addresses/{address}'
 */
-destroy.delete = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+destroy.delete = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: destroy.url(args, options),
     method: 'delete',
 })
@@ -289,7 +277,7 @@ destroy.delete = (args: { address: number | { id: number } } | [address: number 
 * @see app/Http/Controllers/Account/AddressController.php:94
 * @route '/account/addresses/{address}'
 */
-const destroyForm = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+const destroyForm = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: destroy.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'DELETE',
@@ -304,7 +292,7 @@ const destroyForm = (args: { address: number | { id: number } } | [address: numb
 * @see app/Http/Controllers/Account/AddressController.php:94
 * @route '/account/addresses/{address}'
 */
-destroyForm.delete = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+destroyForm.delete = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: destroy.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'DELETE',
@@ -321,7 +309,7 @@ destroy.form = destroyForm
 * @see app/Http/Controllers/Account/AddressController.php:108
 * @route '/account/addresses/{address}/default-shipping'
 */
-export const setDefaultShipping = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
+export const setDefaultShipping = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: setDefaultShipping.url(args, options),
     method: 'patch',
 })
@@ -336,13 +324,9 @@ setDefaultShipping.definition = {
 * @see app/Http/Controllers/Account/AddressController.php:108
 * @route '/account/addresses/{address}/default-shipping'
 */
-setDefaultShipping.url = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+setDefaultShipping.url = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { address: args }
-    }
-
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { address: args.id }
     }
 
     if (Array.isArray(args)) {
@@ -354,9 +338,7 @@ setDefaultShipping.url = (args: { address: number | { id: number } } | [address:
     args = applyUrlDefaults(args)
 
     const parsedArgs = {
-        address: typeof args.address === 'object'
-        ? args.address.id
-        : args.address,
+        address: args.address,
     }
 
     return setDefaultShipping.definition.url
@@ -369,7 +351,7 @@ setDefaultShipping.url = (args: { address: number | { id: number } } | [address:
 * @see app/Http/Controllers/Account/AddressController.php:108
 * @route '/account/addresses/{address}/default-shipping'
 */
-setDefaultShipping.patch = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
+setDefaultShipping.patch = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: setDefaultShipping.url(args, options),
     method: 'patch',
 })
@@ -379,7 +361,7 @@ setDefaultShipping.patch = (args: { address: number | { id: number } } | [addres
 * @see app/Http/Controllers/Account/AddressController.php:108
 * @route '/account/addresses/{address}/default-shipping'
 */
-const setDefaultShippingForm = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+const setDefaultShippingForm = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: setDefaultShipping.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'PATCH',
@@ -394,7 +376,7 @@ const setDefaultShippingForm = (args: { address: number | { id: number } } | [ad
 * @see app/Http/Controllers/Account/AddressController.php:108
 * @route '/account/addresses/{address}/default-shipping'
 */
-setDefaultShippingForm.patch = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+setDefaultShippingForm.patch = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: setDefaultShipping.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'PATCH',
@@ -411,7 +393,7 @@ setDefaultShipping.form = setDefaultShippingForm
 * @see app/Http/Controllers/Account/AddressController.php:122
 * @route '/account/addresses/{address}/default-billing'
 */
-export const setDefaultBilling = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
+export const setDefaultBilling = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: setDefaultBilling.url(args, options),
     method: 'patch',
 })
@@ -426,13 +408,9 @@ setDefaultBilling.definition = {
 * @see app/Http/Controllers/Account/AddressController.php:122
 * @route '/account/addresses/{address}/default-billing'
 */
-setDefaultBilling.url = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+setDefaultBilling.url = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { address: args }
-    }
-
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { address: args.id }
     }
 
     if (Array.isArray(args)) {
@@ -444,9 +422,7 @@ setDefaultBilling.url = (args: { address: number | { id: number } } | [address: 
     args = applyUrlDefaults(args)
 
     const parsedArgs = {
-        address: typeof args.address === 'object'
-        ? args.address.id
-        : args.address,
+        address: args.address,
     }
 
     return setDefaultBilling.definition.url
@@ -459,7 +435,7 @@ setDefaultBilling.url = (args: { address: number | { id: number } } | [address: 
 * @see app/Http/Controllers/Account/AddressController.php:122
 * @route '/account/addresses/{address}/default-billing'
 */
-setDefaultBilling.patch = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
+setDefaultBilling.patch = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: setDefaultBilling.url(args, options),
     method: 'patch',
 })
@@ -469,7 +445,7 @@ setDefaultBilling.patch = (args: { address: number | { id: number } } | [address
 * @see app/Http/Controllers/Account/AddressController.php:122
 * @route '/account/addresses/{address}/default-billing'
 */
-const setDefaultBillingForm = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+const setDefaultBillingForm = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: setDefaultBilling.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'PATCH',
@@ -484,7 +460,7 @@ const setDefaultBillingForm = (args: { address: number | { id: number } } | [add
 * @see app/Http/Controllers/Account/AddressController.php:122
 * @route '/account/addresses/{address}/default-billing'
 */
-setDefaultBillingForm.patch = (args: { address: number | { id: number } } | [address: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+setDefaultBillingForm.patch = (args: { address: string | number } | [address: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: setDefaultBilling.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'PATCH',

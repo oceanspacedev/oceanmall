@@ -86,6 +86,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
@@ -203,6 +204,13 @@ class AppServiceProvider extends ServiceProvider
         OrderShipment::observe(OrderShipmentObserver::class);
         Inventory::observe(InventoryObserver::class);
         OrderShipping::observe(ShopperOrderShippingObserver::class);
+
+        // The code of the order's storefront links (account/orders/{order:public_id}).
+        Order::creating(static function (Order $order): void {
+            if (blank($order->public_id)) {
+                $order->public_id = (string) Str::uuid();
+            }
+        });
 
         Order::resolveRelationUsing('refunds', static fn (Order $order) => $order->hasMany(OrderRefund::class, 'order_id'));
         Order::resolveRelationUsing('returnRequests', static fn (Order $order) => $order->hasMany(OrderReturnRequest::class, 'order_id'));

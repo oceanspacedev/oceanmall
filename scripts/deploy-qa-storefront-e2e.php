@@ -197,7 +197,8 @@ final class QaContext
 
     public ?array $destination = null;
 
-    public ?int $latestOrderId = null;
+    /** The code in the newest order's link (account/orders/{public_id}). */
+    public ?string $latestOrderRef = null;
 
     /** @var array<string, int> */
     public array $timings = [];
@@ -226,12 +227,12 @@ function shownCartId($http): string
 }
 
 /**
- * The ids of the orders /account/orders lists now: an order counts as
- * created by this run only when its id was not there before.
+ * The orders /account/orders lists now, their id by link code: an order
+ * counts as created by this run only when its id was not there before.
  *
- * @return list<int>|null null when the list could not be read
+ * @return array<string, int>|null null when the list could not be read
  */
-function accountOrderIds(QaHttp $http): ?array
+function accountOrders(QaHttp $http): ?array
 {
     $res = $http->request('GET', '/account/orders');
     if ($res->status() !== 200) {
@@ -240,10 +241,14 @@ function accountOrderIds(QaHttp $http): ?array
     $props = propsOf($res);
     $rows = data_get($props, 'orders.data') ?? data_get($props, 'orders') ?? [];
 
-    return array_values(array_filter(array_map(
-        static fn (mixed $row): int => is_array($row) ? (int) ($row['id'] ?? 0) : 0,
-        is_array($rows) ? $rows : [],
-    )));
+    $ids = [];
+    foreach (is_array($rows) ? $rows : [] as $row) {
+        if (is_array($row) && is_string($row['public_id'] ?? null) && (int) ($row['id'] ?? 0) > 0) {
+            $ids[$row['public_id']] = (int) $row['id'];
+        }
+    }
+
+    return $ids;
 }
 
 function componentOf($response): ?string
@@ -810,25 +815,25 @@ $runCase('TC-ACCT-001', static function () use ($assertOrFail, $http): void {
 $runCase('TC-ACCT-002', static function () use ($assertOrFail, $http, $ctx): void {
     $res = $http->request('GET', '/account/orders');
     $props = propsOf($res);
-    $first = data_get($props, 'orders.data.0.id') ?? data_get($props, 'orders.0.id');
-    if ($first) {
-        $ctx->latestOrderId = (int) $first;
+    $first = data_get($props, 'orders.data.0.public_id') ?? data_get($props, 'orders.0.public_id');
+    if (is_string($first) && $first !== '') {
+        $ctx->latestOrderRef = $first;
     }
     $ok = $res->status() === 200;
     $assertOrFail('TC-ACCT-002', $ok, 'HTTP 200', 'HTTP '.$res->status(), $res, 'account');
 });
 
 $runCase('TC-ACCT-003', static function () use ($assertOrFail, $http, $ctx, $recordSkip, $inSuite): void {
-    if ($ctx->latestOrderId === null) {
+    if ($ctx->latestOrderRef === null) {
         if ($inSuite('TC-ACCT-003')) {
             $recordSkip('TC-ACCT-003', 'no orders');
         }
 
         return;
     }
-    $res = $http->request('GET', '/account/orders/'.$ctx->latestOrderId);
+    $res = $http->request('GET', '/account/orders/'.$ctx->latestOrderRef);
     $ok = $res->status() === 200;
-    $assertOrFail('TC-ACCT-003', $ok, 'HTTP 200', 'order_id='.$ctx->latestOrderId, $res, 'account');
+    $assertOrFail('TC-ACCT-003', $ok, 'HTTP 200', 'order='.$ctx->latestOrderRef, $res, 'account');
 });
 
 $runCase('TC-ACCT-004', static function () use ($assertOrFail, $http): void {
@@ -1258,7 +1263,7 @@ $runCase('TC-CHK-008', static function () use ($assertOrFail, $http, &$checkoutS
         return;
     }
     $expectedTotal = (int) data_get($confirmProps, 'cartContext.total', 0) + (int) data_get($confirmProps, 'confirmation.shipping_total', 0);
-    $ordersBefore = accountOrderIds($http);
+    $ordersBefore = accountOrders($http);
     if ($ordersBefore === null) {
         $assertOrFail('TC-CHK-008', false, 'account orders readable', 'cannot list orders before placing', null, 'checkout');
 
@@ -1279,7 +1284,9 @@ $runCase('TC-CHK-008', static function () use ($assertOrFail, $http, &$checkoutS
     // none; an order another session put on the QA account meanwhile is not
     // named by this answer and never counts.
     $location = (string) ($place->header('Location') ?? '');
-    $orderId = preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m) ? (int) $m[1] : null;
+    // The redirect names the order by its code; the account's list gives its id.
+    $orderRef = preg_match('#/(?:checkout/success|account/orders)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#', $location, $m) ? $m[1] : null;
+    $orderId = $orderRef === null ? null : (accountOrders($http)[$orderRef] ?? null);
     $ok = in_array($place->status(), [200, 302, 303], true) && $orderId !== null && ! in_array($orderId, $ordersBefore, true);
     $assertOrFail('TC-CHK-008', $ok, 'new unpaid order placed', 'HTTP '.$place->status().' order_id='.json_encode($orderId).' loc='.$location, $place, 'checkout');
 });

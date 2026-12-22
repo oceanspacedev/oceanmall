@@ -343,7 +343,7 @@ final class OrderController extends Controller
                 'can_upload_payment_proof' => resolve(UploadPaymentProof::class)->canUpload($order),
                 'invoice_number' => $order->invoice_number,
                 'invoice_url' => $order->status !== OrderStatus::Cancelled
-                    ? URL::temporarySignedRoute('orders.invoice.signed', now()->addHours(2), ['order' => $order->id])
+                    ? URL::temporarySignedRoute('orders.invoice.signed', now()->addHours(2), ['order' => $order->public_id])
                     : null,
                 'is_cod' => OrderPaymentType::isCod($order),
                 'payment_proofs' => $proofs,
@@ -526,13 +526,19 @@ final class OrderController extends Controller
         return $this->show($request, $number)->setStatusCode(201);
     }
 
-    public function showProof(Request $request, string $number, OrderPaymentProof $proof): StreamedResponse
+    public function showProof(Request $request, string $number, int $proof): StreamedResponse
     {
+        // One query for the order's own proof: another order's proof and a
+        // missing one answer alike.
         $order = $this->ownedOrder($request, $number);
-        abort_unless((int) $proof->order_id === (int) $order->id, 404);
+        $file = OrderPaymentProof::query()
+            ->where('order_id', $order->id)
+            ->whereKey($proof)
+            ->first();
+        abort_unless($file instanceof OrderPaymentProof, 404);
 
-        return StorageDisk::streamPrivate($proof->disk, $proof->path, $proof->original_name, [
-            'Content-Type' => $proof->mime_type,
+        return StorageDisk::streamPrivate($file->disk, $file->path, $file->original_name, [
+            'Content-Type' => $file->mime_type,
         ]);
     }
 
@@ -546,6 +552,8 @@ final class OrderController extends Controller
 
         return [
             'id' => $order->id,
+            // The code of the order's web links (account/orders/{public_id}).
+            'public_id' => $order->public_id,
             'number' => $order->number,
             'status' => $order->status->value,
             'payment_status' => $order->payment_status->value,

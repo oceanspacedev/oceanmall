@@ -15,10 +15,12 @@ use Throwable;
 
 final class TrackShipmentController extends Controller
 {
-    public function __invoke(Order $order, OrderShipment $shipment, RefreshShipmentTracking $refreshTracking): RedirectResponse
+    public function __invoke(Order $order, int $shipment, RefreshShipmentTracking $refreshTracking): RedirectResponse
     {
-        abort_unless($order->customer_id === auth()->id(), 403);
-        abort_unless($shipment->order_id === $order->id, 404);
+        abort_unless($order->customer_id === auth()->id(), 404);
+
+        // Looked up within the order: another order's parcel and a missing one answer alike.
+        $shipment = OrderShipment::query()->where('order_id', $order->id)->whereKey($shipment)->first() ?? abort(404);
 
         try {
             $asked = $refreshTracking->handleForCustomer($shipment);

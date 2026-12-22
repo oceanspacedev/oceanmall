@@ -126,7 +126,7 @@ final class BackendStressHardeningTest extends TestCase
         }
 
         // Unrelated routes must NOT return 429 after cart bursts.
-        $syncResponse = $this->actingAs($user)->post("/account/orders/{$order->id}/sync-payment");
+        $syncResponse = $this->actingAs($user)->post("/account/orders/{$order->public_id}/sync-payment");
         $this->assertNotSame(429, $syncResponse->getStatusCode(), 'Cart traffic must not rate-limit sync-payment');
 
         $reviewResponse = $this->actingAs($user)->post("/shop/{$product->slug}/reviews", [

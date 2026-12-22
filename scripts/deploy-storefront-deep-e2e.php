@@ -815,18 +815,22 @@ $orderId = null;
 if ($placeOrder) {
     $allocation = $props['allocation'] ?? null;
 
-    // The ids of the orders /account/orders lists now: an order counts as
-    // created by this run only when its id was not there before.
-    $accountOrderIds = static function () use ($request, $propsOf, $assertHttp): array {
+    // The orders /account/orders lists now, their id by link code: an order
+    // counts as created by this run only when its id was not there before.
+    $accountOrders = static function () use ($request, $propsOf, $assertHttp): array {
         $orders = $request('GET', '/account/orders');
         $assertHttp($orders, 'account_orders', [200]);
         $ordersProps = $propsOf($orders);
         $rows = data_get($ordersProps, 'orders.data') ?? data_get($ordersProps, 'orders') ?? [];
 
-        return array_values(array_filter(array_map(
-            static fn (mixed $row): int => is_array($row) ? (int) ($row['id'] ?? 0) : 0,
-            is_array($rows) ? $rows : [],
-        )));
+        $ids = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            if (is_array($row) && is_string($row['public_id'] ?? null) && (int) ($row['id'] ?? 0) > 0) {
+                $ids[$row['public_id']] = (int) $row['id'];
+            }
+        }
+
+        return $ids;
     };
 
     // The pick names the checkout the courier page showed.
@@ -864,7 +868,7 @@ if ($placeOrder) {
     $expectedTotal = (int) data_get($confirmProps, 'cartContext.total', 0) + (int) data_get($confirmProps, 'confirmation.shipping_total', 0);
     $ok('checkout_confirm', 'revision='.$confirmRevision.' expected_total='.$expectedTotal);
 
-    $ordersBefore = $accountOrderIds();
+    $ordersBefore = array_values($accountOrders());
 
     $paymentMethod = $paymentOptions[0];
     $place = $request('POST', '/checkout/place-order', [
@@ -885,17 +889,19 @@ if ($placeOrder) {
     // Only the order this submit created: the one its success redirect
     // names. The QA account may get orders from other sessions meanwhile, so
     // an order the account lists that this answer does not name never counts.
-    $orderId = preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m) ? (int) $m[1] : null;
+    // The redirect names the order by its code; the account's list gives its id.
+    $orderRef = preg_match('#/(?:checkout/success|account/orders)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#', $location, $m) ? $m[1] : null;
+    $orderId = $orderRef === null ? null : ($accountOrders()[$orderRef] ?? null);
     if ($orderId === null || in_array($orderId, $ordersBefore, true)) {
         $fail('order_id', 'the answer names no newly created order (loc='.$location.')');
     }
     $ok('order_created', 'order_id='.$orderId);
 
-    $success = $request('GET', '/checkout/success/'.$orderId);
+    $success = $request('GET', '/checkout/success/'.$orderRef);
     $assertHttp($success, 'checkout_success');
     $ok('checkout_success', 'HTTP '.$success->status());
 
-    $orderShow = $request('GET', '/account/orders/'.$orderId);
+    $orderShow = $request('GET', '/account/orders/'.$orderRef);
     $assertHttp($orderShow, 'account_order_show');
     $ok('account_order_show', 'HTTP '.$orderShow->status());
 }

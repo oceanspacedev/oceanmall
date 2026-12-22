@@ -67,7 +67,7 @@ final class MidtransCheckoutTest extends TestCase
                 && $body['enabled_payments'] === ['bca_va']
                 && $body['expiry'] === ['start_time' => '2026-11-19 17:00:00 +0700', 'unit' => 'minute', 'duration' => 1440]
                 && $body['page_expiry'] === ['unit' => 'minute', 'duration' => 1440]
-                && $body['callbacks']['finish'] === route('account.orders.show', ['order' => $order->id])
+                && $body['callbacks']['finish'] === url('/account/orders/'.$order->public_id)
                 && ! isset($body['credit_card']);
         });
 

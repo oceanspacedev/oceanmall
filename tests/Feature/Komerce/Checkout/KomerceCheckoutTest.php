@@ -306,7 +306,7 @@ final class KomerceCheckoutTest extends TestCase
                 'expected_total' => $this->checkoutTotal(),
             ]);
 
-        $response->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
+        $response->assertRedirect(route('shop.checkout.success', ['order' => $order]));
 
         $this->assertDatabaseHas(
             (new PaymentTransaction)->getTable(),
@@ -386,7 +386,7 @@ final class KomerceCheckoutTest extends TestCase
                 'expected_total' => $this->checkoutTotal(),
             ]);
 
-        $response->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
+        $response->assertRedirect(route('shop.checkout.success', ['order' => $order]));
 
         $this->assertDatabaseHas(
             (new PaymentTransaction)->getTable(),
@@ -453,7 +453,7 @@ final class KomerceCheckoutTest extends TestCase
         $this->actingAs($user)
             ->withSession($this->withCheckout(null, $this->makeCheckout($country->id, $paymentMethod->id)))
             ->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $paymentMethod->id, 'expected_total' => $this->checkoutTotal()])
-            ->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
+            ->assertRedirect(route('shop.checkout.success', ['order' => $order]));
 
         $this->assertDatabaseHas(
             (new PaymentTransaction)->getTable(),
@@ -918,7 +918,7 @@ final class KomerceCheckoutTest extends TestCase
             ]);
 
         // Order exists — send customer to account order so they can retry payment.
-        $response->assertRedirect(route('account.orders.show', ['order' => $order->id]));
+        $response->assertRedirect(route('account.orders.show', ['order' => $order]));
         $response->assertSessionHas('error');
     }
 

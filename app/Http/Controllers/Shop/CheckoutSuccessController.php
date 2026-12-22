@@ -16,7 +16,7 @@ final class CheckoutSuccessController extends Controller
 {
     public function __invoke(Order $order): Response
     {
-        abort_unless($order->customer_id === auth()->id(), 403);
+        abort_unless($order->customer_id === auth()->id(), 404);
 
         $order->refresh();
 
@@ -41,6 +41,7 @@ final class CheckoutSuccessController extends Controller
         return Inertia::render('shop/checkout-success', [
             'order' => $order->only([
                 'id',
+                'public_id',
                 'number',
                 'price_amount',
                 'currency_code',

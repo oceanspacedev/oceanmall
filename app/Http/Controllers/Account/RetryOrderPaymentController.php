@@ -15,7 +15,7 @@ final class RetryOrderPaymentController extends Controller
 {
     public function __invoke(Order $order): RedirectResponse
     {
-        abort_unless($order->customer_id === auth()->id(), 403);
+        abort_unless($order->customer_id === auth()->id(), 404);
 
         try {
             resolve(RetryOrderPayment::class)->handle($order);

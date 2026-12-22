@@ -14,6 +14,7 @@ use App\Models\Collection;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Support\CatalogCache;
+use App\Support\CatalogFilter;
 use App\Support\CustomerCatalogPresenter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -145,11 +146,12 @@ final class CatalogController extends Controller
             $query->whereRaw("lower(name) like ? escape '!'", ["%{$escaped}%"]);
         }
 
-        if ($categoryId = $request->integer('category')) {
+        // A slug or an id, as /shop takes them (web links open in the app with their query).
+        if ($categoryId = CatalogFilter::of($request->query('category'), Category::class)->id) {
             $query->whereHas('categories', fn ($q) => $q->where('id', $categoryId));
         }
 
-        if ($brandId = $request->integer('brand')) {
+        if ($brandId = CatalogFilter::of($request->query('brand'), Brand::class)->id) {
             $query->where('brand_id', $brandId);
         }
 

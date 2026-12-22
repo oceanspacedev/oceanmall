@@ -4,7 +4,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 * @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
 * @route '/account/orders/{order}/sync-payment'
 */
-const SyncOrderPaymentController = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+const SyncOrderPaymentController = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: SyncOrderPaymentController.url(args, options),
     method: 'post',
 })
@@ -19,13 +19,13 @@ SyncOrderPaymentController.definition = {
 * @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
 * @route '/account/orders/{order}/sync-payment'
 */
-SyncOrderPaymentController.url = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+SyncOrderPaymentController.url = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
     }
 
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { order: args.id }
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { order: args.public_id }
     }
 
     if (Array.isArray(args)) {
@@ -38,7 +38,7 @@ SyncOrderPaymentController.url = (args: { order: number | { id: number } } | [or
 
     const parsedArgs = {
         order: typeof args.order === 'object'
-        ? args.order.id
+        ? args.order.public_id
         : args.order,
     }
 
@@ -52,7 +52,7 @@ SyncOrderPaymentController.url = (args: { order: number | { id: number } } | [or
 * @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
 * @route '/account/orders/{order}/sync-payment'
 */
-SyncOrderPaymentController.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+SyncOrderPaymentController.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: SyncOrderPaymentController.url(args, options),
     method: 'post',
 })
@@ -62,7 +62,7 @@ SyncOrderPaymentController.post = (args: { order: number | { id: number } } | [o
 * @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
 * @route '/account/orders/{order}/sync-payment'
 */
-const SyncOrderPaymentControllerForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+const SyncOrderPaymentControllerForm = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: SyncOrderPaymentController.url(args, options),
     method: 'post',
 })
@@ -72,7 +72,7 @@ const SyncOrderPaymentControllerForm = (args: { order: number | { id: number } }
 * @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
 * @route '/account/orders/{order}/sync-payment'
 */
-SyncOrderPaymentControllerForm.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+SyncOrderPaymentControllerForm.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: SyncOrderPaymentController.url(args, options),
     method: 'post',
 })

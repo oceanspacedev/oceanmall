@@ -18,8 +18,10 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Session\Middleware\StartSession;
+use Shopper\Http\Middleware\DispatchShopper;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -53,6 +55,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // Resolve optional Bearer tokens before rate-limiting so authenticated
         // mobile shoppers behind one carrier/office NAT IP get per-user budgets.
         $middleware->prependToPriorityList(ThrottleRequests::class, OptionalSanctumAuth::class);
+        // A customer is turned away from /cpanel/* before route binding, so an
+        // existing id and a missing one get the same answer: our web-group
+        // routes and Shopper's own pages (DispatchShopperForStaffOnly).
+        $middleware->prependToPriorityList(SubstituteBindings::class, EnsureCpanelIsStaffOnly::class);
+        $middleware->prependToPriorityList(SubstituteBindings::class, DispatchShopper::class);
 
         $middleware->alias([
             'auth.optional' => OptionalSanctumAuth::class,

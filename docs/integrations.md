@@ -118,7 +118,7 @@ Metode bayar: `xendit-qris`, `xendit-va-{bca,bni,bri,mandiri,permata}`, `xendit-
 | `XENDIT_SECRET_KEY` | `xnd_development_` (test) atau `xnd_production_` (live). Key test ditolak di production kecuali `XENDIT_ALLOW_DEVELOPMENT_KEY_IN_PRODUCTION=true`. |
 | `XENDIT_CALLBACK_TOKEN` | Token verifikasi header `x-callback-token`. |
 | `XENDIT_INVOICE_DURATION` | Masa berlaku invoice dalam detik (default `86400`). |
-| `XENDIT_SUCCESS_REDIRECT_URL` / `XENDIT_FAILURE_REDIRECT_URL` | Opsional; default halaman order pelanggan (`{order}` diganti id order). |
+| `XENDIT_SUCCESS_REDIRECT_URL` / `XENDIT_FAILURE_REDIRECT_URL` | Opsional; default halaman order pelanggan (`{order}` diganti kode acak order, `sh_orders.public_id`). |
 | `XENDIT_TIMEOUT` | Timeout HTTP (detik, default `15`). |
 
 ---

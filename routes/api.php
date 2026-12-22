@@ -64,7 +64,7 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('orders', [OrderController::class, 'index']);
         Route::get('orders/{number}', [OrderController::class, 'show']);
-        Route::get('orders/{number}/payment-proofs/{proof}', [OrderController::class, 'showProof'])->whereNumber('proof');
+        Route::get('orders/{number}/payment-proofs/{proof}', [OrderController::class, 'showProof'])->where('proof', '[0-9]{1,18}');
 
         // Email verification never gates buying or paying: it only proves the address.
         Route::post('checkout/shipping-address', [CheckoutController::class, 'saveShippingAddress'])->middleware('throttle:checkout-quote');

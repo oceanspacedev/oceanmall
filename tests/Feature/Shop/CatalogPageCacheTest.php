@@ -277,6 +277,50 @@ final class CatalogPageCacheTest extends TestCase
         $this->assertSame([], $this->visit('/shop?page=2')->inertiaProps('products.data'));
     }
 
+    public function test_shop_filters_take_a_slug_or_an_old_id_and_show_the_slug(): void
+    {
+        $brandId = $this->variable->brand_id;
+
+        foreach ([
+            'category=cases' => ['category', 'cases'],
+            "category={$this->category->id}" => ['category', 'cases'],
+            'brand=ocean' => ['brand', 'ocean'],
+            "brand={$brandId}" => ['brand', 'ocean'],
+        ] as $query => [$filter, $shown]) {
+            $page = $this->visit('/shop?'.$query);
+            $this->assertSame(['colour'], array_column($page->inertiaProps('products.data'), 'slug'), $query);
+            $this->assertSame($shown, $page->inertiaProps('filters.'.$filter), $query);
+            $this->visit('/shop?'.$query);
+            $this->assertSame([], $this->reads('prices'), $query.' is cached');
+
+            $api = $this->getJson('/api/v1/catalog/products?'.$query)->assertOk();
+            $this->assertSame(['colour'], array_column($api->json('data'), 'slug'), 'API '.$query);
+        }
+
+        // A slug wins over an id when both name a brand.
+        $numeric = Brand::query()->create(['name' => 'Numeric', 'slug' => (string) $brandId, 'is_enabled' => true]);
+        $this->simple->update(['brand_id' => $numeric->id]);
+        $this->assertSame(['basic'], array_column($this->visit("/shop?brand={$brandId}")->inertiaProps('products.data'), 'slug'));
+        $this->assertSame(['basic'], array_column($this->getJson("/api/v1/catalog/products?brand={$brandId}")->json('data'), 'slug'));
+
+        // A brand without a slug is shown by its id.
+        $plain = DB::table(shopper_table('brands'))->insertGetId(['name' => 'Plain', 'slug' => null, 'is_enabled' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertSame((string) $plain, $this->visit("/shop?brand={$plain}")->inertiaProps('filters.brand'));
+    }
+
+    public function test_unknown_and_malformed_filters_list_nothing_and_are_not_cached(): void
+    {
+        foreach (['brand=nope' => 'nope', 'category=nope' => 'nope', 'brand=999999' => '999999', 'brand[]=ocean' => null, 'category[]=cases' => null, 'brand[x]=1' => null, 'brand=%FF' => null, 'category=a%00b' => null] as $query => $shown) {
+            $page = $this->visit('/shop?'.$query);
+            $this->assertSame([], $page->inertiaProps('products.data'), $query);
+            $this->assertSame($shown, $page->inertiaProps(str_starts_with($query, 'brand') ? 'filters.brand' : 'filters.category'), $query);
+            $this->visit('/shop?'.$query);
+            $this->assertNotEmpty($this->reads('products'), $query.' is not cached');
+
+            $this->assertSame([], $this->getJson('/api/v1/catalog/products?'.$query)->assertOk()->json('data'), 'API '.$query);
+        }
+    }
+
     public function test_search_unknown_filters_and_deep_pages_are_not_cached(): void
     {
         foreach (['/shop?search=Basic', '/shop?category=999999', '/shop?brand=999999', '/shop?page=500', '/categories/cases?page=500'] as $url) {

@@ -34,7 +34,7 @@ final class LegacyPaymentLinkTest extends TestCase
 
         $this->actingAs($user)
             ->get('/checkout/payment/ORD-LEGACY-1')
-            ->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
+            ->assertRedirect(route('shop.checkout.success', ['order' => $order]));
     }
 
     public function test_another_customers_order_is_not_found(): void

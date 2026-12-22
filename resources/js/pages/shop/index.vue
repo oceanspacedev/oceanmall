@@ -22,10 +22,11 @@ type Paginated<T> = {
     links: Array<{ url: string | null; label: string; active: boolean }>;
 };
 
+/** category / brand: the slug (the id when the row has none). */
 type Filters = {
     search: string;
-    category: number | null;
-    brand: number | null;
+    category: string | null;
+    brand: string | null;
     featured: boolean;
     promo: boolean;
     sort: string;
@@ -40,9 +41,15 @@ const props = defineProps<{
 
 const search = ref<string>(props.filters.search);
 const sort = ref<string>(props.filters.sort);
-const brand = ref<string>(
-    props.filters.brand !== null ? String(props.filters.brand) : '',
-);
+const brand = ref<string>(props.filters.brand ?? '');
+
+/** The tab without a category: no slug contains an asterisk. */
+const ALL_CATEGORIES = '*';
+
+/** The ?category= / ?brand= value of a filter choice. */
+function filterRef(item: { id: number; slug?: string | null }): string {
+    return item.slug || String(item.id);
+}
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -54,7 +61,7 @@ const tabTriggerClass =
 const brandOptions = computed(() => [
     { value: '', label: 'Semua merek' },
     ...props.brands.map((item) => ({
-        value: String(item.id),
+        value: filterRef(item),
         label: item.name,
     })),
 ]);
@@ -90,7 +97,7 @@ const pageTitle = computed(() => {
 watch(
     () => props.filters.brand,
     (value) => {
-        brand.value = value !== null ? String(value) : '';
+        brand.value = value ?? '';
     },
 );
 
@@ -117,7 +124,7 @@ watch(sort, (value) => {
 });
 
 watch(brand, (value) => {
-    const next = value === '' ? null : Number(value);
+    const next = value === '' ? null : value;
 
     if (next === props.filters.brand) {
         return;
@@ -166,8 +173,8 @@ function applyFilters(patch: Partial<Filters>): void {
     );
 }
 
-function filterByCategory(categoryId: number | null): void {
-    applyFilters({ category: categoryId });
+function filterByCategory(category: string | null): void {
+    applyFilters({ category });
 }
 
 function clearFilters(): void {
@@ -215,25 +222,23 @@ function clearFilters(): void {
 
         <Tabs
             v-if="categories.length"
-            :model-value="
-                filters.category === null ? 'all' : String(filters.category)
-            "
+            :model-value="filters.category ?? ALL_CATEGORIES"
             class="mt-3 lg:mt-0"
             @update:model-value="
-                (v) => filterByCategory(v === 'all' ? null : Number(v))
+                (v) => filterByCategory(v === ALL_CATEGORIES ? null : String(v))
             "
         >
             <TabsList
                 class="h-auto w-full [scrollbar-width:none] justify-start gap-5 overflow-x-auto rounded-none border-b border-border bg-transparent p-0 [&::-webkit-scrollbar]:hidden"
                 aria-label="Kategori"
             >
-                <TabsTrigger value="all" :class="tabTriggerClass">
+                <TabsTrigger :value="ALL_CATEGORIES" :class="tabTriggerClass">
                     Semua
                 </TabsTrigger>
                 <TabsTrigger
                     v-for="cat in categories"
                     :key="cat.id"
-                    :value="String(cat.id)"
+                    :value="filterRef(cat)"
                     :class="tabTriggerClass"
                 >
                     {{ cat.name }}

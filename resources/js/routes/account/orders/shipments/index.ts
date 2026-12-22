@@ -4,7 +4,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 * @see app/Http/Controllers/Account/TrackShipmentController.php:18
 * @route '/account/orders/{order}/shipments/{shipment}/track'
 */
-export const track = (args: { order: number | { id: number }, shipment: number | { id: number } } | [order: number | { id: number }, shipment: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const track = (args: { order: string | number | { public_id: string | number }, shipment: string | number } | [order: string | number | { public_id: string | number }, shipment: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: track.url(args, options),
     method: 'post',
 })
@@ -19,7 +19,7 @@ track.definition = {
 * @see app/Http/Controllers/Account/TrackShipmentController.php:18
 * @route '/account/orders/{order}/shipments/{shipment}/track'
 */
-track.url = (args: { order: number | { id: number }, shipment: number | { id: number } } | [order: number | { id: number }, shipment: number | { id: number } ], options?: RouteQueryOptions) => {
+track.url = (args: { order: string | number | { public_id: string | number }, shipment: string | number } | [order: string | number | { public_id: string | number }, shipment: string | number ], options?: RouteQueryOptions) => {
     if (Array.isArray(args)) {
         args = {
             order: args[0],
@@ -31,11 +31,9 @@ track.url = (args: { order: number | { id: number }, shipment: number | { id: nu
 
     const parsedArgs = {
         order: typeof args.order === 'object'
-        ? args.order.id
+        ? args.order.public_id
         : args.order,
-        shipment: typeof args.shipment === 'object'
-        ? args.shipment.id
-        : args.shipment,
+        shipment: args.shipment,
     }
 
     return track.definition.url
@@ -49,7 +47,7 @@ track.url = (args: { order: number | { id: number }, shipment: number | { id: nu
 * @see app/Http/Controllers/Account/TrackShipmentController.php:18
 * @route '/account/orders/{order}/shipments/{shipment}/track'
 */
-track.post = (args: { order: number | { id: number }, shipment: number | { id: number } } | [order: number | { id: number }, shipment: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+track.post = (args: { order: string | number | { public_id: string | number }, shipment: string | number } | [order: string | number | { public_id: string | number }, shipment: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: track.url(args, options),
     method: 'post',
 })
@@ -59,7 +57,7 @@ track.post = (args: { order: number | { id: number }, shipment: number | { id: n
 * @see app/Http/Controllers/Account/TrackShipmentController.php:18
 * @route '/account/orders/{order}/shipments/{shipment}/track'
 */
-const trackForm = (args: { order: number | { id: number }, shipment: number | { id: number } } | [order: number | { id: number }, shipment: number | { id: number } ], options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+const trackForm = (args: { order: string | number | { public_id: string | number }, shipment: string | number } | [order: string | number | { public_id: string | number }, shipment: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: track.url(args, options),
     method: 'post',
 })
@@ -69,7 +67,7 @@ const trackForm = (args: { order: number | { id: number }, shipment: number | { 
 * @see app/Http/Controllers/Account/TrackShipmentController.php:18
 * @route '/account/orders/{order}/shipments/{shipment}/track'
 */
-trackForm.post = (args: { order: number | { id: number }, shipment: number | { id: number } } | [order: number | { id: number }, shipment: number | { id: number } ], options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+trackForm.post = (args: { order: string | number | { public_id: string | number }, shipment: string | number } | [order: string | number | { public_id: string | number }, shipment: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: track.url(args, options),
     method: 'post',
 })

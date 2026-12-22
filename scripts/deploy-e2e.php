@@ -196,18 +196,22 @@ $shownCartId = static function () use ($request, $propsOf): string {
     return is_numeric($id) ? (string) $id : '';
 };
 
-// The ids of the orders /account/orders lists now: an order counts as
-// created by this run only when its id was not there before.
-$accountOrderIds = static function () use ($request, $propsOf, $assertHttp): array {
+// The orders /account/orders lists now, their id by link code: an order
+// counts as created by this run only when its id was not there before.
+$accountOrders = static function () use ($request, $propsOf, $assertHttp): array {
     $orders = $request('GET', '/account/orders');
     $assertHttp($orders, 'account_orders_before', [200]);
     $props = $propsOf($orders);
     $rows = data_get($props, 'orders.data') ?? data_get($props, 'orders') ?? [];
 
-    return array_values(array_filter(array_map(
-        static fn (mixed $row): int => is_array($row) ? (int) ($row['id'] ?? 0) : 0,
-        is_array($rows) ? $rows : [],
-    )));
+    $ids = [];
+    foreach (is_array($rows) ? $rows : [] as $row) {
+        if (is_array($row) && is_string($row['public_id'] ?? null) && (int) ($row['id'] ?? 0) > 0) {
+            $ids[$row['public_id']] = (int) $row['id'];
+        }
+    }
+
+    return $ids;
 };
 
 echo "DEPLOY E2E base={$base} mode={$mode} host={$host}\n";
@@ -516,7 +520,7 @@ if ($confirmRevision === '' || ! is_array($confirmProps['confirmation'] ?? null)
 $expectedTotal = (int) data_get($confirmProps, 'cartContext.total', 0) + (int) data_get($confirmProps, 'confirmation.shipping_total', 0);
 $ok('checkout_confirm', 'revision='.$confirmRevision.' expected_total='.$expectedTotal);
 
-$ordersBefore = $accountOrderIds();
+$ordersBefore = array_values($accountOrders());
 
 $place = $request('POST', '/checkout/place-order', [
     'form' => [
@@ -537,18 +541,20 @@ $ok('place_order', 'HTTP '.$place->status().' loc='.$location);
 // The QA account may get orders from other sessions meanwhile, so an order
 // the account lists that this answer does not name is never counted, and an
 // answer naming an order the account already had is not a new order.
-$orderId = preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m) ? (int) $m[1] : null;
+// The redirect names the order by its code; the account's list gives its id.
+$orderRef = preg_match('#/(?:checkout/success|account/orders)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#', $location, $m) ? $m[1] : null;
+$orderId = $orderRef === null ? null : ($accountOrders()[$orderRef] ?? null);
 if ($orderId === null || in_array($orderId, $ordersBefore, true)) {
     $fail('order_id', 'the answer names no newly created order (loc='.$location.' errors='.json_encode($propsOf($place)['errors'] ?? null).')');
 }
 $ok('order_created', 'order_id='.$orderId);
 
-$success = $request('GET', '/checkout/success/'.$orderId);
+$success = $request('GET', '/checkout/success/'.$orderRef);
 $assertHttp($success, 'checkout_success');
 $successProps = $propsOf($success);
 $komercePayment = $successProps['komercePayment'] ?? null;
 if (! is_array($komercePayment)) {
-    $account = $request('GET', '/account/orders/'.$orderId);
+    $account = $request('GET', '/account/orders/'.$orderRef);
     $assertHttp($account, 'account_order_show');
     $komercePayment = $propsOf($account)['komercePayment'] ?? null;
 }
@@ -564,7 +570,7 @@ $ok('payment_instructions', 'type='.($komercePayment['payment_type'] ?? '?').' p
 
 foreach ([
     'account_orders' => '/account/orders',
-    'account_order_show' => '/account/orders/'.$orderId,
+    'account_order_show' => '/account/orders/'.$orderRef,
     'account_addresses' => '/account/addresses',
 ] as $name => $path) {
     $res = $request('GET', $path);
@@ -639,7 +645,7 @@ if (! $webhook->successful()) {
     $ok('webhook_paid', 'HTTP '.$webhook->status().' path='.$webhookPath);
 }
 
-$sync = $request('POST', '/account/orders/'.$orderId.'/sync-payment', [
+$sync = $request('POST', '/account/orders/'.$orderRef.'/sync-payment', [
     'form' => ['silent' => 1],
 ]);
 if (in_array($sync->status(), [200, 302, 303], true)) {
@@ -648,7 +654,7 @@ if (in_array($sync->status(), [200, 302, 303], true)) {
     $warn('sync_payment', 'HTTP '.$sync->status());
 }
 
-$paidShow = $request('GET', '/account/orders/'.$orderId);
+$paidShow = $request('GET', '/account/orders/'.$orderRef);
 $assertHttp($paidShow, 'order_after_paid');
 $paidProps = $propsOf($paidShow);
 $paymentStatusRaw = data_get($paidProps, 'order.payment_status');

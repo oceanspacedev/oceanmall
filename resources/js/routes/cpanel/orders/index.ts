@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::invoice
-* @see app/Http/Controllers/OrderInvoiceController.php:42
+* @see app/Http/Controllers/OrderInvoiceController.php:79
 * @route '/cpanel/orders/{order}/invoice'
 */
 export const invoice = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ invoice.definition = {
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::invoice
-* @see app/Http/Controllers/OrderInvoiceController.php:42
+* @see app/Http/Controllers/OrderInvoiceController.php:79
 * @route '/cpanel/orders/{order}/invoice'
 */
 invoice.url = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ invoice.url = (args: { order: number | { id: number } } | [order: number | { id:
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::invoice
-* @see app/Http/Controllers/OrderInvoiceController.php:42
+* @see app/Http/Controllers/OrderInvoiceController.php:79
 * @route '/cpanel/orders/{order}/invoice'
 */
 invoice.get = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -59,7 +59,7 @@ invoice.get = (args: { order: number | { id: number } } | [order: number | { id:
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::invoice
-* @see app/Http/Controllers/OrderInvoiceController.php:42
+* @see app/Http/Controllers/OrderInvoiceController.php:79
 * @route '/cpanel/orders/{order}/invoice'
 */
 invoice.head = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -69,7 +69,7 @@ invoice.head = (args: { order: number | { id: number } } | [order: number | { id
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::invoice
-* @see app/Http/Controllers/OrderInvoiceController.php:42
+* @see app/Http/Controllers/OrderInvoiceController.php:79
 * @route '/cpanel/orders/{order}/invoice'
 */
 const invoiceForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -79,7 +79,7 @@ const invoiceForm = (args: { order: number | { id: number } } | [order: number |
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::invoice
-* @see app/Http/Controllers/OrderInvoiceController.php:42
+* @see app/Http/Controllers/OrderInvoiceController.php:79
 * @route '/cpanel/orders/{order}/invoice'
 */
 invoiceForm.get = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -89,7 +89,7 @@ invoiceForm.get = (args: { order: number | { id: number } } | [order: number | {
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::invoice
-* @see app/Http/Controllers/OrderInvoiceController.php:42
+* @see app/Http/Controllers/OrderInvoiceController.php:79
 * @route '/cpanel/orders/{order}/invoice'
 */
 invoiceForm.head = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({

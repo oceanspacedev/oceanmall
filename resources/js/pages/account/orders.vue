@@ -42,6 +42,8 @@ type Address = {
 
 type Order = {
     id: number;
+    /** The code of the order's links. */
+    public_id: string;
     number: string;
     created_at: string;
     updated_at: string;
@@ -211,7 +213,7 @@ function shippingLabel(order: Order): string {
                         </p>
                     </div>
                     <Link
-                        :href="ordersShow.url(order.id)"
+                        :href="ordersShow.url(order.public_id)"
                         class="om-action-primary shrink-0"
                     >
                         Detail

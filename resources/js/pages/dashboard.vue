@@ -17,6 +17,8 @@ import * as shop from '@/routes/shop';
 
 type RecentOrder = {
     id: number;
+    /** The code of the order's links. */
+    public_id: string;
     number: string;
     price_amount: number;
     currency_code: string;
@@ -115,7 +117,7 @@ function formatDate(value: string | null): string {
                 <Link
                     v-for="order in recentOrders"
                     :key="order.id"
-                    :href="accountOrderShow.url(order.id)"
+                    :href="accountOrderShow.url(order.public_id)"
                     class="flex items-center gap-3 border-b border-border px-3.5 py-3 transition last:border-b-0 hover:bg-muted"
                 >
                     <span class="min-w-0 flex-1">

@@ -34,10 +34,20 @@ use App\Http\Controllers\Shop\SearchController;
 use App\Http\Controllers\Shop\ZoneController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\StripeWebhookController;
+use App\Http\Responses\CustomerRecordMissing;
 use App\Support\LegalContent;
-use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use Shopper\Core\Models\Order;
+
+// A customer's order link carries the order's code ({order:public_id}); a
+// numeric one, from before the code, redirects its owner to the code.
+$orderRef = '[0-9]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+// A record's id: 18 digits stay within bigint and PHP's int.
+$recordId = '[0-9]{1,18}';
+// Someone else's record and a missing one get the same 404.
+$customerRecordMissing = static fn (Request $request, ModelNotFoundException $e): RedirectResponse => CustomerRecordMissing::answer($request, $e);
 
 // Storefront
 Route::get('/', HomeController::class)->name('home');
@@ -96,8 +106,9 @@ Route::get('email/verify/{id}/{hash}', VerifyEmailLinkController::class)
     ->middleware(['signed', 'throttle:web-verify-email'])
     ->whereNumber('id')
     ->name('verification.verify');
+// {order} is the order's code; links signed before the code carry its id.
 Route::get('orders/id/{order}/invoice/signed', [OrderInvoiceController::class, 'signedCustomerById'])
-    ->whereNumber('order')
+    ->where('order', $orderRef)
     ->middleware(['signed', 'throttle:web-signed-invoice'])
     ->name('orders.invoice.signed');
 Route::get('orders/{number}/invoice/signed', [OrderInvoiceController::class, 'signedCustomer'])
@@ -124,7 +135,7 @@ Route::patch('zone', [ZoneController::class, 'update'])->middleware('throttle:we
 
 // Checkout (a session lost while a provider answered is not stored again:
 // KeepEndedSessionEnded, on every web route)
-Route::middleware(['auth'])->group(function (): void {
+Route::middleware(['auth'])->group(function () use ($orderRef, $customerRecordMissing): void {
     Route::get('checkout', [CheckoutController::class, 'index'])->name('shop.checkout.index');
     Route::get('checkout/destinations', DestinationSearchController::class)
         ->middleware('throttle:checkout-destinations')
@@ -141,23 +152,27 @@ Route::middleware(['auth'])->group(function (): void {
     Route::get('checkout/stripe-return', [CheckoutController::class, 'stripeReturn'])->name('shop.checkout.stripe-return');
     // Links to the removed Stripe payment page; redirects to the order's payment status.
     Route::get('checkout/payment/{number}', [CheckoutController::class, 'legacyPaymentPage'])->name('shop.checkout.stripe');
-    Route::get('checkout/success/{order}', CheckoutSuccessController::class)->whereNumber('order')->name('shop.checkout.success');
+    Route::get('checkout/success/{order:public_id}', CheckoutSuccessController::class)
+        ->where('order', $orderRef)
+        ->missing($customerRecordMissing)
+        ->name('shop.checkout.success');
 });
 
-Route::get('payment/return/mobile/{order:number}', static function (Order $order) {
-    $deepLink = 'oceanmall://order/'.rawurlencode((string) $order->number);
+// Stateless and without a lookup: real and invented numbers get the same page.
+Route::get('payment/return/mobile/{order}', static function (string $order) {
+    $deepLink = 'oceanmall://order/'.rawurlencode($order);
 
     return response(
         '<!doctype html><html><head><meta charset="utf-8"><title>Kembali ke OceanMall</title>'
         .'<meta http-equiv="refresh" content="0;url='.e($deepLink).'"></head>'
         .'<body style="font-family:system-ui,sans-serif;padding:24px;text-align:center;">'
         .'<p>Mengalihkan kembali ke aplikasi OceanMall...</p>'
-        .'<p><a href="'.e($deepLink).'">Buka Pesanan '.e((string) $order->number).'</a></p>'
+        .'<p><a href="'.e($deepLink).'">Buka Pesanan '.e($order).'</a></p>'
         .'</body></html>',
         200,
         ['Content-Type' => 'text/html; charset=UTF-8'],
     );
-})->withoutMiddleware('web')->middleware(SubstituteBindings::class)->name('payment.return.mobile');
+})->where('order', '[A-Za-z0-9._-]{1,32}')->withoutMiddleware('web')->name('payment.return.mobile');
 
 // Webhooks (stateless: never allocate sessions)
 Route::post('webhooks/stripe', StripeWebhookController::class)
@@ -169,43 +184,47 @@ Route::post('webhooks/stripe', StripeWebhookController::class)
 // provider's own service provider, see app/Integrations/*.
 
 // Account
-Route::middleware(['auth'])->prefix('account')->name('account.')->group(function (): void {
+// Someone else's order, proof, return, parcel or address answers like a missing one.
+Route::middleware(['auth'])->prefix('account')->name('account.')->missing($customerRecordMissing)->group(function () use ($orderRef, $recordId): void {
     Route::get('orders', [AccountOrderController::class, 'index'])->name('orders');
-    Route::get('orders/{order}', [AccountOrderController::class, 'show'])->whereNumber('order')->name('orders.show');
-    Route::get('orders/{order}/invoice', [OrderInvoiceController::class, 'customer'])->whereNumber('order')->name('orders.invoice');
-    Route::post('orders/{order}/retry-payment', RetryOrderPaymentController::class)
-        ->whereNumber('order')
+    Route::get('orders/{order:public_id}', [AccountOrderController::class, 'show'])->where('order', $orderRef)->name('orders.show');
+    Route::get('orders/{order:public_id}/invoice', [OrderInvoiceController::class, 'customer'])->where('order', $orderRef)->name('orders.invoice');
+    Route::post('orders/{order:public_id}/retry-payment', RetryOrderPaymentController::class)
+        ->where('order', $orderRef)
         ->middleware('throttle:checkout-payment')
         ->name('orders.retry-payment');
-    Route::post('orders/{order}/sync-payment', SyncOrderPaymentController::class)
-        ->whereNumber('order')
+    Route::post('orders/{order:public_id}/sync-payment', SyncOrderPaymentController::class)
+        ->where('order', $orderRef)
         ->middleware('throttle:web-sync-payment')
         ->name('orders.sync-payment');
-    Route::post('orders/{order}/shipments/{shipment}/track', TrackShipmentController::class)
-        ->whereNumber(['order', 'shipment'])
+    Route::post('orders/{order:public_id}/shipments/{shipment}/track', TrackShipmentController::class)
+        ->where('order', $orderRef)
+        ->where('shipment', $recordId)
         ->middleware('throttle:shipment-track')
         ->name('orders.shipments.track');
-    Route::post('orders/{order}/confirm-received', ConfirmOrderReceivedController::class)
-        ->whereNumber('order')
+    Route::post('orders/{order:public_id}/confirm-received', ConfirmOrderReceivedController::class)
+        ->where('order', $orderRef)
         ->middleware('throttle:order-action')
         ->name('orders.confirm-received');
-    Route::post('orders/{order}/cancel', [OrderActionController::class, 'cancel'])
-        ->whereNumber('order')
+    Route::post('orders/{order:public_id}/cancel', [OrderActionController::class, 'cancel'])
+        ->where('order', $orderRef)
         ->middleware('throttle:order-action')
         ->name('orders.cancel');
-    Route::post('orders/{order}/returns', [OrderActionController::class, 'storeReturn'])
-        ->whereNumber('order')
+    Route::post('orders/{order:public_id}/returns', [OrderActionController::class, 'storeReturn'])
+        ->where('order', $orderRef)
         ->middleware('throttle:order-action')
         ->name('orders.returns.store');
-    Route::post('orders/{order}/payment-proof', [OrderActionController::class, 'uploadProof'])
-        ->whereNumber('order')
+    Route::post('orders/{order:public_id}/payment-proof', [OrderActionController::class, 'uploadProof'])
+        ->where('order', $orderRef)
         ->middleware('throttle:order-action')
         ->name('orders.payment-proof.store');
-    Route::get('orders/{order}/payment-proofs/{proof}', [OrderActionController::class, 'showProof'])
-        ->whereNumber(['order', 'proof'])
+    Route::get('orders/{order:public_id}/payment-proofs/{proof}', [OrderActionController::class, 'showProof'])
+        ->where('order', $orderRef)
+        ->where('proof', $recordId)
         ->name('orders.payment-proofs.show');
-    Route::get('orders/{order}/returns/{returnRequest}/evidence/{index}', [OrderActionController::class, 'showReturnEvidence'])
-        ->whereNumber(['order', 'returnRequest', 'index'])
+    Route::get('orders/{order:public_id}/returns/{returnRequest}/evidence/{index}', [OrderActionController::class, 'showReturnEvidence'])
+        ->where('order', $orderRef)
+        ->where(['returnRequest' => $recordId, 'index' => $recordId])
         ->name('orders.returns.evidence');
 
     Route::get('notifications', [NotificationController::class, 'index'])->name('notifications');
@@ -219,10 +238,10 @@ Route::middleware(['auth'])->prefix('account')->name('account.')->group(function
 
     Route::get('addresses', [AddressController::class, 'index'])->name('addresses');
     Route::post('addresses', [AddressController::class, 'store'])->middleware('throttle:account-address')->name('addresses.store');
-    Route::patch('addresses/{address}', [AddressController::class, 'update'])->whereNumber('address')->middleware('throttle:account-address')->name('addresses.update');
-    Route::delete('addresses/{address}', [AddressController::class, 'destroy'])->whereNumber('address')->middleware('throttle:account-address')->name('addresses.destroy');
-    Route::patch('addresses/{address}/default-shipping', [AddressController::class, 'setDefaultShipping'])->whereNumber('address')->middleware('throttle:account-address')->name('addresses.default-shipping');
-    Route::patch('addresses/{address}/default-billing', [AddressController::class, 'setDefaultBilling'])->whereNumber('address')->middleware('throttle:account-address')->name('addresses.default-billing');
+    Route::patch('addresses/{address}', [AddressController::class, 'update'])->where('address', $recordId)->middleware('throttle:account-address')->name('addresses.update');
+    Route::delete('addresses/{address}', [AddressController::class, 'destroy'])->where('address', $recordId)->middleware('throttle:account-address')->name('addresses.destroy');
+    Route::patch('addresses/{address}/default-shipping', [AddressController::class, 'setDefaultShipping'])->where('address', $recordId)->middleware('throttle:account-address')->name('addresses.default-shipping');
+    Route::patch('addresses/{address}/default-billing', [AddressController::class, 'setDefaultBilling'])->where('address', $recordId)->middleware('throttle:account-address')->name('addresses.default-billing');
 });
 
 // Second factor for a /cpanel staff session (EnsureStaffHasTwoFactor sends staff here).

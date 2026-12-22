@@ -118,7 +118,7 @@ final class OrderController extends Controller
 
     public function show(Order $order): Response
     {
-        abort_unless($order->customer_id === auth()->id(), 403);
+        abort_unless($order->customer_id === auth()->id(), 404);
 
         $order->load([
             'items.product',
@@ -196,7 +196,7 @@ final class OrderController extends Controller
                 'transfer_amount' => $proof->transfer_amount,
                 'verification_notes' => $proof->verification_notes,
                 'created_at' => optional($proof->created_at)?->toIso8601String(),
-                'file_url' => route('account.orders.payment-proofs.show', ['order' => $order->id, 'proof' => $proof->id]),
+                'file_url' => route('account.orders.payment-proofs.show', ['order' => $order, 'proof' => $proof->id]),
             ])
             ->values()
             ->all();
@@ -214,7 +214,7 @@ final class OrderController extends Controller
                 'resolution_notes' => $r->resolution_notes,
                 'evidence_urls' => array_map(
                     static fn (int $index): string => route('account.orders.returns.evidence', [
-                        'order' => $order->id,
+                        'order' => $order,
                         'returnRequest' => $r->id,
                         'index' => $index,
                     ]),

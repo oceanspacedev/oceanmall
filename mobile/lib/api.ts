@@ -809,6 +809,8 @@ export async function findPlacedOrder(
 
 export type OrderSummary = {
   id: number;
+  /** The code of the order's web links; absent from servers released before it. */
+  public_id?: string | null;
   number: string;
   status: string;
   payment_status: string;

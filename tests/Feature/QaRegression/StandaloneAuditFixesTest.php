@@ -129,7 +129,7 @@ final class StandaloneAuditFixesTest extends TestCase
 
         // Tampered signature must fail with 403.
         $this->get($invoiceUrl.'tampered')->assertForbidden();
-        $this->assertStringContainsString("/orders/id/{$order->id}/invoice/signed", $invoiceUrl);
+        $this->assertStringContainsString("/orders/id/{$order->public_id}/invoice/signed", $invoiceUrl);
 
         // Web review report endpoint hides an approved review.
         $product = Product::factory()->create(['is_visible' => true, 'published_at' => now()->subDay()]);

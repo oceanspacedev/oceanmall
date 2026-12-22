@@ -375,7 +375,7 @@ if (blank($shipment->awb) && blank($shipment->tracking_number)) {
 $confirm = Auth::loginUsingId($user->id);
 $confirmResponse = $app->make(Illuminate\Contracts\Http\Kernel::class)->handle(
     Request::create(
-        '/account/orders/'.$order->id.'/confirm-received',
+        '/account/orders/'.$order->public_id.'/confirm-received',
         'POST',
         ['_token' => csrf_token()],
         [],

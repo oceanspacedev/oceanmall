@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Http\Request;
@@ -25,6 +26,11 @@ final readonly class CatalogPage
 
     private int $brandId;
 
+    /** The ?category= / ?brand= value the page shows as selected (a slug). */
+    private ?string $categoryRef;
+
+    private ?string $brandRef;
+
     private bool $featured;
 
     private bool $promo;
@@ -40,8 +46,12 @@ final readonly class CatalogPage
         $this->sort = in_array($sort, ['latest', 'name', 'price_asc', 'price_desc'], true) ? $sort : 'latest';
         $this->page = min(max(1, $request->integer('page', 1)), self::MAX_CATALOG_PAGE);
         $this->perPage = $category ? 12 : 20;
-        $this->categoryId = $category?->id ?? $request->integer('category');
-        $this->brandId = $category ? 0 : $request->integer('brand');
+        $categoryFilter = CatalogFilter::of($category ? null : $request->query('category'), Category::class);
+        $brandFilter = CatalogFilter::of($category ? null : $request->query('brand'), Brand::class);
+        $this->categoryId = $category?->id ?? $categoryFilter->id;
+        $this->categoryRef = $categoryFilter->ref;
+        $this->brandId = $brandFilter->id;
+        $this->brandRef = $brandFilter->ref;
         $this->featured = ! $category && $request->boolean('featured');
         $this->promo = ! $category && $request->boolean('promo');
         $this->search = $category ? '' : mb_substr(trim((string) $request->string('search', '')), 0, 100);
@@ -56,8 +66,8 @@ final readonly class CatalogPage
     {
         return [
             'search' => $this->search,
-            'category' => $this->categoryId ?: null,
-            'brand' => $this->brandId ?: null,
+            'category' => $this->categoryRef,
+            'brand' => $this->brandRef,
             'featured' => $this->featured,
             'promo' => $this->promo,
             'sort' => $this->sort,

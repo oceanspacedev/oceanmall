@@ -102,11 +102,11 @@ final class MidtransSnapPayload
         }
 
         if (Route::has('account.orders.show')) {
-            return route('account.orders.show', ['order' => $order->id]);
+            return route('account.orders.show', $order);
         }
 
         if (Route::has('shop.checkout.success')) {
-            return route('shop.checkout.success', ['order' => $order->id]);
+            return route('shop.checkout.success', $order);
         }
 
         return url('/');

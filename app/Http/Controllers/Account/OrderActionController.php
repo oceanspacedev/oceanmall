@@ -21,7 +21,7 @@ final class OrderActionController extends Controller
 {
     public function cancel(Request $request, Order $order, CancelCustomerOrder $action): RedirectResponse
     {
-        abort_unless((int) $order->customer_id === (int) auth()->id(), 403);
+        abort_unless((int) $order->customer_id === (int) auth()->id(), 404);
 
         $data = $request->validate([
             'reason' => ['nullable', 'string', 'max:255'],
@@ -36,7 +36,7 @@ final class OrderActionController extends Controller
 
     public function storeReturn(Request $request, Order $order, SubmitReturnRequest $action): RedirectResponse
     {
-        abort_unless((int) $order->customer_id === (int) auth()->id(), 403);
+        abort_unless((int) $order->customer_id === (int) auth()->id(), 404);
 
         $data = $request->validate([
             'reason' => ['required', 'string', 'max:64'],
@@ -64,7 +64,7 @@ final class OrderActionController extends Controller
 
     public function uploadProof(Request $request, Order $order, UploadPaymentProof $action): RedirectResponse
     {
-        abort_unless((int) $order->customer_id === (int) auth()->id(), 403);
+        abort_unless((int) $order->customer_id === (int) auth()->id(), 404);
 
         $data = $request->validate([
             'proof' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
@@ -89,18 +89,23 @@ final class OrderActionController extends Controller
         return back()->with('success', 'Bukti transfer berhasil diunggah dan menunggu verifikasi Finance.');
     }
 
-    public function showProof(Order $order, OrderPaymentProof $proof): StreamedResponse
+    public function showProof(Order $order, int $proof): StreamedResponse
     {
-        abort_unless((int) $order->customer_id === (int) auth()->id() && (int) $proof->order_id === (int) $order->id, 403);
+        abort_unless((int) $order->customer_id === (int) auth()->id(), 404);
+
+        // Looked up within the order: another order's proof and a missing one answer alike.
+        $proof = OrderPaymentProof::query()->where('order_id', $order->id)->whereKey($proof)->first() ?? abort(404);
 
         return StorageDisk::streamPrivate($proof->disk, $proof->path, $proof->original_name, [
             'Content-Type' => $proof->mime_type,
         ]);
     }
 
-    public function showReturnEvidence(Order $order, OrderReturnRequest $returnRequest, int $index): StreamedResponse
+    public function showReturnEvidence(Order $order, int $returnRequest, int $index): StreamedResponse
     {
-        abort_unless((int) $order->customer_id === (int) auth()->id() && (int) $returnRequest->order_id === (int) $order->id, 403);
+        abort_unless((int) $order->customer_id === (int) auth()->id(), 404);
+
+        $returnRequest = OrderReturnRequest::query()->where('order_id', $order->id)->whereKey($returnRequest)->first() ?? abort(404);
 
         $paths = (array) $returnRequest->evidence_paths;
         $path = $paths[$index] ?? null;

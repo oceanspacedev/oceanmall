@@ -1,9 +1,9 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
-* @see routes/web.php:143
+* @see routes/web.php:162
 * @route '/payment/return/mobile/{order}'
 */
-export const mobile = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+export const mobile = (args: { order: string | number } | [order: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: mobile.url(args, options),
     method: 'get',
 })
@@ -14,16 +14,12 @@ mobile.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:143
+* @see routes/web.php:162
 * @route '/payment/return/mobile/{order}'
 */
-mobile.url = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions) => {
+mobile.url = (args: { order: string | number } | [order: string | number ] | string | number, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
-    }
-
-    if (typeof args === 'object' && !Array.isArray(args) && 'number' in args) {
-        args = { order: args.number }
     }
 
     if (Array.isArray(args)) {
@@ -35,9 +31,7 @@ mobile.url = (args: { order: string | { number: string } } | [order: string | { 
     args = applyUrlDefaults(args)
 
     const parsedArgs = {
-        order: typeof args.order === 'object'
-        ? args.order.number
-        : args.order,
+        order: args.order,
     }
 
     return mobile.definition.url
@@ -46,46 +40,46 @@ mobile.url = (args: { order: string | { number: string } } | [order: string | { 
 }
 
 /**
-* @see routes/web.php:143
+* @see routes/web.php:162
 * @route '/payment/return/mobile/{order}'
 */
-mobile.get = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+mobile.get = (args: { order: string | number } | [order: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: mobile.url(args, options),
     method: 'get',
 })
 
 /**
-* @see routes/web.php:143
+* @see routes/web.php:162
 * @route '/payment/return/mobile/{order}'
 */
-mobile.head = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+mobile.head = (args: { order: string | number } | [order: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: mobile.url(args, options),
     method: 'head',
 })
 
 /**
-* @see routes/web.php:143
+* @see routes/web.php:162
 * @route '/payment/return/mobile/{order}'
 */
-const mobileForm = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+const mobileForm = (args: { order: string | number } | [order: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: mobile.url(args, options),
     method: 'get',
 })
 
 /**
-* @see routes/web.php:143
+* @see routes/web.php:162
 * @route '/payment/return/mobile/{order}'
 */
-mobileForm.get = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+mobileForm.get = (args: { order: string | number } | [order: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: mobile.url(args, options),
     method: 'get',
 })
 
 /**
-* @see routes/web.php:143
+* @see routes/web.php:162
 * @route '/payment/return/mobile/{order}'
 */
-mobileForm.head = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+mobileForm.head = (args: { order: string | number } | [order: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: mobile.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'HEAD',

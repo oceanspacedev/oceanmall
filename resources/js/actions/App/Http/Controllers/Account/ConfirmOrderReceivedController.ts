@@ -4,7 +4,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 * @see app/Http/Controllers/Account/ConfirmOrderReceivedController.php:16
 * @route '/account/orders/{order}/confirm-received'
 */
-const ConfirmOrderReceivedController = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+const ConfirmOrderReceivedController = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: ConfirmOrderReceivedController.url(args, options),
     method: 'post',
 })
@@ -19,13 +19,13 @@ ConfirmOrderReceivedController.definition = {
 * @see app/Http/Controllers/Account/ConfirmOrderReceivedController.php:16
 * @route '/account/orders/{order}/confirm-received'
 */
-ConfirmOrderReceivedController.url = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+ConfirmOrderReceivedController.url = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
     }
 
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { order: args.id }
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { order: args.public_id }
     }
 
     if (Array.isArray(args)) {
@@ -38,7 +38,7 @@ ConfirmOrderReceivedController.url = (args: { order: number | { id: number } } |
 
     const parsedArgs = {
         order: typeof args.order === 'object'
-        ? args.order.id
+        ? args.order.public_id
         : args.order,
     }
 
@@ -52,7 +52,7 @@ ConfirmOrderReceivedController.url = (args: { order: number | { id: number } } |
 * @see app/Http/Controllers/Account/ConfirmOrderReceivedController.php:16
 * @route '/account/orders/{order}/confirm-received'
 */
-ConfirmOrderReceivedController.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+ConfirmOrderReceivedController.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: ConfirmOrderReceivedController.url(args, options),
     method: 'post',
 })
@@ -62,7 +62,7 @@ ConfirmOrderReceivedController.post = (args: { order: number | { id: number } } 
 * @see app/Http/Controllers/Account/ConfirmOrderReceivedController.php:16
 * @route '/account/orders/{order}/confirm-received'
 */
-const ConfirmOrderReceivedControllerForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+const ConfirmOrderReceivedControllerForm = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: ConfirmOrderReceivedController.url(args, options),
     method: 'post',
 })
@@ -72,7 +72,7 @@ const ConfirmOrderReceivedControllerForm = (args: { order: number | { id: number
 * @see app/Http/Controllers/Account/ConfirmOrderReceivedController.php:16
 * @route '/account/orders/{order}/confirm-received'
 */
-ConfirmOrderReceivedControllerForm.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+ConfirmOrderReceivedControllerForm.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: ConfirmOrderReceivedController.url(args, options),
     method: 'post',
 })

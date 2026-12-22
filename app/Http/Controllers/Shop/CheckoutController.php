@@ -850,7 +850,7 @@ final class CheckoutController extends Controller
             report($e);
 
             return redirect()
-                ->route('account.orders.show', ['order' => $order->id])
+                ->route('account.orders.show', $order)
                 ->with('error', __('Your order was placed but payment setup failed. You can retry payment from this order page.'));
         } catch (CustomerGone $e) {
             // The account was deleted while the order waited for it: signed out.
@@ -860,7 +860,7 @@ final class CheckoutController extends Controller
 
             if ($order !== null) {
                 return redirect()
-                    ->route('account.orders.show', ['order' => $order->id])
+                    ->route('account.orders.show', $order)
                     ->with('error', __('Your order was placed but payment setup failed. You can retry payment from this order page.'));
             }
 
@@ -869,7 +869,7 @@ final class CheckoutController extends Controller
 
         if (! $result->success) {
             return redirect()
-                ->route('shop.checkout.success', ['order' => $order->id])
+                ->route('shop.checkout.success', $order)
                 ->with('error', $result->message ?? __('Payment initiation failed.'));
         }
 
@@ -883,7 +883,7 @@ final class CheckoutController extends Controller
 
         session()->put(self::PAYMENT_ACTION_SESSION, $action);
 
-        return redirect()->route('shop.checkout.success', ['order' => $order->id]);
+        return redirect()->route('shop.checkout.success', $order);
     }
 
     /**
@@ -943,7 +943,7 @@ final class CheckoutController extends Controller
             ->where('customer_id', Auth::id())
             ->firstOrFail();
 
-        return redirect()->route('shop.checkout.success', ['order' => $order->id]);
+        return redirect()->route('shop.checkout.success', $order);
     }
 
     private function finalizeConfirmedPayment(ConfirmsBeforeOrder $confirmer, ConfirmFirstAttempt $attempt, string $redirectStatus): RedirectResponse
@@ -1038,7 +1038,7 @@ final class CheckoutController extends Controller
             resolve(CartSessionManager::class)->forget();
         }
 
-        return redirect()->route('shop.checkout.success', ['order' => $order->id]);
+        return redirect()->route('shop.checkout.success', $order);
     }
 
     /**
@@ -1073,7 +1073,7 @@ final class CheckoutController extends Controller
         if ($outcome->order_id !== null) {
             session()->forget([CheckoutSession::KEY, 'checkout_cart_id']);
 
-            return redirect()->route('shop.checkout.success', ['order' => $outcome->order_id]);
+            return redirect()->route('shop.checkout.success', ['order' => Order::query()->whereKey($outcome->order_id)->value('public_id')]);
         }
 
         return redirect()->route('shop.checkout.index', ['step' => 3])

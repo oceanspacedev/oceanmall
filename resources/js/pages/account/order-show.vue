@@ -74,6 +74,8 @@ type Address = {
 
 type Order = {
     id: number;
+    /** The code of the order's links. */
+    public_id: string;
     number: string;
     created_at: string;
     status: string;
@@ -390,7 +392,7 @@ function trackShipment(shipment: Shipment): void {
     trackingShipmentId.value = shipment.id;
     trackingError.value = null;
     router.post(
-        `/account/orders/${props.order.id}/shipments/${shipment.id}/track`,
+        `/account/orders/${props.order.public_id}/shipments/${shipment.id}/track`,
         {},
         {
             preserveScroll: true,
@@ -413,7 +415,7 @@ function confirmReceived(): void {
     confirmingReceived.value = true;
     receivedError.value = null;
     router.post(
-        `/account/orders/${props.order.id}/confirm-received`,
+        `/account/orders/${props.order.public_id}/confirm-received`,
         {},
         {
             preserveScroll: true,
@@ -432,7 +434,7 @@ function confirmReceived(): void {
 function retryPayment(): void {
     retryingPayment.value = true;
     router.post(
-        `/account/orders/${props.order.id}/retry-payment`,
+        `/account/orders/${props.order.public_id}/retry-payment`,
         {},
         {
             preserveScroll: true,
@@ -454,7 +456,7 @@ function syncPayment(silent = false): void {
 
     checkingPayment.value = true;
     router.post(
-        `/account/orders/${props.order.id}/sync-payment`,
+        `/account/orders/${props.order.public_id}/sync-payment`,
         { silent: silent ? 1 : 0 },
         {
             preserveScroll: true,
@@ -485,7 +487,7 @@ function cancelOrder(): void {
     cancellingOrder.value = true;
     cancelError.value = null;
     router.post(
-        `/account/orders/${props.order.id}/cancel`,
+        `/account/orders/${props.order.public_id}/cancel`,
         { reason: cancelReason.value || null },
         {
             preserveScroll: true,
@@ -513,7 +515,7 @@ function submitPaymentProof(): void {
     uploadingProof.value = true;
     proofError.value = null;
     router.post(
-        `/account/orders/${props.order.id}/payment-proof`,
+        `/account/orders/${props.order.public_id}/payment-proof`,
         {
             proof: proofFile.value,
             sender_name: proofSenderName.value || null,
@@ -554,7 +556,7 @@ function submitReturn(): void {
     returnSubmitting.value = true;
     returnError.value = null;
     router.post(
-        `/account/orders/${props.order.id}/returns`,
+        `/account/orders/${props.order.public_id}/returns`,
         {
             reason: returnReason.value,
             description: returnDescription.value || null,
@@ -635,7 +637,7 @@ function submitReturn(): void {
         </div>
         <Button variant="outline" size="sm" as-child>
             <a
-                :href="`/account/orders/${order.id}/invoice?download=1`"
+                :href="`/account/orders/${order.public_id}/invoice?download=1`"
                 download
             >
                 Cetak Invoice

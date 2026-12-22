@@ -164,6 +164,8 @@ npm run start
 > php artisan up
 > ```
 
+> **Wajib Maintenance Window saat Upgrade `2026_12_22_000100_add_public_id_to_orders`:** Migrasi menambahkan kolom `sh_orders.public_id` (kode acak UUID untuk link pesanan di web), mengisinya untuk semua pesanan lama (termasuk yang terhapus lunak), lalu memasang indeks unik `sh_orders_public_id_unique`. Worker HTTP/Octane dan queue rilis lama masih membuat pesanan tanpa kode, dan link web, email, serta notifikasi pesanan seperti itu gagal dibuat (`php artisan migrate` tidak mengisinya lagi setelah migrasi tercatat selesai). Migrasi yang terputus di tengah jalan aman dijalankan lagi: hanya baris tanpa kode yang diisi. Pakai urutan yang sama dengan `2026_12_17_000100` di atas: `php artisan down`, hentikan semua worker lama, `migrate --force`, `route:cache`, lalu jalankan hanya worker versi baru dan `php artisan up`. Link lama yang memakai id angka (email, notifikasi, link pelacakan, return URL penyedia pembayaran) tetap berfungsi: pemilik pesanan diarahkan ke link berkode, orang lain mendapat 404.
+
 > **Catatan `php artisan shopper:link`:** Jangan jalankan `php artisan shopper:link` pada `php artisan serve` lokal karena symlink `public/cpanel` akan menutupi route `/cpanel` dan menyebabkan 404. Di production dengan Nginx/Octane, biarkan symlink bawaan repo apa adanya.
 
 ### Data Awal Production (`db:seed`)

@@ -185,5 +185,8 @@ return [
         'destination_label' => 'kecamatan',
         'pin_point' => 'titik lokasi',
         'expected_total' => 'total pesanan',
+        'evidence' => 'bukti retur',
+        'evidence.*' => 'bukti retur',
+        'proof' => 'bukti transfer',
     ],
 ];

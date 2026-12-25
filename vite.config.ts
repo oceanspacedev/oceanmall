@@ -41,6 +41,7 @@ export default defineConfig({
       injectRegister: 'inline',
       manifest: {
         name: 'OceanMall',
+        lang: 'id',
         short_name: 'OceanMall',
         id: '/',
         start_url: '/',

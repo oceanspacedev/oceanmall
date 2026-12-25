@@ -1043,6 +1043,17 @@ const steps = [
 
         <div class="lg:grid lg:grid-cols-12 lg:gap-x-12">
             <div class="lg:col-span-7">
+                <!-- Above every step: a refused order can send the buyer back
+                     to the address or the courier. -->
+                <Alert
+                    v-for="message in checkoutErrors"
+                    :key="message"
+                    variant="destructive"
+                    class="mb-5"
+                >
+                    <AlertDescription>{{ message }}</AlertDescription>
+                </Alert>
+
                 <template v-if="step === 1">
                     <div v-if="savedAddresses.length" class="mb-8">
                         <h2
@@ -1601,14 +1612,6 @@ const steps = [
                         >
                             {{ paymentForm.errors.payment_method_id }}
                         </p>
-
-                        <Alert
-                            v-for="message in checkoutErrors"
-                            :key="message"
-                            variant="destructive"
-                        >
-                            <AlertDescription>{{ message }}</AlertDescription>
-                        </Alert>
 
                         <p
                             v-if="!paymentOptions.length"

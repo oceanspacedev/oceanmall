@@ -12,6 +12,10 @@ import {
 import { store } from '@/routes/two-factor/login';
 import type { TwoFactorConfigContent } from '@/types';
 
+const showRecoveryInput = ref(false);
+const code = ref('');
+const recoveryCode = ref('');
+
 const authConfigContent = computed<TwoFactorConfigContent>(() => {
     if (showRecoveryInput.value) {
         return {
@@ -34,10 +38,6 @@ watchEffect(() => {
         description: authConfigContent.value.description,
     });
 });
-
-const showRecoveryInput = ref(false);
-const code = ref('');
-const recoveryCode = ref('');
 
 const canSubmitCode = computed(() => code.value.length === 6);
 const canSubmitRecovery = computed(() => recoveryCode.value.trim().length > 0);

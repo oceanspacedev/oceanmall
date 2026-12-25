@@ -49,6 +49,8 @@ const labelMap: Record<string, string> = {
     unfulfilled: 'Belum diproses',
     fulfilled: 'Diproses',
     partially_shipped: 'Dikirim sebagian',
+    partially_delivered: 'Terkirim sebagian',
+    partially_returned: 'Dikembalikan sebagian',
     ready_for_pickup: 'Siap diambil',
 };
 

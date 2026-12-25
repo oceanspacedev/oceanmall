@@ -44,6 +44,37 @@ return;
 
     emit('update:modelValue', props.modelValue + 1);
 }
+
+// More than allowed becomes the most allowed, in the box as well: it never
+// shows a quantity the cart does not hold.
+function onInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const typed = parseInt(input.value);
+
+    if (isNaN(typed) || typed < props.min) {
+        return;
+    }
+
+    const value = props.max === null ? typed : Math.min(typed, props.max);
+
+    if (value !== typed) {
+        input.value = String(value);
+    }
+
+    if (value !== props.modelValue) {
+        emit('update:modelValue', value);
+    }
+}
+
+// Left empty or below the minimum: back to the quantity that counts.
+function onBlur(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const typed = parseInt(input.value);
+
+    if (isNaN(typed) || typed < props.min) {
+        input.value = String(props.modelValue);
+    }
+}
 </script>
 
 <template>
@@ -78,14 +109,8 @@ return;
             aria-label="Jumlah"
             class="w-12 text-center font-semibold text-foreground tabular-nums bg-transparent border-none focus:outline-none"
             :class="size === 'sm' ? 'text-xs' : 'text-sm'"
-            @input="e => {
-                const val = parseInt((e.target as HTMLInputElement).value);
-                if (!isNaN(val) && val >= min && (max === null || val <= max)) {
-                    emit('update:modelValue', val);
-                } else if ((e.target as HTMLInputElement).value === '') {
-                    // keep or handle empty input? Let's keep existing value
-                }
-            }"
+            @input="onInput"
+            @blur="onBlur"
         />
         <Button
             type="button"

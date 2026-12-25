@@ -23,6 +23,9 @@ const props = defineProps<{
     couponCode?: string | null;
 }>();
 
+// App\Http\Controllers\Shop\CartController refuses more of one product.
+const MAX_PER_LINE = 10;
+
 const page = usePage();
 const shopContext = useShop();
 const { taxLabel } = shopContext;
@@ -238,12 +241,20 @@ function confirmClear(): void {
                                     </Button>
                                 </div>
 
+                                <p
+                                    v-if="line.quantity >= MAX_PER_LINE"
+                                    class="mt-1.5 text-[12px] text-muted-foreground"
+                                >
+                                    Maksimal {{ MAX_PER_LINE }} per produk
+                                </p>
+
                                 <div
                                     class="mt-2.5 flex items-center justify-between gap-3"
                                 >
                                     <QtyStepper
                                         :model-value="line.quantity"
                                         :min="1"
+                                        :max="MAX_PER_LINE"
                                         size="sm"
                                         @update:model-value="
                                             cartActions.update(line.id, $event)

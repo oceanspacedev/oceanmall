@@ -129,11 +129,12 @@ function shippingLabel(order: Order): string {
         return 'Dalam pengiriman';
     }
 
-    if (
-        order.shipping_status === 'returned' ||
-        order.shipping_status === 'partially_returned'
-    ) {
+    if (order.shipping_status === 'returned') {
         return 'Dikembalikan';
+    }
+
+    if (order.shipping_status === 'partially_returned') {
+        return 'Dikembalikan sebagian';
     }
 
     if (order.status === 'completed') {

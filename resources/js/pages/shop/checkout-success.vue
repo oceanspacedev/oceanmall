@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { Check, Clock3, Copy } from 'lucide-vue-next';
+import { Check, Clock3, Copy, X } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import AppPageHeader from '@/components/shop/app-page-header.vue';
 import Container from '@/components/shop/container.vue';
@@ -83,8 +83,17 @@ const paymentStatus = computed(() => {
     return null;
 });
 
+const cancelled = computed(() => {
+    const status = props.order.status;
+
+    return (
+        (typeof status === 'string' ? status : status?.value) === 'cancelled'
+    );
+});
+
 const paymentSetupFailed = computed(
     () =>
+        !cancelled.value &&
         !props.paymentAction &&
         paymentStatus.value !== undefined &&
         paymentStatus.value !== null &&
@@ -96,8 +105,8 @@ const pageTitle = computed(() => {
         return 'Selesaikan pembayaran';
     }
 
-    if (paymentSetupFailed.value) {
-        return 'Pesanan dibuat';
+    if (cancelled.value) {
+        return 'Pesanan dibatalkan';
     }
 
     return 'Pesanan dibuat';
@@ -299,13 +308,20 @@ usePaymentStatusPolling(
                     <div
                         class="flex size-12 items-center justify-center rounded-full"
                         :class="
-                            paymentSetupFailed
-                                ? 'bg-[var(--om-warning-soft)] text-[var(--om-warning)]'
-                                : 'bg-[var(--om-success-soft)] text-[var(--om-success)]'
+                            cancelled
+                                ? 'bg-muted text-muted-foreground'
+                                : paymentSetupFailed
+                                  ? 'bg-[var(--om-warning-soft)] text-[var(--om-warning)]'
+                                  : 'bg-[var(--om-success-soft)] text-[var(--om-success)]'
                         "
                     >
+                        <X
+                            v-if="cancelled"
+                            class="size-6 stroke-[1.75]"
+                            aria-hidden="true"
+                        />
                         <Clock3
-                            v-if="paymentSetupFailed"
+                            v-else-if="paymentSetupFailed"
                             class="size-6 stroke-[1.75]"
                             aria-hidden="true"
                         />
@@ -321,11 +337,13 @@ usePaymentStatusPolling(
                             class="text-[20px] font-semibold tracking-tight text-foreground sm:text-[22px]"
                         >
                             {{
-                                flashSuccess
-                                    ? 'Pembayaran diterima'
-                                    : paymentSetupFailed
-                                      ? 'Pesanan dibuat, pembayaran belum siap'
-                                      : 'Pesanan berhasil dibuat'
+                                cancelled
+                                    ? 'Pesanan dibatalkan'
+                                    : flashSuccess
+                                      ? 'Pembayaran diterima'
+                                      : paymentSetupFailed
+                                        ? 'Pesanan dibuat, pembayaran belum siap'
+                                        : 'Pesanan berhasil dibuat'
                             }}
                         </h1>
                         <p class="text-[13px] text-muted-foreground">
@@ -350,6 +368,17 @@ usePaymentStatusPolling(
                     <Alert v-if="flashSuccess" variant="success">
                         <AlertDescription class="text-[13px] text-current">
                             {{ flashSuccess }}
+                        </AlertDescription>
+                    </Alert>
+
+                    <Alert
+                        v-else-if="cancelled"
+                        variant="info"
+                        class="text-left"
+                    >
+                        <AlertDescription class="text-[13px] text-current">
+                            Pesanan ini sudah dibatalkan, jadi tidak perlu
+                            dibayar.
                         </AlertDescription>
                     </Alert>
 

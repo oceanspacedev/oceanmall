@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Account;
 
+use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Models\OrderNote;
 use App\Models\OrderReturnRequest;
 use App\Models\User;
@@ -31,7 +32,10 @@ final class SubmitReturnRequest
         }
 
         $eligibleStatus = $order->status === OrderStatus::Completed
-            || in_array($order->shipping_status, [ShippingStatus::Delivered, ShippingStatus::PartiallyDelivered, ShippingStatus::PartiallyReturned], true);
+            || in_array($order->shipping_status, [ShippingStatus::Delivered, ShippingStatus::PartiallyDelivered], true)
+            // Units of an earlier return came back. A parcel the courier sent
+            // back reads the same, but the buyer never had those goods.
+            || ($order->shipping_status === ShippingStatus::PartiallyReturned && ProcessReturnRequest::returnedStatus($order) !== null);
 
         if (! $eligibleStatus) {
             return false;

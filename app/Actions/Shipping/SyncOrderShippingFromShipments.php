@@ -14,6 +14,7 @@ use App\Support\EnabledCarriers;
 use App\Support\OrderPaymentType;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Shopper\Core\Enum\FulfillmentStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -107,20 +108,25 @@ final class SyncOrderShippingFromShipments
         $parcelStatus = $statuses === []
             ? ShippingStatus::Unfulfilled
             : $this->aggregateShippingStatus($statuses);
-        // Goods the buyer sent back stay sent back: the parcels only know
-        // that they were delivered.
-        $shippingStatus = in_array($parcelStatus, [ShippingStatus::Delivered, ShippingStatus::PartiallyDelivered], true)
-            ? ProcessReturnRequest::returnedStatus($order) ?? $parcelStatus
-            : $parcelStatus;
 
         // Conditional updates claim each transition atomically: a webhook racing
         // a tracking refresh cannot fire the same events or notifications twice.
-        $transitioned = Order::query()
-            ->whereKey($order->id)
-            ->where(static function ($query) use ($shippingStatus): void {
-                $query->whereNull('shipping_status')->orWhere('shipping_status', '!=', $shippingStatus->value);
-            })
-            ->update(['shipping_status' => $shippingStatus->value, 'updated_at' => now()]) > 0;
+        [$shippingStatus, $transitioned] = DB::transaction(static function () use ($order, $parcelStatus): array {
+            // Holding the order, as a restock does: its return is read either
+            // whole or not yet, and never overwritten by an older answer.
+            $locked = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
+
+            // Goods the buyer sent back stay sent back: the parcels only know
+            // how far they got on their way out.
+            $status = ProcessReturnRequest::returnedStatus($locked) ?? $parcelStatus;
+
+            return [$status, Order::query()
+                ->whereKey($order->id)
+                ->where(static function ($query) use ($status): void {
+                    $query->whereNull('shipping_status')->orWhere('shipping_status', '!=', $status->value);
+                })
+                ->update(['shipping_status' => $status->value, 'updated_at' => now()]) > 0];
+        });
 
         $completed = $parcelStatus === ShippingStatus::Delivered
             && (! OrderPaymentType::isCod($order) || $order->payment_status === PaymentStatus::Paid)

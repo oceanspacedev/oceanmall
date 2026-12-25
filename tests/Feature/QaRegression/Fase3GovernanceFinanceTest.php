@@ -681,10 +681,10 @@ final class Fase3GovernanceFinanceTest extends TestCase
         $returns->restock($rma, $staff, $inventory->id);
         $this->assertSame(9, (int) $product->fresh()->stockInventory($inventory->id));
 
-        // The next courier update derives the shipping status from the parcel
-        // again, and the order can be cancelled.
+        // The next courier update still shows the parcel in transit: the
+        // return stands.
         resolve(SyncOrderShippingFromShipments::class)->handle($order->refresh());
-        $this->assertTrue($order->refresh()->canBeCancelled());
+        $this->assertSame(ShippingStatus::PartiallyReturned, $order->refresh()->shipping_status);
 
         resolve(CancelOrderWithProviders::class)->handle($order, true, 'Pembeli batal', $staff);
         resolve(RecordOrderRefund::class)->handle($order->refresh(), 111000, 'Full refund', $staff);

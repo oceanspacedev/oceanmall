@@ -336,6 +336,22 @@ final class ReturnableQuantityTest extends TestCase
         resolve(ProcessReturnRequest::class)->restock($return, $staff);
 
         $this->assertSame([1, 2], $this->stock());
+        $this->assertSame(ShippingStatus::Returned, resolve(SyncOrderShippingFromShipments::class)->handle($order->fresh())->shipping_status, 'A parcel update does not undo the return.');
+    }
+
+    /** Both read "partially returned"; only a buyer's own return leaves units in the buyer's hands. */
+    public function test_a_parcel_the_courier_sent_back_offers_no_return(): void
+    {
+        $order = $this->order(OrderStatus::Processing, ShippingStatus::PartiallyReturned);
+        $line = $this->line($order, 3);
+
+        foreach (['returned', 'in_transit'] as $status) {
+            OrderShipment::query()->create(['order_id' => $order->id, 'inventory_id' => $this->first->id, 'status' => $status, 'cost' => 15000]);
+        }
+
+        Sanctum::actingAs($this->customer);
+
+        $this->postJson("/api/v1/orders/{$order->number}/returns", $this->returnForm($line, 3))->assertUnprocessable();
     }
 
     /**

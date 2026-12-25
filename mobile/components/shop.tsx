@@ -199,7 +199,7 @@ export function OptionCard({
             {badge}
           </View>
         ) : (
-          <Text className="font-medium text-sm" numberOfLines={1}>
+          <Text className="font-medium text-sm" numberOfLines={2}>
             {title}
           </Text>
         )}

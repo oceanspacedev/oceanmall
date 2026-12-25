@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils';
 import { Slot } from '@rn-primitives/slot';
 import { cva, type VariantProps } from 'class-variance-authority';
 import * as React from 'react';
-import { Platform, Text as RNText, type Role } from 'react-native';
+import { PixelRatio, Platform, Text as RNText, type Role } from 'react-native';
 
 const textVariants = cva(
   cn(
@@ -60,12 +60,24 @@ const ARIA_LEVEL: Partial<Record<TextVariant, string>> = {
   h4: '4',
 };
 
+/**
+ * Android 14 enlarges small sizes more than large ones, line heights included: at a system font
+ * scale of 1.3 and up a 28 sp line is too low for its 20 sp text and cuts the tails of g and j.
+ * There the font sets its own line height.
+ */
+const OWN_LINE_HEIGHT = { lineHeight: undefined };
+
+function linesTooLow(): boolean {
+  return Platform.OS === 'android' && PixelRatio.getFontScale() > 1.15;
+}
+
 const TextClassContext = React.createContext<string | undefined>(undefined);
 
 function Text({
   className,
   asChild = false,
   variant = 'default',
+  style,
   ...props
 }: React.ComponentProps<typeof RNText> &
   React.RefAttributes<typeof RNText> &
@@ -82,6 +94,7 @@ function Text({
       // Honour the system font size up to 1.5x, then stop so layouts do not break.
       // Chrome (tab bar, badges, headers) passes a lower cap such as 1.2.
       maxFontSizeMultiplier={1.5}
+      style={linesTooLow() ? [OWN_LINE_HEIGHT, style] : style}
       {...props}
     />
   );

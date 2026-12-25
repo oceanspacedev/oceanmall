@@ -73,7 +73,8 @@ export function OrderStepper({ steps }: { steps: OrderStep[] }) {
             </View>
             <Text
               numberOfLines={1}
-              maxFontSizeMultiplier={1.15}
+              // Six labels share the width of a 360 dp phone: any larger and they touch.
+              maxFontSizeMultiplier={1}
               className={cn(
                 'mt-2 text-xs',
                 index === latest ? 'font-medium text-foreground' : 'text-muted-foreground'

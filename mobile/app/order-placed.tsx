@@ -265,17 +265,17 @@ export default function OrderPlacedScreen() {
 
               <View className="mx-4 mt-4 overflow-hidden rounded-lg border border-border bg-white">
                 <View className="gap-2 p-4">
-                  <View className="flex-row items-center justify-between py-1">
-                    <Text className="text-sm text-muted-foreground">No. pesanan</Text>
-                    <View className="flex-row items-center gap-2">
+                  <View className="flex-row items-center justify-between gap-3 py-1">
+                    <View className="min-w-0 flex-1">
+                      <Text className="text-xs text-muted-foreground">No. pesanan</Text>
                       <Text
                         selectable
                         style={{ fontVariant: ['tabular-nums'] }}
                         className="font-medium text-sm">
                         {order.number}
                       </Text>
-                      <CopyButton value={order.number} label="Salin nomor" />
                     </View>
+                    <CopyButton value={order.number} label="Salin nomor" />
                   </View>
                   <View className="flex-row items-center justify-between py-1">
                     <Text className="text-sm text-muted-foreground">Total belanja</Text>

@@ -1457,15 +1457,17 @@ export default function OrderScreen() {
 
         {/* Order info */}
         <Section title="Info pesanan">
-          {/* The number gives way at large font sizes (it wraps), so "Salin nomor" stays on screen. */}
-          <View className="flex-row items-center justify-between py-1">
-            <Text className="shrink-0 text-sm text-muted-foreground">No. pesanan</Text>
-            <View className="ml-3 min-w-0 flex-1 flex-row items-center justify-end gap-2">
-              <Text selectable className="shrink text-right font-medium text-sm">
+          <View className="flex-row items-center justify-between gap-3 py-1">
+            <View className="min-w-0 flex-1">
+              <Text className="text-xs text-muted-foreground">No. pesanan</Text>
+              <Text
+                selectable
+                style={{ fontVariant: ['tabular-nums'] }}
+                className="font-medium text-sm">
                 {order.number}
               </Text>
-              <CopyButton value={order.number} label="Salin nomor" />
             </View>
+            <CopyButton value={order.number} label="Salin nomor" />
           </View>
           <SummaryRow
             label="Tanggal pembelian"

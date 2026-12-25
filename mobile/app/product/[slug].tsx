@@ -796,7 +796,7 @@ export default function ProductScreen() {
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.85}
-                className="font-medium text-sm text-om-navy">
+                className="shrink font-medium text-sm text-om-navy">
                 Keranjang
               </Text>
             </Button>
@@ -809,7 +809,7 @@ export default function ProductScreen() {
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.85}
-                className="font-medium text-sm">
+                className="shrink font-medium text-sm">
                 {soldOut ? 'Stok habis' : unpriced ? 'Belum tersedia' : 'Beli sekarang'}
               </Text>
             </Button>

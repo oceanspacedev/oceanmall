@@ -36,6 +36,7 @@ use App\Livewire\Shopper\SlideOvers\GenerateVariants;
 use App\Livewire\Shopper\SlideOvers\ManagePricing;
 use App\Livewire\Shopper\SlideOvers\ReviewDetail;
 use App\Livewire\Shopper\SlideOvers\ShipmentAddEvent;
+use App\Livewire\Shopper\SlideOvers\UpdateVariant;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 use Shopper\Addon\BaseAddon;
@@ -84,6 +85,7 @@ final class OceanMallStoreAddon extends BaseAddon
             'account.two-factor' => TwoFactor::class,
             'products.form.inventory' => Products\Inventory::class,
             'products.variant-stock' => Products\VariantStock::class,
+            'products.form.shipping' => Products\Shipping::class,
             'order-summary' => OrderSummary::class,
             'order-customer' => OrderCustomer::class,
             'order-fulfillment' => OrderFulfillment::class,
@@ -94,6 +96,7 @@ final class OceanMallStoreAddon extends BaseAddon
             'slide-overs.manage-pricing' => ManagePricing::class,
             'slide-overs.add-variant' => AddVariant::class,
             'slide-overs.generate-variants' => GenerateVariants::class,
+            'slide-overs.update-variant' => UpdateVariant::class,
             'slide-overs.shipment-add-event' => ShipmentAddEvent::class,
         ]);
 

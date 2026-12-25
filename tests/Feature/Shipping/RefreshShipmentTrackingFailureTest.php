@@ -395,6 +395,6 @@ final class RefreshShipmentTrackingFailureTest extends TestCase
 
         $shipment->refresh();
         $this->assertSame('picked_up', $shipment->status);
-        $this->assertSame($history, data_get($shipment->metadata, ShipmentMetadata::TRACKING_HISTORY));
+        $this->assertSameJson($history, data_get($shipment->metadata, ShipmentMetadata::TRACKING_HISTORY));
     }
 }

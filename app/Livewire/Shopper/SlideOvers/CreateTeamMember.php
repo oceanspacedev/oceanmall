@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Shopper\SlideOvers;
 
+use App\Livewire\Shopper\SchemaFields;
 use App\Models\User;
 use Filament\Forms\Components\Radio;
 use Filament\Notifications\Notification;
@@ -89,7 +90,7 @@ class CreateTeamMember extends \Shopper\Livewire\SlideOvers\CreateTeamMember
     {
         $schema = parent::form($schema);
 
-        $roleField = $schema->getFlatFields()['role_id'] ?? null;
+        $roleField = SchemaFields::named($schema, 'role_id')[0] ?? null;
 
         if ($roleField instanceof Radio) {
             $roleField->options(

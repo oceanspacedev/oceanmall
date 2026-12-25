@@ -8,6 +8,7 @@ import {
   apiFieldErrors,
   errorMessage,
   findPlacedOrder,
+  offlinePaymentNote,
 } from '@/lib/api';
 import {
   isTransportFailure,
@@ -243,5 +244,61 @@ describe('api error localization & contracts', () => {
       )
     );
     assert.equal(online, false);
+  });
+});
+
+describe('manual transfer and COD note', () => {
+  const action = (data: Record<string, unknown>) => ({
+    payment_action: { driver: 'manual', kind: 'none' as const, data },
+  });
+
+  it("shows a transfer's instructions with a copy button", () => {
+    assert.deepEqual(
+      offlinePaymentNote({
+        ...action({
+          title: 'Transfer Bank Manual',
+          description: 'Transfer ke rekening toko dan unggah bukti pembayaran.',
+          instructions: '  BCA 1234567890\na.n. PT Ocean Space  ',
+        }),
+        is_cod: false,
+      }),
+      { text: 'BCA 1234567890\na.n. PT Ocean Space', copyable: true }
+    );
+  });
+
+  it('falls back to the description, which is never copied', () => {
+    assert.deepEqual(
+      offlinePaymentNote(
+        action({
+          description: 'Transfer ke rekening toko dan unggah bukti pembayaran.',
+          instructions: ' ',
+        })
+      ),
+      { text: 'Transfer ke rekening toko dan unggah bukti pembayaran.', copyable: false }
+    );
+    assert.deepEqual(
+      offlinePaymentNote({
+        ...action({ description: 'Bayar di tempat saat barang diterima.', instructions: null }),
+        is_cod: true,
+      }),
+      { text: 'Bayar di tempat saat barang diterima.', copyable: false }
+    );
+  });
+
+  it('never offers to copy a COD note', () => {
+    assert.deepEqual(
+      offlinePaymentNote({ ...action({ instructions: 'Siapkan uang pas.' }), is_cod: true }),
+      { text: 'Siapkan uang pas.', copyable: false }
+    );
+  });
+
+  it('shows nothing for online payments, a closed order or an empty method', () => {
+    assert.equal(
+      offlinePaymentNote({ payment_action: { driver: 'komerce', kind: 'instructions', data: {} } }),
+      null
+    );
+    assert.equal(offlinePaymentNote({ payment_action: null }), null);
+    assert.equal(offlinePaymentNote({}), null);
+    assert.equal(offlinePaymentNote(action({})), null);
   });
 });

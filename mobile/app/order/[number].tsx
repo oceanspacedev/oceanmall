@@ -309,6 +309,7 @@ export default function OrderScreen() {
     ? !isCancelled(order) && order.status !== 'completed' && order.payment_status !== 'paid'
     : false;
   const offline = order ? isOfflinePayment(order) : false;
+  const offlineNote = order ? offlinePaymentNote(order) : null;
   const needsOnlinePayment = unpaid && !offline;
   const paymentExpiry = parseApiDate(order?.payment?.expiry_date)?.getTime();
   const paymentExpired = paymentExpiry !== undefined && paymentExpiry <= now;
@@ -964,10 +965,20 @@ export default function OrderScreen() {
         {/* Payment */}
         {order.payment_status !== 'paid' && !isCancelled(order) && offline ? (
           <Section title="Pembayaran" icon={CreditCard}>
-            <Text className="text-[13px] text-muted-foreground">
-              {offlinePaymentNote(order) ??
+            <Text
+              selectable
+              className={cn(
+                'text-[13px] leading-5',
+                offlineNote?.copyable ? 'text-foreground' : 'text-muted-foreground'
+              )}>
+              {offlineNote?.text ??
                 'Pembayaran tidak dilakukan di aplikasi. Kami konfirmasi setelah pembayaran diterima.'}
             </Text>
+            {offlineNote?.copyable ? (
+              <View className="mt-2 items-start">
+                <CopyButton value={offlineNote.text} label="Salin instruksi" />
+              </View>
+            ) : null}
           </Section>
         ) : needsOnlinePayment ? (
           <Section title="Instruksi pembayaran" icon={CreditCard}>

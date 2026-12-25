@@ -170,6 +170,7 @@ export default function OrderPlacedScreen() {
   const cancelled = order ? isCancelled(order) : false;
   // Manual / COD: nothing to pay in the app, so no instructions is expected, not a failure.
   const offline = order !== null && unpaid && isOfflinePayment(order);
+  const offlineNote = order ? offlinePaymentNote(order) : null;
   const missingPayment =
     Boolean(order) && !paid && !cancelled && !showPayment && (!offline || Boolean(notice));
   const title = paid
@@ -378,10 +379,20 @@ export default function OrderPlacedScreen() {
                         className="mb-2 text-[14px] font-semibold text-foreground">
                         Pembayaran
                       </Text>
-                      <Text selectable className="text-[13px] leading-5 text-muted-foreground">
-                        {offlinePaymentNote(order) ??
+                      <Text
+                        selectable
+                        className={cn(
+                          'text-[13px] leading-5',
+                          offlineNote?.copyable ? 'text-foreground' : 'text-muted-foreground'
+                        )}>
+                        {offlineNote?.text ??
                           'Pembayaran tidak dilakukan di aplikasi. Kami konfirmasi setelah pembayaran diterima.'}
                       </Text>
+                      {offlineNote?.copyable ? (
+                        <View className="mt-2 items-start">
+                          <CopyButton value={offlineNote.text} label="Salin instruksi" />
+                        </View>
+                      ) : null}
                     </View>
                   </>
                 ) : null}

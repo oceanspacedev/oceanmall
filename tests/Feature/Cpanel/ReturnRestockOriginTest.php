@@ -107,11 +107,13 @@ final class ReturnRestockOriginTest extends TestCase
         [$order, $one, $two] = $this->orderOfOneVariantSplitOverTwoWarehouses();
         $staff = User::factory()->create();
         resolve(ProcessReturnRequest::class)->restock($this->approvedReturn($order, [[$one, 1]]), $staff, $this->first->id);
+        $this->assertSame(ShippingStatus::PartiallyReturned, $order->fresh()->shipping_status);
 
         // The two units left were all shipped from the second warehouse.
         resolve(ProcessReturnRequest::class)->restock($this->approvedReturn($order, [[$two, 2]]), $staff);
 
         $this->assertSame([1, 2], $this->stock());
+        $this->assertSame(ShippingStatus::Returned, $order->fresh()->shipping_status, 'All three units came back, in two returns.');
     }
 
     public function test_the_order_page_restocks_to_the_warehouses_that_shipped_the_units(): void

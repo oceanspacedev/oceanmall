@@ -24,7 +24,8 @@ use Shopper\Core\Models\OrderRefund;
 
 final readonly class ProcessReturnRequest
 {
-    private const string RESTOCK_EVENT = 'rma_restock';
+    /** Stock history event of returned units put back into stock. */
+    public const string RESTOCK_EVENT = 'rma_restock';
 
     public function __construct(
         private RecordOrderRefund $recordRefund,
@@ -136,7 +137,12 @@ final readonly class ProcessReturnRequest
             ])->save();
 
             $orderQty = (int) $order->items->sum('quantity');
-            $returnedQty = array_sum(array_map(static fn (array $i): int => (int) ($i['qty'] ?? 0), (array) $locked->items));
+            // Every return of the order received so far, this one included.
+            $returnedQty = OrderReturnRequest::query()
+                ->where('order_id', $order->id)
+                ->whereNotNull('restocked_at')
+                ->get(['items'])
+                ->sum(static fn (OrderReturnRequest $return): int => array_sum(array_map(static fn (array $i): int => (int) ($i['qty'] ?? 0), (array) $return->items)));
 
             $order->forceFill([
                 'shipping_status' => $returnedQty >= $orderQty ? ShippingStatus::Returned : ShippingStatus::PartiallyReturned,

@@ -32,6 +32,15 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
 - `composer run dev` runs `php artisan serve` (:8000), `queue:listen`, `pail`, and `npm run dev`
   (Vite HMR, :5173) together. App: `http://localhost:8000` · Admin: `http://localhost:8000/cpanel`.
 - Admin login created during setup: `admin@oceanmall.test` / `password123` (role `administrator`).
+  **That password is seeded on a local development host only** (`App\Support\DemoAccounts::allowedHere()`:
+  outside production AND `APP_URL` on localhost, a loopback address, `*.localhost` or `*.test`). A shared
+  host (staging runs with `APP_ENV=local`) gets its admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` like
+  production, `TestCustomerSeeder` creates nothing there, and `php artisan accounts:demo-passwords
+  [--rotate]` reports / replaces the documented password on a host seeded earlier (the two demo addresses
+  and every staff account; rotating also removes the account's second factor, ends its sessions and
+  deletes its tokens). The check reads `APP_URL`, not who can reach the host: a shared host must set it.
+  Never give an account a fixed password outside that check; tests that seed pin `app.url`
+  (`DevelopmentSeedTest`, `SharedHostSeedTest`, `DemoAccountPasswordsTest`).
   The admin dashboard is `/cpanel/dashboard`. Roles/permissions and base domain data were seeded
   via `Shopper\Database\Seeders\AuthTableSeeder` and `Shopper\Core\Database\Seeders\ShopperSeeder`.
 

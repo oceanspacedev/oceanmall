@@ -82,7 +82,7 @@ $ok('komerce', 'enabled qrisly='.(Komerce::qrislyEnabled() ? 'yes' : 'no'));
 
 $user = User::query()->where('email', 'customer@oceanmall.test')->first();
 if (! $user) {
-    $fail('customer', 'customer@oceanmall.test missing');
+    $fail('customer', 'customer@oceanmall.test missing: run `php artisan db:seed --class=TestCustomerSeeder`');
 }
 Auth::login($user);
 $ok('auth', 'user_id='.$user->id);

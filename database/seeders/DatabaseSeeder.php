@@ -75,9 +75,10 @@ class DatabaseSeeder extends Seeder
             ZoneSeeder::class,
             TaxSeeder::class,
             // Demo data (DemoDataOnly: refused in production even via --class=).
-            CustomerSeeder::class,
+            // No buyers: customers, their addresses and orders come from real
+            // sign-ups only. The account the UAT scripts sign in as is created
+            // by name: `php artisan db:seed --class=TestCustomerSeeder`.
             DiscountSeeder::class,
-            OrderSeeder::class,
         ]);
     }
 }

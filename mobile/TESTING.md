@@ -53,7 +53,15 @@ npx expo run:ios
 | Customer                 | `customer@oceanmall.test` | `password123` |
 | Admin cpanel (`/cpanel`) | `admin@oceanmall.test`    | `password123` |
 
-Akun-akun ini dibuat oleh `StoreConfigSeeder`. Untuk skenario daftar, pakai email baru di domain `@example.com`.
+Kedua akun ini **hanya ada di host lokal** (`APP_URL` berupa `localhost`, `127.0.0.1`, atau `*.test`), karena kata sandinya tertulis di repositori. Di staging seeder tidak membuatnya: admin staging dibuat dari `ADMIN_EMAIL` / `ADMIN_PASSWORD`, dan `php artisan accounts:demo-passwords` memeriksa host yang sudah terlanjur memilikinya ([docs/deployment.md](../docs/deployment.md#staging-dan-host-bersama-lain-di-luar-production)).
+
+`php artisan db:seed` hanya membuat akun admin (`StoreConfigSeeder`) dan **tidak membuat pembeli**. Akun Customer di atas dibuat terpisah, hanya di lingkungan lokal tempat skrip UAT dan Playwright dipakai:
+
+```bash
+php artisan db:seed --class=TestCustomerSeeder
+```
+
+Di staging, daftar akun sendiri dari aplikasi. Untuk skenario daftar di lokal, pakai email baru di domain `@example.com`.
 
 Satu akun hanya bisa login di **satu perangkat** (`AuthController::login` menghapus token `mobile` perangkat lain). Login di perangkat kedua otomatis mengeluarkan perangkat pertama: Akun di perangkat pertama kembali ke tampilan tamu, dan layar yang butuh akun (pesanan, notifikasi, checkout) menampilkan ajakan **Masuk**. **Mengubah kata sandi** juga mengeluarkan semua perangkat lain. Itu perilaku yang disengaja. Konsekuensinya, satu akun uji bersama tidak bisa dipakai dua penguji sekaligus: pakai akun berbeda per perangkat.
 

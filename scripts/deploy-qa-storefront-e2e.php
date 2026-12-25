@@ -16,6 +16,7 @@ declare(strict_types=1);
  * Does NOT print secrets. Exit 1 on S1/S2 fail (or S3 when DEPLOY_QA_STRICT=YES).
  */
 
+use App\Support\DemoAccounts;
 use GuzzleHttp\Cookie\CookieJar;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Http;
@@ -25,8 +26,8 @@ $app = require __DIR__.'/../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
 $base = rtrim((string) (getenv('DEPLOY_BASE_URL') ?: getenv('UAT_BASE_URL') ?: ''), '/');
-$email = (string) (getenv('DEPLOY_QA_EMAIL') ?: getenv('DEPLOY_E2E_EMAIL') ?: 'customer@oceanmall.test');
-$password = (string) (getenv('DEPLOY_QA_PASSWORD') ?: getenv('DEPLOY_E2E_PASSWORD') ?: 'password123');
+$email = (string) (getenv('DEPLOY_QA_EMAIL') ?: getenv('DEPLOY_E2E_EMAIL') ?: '');
+$password = (string) (getenv('DEPLOY_QA_PASSWORD') ?: getenv('DEPLOY_E2E_PASSWORD') ?: '');
 $suite = strtolower((string) (getenv('DEPLOY_QA_SUITE') ?: 'regression'));
 $strict = strtoupper((string) (getenv('DEPLOY_QA_STRICT') ?: '')) === 'YES';
 $placeOrder = strtoupper((string) (getenv('DEPLOY_QA_PLACE_ORDER') ?: 'NO')) === 'YES';
@@ -46,6 +47,15 @@ if ($base === '') {
     fwrite(STDERR, "FAIL: set DEPLOY_BASE_URL (e.g. https://shop.example.com)\n");
     exit(1);
 }
+
+// The seeded test customer exists on local development hosts only: a deployed
+// host needs the login of a customer registered there (App\Support\DemoAccounts).
+$login = DemoAccounts::customerLogin($base, $email, $password);
+if ($login === null) {
+    fwrite(STDERR, "FAIL: set DEPLOY_QA_EMAIL and DEPLOY_QA_PASSWORD to a customer registered on {$base} (the seeded test customer exists on local development hosts only)\n");
+    exit(1);
+}
+[$email, $password] = $login;
 
 $host = parse_url($base, PHP_URL_HOST) ?: '';
 $isLocal = in_array($host, ['127.0.0.1', 'localhost', '::1'], true)

@@ -176,11 +176,37 @@ Saat `APP_ENV=production`, `php artisan db:seed --force` (`DatabaseSeeder`) hany
 2. Katalog bawaan (Minimo, Rapa, Oraimo — brand, kategori, koleksi, atribut, produk + varian, harga, gambar, stok awal).
 3. **Satu akun administrator** dari `ADMIN_EMAIL` dan `ADMIN_PASSWORD` (minimal 12 karakter). Dilewati otomatis bila sudah ada administrator, dan password tidak pernah ditimpa ulang. **Hapus `ADMIN_PASSWORD` dari `.env` setelah deploy pertama.**
 
-Seeder demo (`CustomerSeeder`, `DiscountSeeder`, `OrderSeeder`) **ditolak otomatis** di production. Info toko, metode pembayaran, kurir, zona, pajak, dan halaman legal diatur di `/cpanel`.
+Seeder demo (`DiscountSeeder`, `TestCustomerSeeder`) **ditolak otomatis** di production. Tidak ada seeder yang membuat pembeli, alamat, atau pesanan, juga di luar production: pelanggan hanya berasal dari pendaftaran. Info toko, metode pembayaran, kurir, zona, pajak, dan halaman legal diatur di `/cpanel`.
 
 ```bash
 ADMIN_EMAIL=admin@domain-anda.id ADMIN_PASSWORD='password-panjang-dan-acak' php artisan db:seed --force
 ```
+
+### Staging dan Host Bersama Lain (di Luar Production)
+
+Di luar production `db:seed` membuat akun demo `admin@oceanmall.test` dengan kata sandi yang tertulis di repositori ini. Itu hanya aman di mesin developer, jadi seeder memakainya **hanya bila `APP_URL` adalah host lokal**: `localhost`, `127.x.x.x`, `[::1]`, `*.localhost`, atau `*.test`. Alamat LAN dan `*.local` tidak dihitung lokal.
+
+Di host lain (staging, server demo, juga bila `APP_ENV=local`):
+
+- **`APP_URL` wajib berisi domain publiknya.** Bila dibiarkan `http://localhost`, host itu dianggap mesin developer.
+- Administrator dibuat dari `ADMIN_EMAIL` dan `ADMIN_PASSWORD`, sama seperti production. Bila sudah ada administrator, tidak ada akun yang dibuat dan tidak ada kata sandi yang ditimpa.
+- `TestCustomerSeeder` tidak membuat apa pun. Penguji mendaftar sendiri; skrip `scripts/deploy-*.php` diberi akun itu lewat `DEPLOY_E2E_EMAIL` dan `DEPLOY_E2E_PASSWORD` (tanpa keduanya skrip berhenti untuk host yang bukan lokal).
+
+Host yang sudah terlanjur di-seed dengan akun demo diperiksa dan dibereskan dengan:
+
+```bash
+php artisan accounts:demo-passwords
+```
+
+```bash
+php artisan accounts:demo-passwords --rotate
+```
+
+Perintah pertama hanya melaporkan (kode keluar `1` bila masih ada akun berkata sandi bawaan di host bersama). Yang diperiksa: kedua akun demo dan **semua akun staf** (admin demo yang emailnya sudah diganti tetap membawa kata sandinya). Pelanggan lain tidak diperiksa.
+
+`--rotate` memberi tiap akun itu kata sandi acak yang **ditampilkan sekali**. Token aplikasinya dihapus, sesi web-nya berakhir pada permintaan berikutnya, dan verifikasi dua langkahnya dicabut (selama kata sandinya publik, siapa pun bisa mendaftarkan perangkatnya sendiri). Akun yang kata sandinya sudah diganti tidak disentuh, kecuali akun demo dengan `--rotate --also-changed`, untuk akun demo yang kata sandinya diganti orang lain.
+
+Jalankan `--rotate` langsung di terminal server, jangan dari skrip deploy: kata sandi barunya hanya muncul di keluaran perintah dan akan ikut tersimpan di log deploy. `db:seed` di host bersama juga memperingatkan akun yang masih memakai kata sandi bawaan.
 
 ---
 

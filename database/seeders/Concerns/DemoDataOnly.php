@@ -7,6 +7,8 @@ namespace Database\Seeders\Concerns;
 /**
  * Fake customers, orders, reviews, coupons and known-password accounts must
  * never reach production — not via DatabaseSeeder, not via --class=.
+ * Known-password accounts are held to more: a local development host
+ * (App\Support\DemoAccounts::allowedHere()).
  */
 trait DemoDataOnly
 {

@@ -42,7 +42,9 @@ final class ProductionSeedTest extends TestCase
         $seedCount = count(json_decode((string) file_get_contents(database_path('seeders/data/products.json')), true));
         $this->assertSame($seedCount, Product::query()->count());
         $this->assertSame('IDR', shopper_currency());
-        $this->assertTrue(Inventory::query()->where('is_default', true)->exists());
+        $warehouse = Inventory::query()->where('is_default', true)->sole();
+        $this->assertEqualsWithDelta(-6.71141, (float) $warehouse->latitude, 0.000001);
+        $this->assertEqualsWithDelta(108.54461, (float) $warehouse->longitude, 0.000001);
         $this->assertGreaterThan(0, (int) DB::table(shopper_table('inventory_histories'))->sum('quantity'));
 
         // Nothing else: store config is set up by hand, no demo data.

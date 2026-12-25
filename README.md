@@ -125,6 +125,7 @@ Konfigurasi production (500+ CCU & multi-node stateless) menggunakan:
   - `php artisan queue:work`
   - `* * * * * php artisan schedule:run`
 - **Seed production:** `ADMIN_EMAIL=... ADMIN_PASSWORD=... php artisan db:seed --force` (hanya membuat katalog + 1 admin; data demo otomatis ditolak).
+- **Staging / host bersama:** akun demo berkata sandi bawaan hanya dibuat bila `APP_URL` host lokal; di host lain admin dibuat dari `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Cek host yang sudah terlanjur di-seed dengan `php artisan accounts:demo-passwords` ([detail](docs/deployment.md#staging-dan-host-bersama-lain-di-luar-production)).
 
 Panduan lengkap konfigurasi `.env`, database, object storage, jadwal Artisan, dan catatan upgrade historis tersedia di **[`docs/deployment.md`](docs/deployment.md)**.
 

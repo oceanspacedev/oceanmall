@@ -134,7 +134,7 @@ $ok('payment_catalog', $catalogCount.' methods types='.implode(',', $types));
 
 $customer = User::query()->where('email', 'customer@oceanmall.test')->first();
 if (! $customer) {
-    $fail('customer', 'customer@oceanmall.test missing');
+    $fail('customer', 'customer@oceanmall.test missing: run `php artisan db:seed --class=TestCustomerSeeder`');
 }
 Auth::login($customer);
 

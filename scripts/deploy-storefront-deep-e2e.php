@@ -17,13 +17,17 @@ declare(strict_types=1);
  *
  * Usage:
  *   DEPLOY_BASE_URL=https://staging.example.com \
- *   DEPLOY_E2E_EMAIL=customer@oceanmall.test \
- *   DEPLOY_E2E_PASSWORD=password123 \
+ *   DEPLOY_E2E_EMAIL=... \
+ *   DEPLOY_E2E_PASSWORD=... \
  *   php scripts/deploy-storefront-deep-e2e.php
+ *
+ * DEPLOY_E2E_EMAIL / DEPLOY_E2E_PASSWORD: a customer registered on that host. Left
+ * out on a local development host, the seeded test customer signs in.
  *
  * Does NOT print secrets. Exit 0 unless a hard HTTP/assertion fail.
  */
 
+use App\Support\DemoAccounts;
 use GuzzleHttp\Cookie\CookieJar;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Http;
@@ -33,8 +37,8 @@ $app = require __DIR__.'/../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
 $base = rtrim((string) (getenv('DEPLOY_BASE_URL') ?: getenv('UAT_BASE_URL') ?: ''), '/');
-$email = (string) (getenv('DEPLOY_E2E_EMAIL') ?: 'customer@oceanmall.test');
-$password = (string) (getenv('DEPLOY_E2E_PASSWORD') ?: 'password123');
+$email = (string) (getenv('DEPLOY_E2E_EMAIL') ?: '');
+$password = (string) (getenv('DEPLOY_E2E_PASSWORD') ?: '');
 $mode = strtolower((string) (getenv('DEPLOY_E2E_MODE') ?: 'audit'));
 $confirm = strtoupper((string) (getenv('DEPLOY_E2E_CONFIRM') ?: ''));
 $placeOrder = strtoupper((string) (getenv('DEPLOY_E2E_PLACE_ORDER') ?: '')) === 'YES';
@@ -53,6 +57,15 @@ if ($base === '') {
     fwrite(STDERR, "FAIL: set DEPLOY_BASE_URL (e.g. https://shop.example.com)\n");
     exit(1);
 }
+
+// The seeded test customer exists on local development hosts only: a deployed
+// host needs the login of a customer registered there (App\Support\DemoAccounts).
+$login = DemoAccounts::customerLogin($base, $email, $password);
+if ($login === null) {
+    fwrite(STDERR, "FAIL: set DEPLOY_E2E_EMAIL and DEPLOY_E2E_PASSWORD to a customer registered on {$base} (the seeded test customer exists on local development hosts only)\n");
+    exit(1);
+}
+[$email, $password] = $login;
 
 $host = parse_url($base, PHP_URL_HOST) ?: '';
 $isLocal = in_array($host, ['127.0.0.1', 'localhost', '::1'], true)

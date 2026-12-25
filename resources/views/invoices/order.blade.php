@@ -93,8 +93,8 @@
                         <td>{{ $item->name }}</td>
                         <td>{{ $item->sku ?: '-' }}</td>
                         <td class="right">{{ $item->quantity }}</td>
-                        <td class="right">Rp {{ number_format((int) $item->unit_price_amount, 0, ',', '.') }}</td>
-                        <td class="right">Rp {{ number_format((int) $item->unit_price_amount * (int) $item->quantity, 0, ',', '.') }}</td>
+                        <td class="right">Rp{{ number_format((int) $item->unit_price_amount, 0, ',', '.') }}</td>
+                        <td class="right">Rp{{ number_format((int) $item->unit_price_amount * (int) $item->quantity, 0, ',', '.') }}</td>
                     </tr>
                 @endforeach
             </tbody>
@@ -103,40 +103,40 @@
         <table class="totals">
             <tr>
                 <td class="muted">Subtotal Produk</td>
-                <td class="right">Rp {{ number_format($itemsSubtotal, 0, ',', '.') }}</td>
+                <td class="right">Rp{{ number_format($itemsSubtotal, 0, ',', '.') }}</td>
             </tr>
             @if ($discountAmount > 0)
                 <tr>
                     <td class="muted">Diskon Promo</td>
-                    <td class="right">-Rp {{ number_format($discountAmount, 0, ',', '.') }}</td>
+                    <td class="right">-Rp{{ number_format($discountAmount, 0, ',', '.') }}</td>
                 </tr>
             @endif
             <tr>
                 <td class="muted">Ongkos Kirim</td>
-                <td class="right">Rp {{ number_format($shippingAmount, 0, ',', '.') }}</td>
+                <td class="right">Rp{{ number_format($shippingAmount, 0, ',', '.') }}</td>
             </tr>
             @if ($isPkp)
                 <tr>
                     <td class="muted">DPP (Dasar Pengenaan Pajak)</td>
-                    <td class="right">Rp {{ number_format($dpp, 0, ',', '.') }}</td>
+                    <td class="right">Rp{{ number_format($dpp, 0, ',', '.') }}</td>
                 </tr>
                 <tr>
                     <td class="muted">PPN 11% (Inklusif)</td>
-                    <td class="right">Rp {{ number_format($ppn, 0, ',', '.') }}</td>
+                    <td class="right">Rp{{ number_format($ppn, 0, ',', '.') }}</td>
                 </tr>
             @endif
             <tr class="grand">
                 <td>Total Tagihan</td>
-                <td class="right">Rp {{ number_format($grandTotal, 0, ',', '.') }}</td>
+                <td class="right">Rp{{ number_format($grandTotal, 0, ',', '.') }}</td>
             </tr>
             @if ($refundedTotal > 0)
                 <tr>
                     <td class="muted">Total Refund Disetujui</td>
-                    <td class="right">-Rp {{ number_format($refundedTotal, 0, ',', '.') }}</td>
+                    <td class="right">-Rp{{ number_format($refundedTotal, 0, ',', '.') }}</td>
                 </tr>
                 <tr>
                     <td><strong>Net Dibayar</strong></td>
-                    <td class="right"><strong>Rp {{ number_format(max(0, $grandTotal - $refundedTotal), 0, ',', '.') }}</strong></td>
+                    <td class="right"><strong>Rp{{ number_format(max(0, $grandTotal - $refundedTotal), 0, ',', '.') }}</strong></td>
                 </tr>
             @endif
         </table>

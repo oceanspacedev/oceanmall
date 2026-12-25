@@ -80,7 +80,7 @@ final class CancelRefundTicketTest extends TestCase
         // The staff invoice shows the money returned once.
         $invoice = $this->actingAs($admin)->get(route('cpanel.orders.invoice', $order))->assertOk()->getContent();
         $text = preg_replace('/\s+/', ' ', html_entity_decode(strip_tags((string) $invoice)));
-        $this->assertStringContainsString('Total Refund Disetujui -Rp 88.900', (string) $text);
+        $this->assertStringContainsString('Total Refund Disetujui -Rp88.900', (string) $text);
     }
 
     public function test_a_cancelled_paid_order_stays_on_the_dashboard_and_tells_the_buyer_until_it_is_refunded(): void

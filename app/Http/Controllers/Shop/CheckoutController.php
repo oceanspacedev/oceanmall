@@ -499,7 +499,7 @@ final class CheckoutController extends Controller
         $stored = CartCheckout::of($cart);
 
         if ($stored->version() !== $request->input('checkout_revision')) {
-            return back()->withErrors([$request->has('rates') ? 'rates' : 'service_code' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+            return back()->withErrors([$request->has('rates') ? 'rates' : 'service_code' => __('Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.')]);
         }
 
         $shippingAddress = $stored->shipping_address;
@@ -564,7 +564,7 @@ final class CheckoutController extends Controller
         $picked = resolve(SelectedShipmentRates::class)->stamp(SelectedRate::fromQuote($selected), $shipment);
 
         if (! $stored->pickDelivery([$picked], [], $allocationPlan)) {
-            return back()->withErrors(['service_code' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+            return back()->withErrors(['service_code' => __('Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.')]);
         }
 
         // A payment prepared for the previous delivery price is void too.
@@ -619,7 +619,7 @@ final class CheckoutController extends Controller
         }
 
         if (! $stored->pickDelivery([SelectedRate::splitSummary($totalPrice, (string) $cart->currency_code)], $selectedRates, $allocationPlan)) {
-            return back()->withErrors(['rates' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+            return back()->withErrors(['rates' => __('Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.')]);
         }
 
         ConfirmFirstAttempts::dropForm();
@@ -765,7 +765,7 @@ final class CheckoutController extends Controller
         // A page that showed another checkout changes nothing, not even by
         // merging a guest cart.
         if ($stored->version() !== $confirmed) {
-            return back()->withErrors(['order' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+            return back()->withErrors(['order' => __('Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.')]);
         }
 
         if (($merged = $this->mergeGuestCartIntoAccount($cart, $confirmed)) !== null) {

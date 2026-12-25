@@ -285,7 +285,7 @@ final class CheckoutController extends Controller
         $shown = $request->input('checkout_revision');
 
         if ($shown !== null && $stored->version() !== $shown) {
-            return response()->json(['message' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')], 422);
+            return response()->json(['message' => __('Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.')], 422);
         }
 
         $address = $stored->shipping_address;
@@ -403,7 +403,7 @@ final class CheckoutController extends Controller
         $confirmed = isset($data['checkout_revision']) ? (string) $data['checkout_revision'] : null;
 
         if ($confirmed !== null && $stored->version() !== $confirmed) {
-            return response()->json(['message' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')], 422);
+            return response()->json(['message' => __('Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.')], 422);
         }
 
         $checkout = $stored->checkout();
@@ -781,7 +781,7 @@ final class CheckoutController extends Controller
     private function pickDelivery(Request $request, CartCheckout $stored, array $shippingOption, array $byShipment, AllocationPlan $plan): JsonResponse
     {
         if (! $stored->pickDelivery($shippingOption, $byShipment, $plan)) {
-            return response()->json(['message' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')], 422);
+            return response()->json(['message' => __('Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.')], 422);
         }
 
         return $this->show($request);

@@ -568,6 +568,6 @@ final class OrderDocumentPdf
 
     private static function money(int $amount, string $currency): string
     {
-        return shopper_money_format($amount, $currency);
+        return CustomerMoney::format($amount, $currency);
     }
 }

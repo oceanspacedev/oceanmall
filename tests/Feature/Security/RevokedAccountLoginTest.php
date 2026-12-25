@@ -53,7 +53,7 @@ final class RevokedAccountLoginTest extends TestCase
         $customer = $this->revoke($this->customer(), 'suspend');
 
         $this->post('/login', ['email' => $customer->email, 'password' => 'password'])
-            ->assertSessionHasErrors(['email' => 'Akun Anda telah dinonaktifkan sementara.']);
+            ->assertSessionHasErrors(['email' => 'Akunmu dinonaktifkan sementara.']);
 
         $this->assertGuest();
     }

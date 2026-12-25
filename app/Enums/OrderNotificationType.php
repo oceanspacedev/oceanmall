@@ -65,15 +65,15 @@ enum OrderNotificationType: string
                 .(isset($context['do_not_pay_until']) ? " Jangan membayar VA atau QR lamanya: masih bisa menerima uang sampai {$context['do_not_pay_until']}." : ''),
             self::ProofRejected => "Bukti transfer untuk pesanan {$orderNumber} ditolak.{$reason}"
                 .' Unggah ulang bukti transfer yang benar di halaman pesanan.'
-                .' Jika Anda sudah mentransfer sesuai tagihan, hubungi kami.',
+                .' Jika kamu sudah mentransfer sesuai tagihan, hubungi kami.',
             self::ReturnApproved => "Permintaan {$return} untuk pesanan {$orderNumber} disetujui.{$notes} Lihat detailnya di halaman pesanan.",
             self::ReturnRejected => "Permintaan {$return} untuk pesanan {$orderNumber} ditolak.{$reason} Hubungi kami jika ada pertanyaan.",
             self::ReturnReceived => "Barang {$return} untuk pesanan {$orderNumber} sudah kami terima."
                 .' Jika retur ini disertai pengembalian dana, kami kabari lagi saat pengembaliannya kami catat.',
             self::Refunded => "Pengembalian dana{$amount} untuk pesanan {$orderNumber} sudah kami catat{$via}."
-                .' Hubungi kami jika dana belum Anda terima.',
+                .' Hubungi kami jika dananya belum kamu terima.',
             self::PaymentUnderReview => "Kami menerima pembayaran{$amount} untuk pesanan {$orderNumber} yang ".($context['notes'] ?? 'tidak dapat kami proses').'.'
-                .' Tim kami sedang meninjaunya dan akan menghubungi Anda soal pengembalian dananya. Mohon jangan membayar lagi.',
+                .' Tim kami sedang meninjaunya dan akan menghubungimu soal pengembalian dananya. Mohon jangan membayar lagi.',
         };
     }
 

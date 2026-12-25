@@ -18,6 +18,7 @@ use App\Shipping\Contracts\CancelsShipments;
 use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
+use App\Support\CustomerMoney;
 use App\Support\OrderRefunds;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
@@ -227,7 +228,7 @@ final readonly class CancelOrderWithProviders
         $this->notifyOrderCustomer->handle(
             $cancelled,
             OrderNotificationType::Cancelled,
-            context: $owed > 0 ? ['amount' => shopper_money_format($owed, (string) $cancelled->currency_code)] : [],
+            context: $owed > 0 ? ['amount' => CustomerMoney::format($owed, (string) $cancelled->currency_code)] : [],
         );
         event(new OrderCancelled($cancelled));
 

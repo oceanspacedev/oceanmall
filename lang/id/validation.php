@@ -43,7 +43,7 @@ return [
     'doesnt_contain' => 'Bidang :attribute tidak boleh berisi salah satu dari yang berikut: :values.',
     'doesnt_end_with' => ':Attribute tidak boleh diakhiri dengan salah satu dari berikut ini: :values.',
     'doesnt_start_with' => ':Attribute tidak boleh dimulai dengan salah satu dari berikut ini: :values.',
-    'email' => ':Attribute harus berupa alamat surel yang valid.',
+    'email' => ':Attribute harus berupa alamat email yang valid.',
     'encoding' => 'Bidang :attribute harus dikodekan dalam :encoding.',
     'ends_with' => ':Attribute harus diakhiri salah satu dari berikut: :values',
     'enum' => ':Attribute yang dipilih tidak valid.',

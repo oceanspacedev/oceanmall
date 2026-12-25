@@ -66,7 +66,7 @@ class ProfileController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Akun Anda sudah dihapus.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Akunmu sudah dihapus.']);
 
         return redirect('/');
     }

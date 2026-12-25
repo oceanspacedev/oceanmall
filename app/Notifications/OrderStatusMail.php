@@ -7,6 +7,7 @@ namespace App\Notifications;
 use App\Enums\OrderNotificationType;
 use App\Models\OrderShipment;
 use App\Payment\PaymentActions;
+use App\Support\CustomerMoney;
 use App\Support\OrderTotals;
 use App\Support\StoreIdentity;
 use DateTimeInterface;
@@ -82,7 +83,7 @@ final class OrderStatusMail extends Notification implements ShouldQueue
         $order = $this->order->loadMissing(['items', 'shippingAddress', 'shippingOption', 'paymentMethod']);
         $number = (string) $order->number;
         $currency = (string) ($order->currency_code ?: current_currency());
-        $money = static fn (int $amount): string => shopper_money_format($amount, $currency);
+        $money = static fn (int $amount): string => CustomerMoney::format($amount, $currency);
         $shipments = OrderShipment::query()->where('order_id', $order->id)->orderBy('id')->get();
         $totals = OrderTotals::of($order, $shipments);
         $address = $order->shippingAddress;

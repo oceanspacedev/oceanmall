@@ -11,6 +11,7 @@ use App\Models\PaymentDispute;
 use App\Models\User;
 use App\Payment\Drivers\ConfirmFirstStripeDriver;
 use App\Payment\PaymentActions;
+use App\Support\CustomerMoney;
 use App\Support\OrderRefunds;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -215,7 +216,7 @@ final class RecordOrderRefund
                 OrderNotificationType::Refunded,
                 'refund:'.$refund->id,
                 array_filter([
-                    'amount' => shopper_money_format($amount, (string) $lockedOrder->currency_code),
+                    'amount' => CustomerMoney::format($amount, (string) $lockedOrder->currency_code),
                     'method' => self::METHOD_LABELS[$method] ?? null,
                 ]),
             );

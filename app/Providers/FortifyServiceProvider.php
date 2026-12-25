@@ -86,7 +86,7 @@ class FortifyServiceProvider extends ServiceProvider
 
             if ($user->isSuspended()) {
                 throw ValidationException::withMessages([
-                    Fortify::username() => __('Akun Anda telah dinonaktifkan sementara.'),
+                    Fortify::username() => __('Akunmu dinonaktifkan sementara.'),
                 ]);
             }
 

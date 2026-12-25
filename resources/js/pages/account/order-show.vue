@@ -1308,7 +1308,7 @@ function submitReturn(): void {
                         >
                             <dt class="text-muted-foreground">Diskon kupon</dt>
                             <dd class="text-om-sale-text">
-                                -{{
+                                −{{
                                     formatMoney(
                                         summary!.discount,
                                         order.currency_code,
@@ -1344,7 +1344,7 @@ function submitReturn(): void {
                                 Sudah dikembalikan
                             </dt>
                             <dd class="text-foreground">
-                                -{{
+                                −{{
                                     formatMoney(
                                         refundedTotal!,
                                         order.currency_code,

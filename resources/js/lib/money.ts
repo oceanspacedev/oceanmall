@@ -34,8 +34,9 @@ export function isNoDivisionCurrency(currency: string): boolean {
 
 /**
  * An amount in the minor units the server stores, shown in its currency with
- * that currency's decimals: rupiah whole (Rp 15.000), dollars with cents
- * (US$6,49).
+ * that currency's decimals: rupiah whole, dollars with cents (US$6,49). Rupiah
+ * has no space after "Rp" (Rp15.000), as in the app (mobile/lib/format.ts) and
+ * the server's messages (App\Support\CustomerMoney); Intl puts one there.
  */
 export function formatMoney(
     amount: number,
@@ -50,5 +51,7 @@ export function formatMoney(
         currency: code,
         minimumFractionDigits: digits,
         maximumFractionDigits: digits,
-    }).format(digits === 0 ? amount : amount / 100);
+    })
+        .format(digits === 0 ? amount : amount / 100)
+        .replace(/Rp\s/u, 'Rp');
 }

@@ -15,9 +15,9 @@ describe('formatMoney: an amount in the minor units the server stores', () => {
         assert.equal(formatMoney(-649, 'USD', 'en-US'), '-$6.49');
     });
 
-    it('keeps rupiah whole', () => {
-        assert.match(formatMoney(15000, 'IDR'), /^Rp\s15\.000$/u);
-        assert.match(formatMoney(15000, ''), /^Rp\s15\.000$/u);
+    it('keeps rupiah whole, without a space after Rp', () => {
+        assert.equal(formatMoney(15000, 'IDR'), 'Rp15.000');
+        assert.equal(formatMoney(15000, ''), 'Rp15.000');
         assert.equal(isNoDivisionCurrency('IDR'), true);
         assert.equal(isNoDivisionCurrency('idr'), true);
     });

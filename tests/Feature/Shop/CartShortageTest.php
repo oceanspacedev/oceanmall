@@ -117,7 +117,7 @@ final class CartShortageTest extends TestCase
             'LEWAT' => 'Masa berlaku kupon ini sudah berakhir.',
             'HABIS' => 'Kuota kupon sudah habis.',
             'MATI' => 'Kode kupon tidak valid.',
-            'MIN500' => 'Kupon ini berlaku untuk belanja minimal '.shopper_money_format(500000, 'IDR').'.',
+            'MIN500' => 'Kupon ini berlaku untuk belanja minimal Rp500.000.',
             'MIN3' => 'Kupon ini berlaku untuk pembelian minimal 3 barang.',
         ];
 

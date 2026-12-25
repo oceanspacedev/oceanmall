@@ -8,6 +8,7 @@ use App\Actions\Notify\NotifyOrderCustomer;
 use App\Enums\OrderNotificationType;
 use App\Models\OrderNote;
 use App\Models\PaymentDispute;
+use App\Support\CustomerMoney;
 use Illuminate\Support\Facades\DB;
 use Shopper\Core\Models\Order;
 use Throwable;
@@ -129,7 +130,7 @@ final readonly class RecordPaymentDispute
         $context = ['notes' => $why];
 
         if ((int) $dispute->amount > 0) {
-            $context['amount'] = shopper_money_format((int) $dispute->amount, (string) $dispute->currency_code);
+            $context['amount'] = CustomerMoney::format((int) $dispute->amount, (string) $dispute->currency_code);
         }
 
         $this->notifyCustomer->handle($order, OrderNotificationType::PaymentUnderReview, 'dispute:'.$dispute->id, $context);

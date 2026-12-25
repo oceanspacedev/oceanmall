@@ -34,7 +34,7 @@ final class SyncOrderPaymentController extends Controller
         }
 
         return match ($result) {
-            'handled', 'already_paid' => back()->with('success', 'Pembayaran berhasil. Terima kasih!'),
+            'handled', 'already_paid' => back()->with('success', 'Pembayaran berhasil.'),
             'no_payment' => $silent
                 ? back()
                 : back()->withErrors([

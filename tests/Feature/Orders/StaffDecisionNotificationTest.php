@@ -154,7 +154,7 @@ final class StaffDecisionNotificationTest extends TestCase
         $this->assertEqualsCanonicalizing(['refund:'.$first->id, 'refund:'.$second->id], $notices->keys()->all());
         $this->assertSame('Pengembalian dana dicatat', $notices['refund:'.$first->id]['title']);
         $this->assertMatchesRegularExpression(
-            '/^Pengembalian dana Rp\s?50\.000 untuk pesanan ORD-NTF-1 sudah kami catat via transfer bank\. Hubungi kami jika dana belum Anda terima\.$/u',
+            '/^Pengembalian dana Rp50\.000 untuk pesanan ORD-NTF-1 sudah kami catat via transfer bank\. Hubungi kami jika dananya belum kamu terima\.$/u',
             $notices['refund:'.$first->id]['body'],
         );
         $this->assertMatchesRegularExpression('/Rp\s?30\.000/u', $notices['refund:'.$second->id]['body']);
@@ -227,7 +227,7 @@ final class StaffDecisionNotificationTest extends TestCase
         $notice = $this->onlyNotice('payment_under_review');
         $this->assertSame('Pembayaran sedang ditinjau', $notice['title']);
         $this->assertStringContainsString('150.000 untuk pesanan ORD-NTF-1 yang sudah dibatalkan.', $notice['body']);
-        $this->assertStringContainsString('akan menghubungi Anda soal pengembalian dananya', $notice['body']);
+        $this->assertStringContainsString('akan menghubungimu soal pengembalian dananya', $notice['body']);
         $this->assertMailsQueued(1);
 
         $record(PaymentDispute::TYPE_DOUBLE_PAYMENT, 'TWICE-1');

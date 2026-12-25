@@ -58,7 +58,7 @@ final class CouponRefusal
         $requirement = $discount->min_required instanceof DiscountRequirement ? $discount->min_required->value : $discount->min_required;
 
         if ($requirement === DiscountRequirement::Price->value && (int) $cart->lines->sum(static fn ($line): int => (int) $line->unit_price_amount * (int) $line->quantity) < $minimum) {
-            return 'Kupon ini berlaku untuk belanja minimal '.shopper_money_format($minimum, (string) $cart->currency_code).'.';
+            return 'Kupon ini berlaku untuk belanja minimal '.CustomerMoney::format($minimum, (string) $cart->currency_code).'.';
         }
 
         if ($requirement === DiscountRequirement::Quantity->value && (int) $cart->lines->sum('quantity') < $minimum) {

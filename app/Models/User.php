@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Notifications\EmailChangedNotice;
+use App\Notifications\QueuedResetPassword;
 use App\Notifications\QueuedVerifyEmail;
 use App\Support\CustomerCheckoutState;
 use Database\Factories\UserFactory;
@@ -137,6 +138,12 @@ final class User extends Authenticatable implements HasStoreAuthentication, HasS
         }
 
         $this->notify(new QueuedVerifyEmail);
+    }
+
+    /** @param string $token */
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        $this->notify(new QueuedResetPassword($token));
     }
 
     public static function normalizeEmail(string $email): string

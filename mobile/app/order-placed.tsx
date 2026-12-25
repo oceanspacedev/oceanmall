@@ -1,5 +1,6 @@
 import { Countdown } from '@/components/countdown';
 import { EmptyState } from '@/components/empty-state';
+import { LoginPrompt } from '@/components/login-prompt';
 import { PaymentPanel } from '@/components/payment-panel';
 import { CopyButton, StickyBar } from '@/components/shop';
 import { DetailSkeleton } from '@/components/skeletons';
@@ -7,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { announce, useReducedMotion } from '@/lib/a11y';
+import { useAuth } from '@/lib/auth';
 import {
   api,
   errorMessage,
@@ -26,7 +28,7 @@ import { COLORS } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Check, CircleAlert, Clock } from 'lucide-react-native';
+import { Check, CircleAlert, Clock, Receipt } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -46,6 +48,7 @@ const MISSING_PAYMENT_NOTICE =
 export default function OrderPlacedScreen() {
   const { number, notice } = useLocalSearchParams<{ number: string; notice?: string }>();
   const router = useRouter();
+  const { user } = useAuth();
   const reduceMotion = useReducedMotion();
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -144,7 +147,7 @@ export default function OrderPlacedScreen() {
       const res = await api<{ data: OrderDetail }>(`/orders/${number}`);
       applyOrder(res.data);
     }, [number, applyOrder]),
-    unpaid && hasPaymentDetails && !expired
+    Boolean(user) && unpaid && hasPaymentDetails && !expired
   );
 
   // The payment sheet was dismissed: look at the status once without nagging about "not paid yet".
@@ -222,7 +225,17 @@ export default function OrderPlacedScreen() {
       </View>
 
       <View className="flex-1 bg-om-surface">
-        {loading && !order ? (
+        {!user ? (
+          // The session ended under this screen (signed in on another device): no refresh comes
+          // through any more, so the payment status it shows could be out of date.
+          <LoginPrompt
+            icon={Receipt}
+            title="Masuk untuk melihat pesanan"
+            body="Sesimu berakhir. Pesanan ini tersimpan di akunmu: masuk lagi untuk melihat status pembayarannya."
+            redirect={`/order/${number}`}
+            className="bg-om-surface"
+          />
+        ) : loading && !order ? (
           <View accessibilityLiveRegion="polite" className="flex-1 overflow-hidden">
             <Text className="absolute h-px w-px opacity-0">Memuat…</Text>
             <DetailSkeleton />

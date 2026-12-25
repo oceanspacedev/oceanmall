@@ -1,0 +1,14 @@
+[
+    { "said": "Pesanan ORD-20261225-000113 gagal dibuat", "sent": "Pesanan ORD-20261225-000113 gagal dibuat" },
+    { "said": "Email ke siti.aminah+toko@contoh.co.id gagal", "sent": "Email ke [disaring] gagal" },
+    { "said": "GET /reset?email=siti%40contoh.id", "sent": "GET /reset?email=[disaring]" },
+    { "said": "Nomor 081298765432 ditolak", "sent": "Nomor [disaring] ditolak" },
+    { "said": "Nomor +62 812-9876-5432 ditolak", "sent": "Nomor [disaring] ditolak" },
+    { "said": "phone=6281298765432, ditolak", "sent": "phone=[disaring], ditolak" },
+    { "said": "Total 1250000 untuk 08 barang", "sent": "Total 1250000 untuk 08 barang" },
+    { "said": "cURL error 28 for https://api.kurir.test/v1/cari?search=Jl.%20Kenanga&key=abc", "sent": "cURL error 28 for https://api.kurir.test/v1/cari" },
+    { "said": "Status 422: \n{\"receiver\":\"Siti Aminah\",\"address\":\"Jl. Kenanga 9\"}", "sent": "Status 422: " },
+    { "said": "/reset-password/3f9a1c0b7e2d4f5a6b7c8d9e0f1a2b3c4d5e6f70", "sent": "/reset-password/[disaring]" },
+    { "said": "/account/orders/2f1d6c1e-6f0a-4a53-9c1e-0f7a2b3c4d5e", "sent": "/account/orders/2f1d6c1e-6f0a-4a53-9c1e-0f7a2b3c4d5e" },
+    { "said": "Token eyJhbGciOi.eyJzdWIiOjF9.c2lnbmF0dXJl kedaluwarsa", "sent": "Token [disaring] kedaluwarsa" }
+]

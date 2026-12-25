@@ -21,6 +21,7 @@
         "laravel/wayfinder": "^0.1.14",
         "league/flysystem-aws-s3-v3": "^3.35",
         "predis/predis": "^3.5",
+        "sentry/sentry-laravel": "^4.32",
         "shopper/framework": "^2.12.4",
         "shopper/stripe": "^2.12.4",
         "spatie/laravel-typescript-transformer": "^3.2"

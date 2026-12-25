@@ -538,6 +538,16 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   number cast.** A `->numeric()` field casts first, so its rules see 25 and it is saved as Rp 25 without an
   error. Price fields use `App\Livewire\Shopper\Forms\MoneyInput`; Shopper's plain number fields for coupon
   amounts are read and checked in our `DiscountForm::store()` (`DiscountAmountTest`).
+- **Errors go to Sentry without the buyer** (`config/sentry.php`, project `oceanmall-web` in `developer-hof`; no
+  `SENTRY_LARAVEL_DSN`, nothing is sent, and tests never send). What Laravel reports goes there, so `ProviderBusy` and
+  other `dontReport` exceptions do not. `App\Support\ErrorReport::clean()` keeps a list of what may leave (first line of
+  the message, route, method, frames without arguments, chosen breadcrumb details) and drops the rest;
+  `resources/js/lib/error-privacy.ts` keeps the same rules in the browser, both tested on
+  `tests/Fixtures/error-texts.json`: change them together, without a lookbehind in the TypeScript (iOS before 16.4 refuses
+  the file). It cannot recognise a name or a street in a sentence: **never put a buyer's name or address in an exception
+  message**; an order number is fine. Tracing and Sentry logs are off on purpose (their URLs, SQL and log context are not
+  cleaned). The browser SDK is a chunk of its own, loaded after the page (`error-reports.ts`), and `/cpanel` pages load
+  none (`ErrorReportTest`).
 - **Test suite is green as of 2026-12-25 (2822 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.

@@ -6,8 +6,8 @@ import AppLayout from '@/layouts/app-layout.vue';
 import AuthLayout from '@/layouts/auth-layout.vue';
 import SettingsSubLayout from '@/layouts/settings-sub-layout.vue';
 import StorefrontLayout from '@/layouts/storefront-layout.vue';
+import { startErrorReports } from '@/lib/error-reports';
 import { initializeFlashToast } from '@/lib/flashToast';
-
 
 const appName = import.meta.env.VITE_APP_NAME || 'OceanMall';
 
@@ -36,6 +36,11 @@ createInertiaApp({
     },
     progress: {
         color: '#4B5563',
+    },
+    withApp: (app, { ssr }) => {
+        if (!ssr) {
+            startErrorReports(app);
+        }
     },
 });
 

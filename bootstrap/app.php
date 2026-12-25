@@ -27,6 +27,7 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Session\Middleware\StartSession;
 use Inertia\Inertia;
+use Sentry\Laravel\Integration;
 use Shopper\Http\Middleware\DispatchShopper;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -100,6 +101,9 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Provider modules set their own report levels (see app/Integrations/*).
+
+        // What Laravel would log also goes to Sentry, when it has a DSN (config/sentry.php).
+        Integration::handles($exceptions);
 
         // One warning a minute says that calls are refused (ProviderGate), not a stack trace for each.
         $exceptions->dontReportWhen(ProviderBusy::causedBy(...));

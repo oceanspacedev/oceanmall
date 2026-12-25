@@ -53,6 +53,7 @@
     "@inertiajs/vite": "^3.0.0",
     "@inertiajs/vue3": "^3.0.0",
     "@lucide/vue": "^1.28.0",
+    "@sentry/browser": "^11.29.0",
     "@shopperlabs/shopper-types": "^2.12.4",
     "@stripe/stripe-js": "^4.10.0",
     "@vueuse/core": "^12.8.2",

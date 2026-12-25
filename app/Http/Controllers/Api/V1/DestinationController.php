@@ -83,7 +83,7 @@ final class DestinationController extends Controller
 
             if (is_string($rawUntil) && $rawUntil !== '') {
                 try {
-                    return CarbonImmutable::parse($rawUntil)->setTimezone('Asia/Jakarta')->format('d M Y H:i');
+                    return CarbonImmutable::parse($rawUntil)->setTimezone('Asia/Jakarta')->translatedFormat('d M Y H:i');
                 } catch (Throwable) {
                     // Try any remaining quota entries or fall back to null.
                 }

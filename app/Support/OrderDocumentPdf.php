@@ -72,7 +72,7 @@ final class OrderDocumentPdf
         $invoiceLabel = (string) ($order->invoice_number ?: 'DRAFT / '.$order->number);
         $issuedAt = Carbon::parse($order->paid_at ?? $order->created_at ?? now())
             ->timezone('Asia/Jakarta')
-            ->format('d M Y H:i').' WIB';
+            ->translatedFormat('d M Y H:i').' WIB';
         $paymentStatus = strtoupper((string) ($order->payment_status?->value ?? $order->payment_status ?? 'PENDING'));
 
         $metaWidth = 220.0;
@@ -278,7 +278,7 @@ final class OrderDocumentPdf
 
         $pdf->text($left, $y, 'Pick List Pengambilan Barang Gudang', 15, true, self::TEXT_PRIMARY);
         $y += 20.0;
-        $pdf->text($left, $y, sprintf('Dicetak: %s | Total Pesanan: %d', $generatedAt->format('d M Y H:i'), $orders->count()), 9.5, false, self::TEXT_MUTED);
+        $pdf->text($left, $y, sprintf('Dicetak: %s | Total Pesanan: %d', $generatedAt->translatedFormat('d M Y H:i'), $orders->count()), 9.5, false, self::TEXT_MUTED);
         $y += 16.0;
 
         if ($skipped->isNotEmpty()) {
@@ -380,7 +380,7 @@ final class OrderDocumentPdf
         $pdf->text($left, $y + 21.0, 'PACKING SLIP PENGEMASAN', 10.0, true, self::TEXT_MUTED);
 
         $pdf->text($right - 200.0, $y, 'Order: #'.$order->number, 10.5, true, self::TEXT_PRIMARY, 'right', 200.0);
-        $pdf->text($right - 200.0, $y + 15.0, 'Tanggal: '.($order->created_at?->format('d M Y H:i') ?? '-'), 9.0, false, self::TEXT_MUTED, 'right', 200.0);
+        $pdf->text($right - 200.0, $y + 15.0, 'Tanggal: '.($order->created_at?->translatedFormat('d M Y H:i') ?? '-'), 9.0, false, self::TEXT_MUTED, 'right', 200.0);
 
         $y += 42.0;
         $pdf->line($left, $y, $right, $y, self::TEXT_PRIMARY, 1.2);

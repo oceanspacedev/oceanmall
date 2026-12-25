@@ -54,7 +54,7 @@
                 <h2>INVOICE</h2>
                 <div><strong>{{ $order->invoice_number ?: 'DRAFT / '.$order->number }}</strong></div>
                 <div class="muted">Pesanan: {{ $order->number }}</div>
-                <div class="muted">Tanggal: {{ \Illuminate\Support\Carbon::parse($order->paid_at ?? $order->created_at ?? now())->timezone('Asia/Jakarta')->format('d M Y H:i') }} WIB</div>
+                <div class="muted">Tanggal: {{ \Illuminate\Support\Carbon::parse($order->paid_at ?? $order->created_at ?? now())->timezone('Asia/Jakarta')->translatedFormat('d M Y H:i') }} WIB</div>
                 <div style="margin-top: 6px;">
                     <span class="badge">{{ strtoupper((string) $order->payment_status->value) }}</span>
                 </div>

@@ -99,7 +99,7 @@
                                     </x-filament::badge>
                                 </div>
                                 <p class="text-gray-500 dark:text-gray-400">
-                                    Diunggah {{ $proof->created_at?->format('d M Y H:i') }}
+                                    Diunggah {{ $proof->created_at?->translatedFormat('d M Y H:i') }}
                                 </p>
                             </div>
 

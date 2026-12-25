@@ -115,10 +115,10 @@
                     <span>
                         Percobaan: {{ $record->attempts }}
                         @if ($record->synced_at)
-                            · Tersinkron: {{ $record->synced_at->timezone(config('app.timezone'))->format('d M Y H:i') }}
+                            · Tersinkron: {{ $record->synced_at->timezone(config('app.timezone'))->translatedFormat('d M Y H:i') }}
                         @endif
                         @if ($record->cancelled_at)
-                            · Dibatalkan: {{ $record->cancelled_at->timezone(config('app.timezone'))->format('d M Y H:i') }}
+                            · Dibatalkan: {{ $record->cancelled_at->timezone(config('app.timezone'))->translatedFormat('d M Y H:i') }}
                         @endif
                     </span>
                     <x-shopper::link

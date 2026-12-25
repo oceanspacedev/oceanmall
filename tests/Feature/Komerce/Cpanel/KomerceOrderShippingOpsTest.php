@@ -315,7 +315,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
             ->test(KomerceOrderShipping::class, ['order' => $orderSingle])
             ->call('refreshTracking')
             ->assertSet('successMessage', null)
-            ->assertSet('overrideError', 'Gagal memperbarui status pelacakan: Batas pelacakan harian kurir sudah tercapai. Silakan coba lagi setelah '.now('Asia/Jakarta')->addDay()->startOfDay()->format('d M Y H:i').' WIB.');
+            ->assertSet('overrideError', 'Gagal memperbarui status pelacakan: Batas pelacakan harian kurir sudah tercapai. Silakan coba lagi setelah '.now('Asia/Jakarta')->addDay()->startOfDay()->translatedFormat('d M Y H:i').' WIB.');
 
         $shipmentSingle->refresh();
         $this->assertSame(NormalizeShipmentStatus::IN_TRANSIT, $shipmentSingle->status);

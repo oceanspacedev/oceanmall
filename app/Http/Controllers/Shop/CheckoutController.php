@@ -406,7 +406,7 @@ final class CheckoutController extends Controller
 
         if ($failure?->isQuota()) {
             return __('Batas cek ongkir harian toko ini sudah tercapai. Silakan coba lagi setelah :time WIB atau hubungi kami untuk menyelesaikan pesanan.', [
-                'time' => $failure->retryAfter?->copy()->setTimezone('Asia/Jakarta')->format('d M Y H:i') ?? '00:00',
+                'time' => $failure->retryAfter?->copy()->setTimezone('Asia/Jakarta')->translatedFormat('d M Y H:i') ?? '00:00',
             ]);
         }
 

@@ -22,7 +22,7 @@
     <button onclick="window.print()" style="padding: 8px 14px; background:#111827; color:#fff; border:none; border-radius:4px; cursor:pointer;">Cetak Pick List</button>
 </div>
 <h1>Pick List Pengambilan Barang Gudang</h1>
-<div class="meta">Dicetak: {{ $generatedAt->format('d M Y H:i') }} · Total Pesanan: {{ $orders->count() }}</div>
+<div class="meta">Dicetak: {{ $generatedAt->translatedFormat('d M Y H:i') }} · Total Pesanan: {{ $orders->count() }}</div>
 @if ($skipped->isNotEmpty())
     <p class="skipped">Tidak dimasukkan karena dibatalkan, sudah selesai, atau belum dibayar: {{ $skipped->pluck('number')->implode(', ') }}</p>
 @endif

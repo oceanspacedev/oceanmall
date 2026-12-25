@@ -222,7 +222,7 @@ final readonly class RefreshShipmentTracking
 
                 if (is_string($rawUntil) && $rawUntil !== '') {
                     try {
-                        $until = CarbonImmutable::parse($rawUntil)->setTimezone('Asia/Jakarta')->format('d M Y H:i');
+                        $until = CarbonImmutable::parse($rawUntil)->setTimezone('Asia/Jakarta')->translatedFormat('d M Y H:i');
 
                         return "Batas pelacakan harian kurir sudah tercapai. Silakan coba lagi setelah {$until} WIB.";
                     } catch (Throwable) {

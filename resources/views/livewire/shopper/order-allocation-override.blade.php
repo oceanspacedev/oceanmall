@@ -43,7 +43,7 @@
                             <ul class="mt-2 space-y-1.5 text-xs text-gray-500 dark:text-gray-400">
                                 @foreach ($overrideLogs as $log)
                                     <li>
-                                        {{ $log->created_at?->format('d M Y H:i') }} ·
+                                        {{ $log->created_at?->translatedFormat('d M Y H:i') }} ·
                                         {{ $log->fromInventory?->name ?? '?' }} &rarr; {{ $log->toInventory?->name ?? '?' }}
                                         (Qty {{ (int) data_get($log->payload, 'move.qty', 0) }})
                                         @if (data_get($log->payload, 'reason'))

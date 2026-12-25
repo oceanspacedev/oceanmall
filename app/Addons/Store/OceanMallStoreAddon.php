@@ -6,6 +6,7 @@ namespace App\Addons\Store;
 
 use App\Livewire\Shopper\Account\Profile;
 use App\Livewire\Shopper\Account\TwoFactor;
+use App\Livewire\Shopper\Customers\Orders as CustomerOrders;
 use App\Livewire\Shopper\Dashboard\OperationalAlerts;
 use App\Livewire\Shopper\Dashboard\RecentOrders;
 use App\Livewire\Shopper\Dashboard\RevenueChart;
@@ -86,6 +87,7 @@ final class OceanMallStoreAddon extends BaseAddon
             'products.form.inventory' => Products\Inventory::class,
             'products.variant-stock' => Products\VariantStock::class,
             'products.form.shipping' => Products\Shipping::class,
+            'customers.orders' => CustomerOrders::class,
             'order-summary' => OrderSummary::class,
             'order-customer' => OrderCustomer::class,
             'order-fulfillment' => OrderFulfillment::class,

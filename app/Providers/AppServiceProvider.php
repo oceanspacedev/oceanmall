@@ -22,6 +22,7 @@ use App\Listeners\RecordOrderPaidFinancials;
 use App\Listeners\ReleaseDiscountOnOrderCancelled;
 use App\Listeners\SendOrderPaidNotification;
 use App\Livewire\Shopper\Forms\MoneyInput;
+use App\Livewire\Shopper\Pages\CustomerIndex as ShopperCustomerIndexPage;
 use App\Livewire\Shopper\Pages\Dashboard as ShopperDashboardPage;
 use App\Livewire\Shopper\Pages\DiscountIndex as ShopperDiscountIndexPage;
 use App\Livewire\Shopper\Pages\OrderDetail;
@@ -205,6 +206,10 @@ class AppServiceProvider extends ServiceProvider
             config()->set(
                 'shopper.components.discount.pages.discount-index',
                 ShopperDiscountIndexPage::class,
+            );
+            config()->set(
+                'shopper.components.customer.pages.customer-index',
+                ShopperCustomerIndexPage::class,
             );
         });
     }

@@ -464,7 +464,7 @@ export default function OrderScreen() {
     const orderNumber = order.number;
     confirmAlert(
       'Batalkan pesanan?',
-      'Pesanan yang dibatalkan akan mengembalikan stok dan kupon promo ke akunmu.',
+      'Pesanan ini tidak bisa dilanjutkan lagi. Kupon yang dipakai bisa kamu pakai lagi.',
       [
         { text: 'Kembali', style: 'cancel' },
         {

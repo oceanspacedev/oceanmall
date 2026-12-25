@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { Check, MapPin, Pencil, Plus, Trash2 } from 'lucide-vue-next';
+import { Plus } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 import AddressController from '@/actions/App/Http/Controllers/Account/AddressController';
 import AuthSelectField from '@/components/auth/auth-select-field.vue';
 import AuthSubmitButton from '@/components/auth/auth-submit-button.vue';
 import AuthTextField from '@/components/auth/auth-text-field.vue';
 import EmptyState from '@/components/shop/empty-state.vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -15,7 +16,6 @@ import {
     DialogDescription,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
 import { AddressType } from '@/types/shop';
 import type {
     Address,
@@ -356,14 +356,8 @@ function setDefaultShipping(address: Address): void {
 
     <div class="flex items-center justify-between gap-3">
         <p class="text-sm text-muted-foreground">Alamat pengiriman tersimpan</p>
-        <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            class="h-9 gap-1.5 px-3 text-xs font-medium text-primary"
-            @click="startCreate"
-        >
-            <Plus class="size-4" aria-hidden="true" />
+        <Button type="button" variant="outline" @click="startCreate">
+            <Plus aria-hidden="true" />
             Tambah
         </Button>
     </div>
@@ -373,37 +367,27 @@ function setDefaultShipping(address: Address): void {
             <Card
                 v-for="address in sortedAddresses"
                 :key="address.id"
-                :class="
-                    cn(
-                        'gap-0 overflow-hidden py-0 shadow-none',
-                        address.shipping_default
-                            ? 'border-primary/40'
-                            : 'border-border',
-                    )
-                "
+                class="gap-0 py-0"
             >
                 <CardContent class="p-4">
-                    <div class="flex items-center gap-2">
-                        <MapPin
-                            class="size-4 shrink-0 text-primary"
-                            aria-hidden="true"
-                        />
+                    <div class="flex items-start justify-between gap-3">
                         <h3
-                            class="min-w-0 flex-1 truncate text-sm font-medium text-foreground"
+                            class="min-w-0 truncate text-sm font-medium text-foreground"
                         >
                             {{ address.first_name }} {{ address.last_name }}
                         </h3>
-                        <span
+                        <Badge
                             v-if="address.shipping_default"
-                            class="shrink-0 rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-primary"
+                            variant="info"
+                            class="shrink-0"
                         >
                             Utama
-                        </span>
+                        </Badge>
                     </div>
 
                     <p
                         v-if="address.phone_number"
-                        class="mt-2 text-sm font-medium text-foreground tabular-nums"
+                        class="mt-1 text-sm text-foreground tabular-nums"
                     >
                         {{ address.phone_number }}
                     </p>
@@ -424,37 +408,31 @@ function setDefaultShipping(address: Address): void {
                     </address>
 
                     <div
-                        class="mt-3.5 flex flex-wrap items-center gap-2 border-t border-border pt-3"
+                        class="mt-4 grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-2 sm:flex"
                     >
                         <Button
                             type="button"
                             variant="outline"
-                            size="sm"
-                            class="h-9 gap-1.5 px-3 text-xs font-medium"
+                            class="min-w-0"
                             @click="startEdit(address)"
                         >
-                            <Pencil class="size-3.5" aria-hidden="true" />
                             Ubah
                         </Button>
                         <Button
                             v-if="!address.shipping_default"
                             type="button"
                             variant="outline"
-                            size="sm"
-                            class="h-9 gap-1.5 border-primary/40 px-3 text-xs font-medium text-primary hover:bg-accent hover:text-primary"
+                            class="min-w-0"
                             @click="setDefaultShipping(address)"
                         >
-                            <Check class="size-3.5" aria-hidden="true" />
                             Jadikan utama
                         </Button>
                         <Button
                             type="button"
-                            variant="ghost"
-                            size="sm"
-                            class="h-9 gap-1.5 px-3 text-xs font-medium text-destructive hover:bg-om-sale-soft hover:text-destructive"
+                            variant="outline"
+                            class="min-w-0 text-destructive hover:text-destructive"
                             @click="destroy(address)"
                         >
-                            <Trash2 class="size-3.5" aria-hidden="true" />
                             Hapus
                         </Button>
                     </div>
@@ -482,12 +460,10 @@ function setDefaultShipping(address: Address): void {
             class="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
         >
             <div class="border-b border-border px-6 py-4 pr-12">
-                <DialogTitle
-                    class="text-base font-medium text-foreground"
-                >
+                <DialogTitle class="text-base font-medium text-foreground">
                     {{ editing ? 'Ubah alamat' : 'Tambah alamat' }}
                 </DialogTitle>
-                <DialogDescription class="mt-0.5 text-xs text-muted-foreground">
+                <DialogDescription class="mt-1 text-xs text-muted-foreground">
                     Alamat ini digunakan untuk pengiriman pesanan.
                 </DialogDescription>
             </div>
@@ -545,15 +521,14 @@ function setDefaultShipping(address: Address): void {
                             <AuthTextField
                                 id="destination_query"
                                 v-model="destinationQuery"
-                                label="Kecamatan / Kode Pos tujuan"
+                                label="Kecamatan atau kode pos"
                                 autocomplete="off"
-                                placeholder="Cari kecamatan atau kode pos"
                                 hint="Ketik kecamatan atau kode pos, lalu pilih dari daftar."
                                 :error="form.errors.destination_id"
                             />
                             <ul
                                 v-if="destinationResults.length"
-                                class="absolute top-[4.25rem] right-0 left-0 z-20 max-h-48 divide-y divide-border overflow-y-auto rounded-md border border-border bg-card text-xs shadow-md"
+                                class="absolute top-[4.25rem] right-0 left-0 z-20 max-h-48 divide-y divide-border overflow-y-auto rounded-md border border-border bg-card text-sm shadow-md"
                             >
                                 <li
                                     v-for="opt in destinationResults"
@@ -564,7 +539,7 @@ function setDefaultShipping(address: Address): void {
                                                 opt.label,
                                         )
                                     "
-                                    class="cursor-pointer px-3 py-2.5 text-foreground hover:bg-muted"
+                                    class="cursor-pointer px-3 py-3 text-foreground hover:bg-muted"
                                     @click="pickDestination(opt)"
                                 >
                                     {{ opt.label }}
@@ -573,13 +548,13 @@ function setDefaultShipping(address: Address): void {
                         </div>
                         <p
                             v-if="destinationSearching"
-                            class="mt-1.5 text-xs text-muted-foreground"
+                            class="mt-1 text-xs text-muted-foreground"
                         >
                             Mencari lokasi…
                         </p>
                         <p
                             v-else-if="destinationSearchError"
-                            class="mt-1.5 text-xs text-om-sale-text"
+                            class="mt-1 text-xs text-om-sale-text"
                         >
                             {{ destinationSearchError }}
                         </p>
@@ -628,7 +603,7 @@ function setDefaultShipping(address: Address): void {
                         v-if="shippingCapabilities?.requiresCoordinates"
                         id="pin_point"
                         v-model="form.pin_point"
-                        label="Koordinat Pin Point (opsional)"
+                        label="Titik lokasi (opsional)"
                         placeholder="-6.200000,106.816666"
                         hint="Membantu kurir menemukan titik lokasi lebih akurat."
                         :error="form.errors.pin_point"
@@ -636,12 +611,12 @@ function setDefaultShipping(address: Address): void {
                 </div>
 
                 <div
-                    class="flex items-center justify-end gap-2.5 border-t border-border bg-muted/30 px-6 py-3.5"
+                    class="flex items-center justify-end gap-3 border-t border-border px-6 py-3"
                 >
                     <Button
                         type="button"
                         variant="outline"
-                        class="h-11 px-4 text-sm font-medium"
+                        size="xl"
                         @click="open = false"
                     >
                         Batal

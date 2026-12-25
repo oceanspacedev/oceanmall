@@ -3,9 +3,8 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import OrderStatusBadge from '@/components/account/order-status-badge.vue';
 import EmptyState from '@/components/shop/empty-state.vue';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { formatMoney } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { orders as accountOrders } from '@/routes/account';
@@ -119,40 +118,9 @@ function itemProductSlug(item: OrderItem): string | null {
     );
 }
 
-function shippingLabel(order: Order): string {
-    if (order.shipping_status === 'delivered') {
-        return order.status === 'completed' ? 'Selesai' : 'Terkirim';
-    }
-
-    if (
-        order.shipping_status === 'shipped' ||
-        order.shipping_status === 'partially_shipped'
-    ) {
-        return order.awaiting_pickup ? 'Dikemas' : 'Dalam pengiriman';
-    }
-
-    if (order.shipping_status === 'returned') {
-        return 'Dikembalikan';
-    }
-
-    if (order.shipping_status === 'partially_returned') {
-        return 'Dikembalikan sebagian';
-    }
-
-    if (order.status === 'completed') {
-        return 'Selesai';
-    }
-
-    if (
-        (order.payment_status === 'pending' ||
-            order.payment_status === 'authorized') &&
-        order.shipping_status === 'unfulfilled' &&
-        order.payment_method?.slug !== 'cod'
-    ) {
-        return 'Menunggu pembayaran';
-    }
-
-    return 'Diproses';
+// Laravel's page links carry « and »: the words alone say where they go.
+function pageLabel(label: string): string {
+    return label.replace(/&laquo;|&raquo;|«|»/g, '').trim();
 }
 </script>
 
@@ -160,25 +128,25 @@ function shippingLabel(order: Order): string {
     <Head title="Pesanan" />
 
     <div
-        class="flex [scrollbar-width:none] gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden"
+        class="flex [scrollbar-width:none] gap-2 overflow-x-auto [&::-webkit-scrollbar]:hidden"
     >
-        <Badge
+        <button
             v-for="tab in tabs"
             :key="tab.value"
-            as="button"
             type="button"
-            :variant="activeTab === tab.value ? 'default' : 'secondary'"
+            :aria-pressed="activeTab === tab.value"
             :class="
                 cn(
-                    'shrink-0 cursor-pointer px-3 py-1.5 text-xs font-medium',
-                    activeTab !== tab.value &&
-                        'bg-muted text-muted-foreground hover:bg-muted/80',
+                    'shrink-0 cursor-pointer rounded-full border px-3 py-2 text-xs font-medium transition-colors',
+                    activeTab === tab.value
+                        ? 'border-primary bg-accent text-primary'
+                        : 'border-border bg-background text-muted-foreground hover:text-foreground',
                 )
             "
             @click="changeTab(tab.value)"
         >
             {{ tab.label }}
-        </Badge>
+        </button>
     </div>
 
     <EmptyState
@@ -186,26 +154,31 @@ function shippingLabel(order: Order): string {
         title="Belum ada pesanan"
         description="Pesananmu akan muncul di sini setelah checkout."
         illustration="orders-empty"
-        class="mt-10"
+        class="mt-8"
     >
         <template #action>
             <Button as-child size="xl">
-                <Link :href="shop.index.url()"> Belanja sekarang </Link>
+                <Link :href="shop.index.url()">Belanja sekarang</Link>
             </Button>
         </template>
     </EmptyState>
 
     <ul v-else class="mt-4 flex flex-col gap-3">
         <li v-for="order in orders.data" :key="order.id">
-            <Card class="gap-0 overflow-hidden py-0 shadow-none">
-                <div
-                    class="flex items-center justify-between gap-3 border-b border-border bg-muted/50 px-3.5 py-2.5"
+            <Card class="gap-3">
+                <Link
+                    :href="ordersShow.url(order.public_id)"
+                    class="group flex items-start justify-between gap-3 px-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
-                    <div class="min-w-0">
-                        <p class="text-sm font-medium text-foreground">
-                            #{{ order.number }}
-                        </p>
-                        <p class="mt-0.5 text-xs text-muted-foreground">
+                    <span class="min-w-0">
+                        <span
+                            class="block text-sm font-medium text-foreground tabular-nums group-hover:underline"
+                        >
+                            {{ order.number }}
+                        </span>
+                        <span
+                            class="mt-1 block text-xs text-muted-foreground tabular-nums"
+                        >
                             {{ formatDate(order.created_at) }} ·
                             {{
                                 formatMoney(
@@ -213,90 +186,65 @@ function shippingLabel(order: Order): string {
                                     order.currency_code,
                                 )
                             }}
-                        </p>
-                    </div>
-                    <Link
-                        :href="ordersShow.url(order.public_id)"
-                        class="om-action-primary shrink-0"
+                        </span>
+                    </span>
+                    <OrderStatusBadge
+                        :order="{
+                            ...order,
+                            is_cod: order.payment_method?.slug === 'cod',
+                        }"
+                    />
+                </Link>
+
+                <ul class="flex flex-col gap-3 px-4">
+                    <li
+                        v-for="item in order.items"
+                        :key="item.id"
+                        class="flex gap-3"
                     >
-                        Detail
-                    </Link>
-                </div>
-
-                <CardContent class="px-3.5 py-3">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <template v-if="order.status === 'cancelled'">
-                            <OrderStatusBadge
-                                :status="order.status"
-                                type="order"
-                            />
-                        </template>
-                        <template v-else>
-                            <p
-                                class="text-sm font-medium text-foreground"
-                            >
-                                {{ shippingLabel(order) }}
-                            </p>
-                            <OrderStatusBadge
-                                :status="order.payment_status"
-                                type="payment"
-                            />
-                            <OrderStatusBadge
-                                :status="order.shipping_status"
-                                :awaiting-pickup="order.awaiting_pickup"
-                                type="shipping"
-                            />
-                        </template>
-                    </div>
-
-                    <div class="mt-3 flex flex-col gap-2.5">
                         <div
-                            v-for="item in order.items"
-                            :key="item.id"
-                            class="flex gap-3"
+                            class="size-14 shrink-0 overflow-hidden rounded-md bg-muted"
                         >
-                            <div
-                                class="size-14 shrink-0 overflow-hidden rounded-md bg-muted"
-                            >
-                                <img
-                                    v-if="itemThumbnail(item)"
-                                    :src="itemThumbnail(item)!"
-                                    :alt="item.name"
-                                    loading="lazy"
-                                    class="size-full object-cover object-center"
-                                />
-                            </div>
-                            <div class="min-w-0 flex-1">
-                                <Link
-                                    v-if="itemProductSlug(item)"
-                                    :href="
-                                        shop.product.url({
-                                            product: itemProductSlug(item)!,
-                                        })
-                                    "
-                                    class="line-clamp-2 text-sm font-medium text-foreground"
-                                >
-                                    {{ item.name }}
-                                </Link>
-                                <p
-                                    v-else
-                                    class="line-clamp-2 text-sm font-medium text-foreground"
-                                >
-                                    {{ item.name }}
-                                </p>
-                                <p class="mt-0.5 text-sm text-muted-foreground">
-                                    {{ item.quantity }}×
-                                    {{
-                                        formatMoney(
-                                            item.unit_price_amount,
-                                            order.currency_code,
-                                        )
-                                    }}
-                                </p>
-                            </div>
+                            <img
+                                v-if="itemThumbnail(item)"
+                                :src="itemThumbnail(item)!"
+                                :alt="item.name"
+                                loading="lazy"
+                                class="size-full object-cover object-center"
+                            />
                         </div>
-                    </div>
-                </CardContent>
+                        <div class="min-w-0 flex-1">
+                            <Link
+                                v-if="itemProductSlug(item)"
+                                :href="
+                                    shop.product.url({
+                                        product: itemProductSlug(item)!,
+                                    })
+                                "
+                                class="line-clamp-2 text-sm text-foreground hover:underline"
+                            >
+                                {{ item.name }}
+                            </Link>
+                            <p
+                                v-else
+                                class="line-clamp-2 text-sm text-foreground"
+                            >
+                                {{ item.name }}
+                            </p>
+                            <p
+                                class="mt-1 text-sm text-muted-foreground tabular-nums"
+                            >
+                                {{ item.quantity }} ×
+                                {{
+                                    formatMoney(
+                                        item.unit_price_amount,
+                                        order.currency_code,
+                                    )
+                                }}
+                            </p>
+                        </div>
+                    </li>
+                </ul>
             </Card>
         </li>
     </ul>
@@ -312,15 +260,15 @@ function shippingLabel(order: Order): string {
             :href="link.url ?? '#'"
             :class="
                 cn(
-                    'inline-flex h-9 min-w-9 items-center justify-center rounded-md px-2.5 text-sm',
+                    'inline-flex h-9 min-w-9 items-center justify-center rounded-md px-3 text-sm tabular-nums',
                     link.active
                         ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground',
+                        : 'text-muted-foreground hover:text-foreground',
                     link.url === null && 'pointer-events-none opacity-40',
                 )
             "
         >
-            <span v-html="link.label" />
+            <span v-html="pageLabel(link.label)" />
         </Link>
     </nav>
 </template>

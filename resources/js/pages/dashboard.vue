@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Head, Link, usePage } from '@inertiajs/vue3';
-import { Bell, ChevronRight, MapPin, ShoppingBag, User } from 'lucide-vue-next';
+import { Head, Link } from '@inertiajs/vue3';
+import { Bell, ChevronRight } from 'lucide-vue-next';
 import OrderStatusBadge from '@/components/account/order-status-badge.vue';
 import EmptyState from '@/components/shop/empty-state.vue';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { formatMoney } from '@/lib/format';
 import {
     addresses as accountAddresses,
@@ -32,33 +32,10 @@ defineProps<{
     unreadNotifications: number;
 }>();
 
-const page = usePage();
-
-const firstName =
-    (page.props.auth.user as { first_name?: string; name?: string } | null)
-        ?.first_name ??
-    (page.props.auth.user as { name?: string } | null)?.name ??
-    '';
-
 const shortcuts = [
-    {
-        href: accountOrders.url(),
-        label: 'Pesanan',
-        hint: 'Lihat riwayat belanja',
-        icon: ShoppingBag,
-    },
-    {
-        href: accountAddresses.url(),
-        label: 'Alamat',
-        hint: 'Kelola alamat pengiriman',
-        icon: MapPin,
-    },
-    {
-        href: profile.edit.url(),
-        label: 'Profil',
-        hint: 'Data akun & email',
-        icon: User,
-    },
+    { href: accountOrders.url(), label: 'Pesanan' },
+    { href: accountAddresses.url(), label: 'Alamat' },
+    { href: profile.edit.url(), label: 'Profil' },
 ] as const;
 
 function formatDate(value: string | null): string {
@@ -77,60 +54,50 @@ function formatDate(value: string | null): string {
 <template>
     <Head title="Akun" />
 
-    <p class="text-sm text-muted-foreground">
-        Halo<span v-if="firstName">, {{ firstName }}</span
-        >. Kelola pesanan dan akunmu di sini.
-    </p>
-
-    <div v-if="unreadNotifications > 0" class="mt-3">
-        <Button as-child variant="outline" size="sm" class="h-8 gap-1.5">
+    <div class="flex flex-col gap-6 lg:gap-8">
+        <Button
+            v-if="unreadNotifications > 0"
+            as-child
+            variant="outline"
+            class="w-fit"
+        >
             <Link :href="accountNotifications.url()">
-                <Bell class="size-3.5" aria-hidden="true" />
-                {{ unreadNotifications }} notifikasi belum dibaca
+                <Bell aria-hidden="true" />
+                <span class="tabular-nums">
+                    {{ unreadNotifications }} notifikasi belum dibaca
+                </span>
             </Link>
         </Button>
-    </div>
 
-    <Card class="mt-4 gap-0 overflow-hidden py-0 shadow-none">
-        <div
-            class="flex items-center justify-between gap-3 border-b border-border px-4 py-3.5"
-        >
-            <div>
-                <h3 class="text-sm font-medium text-foreground">
-                    Pesanan terbaru
-                </h3>
-                <p class="text-xs text-muted-foreground">
-                    Lanjutkan pantau status atau belanja lagi
-                </p>
-            </div>
-            <Button
-                as-child
-                variant="ghost"
-                size="sm"
-                class="h-8 shrink-0 text-xs font-medium"
+        <Card class="gap-0 overflow-hidden py-0">
+            <div
+                class="flex items-center justify-between gap-3 border-b border-border px-4 py-3"
             >
-                <Link :href="accountOrders.url()">Semua</Link>
-            </Button>
-        </div>
-        <CardContent class="flex flex-col gap-0 p-0">
+                <h2 class="text-base font-medium text-foreground">
+                    Pesanan terbaru
+                </h2>
+                <Link
+                    :href="accountOrders.url()"
+                    class="om-action-primary hover:underline"
+                >
+                    Lihat semua
+                </Link>
+            </div>
             <template v-if="recentOrders.length">
                 <Link
                     v-for="order in recentOrders"
                     :key="order.id"
                     :href="accountOrderShow.url(order.public_id)"
-                    class="flex items-center gap-3 border-b border-border px-3.5 py-3 transition last:border-b-0 hover:bg-muted"
+                    class="flex items-center gap-3 border-b border-border px-4 py-3 transition-colors last:border-b-0 hover:bg-muted"
                 >
                     <span class="min-w-0 flex-1">
                         <span
-                            class="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground"
+                            class="block text-sm font-medium text-foreground tabular-nums"
                         >
-                            #{{ order.number }}
-                            <OrderStatusBadge
-                                :status="order.payment_status || order.status"
-                            />
+                            {{ order.number }}
                         </span>
                         <span
-                            class="mt-0.5 block text-xs text-muted-foreground"
+                            class="mt-1 block text-xs text-muted-foreground tabular-nums"
                         >
                             {{ formatDate(order.created_at) }}
                             ·
@@ -142,8 +109,9 @@ function formatDate(value: string | null): string {
                             }}
                         </span>
                     </span>
+                    <OrderStatusBadge :order="order" />
                     <ChevronRight
-                        class="size-4 shrink-0 text-muted-foreground/50"
+                        class="size-4 shrink-0 text-muted-foreground"
                         aria-hidden="true"
                     />
                 </Link>
@@ -157,45 +125,28 @@ function formatDate(value: string | null): string {
                 class="py-8"
             >
                 <template #action>
-                    <Button as-child size="sm">
+                    <Button as-child>
                         <Link :href="shop.index.url()">Belanja sekarang</Link>
                     </Button>
                 </template>
             </EmptyState>
-        </CardContent>
-    </Card>
+        </Card>
 
-    <Card class="mt-4 gap-0 overflow-hidden py-0 shadow-none">
-        <CardContent class="flex flex-col gap-0 p-0">
-            <Link
-                v-for="item in shortcuts"
-                :key="item.href"
-                :href="item.href"
-                class="flex items-center gap-3 border-b border-border px-3.5 py-3.5 transition last:border-b-0 hover:bg-muted"
-            >
-                <span
-                    class="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-primary"
+        <Card class="gap-0 overflow-hidden py-0">
+            <nav aria-label="Akun">
+                <Link
+                    v-for="item in shortcuts"
+                    :key="item.href"
+                    :href="item.href"
+                    class="flex items-center justify-between gap-3 border-b border-border px-4 py-3 text-sm font-medium text-foreground transition-colors last:border-b-0 hover:bg-muted"
                 >
-                    <component
-                        :is="item.icon"
-                        class="size-5"
+                    {{ item.label }}
+                    <ChevronRight
+                        class="size-4 shrink-0 text-muted-foreground"
                         aria-hidden="true"
                     />
-                </span>
-                <span class="min-w-0 flex-1">
-                    <span
-                        class="block text-sm font-medium text-foreground"
-                        >{{ item.label }}</span
-                    >
-                    <span class="mt-0.5 block text-sm text-muted-foreground">{{
-                        item.hint
-                    }}</span>
-                </span>
-                <ChevronRight
-                    class="size-4 shrink-0 text-muted-foreground/50"
-                    aria-hidden="true"
-                />
-            </Link>
-        </CardContent>
-    </Card>
+                </Link>
+            </nav>
+        </Card>
+    </div>
 </template>

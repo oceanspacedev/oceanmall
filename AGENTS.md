@@ -460,7 +460,8 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   (`ParcelHandover::awaitsPickup()`, sent to web and app as `awaiting_pickup`); a resi staff typed in needs
   no scan, as none may ever come. Staff confirming a bank transfer (proof approval, the order
   page's mark-paid) must enter the mutation reference and claim it, plus the proof file's SHA-256, in
-  `payment_claims` (unique; a reference is claimed as the SHA-256 of its canonical form, new input
+  `payment_claims` (unique; a reference is claimed as the SHA-256 of its canonical form, letters and
+  digits only, upper case, plus the spaces-only form releases before `2026_12_25_000100` claimed; new input
   is capped at 120 characters) through `ClaimBankTransfer`, inside the capture transaction after
   locking the order; a COD remittance (its capture's `metadata.cod_remittance`, never the order's
   current payment method) claims nothing. The `2026_12_12_000200` migration claims what staff confirmed

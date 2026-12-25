@@ -13,7 +13,8 @@ use Shopper\Core\Models\Order;
 /**
  * One bank transfer settles one order. Staff confirming a transfer (proof
  * approval, the order page's mark-paid) claim the SHA-256 of its mutation
- * reference and, for a proof, the file's SHA-256 in payment_claims. Its unique key refuses
+ * reference (referenceClaims()) and, for a proof, the file's SHA-256 in
+ * payment_claims. Its unique key refuses
  * a second order even when two confirmations run at once, so call this
  * inside the transaction that captures the payment, after locking the
  * order: a refused claim writes no capture and a failed capture keeps no
@@ -44,7 +45,7 @@ final class ClaimBankTransfer
         )));
         $matchesGenerated = false;
         foreach ($orderNumbers as $orderNumber) {
-            $generated = '/^(MANUAL-|PROOF-\d+-|COD-REMIT-)?'.preg_quote(self::key($orderNumber), '/').'$/u';
+            $generated = '/^(MANUAL|PROOF\d+|CODREMIT)?'.preg_quote(self::key($orderNumber), '/').'$/u';
             if (preg_match($generated, $key) === 1) {
                 $matchesGenerated = true;
                 break;
@@ -62,10 +63,10 @@ final class ClaimBankTransfer
         return $reference;
     }
 
-    /** "ft 123 456" and "FT123456" name one mutation. */
+    /** "ft 123-456", "FT.123.456" and "FT123456" name one mutation: only letters and digits count. */
     public static function key(string $reference): string
     {
-        return mb_strtoupper((string) preg_replace('/\s+/u', '', $reference));
+        return mb_strtoupper((string) preg_replace('/[^\p{L}\p{N}]+/u', '', $reference));
     }
 
     /** The claimed value: whole references of any length, in a fixed-width key. */
@@ -74,16 +75,35 @@ final class ClaimBankTransfer
         return hash('sha256', self::key($reference));
     }
 
+    /**
+     * What a confirmation claims, referenceClaim() first so two confirmations
+     * of one mutation meet at their first claim. Releases before punctuation
+     * stopped counting claimed the reference with only its spaces dropped: a
+     * transfer one of them confirmed beside this release is refused by that
+     * claim too (2026_12_25_000100 claimed the transfers confirmed before).
+     *
+     * @return list<string>
+     */
+    private static function referenceClaims(string $reference): array
+    {
+        return array_values(array_unique([
+            self::referenceClaim($reference),
+            hash('sha256', mb_strtoupper((string) preg_replace('/\s+/u', '', $reference))),
+        ]));
+    }
+
     public function handle(Order $order, string $reference, ?OrderPaymentProof $proof = null): void
     {
-        $holder = $this->claim(self::REFERENCE, self::referenceClaim($reference), $order);
+        foreach (self::referenceClaims($reference) as $claim) {
+            $holder = $this->claim(self::REFERENCE, $claim, $order);
 
-        if ($holder !== null) {
-            throw new RuntimeException(sprintf(
-                'Referensi mutasi %s sudah melunasi pesanan %s. Satu mutasi bank hanya untuk satu pesanan.',
-                $reference,
-                $holder,
-            ));
+            if ($holder !== null) {
+                throw new RuntimeException(sprintf(
+                    'Referensi mutasi %s sudah melunasi pesanan %s. Satu mutasi bank hanya untuk satu pesanan.',
+                    $reference,
+                    $holder,
+                ));
+            }
         }
 
         if ($proof === null) {

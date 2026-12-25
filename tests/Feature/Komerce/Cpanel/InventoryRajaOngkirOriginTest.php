@@ -74,14 +74,16 @@ final class InventoryRajaOngkirOriginTest extends TestCase
             ->call('store')
             ->assertHasNoErrors();
 
+        // The columns keep five decimals (about a metre): MySQL and PostgreSQL round to them,
+        // SQLite stores what it was given.
         $stored = $inventory->fresh();
-        $this->assertEqualsWithDelta(-6.737246, (float) $stored->latitude, 0.000001);
-        $this->assertEqualsWithDelta(108.550659, (float) $stored->longitude, 0.000001);
+        $this->assertEqualsWithDelta(-6.737246, (float) $stored->latitude, 0.00001);
+        $this->assertEqualsWithDelta(108.550659, (float) $stored->longitude, 0.00001);
 
         Livewire::actingAs($admin)
             ->test(InventoryForm::class, ['inventory' => $stored])
-            ->assertSet('data.latitude', static fn (mixed $value): bool => abs((float) $value + 6.737246) < 0.000001)
-            ->assertSet('data.longitude', static fn (mixed $value): bool => abs((float) $value - 108.550659) < 0.000001);
+            ->assertSet('data.latitude', static fn (mixed $value): bool => abs((float) $value + 6.737246) < 0.00001)
+            ->assertSet('data.longitude', static fn (mixed $value): bool => abs((float) $value - 108.550659) < 0.00001);
     }
 
     /**

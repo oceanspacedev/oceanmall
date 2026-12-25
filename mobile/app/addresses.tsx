@@ -416,7 +416,12 @@ export default function AddressesScreen() {
           </Pressable>
         </View>
         <KeyboardAvoider>
-          <ScrollView className="flex-1" contentContainerClassName="gap-3 p-4">
+          <ScrollView
+            className="flex-1"
+            contentContainerClassName="gap-3 p-4"
+            // A district is picked from the results while the keyboard is still up: the tap
+            // must pick it, not only close the keyboard.
+            keyboardShouldPersistTaps="handled">
             {formError ? <ErrorBanner message={formError} className="mx-0 mt-0" /> : null}
             <View className="flex-row gap-2.5">
               <View className="flex-1">

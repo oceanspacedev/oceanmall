@@ -765,6 +765,9 @@ export default function OrderScreen() {
       {fromPlaced ? <Stack.Screen options={{ gestureEnabled: false }} /> : null}
       <ScrollView
         className="flex-1"
+        // The return form sits in this list: with the keyboard up, a tap on its quantity or
+        // send button must reach the button, not only close the keyboard.
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: showStickyBar ? 16 : bottomPad }}
         refreshControl={<BrandRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
         {/* Status banner */}
@@ -1236,7 +1239,10 @@ export default function OrderScreen() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onPress={() => setReturnOpen(true)}
+                    onPress={() => {
+                      setError(null);
+                      setReturnOpen(true);
+                    }}
                     className="min-h-10 self-start rounded-md border-om-navy">
                     <Text className="text-[12px] font-bold text-om-navy">Ajukan retur</Text>
                   </Button>
@@ -1289,6 +1295,7 @@ export default function OrderScreen() {
                               <Button
                                 variant="outline"
                                 size="sm"
+                                accessibilityLabel={`Kurangi jumlah retur ${item.name}`}
                                 onPress={() =>
                                   setReturnQuantities((prev) => ({
                                     ...prev,
@@ -1302,6 +1309,7 @@ export default function OrderScreen() {
                               <Button
                                 variant="outline"
                                 size="sm"
+                                accessibilityLabel={`Tambah jumlah retur ${item.name}`}
                                 onPress={() =>
                                   setReturnQuantities((prev) => ({
                                     ...prev,
@@ -1385,7 +1393,11 @@ export default function OrderScreen() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onPress={() => setReturnOpen(false)}
+                        onPress={() => {
+                          // A refusal of this form is shown in the bar below: it goes with it.
+                          setError(null);
+                          setReturnOpen(false);
+                        }}
                         className="min-h-10 rounded-md">
                         <Text className="text-[12px] font-semibold text-muted-foreground">
                           Batal

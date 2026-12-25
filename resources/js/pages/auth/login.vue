@@ -41,7 +41,7 @@ const canSubmit = computed(
 
     <div
         v-if="status"
-        class="mb-5 rounded-lg bg-om-success-soft px-3.5 py-3 text-sm font-medium text-om-success"
+        class="mb-4 rounded-md bg-om-success-soft px-4 py-3 text-sm text-om-success"
     >
         {{ status }}
     </div>
@@ -50,7 +50,7 @@ const canSubmit = computed(
         v-bind="store.form()"
         :reset-on-success="['password']"
         v-slot="{ errors, processing }"
-        class="flex flex-col gap-3.5"
+        class="flex flex-col gap-4"
     >
         <AuthTextField
             id="email"
@@ -58,10 +58,8 @@ const canSubmit = computed(
             label="Email"
             type="email"
             name="email"
-            required
             autofocus
             autocomplete="email"
-            placeholder="Masukkan emailmu *"
             :error="errors.email"
         />
 
@@ -69,11 +67,9 @@ const canSubmit = computed(
             <AuthPasswordField
                 id="password"
                 v-model="password"
-                label="Password"
+                label="Kata sandi"
                 name="password"
-                required
                 autocomplete="current-password"
-                placeholder="Masukkan passwordmu *"
                 :error="errors.password"
             />
             <div class="mt-2 flex justify-end">
@@ -82,13 +78,13 @@ const canSubmit = computed(
                     :href="request.url()"
                     class="om-action-primary"
                 >
-                    Lupa Password?
+                    Lupa kata sandi?
                 </Link>
             </div>
         </div>
 
         <AuthSubmitButton
-            class="mt-1"
+            class="mt-2"
             label="Masuk"
             :enabled="canSubmit"
             :processing="processing"

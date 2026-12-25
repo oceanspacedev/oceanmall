@@ -6,8 +6,8 @@ import AuthPasswordField from '@/components/auth/auth-password-field.vue';
 import AuthSubmitButton from '@/components/auth/auth-submit-button.vue';
 import TwoFactorRecoveryCodes from '@/components/two-factor-recovery-codes.vue';
 import TwoFactorSetupModal from '@/components/two-factor-setup-modal.vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
 import { edit } from '@/routes/security';
 import { disable, enable } from '@/routes/two-factor';
@@ -62,101 +62,113 @@ onUnmounted(() => clearTwoFactorAuthData());
 <template>
     <Head title="Keamanan" />
 
-    <div class="flex flex-col gap-5">
-        <div>
-            <h2 class="text-sm font-medium text-foreground">
-                Ubah password
-            </h2>
-            <p class="mt-1 text-sm text-muted-foreground">
-                Pakai password yang kuat dan unik untuk akunmu.
-            </p>
-        </div>
+    <div class="flex max-w-2xl flex-col">
+        <section aria-labelledby="password-heading" class="flex flex-col gap-4">
+            <div class="flex flex-col gap-1">
+                <h2
+                    id="password-heading"
+                    class="text-base font-semibold text-foreground"
+                >
+                    Ubah kata sandi
+                </h2>
+                <p class="text-sm text-muted-foreground">
+                    Pakai kata sandi yang kuat dan belum pernah kamu pakai di
+                    tempat lain.
+                </p>
+            </div>
 
-        <Form
-            v-bind="SecurityController.update.form()"
-            :options="{
-                preserveScroll: true,
-            }"
-            reset-on-success
-            :reset-on-error="[
-                'password',
-                'password_confirmation',
-                'current_password',
-            ]"
-            class="flex flex-col gap-3.5"
-            v-slot="{ errors, processing }"
-            @success="resetPasswordFields"
+            <Form
+                v-bind="SecurityController.update.form()"
+                :options="{
+                    preserveScroll: true,
+                }"
+                reset-on-success
+                :reset-on-error="[
+                    'password',
+                    'password_confirmation',
+                    'current_password',
+                ]"
+                class="flex flex-col gap-4"
+                v-slot="{ errors, processing }"
+                @success="resetPasswordFields"
+            >
+                <AuthPasswordField
+                    id="current_password"
+                    v-model="currentPassword"
+                    label="Kata sandi saat ini"
+                    name="current_password"
+                    autocomplete="current-password"
+                    :error="errors.current_password"
+                />
+
+                <AuthPasswordField
+                    id="password"
+                    v-model="password"
+                    label="Kata sandi baru"
+                    name="password"
+                    autocomplete="new-password"
+                    show-minimum
+                    :passwordrules="props.passwordRules"
+                    :error="errors.password"
+                />
+
+                <AuthPasswordField
+                    id="password_confirmation"
+                    v-model="passwordConfirmation"
+                    label="Ulangi kata sandi baru"
+                    name="password_confirmation"
+                    autocomplete="new-password"
+                    :passwordrules="props.passwordRules"
+                    :error="errors.password_confirmation"
+                />
+
+                <AuthSubmitButton
+                    class="mt-2 sm:w-auto sm:self-start sm:px-8"
+                    label="Simpan kata sandi"
+                    :enabled="canSubmitPassword"
+                    :processing="processing"
+                    data-test="update-password-button"
+                />
+            </Form>
+        </section>
+
+        <section
+            v-if="canManageTwoFactor"
+            aria-labelledby="two-factor-heading"
+            class="mt-6 flex flex-col gap-4 border-t border-border pt-6 lg:mt-8 lg:pt-8"
         >
-            <AuthPasswordField
-                id="current_password"
-                v-model="currentPassword"
-                label="Password saat ini"
-                name="current_password"
-                autocomplete="current-password"
-                placeholder="Password saat ini *"
-                :error="errors.current_password"
-            />
+            <div class="flex flex-col gap-1">
+                <div class="flex items-center gap-2">
+                    <h2
+                        id="two-factor-heading"
+                        class="text-base font-semibold text-foreground"
+                    >
+                        Autentikasi dua faktor
+                    </h2>
+                    <Badge
+                        :variant="twoFactorEnabled ? 'success' : 'secondary'"
+                    >
+                        {{ twoFactorEnabled ? 'Aktif' : 'Belum aktif' }}
+                    </Badge>
+                </div>
+                <p class="text-sm text-muted-foreground">
+                    {{
+                        twoFactorEnabled
+                            ? 'Saat masuk, kamu diminta kode dari aplikasi autentikator di HP.'
+                            : 'Setelah diaktifkan, kamu diminta kode dari aplikasi autentikator di HP setiap kali masuk.'
+                    }}
+                </p>
+            </div>
 
-            <AuthPasswordField
-                id="password"
-                v-model="password"
-                label="Password baru"
-                name="password"
-                autocomplete="new-password"
-                placeholder="Password baru *"
-                show-minimum
-                :passwordrules="props.passwordRules"
-                :error="errors.password"
-            />
-
-            <AuthPasswordField
-                id="password_confirmation"
-                v-model="passwordConfirmation"
-                label="Konfirmasi password"
-                name="password_confirmation"
-                autocomplete="new-password"
-                placeholder="Ulangi password baru *"
-                :passwordrules="props.passwordRules"
-                :error="errors.password_confirmation"
-            />
-
-            <AuthSubmitButton
-                class="mt-1"
-                label="Simpan password"
-                :enabled="canSubmitPassword"
-                :processing="processing"
-                data-test="update-password-button"
-            />
-        </Form>
-    </div>
-
-    <div v-if="canManageTwoFactor" class="mt-10 flex flex-col gap-4">
-        <Separator />
-
-        <div>
-            <h2 class="text-sm font-medium text-foreground">
-                Autentikasi dua faktor
-            </h2>
-            <p class="mt-1 text-sm text-muted-foreground">
-                Tambah lapisan keamanan saat masuk ke akun.
-            </p>
-        </div>
-
-        <div v-if="!twoFactorEnabled" class="flex flex-col items-start gap-3">
-            <p class="text-sm text-muted-foreground">
-                Setelah diaktifkan, kamu akan diminta kode dari aplikasi
-                autentikator di HP saat login.
-            </p>
-
-            <div class="w-full max-w-sm">
+            <template v-if="!twoFactorEnabled">
                 <Button
                     v-if="hasSetupData"
                     type="button"
                     size="xl"
-                    class="w-full"
+                    class="w-full sm:w-auto sm:self-start sm:px-8"
                     @click="showSetupModal = true"
                 >
-                    Lanjutkan setup
+                    Lanjutkan pengaturan
                 </Button>
                 <Form
                     v-else
@@ -165,37 +177,35 @@ onUnmounted(() => clearTwoFactorAuthData());
                     #default="{ processing }"
                 >
                     <AuthSubmitButton
-                        label="Aktifkan 2FA"
+                        class="sm:w-auto sm:px-8"
+                        label="Aktifkan"
                         :enabled="!processing"
                         :processing="processing"
                     />
                 </Form>
-            </div>
-        </div>
+            </template>
 
-        <div v-else class="flex flex-col items-start gap-3">
-            <p class="text-sm text-muted-foreground">
-                2FA aktif. Saat login, masukkan kode dari aplikasi autentikator.
-            </p>
+            <template v-else>
+                <Form v-bind="disable.form()" #default="{ processing }">
+                    <Button
+                        type="submit"
+                        variant="outline"
+                        size="xl"
+                        class="w-full border-om-sale-text/30 text-om-sale-text hover:bg-om-sale-soft hover:text-om-sale-text sm:w-auto"
+                        :disabled="processing"
+                    >
+                        Nonaktifkan
+                    </Button>
+                </Form>
 
-            <Form v-bind="disable.form()" #default="{ processing }">
-                <Button
-                    type="submit"
-                    variant="destructive"
-                    class="h-10 px-4 text-sm font-medium"
-                    :disabled="processing"
-                >
-                    Nonaktifkan 2FA
-                </Button>
-            </Form>
+                <TwoFactorRecoveryCodes />
+            </template>
 
-            <TwoFactorRecoveryCodes />
-        </div>
-
-        <TwoFactorSetupModal
-            v-model:isOpen="showSetupModal"
-            :requiresConfirmation="requiresConfirmation"
-            :twoFactorEnabled="twoFactorEnabled"
-        />
+            <TwoFactorSetupModal
+                v-model:isOpen="showSetupModal"
+                :requiresConfirmation="requiresConfirmation"
+                :twoFactorEnabled="twoFactorEnabled"
+            />
+        </section>
     </div>
 </template>

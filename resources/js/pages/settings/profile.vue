@@ -5,6 +5,7 @@ import AuthPasswordField from '@/components/auth/auth-password-field.vue';
 import AuthSelectField from '@/components/auth/auth-select-field.vue';
 import AuthSubmitButton from '@/components/auth/auth-submit-button.vue';
 import AuthTextField from '@/components/auth/auth-text-field.vue';
+import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import * as profileRoutes from '@/routes/profile';
 
@@ -107,128 +108,145 @@ function confirmDelete(): void {
 <template>
     <Head title="Profil" />
 
-    <p class="mb-4 text-sm text-muted-foreground">
-        Perbarui nama, email, dan nomor HP akunmu.
-    </p>
-
-    <form class="flex flex-col gap-4" @submit.prevent="submit">
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <AuthTextField
-                id="first_name"
-                v-model="form.first_name"
-                label="Nama depan"
-                type="text"
-                required
-                autocomplete="given-name"
-                placeholder="Nama depan"
-                :error="form.errors.first_name"
-            />
-            <AuthTextField
-                id="last_name"
-                v-model="form.last_name"
-                label="Nama belakang"
-                type="text"
-                required
-                autocomplete="family-name"
-                placeholder="Nama belakang"
-                :error="form.errors.last_name"
-            />
-        </div>
-
-        <AuthSelectField
-            id="gender"
-            v-model="form.gender"
-            label="Jenis kelamin"
-            placeholder="Pilih jenis kelamin"
-            :options="genders"
-            :error="form.errors.gender"
-        />
-
-        <AuthTextField
-            id="email"
-            v-model="form.email"
-            label="Email"
-            type="email"
-            required
-            autocomplete="email"
-            placeholder="Masukkan emailmu"
-            :error="form.errors.email"
-        />
-
-        <AuthPasswordField
-            v-if="emailChanged"
-            id="current_password"
-            v-model="form.current_password"
-            label="Password saat ini"
-            autocomplete="current-password"
-            placeholder="Masukkan password untuk mengganti email"
-            :error="form.errors.current_password"
-        />
-
-        <AuthTextField
-            id="phone_number"
-            v-model="form.phone_number"
-            label="Nomor HP"
-            type="tel"
-            inputmode="tel"
-            autocomplete="tel"
-            maxlength="20"
-            placeholder="0812 3456 7890"
-            hint="Opsional. Dipakai kurir saat pengiriman."
-            :error="
-                form.errors.phone_number ??
-                (phoneTouched ? (phoneValidationError ?? undefined) : undefined)
-            "
-            @blur="phoneTouched = true"
-        />
-
-        <div class="flex items-center gap-3">
-            <AuthSubmitButton
-                class="!w-auto px-6"
-                label="Simpan"
-                :enabled="canSubmit"
-                :processing="form.processing"
-            />
-            <p
-                v-if="form.recentlySuccessful"
-                class="text-sm text-muted-foreground"
-            >
-                Tersimpan.
+    <div class="flex max-w-2xl flex-col">
+        <section>
+            <p class="mb-4 text-sm text-muted-foreground">
+                Perbarui nama, email, dan nomor HP akunmu.
             </p>
-        </div>
-    </form>
 
-    <div class="mt-10 border-t border-border pt-6">
-        <h3 class="text-sm font-medium text-foreground">Hapus akun</h3>
-        <p class="mt-1 text-sm text-muted-foreground">
-            Hapus akun dan seluruh datanya secara permanen.
-        </p>
-        <button
-            type="button"
-            class="mt-3 inline-flex h-10 items-center rounded-md px-4 text-sm font-medium text-om-sale-text ring-1 ring-om-sale-text/30"
-            @click="openDelete"
+            <form class="flex flex-col gap-4" @submit.prevent="submit">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <AuthTextField
+                        id="first_name"
+                        v-model="form.first_name"
+                        label="Nama depan"
+                        type="text"
+                        required
+                        autocomplete="given-name"
+                        :error="form.errors.first_name"
+                    />
+                    <AuthTextField
+                        id="last_name"
+                        v-model="form.last_name"
+                        label="Nama belakang"
+                        type="text"
+                        required
+                        autocomplete="family-name"
+                        :error="form.errors.last_name"
+                    />
+                </div>
+
+                <AuthSelectField
+                    id="gender"
+                    v-model="form.gender"
+                    label="Jenis kelamin"
+                    placeholder="Pilih"
+                    :options="genders"
+                    :error="form.errors.gender"
+                />
+
+                <AuthTextField
+                    id="email"
+                    v-model="form.email"
+                    label="Email"
+                    type="email"
+                    required
+                    autocomplete="email"
+                    :error="form.errors.email"
+                />
+
+                <AuthPasswordField
+                    v-if="emailChanged"
+                    id="current_password"
+                    v-model="form.current_password"
+                    label="Kata sandi saat ini"
+                    required
+                    autocomplete="current-password"
+                    hint="Dibutuhkan untuk mengganti email."
+                    :error="form.errors.current_password"
+                />
+
+                <AuthTextField
+                    id="phone_number"
+                    v-model="form.phone_number"
+                    label="Nomor HP"
+                    type="tel"
+                    inputmode="tel"
+                    autocomplete="tel"
+                    maxlength="20"
+                    placeholder="0812 3456 7890"
+                    hint="Opsional. Dipakai kurir saat pengiriman."
+                    :error="
+                        form.errors.phone_number ??
+                        (phoneTouched
+                            ? (phoneValidationError ?? undefined)
+                            : undefined)
+                    "
+                    @blur="phoneTouched = true"
+                />
+
+                <div
+                    class="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center"
+                >
+                    <AuthSubmitButton
+                        class="sm:w-auto sm:px-8"
+                        label="Simpan"
+                        :enabled="canSubmit"
+                        :processing="form.processing"
+                    />
+                    <p
+                        v-if="form.recentlySuccessful"
+                        role="status"
+                        class="text-sm text-om-success"
+                    >
+                        Tersimpan
+                    </p>
+                </div>
+            </form>
+        </section>
+
+        <section
+            aria-labelledby="delete-account-heading"
+            class="mt-6 border-t border-border pt-6 lg:mt-8 lg:pt-8"
         >
-            Hapus akun
-        </button>
+            <h2
+                id="delete-account-heading"
+                class="text-base font-semibold text-foreground"
+            >
+                Hapus akun
+            </h2>
+            <p class="mt-1 text-sm text-muted-foreground">
+                Hapus akun dan seluruh datanya secara permanen.
+            </p>
+            <Button
+                type="button"
+                variant="outline"
+                size="xl"
+                class="mt-4 w-full border-om-sale-text/30 text-om-sale-text hover:bg-om-sale-soft hover:text-om-sale-text sm:w-auto"
+                @click="openDelete"
+            >
+                Hapus akun
+            </Button>
+        </section>
     </div>
 
     <Dialog v-model:open="deleteOpen">
-        <DialogContent class="sm:max-w-lg">
-            <DialogTitle>Hapus akun?</DialogTitle>
-            <p class="mt-2 text-sm text-muted-foreground">
-                Setelah dihapus, semua data tidak bisa dikembalikan. Masukkan
-                password untuk konfirmasi.
-            </p>
-            <form
-                class="mt-5 flex flex-col gap-4"
-                @submit.prevent="confirmDelete"
-            >
+        <DialogContent class="sm:max-w-md">
+            <div class="flex flex-col gap-2">
+                <DialogTitle class="text-base font-semibold">
+                    Hapus akun?
+                </DialogTitle>
+                <p class="text-sm text-muted-foreground">
+                    Setelah dihapus, semua data tidak bisa dikembalikan.
+                    Masukkan kata sandi untuk konfirmasi.
+                </p>
+            </div>
+            <form class="flex flex-col gap-4" @submit.prevent="confirmDelete">
                 <AuthPasswordField
                     id="delete_password"
                     v-model="deleteForm.password"
-                    label="Password"
+                    label="Kata sandi"
                     autocomplete="current-password"
-                    placeholder="Masukkan passwordmu"
                     :error="deleteForm.errors.password"
                 />
                 <p
@@ -238,21 +256,25 @@ function confirmDelete(): void {
                 >
                     {{ deleteAccountError }}
                 </p>
-                <div class="flex justify-end gap-2">
-                    <button
+                <div class="mt-2 flex gap-3 sm:justify-end">
+                    <Button
                         type="button"
-                        class="om-action-muted px-3"
+                        variant="outline"
+                        size="xl"
+                        class="flex-1 sm:flex-none"
                         @click="deleteOpen = false"
                     >
                         Batal
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                         type="submit"
-                        class="inline-flex h-11 items-center rounded-md bg-destructive px-4 text-sm font-medium text-white disabled:opacity-50"
+                        variant="destructive"
+                        size="xl"
+                        class="flex-1 sm:flex-none"
                         :disabled="!canDelete"
                     >
                         Hapus akun
-                    </button>
+                    </Button>
                 </div>
             </form>
         </DialogContent>

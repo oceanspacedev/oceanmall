@@ -6,9 +6,9 @@ import { send } from '@/routes/verification';
 
 defineOptions({
     layout: {
-        title: 'Verifikasi Email',
+        title: 'Verifikasi email',
         description:
-            'Cek inbox emailmu dan klik link verifikasi yang kami kirim.',
+            'Buka email dari kami dan ketuk tautan verifikasi di dalamnya.',
         illustration: 'intro-delivery',
         brandTitle: 'Pastikan info pesanan sampai ke emailmu',
         brandSubtitle:
@@ -22,19 +22,19 @@ defineProps<{
 </script>
 
 <template>
-    <Head title="Verifikasi Email" />
+    <Head title="Verifikasi email" />
 
     <div
         v-if="status === 'verification-link-sent'"
-        class="mb-5 rounded-xl bg-om-success-soft px-3.5 py-3 text-sm font-medium text-om-success"
+        class="mb-4 rounded-md bg-om-success-soft px-4 py-3 text-sm text-om-success"
     >
-        Link verifikasi baru sudah dikirim ke emailmu.
+        Tautan verifikasi baru sudah dikirim ke emailmu.
     </div>
 
     <Form
         v-bind="send.form()"
         v-slot="{ processing }"
-        class="flex flex-col gap-4"
+        class="flex flex-col gap-2"
     >
         <AuthSubmitButton
             label="Kirim ulang email verifikasi"
@@ -44,7 +44,7 @@ defineProps<{
 
         <Link
             :href="dashboard.url()"
-            class="cursor-pointer py-2 text-center text-sm font-medium text-om-navy"
+            class="om-action-primary mt-2 inline-flex h-11 items-center justify-center"
         >
             Lanjut ke akun dulu
         </Link>
@@ -53,7 +53,7 @@ defineProps<{
             :href="logout.url()"
             method="post"
             as="button"
-            class="cursor-pointer py-2 text-center text-sm font-semibold text-om-navy"
+            class="om-action-muted inline-flex h-11 cursor-pointer items-center justify-center"
         >
             Keluar
         </Link>

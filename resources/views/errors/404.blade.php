@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Halaman tidak ditemukan — {{ config('app.name', 'OceanMall') }}</title>
+        <title>Halaman tidak ditemukan - {{ config('app.name', 'OceanMall') }}</title>
         <meta name="robots" content="noindex" />
         <link rel="icon" type="image/png" href="{{ asset('/images/logo-icon.png') }}" />
         <link rel="apple-touch-icon" href="{{ asset('/images/logo-icon.png') }}" />
@@ -16,16 +16,16 @@
             the storefront header and tokens (resources/css/app.css, store-header.vue).
         --}}
         <style>
+            /* Values from resources/css/app.css: colours, text 12/14/16/20/24, weights 400/500/600, 44 px controls. */
             :root {
                 color-scheme: light;
                 --navy: #0a2a6b;
                 --navy-hover: #0b3a8f;
-                --text: #18181b;
-                --text-2: #52525b;
-                --muted: #71717a;
-                --line: #ededed;
-                --line-strong: #e4e4e7;
-                --surface: #fafafa;
+                --foreground: #111827;
+                --muted-foreground: #616875;
+                --muted: #f3f4f6;
+                --border: #e5e7eb;
+                --input: #d4d7de;
             }
             * {
                 box-sizing: border-box;
@@ -36,8 +36,10 @@
                 display: flex;
                 flex-direction: column;
                 background: #ffffff;
-                color: var(--text);
+                color: var(--foreground);
                 font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+                font-size: 14px;
+                line-height: 20px;
                 -webkit-font-smoothing: antialiased;
             }
             a {
@@ -53,34 +55,35 @@
                 background: var(--navy);
                 color: rgba(255, 255, 255, 0.8);
                 font-size: 11px;
+                line-height: 14px;
                 font-weight: 500;
             }
             .utility-inner {
                 max-width: 80rem;
                 height: 28px;
                 margin: 0 auto;
-                padding: 0 1.5rem;
+                padding: 0 24px;
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                gap: 1.5rem;
+                gap: 24px;
             }
             .utility a {
-                color: rgba(255, 255, 255, 0.95);
+                color: #ffffff;
             }
             .bar {
-                border-bottom: 1px solid var(--line);
+                border-bottom: 1px solid var(--border);
                 background: #ffffff;
             }
             .bar-inner {
                 max-width: 80rem;
                 height: 60px;
                 margin: 0 auto;
-                padding: 0 1.25rem;
+                padding: 0 16px;
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                gap: 1rem;
+                gap: 16px;
             }
             .brand {
                 display: inline-flex;
@@ -93,23 +96,25 @@
                 object-fit: contain;
             }
             .wordmark {
-                font-size: 1.3125rem;
+                font-size: 20px;
                 line-height: 1;
                 letter-spacing: -0.03em;
             }
             .wordmark b {
-                font-weight: 800;
+                font-weight: 600;
                 color: var(--navy);
             }
             .wordmark span {
                 font-weight: 500;
-                color: var(--muted);
+                color: var(--muted-foreground);
             }
             .nav-link {
-                font-size: 13px;
+                display: inline-flex;
+                align-items: center;
+                height: 44px;
                 font-weight: 500;
-                color: var(--text-2);
-                transition: color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+                color: var(--muted-foreground);
+                transition: color 150ms ease;
             }
             .nav-link:hover {
                 color: var(--navy);
@@ -119,116 +124,99 @@
                 width: 100%;
                 max-width: 40rem;
                 margin: 0 auto;
-                padding: 3rem 1.25rem 4rem;
+                padding: 32px 16px 48px;
             }
             .illustration {
                 display: block;
                 width: 160px;
                 height: 120px;
-                margin: 0 0 1.25rem;
+                margin: 0 0 24px;
                 object-fit: contain;
             }
-            .code {
-                margin: 0;
-                font-size: 13px;
-                font-weight: 500;
-                color: var(--navy);
-                font-variant-numeric: tabular-nums;
-            }
             h1 {
-                margin: 0.5rem 0 0;
-                font-size: clamp(1.5rem, 3vw, 2rem);
-                line-height: 1.2;
+                margin: 0;
+                font-size: 24px;
+                line-height: 32px;
                 font-weight: 600;
-                letter-spacing: -0.025em;
-                color: var(--text);
+                color: var(--foreground);
             }
             .lead {
-                margin: 0.75rem 0 0;
+                margin: 8px 0 0;
                 max-width: 52ch;
-                font-size: 15px;
-                line-height: 1.6;
-                color: var(--text-2);
+                color: var(--muted-foreground);
             }
             form {
-                margin-top: 1.75rem;
+                margin-top: 24px;
             }
             .search {
                 display: flex;
                 align-items: center;
                 height: 44px;
-                border: 1px solid var(--line-strong);
+                border: 1px solid var(--input);
                 border-radius: 8px;
-                background: var(--surface);
-                transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1);
+                background: #ffffff;
+                transition: border-color 150ms ease, box-shadow 150ms ease;
             }
             .search:focus-within {
                 border-color: var(--navy);
-                background: #ffffff;
-                box-shadow: 0 0 0 3px rgba(10, 42, 107, 0.1);
+                box-shadow: 0 0 0 2px rgba(10, 42, 107, 0.2);
             }
             .search svg {
                 flex: none;
-                margin-left: 14px;
-                color: var(--muted);
+                margin-left: 12px;
+                color: var(--muted-foreground);
             }
             .search input {
                 flex: 1;
                 min-width: 0;
                 height: 100%;
-                padding: 0 10px;
+                padding: 0 8px;
                 border: 0;
                 background: transparent;
                 font: inherit;
-                font-size: 14px;
-                color: var(--text);
+                font-size: 16px;
+                color: var(--foreground);
                 outline: none;
             }
             .search input::placeholder {
-                color: var(--muted);
+                color: var(--muted-foreground);
             }
             .search input::-webkit-search-cancel-button {
                 display: none;
             }
             .search button {
-                height: 32px;
-                margin-right: 6px;
-                padding: 0 12px;
+                align-self: stretch;
+                padding: 0 16px;
                 border: 0;
-                border-radius: 6px;
+                border-left: 1px solid var(--border);
+                border-radius: 0 8px 8px 0;
                 background: transparent;
                 font: inherit;
-                font-size: 12px;
-                font-weight: 600;
-                color: var(--muted);
+                font-weight: 500;
+                color: var(--navy);
                 cursor: pointer;
-                transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+                transition: background-color 150ms ease;
             }
             .search button:hover {
-                background: #f4f4f5;
-                color: var(--navy);
-            }
-            hr {
-                margin: 1.75rem 0;
-                border: 0;
-                border-top: 1px dashed var(--line-strong);
+                background: var(--muted);
             }
             .actions {
                 display: flex;
-                flex-wrap: wrap;
-                gap: 0.75rem;
+                gap: 12px;
+                margin-top: 16px;
             }
             .btn {
+                flex: 1;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
                 height: 44px;
-                padding: 0 1.25rem;
+                padding: 0 20px;
                 border-radius: 8px;
                 border: 1px solid transparent;
-                font-size: 13px;
-                font-weight: 600;
-                transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+                font-weight: 500;
+                white-space: nowrap;
+                transition: background-color 150ms ease, border-color 150ms ease;
             }
             .btn-primary {
                 background: var(--navy);
@@ -239,34 +227,42 @@
             }
             .btn-secondary {
                 background: #ffffff;
-                border-color: var(--line-strong);
-                color: var(--text);
+                border-color: var(--input);
+                color: var(--foreground);
             }
             .btn-secondary:hover {
-                background: #f4f4f5;
-                border-color: #d4d4d8;
+                background: var(--muted);
             }
             footer {
-                border-top: 1px solid var(--line);
+                border-top: 1px solid var(--border);
             }
             .footer-inner {
                 max-width: 80rem;
                 margin: 0 auto;
-                padding: 1.25rem 1.25rem;
+                padding: 16px;
                 display: flex;
                 flex-wrap: wrap;
                 align-items: center;
                 justify-content: space-between;
-                gap: 0.5rem 1.5rem;
+                gap: 8px 24px;
                 font-size: 12px;
-                color: var(--muted);
+                line-height: 16px;
+                color: var(--muted-foreground);
             }
             .footer-inner nav {
                 display: flex;
-                gap: 1rem;
+                gap: 16px;
             }
             .footer-inner a:hover {
                 color: var(--navy);
+            }
+            @media (min-width: 640px) {
+                .btn {
+                    flex: none;
+                }
+                .search input {
+                    font-size: 14px;
+                }
             }
             @media (min-width: 768px) {
                 .utility {
@@ -274,13 +270,13 @@
                 }
                 .bar-inner {
                     height: 64px;
-                    padding: 0 1.5rem;
+                    padding: 0 24px;
                 }
                 main {
-                    padding: 4rem 1.5rem 5rem;
+                    padding: 64px 24px 80px;
                 }
                 .footer-inner {
-                    padding: 1.25rem 1.5rem;
+                    padding: 16px 24px;
                 }
             }
         </style>
@@ -305,7 +301,6 @@
         <main>
             <section aria-labelledby="not-found-title">
                 <img src="{{ asset('images/illustrations/load-error.svg') }}" alt="" width="160" height="120" class="illustration" aria-hidden="true" />
-                <p class="code">Error 404</p>
                 <h1 id="not-found-title">Halaman atau produk tidak ditemukan</h1>
                 <p class="lead">Tautan yang kamu buka mungkin sudah dipindahkan, produk sedang tidak tersedia, atau alamat halaman keliru.</p>
 
@@ -313,12 +308,10 @@
                     <label for="not-found-search" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Cari produk</label>
                     <div class="search">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                        <input id="not-found-search" type="search" name="q" placeholder="Cari produk atau brand…" autocomplete="off" />
+                        <input id="not-found-search" type="search" name="q" placeholder="Cari produk atau brand" autocomplete="off" />
                         <button type="submit">Cari</button>
                     </div>
                 </form>
-
-                <hr />
 
                 <div class="actions">
                     <a href="{{ url('/') }}" class="btn btn-primary">Kembali ke beranda</a>

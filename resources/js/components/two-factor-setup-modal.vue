@@ -46,9 +46,8 @@ const pinInputContainerRef = useTemplateRef('pinInputContainerRef');
 const modalConfig = computed<TwoFactorConfigContent>(() => {
     if (props.twoFactorEnabled) {
         return {
-            title: '2FA aktif',
-            description:
-                'Autentikasi dua faktor sudah aktif. Simpan kode pemulihanmu di tempat aman.',
+            title: 'Autentikasi dua faktor aktif',
+            description: 'Simpan kode pemulihanmu di tempat aman.',
             buttonText: 'Tutup',
         };
     }
@@ -62,9 +61,9 @@ const modalConfig = computed<TwoFactorConfigContent>(() => {
     }
 
     return {
-        title: 'Aktifkan 2FA',
+        title: 'Aktifkan autentikasi dua faktor',
         description:
-            'Scan QR code atau masukkan kunci setup di aplikasi autentikator.',
+            'Pindai kode QR dengan aplikasi autentikator, atau masukkan kuncinya secara manual.',
         buttonText: 'Lanjut',
     };
 });
@@ -114,8 +113,8 @@ watch(
 <template>
     <Dialog :open="isOpen" @update:open="isOpen = $event">
         <DialogContent class="sm:max-w-md">
-            <DialogHeader class="flex flex-col gap-1.5 text-left">
-                <DialogTitle class="text-base font-medium text-foreground">
+            <DialogHeader class="flex flex-col gap-2 text-left">
+                <DialogTitle class="text-base font-semibold text-foreground">
                     {{ modalConfig.title }}
                 </DialogTitle>
                 <DialogDescription
@@ -160,7 +159,7 @@ watch(
                             <span
                                 class="relative bg-background px-2 text-xs text-muted-foreground"
                             >
-                                atau masukkan kode manual
+                                atau masukkan kunci ini
                             </span>
                         </div>
 
@@ -184,6 +183,9 @@ watch(
                                     type="button"
                                     variant="ghost"
                                     class="h-11 shrink-0 rounded-none border-l border-border px-3"
+                                    :aria-label="
+                                        copied ? 'Kunci disalin' : 'Salin kunci'
+                                    "
                                     @click="copy(manualSetupKey || '')"
                                 >
                                     <Check
@@ -202,7 +204,7 @@ watch(
                         v-bind="confirm.form()"
                         error-bag="confirmTwoFactorAuthentication"
                         reset-on-error
-                        class="flex flex-col gap-3.5"
+                        class="flex flex-col gap-4"
                         @finish="code = ''"
                         @success="isOpen = false"
                         v-slot="{ errors: formErrors, processing }"
@@ -211,7 +213,7 @@ watch(
 
                         <div
                             ref="pinInputContainerRef"
-                            class="flex flex-col items-center gap-3 py-1"
+                            class="flex flex-col items-center gap-3"
                         >
                             <InputOTP
                                 id="otp"
@@ -231,7 +233,7 @@ watch(
                             <InputError :message="formErrors?.code" />
                         </div>
 
-                        <div class="flex gap-2">
+                        <div class="mt-2 flex gap-3">
                             <Button
                                 type="button"
                                 variant="outline"
@@ -243,7 +245,7 @@ watch(
                                 Kembali
                             </Button>
                             <AuthSubmitButton
-                                class="!w-auto flex-1"
+                                class="w-auto flex-1"
                                 label="Konfirmasi"
                                 :enabled="canConfirmCode"
                                 :processing="processing"

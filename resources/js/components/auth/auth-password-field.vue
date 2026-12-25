@@ -17,11 +17,12 @@ const props = defineProps<{
     required?: boolean;
     passwordrules?: string;
     showMinimum?: boolean;
+    hint?: string;
 }>();
 
 const hint = computed(() => {
     if (!props.showMinimum) {
-        return undefined;
+        return props.hint;
     }
 
     const rules = props.passwordrules ?? '';
@@ -67,12 +68,7 @@ const fallthrough = computed(() => {
     return copy;
 });
 
-const inputClass = computed(() =>
-    cn(
-        'h-11 pr-10',
-        attrs.class as string,
-    ),
-);
+const inputClass = computed(() => cn('h-11 pr-10', attrs.class as string));
 </script>
 
 <template>
@@ -104,7 +100,7 @@ const inputClass = computed(() =>
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                class="absolute inset-y-0 right-1 my-auto text-primary"
+                class="absolute inset-y-0 right-1 my-auto text-muted-foreground"
                 :aria-label="
                     showPassword
                         ? 'Sembunyikan kata sandi'
@@ -117,11 +113,7 @@ const inputClass = computed(() =>
                 <Eye v-else />
             </Button>
         </div>
-        <p
-            v-if="hint"
-            :id="`${id}-hint`"
-            class="text-xs text-muted-foreground"
-        >
+        <p v-if="hint" :id="`${id}-hint`" class="text-xs text-muted-foreground">
             {{ hint }}
         </p>
         <InputError :message="error" />

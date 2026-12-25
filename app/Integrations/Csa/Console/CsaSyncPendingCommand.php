@@ -127,10 +127,10 @@ final class CsaSyncPendingCommand extends Command
             if ($trigger === 'on_created') {
                 // Only bso_x supports unpaid sales orders; bjual_x still requires paid orders.
                 if ($settings->apiType() !== CsaSyncRecord::API_BSO) {
-                    $query->where('payment_status', PaymentStatus::Paid->value);
+                    $query->whereIn('payment_status', [PaymentStatus::Paid->value, PaymentStatus::PartiallyRefunded->value]);
                 }
             } else {
-                $query->where('payment_status', PaymentStatus::Paid->value);
+                $query->whereIn('payment_status', [PaymentStatus::Paid->value, PaymentStatus::PartiallyRefunded->value]);
 
                 if ($trigger === 'on_completed') {
                     $query->where('status', OrderStatus::Completed->value);

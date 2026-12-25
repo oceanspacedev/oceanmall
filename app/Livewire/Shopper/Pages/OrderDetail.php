@@ -263,14 +263,14 @@ final class OrderDetail extends ShopperOrderDetail
         if (! $this->hasProviderShipments()) {
             return $action->visible(
                 fn (): bool => $this->order->isProcessing()
-                    && $this->order->isPaid()
+                    && OrderRefunds::holdsMoney($this->order)
                     && ! $this->hasOnlyCancelledShipmentsWithoutManualLabel(),
             );
         }
 
         return $action
             ->visible(fn (): bool => $this->order->isProcessing()
-                && $this->order->isPaid()
+                && OrderRefunds::holdsMoney($this->order)
                 && $this->allShipmentsDelivered())
             ->action(function (): void {
                 if (! $this->allShipmentsDelivered()) {

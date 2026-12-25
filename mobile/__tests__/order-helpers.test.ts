@@ -118,6 +118,19 @@ describe('order-helpers: shipment tracking & Indonesian status labels', () => {
 });
 
 describe('order-helpers: canConfirmOrderReceived & superseded reshipped parcels', () => {
+  it('lets the buyer of a partly refunded order confirm the parcel that did ship', () => {
+    const order = {
+      status: 'processing',
+      payment_status: 'partially_refunded',
+      shipping_status: 'shipped',
+      is_cod: false,
+      shipments: [{ id: 1, status: 'in_transit', is_superseded: false, awb: 'RESI-1' }],
+    };
+
+    assert.equal(canConfirmOrderReceived(order), true);
+    assert.equal(canConfirmOrderReceived({ ...order, payment_status: 'refunded' }), false);
+  });
+
   it('allows confirmation when a superseded returned or delivery_failed parcel has an active reshipped parcel with AWB', () => {
     assert.equal(
       canConfirmOrderReceived({

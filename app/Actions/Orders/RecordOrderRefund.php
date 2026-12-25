@@ -92,7 +92,7 @@ final class RecordOrderRefund
                 ));
             }
 
-            self::refuseRepeated($lockedOrder, $amount, $reference, $returnRequestId, $dispute);
+            self::refuseRepeated($lockedOrder, $reference, $returnRequestId, $dispute);
 
             $txReference = $reference ? trim($reference) : ('refund-'.$lockedOrder->number.'-'.now()->timestamp);
             $gatewayTx = null;
@@ -225,14 +225,14 @@ final class RecordOrderRefund
     }
 
     /**
-     * One transfer is one refund: the same reference and amount entered twice
-     * is a form sent twice, not a second payout, also when the first one was
-     * tied to a return since. Only two different returns may share a
-     * transfer: staff pay them out in one go and record each part.
+     * One transfer is one refund: its reference entered again is a form sent
+     * twice, or the same payout in other parts, never more money. Only two
+     * different returns may share a transfer: staff pay them out in one go
+     * and record each part.
      *
      * @throws RuntimeException
      */
-    private static function refuseRepeated(Order $order, int $amount, ?string $reference, ?int $returnRequestId, ?PaymentDispute $dispute): void
+    private static function refuseRepeated(Order $order, ?string $reference, ?int $returnRequestId, ?PaymentDispute $dispute): void
     {
         $key = ClaimBankTransfer::key((string) $reference);
 
@@ -243,7 +243,6 @@ final class RecordOrderRefund
         $repeated = OrderRefund::query()
             ->where('order_id', $order->id)
             ->where('status', OrderRefundStatus::Refunded->value)
-            ->where('amount', $amount)
             ->when($returnRequestId !== null, static fn (Builder $query): Builder => $query
                 ->where(static fn (Builder $query): Builder => $query->whereNull('return_request_id')->orWhere('return_request_id', $returnRequestId)))
             ->where('payment_dispute_id', $dispute?->id)
@@ -251,7 +250,7 @@ final class RecordOrderRefund
             ->contains(static fn (?string $recorded): bool => ClaimBankTransfer::key((string) $recorded) === $key);
 
         if ($repeated) {
-            throw new RuntimeException(sprintf('Refund dengan referensi %s dan nominal yang sama sudah dicatat untuk pesanan ini.', trim((string) $reference)));
+            throw new RuntimeException(sprintf('Transfer dengan referensi %s sudah dicatat sebagai refund pesanan ini. Satu transfer dicatat satu kali.', trim((string) $reference)));
         }
     }
 }

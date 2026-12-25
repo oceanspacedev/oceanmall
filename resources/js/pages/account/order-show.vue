@@ -390,7 +390,8 @@ const canConfirmReceived = computed(() => {
         props.order.status !== 'cancelled' &&
         props.order.status !== 'completed' &&
         props.order.shipping_status !== 'delivered' &&
-        (props.order.payment_status === 'paid' || Boolean(props.isCod)) &&
+        (['paid', 'partially_refunded'].includes(props.order.payment_status) ||
+            Boolean(props.isCod)) &&
         live.length > 0 &&
         live.some(
             (shipment) => shipment.status.toLowerCase() !== 'delivered',
@@ -404,6 +405,12 @@ const canConfirmReceived = computed(() => {
         )
     );
 });
+
+function missingResi(shipment: Shipment): string {
+    return shipment.status.toLowerCase() === 'cancelled'
+        ? '-'
+        : 'Label menunggu';
+}
 
 function trackShipment(shipment: Shipment): void {
     trackingShipmentId.value = shipment.id;
@@ -1329,7 +1336,7 @@ function submitReturn(): void {
                     <div>
                         <dt class="text-muted-foreground">AWB</dt>
                         <dd class="mt-1 text-[var(--om-navy)]">
-                            {{ shipment.awb ?? 'Label menunggu' }}
+                            {{ shipment.awb ?? missingResi(shipment) }}
                         </dd>
                     </div>
                     <div>
@@ -1338,7 +1345,7 @@ function submitReturn(): void {
                             {{
                                 shipment.tracking_number ??
                                 shipment.awb ??
-                                'Label menunggu'
+                                missingResi(shipment)
                             }}
                         </dd>
                     </div>

@@ -8,12 +8,13 @@ use App\Actions\Shipping\DispatchShipmentFulfillment;
 use App\Models\OrderShipment;
 use App\Support\OrderPaymentType;
 use Illuminate\Support\Facades\DB;
-use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
 
 /**
  * A shipment created for an already-paid order (allocation override, lazy
- * EnsureOrderShipments) is handed to its provider straight away.
+ * EnsureOrderShipments) is handed to its provider straight away. Not one of a
+ * partly refunded order: what was refunded may be in it, so staff book it.
  */
 final class OrderShipmentObserver
 {
@@ -25,8 +26,7 @@ final class OrderShipmentObserver
 
         $order = $shipment->order;
         if (! $order instanceof Order
-            || ! OrderPaymentType::canFulfill($order)
-            || in_array($order->status, [OrderStatus::Cancelled, OrderStatus::Completed, OrderStatus::Archived], true)) {
+            || ! self::booksItself($order)) {
             return;
         }
 
@@ -40,8 +40,7 @@ final class OrderShipmentObserver
 
             $freshOrder = $fresh->order;
             if (! $freshOrder instanceof Order
-                || ! OrderPaymentType::canFulfill($freshOrder)
-                || in_array($freshOrder->status, [OrderStatus::Cancelled, OrderStatus::Completed, OrderStatus::Archived], true)) {
+                || ! self::booksItself($freshOrder)) {
                 return;
             }
 
@@ -51,5 +50,10 @@ final class OrderShipmentObserver
                 $dispatcher->dispatchOne($shipmentId);
             }
         });
+    }
+
+    private static function booksItself(Order $order): bool
+    {
+        return OrderPaymentType::canFulfill($order) && $order->payment_status !== PaymentStatus::PartiallyRefunded;
     }
 }

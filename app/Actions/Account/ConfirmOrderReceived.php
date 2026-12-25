@@ -34,6 +34,14 @@ final readonly class ConfirmOrderReceived
             // through RTS/reship first.
             $live = ParcelHandover::live($shipments);
 
+            // Also when its parcel arrived after all: completed, it would no longer
+            // owe the buyer the refund.
+            if ($locked->status === OrderStatus::Cancelled || $locked->cancelled_at !== null) {
+                throw ValidationException::withMessages([
+                    'received' => __('This order was cancelled and cannot be confirmed as received.'),
+                ]);
+            }
+
             if ($locked->shipping_status === ShippingStatus::Delivered) {
                 if (OrderRefunds::holdsMoney($locked) && $locked->status !== OrderStatus::Completed) {
                     self::refuseUncollected($live);
@@ -42,12 +50,6 @@ final readonly class ConfirmOrderReceived
                 }
 
                 return $locked;
-            }
-
-            if ($locked->status === OrderStatus::Cancelled) {
-                throw ValidationException::withMessages([
-                    'received' => __('This order was cancelled and cannot be confirmed as received.'),
-                ]);
             }
 
             $isPaid = OrderRefunds::holdsMoney($locked);

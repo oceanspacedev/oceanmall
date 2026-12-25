@@ -346,7 +346,9 @@ Catatan aturan bisnis: pelunasan COD tidak masuk `payment_claims` (satu setoran 
 
 Tanda baca tidak lagi dihitung dalam referensi mutasi: `QA.ADMINA.MUT.0001` dan `QA-ADMINA-MUT-0001` adalah satu mutasi (`ClaimBankTransfer::key()`). Migrasi ini mengklaim ulang referensi setiap transfer yang sudah dikonfirmasi dalam bentuk tanpa tanda baca.
 
-**Boleh rolling deploy** (tidak perlu stop-the-world): kode baru juga mengklaim bentuk lama (hanya spasi dibuang), sehingga konfirmasi dari worker rilis lama tetap menolak referensi yang sama. Setelah semua worker lama berhenti, jalankan ulang backfill sekali agar transfer yang dikonfirmasi worker lama selama jendela deploy ikut terklaim tanpa tanda baca:
+**Tidak boleh rolling deploy.** Rilis lama hanya mengklaim bentuk lama (tanda baca ikut dihitung). Selama kedua rilis berjalan bersamaan, `QA-ADMINA-MUT-0001` di rilis lama dan `QA.ADMINA.MUT.0001` di rilis baru melunasi dua pesanan dengan satu mutasi. Pakai urutan yang sama dengan bagian B: hentikan semua HTTP dan queue worker lama, jalankan `php artisan migrate --force`, lalu jalankan worker baru.
+
+Jika rilis lama sempat mengonfirmasi transfer setelah migrasi, jalankan ulang backfill (idempoten):
 
 ```bash
 php artisan tinker --execute="(require database_path('migrations/2026_12_25_000100_claim_bank_references_without_punctuation.php'))->up();"

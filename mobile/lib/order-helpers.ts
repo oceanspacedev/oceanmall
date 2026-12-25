@@ -60,7 +60,7 @@ export function canConfirmOrderReceived(
     return false;
   }
 
-  if (order.payment_status !== 'paid' && !order.is_cod) {
+  if (!['paid', 'partially_refunded'].includes(order.payment_status) && !order.is_cod) {
     return false;
   }
 

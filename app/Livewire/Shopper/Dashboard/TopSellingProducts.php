@@ -23,7 +23,7 @@ final class TopSellingProducts extends Component
         $rows = DB::table($itemsTable)
             ->join($ordersTable, "{$ordersTable}.id", '=', "{$itemsTable}.order_id")
             ->whereNull("{$ordersTable}.deleted_at")
-            ->where("{$ordersTable}.payment_status", PaymentStatus::Paid->value)
+            ->whereIn("{$ordersTable}.payment_status", [PaymentStatus::Paid->value, PaymentStatus::PartiallyRefunded->value])
             ->where("{$ordersTable}.status", '!=', OrderStatus::Cancelled->value)
             ->selectRaw("{$itemsTable}.name as name, {$itemsTable}.sku as sku, SUM({$itemsTable}.quantity) as total_qty, SUM({$itemsTable}.unit_price_amount * {$itemsTable}.quantity) as total_sales")
             ->groupBy("{$itemsTable}.name", "{$itemsTable}.sku")

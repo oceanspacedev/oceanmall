@@ -51,6 +51,21 @@ final class OrderIndexSearchTest extends TestCase
             ->assertCanNotSeeTableRecords([$other]);
     }
 
+    public function test_an_underscore_in_an_email_is_an_underscore(): void
+    {
+        $this->configureShopperCpanel();
+        Role::query()->firstOrCreate(['name' => config('shopper.admin.roles.admin'), 'guard_name' => 'web']);
+        $admin = User::factory()->create()->assignRole(config('shopper.admin.roles.admin'));
+        $wanted = $this->orderOf(User::factory()->create(['email' => 'adi_gudang@example.com']));
+        $other = $this->orderOf(User::factory()->create(['email' => 'adixgudang@example.com']));
+
+        Livewire::actingAs($admin)
+            ->test(OrderIndex::class)
+            ->searchTable('adi_gudang@example.com')
+            ->assertCanSeeTableRecords([$wanted])
+            ->assertCanNotSeeTableRecords([$other]);
+    }
+
     private function orderOf(User $customer): Order
     {
         $order = Order::factory()->create([

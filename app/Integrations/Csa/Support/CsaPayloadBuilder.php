@@ -9,13 +9,13 @@ use App\Integrations\Csa\Models\CsaSyncRecord;
 use App\Models\OrderReturnRequest;
 use App\Models\OrderShipment;
 use App\Shipping\ShipmentMetadata;
+use App\Support\OrderRefunds;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
-use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
@@ -212,7 +212,7 @@ final readonly class CsaPayloadBuilder
         ];
 
         // On bso_x, paymentInfo is optional (only included when payment / DP exists).
-        if ($order->payment_status === PaymentStatus::Paid) {
+        if (OrderRefunds::tookPayment($order)) {
             $bankCode = $this->requireBankCode($order);
             $expectedPayment = $ctx['items_net'] - $ctx['header_discount'] + $ctx['nadj'] + $ctx['nadj2'];
 

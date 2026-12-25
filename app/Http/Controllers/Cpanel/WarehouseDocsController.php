@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Cpanel;
 use App\Http\Controllers\Controller;
 use App\Models\OrderShipment;
 use App\Shipping\ParcelHandover;
+use App\Shipping\ShipmentMetadata;
 use App\Support\OrderDocumentPdf;
 use App\Support\OrderPaymentType;
 use App\Support\OrderShipmentOpsPresenter;
@@ -16,6 +17,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
+use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
 
 /**
@@ -164,7 +166,8 @@ final class WarehouseDocsController extends Controller
      * Goods to pick, per warehouse holding a live parcel the courier has not
      * collected (ParcelHandover). Goods no live parcel covers are listed under
      * "Gudang belum ditentukan", less the lines a collected Shopper shipment
-     * carried.
+     * carried and, once part of the order was refunded, those of a cancelled
+     * parcel.
      *
      * @param  Collection<int, Order>  $orders
      * @return list<array{inventory_id: int|null, name: string, items: list<array{name: string, sku: string, qty: int, orders: list<string>}>}>
@@ -184,7 +187,8 @@ final class WarehouseDocsController extends Controller
         foreach ($orders as $order) {
             $shipments = $shipmentsByOrder->get($order->id, new EloquentCollection);
             $live = ParcelHandover::live($shipments);
-            $stillHere = $this->handover->stillHere($order, $live, ParcelHandover::stale($shipments));
+            $stale = ParcelHandover::stale($shipments);
+            $stillHere = $this->handover->stillHere($order, $live, $stale);
 
             if ($stillHere === null) {
                 continue;
@@ -199,7 +203,13 @@ final class WarehouseDocsController extends Controller
                 $uncovered[$key] = ($uncovered[$key] ?? 0) + ($carried ? 0 : (int) $item->quantity);
             }
 
-            foreach ($live as $shipment) {
+            // A cancelled parcel of a partly refunded order: its goods may be what
+            // was refunded. Booked again, they are in a live parcel.
+            $covered = $order->payment_status === PaymentStatus::PartiallyRefunded
+                ? $live->concat($stale->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $shipments)))
+                : $live;
+
+            foreach ($covered as $shipment) {
                 foreach ($shipment->lines as $line) {
                     $key = $line->purchasable_type.':'.$line->purchasable_id;
 

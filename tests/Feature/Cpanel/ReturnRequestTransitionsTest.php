@@ -11,7 +11,9 @@ use App\Livewire\Shopper\OrderFinanceOpsPanel;
 use App\Livewire\Shopper\Pages\OrderReturns;
 use App\Models\OrderReturnRequest;
 use App\Models\User;
+use App\Support\OrderRefunds;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Livewire\Exceptions\MethodNotFoundException;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -234,5 +236,24 @@ final class ReturnRequestTransitionsTest extends TestCase
         $admin->assignRole(config('shopper.admin.roles.admin'));
 
         return $admin;
+    }
+
+    public function test_one_transfer_for_two_returns_is_not_recorded_again_as_their_sum(): void
+    {
+        Http::preventStrayRequests();
+        [$return] = $this->returnRequest(OrderReturnRequest::STATUS_RESTOCKED);
+        $return->update(['items' => [['order_item_id' => $return->items[0]['order_item_id'], 'qty' => 1]]]);
+        $second = $return->replicate();
+        $second->save();
+        $order = Order::findOrFail($return->order_id);
+        $admin = $this->admin();
+        $process = resolve(ProcessReturnRequest::class);
+        $process->refund($return, $admin, 50000, reference: 'FT12345');
+        $process->refund($second, $admin, 50000, reference: 'FT12345');
+        $this->assertSame(100000, OrderRefunds::of($order));
+        Livewire::actingAs($admin)->test(OrderFinanceOpsPanel::class, ['order' => $order->refresh()])
+            ->set('refundAmount', 100000)->set('refundMethod', 'manual_bank_transfer')->set('refundReference', 'FT12345')
+            ->set('refundReason', 'Retur')->call('recordRefund');
+        $this->assertSame(100000, OrderRefunds::of($order));
     }
 }

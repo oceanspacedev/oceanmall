@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Tests\Feature\QaRegression;
 
 use App\Actions\Orders\RecordOrderRefund;
+use App\Actions\Orders\RemitCodOrder;
+use App\Actions\Shipping\SyncOrderShippingFromShipments;
 use App\Livewire\Shopper\Dashboard\OperationalAlerts;
 use App\Livewire\Shopper\OrderFinanceOpsPanel;
 use App\Livewire\Shopper\Pages\OrderDetail;
+use App\Livewire\Shopper\SlideOvers\ShipmentAddEvent;
 use App\Models\OrderNote;
 use App\Models\OrderShipment;
+use App\Models\Product;
 use App\Models\User;
 use App\Support\OrderRefunds;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -20,14 +24,19 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Enum\ShipmentStatus;
+use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderItem;
 use Shopper\Core\Models\OrderRefund;
 use Shopper\Core\Models\OrderShipping;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Payment\Models\PaymentTransaction;
+use Shopper\Shipping\Facades\Shipping;
 use Spatie\Permission\Models\Role;
+use Tests\Feature\Shipping\AcmeShippingDriver;
 use Tests\TestCase;
 
 /**
@@ -256,5 +265,97 @@ final class CancelRefundTicketTest extends TestCase
             'shipping_status' => 'unfulfilled',
             'payment_method_id' => $method->id,
         ]);
+    }
+
+    public function test_an_archived_cancellation_is_not_an_overdue_shipment(): void
+    {
+        Http::preventStrayRequests();
+        $admin = $this->admin();
+        $order = $this->paidOrder(88900);
+        $order->forceFill(['paid_at' => now()->subDays(2)])->save();
+        Livewire::actingAs($admin)->test(OrderDetail::class, ['order' => $order])->callAction('cancelOrder');
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 30000, 'Sebagian', $admin, reference: 'TRF-1');
+        Livewire::actingAs($admin)->test(OrderDetail::class, ['order' => $order->refresh()])->callAction('archive');
+        $this->assertSame(OrderStatus::Archived, $order->refresh()->status);
+        $this->assertSame(58900, OrderRefunds::owed($order));
+        Livewire::actingAs($admin)->test(OperationalAlerts::class)->assertViewHas('overdueShipments', 0);
+    }
+
+    public function test_a_cancelled_order_whose_parcel_arrived_anyway_still_owes_the_refund(): void
+    {
+        Http::preventStrayRequests();
+        $admin = $this->admin();
+        $order = $this->paidOrder(88900);
+        $buyer = User::findOrFail($order->customer_id);
+        $shipment = OrderShipment::query()->create(['order_id' => $order->id, 'inventory_id' => Inventory::factory()->create()->id, 'status' => 'in_transit', 'awb' => 'A12345', 'cost' => 9000, 'driver' => 'manual']);
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 30000, 'Sebagian', $admin, reference: 'TRF-1');
+        Livewire::actingAs($admin)->test(OrderDetail::class, ['order' => $order->refresh()])->callAction('cancelOrder', data: ['parcel_with_courier' => true]);
+        $this->assertSame(OrderStatus::Cancelled, $order->refresh()->status);
+        $shipment->refresh()->forceFill(['status' => 'delivered'])->save();
+        resolve(SyncOrderShippingFromShipments::class)->handle($order);
+        $this->assertSame(ShippingStatus::Delivered, $order->refresh()->shipping_status);
+        $this->assertSame(OrderStatus::Cancelled, $order->status);
+        $this->assertSame(58900, OrderRefunds::owed($order));
+        $this->actingAs($buyer)->post(route('account.orders.confirm-received', $order))->assertSessionHasErrors('received');
+        $order->refresh();
+        $this->assertSame(['cancelled', 58900], [$order->status->value, OrderRefunds::owed($order)]);
+    }
+
+    public function test_a_partly_refunded_order_shipped_by_hand_is_completed(): void
+    {
+        Http::preventStrayRequests();
+        $admin = $this->admin();
+        $order = $this->paidOrder(88900);
+        Livewire::actingAs($admin)->test(OrderDetail::class, ['order' => $order])->assertActionVisible('markComplete');
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 30000, 'Sebagian', $admin, reference: 'TRF-1');
+        Livewire::actingAs($admin)->test(OrderDetail::class, ['order' => $order->refresh()])->assertActionVisible('markComplete');
+    }
+
+    public function test_a_manual_delivery_completes_a_partly_refunded_cod_order(): void
+    {
+        Http::preventStrayRequests();
+        $admin = $this->admin();
+        $order = $this->paidOrder(88900);
+        $order->paymentMethod->update(['slug' => 'cod', 'metadata' => ['payment_type' => 'cod']]);
+        $order->forceFill(['payment_status' => PaymentStatus::Pending, 'shipping_status' => 'shipped'])->save();
+        resolve(RemitCodOrder::class)->handle($order->fresh(), $admin, 'COD-123456');
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 30000, 'Sebagian', $admin, reference: 'TRF-1');
+        $shipping = OrderShipping::factory()->create(['order_id' => $order->id, 'tracking_number' => 'RESI-MANUAL-1', 'status' => ShipmentStatus::OutForDelivery]);
+        Livewire::actingAs($admin)->test(ShipmentAddEvent::class, ['shipment' => $shipping])
+            ->set('data.status', ShipmentStatus::Delivered->value)
+            ->set('data.occurred_at', now()->toDateTimeString())->call('save')->assertHasNoErrors();
+        $this->assertSame(ShipmentStatus::Delivered, $shipping->fresh()->status);
+        $this->assertSame(OrderStatus::Completed, $order->refresh()->status);
+    }
+
+    public function test_opening_a_partly_refunded_order_books_no_courier(): void
+    {
+        require_once base_path('tests/Feature/Shipping/ProviderDriverPipelineTest.php');
+        Http::preventStrayRequests();
+        $acme = new AcmeShippingDriver;
+        Shipping::extend('acme', static fn () => $acme);
+        config(['shopper.shipping.drivers.acme.enabled' => true, 'shopper.shipping.provider' => 'acme']);
+        $admin = $this->admin();
+        $order = $this->paidOrder(100000);
+        $order->forceFill(['metadata' => json_encode(['shipping' => ['courier_code' => 'acme', 'service_code' => 'REG']])])->save();
+        Inventory::factory()->create(['is_default' => true]);
+        $product = Product::factory()->standard()->create();
+        OrderItem::query()->create(['order_id' => $order->id, 'name' => 'Widget', 'sku' => 'WIDGET', 'product_type' => $product->getMorphClass(), 'product_id' => $product->id, 'quantity' => 2, 'unit_price_amount' => 50000]);
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 50000, '1x Widget stok habis', $admin, reference: 'TRF-1');
+        $this->assertSame(0, OrderShipment::count());
+        $this->actingAs($admin);
+
+        // The observer leaves the suite's own parcels alone.
+        $this->app['env'] = 'local';
+
+        try {
+            $this->get(route('shopper.orders.detail', $order))->assertOk();
+        } finally {
+            $this->app['env'] = 'testing';
+        }
+        $shipment = OrderShipment::sole();
+        $this->assertSame(2, (int) $shipment->lines->sole()->qty);
+        $this->assertNull($shipment->awb);
+        $this->assertSame([], $acme->fulfilled);
     }
 }

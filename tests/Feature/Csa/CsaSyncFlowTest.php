@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Csa;
 
+use App\Actions\Account\ConfirmOrderReceived;
+use App\Actions\Orders\RecordOrderRefund;
 use App\Integrations\Csa\Actions\CancelOrderInCsa;
 use App\Integrations\Csa\Actions\SyncOrderToCsa;
 use App\Integrations\Csa\Exceptions\CsaApiException;
@@ -618,5 +620,24 @@ final class CsaSyncFlowTest extends TestCase
                 DB::table(shopper_table('orders'))->whereIn('id', $ids)->delete();
             }
         }
+    }
+
+    public function test_a_partly_refunded_sale_still_names_its_payment(): void
+    {
+        Http::preventStrayRequests();
+        config(['csa.trigger' => 'on_completed', 'csa.api_type' => 'bso_x']);
+        resolve(CsaSettings::class)->flush();
+        Queue::fake([SyncOrderToCsaJob::class]);
+        $order = $this->createPaidOrder();
+        $order->forceFill(['shipping_status' => 'unfulfilled'])->save();
+        OrderShipment::sole()->forceFill(['status' => 'in_transit', 'awb' => '12345'])->save();
+        resolve(RecordOrderRefund::class)->handle($order, 5000, 'Ongkir', User::factory()->create(), reference: 'REF-123');
+        resolve(ConfirmOrderReceived::class)->handle($order->refresh());
+        $this->assertSame(OrderStatus::Completed, $order->refresh()->status);
+        Queue::assertPushed(SyncOrderToCsaJob::class);
+        Http::fake(['https://csa-core.example.invalid/api/bso_x' => Http::response(['result' => true, 'onsuccess' => ['csonum' => 'FAKE1']])]);
+        (new SyncOrderToCsaJob($order->id))->handle(resolve(SyncOrderToCsa::class));
+        $this->assertSame(CsaSyncRecord::STATUS_SYNCED, CsaSyncRecord::sole()->status);
+        $this->assertArrayHasKey('paymentInfo', CsaSyncRecord::sole()->request_payload);
     }
 }

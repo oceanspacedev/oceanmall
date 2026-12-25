@@ -32,10 +32,12 @@ class OrderIndex extends Index
                 'customer',
                 static function (Builder $customer) use ($search): void {
                     foreach (preg_split('/\s+/u', mb_strtolower(trim($search)), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+                        // "_" is common in an email address and any letter to LIKE.
+                        $word = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $word);
                         $customer->where(static fn (Builder $name): Builder => $name
-                            ->whereRaw('lower(first_name) like ?', ["%{$word}%"])
-                            ->orWhereRaw('lower(last_name) like ?', ["%{$word}%"])
-                            ->orWhereRaw('lower(email) like ?', ["%{$word}%"]));
+                            ->whereRaw('lower(first_name) like ? escape \'!\'', ["%{$word}%"])
+                            ->orWhereRaw('lower(last_name) like ? escape \'!\'', ["%{$word}%"])
+                            ->orWhereRaw('lower(email) like ? escape \'!\'', ["%{$word}%"]));
                     }
                 },
             ));

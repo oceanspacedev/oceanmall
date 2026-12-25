@@ -12,6 +12,7 @@ use App\Integrations\Csa\Models\CsaSyncRecord;
 use App\Integrations\Csa\Support\CsaPayloadBuilder;
 use App\Integrations\Csa\Support\CsaSettings;
 use App\Models\OrderReturnRequest;
+use App\Support\OrderRefunds;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
@@ -19,7 +20,6 @@ use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Shopper\Core\Enum\OrderStatus;
-use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
 use Throwable;
 
@@ -179,7 +179,7 @@ final class CsaOrderSync extends Component
 
         $splitWarehouses = $builder->splitWarehouseCodes($this->order);
         $canManage = Gate::allows('manage-order-fulfillment', $this->order);
-        $isPaid = $this->order->payment_status === PaymentStatus::Paid;
+        $isPaid = OrderRefunds::holdsMoney($this->order);
         $isCancelled = $this->order->status === OrderStatus::Cancelled;
         $canPush = $canManage
             && Csa::configured()

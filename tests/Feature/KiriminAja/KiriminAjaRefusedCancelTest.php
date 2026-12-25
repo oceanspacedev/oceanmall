@@ -51,7 +51,7 @@ final class KiriminAjaRefusedCancelTest extends TestCase
         $this->assertSame((int) $shipment->id, $job->orderShipmentId);
 
         // A queue worker serves no route, so the share that is still full does not stop it.
-        $this->app->instance('request', new Request);
+        $this->app->instance('request', Request::create(config()->string('app.url')));
         $this->app->call([$job, 'handle']);
 
         $this->assertSame(1, $asked);

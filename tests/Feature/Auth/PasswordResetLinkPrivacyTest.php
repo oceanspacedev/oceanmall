@@ -63,6 +63,14 @@ final class PasswordResetLinkPrivacyTest extends TestCase
         $this->assertFalse($reset->shouldSend($user, 'mail'));
     }
 
+    public function test_a_link_queued_before_the_address_was_recorded_is_still_sent(): void
+    {
+        $user = User::factory()->create();
+        $older = unserialize('O:37:"App\Notifications\QueuedResetPassword":1:{s:5:"token";s:5:"token";}');
+
+        $this->assertTrue($older->shouldSend($user, 'mail'));
+    }
+
     public function test_a_malformed_e_mail_is_still_a_validation_error(): void
     {
         $this->from('/forgot-password')

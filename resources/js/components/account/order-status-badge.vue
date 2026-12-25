@@ -1,78 +1,76 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Badge  } from '@/components/ui/badge';
-import type {BadgeVariants} from '@/components/ui/badge';
+import { Badge } from '@/components/ui/badge';
+import type { BadgeVariants } from '@/components/ui/badge';
 
-type StatusType = 'order' | 'payment' | 'shipping';
-
+/**
+ * One status per order, worded like the app's `orderStage()` (mobile/lib/order-status.ts) and the
+ * order tabs: Dibatalkan, Selesai, Tiba di tujuan, Menunggu kurir, Dikirim, Belum bayar, Diproses.
+ */
 const props = defineProps<{
-    status: string;
-    type?: StatusType;
-    /** Shipped on paper only: every parcel still waits for its courier. */
-    awaitingPickup?: boolean;
+    order: {
+        status: string;
+        payment_status: string;
+        /** Absent where the page does not carry it (the account overview). */
+        shipping_status?: string | null;
+        /** Every parcel is booked and waits for its courier. */
+        awaiting_pickup?: boolean;
+        /** Cash on delivery is paid at the door, so it is never "Belum bayar". */
+        is_cod?: boolean;
+    };
 }>();
 
-const variantMap: Record<string, BadgeVariants['variant']> = {
-    pending: 'warning',
-    confirmed: 'info',
-    processing: 'info',
-    completed: 'success',
-    paid: 'success',
-    authorized: 'success',
-    shipped: 'info',
-    in_transit: 'info',
-    delivered: 'success',
-    cancelled: 'danger',
-    failed: 'danger',
-    refunded: 'secondary',
-    partially_refunded: 'warning',
-    partially_paid: 'warning',
-    voided: 'secondary',
-    returned: 'secondary',
-};
+type Stage = { label: string; variant: BadgeVariants['variant'] };
 
-const labelMap: Record<string, string> = {
-    pending: 'Menunggu',
-    confirmed: 'Dikonfirmasi',
-    processing: 'Diproses',
-    completed: 'Selesai',
-    paid: 'Dibayar',
-    authorized: 'Otorisasi',
-    shipped: 'Dikirim',
-    in_transit: 'Dalam perjalanan',
-    delivered: 'Terkirim',
-    cancelled: 'Dibatalkan',
-    failed: 'Gagal',
-    refunded: 'Dikembalikan',
-    partially_refunded: 'Refund sebagian',
-    partially_paid: 'Sebagian dibayar',
-    voided: 'Dibatalkan',
-    returned: 'Dikembalikan',
-    unfulfilled: 'Belum diproses',
-    fulfilled: 'Diproses',
-    partially_shipped: 'Dikirim sebagian',
-    partially_delivered: 'Terkirim sebagian',
-    partially_returned: 'Dikembalikan sebagian',
-    ready_for_pickup: 'Siap diambil',
-};
+const PAID = ['paid', 'partially_refunded'];
 
-const variant = computed<BadgeVariants['variant']>(
-    () => variantMap[props.status] ?? 'secondary',
-);
+const stage = computed<Stage>(() => {
+    const order = props.order;
 
-const label = computed<string>(
-    () =>
-        (props.awaitingPickup && props.status === 'shipped'
-            ? 'Menunggu dijemput kurir'
-            : labelMap[props.status]) ??
-        props.status
-            .toString()
-            .split('_')
-            .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-            .join(' '),
-);
+    if (
+        order.status === 'cancelled' ||
+        ['voided', 'refunded'].includes(order.payment_status)
+    ) {
+        return { label: 'Dibatalkan', variant: 'secondary' };
+    }
+
+    if (order.status === 'completed') {
+        return { label: 'Selesai', variant: 'success' };
+    }
+
+    if (order.shipping_status === 'returned') {
+        return { label: 'Dikembalikan', variant: 'secondary' };
+    }
+
+    if (order.shipping_status === 'partially_returned') {
+        return { label: 'Dikembalikan sebagian', variant: 'secondary' };
+    }
+
+    if (order.shipping_status === 'delivered') {
+        return { label: 'Tiba di tujuan', variant: 'info' };
+    }
+
+    if (order.shipping_status && order.shipping_status !== 'unfulfilled') {
+        return order.awaiting_pickup
+            ? { label: 'Menunggu kurir', variant: 'info' }
+            : { label: 'Dikirim', variant: 'info' };
+    }
+
+    const paid = PAID.includes(order.payment_status);
+
+    if (!paid && !order.is_cod) {
+        return { label: 'Belum bayar', variant: 'warning' };
+    }
+
+    // Without the parcels' state a paid order may already be on its way: say only what is known.
+    if (paid && order.shipping_status === undefined) {
+        return { label: 'Dibayar', variant: 'success' };
+    }
+
+    return { label: 'Diproses', variant: 'info' };
+});
 </script>
 
 <template>
-    <Badge :variant="variant">{{ label }}</Badge>
+    <Badge :variant="stage.variant">{{ stage.label }}</Badge>
 </template>

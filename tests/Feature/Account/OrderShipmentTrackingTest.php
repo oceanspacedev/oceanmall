@@ -27,7 +27,7 @@ final class OrderShipmentTrackingTest extends TestCase
         $this->assertStringContainsString('type Shipment', $orderShowPage);
         $this->assertStringContainsString('formatShipmentStatus', $orderShowPage);
         $this->assertStringContainsString('shipment.tracking_number', $orderShowPage);
-        $this->assertStringContainsString('Pengiriman / Paket', $orderShowPage);
+        $this->assertStringContainsString('<CardTitle>Pengiriman</CardTitle>', $orderShowPage);
         $this->assertStringContainsString('Label menunggu', $orderShowPage);
         $this->assertStringContainsString('shipment.tracking_number', $orderShowPage);
     }

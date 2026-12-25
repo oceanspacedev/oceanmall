@@ -132,6 +132,15 @@ final class CatalogController extends Controller
 
     public function products(Request $request): JsonResponse
     {
+        // A slug or an id, as /shop takes them (web links open in the app with their query).
+        return $this->productPage($request, CatalogFilter::of($request->query('category'), Category::class)->id);
+    }
+
+    /**
+     * @param  int  $categoryId  0 = every category, CatalogFilter::UNKNOWN = none, else the category's id
+     */
+    private function productPage(Request $request, int $categoryId): JsonResponse
+    {
         $query = Product::query()
             ->select('id', 'name', 'slug', 'brand_id', 'featured', 'published_at', 'created_at', 'updated_at')
             ->scopes('publish')
@@ -146,8 +155,7 @@ final class CatalogController extends Controller
             $query->whereRaw("lower(name) like ? escape '!'", ["%{$escaped}%"]);
         }
 
-        // A slug or an id, as /shop takes them (web links open in the app with their query).
-        if ($categoryId = CatalogFilter::of($request->query('category'), Category::class)->id) {
+        if ($categoryId !== 0) {
             $query->whereHas('categories', fn ($q) => $q->where('id', $categoryId));
         }
 
@@ -259,9 +267,10 @@ final class CatalogController extends Controller
     public function category(Request $request, string $slug): JsonResponse
     {
         $category = Category::query()->scopes('enabled')->where('slug', $slug)->firstOrFail();
-        $request->merge(['category' => $category->id]);
 
-        $response = $this->products($request);
+        // The id of the row found, never through CatalogFilter: that reads what a request sent
+        // (a string, slug first), so an id put into the request listed nothing.
+        $response = $this->productPage($request, (int) $category->id);
         $payload = $response->getData(true);
         $payload['category'] = [
             'id' => $category->id,

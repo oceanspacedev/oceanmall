@@ -308,6 +308,29 @@ final class CatalogPageCacheTest extends TestCase
         $this->assertSame((string) $plain, $this->visit("/shop?brand={$plain}")->inertiaProps('filters.brand'));
     }
 
+    public function test_the_app_category_page_lists_the_products_of_its_category(): void
+    {
+        $page = $this->getJson('/api/v1/catalog/categories/cases')->assertOk();
+        $this->assertSame(['colour'], array_column($page->json('data'), 'slug'));
+        $this->assertSame(1, $page->json('meta.total'));
+        $this->assertSame(['id' => $this->category->id, 'name' => 'Cases', 'slug' => 'cases'], $page->json('category'));
+        // As the app asks: a GET without a body carries no JSON content type.
+        $this->assertSame(['colour'], array_column($this->get('/api/v1/catalog/categories/cases', ['Accept' => 'application/json'])->assertOk()->json('data'), 'slug'));
+
+        // The route names the category: a ?category= of the request does not replace it, and
+        // neither does another category whose slug is this one's id.
+        $other = Category::query()->create(['name' => 'Other', 'slug' => (string) $this->category->id, 'is_enabled' => true]);
+        $this->simple->categories()->attach($other);
+        foreach (['', '?category=nope', '?category='.$other->id, '?category[]=cases'] as $query) {
+            $this->assertSame(['colour'], array_column($this->getJson('/api/v1/catalog/categories/cases'.$query)->assertOk()->json('data'), 'slug'), $query);
+        }
+        $this->assertSame(['basic'], array_column($this->getJson('/api/v1/catalog/categories/'.$other->slug)->assertOk()->json('data'), 'slug'));
+
+        $this->getJson('/api/v1/catalog/categories/nope')->assertNotFound();
+        $this->category->update(['is_enabled' => false]);
+        $this->getJson('/api/v1/catalog/categories/cases')->assertNotFound();
+    }
+
     public function test_unknown_and_malformed_filters_list_nothing_and_are_not_cached(): void
     {
         foreach (['brand=nope' => 'nope', 'category=nope' => 'nope', 'brand=999999' => '999999', 'brand[]=ocean' => null, 'category[]=cases' => null, 'brand[x]=1' => null, 'brand=%FF' => null, 'category=a%00b' => null] as $query => $shown) {

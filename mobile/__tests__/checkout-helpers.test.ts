@@ -20,6 +20,7 @@ import {
   paymentLimitNote,
   paymentSelectionAfter,
   placeOrderBody,
+  rateCodBadge,
   rateCodStatus,
   rateSupportsCod,
   resolveDestinationSearchError,
@@ -115,6 +116,20 @@ describe('checkout-helpers: COD rate indicators & multi-package intersection', (
     assert.equal(rateCodStatus(rate({})), null);
     assert.equal(rateSupportsCod(rate({})), true);
     assert.equal(rateSupportsCod(rate({ is_cod: false })), false);
+  });
+
+  it('shows a courier COD badge only while the store sells COD', () => {
+    const cod = { slug: 'cod', payment_type: 'cod' };
+    const transfer = { slug: 'bca-va', payment_type: 'va' };
+
+    assert.equal(rateCodBadge(rate({ is_cod: true }), [transfer, cod]), true);
+    assert.equal(rateCodBadge(rate({ is_cod: false }), [cod]), false);
+    assert.equal(rateCodBadge(rate({}), [cod]), null);
+    // Prepaid only: what the courier could collect is not the shopper's choice.
+    assert.equal(rateCodBadge(rate({ is_cod: true }), [transfer]), null);
+    assert.equal(rateCodBadge(rate({ is_cod: false }), [transfer]), null);
+    assert.equal(rateCodBadge(rate({ is_cod: true }), []), null);
+    assert.equal(rateCodBadge(rate({ is_cod: true }), undefined), null);
   });
 
   it('evaluates COD support for single-package and split-shipment selections', () => {

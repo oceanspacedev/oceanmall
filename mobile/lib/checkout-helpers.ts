@@ -53,6 +53,18 @@ export function rateCodStatus(
   return null;
 }
 
+/**
+ * The COD badge of a courier row: what the courier can collect (`rateCodStatus`), and nothing
+ * while the store sells no COD payment method. Without one the badge promised a choice the
+ * payment list never offered.
+ */
+export function rateCodBadge(
+  rate: Parameters<typeof rateCodStatus>[0],
+  methods: readonly Pick<PaymentMethodOption, 'slug' | 'payment_type'>[] | null | undefined
+): boolean | null {
+  return (methods ?? []).some(isCodPaymentMethod) ? rateCodStatus(rate) : null;
+}
+
 export function rateSupportsCod(
   rate:
     | Pick<ShippingRate, 'is_cod' | 'kiriminaja_cod' | 'available_for_cash_on_delivery'>

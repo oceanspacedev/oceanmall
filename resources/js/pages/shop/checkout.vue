@@ -368,7 +368,16 @@ function rateSupportsCod(option: DeliveryOption | null | undefined): boolean {
     );
 }
 
+// What a courier can collect says something only while the store sells COD
+// at all: with no COD payment method the badge promised a choice the payment
+// step never offered.
+const storeOffersCod = computed(() => props.paymentOptions.some(isCodMethod));
+
 function rateCodStatus(option: DeliveryOption): boolean | null {
+    if (!storeOffersCod.value) {
+        return null;
+    }
+
     if (
         option.is_cod === false ||
         option.kiriminaja_cod === false ||
@@ -1401,6 +1410,7 @@ const steps = [
                                     deliveryOptionsByShipment
                                 "
                                 :empty-hint="shippingRatesHint"
+                                :cod-offered="storeOffersCod"
                             />
 
                             <div class="flex">

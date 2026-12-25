@@ -30,6 +30,8 @@ const props = defineProps<{
     deliveryOptionsByShipment: Record<number | string, DeliveryOption[]>;
     modelValue: Record<number | string, string>;
     emptyHint?: string | null;
+    /** The store sells COD: only then a courier's COD badge is shown. */
+    codOffered: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -122,6 +124,10 @@ return option.service_name;
 }
 
 function rateCodStatus(option: DeliveryOption): boolean | null {
+    if (!props.codOffered) {
+        return null;
+    }
+
     if (
         option.is_cod === false ||
         option.kiriminaja_cod === false ||

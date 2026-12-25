@@ -50,7 +50,7 @@ import {
   paymentDisabledReason,
   paymentSelectionAfter,
   placeOrderBody,
-  rateCodStatus,
+  rateCodBadge,
   resolveDestinationSearchError,
   resolveEmptyShippingHint,
   shippingOptionBody,
@@ -1288,7 +1288,7 @@ export default function CheckoutScreen() {
                       ) : (
                         pkgRates.map((rate) => {
                           const code = String(rate.service_code);
-                          const codStatus = rateCodStatus(rate);
+                          const codStatus = rateCodBadge(rate, checkout.payment_methods);
                           return (
                             <OptionCard
                               key={`${invKey}:${code}`}
@@ -1355,7 +1355,7 @@ export default function CheckoutScreen() {
             ) : (
               checkout.shipping_rates.map((rate) => {
                 const code = String(rate.service_code);
-                const codStatus = rateCodStatus(rate);
+                const codStatus = rateCodBadge(rate, checkout.payment_methods);
                 return (
                   <OptionCard
                     key={code}

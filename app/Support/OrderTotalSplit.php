@@ -37,12 +37,11 @@ final readonly class OrderTotalSplit
     ) {}
 
     /**
-     * Loads items when missing.
+     * What the order's total paid for. Loads items when missing.
      *
-     * @param  int  $refunds  money returned to the buyer
      * @param  int|null  $parcelFreight  ShipmentMetadata::freight() of the order's parcels
      */
-    public static function of(Order $order, int $refunds, ?int $parcelFreight): self
+    public static function of(Order $order, ?int $parcelFreight): self
     {
         $order->loadMissing('items');
 
@@ -56,7 +55,26 @@ final readonly class OrderTotalSplit
             shipping: $shipping,
             ppn: $ppn,
             taxInclusive: $taxInclusive,
-            itemRevenue: max(0, $total - $shipping - $ppn - $refunds),
+            itemRevenue: $total - $shipping - $ppn,
+        );
+    }
+
+    /**
+     * What the buyer kept once $refunds came back. Money sent back comes out
+     * of the goods first, the goods and their PPN in proportion, and only
+     * what exceeds the goods comes out of the freight.
+     */
+    public function lessRefunds(int $refunds): self
+    {
+        $goods = $this->ppn + $this->itemRevenue;
+        $keptGoods = max(0, $goods - $refunds);
+        $ppn = $goods > 0 ? (int) round($this->ppn * $keptGoods / $goods) : 0;
+
+        return new self(
+            shipping: max(0, $this->shipping - max(0, $refunds - $goods)),
+            ppn: $ppn,
+            taxInclusive: $this->taxInclusive,
+            itemRevenue: $keptGoods - $ppn,
         );
     }
 

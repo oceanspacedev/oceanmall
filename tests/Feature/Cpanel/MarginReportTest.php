@@ -181,6 +181,51 @@ final class MarginReportTest extends TestCase
     }
 
     /**
+     * Money sent back comes out of the goods first, the goods and the PPN
+     * inside them in proportion, and only what exceeds the goods out of the
+     * freight. Rp793.500 paid (Rp21.800 freight, Rp76.475 PPN inside the
+     * prices), Rp193.900 back: Rp19.215 of it was PPN. A fully refunded
+     * order kept nothing. What the order kept is its freight, PPN and goods
+     * revenue to the rupiah.
+     */
+    public function test_a_refund_comes_out_of_the_goods_and_their_ppn_before_the_freight(): void
+    {
+        $partly = $this->refundedOrder(193900);
+        $fully = $this->refundedOrder(793500);
+        $finance = resolve(FinanceReportService::class);
+
+        $report = $finance->profitAndMargin(now()->subDay(), now());
+
+        $rows = array_column($report['rows'], null, 'order_id');
+        $this->assertSame([21800, 57260, 520540, 599600], [$rows[$partly->id]['shipping'], $rows[$partly->id]['ppn'], $rows[$partly->id]['item_revenue'], $rows[$partly->id]['net_revenue']]);
+        $this->assertSame([0, 0, 0, 0], [$rows[$fully->id]['shipping'], $rows[$fully->id]['ppn'], $rows[$fully->id]['item_revenue'], $rows[$fully->id]['net_revenue']]);
+        foreach ([...$report['rows'], $report['summary']] as $row) {
+            $this->assertSame($row['net_revenue'], $row['shipping'] + $row['ppn'] + $row['item_revenue']);
+        }
+        $this->assertSame(520540 - 60000 - 60000, $finance->promoRoi(now()->subDay(), now())['summary']['net_margin']);
+        Livewire::actingAs($this->admin())
+            ->test(OrderSummary::class, ['order' => $partly])
+            ->assertViewHas('taxAmount', 76475)
+            ->assertViewHas('itemRevenue', 520540)
+            ->assertViewHas('grossProfit', 460540);
+    }
+
+    /**
+     * Refunds take nothing off the freight until the goods are all back:
+     * Rp111.000 goods with PPN inside, Rp15.000 freight, Rp120.000 back
+     * leaves Rp6.000 of the freight.
+     */
+    public function test_a_refund_beyond_the_goods_comes_out_of_the_freight(): void
+    {
+        $order = $this->paidOrder(111000, true, checkoutTaxInclusive: true);
+        $this->refund($order, 120000);
+
+        $row = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now())['rows'][0];
+
+        $this->assertSame([6000, 0, 0, 6000], [$row['shipping'], $row['ppn'], $row['item_revenue'], $row['net_revenue']]);
+    }
+
+    /**
      * An order holding PPN without tax lines does not say whether the PPN
      * was inside the prices: the report takes the stored PPN as inside them
      * and says which orders it could not split.
@@ -489,6 +534,27 @@ final class MarginReportTest extends TestCase
         }
 
         return $order;
+    }
+
+    /** Staging order 62: Rp771.700 goods with Rp76.475 PPN inside, Rp21.800 freight. */
+    private function refundedOrder(int $refund): Order
+    {
+        $order = $this->paidOrder(771700, true, freight: 21800, checkoutTaxInclusive: true);
+        $order->update(['price_amount' => 793500, 'tax_amount' => 76475]);
+        $this->refund($order, $refund);
+
+        return $order->fresh();
+    }
+
+    private function refund(Order $order, int $amount): void
+    {
+        OrderRefund::query()->create([
+            'order_id' => $order->id,
+            'amount' => $amount,
+            'currency' => 'IDR',
+            'status' => OrderRefundStatus::Refunded,
+            'reason' => 'Retur',
+        ]);
     }
 
     private function admin(): User

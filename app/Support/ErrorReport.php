@@ -19,8 +19,9 @@ use Sentry\Stacktrace;
  * bindings; this is the last gate. It writes a new report from the details listed here instead of
  * removing what is known to be bad, so a detail a new SDK version adds stays home.
  *
- * A name in a message is cut when this request or job handled it (PersonalWords). One read from the
- * database cannot be recognised: never put it in an exception message.
+ * A text ends where a provider's answer begins (ProviderAnswers), and loses every word the visitor typed
+ * in this request, whatever the field. The whole text stays in the server's own log. A name read from
+ * the database cannot be recognised: never put it in an exception message.
  */
 final readonly class ErrorReport
 {
@@ -43,17 +44,20 @@ final readonly class ErrorReport
     private const array PATTERNS = [
         '~(://)[^/\s@]+@~' => '$1'.self::HIDDEN.'@',
         '~(\w://[^\s?#"\'`<>]*)[?#][^\s"\'`<>]*~' => '$1',
-        '~([\w/])\?[\w.\[\]%-]+=[^\s"\'`<>]*~' => '$1',
+        '~\?[\w.\[\]%-]+[=&][^\s"\'`<>]*~' => '',
         '~[\w.+%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+~' => self::HIDDEN,
-        '~(^|[^\dA-Za-z-])\(?(?:\+?62|0)\)?[\s().-]{0,3}8\d(?:[\s().-]{0,2}\d){6,11}(?!\d)~' => '$1'.self::HIDDEN,
-        '~\bBearer\s+\S+~i' => self::HIDDEN,
+        '~(^|[^\dA-Za-z-])\(?(?:\+?62|0)\)?(?:[ ().-]{0,3}\d){7,}~' => '$1'.self::HIDDEN,
+        '~\bBearer \S+~i' => self::HIDDEN,
         '~\beyJ[\w-]+\.[\w-]+(?:\.[\w-]+)?~' => self::HIDDEN,
         // Reset tokens, verification hashes, access tokens, signatures.
         '~\b(?=[A-Za-z]*\d)(?=\d*[A-Za-z])[A-Za-z0-9]{32,}~' => self::HIDDEN,
     ];
 
-    /** @param list<string> $secrets */
-    private function __construct(private array $secrets, private ?string $people) {}
+    /**
+     * @param  list<string>  $secrets
+     * @param  array<string, true>  $typed
+     */
+    private function __construct(private array $secrets, private array $typed, private ProviderAnswers $answers) {}
 
     public static function clean(Event $event): Event
     {
@@ -87,16 +91,17 @@ final readonly class ErrorReport
         return preg_match('~^[0-9a-f]{40}$~', $head) === 1 ? substr($head, 0, 12) : null;
     }
 
+    /** The first line, without the spaces a phone number could hide in. */
+    public static function line(string $text): string
+    {
+        $line = mb_strcut(Str::before(ltrim($text), "\n"), 0, 4 * self::LONGEST);
+
+        return trim(preg_replace('~\s+~u', ' ', $line) ?? $line);
+    }
+
     private static function here(): self
     {
-        $people = app(PersonalWords::class);
-        $people->hear(request()->all());
-
-        if (Auth::hasUser()) {
-            $people->hear(Arr::only(Auth::user()->getAttributes(), ['first_name', 'last_name', 'email', 'phone_number']));
-        }
-
-        return new self(self::secrets(), $people->pattern());
+        return new self(self::secrets(), self::typed(), app(ProviderAnswers::class));
     }
 
     private function rewrite(Event $event): Event
@@ -152,7 +157,7 @@ final readonly class ErrorReport
      */
     private function request(array $request): array
     {
-        $agent = Arr::first(
+        $agent = (array) Arr::first(
             (array) ($request['headers'] ?? []),
             static fn (mixed $value, int|string $name): bool => strtolower((string) $name) === 'user-agent',
         );
@@ -160,7 +165,7 @@ final readonly class ErrorReport
         return array_filter([
             'method' => $request['method'] ?? null,
             'url' => isset($request['url']) ? $this->say((string) $request['url']) : null,
-            'headers' => $agent === null ? null : ['User-Agent' => $agent],
+            'headers' => $agent === [] ? null : ['User-Agent' => $this->say((string) reset($agent))],
         ]);
     }
 
@@ -172,14 +177,14 @@ final readonly class ErrorReport
             return null;
         }
 
-        $message = $crumb->getMessage() === null ? null : $this->say($crumb->getMessage());
+        // Eloquent writes the ids of an eager load into the statement.
+        $message = $crumb->getMessage() === null ? null : $this->say($this->replace(['~\bin \([\d, ]+\)~i' => 'in (...)'], $crumb->getMessage()));
 
         return new Breadcrumb(
             $crumb->getLevel(),
             $crumb->getType(),
             $crumb->getCategory(),
-            // Eloquent writes the ids of an eager load into the statement.
-            $message === null ? null : $this->replace(['~\bin \([\d, ]+\)~i' => 'in (...)'], $message),
+            $message,
             array_map(
                 fn (mixed $value): mixed => is_string($value) ? $this->say($value) : $value,
                 array_filter(Arr::only($crumb->getMetadata(), $details), is_scalar(...)),
@@ -191,33 +196,65 @@ final readonly class ErrorReport
     private function say(string $text): string
     {
         // The next line is a provider's answer or PostgreSQL's DETAIL; Laravel appends the SQL with its values.
-        $text = Str::before(Str::before(ltrim($text), "\n"), ' (Connection: ');
+        $text = Str::before(self::line($text), ' (Connection: ');
 
         if (str_contains($text, 'SQLSTATE[')) {
             $text = $this->database($text);
         }
 
-        $text = str_replace($this->secrets, self::HIDDEN, $text);
+        $text = $this->answers->cut(str_replace($this->secrets, self::HIDDEN, $text), self::HIDDEN);
 
         // Not half an address: the word that is cut goes as a whole.
         if (strlen($text) > self::LONGEST) {
-            $text = $this->replace(['~(?<!\S)\S*$~' => '...'], substr($text, 0, self::LONGEST));
+            $text = $this->replace(['~(?<![^ ])[^ ]*$~' => '...'], substr($text, 0, self::LONGEST));
         }
 
-        $text = $this->replace(self::PATTERNS, $text);
+        return preg_replace_callback(
+            '~%[0-9a-f]{2}|[\pL\pN_]+~iu',
+            fn (array $word): string => isset($this->typed[mb_strtolower($word[0])]) ? self::HIDDEN : $word[0],
+            $this->replace(self::PATTERNS, $text),
+        ) ?? self::HIDDEN;
+    }
 
-        return $this->people === null ? $text : $this->replace([$this->people => self::HIDDEN], $text);
+    /** A driver quotes the value it refused, quotes in it and all; the parts of the schema it names may stay. */
+    private function database(string $text): string
+    {
+        // PostgreSQL: nothing but the schema is quoted.
+        if (preg_match('~[\'"]~', $this->replace(['~\b(?:column|constraint|relation|table|index) "[\w.$]+"~' => ''], $text)) !== 1) {
+            return $text;
+        }
+
+        // MySQL names the key or column last.
+        return rtrim((string) strtok($text, '\'"')).Str::match('~( for (?:key|column) \'[\w.$]+\'(?: at row \d+)?)$~', $text);
     }
 
     /**
-     * A driver quotes the value it refused, quotes in it and all: kept are what stands before the first
-     * quote and the parts of the schema it names.
+     * The words of what the visitor sent and of the account they use. A Livewire snapshot (JSON) is ours.
+     *
+     * @return array<string, true>
      */
-    private function database(string $text): string
+    private static function typed(): array
     {
-        preg_match_all('~\b(?:key|column|constraint|relation|table|index) ([\'"])[\w.$]+\1~i', $text, $schema);
+        $said = [request()->all(), Auth::hasUser() ? Arr::only(Auth::user()->getAttributes(), ['first_name', 'last_name', 'email', 'phone_number']) : []];
+        $typed = [];
 
-        return implode(' ', [rtrim((string) strtok($text, '\'"')), ...$schema[0]]);
+        array_walk_recursive($said, static function (mixed $value) use (&$typed): void {
+            if (! is_string($value) || str_starts_with($value, '{')) {
+                return;
+            }
+
+            // A mail provider is no person: "gmail.com" stays.
+            preg_match_all('~[\pL\pN_]+~u', (string) preg_replace('~@[\w.-]+~', ' ', $value), $words);
+
+            foreach ($words[0] as $word) {
+                // Two letters are a name (Li) or a preposition (di).
+                if (preg_match('~\pL~u', $word) === 1 && (mb_strlen($word) > 2 || preg_match('~^\P{Ll}\pL$~u', $word) === 1)) {
+                    $typed[mb_strtolower($word)] = true;
+                }
+            }
+        });
+
+        return $typed;
     }
 
     /**
@@ -230,10 +267,9 @@ final readonly class ErrorReport
         $secrets = [];
 
         foreach (Arr::dot((array) config()->all()) as $name => $value) {
-            if (is_string($value) && strlen($value) >= 8 && ! str_contains($value, '\\') && (
-                preg_match('~(?:password|secret|(?:secret|api|server|client|access|private)_key|callback_token)$~i', $name) === 1
-                || (preg_match('~(?:key|token)$~i', $name) === 1 && preg_match('~\d~', $value) === 1)
-            )) {
+            // The names of a session, cache or database key are no secrets.
+            if (is_string($value) && strlen($value) >= 4 && ! str_contains($value, '\\')
+                && preg_match('~(?:password|secret|token|(?<!session\.|cache\.|pivot_|morph_|foreign_)key)$~i', $name) === 1) {
                 $secrets[] = $value;
                 $secrets[] = rawurlencode($value);
             }

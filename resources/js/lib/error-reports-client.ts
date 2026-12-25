@@ -7,7 +7,12 @@ import {
     init,
     linkedErrorsIntegration,
 } from '@sentry/browser';
-import type { Breadcrumb, ErrorEvent, Exception } from '@sentry/browser';
+import type {
+    Breadcrumb,
+    ErrorEvent,
+    EventHint,
+    Exception,
+} from '@sentry/browser';
 import { cleanText, cleanUrl } from '@/lib/error-privacy';
 import type { ReportSettings } from '@/lib/error-reports';
 
@@ -52,7 +57,9 @@ export function capture(error: unknown, component?: string): void {
 }
 
 /** Writes the report anew from what is listed here; see App\Support\ErrorReport for the server's. */
-function clean(event: ErrorEvent): ErrorEvent {
+function clean(event: ErrorEvent, hint: EventHint): ErrorEvent {
+    hint.attachments = [];
+
     return {
         type: undefined,
         event_id: event.event_id,
@@ -67,7 +74,7 @@ function clean(event: ErrorEvent): ErrorEvent {
         message: event.message && cleanText(event.message),
         request: {
             url: cleanUrl(window.location.href),
-            headers: { 'User-Agent': navigator.userAgent },
+            headers: { 'User-Agent': cleanText(navigator.userAgent) },
         },
         breadcrumbs: event.breadcrumbs?.map(cleanBreadcrumb),
     };

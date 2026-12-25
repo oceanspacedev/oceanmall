@@ -9,23 +9,25 @@ const LONGEST = 500;
 const RULES: [RegExp, string][] = [
     [/(:\/\/)[^/\s@]+@/g, `$1${HIDDEN}@`],
     [/(\w:\/\/[^\s?#"'`<>]*)[?#][^\s"'`<>]*/g, '$1'],
-    [/([\w/])\?[\w.[\]%-]+=[^\s"'`<>]*/g, '$1'],
+    [/\?[\w.[\]%-]+[=&][^\s"'`<>]*/g, ''],
     [/[\w.+%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+/g, HIDDEN],
-    [
-        /(^|[^\dA-Za-z-])\(?(?:\+?62|0)\)?[\s().-]{0,3}8\d(?:[\s().-]{0,2}\d){6,11}(?!\d)/g,
-        `$1${HIDDEN}`,
-    ],
-    [/\bBearer\s+\S+/gi, HIDDEN],
+    [/(^|[^\dA-Za-z-])\(?(?:\+?62|0)\)?(?:[ ().-]{0,3}\d){7,}/g, `$1${HIDDEN}`],
+    [/\bBearer \S+/gi, HIDDEN],
     [/\beyJ[\w-]+\.[\w-]+(?:\.[\w-]+)?/g, HIDDEN],
     [/\b(?=[A-Za-z]*\d)(?=\d*[A-Za-z])[A-Za-z0-9]{32,}/g, HIDDEN],
 ];
 
 export function cleanText(text: string): string {
-    const line = text.trimStart().split('\n', 1)[0];
+    const line = text
+        .trimStart()
+        .split('\n', 1)[0]
+        .slice(0, 4 * LONGEST)
+        .replace(/\s+/g, ' ')
+        .trim();
     // Not half an address: the word that is cut goes as a whole.
     const short =
         line.length > LONGEST
-            ? line.slice(0, LONGEST).replace(/\S*$/, '...')
+            ? line.slice(0, LONGEST).replace(/[^ ]*$/, '...')
             : line;
 
     return RULES.reduce(

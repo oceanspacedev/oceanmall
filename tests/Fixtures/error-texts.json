@@ -7,7 +7,7 @@
     { "said": "phone=6281298765432, ditolak", "sent": "phone=[disaring], ditolak" },
     { "said": "Total 1250000 untuk 08 barang", "sent": "Total 1250000 untuk 08 barang" },
     { "said": "cURL error 28 for https://api.kurir.test/v1/cari?search=Jl.%20Kenanga&key=abc", "sent": "cURL error 28 for https://api.kurir.test/v1/cari" },
-    { "said": "Status 422: \n{\"receiver\":\"Siti Aminah\",\"address\":\"Jl. Kenanga 9\"}", "sent": "Status 422: " },
+    { "said": "Status 422: \n{\"receiver\":\"Siti Aminah\",\"address\":\"Jl. Kenanga 9\"}", "sent": "Status 422:" },
     { "said": "/reset-password/3f9a1c0b7e2d4f5a6b7c8d9e0f1a2b3c4d5e6f70", "sent": "/reset-password/[disaring]" },
     { "said": "/account/orders/2f1d6c1e-6f0a-4a53-9c1e-0f7a2b3c4d5e", "sent": "/account/orders/2f1d6c1e-6f0a-4a53-9c1e-0f7a2b3c4d5e" },
     { "said": "Token eyJhbGciOi.eyJzdWIiOjF9.c2lnbmF0dXJl kedaluwarsa", "sent": "Token [disaring] kedaluwarsa" },
@@ -16,5 +16,13 @@
     { "said": "Nomor +62 (812) 9876 5432 ditolak", "sent": "Nomor [disaring] ditolak" },
     { "said": "Header Bearer 12|AbCdEf ditolak", "sent": "Header [disaring] ditolak" },
     { "said": "redis://toko:rahasia@10.0.0.5:6379 menolak", "sent": "redis://[disaring]@10.0.0.5:6379 menolak" },
-    { "said": "Apa pesanan ini sudah dibayar? Belum = 1", "sent": "Apa pesanan ini sudah dibayar? Belum = 1" }
+    { "said": "Apa pesanan ini sudah dibayar? Belum = 1", "sent": "Apa pesanan ini sudah dibayar? Belum = 1" },
+    { "said": "Nomor 0227654321 ditolak", "sent": "Nomor [disaring] ditolak" },
+    { "said": "Nomor 08123456 ditolak", "sent": "Nomor [disaring] ditolak" },
+    { "said": "Nomor 081234567890123 ditolak", "sent": "Nomor [disaring] ditolak" },
+    { "said": "Nomor 0812\u00a09876\u00a05432 ditolak", "sent": "Nomor [disaring] ditolak" },
+    { "said": "Total Rp62.000.000 atau 62000000, 2026-01-02 03:04:05", "sent": "Total Rp62.000.000 atau 62000000, 2026-01-02 03:04:05" },
+    { "said": "GET ?search=Jalan%20Anggrek gagal", "sent": "GET  gagal" },
+    { "said": "GET /vendor?flag&name=Rini gagal", "sent": "GET /vendor gagal" },
+    { "said": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Version/18.1 Mobile/15E148 Safari/604.1", "sent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Version/18.1 Mobile/15E148 Safari/604.1" }
 ]

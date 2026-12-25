@@ -545,12 +545,14 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   chosen breadcrumb details), so what an SDK update adds stays home: add a detail there on purpose, never copy the
   event. `resources/js/lib/error-privacy.ts` keeps the same text rules in the browser, both tested on
   `tests/Fixtures/error-texts.json`: change them together, without a lookbehind in the TypeScript (iOS before 16.4 refuses
-  the file). A provider's refusal quotes the buyer: `App\Support\PersonalWords` (scoped) collects the names and addresses
-  in this request's form and in what was sent to a provider through Laravel's HTTP client, by field name, and they are cut
-  from every text; a new provider field that holds one needs a name its list matches. A name read from the database only
-  is not recognised: **never put a buyer's name or address in an exception message**; an order number is fine. Tracing,
+  the file). A provider's refusal quotes the buyer, and field names cannot say where (two lists of them leaked): a text
+  ends where any sentence of a provider's answer begins (`App\Support\ProviderAnswers`, scoped, fed by Laravel's HTTP
+  client; single words such as INVALID_API_KEY stay) and loses every word the visitor sent, whatever the field. The
+  server's own log keeps the whole text. A name read from the database only is not recognised: **never put a buyer's name
+  or address in an exception message**, nor in a JavaScript error; an order number is fine. Tracing,
   Sentry logs and log breadcrumbs are off on purpose (their URLs, SQL and context are not cleaned). The browser SDK is a
-  chunk of its own, loaded after the page (`error-reports.ts`), and `/cpanel` pages load none (`ErrorReportTest`).
+  chunk of its own, loaded after the page (`error-reports.ts`), and `/cpanel` pages load none (`ErrorReportTest`,
+  `tests/js/error-reports.test.mjs`).
 - **Test suite is green as of 2026-12-25 (2822 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.

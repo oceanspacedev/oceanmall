@@ -88,6 +88,15 @@ final class ParcelHandover
             && in_array(strtolower(trim((string) $shipment->status)), [NormalizeShipmentStatus::PICKED_UP, NormalizeShipmentStatus::IN_TRANSIT], true));
     }
 
+    /** Whether every live parcel reached the buyer. */
+    public static function allDelivered(Order $order): bool
+    {
+        $live = self::live(OrderShipment::query()->where('order_id', $order->id)->get());
+
+        return $live->isNotEmpty()
+            && $live->every(static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::DELIVERED);
+    }
+
     /**
      * allAwaitPickup() for a page of orders, in one query.
      *

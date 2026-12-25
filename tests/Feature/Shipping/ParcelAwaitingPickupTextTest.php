@@ -145,6 +145,25 @@ final class ParcelAwaitingPickupTextTest extends TestCase
         $this->assertStringEndsWith('Silakan konfirmasi jika sudah diterima.', $this->notice($partly, OrderNotificationType::Delivered)[1]);
     }
 
+    public function test_the_courier_delivering_the_last_parcel_asks_for_no_confirmation(): void
+    {
+        $order = $this->shipped();
+        $first = $this->parcel($order, NormalizeShipmentStatus::IN_TRANSIT, booked: true);
+        $second = $this->parcel($order, NormalizeShipmentStatus::IN_TRANSIT, booked: true);
+        $sync = function () use ($order): ?string {
+            resolve(SyncOrderShippingFromShipments::class)->handle($order->refresh());
+
+            return $this->buyer->notifications()->get()->pluck('data')->firstWhere('type', OrderNotificationType::Delivered->value)['body'] ?? null;
+        };
+        $this->assertNull($sync());
+
+        $first->update(['status' => NormalizeShipmentStatus::DELIVERED]);
+        $second->update(['status' => NormalizeShipmentStatus::DELIVERED]);
+
+        $this->assertSame("Pesanan {$order->number} sudah sampai. Terima kasih sudah berbelanja.", $sync());
+        $this->assertSame(OrderStatus::Completed, $order->refresh()->status);
+    }
+
     private function assertAwaiting(bool $expected, Order $order): void
     {
         $this->getJson("/api/v1/orders/{$order->number}")->assertOk()->assertJsonPath('data.awaiting_pickup', $expected);

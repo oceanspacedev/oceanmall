@@ -97,7 +97,10 @@ final class NotifyOrderCustomer
                 'awaiting_pickup' => ParcelHandover::awaitingPickupAmong([$order])[(int) $order->id],
             ],
             OrderNotificationType::Delivered => [
-                'arrived' => $order->status === OrderStatus::Completed || $order->shipping_status === ShippingStatus::Delivered,
+                // The parcels: the notice is sent before the sync writes the order's own status.
+                'arrived' => $order->status === OrderStatus::Completed
+                    || $order->shipping_status === ShippingStatus::Delivered
+                    || ParcelHandover::allDelivered($order),
             ],
             OrderNotificationType::Cancelled => array_filter([
                 'do_not_pay_until' => resolve(PaymentActions::class)->openChargeUntil($order)

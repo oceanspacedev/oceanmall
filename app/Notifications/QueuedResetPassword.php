@@ -6,6 +6,7 @@ namespace App\Notifications;
 
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 
@@ -23,9 +24,18 @@ final class QueuedResetPassword extends ResetPassword implements ShouldBeEncrypt
     /** @var list<int> */
     public array $backoff = [60, 300];
 
-    public function __construct(#[\SensitiveParameter] string $token)
+    /**
+     * @param  string  $email  The address the token was asked for
+     */
+    public function __construct(#[\SensitiveParameter] string $token, private readonly string $email)
     {
         parent::__construct($token);
         $this->afterCommit();
+    }
+
+    /** The account changed its address meanwhile: the token is not the new mailbox's. */
+    public function shouldSend(CanResetPassword $notifiable, string $channel): bool
+    {
+        return $notifiable->getEmailForPasswordReset() === $this->email;
     }
 }

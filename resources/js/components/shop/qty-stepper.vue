@@ -66,14 +66,16 @@ function onInput(event: Event): void {
     }
 }
 
-// Left empty or below the minimum: back to the quantity that counts.
+// What was typed ends as the whole number that counts ("2.5", an empty box).
 function onBlur(event: Event): void {
     const input = event.target as HTMLInputElement;
     const typed = parseInt(input.value);
 
-    if (isNaN(typed) || typed < props.min) {
-        input.value = String(props.modelValue);
-    }
+    input.value = String(
+        isNaN(typed) || typed < props.min
+            ? props.modelValue
+            : Math.min(typed, props.max ?? typed),
+    );
 }
 </script>
 

@@ -143,7 +143,7 @@ final class User extends Authenticatable implements HasStoreAuthentication, HasS
     /** @param string $token */
     public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
     {
-        $this->notify(new QueuedResetPassword($token));
+        $this->notify(new QueuedResetPassword($token, $this->getEmailForPasswordReset()));
     }
 
     public static function normalizeEmail(string $email): string

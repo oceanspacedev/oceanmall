@@ -85,7 +85,7 @@ return [
 
     'devtools' => [
 
-        'enabled' => env('INERTIA_DEVTOOLS_ENABLED', env('APP_ENV') === 'local' && DemoAccounts::isLocalHost((string) env('APP_URL'))),
+        'enabled' => env('INERTIA_DEVTOOLS_ENABLED', env('APP_ENV') === 'local') && DemoAccounts::isLocalHost((string) env('APP_URL')),
 
         'except' => ['telescope*', 'horizon*', '_inertia/devtools*'],
 

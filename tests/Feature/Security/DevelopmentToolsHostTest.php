@@ -15,23 +15,24 @@ use Tests\TestCase;
  */
 final class DevelopmentToolsHostTest extends TestCase
 {
-    /** @return array<string, array{string, string, bool, bool}> */
+    /** @return array<string, array{0: string, 1: string, 2: bool, 3: bool, 4?: array<string, string>}> */
     public static function hosts(): array
     {
         return [
             'developer machine' => ['local', 'http://localhost:8000', true, true],
             'shared staging with APP_ENV=local' => ['local', 'https://staging-mall.oceanspace.co.id', false, false],
+            'shared staging that turns them on by name' => ['local', 'https://staging-mall.oceanspace.co.id', false, false, ['BOOST_ENABLED' => 'true', 'INERTIA_DEVTOOLS_ENABLED' => 'true']],
             'production' => ['production', 'https://oceanmall.id', false, false],
             'no APP_URL' => ['local', '', false, false],
         ];
     }
 
     #[DataProvider('hosts')]
-    public function test_development_tools_run_only_on_a_local_host(string $env, string $url, bool $devtools, bool $boost): void
+    public function test_development_tools_run_only_on_a_local_host(string $env, string $url, bool $devtools, bool $boost, array $flags = []): void
     {
         $before = [$_SERVER, $_ENV];
 
-        foreach (['APP_ENV' => $env, 'APP_URL' => $url] as $name => $value) {
+        foreach (['APP_ENV' => $env, 'APP_URL' => $url, ...$flags] as $name => $value) {
             $_SERVER[$name] = $_ENV[$name] = $value;
         }
 

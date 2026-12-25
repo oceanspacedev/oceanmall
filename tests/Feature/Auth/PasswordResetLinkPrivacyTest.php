@@ -53,6 +53,16 @@ final class PasswordResetLinkPrivacyTest extends TestCase
         Queue::assertPushed(static fn (SendQueuedNotifications $job): bool => $job->notification instanceof QueuedResetPassword && $job->shouldBeEncrypted);
     }
 
+    public function test_a_link_asked_for_the_old_address_is_not_sent_to_the_new_one(): void
+    {
+        $user = User::factory()->create();
+        $reset = new QueuedResetPassword('token', $user->email);
+
+        $this->assertTrue($reset->shouldSend($user, 'mail'));
+        $user->update(['email' => 'pindah@example.com']);
+        $this->assertFalse($reset->shouldSend($user, 'mail'));
+    }
+
     public function test_a_malformed_e_mail_is_still_a_validation_error(): void
     {
         $this->from('/forgot-password')

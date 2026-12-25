@@ -15,6 +15,15 @@ use Shopper\Livewire\Pages\Order\Index;
 
 class OrderIndex extends Index
 {
+    /**
+     * What the buyer was charged, freight included (`price_amount`), as every
+     * cpanel order table shows it; an order without one falls back to its items.
+     */
+    public static function amountOf(Order $order): int|float
+    {
+        return $order->price_amount !== null ? (int) $order->price_amount : $order->total();
+    }
+
     public function table(Table $table): Table
     {
         $configured = parent::table($table);
@@ -47,7 +56,7 @@ class OrderIndex extends Index
         if ($totalColumn instanceof TextColumn) {
             $totalColumn
                 ->state(fn (Order $record): string => shopper_money_format(
-                    amount: $record->price_amount !== null ? (int) $record->price_amount : $record->total(),
+                    amount: self::amountOf($record),
                     currency: $record->currency_code,
                 ))
                 ->extraCellAttributes(['class' => 'whitespace-nowrap']);

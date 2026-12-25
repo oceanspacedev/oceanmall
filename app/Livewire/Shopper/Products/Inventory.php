@@ -4,26 +4,40 @@ declare(strict_types=1);
 
 namespace App\Livewire\Shopper\Products;
 
+use App\Livewire\Shopper\Forms\StockQuantity;
+use App\Livewire\Shopper\SchemaFields;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
-use Shopper\Core\Models\InventoryHistory;
 use Mckenziearts\Icons\Untitledui\Enums\Untitledui;
+use Shopper\Core\Models\InventoryHistory;
 
 class Inventory extends \Shopper\Livewire\Components\Products\Form\Inventory
 {
+    public function form(Schema $schema): Schema
+    {
+        $schema = parent::form($schema);
+
+        foreach (SchemaFields::named($schema, 'security_stock') as $field) {
+            StockQuantity::limit($field);
+        }
+
+        return $schema;
+    }
+
     public function table(Table $table): Table
     {
         return $table
             ->query(
-                InventoryHistory::with(['inventory', 'stockable', 'user'])
+                InventoryHistory::with(['stockable', ...StockHistory::RELATIONS])
                     ->where('stockable_id', $this->product->id)
                     ->whereIn('stockable_type', array_unique([$this->product->getMorphClass(), 'product']))
                     ->latest()
@@ -34,23 +48,23 @@ class Inventory extends \Shopper\Livewire\Components\Products\Form\Inventory
                     ->since()
                     ->sortable(),
                 TextColumn::make('event')
-                    ->label(__('shopper::words.event')),
+                    ->label(__('shopper::words.event'))
+                    ->state(static fn (InventoryHistory $record): string => StockHistory::event($record)),
                 TextColumn::make('inventory.name')
                     ->label(__('shopper::pages/settings/menu.location')),
-                TextColumn::make('user.full_name')
+                TextColumn::make('staff')
                     ->label('Oleh Staf')
+                    ->state(static fn (InventoryHistory $record): ?string => StockHistory::staff($record))
                     ->placeholder('-'),
                 TextColumn::make('description')
                     ->label('Alasan / Catatan')
-                    ->limit(50)
+                    ->state(static fn (InventoryHistory $record): ?string => StockHistory::note($record))
+                    ->wrap()
                     ->placeholder('-'),
-                TextColumn::make('adjustment')
-                    ->label(__('shopper::words.adjustment'))
-                    ->color(static fn (InventoryHistory $record): string => $record->old_quantity <= 0 ? 'danger' : 'success')
-                    ->alignRight(),
                 TextColumn::make('quantity')
                     ->label(__('shopper::pages/products.inventory.movement'))
-                    ->color(static fn (InventoryHistory $record): string => $record->quantity <= 0 ? 'danger' : 'gray')
+                    ->formatStateUsing(static fn (InventoryHistory $record): string => StockHistory::movement($record))
+                    ->color(static fn (InventoryHistory $record): string => $record->quantity < 0 ? 'danger' : 'success')
                     ->alignRight()
                     ->summarize([
                         Sum::make()
@@ -71,11 +85,10 @@ class Inventory extends \Shopper\Livewire\Components\Products\Form\Inventory
                             ->relationship('inventory', 'name')
                             ->native(false)
                             ->required(),
-                        TextInput::make('quantity')
+                        StockQuantity::limit(TextInput::make('quantity')
                             ->label(__('shopper::forms.label.quantity'))
                             ->placeholder('-10 or -5 or 50, etc')
-                            ->numeric()
-                            ->required(),
+                            ->required(), signed: true),
                         Textarea::make('reason')
                             ->label('Alasan Penyesuaian Stok')
                             ->placeholder('Contoh: Stock opname, barang masuk PO, barang rusak')
@@ -135,7 +148,7 @@ class Inventory extends \Shopper\Livewire\Components\Products\Form\Inventory
                         }
 
                         Notification::make()
-                            ->title(__('shopper::notifications.products.inventory.updated'))
+                            ->title(__('shopper::notifications.update', ['item' => __('shopper::words.stock')]))
                             ->success()
                             ->send();
 

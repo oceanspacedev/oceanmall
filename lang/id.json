@@ -103,5 +103,13 @@
     "Please select a delivery option first.": "Pilih opsi pengiriman dulu.",
     "Some products in your cart are no longer available. Please update your cart.": "Sebagian produk di keranjangmu sudah tidak tersedia. Perbarui keranjang lalu coba lagi.",
     "Some products in your cart are no longer published. Please update your cart.": "Sebagian produk di keranjangmu sudah tidak dijual. Perbarui keranjang lalu coba lagi.",
-    "Unable to search destinations right now.": "Pencarian alamat tujuan sedang bermasalah. Coba lagi sebentar."
+    "Unable to search destinations right now.": "Pencarian alamat tujuan sedang bermasalah. Coba lagi sebentar.",
+    "in stock": "tersedia",
+    "in stock for :count variant(s)": "tersedia di :count varian",
+    "Shipping label created": "Label pengiriman dibuat",
+    "Enter your password": "Masukkan kata sandi Anda",
+    "Previous order": "Pesanan sebelumnya",
+    "Next order": "Pesanan berikutnya",
+    "Ean": "EAN",
+    "Upc": "UPC"
 }

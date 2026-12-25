@@ -6,6 +6,7 @@ namespace App\Addons\Store;
 
 use App\Livewire\Shopper\Account\Profile;
 use App\Livewire\Shopper\Account\TwoFactor;
+use App\Livewire\Shopper\Customers\Orders as CustomerOrders;
 use App\Livewire\Shopper\Dashboard\OperationalAlerts;
 use App\Livewire\Shopper\Dashboard\RecentOrders;
 use App\Livewire\Shopper\Dashboard\RevenueChart;
@@ -27,10 +28,16 @@ use App\Livewire\Shopper\Pages\PaymentDisputes;
 use App\Livewire\Shopper\Products;
 use App\Livewire\Shopper\Settings\TeamPermissions;
 use App\Livewire\Shopper\Settings\UsersRole;
+use App\Livewire\Shopper\SlideOvers\AddProduct;
+use App\Livewire\Shopper\SlideOvers\AddVariant;
 use App\Livewire\Shopper\SlideOvers\CreateShippingLabel;
 use App\Livewire\Shopper\SlideOvers\CreateTeamMember;
+use App\Livewire\Shopper\SlideOvers\DiscountForm;
+use App\Livewire\Shopper\SlideOvers\GenerateVariants;
+use App\Livewire\Shopper\SlideOvers\ManagePricing;
 use App\Livewire\Shopper\SlideOvers\ReviewDetail;
 use App\Livewire\Shopper\SlideOvers\ShipmentAddEvent;
+use App\Livewire\Shopper\SlideOvers\UpdateVariant;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 use Shopper\Addon\BaseAddon;
@@ -79,11 +86,19 @@ final class OceanMallStoreAddon extends BaseAddon
             'account.two-factor' => TwoFactor::class,
             'products.form.inventory' => Products\Inventory::class,
             'products.variant-stock' => Products\VariantStock::class,
+            'products.form.shipping' => Products\Shipping::class,
+            'customers.orders' => CustomerOrders::class,
             'order-summary' => OrderSummary::class,
             'order-customer' => OrderCustomer::class,
             'order-fulfillment' => OrderFulfillment::class,
             'slide-overs.create-shipping-label' => CreateShippingLabel::class,
             'slide-overs.review-detail' => ReviewDetail::class,
+            'slide-overs.discount-form' => DiscountForm::class,
+            'slide-overs.add-product' => AddProduct::class,
+            'slide-overs.manage-pricing' => ManagePricing::class,
+            'slide-overs.add-variant' => AddVariant::class,
+            'slide-overs.generate-variants' => GenerateVariants::class,
+            'slide-overs.update-variant' => UpdateVariant::class,
             'slide-overs.shipment-add-event' => ShipmentAddEvent::class,
         ]);
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Shopper\Products;
 
+use App\Livewire\Shopper\Forms\StockQuantity;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -14,8 +15,8 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
-use Shopper\Core\Models\InventoryHistory;
 use Mckenziearts\Icons\Untitledui\Enums\Untitledui;
+use Shopper\Core\Models\InventoryHistory;
 
 class VariantStock extends \Shopper\Livewire\Components\Products\VariantStock
 {
@@ -34,11 +35,10 @@ class VariantStock extends \Shopper\Livewire\Components\Products\VariantStock
                     ->options($this->inventories->pluck('name', 'id'))
                     ->native(false)
                     ->required(),
-                TextInput::make('quantity')
+                StockQuantity::limit(TextInput::make('quantity')
                     ->label(__('shopper::forms.label.quantity'))
                     ->placeholder('-10 or -5 or 50, etc')
-                    ->numeric()
-                    ->required(),
+                    ->required(), signed: true),
                 Textarea::make('reason')
                     ->label('Alasan Penyesuaian Stok')
                     ->placeholder('Contoh: Stock opname varian, retur layak jual, rusak')
@@ -98,7 +98,7 @@ class VariantStock extends \Shopper\Livewire\Components\Products\VariantStock
                 }
 
                 Notification::make()
-                    ->title(__('shopper::notifications.products.inventory.updated'))
+                    ->title(__('shopper::notifications.update', ['item' => __('shopper::words.stock')]))
                     ->success()
                     ->send();
             });
@@ -111,7 +111,7 @@ class VariantStock extends \Shopper\Livewire\Components\Products\VariantStock
     public function histories(): Collection
     {
         return InventoryHistory::query()
-            ->with(['inventory', 'user'])
+            ->with(StockHistory::RELATIONS)
             ->where('stockable_id', $this->variant->id)
             ->whereIn('stockable_type', array_unique([
                 $this->variant->getMorphClass(),

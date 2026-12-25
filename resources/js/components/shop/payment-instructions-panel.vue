@@ -42,12 +42,9 @@ const props = withDefaults(
         payment: PaymentInstructions;
         /** Shown in place of the VA / QR once the deadline has passed. */
         expiredMessage?: string;
-        /** The page may already say "not paid yet" in its own header. */
-        showStatusBadge?: boolean;
     }>(),
     {
         expiredMessage: () => expiredPaymentMessage(true),
-        showStatusBadge: true,
     },
 );
 
@@ -177,12 +174,8 @@ const copyButtonClass = 'w-28 shrink-0';
             <p class="text-sm font-medium text-foreground">
                 {{ methodLabel }}
             </p>
-            <Badge
-                v-if="showStatusBadge"
-                :variant="expired ? 'danger' : 'warning'"
-            >
-                {{ expired ? 'Kedaluwarsa' : 'Menunggu pembayaran' }}
-            </Badge>
+            <!-- While it can be paid, the page itself already says so. -->
+            <Badge v-if="expired" variant="danger">Kedaluwarsa</Badge>
         </div>
 
         <Alert
@@ -256,7 +249,9 @@ const copyButtonClass = 'w-28 shrink-0';
                 <img
                     v-if="qrDataUrl"
                     :src="qrDataUrl"
-                    :alt="merchantName ? `Kode QRIS ${merchantName}` : 'Kode QRIS'"
+                    :alt="
+                        merchantName ? `Kode QRIS ${merchantName}` : 'Kode QRIS'
+                    "
                     class="block size-[232px] rounded-lg border border-border bg-white p-3"
                     width="232"
                     height="232"
@@ -338,8 +333,8 @@ const copyButtonClass = 'w-28 shrink-0';
 
         <Alert v-else variant="warning">
             <AlertDescription class="text-sm text-current">
-                Instruksi pembayaran belum lengkap. Coba buat ulang dari
-                halaman pesanan.
+                Instruksi pembayaran belum lengkap. Coba buat ulang dari halaman
+                pesanan.
             </AlertDescription>
         </Alert>
 
@@ -433,7 +428,9 @@ const copyButtonClass = 'w-28 shrink-0';
         <div
             class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-4 text-xs text-muted-foreground"
         >
-            <span>Status pesanan diperbarui otomatis setelah kamu membayar</span>
+            <span
+                >Status pesanan diperbarui otomatis setelah kamu membayar</span
+            >
             <span class="tabular-nums">Referensi {{ payment.payment_id }}</span>
         </div>
     </section>

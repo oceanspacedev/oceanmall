@@ -46,7 +46,7 @@ const pinInputContainerRef = useTemplateRef('pinInputContainerRef');
 const modalConfig = computed<TwoFactorConfigContent>(() => {
     if (props.twoFactorEnabled) {
         return {
-            title: 'Autentikasi dua faktor aktif',
+            title: 'Verifikasi dua langkah aktif',
             description: 'Simpan kode pemulihanmu di tempat aman.',
             buttonText: 'Tutup',
         };
@@ -61,7 +61,7 @@ const modalConfig = computed<TwoFactorConfigContent>(() => {
     }
 
     return {
-        title: 'Aktifkan autentikasi dua faktor',
+        title: 'Aktifkan verifikasi dua langkah',
         description:
             'Pindai kode QR dengan aplikasi autentikator, atau masukkan kuncinya secara manual.',
         buttonText: 'Lanjut',

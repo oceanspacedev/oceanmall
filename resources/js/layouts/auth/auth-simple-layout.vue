@@ -17,8 +17,7 @@ const BRAND_COPY: Record<
 > = {
     'intro-discover': {
         title: 'Temukan favoritmu di OceanMall',
-        subtitle:
-            'Satu akun untuk pantau pesanan, simpan alamat, dan nikmati promo member.',
+        subtitle: 'Satu akun untuk memantau pesanan dan menyimpan alamat.',
     },
     'intro-checkout': {
         title: 'Checkout lebih cepat, bayar lebih tenang',
@@ -80,9 +79,7 @@ onUnmounted(() => {
         class="flex min-h-dvh flex-col bg-white font-sans text-foreground antialiased"
         style="color-scheme: light"
     >
-        <header
-            class="sticky top-0 z-30 border-b border-border bg-white"
-        >
+        <header class="sticky top-0 z-30 border-b border-border bg-white">
             <!-- Mobile: back, centred logo, spacer -->
             <div
                 class="grid h-14 grid-cols-[44px_1fr_44px] items-center px-2 lg:hidden"
@@ -102,9 +99,10 @@ onUnmounted(() => {
                     <span
                         class="inline-flex items-baseline text-base leading-none tracking-[-0.03em]"
                     >
-                        <span class="font-semibold text-om-navy"
-                            >Ocean</span
-                        ><span class="font-medium text-muted-foreground">Mall</span>
+                        <span class="font-semibold text-om-navy">Ocean</span
+                        ><span class="font-medium text-muted-foreground"
+                            >Mall</span
+                        >
                     </span>
                 </Link>
                 <span class="block size-11" aria-hidden="true" />
@@ -122,9 +120,10 @@ onUnmounted(() => {
                     <span
                         class="inline-flex items-baseline text-xl leading-none tracking-[-0.03em]"
                     >
-                        <span class="font-semibold text-om-navy"
-                            >Ocean</span
-                        ><span class="font-medium text-muted-foreground">Mall</span>
+                        <span class="font-semibold text-om-navy">Ocean</span
+                        ><span class="font-medium text-muted-foreground"
+                            >Mall</span
+                        >
                     </span>
                 </Link>
 
@@ -172,9 +171,7 @@ onUnmounted(() => {
                     >
                         {{ resolvedBrandTitle }}
                     </h2>
-                    <p
-                        class="mt-2 max-w-sm text-sm text-muted-foreground"
-                    >
+                    <p class="mt-2 max-w-sm text-sm text-muted-foreground">
                         {{ resolvedBrandSubtitle }}
                     </p>
                 </div>

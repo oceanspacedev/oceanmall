@@ -51,7 +51,7 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
 </script>
 
 <template>
-    <Head title="Autentikasi dua faktor" />
+    <Head title="Verifikasi dua langkah" />
 
     <template v-if="!showRecoveryInput">
         <Form

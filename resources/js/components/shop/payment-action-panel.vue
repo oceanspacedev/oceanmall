@@ -10,10 +10,8 @@ const props = withDefaults(
         action: PaymentAction;
         /** Passed to the VA / QR panel, shown once its deadline has passed. */
         expiredMessage?: string;
-        /** Passed to the VA / QR panel: false when the page already shows the status. */
-        showStatusBadge?: boolean;
     }>(),
-    { expiredMessage: undefined, showStatusBadge: true },
+    { expiredMessage: undefined },
 );
 
 const instructions = computed<PaymentInstructions | null>(() =>
@@ -74,7 +72,6 @@ const methodNote = computed<string | null>(() => {
         v-if="instructions"
         :payment="instructions"
         :expired-message="expiredMessage"
-        :show-status-badge="showStatusBadge"
     />
 
     <div

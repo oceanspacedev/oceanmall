@@ -54,13 +54,13 @@
                 display: none;
                 background: var(--navy);
                 color: rgba(255, 255, 255, 0.8);
-                font-size: 11px;
-                line-height: 14px;
+                font-size: 12px;
+                line-height: 16px;
                 font-weight: 500;
             }
             .utility-inner {
                 max-width: 80rem;
-                height: 28px;
+                height: 32px;
                 margin: 0 auto;
                 padding: 0 24px;
                 display: flex;
@@ -308,7 +308,7 @@
                     <label for="not-found-search" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Cari produk</label>
                     <div class="search">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                        <input id="not-found-search" type="search" name="q" placeholder="Cari produk atau brand" autocomplete="off" />
+                        <input id="not-found-search" type="search" name="q" placeholder="Cari produk atau merek" autocomplete="off" />
                         <button type="submit">Cari</button>
                     </div>
                 </form>

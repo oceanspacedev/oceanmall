@@ -286,7 +286,7 @@ function CategoryGrid({ categories }: { categories: Category[] }) {
 function BrandRail({ brands }: { brands: Brand[] }) {
   return (
     <View className="mt-3 bg-white py-6">
-      <SectionHeader title="Brand pilihan" />
+      <SectionHeader title="Merek pilihan" />
       <ScrollView
         horizontal
         nestedScrollEnabled

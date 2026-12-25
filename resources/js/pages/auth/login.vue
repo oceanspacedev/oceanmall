@@ -16,9 +16,9 @@ defineOptions({
         actionHref: register.url(),
         footerPrompt: 'Belum punya akun?',
         illustration: 'intro-discover',
-        brandTitle: 'Belanja elektronik & gaya hidup lebih tenang',
+        brandTitle: 'Pesanan dan alamatmu dalam satu akun',
         brandSubtitle:
-            'Satu akun untuk pantau pesanan, simpan alamat, dan nikmati promo member OceanMall.',
+            'Lacak paket, lihat instruksi bayar, dan pakai lagi alamat yang sudah kamu simpan.',
     },
 });
 

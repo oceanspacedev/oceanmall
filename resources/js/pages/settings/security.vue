@@ -143,7 +143,7 @@ onUnmounted(() => clearTwoFactorAuthData());
                         id="two-factor-heading"
                         class="text-base font-semibold text-foreground"
                     >
-                        Autentikasi dua faktor
+                        Verifikasi dua langkah
                     </h2>
                     <Badge
                         :variant="twoFactorEnabled ? 'success' : 'secondary'"

@@ -71,7 +71,7 @@ export default function LoginScreen() {
     });
 
   return (
-    <AuthShell title={context.title} scrollRef={scrollRef}>
+    <AuthShell title={context.title} subtitle={context.subtitle} scrollRef={scrollRef}>
       <View className="gap-4">
         <Field
           label="Email"

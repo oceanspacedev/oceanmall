@@ -236,7 +236,7 @@ export default function RegisterScreen() {
     router.push(`/legal/${slug}`);
 
   return (
-    <AuthShell title={context.title} scrollRef={scrollRef}>
+    <AuthShell title={context.title} subtitle={context.subtitle} scrollRef={scrollRef}>
       <View className="gap-4">
         <View className="flex-row items-start gap-3">
           <View className="flex-1">
@@ -322,7 +322,8 @@ export default function RegisterScreen() {
             submitBehavior="submit"
             onSubmitEditing={() => refs.confirm.current?.focus()}
           />
-          <PasswordChecklist value={password} />
+          {/* The error above already names the rule. */}
+          {fieldError('password') ? null : <PasswordChecklist value={password} />}
         </View>
         <PasswordField
           ref={refs.confirm}

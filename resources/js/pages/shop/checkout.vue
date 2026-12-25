@@ -1264,9 +1264,7 @@ const steps = [
                                 class="py-2"
                             >
                                 <Check aria-hidden="true" />
-                                <AlertDescription
-                                    class="text-sm text-current"
-                                >
+                                <AlertDescription class="text-sm text-current">
                                     {{
                                         addressForm.destination_label ||
                                         destinationQuery
@@ -1291,20 +1289,20 @@ const steps = [
 
                         <div class="grid grid-cols-2 gap-4 sm:grid-cols-3">
                             <div class="col-span-2 sm:col-span-1">
-                            <AuthTextField
-                                id="state"
-                                v-model="addressForm.state"
-                                label="Provinsi"
-                                :placeholder="
-                                    regionPlaceholder(
-                                        'state',
-                                        'Contoh: Jawa Barat',
-                                    )
-                                "
-                                :error="addressForm.errors.state"
-                                :readonly="regionLocked('state')"
-                                required
-                            />
+                                <AuthTextField
+                                    id="state"
+                                    v-model="addressForm.state"
+                                    label="Provinsi"
+                                    :placeholder="
+                                        regionPlaceholder(
+                                            'state',
+                                            'Contoh: Jawa Barat',
+                                        )
+                                    "
+                                    :error="addressForm.errors.state"
+                                    :readonly="regionLocked('state')"
+                                    required
+                                />
                             </div>
                             <AuthTextField
                                 id="city"
@@ -1499,7 +1497,7 @@ const steps = [
                                 <label
                                     v-for="option in deliveryOptions"
                                     :key="option.service_code"
-                                    class="flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50"
+                                    class="flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
                                     :class="
                                         selectedShippingServiceValue ===
                                         String(option.service_code)
@@ -1528,7 +1526,9 @@ const steps = [
                                             class="size-5 text-muted-foreground"
                                         />
                                     </div>
-                                    <div class="flex min-w-0 flex-1 flex-col gap-1">
+                                    <div
+                                        class="flex min-w-0 flex-1 flex-col gap-1"
+                                    >
                                         <div
                                             class="flex items-baseline justify-between gap-3"
                                         >
@@ -1553,7 +1553,9 @@ const steps = [
                                         >
                                             <span
                                                 class="truncate text-xs text-muted-foreground"
-                                                >{{ courierDetail(option) }}</span
+                                                >{{
+                                                    courierDetail(option)
+                                                }}</span
                                             >
                                             <Badge
                                                 v-if="
@@ -1834,7 +1836,9 @@ const steps = [
                             </div>
 
                             <template v-if="canPlaceOrder">
-                                <div class="om-receipt-total flex flex-col gap-3">
+                                <div
+                                    class="om-receipt-total flex flex-col gap-3"
+                                >
                                     <div
                                         class="flex items-center justify-between gap-4"
                                     >
@@ -1897,9 +1901,7 @@ const steps = [
             </div>
 
             <div class="mt-6 lg:col-span-5 lg:mt-0">
-                <Card
-                    class="gap-4 p-4 shadow-none sm:p-5 lg:sticky lg:top-6"
-                >
+                <Card class="gap-4 p-4 shadow-none sm:p-5 lg:sticky lg:top-6">
                     <CardHeader class="p-0">
                         <CardTitle class="text-base font-semibold">
                             Ringkasan pesanan
@@ -1981,7 +1983,9 @@ const steps = [
 
                             <div class="flex justify-between gap-4">
                                 <dt class="text-muted-foreground">Ongkir</dt>
-                                <dd class="text-right text-foreground tabular-nums">
+                                <dd
+                                    class="text-right text-foreground tabular-nums"
+                                >
                                     <template
                                         v-if="
                                             isMultiPackage &&
@@ -2004,9 +2008,7 @@ const steps = [
                                               )
                                             : 'Gratis'
                                     }}</template>
-                                    <span
-                                        v-else
-                                        class="text-muted-foreground"
+                                    <span v-else class="text-muted-foreground"
                                         >Dihitung di langkah berikutnya</span
                                     >
                                 </dd>

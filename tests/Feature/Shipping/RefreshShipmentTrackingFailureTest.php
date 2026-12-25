@@ -336,4 +336,65 @@ final class RefreshShipmentTrackingFailureTest extends TestCase
             $this->assertFalse(Cache::has('shipment-track-cooldown:'.$shipment->getKey()));
         }
     }
+
+    public function test_a_parcel_the_courier_collected_is_not_said_to_be_packed_when_tracking_lags(): void
+    {
+        $this->requireModules('Komerce');
+
+        config()->set('komerce.shipping_delivery_api_key', 'delivery-key');
+        config()->set('komerce.rajaongkir.delivery_base_url', 'https://delivery.example.invalid');
+
+        $customer = User::factory()->create();
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'currency_code' => 'IDR',
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Shipped,
+        ]);
+        $inventory = Inventory::factory()->create(['rajaongkir_origin_id' => '17248']);
+
+        // The pickup scan arrived (webhook / staff) before the courier's tracking lists the resi.
+        $history = [
+            ['description' => '[PICKED_UP] Paket telah diserahkan oleh penjual ke kurir JNT.', 'datetime' => '2026-12-25 14:02', 'location' => null],
+        ];
+        $shipment = OrderShipment::query()->create([
+            'order_id' => $order->id,
+            'inventory_id' => $inventory->id,
+            'driver' => 'komerce',
+            'carrier_code' => 'jnt',
+            'carrier_name' => 'JNT',
+            'external_reference' => 'KOM-PICKED-1',
+            'status' => 'picked_up',
+            'awb' => 'JO9001715669',
+            'tracking_number' => 'JO9001715669',
+            'metadata' => [
+                ShipmentMetadata::TRACKING_HISTORY => $history,
+                'komerce' => ['order_no' => 'KOM-PICKED-1', 'shipping' => 'JNT'],
+            ],
+        ]);
+
+        Http::fake([
+            'https://delivery.example.invalid/order/api/v1/orders/history-airway-bill*' => Http::response([
+                'meta' => ['message' => 'invalid cnote/airway bill', 'code' => 400, 'status' => 'error'],
+                'data' => [],
+            ], 400),
+        ]);
+
+        Sanctum::actingAs($customer);
+
+        $message = $this->postJson("/api/v1/orders/{$order->number}/shipments/{$shipment->id}/track")
+            ->assertStatus(422)
+            ->json('message');
+
+        $this->assertSame('Kurir belum memperbarui pelacakan nomor resi ini. Riwayat pengiriman yang tampil adalah kabar terakhir yang kami terima.', $message);
+        $this->assertStringNotContainsString('dipacking', $message);
+        // Staff screens and the delivery webhook still treat it as the provider not knowing the resi yet.
+        $this->assertTrue(RefreshShipmentTracking::isUnscannedAwbMessage($message));
+        $this->assertFalse(Cache::has('shipment-track-cooldown:'.$shipment->getKey()));
+
+        $shipment->refresh();
+        $this->assertSame('picked_up', $shipment->status);
+        $this->assertSame($history, data_get($shipment->metadata, ShipmentMetadata::TRACKING_HISTORY));
+    }
 }

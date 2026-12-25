@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Actions\Orders;
 
+use App\Actions\Notify\NotifyOrderCustomer;
+use App\Enums\OrderNotificationType;
 use App\Models\OrderNote;
 use App\Models\PaymentDispute;
 use Shopper\Core\Models\Order;
@@ -13,8 +15,10 @@ use Throwable;
  * Idempotently logs a payment dispute (paid-after-cancel, double-payment,
  * amount mismatch) so /cpanel Finance & CS teams have an actionable queue.
  */
-final class RecordPaymentDispute
+final readonly class RecordPaymentDispute
 {
+    public function __construct(private NotifyOrderCustomer $notifyCustomer) {}
+
     /**
      * @param  array<string, mixed>|null  $payload
      */
@@ -67,6 +71,8 @@ final class RecordPaymentDispute
                         'amount' => $amount,
                     ],
                 ]);
+
+                $this->tellCustomer($order, $dispute);
             }
 
             return $dispute;
@@ -75,5 +81,31 @@ final class RecordPaymentDispute
 
             return null;
         }
+    }
+
+    /**
+     * The buyer's money arrived for an order it cannot pay: without a word
+     * from the store they see a cancelled (or once paid) order and nothing
+     * about the money. A wrong amount is settled by staff on the order itself.
+     */
+    private function tellCustomer(Order $order, PaymentDispute $dispute): void
+    {
+        $why = match ($dispute->type) {
+            PaymentDispute::TYPE_PAID_AFTER_CANCELLATION => 'sudah dibatalkan',
+            PaymentDispute::TYPE_DOUBLE_PAYMENT => 'sudah dibayar sebelumnya',
+            default => null,
+        };
+
+        if ($why === null) {
+            return;
+        }
+
+        $context = ['notes' => $why];
+
+        if ((int) $dispute->amount > 0) {
+            $context['amount'] = shopper_money_format((int) $dispute->amount, (string) $dispute->currency_code);
+        }
+
+        $this->notifyCustomer->handle($order, OrderNotificationType::PaymentUnderReview, 'dispute:'.$dispute->id, $context);
     }
 }

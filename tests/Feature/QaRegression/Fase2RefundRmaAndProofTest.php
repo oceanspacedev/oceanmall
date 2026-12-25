@@ -17,9 +17,11 @@ use App\Models\OrderShipmentLine;
 use App\Models\PaymentDispute;
 use App\Models\Product;
 use App\Models\User;
+use App\Payment\OrderPaymentLock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -86,6 +88,32 @@ final class Fase2RefundRmaAndProofTest extends TestCase
         $order->refresh();
         $this->assertSame(OrderStatus::Cancelled, $order->status);
         $this->assertSame(5, $product->stockInventory($inventory->id));
+    }
+
+    public function test_a_second_cancel_that_loses_to_the_first_ends_as_cancelled(): void
+    {
+        $customer = User::factory()->create();
+        $order = Order::factory()->create([
+            'customer_id' => $customer->id,
+            'status' => OrderStatus::New,
+            'payment_status' => PaymentStatus::Pending,
+            'shipping_status' => ShippingStatus::Unfulfilled,
+        ]);
+        $cancel = resolve(CancelCustomerOrder::class);
+        $lock = OrderPaymentLock::for($order);
+        $this->assertTrue($lock->get());
+
+        try {
+            $cancel->handle($order, $customer);
+            $this->fail('The order is still open while the first cancel runs.');
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString('Muat ulang halaman', $e->getMessage());
+        }
+
+        Order::query()->whereKey($order->id)->update(['status' => OrderStatus::Cancelled, 'payment_status' => PaymentStatus::Voided]);
+
+        $this->assertSame(OrderStatus::Cancelled, $cancel->handle($order, $customer)->status);
+        $lock->release();
     }
 
     public function test_rma_submit_approve_and_restock_restores_inventory(): void

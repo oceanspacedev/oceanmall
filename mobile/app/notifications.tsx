@@ -427,5 +427,6 @@ const NOTIFICATION_KIND: Record<string, { icon: LucideIcon; bg: string; fg: stri
   return_rejected: { icon: XCircle, bg: 'bg-om-sale-soft', fg: 'text-om-sale' },
   return_received: { icon: PackageOpen, bg: 'bg-om-navy-soft', fg: 'text-om-navy' },
   refunded: { icon: HandCoins, bg: 'bg-om-success-soft', fg: 'text-om-success' },
+  payment_under_review: { icon: Wallet, bg: 'bg-om-warning-soft', fg: 'text-om-warning' },
   default: { icon: Bell, bg: 'bg-om-navy-soft', fg: 'text-om-navy' },
 };

@@ -65,6 +65,7 @@ const NOTIFICATION_VISUALS: Record<string, NotificationVisual> = {
     return_rejected: { icon: XCircle, badgeClass: SALE },
     return_received: { icon: PackageOpen, badgeClass: NAVY },
     refunded: { icon: HandCoins, badgeClass: SUCCESS },
+    payment_under_review: { icon: Wallet, badgeClass: WARNING },
 };
 
 export function getNotificationVisual(

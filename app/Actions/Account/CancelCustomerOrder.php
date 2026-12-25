@@ -65,9 +65,15 @@ final readonly class CancelCustomerOrder
         } catch (Throwable $e) {
             report($e);
 
-            throw ValidationException::withMessages([
-                'cancel' => __('Belum bisa membatalkan pesanan karena verifikasi ke penyedia pembayaran gagal. Coba lagi sebentar.'),
-            ]);
+            // A second tap loses to the first and finds the order cancelled:
+            // that is what the customer asked for, not a failure.
+            $result = $order->fresh() ?? $order;
+
+            if ($result->status !== OrderStatus::Cancelled) {
+                throw ValidationException::withMessages([
+                    'cancel' => __('Belum bisa membatalkan pesanan ini sekarang. Muat ulang halaman untuk melihat status terbarunya, lalu coba lagi.'),
+                ]);
+            }
         }
 
         if ($result->payment_status === PaymentStatus::Paid) {

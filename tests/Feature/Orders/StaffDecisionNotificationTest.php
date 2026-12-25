@@ -7,8 +7,10 @@ namespace Tests\Feature\Orders;
 use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Actions\Cpanel\VerifyPaymentProof;
 use App\Actions\Orders\RecordOrderRefund;
+use App\Actions\Orders\RecordPaymentDispute;
 use App\Models\OrderPaymentProof;
 use App\Models\OrderReturnRequest;
+use App\Models\PaymentDispute;
 use App\Models\User;
 use App\Notifications\OrderStatusMail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -203,6 +205,38 @@ final class StaffDecisionNotificationTest extends TestCase
         $rejected = resolve(VerifyPaymentProof::class)->reject($proof, $this->staff, 'Foto bukti buram');
 
         $this->assertSame(OrderPaymentProof::STATUS_REJECTED, $rejected->status);
+    }
+
+    public function test_money_for_an_order_that_cannot_take_it_is_acknowledged_once(): void
+    {
+        Queue::fake();
+        $order = $this->manualTransferOrder(PaymentStatus::Voided);
+        $order->forceFill(['status' => OrderStatus::Cancelled])->save();
+        $record = static fn (string $type, string $reference): ?PaymentDispute => resolve(RecordPaymentDispute::class)->handle(
+            order: $order,
+            driver: 'manual',
+            type: $type,
+            reference: $reference,
+            amount: 150_000,
+            currencyCode: 'IDR',
+        );
+
+        $record(PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, 'LATE-1');
+        $record(PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, 'LATE-1');
+
+        $notice = $this->onlyNotice('payment_under_review');
+        $this->assertSame('Pembayaran sedang ditinjau', $notice['title']);
+        $this->assertStringContainsString('150.000 untuk pesanan ORD-NTF-1 yang sudah dibatalkan.', $notice['body']);
+        $this->assertStringContainsString('akan menghubungi Anda soal pengembalian dananya', $notice['body']);
+        $this->assertMailsQueued(1);
+
+        $record(PaymentDispute::TYPE_DOUBLE_PAYMENT, 'TWICE-1');
+        $this->assertStringContainsString('yang sudah dibayar sebelumnya.', $this->notices('payment_under_review')[1]['body']
+            .$this->notices('payment_under_review')[0]['body']);
+
+        // A wrong amount is staff's to settle on the order.
+        $record(PaymentDispute::TYPE_AMOUNT_MISMATCH, 'SHORT-1');
+        $this->assertCount(2, $this->notices('payment_under_review'));
     }
 
     private function manualTransferOrder(PaymentStatus $paymentStatus = PaymentStatus::Pending): Order

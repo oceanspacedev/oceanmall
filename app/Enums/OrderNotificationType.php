@@ -17,6 +17,7 @@ enum OrderNotificationType: string
     case ReturnRejected = 'return_rejected';
     case ReturnReceived = 'return_received';
     case Refunded = 'refunded';
+    case PaymentUnderReview = 'payment_under_review';
 
     public function title(): string
     {
@@ -32,6 +33,7 @@ enum OrderNotificationType: string
             self::ReturnRejected => 'Retur ditolak',
             self::ReturnReceived => 'Barang retur diterima',
             self::Refunded => 'Pengembalian dana dicatat',
+            self::PaymentUnderReview => 'Pembayaran sedang ditinjau',
         };
     }
 
@@ -62,6 +64,8 @@ enum OrderNotificationType: string
                 .' Jika retur ini disertai pengembalian dana, kami kabari lagi saat pengembaliannya kami catat.',
             self::Refunded => "Pengembalian dana{$amount} untuk pesanan {$orderNumber} sudah kami catat{$via}."
                 .' Hubungi kami jika dana belum Anda terima.',
+            self::PaymentUnderReview => "Kami menerima pembayaran{$amount} untuk pesanan {$orderNumber} yang ".($context['notes'] ?? 'tidak dapat kami proses').'.'
+                .' Tim kami sedang meninjaunya dan akan menghubungi Anda soal pengembalian dananya. Mohon jangan membayar lagi.',
         };
     }
 

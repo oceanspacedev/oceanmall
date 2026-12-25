@@ -234,8 +234,10 @@ final class StaffDecisionNotificationTest extends TestCase
         $this->assertStringContainsString('yang sudah dibayar sebelumnya.', $this->notices('payment_under_review')[1]['body']
             .$this->notices('payment_under_review')[0]['body']);
 
-        // A wrong amount is staff's to settle on the order.
-        $record(PaymentDispute::TYPE_AMOUNT_MISMATCH, 'SHORT-1');
+        // A wrong amount is staff's to settle on the order, also when it is
+        // reported again after the order was cancelled.
+        $short = $record(PaymentDispute::TYPE_AMOUNT_MISMATCH, 'SHORT-1');
+        $this->assertTrue($short->is($record(PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, 'SHORT-1')));
         $this->assertCount(2, $this->notices('payment_under_review'));
     }
 

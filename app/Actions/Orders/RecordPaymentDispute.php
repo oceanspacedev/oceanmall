@@ -38,6 +38,18 @@ final readonly class RecordPaymentDispute
             : 'order-'.($order?->id ?? 'unknown').'-'.substr(sha1((string) json_encode($payload)), 0, 12);
 
         try {
+            // One payment, one dispute: a wrong amount reported again after the
+            // order was cancelled is the same money, perhaps already paid back.
+            $known = PaymentDispute::query()
+                ->where('driver', $driver)
+                ->where('reference', $normalizedReference)
+                ->oldest('id')
+                ->first();
+
+            if ($known instanceof PaymentDispute) {
+                return $known;
+            }
+
             $dispute = PaymentDispute::query()->firstOrCreate(
                 [
                     'driver' => $driver,

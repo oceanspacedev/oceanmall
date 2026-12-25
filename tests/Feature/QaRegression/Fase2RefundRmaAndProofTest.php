@@ -113,6 +113,7 @@ final class Fase2RefundRmaAndProofTest extends TestCase
         Order::query()->whereKey($order->id)->update(['status' => OrderStatus::Cancelled, 'payment_status' => PaymentStatus::Voided]);
 
         $this->assertSame(OrderStatus::Cancelled, $cancel->handle($order, $customer)->status);
+        $this->assertSame(OrderStatus::Cancelled, $cancel->handle($order->fresh(), $customer)->status);
         $lock->release();
     }
 

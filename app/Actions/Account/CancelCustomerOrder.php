@@ -45,6 +45,10 @@ final readonly class CancelCustomerOrder
             abort(403);
         }
 
+        if ($order->status === OrderStatus::Cancelled) {
+            return $order;
+        }
+
         if (! $this->canCancel($order)) {
             throw ValidationException::withMessages([
                 'cancel' => __('Pesanan ini sudah diproses atau tidak dapat dibatalkan secara mandiri.'),

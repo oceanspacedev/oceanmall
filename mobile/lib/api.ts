@@ -4,6 +4,7 @@ import { parseApiDate } from '@/lib/format';
 import {
   fetchWithTimeout,
   isNetworkFailure,
+  isTransportFailure,
   NetworkError,
   OFFLINE_COPY,
   reportNetworkFailure,
@@ -290,8 +291,10 @@ export async function api<T>(path: string, { timeoutMs, ...init }: ApiInit = {})
     syncServerClock(response.headers.get('Date'));
     reportNetworkSuccess();
   } catch (error) {
-    // A timeout means a slow server, not a lost connection: leave the offline state alone.
-    if (error instanceof TimeoutError) {
+    // A timeout means a slow server, not a lost connection: leave the offline state alone. So does
+    // an error raised while the request was built: nothing was sent, and the screen says so in
+    // its own words (errorMessage's fallback) instead of "Kamu sedang offline".
+    if (error instanceof TimeoutError || !isTransportFailure(error)) {
       throw error;
     }
     reportNetworkFailure();

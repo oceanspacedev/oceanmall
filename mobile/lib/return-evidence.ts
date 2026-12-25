@@ -10,7 +10,7 @@ const EXTENSIONS: Record<string, string> = {
   'image/webp': 'webp',
 };
 
-/** A photo as React Native's FormData uploads it. */
+/** A picked photo to upload (lib/upload.ts turns it into a FormData part). */
 export type EvidencePhoto = { uri: string; name: string; type: string };
 
 /** The fields of an expo-image-picker asset that matter here. */

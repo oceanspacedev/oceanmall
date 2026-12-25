@@ -9,13 +9,34 @@ import {
   errorMessage,
   findPlacedOrder,
 } from '@/lib/api';
-import { NetworkError, TimeoutError } from '@/lib/network';
+import {
+  isTransportFailure,
+  NetworkError,
+  reportNetworkSuccess,
+  subscribeNetwork,
+  TimeoutError,
+} from '@/lib/network';
 
 const originalFetch = globalThis.fetch;
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  reportNetworkSuccess();
 });
+
+/** The app's online state as the strip sees it after `task`. */
+async function onlineAfter(task: () => Promise<unknown>): Promise<boolean> {
+  let online = true;
+  const unsubscribe = subscribeNetwork((value) => {
+    online = value;
+  });
+  try {
+    await task().catch(() => {});
+  } finally {
+    unsubscribe();
+  }
+  return online;
+}
 
 describe('api error localization & contracts', () => {
   it('preserves 429 Indonesian WIB quota copy and falls back on framework throttle', () => {
@@ -170,5 +191,57 @@ describe('api error localization & contracts', () => {
       urls.some((u) => u.includes('status=unpaid')),
       false
     );
+  });
+
+  it('tells a lost connection from a request that could not be built', () => {
+    for (const message of [
+      'fetch failed: Unable to resolve host "staging-mall.oceanspace.co.id"',
+      'Network request failed',
+      'Failed to fetch',
+      'Load failed',
+      'NetworkError when attempting to fetch resource.',
+    ]) {
+      assert.equal(isTransportFailure(new TypeError(message)), true, message);
+    }
+    assert.equal(isTransportFailure(new NetworkError()), true);
+    assert.equal(isTransportFailure(new Error('Unsupported FormDataPart implementation')), false);
+    assert.equal(isTransportFailure(new TypeError('Unsupported BodyInit type')), false);
+    assert.equal(isTransportFailure(new Error("File 'file:///x.jpg' does not exist")), false);
+  });
+
+  it('api(): a body fetch cannot send is not "Kamu sedang offline"', async () => {
+    globalThis.fetch = (async () => {
+      throw new Error('Unsupported FormDataPart implementation');
+    }) as typeof fetch;
+
+    const online = await onlineAfter(() =>
+      assert.rejects(
+        () => api('/orders/ORD-1/returns', { method: 'POST', body: new FormData() }),
+        (err: unknown) => {
+          assert.equal(err instanceof NetworkError, false);
+          assert.equal(errorMessage(err), 'Ada yang tidak beres. Coba lagi, ya.');
+          return true;
+        }
+      )
+    );
+    assert.equal(online, true);
+  });
+
+  it('api(): a failed connection still reads as offline', async () => {
+    globalThis.fetch = (async () => {
+      throw new Error('fetch failed: Unable to resolve host "staging-mall.oceanspace.co.id"');
+    }) as typeof fetch;
+
+    const online = await onlineAfter(() =>
+      assert.rejects(
+        () => api('/orders'),
+        (err: unknown) => {
+          assert.equal(err instanceof NetworkError, true);
+          assert.equal(errorMessage(err), 'Kamu sedang offline');
+          return true;
+        }
+      )
+    );
+    assert.equal(online, false);
   });
 });

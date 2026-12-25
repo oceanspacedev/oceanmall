@@ -66,6 +66,7 @@ import {
   type EvidencePhoto,
 } from '@/lib/return-evidence';
 import { getSecureItem, setSecureItem } from '@/lib/storage';
+import { filePart } from '@/lib/upload';
 import { COLORS } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { useRefresh } from '@/lib/use-refresh';
@@ -101,7 +102,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Keyboard, Linking, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 
 const STAGE_STYLE: Record<string, { bg: string; icon: LucideIcon }> = {
@@ -714,6 +715,7 @@ export default function OrderScreen() {
       setError('Pilih minimal 1 barang yang ingin diretur.');
       return;
     }
+    Keyboard.dismiss();
     const form = new FormData();
     form.append('reason', returnReason);
     if (returnDescription.trim()) {
@@ -724,12 +726,7 @@ export default function OrderScreen() {
       form.append(`items[${index}][qty]`, String(item.qty));
     });
     for (const photo of returnPhotos) {
-      // React Native uploads { uri, name, type } as a file part.
-      form.append('evidence[]', {
-        uri: photo.uri,
-        name: photo.name,
-        type: photo.type,
-      } as unknown as Blob);
+      form.append('evidence[]', filePart(photo) as unknown as Blob);
     }
     const orderNumber = order.number;
     await run('return', async () => {

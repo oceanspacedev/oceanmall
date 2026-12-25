@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Cpanel;
 
+use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Actions\CreateOrder;
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
@@ -130,6 +131,26 @@ final class MarginReportTest extends TestCase
             ->test(OrderSummary::class, ['order' => $order->fresh()])
             ->assertViewHas('shippingPrice', $freightPaid)
             ->assertViewHas('grossProfit', 40000);
+    }
+
+    /**
+     * Goods a return put back into stock were not sold after all: they cost
+     * the order nothing. Before, a refunded and restocked order showed its
+     * whole cost of goods as a loss.
+     */
+    public function test_goods_a_return_put_back_into_stock_are_not_booked_as_sold(): void
+    {
+        $order = $this->paidOrder(50000, true, checkoutTaxInclusive: false);
+        $order->update(['shipping_status' => ShippingStatus::Delivered]);
+        $order->items()->first()->update(['quantity' => 2, 'unit_cost_amount' => 30000]);
+        $product = Product::factory()->standard()->create();
+        $order->items()->first()->update(['product_id' => $product->id, 'product_type' => $product->getMorphClass()]);
+
+        $product->mutateStock(Inventory::query()->firstOrFail()->id, 1, 1, ProcessReturnRequest::RESTOCK_EVENT, 'Restock retur', $this->admin()->id, $order);
+
+        $row = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now())['rows'][0];
+        $this->assertSame([30000, 70000], [$row['cogs'], $row['gross_profit']], 'One of the two units stayed sold.');
+        $this->assertSame(30000, FinanceReportService::costOfGoods($order->fresh()));
     }
 
     /**

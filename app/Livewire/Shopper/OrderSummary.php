@@ -41,7 +41,7 @@ class OrderSummary extends BaseOrderSummary
         $parcelFreight = ShipmentMetadata::freight(
             OrderShipment::query()->where('order_id', $this->order->id)->get(['id', 'status', 'cost', 'metadata']),
         );
-        $split = OrderTotalSplit::of($this->order, $refundedTotal, $parcelFreight);
+        $split = OrderTotalSplit::of($this->order, $parcelFreight);
 
         $discountId = $this->order->discount_id;
         if ($discountId === null) {
@@ -57,7 +57,7 @@ class OrderSummary extends BaseOrderSummary
         $netSettlement = $this->order->net_settlement !== null
             ? (int) $this->order->net_settlement
             : max(0, $total - $gatewayFee);
-        $itemRevenue = $split->itemRevenue;
+        $itemRevenue = $split->lessRefunds($refundedTotal)->itemRevenue;
         $cogsTotal = FinanceReportService::costOfGoods($this->order);
 
         // Nothing was sold: the total was never paid and never will be.

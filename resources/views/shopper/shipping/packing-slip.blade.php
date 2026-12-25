@@ -28,7 +28,7 @@
         <div><strong>Tanggal:</strong> {{ $order->created_at?->translatedFormat('d M Y H:i') }}</div>
     </div>
 </div>
-<p><strong>Penerima:</strong> {{ $order->shippingAddress?->full_name ?: ($order->customer?->full_name ?? 'Pelanggan') }} — {{ $order->shippingAddress?->street_address }}, {{ $order->shippingAddress?->city }} {{ $order->shippingAddress?->postal_code }} ({{ $order->shippingAddress?->phone_number ?? '-' }})</p>
+<p><strong>Penerima:</strong> {{ $order->shippingAddress?->full_name ?: ($order->customer?->full_name ?? 'Pelanggan') }} — {{ $order->shippingAddress?->street_address }}, {{ $order->shippingAddress?->city }} {{ $order->shippingAddress?->postal_code }} ({{ $order->shippingAddress?->phone ?: '-' }})</p>
 <table>
     <thead>
         <tr>

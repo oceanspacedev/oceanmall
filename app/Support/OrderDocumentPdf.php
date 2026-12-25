@@ -102,7 +102,7 @@ final class OrderDocumentPdf
             $order->shippingAddress?->state,
             $order->shippingAddress?->postal_code,
         ])));
-        $recipientPhone = (string) ($order->shippingAddress?->phone_number ?: '');
+        $recipientPhone = (string) ($order->shippingAddress?->phone ?: '');
 
         $pdf->text($left, $y, 'Ditagihkan / Dikirim Kepada:', 8.5, false, self::TEXT_MUTED);
         $buyerY = $y + 13.0;
@@ -394,7 +394,7 @@ final class OrderDocumentPdf
             (string) ($order->shippingAddress?->street_address ?? ''),
             (string) ($order->shippingAddress?->city ?? ''),
             (string) ($order->shippingAddress?->postal_code ?? ''),
-            (string) ($order->shippingAddress?->phone_number ?? '-'),
+            (string) ($order->shippingAddress?->phone ?: '-'),
         );
         $y += $pdf->wrappedText($left, $y, $contentWidth, $receiverLine, 9.5, false, self::TEXT_PRIMARY);
         $y += 10.0;

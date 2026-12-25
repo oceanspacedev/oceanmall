@@ -61,7 +61,7 @@ final class FinanceReportService
             $discount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
             $cogs = self::costOfGoods($order, $unitsSold[$order->id]);
             $refunds = (int) ($refundsByOrder[$order->id] ?? 0);
-            $split = OrderTotalSplit::of($order, $refunds, $freightByOrder[$order->id] ?? null);
+            $split = OrderTotalSplit::of($order, $freightByOrder[$order->id] ?? null)->lessRefunds($refunds);
             $shipping = $split->shipping;
             $ppn = $split->ppn;
             $gatewayFee = (int) ($order->gateway_fee ?? 0);
@@ -174,7 +174,7 @@ final class FinanceReportService
             $netRevenue = max(0, (int) $order->price_amount - $refunds);
             $discount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
             $cogs = self::costOfGoods($order, $unitsSold[$order->id]);
-            $split = OrderTotalSplit::of($order, $refunds, $freightByOrder[$order->id] ?? null);
+            $split = OrderTotalSplit::of($order, $freightByOrder[$order->id] ?? null)->lessRefunds($refunds);
             $netMargin = $split->itemRevenue - $cogs - (int) ($order->gateway_fee ?? 0);
             $estimated = $split->taxInclusive === null ? 1 : 0;
 

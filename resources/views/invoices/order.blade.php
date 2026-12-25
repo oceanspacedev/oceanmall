@@ -67,8 +67,8 @@
                 <strong>{{ $order->shippingAddress?->full_name ?: $order->customer?->full_name ?: '-' }}</strong>
                 <div class="muted">{{ $order->shippingAddress?->street_address ?: '-' }}</div>
                 <div class="muted">{{ trim(implode(', ', array_filter([$order->shippingAddress?->city, $order->shippingAddress?->state, $order->shippingAddress?->postal_code]))) }}</div>
-                @if ($order->shippingAddress?->phone_number)
-                    <div class="muted">Telp: {{ $order->shippingAddress->phone_number }}</div>
+                @if ($order->shippingAddress?->phone)
+                    <div class="muted">Telp: {{ $order->shippingAddress->phone }}</div>
                 @endif
             </div>
             <div>

@@ -341,3 +341,15 @@ php artisan tinker --execute="(require database_path('migrations/2026_12_12_0002
 ```
 
 Catatan aturan bisnis: pelunasan COD tidak masuk `payment_claims` (satu setoran kurir mencakup banyak pesanan), dan klaim mutasi **tidak pernah dilepas** meskipun order di-refund.
+
+### C. Klaim Mutasi Tanpa Tanda Baca (`2026_12_25_000100_claim_bank_references_without_punctuation`)
+
+Tanda baca tidak lagi dihitung dalam referensi mutasi: `QA.ADMINA.MUT.0001` dan `QA-ADMINA-MUT-0001` adalah satu mutasi (`ClaimBankTransfer::key()`). Migrasi ini mengklaim ulang referensi setiap transfer yang sudah dikonfirmasi dalam bentuk tanpa tanda baca.
+
+**Boleh rolling deploy** (tidak perlu stop-the-world): kode baru juga mengklaim bentuk lama (hanya spasi dibuang), sehingga konfirmasi dari worker rilis lama tetap menolak referensi yang sama. Setelah semua worker lama berhenti, jalankan ulang backfill sekali agar transfer yang dikonfirmasi worker lama selama jendela deploy ikut terklaim tanpa tanda baca:
+
+```bash
+php artisan tinker --execute="(require database_path('migrations/2026_12_25_000100_claim_bank_references_without_punctuation.php'))->up();"
+```
+
+Referensi yang sempat melunasi dua pesanan karena beda tanda baca dicatat di log dengan prefix `payment_claims punctuation backfill:`; cocokkan dengan mutasi rekening.

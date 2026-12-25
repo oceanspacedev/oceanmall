@@ -14,6 +14,7 @@ use App\Livewire\Shopper\Pages\OrderShipments;
 use App\Livewire\Shopper\SlideOvers\CreateShippingLabel;
 use App\Models\OrderShipment;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
 use App\Support\OrderShipmentOpsPresenter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -121,6 +122,25 @@ final class KomerceOrderShippingOpsTest extends TestCase
             ->assertSee('Request Pickup', false)
             ->assertDontSee('Cetak Stiker Resi', false)
             ->assertSee('Gudang pengirim terkunci', false);
+    }
+
+    /** A parcel lists a variant by its product too: "Orange × 1" alone does not say what to pack. */
+    public function test_parcel_contents_name_the_product_of_a_variant(): void
+    {
+        $admin = $this->admin();
+        [$order, $shipment] = $this->orderWithShipment();
+        $variant = ProductVariant::factory()->create([
+            'product_id' => Product::factory()->create(['name' => 'Jeruk Mandarin'])->id,
+            'name' => 'Orange',
+        ]);
+        $product = Product::factory()->standard()->create(['name' => 'Kabel Data']);
+        foreach ([$variant, $product] as $purchasable) {
+            $shipment->lines()->create(['purchasable_type' => $purchasable->getMorphClass(), 'purchasable_id' => $purchasable->id, 'qty' => 1]);
+        }
+
+        Livewire::actingAs($admin)
+            ->test(KomerceOrderShipping::class, ['order' => $order])
+            ->assertSeeInOrder(['Item dalam Paket (2)', 'Jeruk Mandarin / Orange', 'Kabel Data']);
     }
 
     public function test_print_label_requires_pickup_not_just_delivery_order_number(): void

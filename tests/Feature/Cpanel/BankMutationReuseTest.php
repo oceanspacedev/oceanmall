@@ -15,6 +15,7 @@ use App\Models\OrderPaymentProof;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -69,6 +70,74 @@ final class BankMutationReuseTest extends TestCase
         );
         $this->assertStillUnpaid($second);
         $this->assertSame(1, PaymentTransaction::query()->where('type', TransactionType::Capture)->count());
+    }
+
+    /** Punctuation is no part of a mutation reference: QA.ADMINA.MUT.0001 is QA-ADMINA-MUT-0001. */
+    public function test_a_mutation_reference_written_with_other_punctuation_cannot_settle_another_order(): void
+    {
+        $staff = $this->admin();
+        $verify = resolve(VerifyPaymentProof::class);
+        $first = $this->proof($this->order(), UploadedFile::fake()->image('bukti-1.jpg'));
+        $verify->approve($first, $staff, 150000, 'QA-ADMINA-MUT-0001');
+
+        foreach (['QA.ADMINA.MUT.0001', 'qa/admina mut_0001', 'QAADMINAMUT0001'] as $i => $reference) {
+            $second = $this->proof($this->order(), UploadedFile::fake()->image("bukti-{$i}.jpg", 20 + $i, 20));
+            $this->assertRefused(
+                static fn () => $verify->approve($second, $staff, 150000, $reference),
+                "Referensi mutasi {$reference} sudah melunasi pesanan #{$first->order->number}.",
+            );
+            $this->assertStillUnpaid($second);
+        }
+        $order = $this->order();
+        Livewire::actingAs($staff)->test(OrderDetail::class, ['order' => $order])
+            ->callAction('markPaid', data: ['verified_amount' => 150000, 'bank_reference' => 'QA.ADMINA.MUT.0001'])
+            ->assertNotified('Gagal menandai pesanan lunas.');
+        $this->assertSame(PaymentStatus::Pending, $order->fresh()->payment_status);
+    }
+
+    /**
+     * A release before punctuation stopped counting claimed the reference
+     * with only its spaces dropped. That claim still refuses the reference
+     * for another order while the release runs beside this one, and once the
+     * upgrade ran, so does the reference written with other punctuation.
+     */
+    public function test_a_reference_the_previous_release_claimed_cannot_settle_another_order(): void
+    {
+        $staff = $this->admin();
+        $verify = resolve(VerifyPaymentProof::class);
+        $settled = $this->order();
+        $this->confirmWithPreviousRelease($settled, 'QA-ADMINA-MUT-0001', $staff);
+
+        $this->assertRefused(
+            fn () => $verify->approve($this->proof($this->order(), UploadedFile::fake()->image('a.jpg')), $staff, 150000, ' qa-admina-mut-0001 '),
+            'Referensi mutasi qa-admina-mut-0001 sudah melunasi pesanan #'.$settled->number.'.',
+        );
+        Log::spy();
+
+        $this->upgradePunctuation();
+        $this->upgradePunctuation();
+
+        Log::shouldNotHaveReceived('warning');
+        $this->assertRefused(
+            fn () => $verify->approve($this->proof($this->order(), UploadedFile::fake()->image('b.jpg', 20, 20)), $staff, 150000, 'QA.ADMINA.MUT.0001'),
+            'Referensi mutasi QA.ADMINA.MUT.0001 sudah melunasi pesanan #'.$settled->number.'.',
+        );
+    }
+
+    /** Staging orders 75 and 76: the previous release let one mutation settle both. The upgrade logs it for finance. */
+    public function test_the_upgrade_lists_references_that_differ_only_by_punctuation(): void
+    {
+        $staff = $this->admin();
+        $first = $this->order();
+        $second = $this->order();
+        $this->confirmWithPreviousRelease($first, 'QA-ADMINA-MUT-0001', $staff);
+        $this->confirmWithPreviousRelease($second, 'QA.ADMINA.MUT.0001', $staff);
+        Log::spy();
+
+        $this->upgradePunctuation();
+
+        Log::shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context): bool => str_contains($message, 'more than one order')
+            && $context['conflicts'] === [$second->id => $first->id]);
     }
 
     public function test_the_same_proof_file_cannot_settle_two_orders(): void
@@ -135,6 +204,7 @@ final class BankMutationReuseTest extends TestCase
         return [
             'same mutation reference' => ['MUTASI-BCA-777', 'MUTASI-BCA-777', 'different screenshots'],
             'same screenshot' => ['MUTASI-BCA-777', 'MUTASI-BCA-778', 'same screenshot'],
+            'same mutation reference, other punctuation' => ['QA-ADMINA-MUT-0001', 'QA.ADMINA.MUT.0001', 'different screenshots'],
         ];
     }
 
@@ -183,6 +253,9 @@ final class BankMutationReuseTest extends TestCase
             'order page default' => ['manual-{number}'],
             'proof default' => ['proof-{proof}-{number}'],
             'the order number' => ['{number}'],
+            'the order number without punctuation' => ['{bare}'],
+            'proof default with dots' => ['proof.{proof}.{number}'],
+            'order page default without punctuation' => ['manual{bare}'],
             'a placeholder' => ['ok'],
         ];
     }
@@ -195,7 +268,7 @@ final class BankMutationReuseTest extends TestCase
     public function test_approval_needs_the_reference_of_the_bank_mutation(?string $reference): void
     {
         $proof = $this->proof($this->order(), UploadedFile::fake()->image('bukti.jpg'));
-        $reference = $reference === null ? null : strtr($reference, ['{number}' => $proof->order->number, '{proof}' => (string) $proof->id]);
+        $reference = $reference === null ? null : strtr($reference, ['{number}' => $proof->order->number, '{bare}' => str_replace('-', '', $proof->order->number), '{proof}' => (string) $proof->id]);
 
         $this->assertRefused(
             fn () => resolve(VerifyPaymentProof::class)->approve($proof, $this->admin(), 150000, $reference),
@@ -622,6 +695,19 @@ final class BankMutationReuseTest extends TestCase
         $this->assertSame(MarkOrderPaid::HANDLED, resolve(MarkOrderPaid::class)->handle($order, 'manual', $reference, 150000, transactionMetadata: $metadata));
     }
 
+    /** A transfer the release before punctuation stopped counting confirmed: it claimed the reference with only spaces dropped. */
+    private function confirmWithPreviousRelease(Order $order, string $reference, User $staff): void
+    {
+        $this->confirmWithOldCode($order, $reference, ['verified_by' => $staff->id], initiate: false);
+        DB::table('payment_claims')->insert([
+            'kind' => 'bank_reference',
+            'value' => hash('sha256', mb_strtoupper((string) preg_replace('/\s+/u', '', $reference))),
+            'order_id' => $order->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     /** A proof stored before files were hashed; null bytes = its file is gone. */
     private function legacyProof(Order $order, ?string $bytes, string $status, ?string $reference = null): OrderPaymentProof
     {
@@ -682,6 +768,12 @@ final class BankMutationReuseTest extends TestCase
     private function upgrade(): void
     {
         (require database_path('migrations/2026_12_12_000200_create_payment_claims_table.php'))->up();
+    }
+
+    /** Deployed beside the previous release: no worker stopped. */
+    private function upgradePunctuation(): void
+    {
+        (require database_path('migrations/2026_12_25_000100_claim_bank_references_without_punctuation.php'))->up();
     }
 
     private function assertRefused(callable $approve, string $message): void

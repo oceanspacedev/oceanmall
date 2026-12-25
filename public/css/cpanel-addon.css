@@ -141,6 +141,14 @@
     flex-wrap: wrap;
 }
 
+/* Detail pages (orders, customers) lay out in Shopper's "grid sm:grid-cols-6".
+   A grid item keeps min-width: auto, so below 640px its one column grew to
+   the widest table inside (payment transactions) and clipped the page at
+   390px. Let the columns shrink; wide tables scroll in their own container. */
+.sh-body .sh-main .grid.sm\:grid-cols-6 > * {
+    min-width: 0;
+}
+
 /* Bank & courier provider logos in /cpanel/setting/{carriers,payment-methods}:
    render rectangular logos inside a light rounded pill so they stay uncropped
    and readable in both light and dark modes. */

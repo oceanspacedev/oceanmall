@@ -71,9 +71,7 @@ function ProductCardImpl({ product, compact = false }: { product: Product; compa
             </View>
           ) : null}
         </View>
-        {/* grow (not flex-1): stretches to the tallest card in the row, but never collapses when
-            the card sits in an auto-height parent. */}
-        <View className="grow justify-between gap-2 p-3">
+        <View className="gap-1 p-3">
           <View className="gap-1">
             <Text className="text-xs text-foreground" numberOfLines={2} style={{ minHeight: 32 }}>
               {product.name}

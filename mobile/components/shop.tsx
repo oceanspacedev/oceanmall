@@ -64,7 +64,7 @@ export function Section({
           <Text
             role="heading"
             aria-level={2}
-            className="flex-1 text-base font-medium text-foreground">
+            className="flex-1 text-base font-semibold text-foreground">
             {title}
           </Text>
           {action && onAction ? (

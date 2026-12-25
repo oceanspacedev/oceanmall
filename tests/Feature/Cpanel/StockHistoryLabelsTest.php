@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Cpanel;
 
+use App\Livewire\Shopper\Products\StockHistory;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\InventoryHistory;
@@ -66,6 +68,24 @@ final class StockHistoryLabelsTest extends TestCase
             ->assertDontSee(__('shopper::words.adjustment'));
 
         $this->assertStoredAsWritten($product);
+    }
+
+    public function test_naming_staff_asks_for_the_permissions_of_all_rows_at_once(): void
+    {
+        $product = Product::factory()->create();
+
+        foreach (User::factory()->count(4)->create() as $customer) {
+            $product->mutateStock($this->inventory->id, -1, 0, 'reserved', 'Reserved', $customer->id, $this->order);
+        }
+
+        DB::enableQueryLog();
+
+        InventoryHistory::query()->with(StockHistory::RELATIONS)->get()
+            ->each(fn (InventoryHistory $row) => $this->assertNull(StockHistory::staff($row)));
+
+        $perUser = array_filter(DB::getQueryLog(), static fn (array $query): bool => str_contains($query['query'], 'model_has_permissions'));
+        DB::disableQueryLog();
+        $this->assertLessThanOrEqual(1, count($perUser));
     }
 
     public function test_the_variant_stock_history_reads_what_happened(): void

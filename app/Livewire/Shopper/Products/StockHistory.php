@@ -31,7 +31,7 @@ final class StockHistory
     private const string OVERRIDE_DEBIT_NOTE = 'Debit stock at destination inventory after allocation override';
 
     /** @var list<string> */
-    public const array RELATIONS = ['inventory', 'user.roles', 'reference'];
+    public const array RELATIONS = ['inventory', 'user.roles', 'user.permissions', 'reference'];
 
     public static function event(InventoryHistory $row): string
     {

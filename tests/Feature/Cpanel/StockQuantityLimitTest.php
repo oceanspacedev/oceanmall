@@ -180,6 +180,41 @@ final class StockQuantityLimitTest extends TestCase
         $this->assertSame(4, $variant->stockInventory($this->inventory->id));
     }
 
+    public function test_an_oversold_variant_does_not_stop_the_generator_and_keeps_its_stock(): void
+    {
+        $product = Product::factory()->create(['type' => ProductType::Variant]);
+        $oversold = ProductVariant::factory()->create(['product_id' => $product->id, 'name' => 'Ukuran S', 'allow_backorder' => true]);
+        $oversold->mutateStock($this->inventory->id, -3);
+        $row = ['variant_id' => $oversold->id] + $this->generated('Ukuran S', price: '120.000', stock: '-3');
+
+        $generator = Livewire::actingAs($this->admin)
+            ->test('shopper-slide-overs.generate-variants', ['product' => $product]);
+
+        $generator->set('variants', [$row, $this->generated('Ukuran M', price: '130.000', stock: '4')])
+            ->call('generate')
+            ->assertHasNoErrors();
+
+        $this->assertSame(-3, $oversold->stockInventory($this->inventory->id));
+        $this->assertSame(4, ProductVariant::query()->where('name', 'Ukuran M')->sole()->stockInventory($this->inventory->id));
+
+        $generator->set('variants', [['stock' => '-4'] + $row])
+            ->call('generate')
+            ->assertHasErrors(['variants.0.stock' => 'min']);
+    }
+
+    public function test_a_new_generated_variant_cannot_start_below_zero(): void
+    {
+        $product = Product::factory()->create(['type' => ProductType::Variant]);
+
+        Livewire::actingAs($this->admin)
+            ->test('shopper-slide-overs.generate-variants', ['product' => $product])
+            ->set('variants', [$this->generated('Ukuran S', price: '120.000', stock: '-1')])
+            ->call('generate')
+            ->assertHasErrors(['variants.0.stock' => 'min']);
+
+        $this->assertSame(0, ProductVariant::query()->count());
+    }
+
     /**
      * @return array<string, mixed>
      */

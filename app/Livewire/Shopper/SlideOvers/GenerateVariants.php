@@ -28,12 +28,20 @@ class GenerateVariants extends ShopperGenerateVariants
             return $variant;
         }, $this->variants);
 
+        $rules = ['variants.*.price' => ['nullable', 'numeric', 'min:0', CurrenciesField::amountRule($currency)]];
+
+        foreach ($this->variants as $index => $variant) {
+            $rules["variants.{$index}.stock"] = [
+                'nullable',
+                'integer',
+                'min:'.$this->lowestStock($variant),
+                'max:'.StockQuantity::MAX,
+            ];
+        }
+
         try {
             $this->validate(
-                [
-                    'variants.*.price' => ['nullable', 'numeric', 'min:0', CurrenciesField::amountRule($currency)],
-                    'variants.*.stock' => ['nullable', 'integer', 'min:0', 'max:'.StockQuantity::MAX],
-                ],
+                $rules,
                 attributes: [
                     'variants.*.price' => __('shopper::forms.label.price'),
                     'variants.*.stock' => __('shopper::words.stock'),
@@ -52,5 +60,20 @@ class GenerateVariants extends ShopperGenerateVariants
         }
 
         parent::generate();
+    }
+
+    /**
+     * An oversold variant is listed with the stock it owes. Shopper writes a stock
+     * above 0 only, so that row keeps its stock and must not stop the others.
+     *
+     * @param  array<string, mixed>  $variant
+     */
+    private function lowestStock(array $variant): int
+    {
+        if (blank($variant['variant_id'] ?? null) || (int) ($variant['stock'] ?? 0) >= 0) {
+            return 0;
+        }
+
+        return min(0, (int) $this->product->variants()->find($variant['variant_id'])?->stock);
     }
 }

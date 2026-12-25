@@ -55,17 +55,12 @@ export function AuthShell({
       // below. Using both on iOS would adjust twice and leave a blank gap.
       automaticallyAdjustKeyboardInsets
       bounces={false}>
-      <View className="flex-1 px-5 pt-6" style={{ paddingBottom: bottomPad }}>
+      <View className="flex-1 px-4 pt-6" style={{ paddingBottom: bottomPad }}>
         <View className="mb-6">
-          <Text
-            role="heading"
-            aria-level={1}
-            className="text-2xl font-semibold leading-7 text-om-navy">
+          <Text role="heading" aria-level={1} className="text-2xl font-semibold text-foreground">
             {title}
           </Text>
-          {subtitle ? (
-            <Text className="mt-1.5 text-sm text-muted-foreground">{subtitle}</Text>
-          ) : null}
+          {subtitle ? <Text className="mt-2 text-sm text-muted-foreground">{subtitle}</Text> : null}
         </View>
         {children}
       </View>
@@ -75,14 +70,14 @@ export function AuthShell({
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       {focused && !offline ? <StatusBar style="dark" /> : null}
-      <View className="h-[52px] flex-row items-center justify-between border-b border-border bg-background px-1">
+      <View className="min-h-14 flex-row items-center justify-between border-b border-border bg-background px-1">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Kembali"
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
           android_ripple={ripple.icon}
           className="h-11 w-11 items-center justify-center active:opacity-60">
-          <Icon as={ChevronLeft} size={22} color={COLORS.navy} />
+          <Icon as={ChevronLeft} size={20} color={COLORS.navy} />
         </Pressable>
         <BrandLogo variant="dark" size={24} />
         <View className="h-11 w-11" />

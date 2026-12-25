@@ -8,14 +8,7 @@ import { openSupportChannel, supportChannels } from '@/lib/support';
 import { ripple } from '@/lib/ripple';
 import { cn } from '@/lib/utils';
 import { useRouter, type Href } from 'expo-router';
-import {
-  ChevronDown,
-  CircleQuestionMark,
-  FileText,
-  Mail,
-  MessageCircle,
-  ShieldCheck,
-} from 'lucide-react-native';
+import { ChevronDown, FileText, Mail, MessageCircle, ShieldCheck } from 'lucide-react-native';
 import { useState } from 'react';
 import { Platform, Pressable, ScrollView, View } from 'react-native';
 import { useBottomPad } from '@/components/safe-area-view';
@@ -83,13 +76,13 @@ export default function AboutScreen() {
   return (
     <Screen title="Tentang OceanMall" surface>
       <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: bottomPad }}>
-        <View className="items-center bg-white px-6 pb-6 pt-7">
-          <BrandLogo variant="dark" size={48} />
-          <Text className="mt-4 text-center text-sm font-medium text-foreground">{TAGLINE}</Text>
+        <View className="items-center bg-white px-6 py-8">
+          <BrandLogo variant="dark" size={40} />
+          <Text className="mt-4 text-center text-sm text-foreground">{TAGLINE}</Text>
           <Text className="mt-1 text-xs text-muted-foreground">{APP_VERSION_LABEL}</Text>
         </View>
 
-        <Section title="Pertanyaan umum" icon={CircleQuestionMark} flush>
+        <Section title="Pertanyaan umum" flush>
           {faqs.map((faq, index) => (
             <FaqRow
               key={faq.key}
@@ -155,12 +148,12 @@ function FaqRow({
         onPress={onToggle}
         android_ripple={ripple.row}
         className={cn(
-          '-mx-4 min-h-11 flex-row items-center gap-3 px-4 py-3.5',
+          '-mx-4 min-h-12 flex-row items-center gap-3 px-4 py-3',
           Platform.OS === 'ios' && 'active:bg-om-surface'
         )}>
         <Text className="flex-1 text-sm font-medium text-foreground">{faq.question}</Text>
         <View style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }}>
-          <Icon as={ChevronDown} size={18} className="text-muted-foreground" />
+          <Icon as={ChevronDown} size={16} className="text-muted-foreground" />
         </View>
       </Pressable>
       {expanded ? <Text className="pb-4 text-sm text-muted-foreground">{faq.answer}</Text> : null}

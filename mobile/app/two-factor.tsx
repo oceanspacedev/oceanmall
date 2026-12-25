@@ -73,7 +73,7 @@ export default function TwoFactorScreen() {
       const data = await fetchTwoFactorStatus();
       setStatus(data);
     } catch (e) {
-      setLoadError(errorMessage(e, 'Status 2FA belum bisa dimuat'));
+      setLoadError(errorMessage(e, 'Status verifikasi dua langkah belum bisa dimuat'));
     } finally {
       setLoading(false);
     }
@@ -115,7 +115,7 @@ export default function TwoFactorScreen() {
       const fields = apiFieldErrors(e);
       const pwErr = fields.current_password?.join(' ') ?? null;
       setEnablePasswordError(pwErr);
-      setError(pwErr ? null : errorMessage(e, 'Gagal memulai pengaturan 2FA'));
+      setError(pwErr ? null : errorMessage(e, 'Gagal memulai pengaturan verifikasi dua langkah'));
     } finally {
       setBusy(false);
     }
@@ -185,7 +185,7 @@ export default function TwoFactorScreen() {
           message:
             activeAction === 'disable'
               ? 'Verifikasi dua langkah dinonaktifkan'
-              : 'Pengaturan 2FA dibatalkan',
+              : 'Pengaturan verifikasi dua langkah dibatalkan',
         });
         void refreshAuth().catch(() => undefined);
       }
@@ -206,7 +206,7 @@ export default function TwoFactorScreen() {
     } catch {
       toast.show({
         tone: 'info',
-        message: 'Aplikasi autentikator tidak ditemukan. Salin kunci secara manual',
+        message: 'Aplikasi autentikator tidak ditemukan. Salin kunci secara manual.',
       });
     }
   }
@@ -216,7 +216,7 @@ export default function TwoFactorScreen() {
       <Screen title="Verifikasi dua langkah">
         <LoginPrompt
           icon={ShieldCheck}
-          title="Masuk untuk atur 2FA"
+          title="Masuk untuk mengatur verifikasi dua langkah"
           body="Tambahkan kode autentikator untuk masuk ke akun."
           redirect="/two-factor"
         />
@@ -244,7 +244,7 @@ export default function TwoFactorScreen() {
       <Screen title="Verifikasi dua langkah">
         <EmptyState
           tone="error"
-          title="Pengaturan 2FA belum bisa dimuat"
+          title="Pengaturan belum bisa dimuat"
           message={loadError}
           actionLabel="Coba lagi"
           onAction={() => {
@@ -269,7 +269,7 @@ export default function TwoFactorScreen() {
         {setup && !enabled ? (
           <View className="gap-3 px-3 pt-3">
             <View className="rounded-lg border border-border bg-white p-4">
-              <Text role="heading" aria-level={2} className="text-base font-medium">
+              <Text role="heading" aria-level={2} className="text-base font-semibold">
                 1. Pindai kode QR
               </Text>
               <Text className="mt-1 text-sm text-muted-foreground">
@@ -289,16 +289,16 @@ export default function TwoFactorScreen() {
 
               <Button
                 variant="outline"
-                onPress={() => void openAuthenticatorApp(setup.otpauth_url)}
-                className="min-h-10 rounded-md border-border">
-                <Icon as={ExternalLink} size={15} className="text-om-navy" />
-                <Text className="text-sm font-medium text-om-navy">Buka aplikasi autentikator</Text>
+                size="sm"
+                onPress={() => void openAuthenticatorApp(setup.otpauth_url)}>
+                <Icon as={ExternalLink} size={16} className="text-foreground" />
+                <Text>Buka aplikasi autentikator</Text>
               </Button>
 
-              <View className="mt-3 flex-row items-center justify-between gap-2 rounded-md border border-border bg-om-surface px-3 py-2.5">
+              <View className="mt-3 flex-row items-center justify-between gap-2 rounded-md bg-om-surface p-3">
                 <View className="min-w-0 flex-1">
                   <Text className="text-xs text-muted-foreground">Kunci manual</Text>
-                  <Text selectable className="mt-0.5 font-mono text-sm font-medium text-foreground">
+                  <Text selectable className="mt-1 font-mono text-sm font-medium text-foreground">
                     {formatSecret(setup.secret)}
                   </Text>
                 </View>
@@ -307,7 +307,7 @@ export default function TwoFactorScreen() {
             </View>
 
             <View className="rounded-lg border border-border bg-white p-4">
-              <Text role="heading" aria-level={2} className="text-base font-medium">
+              <Text role="heading" aria-level={2} className="text-base font-semibold">
                 2. Konfirmasi kode
               </Text>
               <Text className="mb-3 mt-1 text-sm text-muted-foreground">
@@ -337,8 +337,8 @@ export default function TwoFactorScreen() {
                 disabled={cleanOtp.length !== 6}
                 loading={busy}
                 onPress={() => void handleConfirmSetup()}
-                className="mt-4 min-h-11 rounded-md">
-                <Text className="text-sm font-medium">Konfirmasi & aktifkan</Text>
+                className="mt-4">
+                <Text>Konfirmasi & aktifkan</Text>
               </Button>
 
               <Button
@@ -350,8 +350,8 @@ export default function TwoFactorScreen() {
                   setOtpError(null);
                   setError(null);
                 }}
-                className="mt-1 min-h-10 rounded-md">
-                <Text className="text-sm font-medium text-muted-foreground">Batal</Text>
+                className="mt-2">
+                <Text className="text-muted-foreground">Batal</Text>
               </Button>
             </View>
           </View>
@@ -360,7 +360,7 @@ export default function TwoFactorScreen() {
           <View className="gap-3 px-3 pt-3">
             <View className="rounded-lg border border-border bg-white p-4">
               <View className="flex-row items-center justify-between gap-2">
-                <Text role="heading" aria-level={2} className="text-base font-medium">
+                <Text role="heading" aria-level={2} className="text-base font-semibold">
                   Verifikasi dua langkah
                 </Text>
                 <Text className="text-sm font-medium text-om-success">Aktif</Text>
@@ -370,7 +370,7 @@ export default function TwoFactorScreen() {
               </Text>
               <Text
                 style={{ fontVariant: ['tabular-nums'] }}
-                className="mt-2.5 text-xs text-muted-foreground">
+                className="mt-2 text-xs text-muted-foreground">
                 {[
                   status?.confirmed_at ? `Aktif sejak ${formatDate(status.confirmed_at)}` : null,
                   `${status?.recovery_codes_remaining ?? 0} kode pemulihan tersisa`,
@@ -382,7 +382,7 @@ export default function TwoFactorScreen() {
 
             {/* Recovery codes */}
             <View className="rounded-lg border border-border bg-white p-4">
-              <Text role="heading" aria-level={2} className="text-base font-medium">
+              <Text role="heading" aria-level={2} className="text-base font-semibold">
                 Kode pemulihan
               </Text>
               <Text className="mt-1 text-sm text-muted-foreground">
@@ -391,11 +391,9 @@ export default function TwoFactorScreen() {
 
               {recoveryCodes ? (
                 <View className="mt-4">
-                  <View className="flex-row flex-wrap justify-between gap-y-2">
+                  <View className="gap-2">
                     {recoveryCodes.map((code) => (
-                      <View
-                        key={code}
-                        className="w-[48.5%] items-center rounded-sm border border-border bg-om-surface py-2">
+                      <View key={code} className="items-center rounded-md bg-om-surface py-2">
                         <Text
                           selectable
                           style={{ fontVariant: ['tabular-nums'] }}
@@ -408,7 +406,7 @@ export default function TwoFactorScreen() {
 
                   <View className="mt-4 flex-row gap-2">
                     <Button
-                      variant="secondary"
+                      variant="outline"
                       size="sm"
                       onPress={() => {
                         void Clipboard.setStringAsync(recoveryCodes.join('\n'));
@@ -416,20 +414,18 @@ export default function TwoFactorScreen() {
                         announce('Semua kode tersalin');
                         setTimeout(() => setCopiedAll(false), 1800);
                       }}
-                      className="min-h-10 flex-1 rounded-md bg-om-navy-soft">
-                      <Icon as={copiedAll ? Check : Copy} size={15} className="text-om-navy" />
-                      <Text className="text-sm font-medium text-om-navy">
-                        {copiedAll ? 'Tersalin' : 'Salin semua'}
-                      </Text>
+                      className="flex-1">
+                      <Icon as={copiedAll ? Check : Copy} size={16} className="text-foreground" />
+                      <Text>{copiedAll ? 'Tersalin' : 'Salin semua'}</Text>
                     </Button>
                     <Button
                       variant="outline"
                       size="sm"
                       disabled={busy}
                       onPress={() => openPasswordAction('regen-codes')}
-                      className="min-h-10 flex-1 rounded-md border-border">
-                      <Icon as={RefreshCw} size={14} className="text-foreground" />
-                      <Text className="text-sm font-medium text-foreground">Buat kode baru</Text>
+                      className="flex-1">
+                      <Icon as={RefreshCw} size={16} className="text-foreground" />
+                      <Text>Buat kode baru</Text>
                     </Button>
                   </View>
                 </View>
@@ -437,17 +433,19 @@ export default function TwoFactorScreen() {
                 <View className="mt-3 flex-row gap-2">
                   <Button
                     variant="outline"
+                    size="sm"
                     disabled={busy}
                     onPress={() => openPasswordAction('view-codes')}
-                    className="min-h-10 flex-1 rounded-md border-border">
-                    <Text className="text-sm font-medium text-om-navy">Lihat kode</Text>
+                    className="flex-1">
+                    <Text>Lihat kode</Text>
                   </Button>
                   <Button
                     variant="outline"
+                    size="sm"
                     disabled={busy}
                     onPress={() => openPasswordAction('regen-codes')}
-                    className="min-h-10 flex-1 rounded-md border-border">
-                    <Text className="text-sm font-medium text-foreground">Buat baru</Text>
+                    className="flex-1">
+                    <Text>Buat kode baru</Text>
                   </Button>
                 </View>
               )}
@@ -475,8 +473,8 @@ export default function TwoFactorScreen() {
 
             {/* Disable 2FA */}
             <View className="rounded-lg border border-border bg-white p-4">
-              <Text role="heading" aria-level={2} className="text-base font-medium">
-                Nonaktifkan 2FA
+              <Text role="heading" aria-level={2} className="text-base font-semibold">
+                Nonaktifkan verifikasi dua langkah
               </Text>
               <Text className="mt-1 text-sm text-muted-foreground">
                 Akun hanya dilindungi kata sandi setelah dinonaktifkan
@@ -500,10 +498,11 @@ export default function TwoFactorScreen() {
               ) : (
                 <Button
                   variant="outline"
+                  size="sm"
                   disabled={busy}
                   onPress={() => openPasswordAction('disable')}
-                  className="mt-3 min-h-10 self-start rounded-md border-destructive/40 px-4">
-                  <Text className="text-sm font-medium text-destructive">Nonaktifkan 2FA</Text>
+                  className="mt-3 self-start">
+                  <Text className="text-destructive">Nonaktifkan</Text>
                 </Button>
               )}
             </View>
@@ -513,14 +512,14 @@ export default function TwoFactorScreen() {
           <View className="gap-3 px-3 pt-3">
             <View className="rounded-lg border border-border bg-white p-4">
               <View className="flex-row items-center justify-between gap-2">
-                <Text role="heading" aria-level={2} className="text-base font-medium">
+                <Text role="heading" aria-level={2} className="text-base font-semibold">
                   Verifikasi dua langkah
                 </Text>
                 <Text className="text-sm font-medium text-muted-foreground">
                   {pending ? 'Tertunda' : 'Nonaktif'}
                 </Text>
               </View>
-              <Text className="mt-1.5 text-sm text-muted-foreground">
+              <Text className="mt-1 text-sm text-muted-foreground">
                 Minta kode 6 digit dari aplikasi autentikator setiap kali masuk di perangkat baru.
                 Setelah aktif, kamu juga mendapat 8 kode pemulihan.
               </Text>
@@ -528,7 +527,7 @@ export default function TwoFactorScreen() {
               {pending ? (
                 <Text className="mt-2 text-xs text-om-warning">
                   Pengaturan sebelumnya belum selesai. Konfirmasi kata sandi untuk membuat kode QR
-                  baru
+                  baru.
                 </Text>
               ) : null}
 
@@ -544,7 +543,6 @@ export default function TwoFactorScreen() {
                 }}
                 error={enablePasswordError}
                 autoComplete="current-password"
-                placeholder="Masukkan kata sandi"
                 returnKeyType="done"
                 onSubmitEditing={() => void handleStartSetup()}
               />
@@ -552,10 +550,8 @@ export default function TwoFactorScreen() {
                 disabled={enablePassword.length === 0}
                 loading={busy && !activeAction}
                 onPress={() => void handleStartSetup()}
-                className="mt-4 min-h-11 rounded-md">
-                <Text className="text-sm font-medium">
-                  {pending ? 'Buat kode QR baru' : 'Aktifkan 2FA'}
-                </Text>
+                className="mt-4">
+                <Text>{pending ? 'Buat kode QR baru' : 'Aktifkan'}</Text>
               </Button>
 
               {pending ? (
@@ -579,10 +575,8 @@ export default function TwoFactorScreen() {
                     variant="ghost"
                     disabled={busy}
                     onPress={() => openPasswordAction('cancel-pending')}
-                    className="mt-1 min-h-10 rounded-md">
-                    <Text className="text-sm font-medium text-muted-foreground">
-                      Batalkan pengaturan tertunda
-                    </Text>
+                    className="mt-2">
+                    <Text className="text-muted-foreground">Batalkan pengaturan tertunda</Text>
                   </Button>
                 )
               ) : null}
@@ -624,25 +618,21 @@ function PasswordConfirmInline({
         error={error}
         autoFocus
         autoComplete="current-password"
-        placeholder="Kata sandi"
         returnKeyType="done"
         onSubmitEditing={onSubmit}
       />
       <View className="mt-3 flex-row gap-2">
-        <Button
-          variant="outline"
-          disabled={busy}
-          onPress={onCancel}
-          className="min-h-10 flex-1 rounded-md border-border">
-          <Text className="text-sm font-medium text-foreground">Batal</Text>
+        <Button variant="outline" size="sm" disabled={busy} onPress={onCancel} className="flex-1">
+          <Text>Batal</Text>
         </Button>
         <Button
           variant={destructive ? 'destructive' : 'default'}
+          size="sm"
           disabled={password.length === 0}
           loading={busy}
           onPress={onSubmit}
-          className="min-h-10 flex-1 rounded-md">
-          <Text className="text-sm font-medium">{submitLabel}</Text>
+          className="flex-1">
+          <Text>{submitLabel}</Text>
         </Button>
       </View>
     </View>

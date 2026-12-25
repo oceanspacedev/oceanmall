@@ -236,7 +236,7 @@ export default function RegisterScreen() {
     router.push(`/legal/${slug}`);
 
   return (
-    <AuthShell title={context.title} subtitle={context.subtitle} scrollRef={scrollRef}>
+    <AuthShell title={context.title} scrollRef={scrollRef}>
       <View className="gap-4">
         <View className="flex-row items-start gap-3">
           <View className="flex-1">
@@ -249,7 +249,7 @@ export default function RegisterScreen() {
               error={fieldError('firstName')}
               autoCapitalize="words"
               autoComplete="given-name"
-              placeholder="Contoh: Budi"
+              placeholder="Budi"
               returnKeyType="next"
               submitBehavior="submit"
               onSubmitEditing={() => refs.lastName.current?.focus()}
@@ -265,7 +265,7 @@ export default function RegisterScreen() {
               error={fieldError('lastName')}
               autoCapitalize="words"
               autoComplete="family-name"
-              placeholder="Contoh: Santoso"
+              placeholder="Santoso"
               returnKeyType="next"
               submitBehavior="submit"
               onSubmitEditing={() => refs.email.current?.focus()}
@@ -295,7 +295,7 @@ export default function RegisterScreen() {
           onChangeText={edit('phone', setPhone)}
           onBlur={() => touch('phone')}
           error={fieldError('phone')}
-          hint="Opsional. Dipakai kurir saat pengiriman. Bisa dilengkapi nanti di Profil."
+          hint="Opsional. Dipakai kurir saat pengiriman dan bisa diisi nanti di profil."
           keyboardType="phone-pad"
           autoComplete="tel"
           placeholder="0812 3456 7890"
@@ -308,7 +308,7 @@ export default function RegisterScreen() {
               }
             : null)}
         />
-        <View className="gap-3">
+        <View className="gap-2">
           <PasswordField
             ref={refs.password}
             label="Kata sandi"
@@ -318,7 +318,6 @@ export default function RegisterScreen() {
             error={fieldError('password')}
             autoComplete="new-password"
             passwordRules={PASSWORD_RULES_STRING}
-            placeholder="Buat kata sandi"
             returnKeyType="next"
             submitBehavior="submit"
             onSubmitEditing={() => refs.confirm.current?.focus()}
@@ -333,7 +332,6 @@ export default function RegisterScreen() {
           onBlur={() => touch('confirm')}
           error={fieldError('confirm')}
           autoComplete="new-password"
-          placeholder="Ketik ulang kata sandi"
           returnKeyType="done"
           onSubmitEditing={() => void submit()}
         />
@@ -343,37 +341,33 @@ export default function RegisterScreen() {
 
       <Text
         accessibilityActions={[
-          { name: 'terms', label: 'Buka Syarat & Ketentuan' },
-          { name: 'privacy', label: 'Buka Kebijakan Privasi' },
+          { name: 'terms', label: 'Buka syarat & ketentuan' },
+          { name: 'privacy', label: 'Buka kebijakan privasi' },
         ]}
         onAccessibilityAction={(event) =>
           openLegal(
             event.nativeEvent.actionName === 'terms' ? 'syarat-ketentuan' : 'kebijakan-privasi'
           )
         }
-        className="mt-6 text-center text-xs leading-5 text-muted-foreground">
+        className="mt-6 text-center text-xs text-muted-foreground">
         Dengan mendaftar, kamu menyetujui{' '}
         <Text
           accessibilityRole="link"
-          className="text-xs font-semibold leading-5 text-om-navy"
+          className="text-xs font-medium text-om-navy"
           onPress={() => openLegal('syarat-ketentuan')}>
-          Syarat & Ketentuan
+          syarat & ketentuan
         </Text>{' '}
         dan{' '}
         <Text
           accessibilityRole="link"
-          className="text-xs font-semibold leading-5 text-om-navy"
+          className="text-xs font-medium text-om-navy"
           onPress={() => openLegal('kebijakan-privasi')}>
-          Kebijakan Privasi
+          kebijakan privasi
         </Text>{' '}
         OceanMall.
       </Text>
-      <Button
-        className="mt-3 min-h-11 rounded-md"
-        disabled={!valid}
-        loading={busy}
-        onPress={() => void submit()}>
-        <Text className="font-semibold">Daftar</Text>
+      <Button className="mt-3" disabled={!valid} loading={busy} onPress={() => void submit()}>
+        <Text>Daftar</Text>
       </Button>
 
       <Pressable
@@ -381,9 +375,9 @@ export default function RegisterScreen() {
         accessibilityLabel="Sudah punya akun? Masuk"
         onPress={toLogin}
         hitSlop={LINK_SLOP}
-        className="mt-5 min-h-11 flex-row items-center justify-center gap-1 active:opacity-60">
+        className="mt-4 min-h-11 flex-row items-center justify-center gap-1 active:opacity-60">
         <Text className="text-sm text-muted-foreground">Sudah punya akun?</Text>
-        <Text className="text-sm font-semibold text-om-navy">Masuk</Text>
+        <Text className="text-sm font-medium text-om-navy">Masuk</Text>
       </Pressable>
     </AuthShell>
   );

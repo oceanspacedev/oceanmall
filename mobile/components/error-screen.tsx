@@ -36,11 +36,11 @@ export function ErrorScreen({ error, retry }: ErrorBoundaryProps) {
         <Text className="mt-2 text-center text-sm text-muted-foreground">
           Aplikasi mengalami gangguan. Coba buka lagi halaman ini.
         </Text>
-        <Button className="mt-6 min-h-12 w-full max-w-xs rounded-sm" onPress={() => void retry()}>
-          <Text className="text-base font-semibold">Coba lagi</Text>
+        <Button className="mt-6 w-full max-w-xs" onPress={() => void retry()}>
+          <Text>Coba lagi</Text>
         </Button>
         {__DEV__ ? (
-          <View className="mt-6 w-full rounded-sm bg-om-surface p-3">
+          <View className="mt-6 w-full rounded-md bg-om-surface p-3">
             <Text className="font-mono text-xs text-muted-foreground">{error.message}</Text>
           </View>
         ) : null}

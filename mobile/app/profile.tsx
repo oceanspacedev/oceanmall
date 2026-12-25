@@ -106,7 +106,7 @@ export default function ProfileScreen() {
             <Text className="text-base font-medium text-foreground" numberOfLines={1}>
               {fullName}
             </Text>
-            <Text className="mt-0.5 text-sm text-muted-foreground" numberOfLines={1}>
+            <Text className="mt-1 text-sm text-muted-foreground" numberOfLines={1}>
               {user.email}
             </Text>
           </View>
@@ -116,8 +116,8 @@ export default function ProfileScreen() {
         {!emailVerified ? (
           <View className="mx-3 mt-3 rounded-lg border border-border bg-white p-4">
             <View className="flex-row items-start gap-3">
-              <View className="mt-0.5 w-5 items-center">
-                <Icon as={MailWarning} size={18} className="text-om-warning" />
+              <View className="w-5 items-center">
+                <Icon as={MailWarning} size={20} className="text-om-warning" />
               </View>
               <View className="flex-1">
                 <Text className="text-sm font-medium text-foreground">
@@ -132,8 +132,8 @@ export default function ProfileScreen() {
                   variant="outline"
                   loading={resending}
                   onPress={() => void resendVerify()}
-                  className="mt-3 self-start rounded-md border-border">
-                  <Text className="text-sm font-medium text-om-navy">Kirim ulang verifikasi</Text>
+                  className="mt-3 self-start">
+                  <Text>Kirim ulang verifikasi</Text>
                 </Button>
               </View>
             </View>
@@ -182,7 +182,8 @@ export default function ProfileScreen() {
           />
         </View>
         <Text className="mx-3 mt-2 text-xs text-muted-foreground">
-          Satu akun aktif di satu perangkat. Masuk di perangkat lain otomatis mengeluarkan sesi lama
+          Satu akun aktif di satu perangkat. Masuk di perangkat lain otomatis mengeluarkan sesi
+          lama.
         </Text>
 
         {/* Account */}
@@ -209,7 +210,7 @@ function SectionLabel({ children }: { children: string }) {
     <Text
       role="heading"
       aria-level={2}
-      className="mx-3 mb-2 mt-5 text-sm font-medium text-muted-foreground">
+      className="mx-3 mb-2 mt-6 text-sm font-medium text-muted-foreground">
       {children}
     </Text>
   );
@@ -258,7 +259,7 @@ function ProfileRow({
       </View>
       <View
         className={cn(
-          'min-w-0 flex-1 flex-row items-center gap-2 py-3.5',
+          'min-w-0 flex-1 flex-row items-center gap-2 py-3',
           !last && 'border-b border-border'
         )}>
         <View className="min-w-0 flex-1">
@@ -269,10 +270,7 @@ function ProfileRow({
             ) : null}
           </View>
           <Text
-            className={cn(
-              'mt-0.5 text-sm',
-              muted ? 'text-muted-foreground' : 'font-medium text-foreground'
-            )}
+            className={cn('mt-1 text-sm', muted ? 'text-muted-foreground' : 'text-foreground')}
             numberOfLines={1}>
             {value}
           </Text>
@@ -314,7 +312,7 @@ function ActionRow({
       </View>
       <View
         className={cn(
-          'min-w-0 flex-1 flex-row items-center gap-2 py-3.5',
+          'min-w-0 flex-1 flex-row items-center gap-2 py-3',
           !last && 'border-b border-border'
         )}>
         <View className="min-w-0 flex-1">
@@ -322,7 +320,7 @@ function ActionRow({
             className={cn('text-sm font-medium', danger ? 'text-destructive' : 'text-foreground')}>
             {title}
           </Text>
-          <Text className="mt-0.5 text-xs text-muted-foreground">{subtitle}</Text>
+          <Text className="mt-1 text-xs text-muted-foreground">{subtitle}</Text>
         </View>
         {status ? (
           <Text className={cn('text-xs font-medium', statusColor(statusTone))}>{status}</Text>

@@ -69,4 +69,31 @@ test.describe('TC-UI-CPANEL — Shopper shipping (browser)', () => {
             await expect(page.getByPlaceholder('e.g. 1Z999AA10123456784')).toHaveCount(0);
         }
     });
+
+    test('TC-UI-CPANEL-004 order detail fits a 390 px phone', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await loginAsAdmin(page);
+        await page.goto('/cpanel/orders');
+
+        const firstOrder = page.locator('.fi-ta-row').getByRole('button', { name: /lihat rincian|details/i }).first();
+
+        if ((await firstOrder.count()) === 0) {
+            test.info().annotations.push({
+                type: 'note',
+                description: 'No orders in local DB; skipped the order-detail width check.',
+            });
+
+            return;
+        }
+
+        await firstOrder.click();
+        await expect(page).toHaveURL(/\/cpanel\/orders\/.+\/detail/, { timeout: 20_000 });
+        const summary = page
+            .locator('div.rounded-lg', { has: page.getByRole('heading', { name: /ringkasan pesanan|order summary/i }) })
+            .last();
+        await expect(summary).toBeVisible({ timeout: 20_000 });
+        const box = await summary.boundingBox();
+
+        expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(390);
+    });
 });

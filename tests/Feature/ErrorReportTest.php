@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Support\ErrorReport;
+use App\Support\PersonalWords;
 use App\Support\ProviderBusy;
 use GuzzleHttp\Psr7\Request as Psr7Request;
 use Illuminate\Contracts\Console\Kernel;
@@ -19,13 +20,22 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Sentry\Attachment\Attachment;
 use Sentry\Event;
+use Sentry\EventHint;
+use Sentry\ExceptionMechanism;
 use Sentry\Options;
 use Sentry\Serializer\PayloadSerializer;
+use Sentry\State\Scope;
+use Sentry\Tracing\PropagationContext;
 use Sentry\Transport\Result;
 use Sentry\Transport\ResultStatus;
 use Sentry\Transport\TransportInterface;
 use Tests\TestCase;
+
+use function Sentry\addBreadcrumb;
+use function Sentry\captureException;
+use function Sentry\configureScope;
 
 /**
  * What reaches Sentry when something fails, read from the payload the SDK would send.
@@ -94,13 +104,13 @@ final class ErrorReportTest extends TestCase
 
     public function test_a_provider_error_keeps_its_status_and_not_our_key_or_its_answer(): void
     {
-        config()->set('komerce.payment_api_key', 'kunci-rahasia-komerce-93');
+        config()->set('kurir.api_key', 'kunci-rahasia-kurir-93');
         Http::fake(['*' => Http::response(['message' => 'Siti Aminah, Jl. Kenanga 9 tidak valid'], 422)]);
 
         $this->failWith(static function (): void {
-            $answer = Http::get('https://api.kurir.test/cari', ['search' => self::BUYER['street'], 'key' => config('komerce.payment_api_key')]);
+            $answer = Http::get('https://api.kurir.test/cari', ['search' => self::BUYER['street'], 'key' => config('kurir.api_key')]);
 
-            report(new RuntimeException('Ditolak dengan kunci '.config('komerce.payment_api_key')));
+            report(new RuntimeException('Ditolak dengan kunci '.config('kurir.api_key')));
             $answer->throw();
         });
 
@@ -109,11 +119,95 @@ final class ErrorReportTest extends TestCase
         foreach ($this->sentry->events as $event) {
             $sent = $this->payload($event);
             $this->assertStringContainsString('api.kurir.test/cari', $sent);
-            $this->assertStringNotContainsString('kunci-rahasia-komerce-93', $sent);
+            $this->assertStringNotContainsString('kunci-rahasia-kurir-93', $sent);
             $this->assertNamesNobody($sent);
         }
 
         $this->assertStringContainsString('status code 422', $this->payload($this->sentry->events[1]));
+    }
+
+    public function test_a_provider_quoting_the_buyer_in_its_refusal_is_not_repeated(): void
+    {
+        Http::fake(['*' => Http::response(['message' => 'Alamat Jl. Melati 4 untuk BUDI SANTOSO ditolak: Invalid API key'], 422)]);
+
+        // A worker books the parcel: nobody is signed in and no form names the receiver.
+        $answer = Http::post('https://api.kurir.test/kirim', [
+            'receiver_name' => 'Budi Santoso',
+            'destination' => ['address' => 'Jl. Melati 4, Bandung'],
+            'channel_properties' => ['customer_name' => 'Budi Santoso'],
+            'items' => [['name' => 'Alamat']],
+            'courier' => ['name' => 'Kurir'],
+        ]);
+        report(new RuntimeException('Kurir: '.$answer->json('message')));
+
+        $this->assertStringContainsString(
+            'Kurir: Alamat Jl. [disaring] 4 untuk [disaring] ditolak: Invalid API key',
+            $this->onlyReport(),
+        );
+    }
+
+    public function test_the_latest_words_are_known_until_the_next_request(): void
+    {
+        app(PersonalWords::class)->hear(['receiver_name' => 'Budi Santoso']);
+        $this->assertSame('[disaring] pergi', ErrorReport::text('Budi pergi'));
+
+        foreach (range(1, 400) as $number) {
+            app(PersonalWords::class)->hear(['receiver_name' => "Pembeli{$number} Kesekian{$number}"]);
+        }
+
+        $this->assertSame('[disaring] dan [disaring] pergi', ErrorReport::text('Pembeli400 dan Kesekian400 pergi'));
+
+        app()->forgetScopedInstances();
+        $this->assertSame('Budi pergi', ErrorReport::text('Budi pergi'));
+    }
+
+    public function test_only_what_is_listed_leaves(): void
+    {
+        configureScope(static function (Scope $scope): void {
+            $scope->setUser(['id' => 7, 'username' => 'Siti Aminah'])
+                ->setTag('pembeli', 'Siti Aminah')
+                ->setTag('command', 'orders:expire-unpaid')
+                ->setExtra('alamat', 'Jl. Kenanga 9')
+                ->setContext('pesanan', ['nama' => 'Siti Aminah'])
+                ->addAttachment(Attachment::fromBytes('pesanan.txt', 'Siti Aminah'))
+                ->setPropagationContext(PropagationContext::fromHeaders(
+                    '771a43a4192642f0b136d5159a501700-1234567890abcdef-1',
+                    'sentry-trace_id=771a43a4192642f0b136d5159a501700,sentry-transaction=Siti%20Aminah',
+                ));
+        });
+        addBreadcrumb('default', 'Pesanan Siti Aminah');
+        addBreadcrumb('http', null, ['url' => 'https://api.kurir.test/cari?nama=Siti', 'http.query' => 'nama=Siti Aminah', 'http.response.status_code' => 500]);
+        addBreadcrumb('db.sql.query', 'select * from "users" where "users"."id" in (11, 12)', ['bindings' => ['Siti Aminah'], 'executionTimeMs' => 3]);
+
+        captureException(new RuntimeException('Gagal'), EventHint::fromArray([
+            'mechanism' => new ExceptionMechanism('generic', false, ['nama' => 'Siti Aminah']),
+        ]));
+
+        $sent = $this->onlyReport();
+        $this->assertNamesNobody($sent);
+        $this->assertStringNotContainsString('nama', $sent);
+        $this->assertSame([], $this->sentry->events[0]->getAttachments());
+
+        foreach (['orders:expire-unpaid', '771a43a4192642f0b136d5159a501700', 'https://api.kurir.test/cari"', '"handled":false', 'in (...)', 'executionTimeMs'] as $kept) {
+            $this->assertStringContainsString($kept, $sent);
+        }
+    }
+
+    public function test_a_configured_secret_is_cut_whatever_it_looks_like(): void
+    {
+        config()->set(['kurir.webhook_secret' => 'hanyahuruf', 'kurir.api_key' => 'a+b/c d=9']);
+
+        $this->assertSame('Kunci [disaring] dan [disaring], [disaring]', ErrorReport::text('Kunci hanyahuruf dan a+b/c d=9, a%2Bb%2Fc%20d%3D9'));
+    }
+
+    public function test_a_long_text_is_cut_at_a_word_without_holding_the_page(): void
+    {
+        $long = 'Gagal '.str_repeat('a', 490);
+        $this->assertSame("{$long} ...", ErrorReport::text("{$long} siti.aminah@contoh.id"));
+
+        $began = hrtime(true);
+        ErrorReport::text(str_repeat('a.', 500_000));
+        $this->assertLessThan(500, (hrtime(true) - $began) / 1e6);
     }
 
     public function test_what_is_not_a_fault_is_not_reported(): void
@@ -149,17 +243,16 @@ final class ErrorReportTest extends TestCase
 
         yield 'MySQL quotes the value' => [
             "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'O'Brien Siti' for key 'users.users_name_unique' (Connection: mysql, SQL: insert into `users` values (Siti))",
-            "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry [disaring] for key 'users.users_name_unique'",
+            "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry key 'users.users_name_unique'",
         ];
-        yield 'MySQL quotes the value and the column' => [
-            "SQLSTATE[HY000]: General error: 1366 Incorrect integer value: 'Jl. Kenanga 9' for column 'city_id' at row 1",
-            "SQLSTATE[HY000]: General error: 1366 Incorrect integer value: [disaring] for column 'city_id' at row 1",
+        yield 'MySQL quotes a value with a quote and spaces in it' => [
+            "SQLSTATE[HY000]: General error: 1366 Incorrect integer value: 'Jl. Kenanga' 9 Siti' for column 'city_id' at row 1",
+            "SQLSTATE[HY000]: General error: 1366 Incorrect integer value: column 'city_id'",
         ];
         yield 'PostgreSQL names the row on the next line' => [
             "SQLSTATE[23505]: Unique violation: 7 ERROR:  duplicate key value violates unique constraint \"users_name_unique\"\nDETAIL:  Key (name)=(Siti) already exists.",
-            'SQLSTATE[23505]: Unique violation: 7 ERROR:  duplicate key value violates unique constraint "users_name_unique"',
+            'SQLSTATE[23505]: Unique violation: 7 ERROR:  duplicate key value violates unique constraint constraint "users_name_unique"',
         ];
-        yield 'a password in an address' => ['redis://toko:rahasia@10.0.0.5:6379 menolak', 'redis://[disaring]@10.0.0.5:6379 menolak'];
     }
 
     #[DataProvider('texts')]

@@ -8,8 +8,8 @@ use App\Support\ErrorReport;
  * Error reports to Sentry (organisation developer-hof, project oceanmall-web), for the server and, through
  * the page's `error-reports` meta tag, the storefront in the browser. No DSN, nothing is sent.
  *
- * Buyers are told their data goes to payment and courier providers only: what is collected is switched
- * off here, and App\Support\ErrorReport cleans every report once more before it leaves.
+ * Buyers are told their data goes to payment and courier providers only: what the SDK collects is
+ * switched off here, and App\Support\ErrorReport writes every report anew before it leaves.
  */
 return [
 
@@ -23,6 +23,7 @@ return [
     'before_send' => [ErrorReport::class, 'clean'],
     'before_send_transaction' => [ErrorReport::class, 'drop'],
     'before_send_log' => [ErrorReport::class, 'drop'],
+    'before_send_metric' => [ErrorReport::class, 'drop'],
 
     // Errors only. Traces would need their own cleaning (spans carry URLs and SQL).
     'traces_sample_rate' => null,
@@ -42,8 +43,8 @@ return [
         'stack_frame_variables' => false,
     ],
 
-    // Cache keys hold emails and addresses (rate limits, destination searches).
-    'breadcrumbs' => ['cache' => false],
+    // Cache keys hold emails and addresses (rate limits, destination searches), log lines anything.
+    'breadcrumbs' => ['cache' => false, 'logs' => false],
 
     // The request that failed waits for its report: a slow Sentry must not hold web workers.
     'http_connect_timeout' => 1,

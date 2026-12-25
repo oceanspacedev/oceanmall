@@ -13,6 +13,17 @@ describe('an error report from the browser names nobody', () => {
         it(said.split('\n')[0], () => assert.equal(cleanText(said), sent));
     }
 
+    it('cuts a long text at a word, without holding the page', () => {
+        const began = performance.now();
+
+        assert.equal(
+            cleanText(`Gagal ${'a'.repeat(490)} siti.aminah@contoh.id`),
+            `Gagal ${'a'.repeat(490)} ...`,
+        );
+        cleanText('a.'.repeat(500_000));
+        assert.ok(performance.now() - began < 200);
+    });
+
     it('keeps the path of a page, not its query string or fragment', () => {
         assert.equal(
             cleanUrl('https://toko.test/shop/oraimo?q=siti#ulasan'),

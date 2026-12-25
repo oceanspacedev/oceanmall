@@ -63,6 +63,7 @@ use App\Support\CheckoutAllocationContext;
 use App\Support\CustomerCart;
 use App\Support\LegalContent;
 use App\Support\PaymentLogos;
+use App\Support\PersonalWords;
 use App\Support\ProviderQuotaRegistry;
 use App\Support\RequestText;
 use App\Support\StorageDisk;
@@ -80,6 +81,7 @@ use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Filesystem\FilesystemManager;
 use Illuminate\Foundation\Application;
+use Illuminate\Http\Client\Events\RequestSending;
 use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\StartSession as LaravelStartSession;
 use Illuminate\Session\SessionManager;
@@ -137,6 +139,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(StoreSettings::class);
         $this->app->scoped(CatalogCache::class);
         $this->app->scoped(LegalContent::class);
+        $this->app->scoped(PersonalWords::class);
         $this->app->scoped(GetCountriesByZone::class);
         $this->app->singleton(ProviderQuotaRegistry::class);
         $this->app->bind(StockAllocator::class, AllocationPlanStockAllocator::class);
@@ -250,6 +253,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureShopperStaffLogin();
         $this->configureOrderEvents();
         $this->configurePaymentDrivers();
+        $this->configureErrorReports();
 
         if (class_exists(Livewire::class)) {
             Livewire::addPersistentMiddleware([
@@ -264,6 +268,16 @@ class AppServiceProvider extends ServiceProvider
      * contract (AppPaymentContractsConfirmsBeforeOrder). App providers boot
      * after package providers, so this replaces the shopper/stripe creator.
      */
+    /** A provider refusing a parcel or payment quotes the buyer in it: ErrorReport cuts what was sent. */
+    protected function configureErrorReports(): void
+    {
+        if (config('sentry.dsn')) {
+            Event::listen(static function (RequestSending $event): void {
+                app(PersonalWords::class)->hear($event->request->data());
+            });
+        }
+    }
+
     protected function configurePaymentDrivers(): void
     {
         if (! class_exists(StripeDriver::class)) {

@@ -7,7 +7,7 @@ import {
     init,
     linkedErrorsIntegration,
 } from '@sentry/browser';
-import type { Breadcrumb, ErrorEvent } from '@sentry/browser';
+import type { Breadcrumb, ErrorEvent, Exception } from '@sentry/browser';
 import { cleanText, cleanUrl } from '@/lib/error-privacy';
 import type { ReportSettings } from '@/lib/error-reports';
 
@@ -51,12 +51,8 @@ export function capture(error: unknown, component?: string): void {
     });
 }
 
-/** Keeps what is listed here; see App\Support\ErrorReport for the server's reports. */
+/** Writes the report anew from what is listed here; see App\Support\ErrorReport for the server's. */
 function clean(event: ErrorEvent): ErrorEvent {
-    for (const exception of event.exception?.values ?? []) {
-        exception.value = exception.value && cleanText(exception.value);
-    }
-
     return {
         type: undefined,
         event_id: event.event_id,
@@ -66,15 +62,40 @@ function clean(event: ErrorEvent): ErrorEvent {
         environment: event.environment,
         release: event.release,
         sdk: event.sdk,
-        debug_meta: event.debug_meta,
-        tags: event.tags,
-        exception: event.exception,
+        tags: { component: event.tags?.component },
+        exception: { values: event.exception?.values?.map(cleanException) },
         message: event.message && cleanText(event.message),
         request: {
             url: cleanUrl(window.location.href),
             headers: { 'User-Agent': navigator.userAgent },
         },
         breadcrumbs: event.breadcrumbs?.map(cleanBreadcrumb),
+    };
+}
+
+function cleanException({
+    type,
+    value,
+    mechanism,
+    stacktrace,
+}: Exception): Exception {
+    return {
+        type: type && cleanText(type),
+        value: value && cleanText(value),
+        mechanism: mechanism && {
+            type: mechanism.type,
+            handled: mechanism.handled,
+        },
+        stacktrace: stacktrace && {
+            // An error in the page itself has the page's address as its file.
+            frames: stacktrace.frames?.map((frame) => ({
+                filename: frame.filename && cleanUrl(frame.filename),
+                function: frame.function,
+                lineno: frame.lineno,
+                colno: frame.colno,
+                in_app: frame.in_app,
+            })),
+        },
     };
 }
 

@@ -314,7 +314,7 @@ Semua jadwal terdaftar di [`routes/console.php`](../routes/console.php) (dan ser
 
 ### Pemantauan Error (Sentry)
 
-Setiap error yang dicatat Laravel (halaman, API aplikasi, `/cpanel`, antrean, jadwal) dan error di browser pembeli dikirim ke project `oceanmall-web` di organisasi Sentry `developer-hof`. Tanpa DSN tidak ada yang dikirim.
+Error yang dicatat Laravel (halaman, API aplikasi, `/cpanel`, antrean, jadwal) dan error di browser pembeli dikirim ke project `oceanmall-web` di organisasi Sentry `developer-hof`. Tanpa DSN tidak ada yang dikirim. Yang bukan kerusakan tidak dilaporkan: isian yang salah, halaman yang tidak ada, provider yang sedang penuh (`ProviderBusy`), dan koneksi pembeli yang putus.
 
 ```env
 SENTRY_LARAVEL_DSN=   # Sentry > Settings > Projects > oceanmall-web > Client Keys (DSN)
@@ -323,12 +323,13 @@ SENTRY_LARAVEL_DSN=   # Sentry > Settings > Projects > oceanmall-web > Client Ke
 ```bash
 php artisan config:cache    # atau config:clear bila server tidak memakai cache konfigurasi
 php artisan queue:restart   # worker lama belum mengenal DSN-nya; muat ulang Octane juga
-php artisan sentry:test     # harus muncul di Sentry dalam satu menit
+php artisan sentry:test     # harus muncul di Sentry dalam satu menit; ini hanya membuktikan sambungannya
 ```
 
 - **Nama lingkungan:** `production` bila `APP_ENV=production`, selain itu `staging`. Isi `SENTRY_ENVIRONMENT` hanya untuk nama lain.
 - **Rilis:** commit yang terpasang, dibaca dari folder `.git`. Server tanpa folder itu mengisi `SENTRY_RELEASE` saat deploy, sebelum `config:cache`.
-- **Yang tidak pernah dikirim:** isi formulir, cookie, query string, alamat IP, akun pembeli, nilai di query SQL, jawaban provider, baris log, dan kunci API. Email, nomor HP, dan token di dalam kalimat error diganti `[disaring]` (`App\Support\ErrorReport`, `resources/js/lib/error-privacy.ts`). Nama orang di dalam kalimat tidak bisa dikenali, jadi jangan menulisnya di pesan exception.
+- **Yang dikirim:** jenis error dan kalimat pertamanya (paling panjang 500 karakter), baris kode, alamat halaman, metode, jenis browser, versi server, nama perintah, dan langkah sebelumnya (alamat dan status panggilan provider, query SQL tanpa nilainya). Laporan ditulis ulang dari daftar itu (`App\Support\ErrorReport`, `resources/js/lib/error-reports-client.ts`); hal lain tidak ikut, juga bila versi SDK baru mulai mengumpulkannya.
+- **Yang diganti `[disaring]` di dalam kalimat:** email, nomor HP, token, kunci API kita, serta nama dan alamat yang diisi atau dikirim ke provider pada permintaan atau job yang sama (`App\Support\PersonalWords`). Nama yang hanya dibaca dari database tidak bisa dikenali, jadi jangan menulisnya di pesan exception.
 - **Yang belum dikirim:** jejak kecepatan (tracing) dan log. Error di aplikasi HP belum dilaporkan; yang tercatat hanya error API di server.
 
 ---

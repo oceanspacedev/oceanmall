@@ -24,7 +24,11 @@ export function startErrorReports(app: App): void {
     }
 
     const early: Parameters<Capture>[] = [];
-    let send: Capture = (...report) => void early.push(report);
+    let send: Capture = (...report) => {
+        if (early.length < 10) {
+            early.push(report);
+        }
+    };
 
     const onError = (event: ErrorEvent) => send(event.error ?? event.message);
     const onRejection = (event: PromiseRejectionEvent) => send(event.reason);
@@ -42,14 +46,18 @@ export function startErrorReports(app: App): void {
         import('@/lib/error-reports-client')
             .then((client) => {
                 client.start(JSON.parse(settings) as ReportSettings);
-                // From here on the SDK listens to the window itself.
-                window.removeEventListener('error', onError);
-                window.removeEventListener('unhandledrejection', onRejection);
                 send = client.capture;
-                early.forEach((report) => send(...report));
             })
             // Offline, or a chunk of an older release: the shop goes on without reports.
-            .catch(() => undefined);
+            .catch(() => {
+                send = () => undefined;
+            })
+            // From here on the SDK listens to the window itself.
+            .finally(() => {
+                window.removeEventListener('error', onError);
+                window.removeEventListener('unhandledrejection', onRejection);
+                early.splice(0).forEach((report) => send(...report));
+            });
 
     if (document.readyState === 'complete') {
         void load();

@@ -13,7 +13,7 @@ import { KeyboardAvoider } from '@/components/keyboard-avoider';
 import { api, ApiError, errorMessage, SESSION_EXPIRED_MESSAGE, type Cart } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cartItemCount, useCart } from '@/lib/cart';
-import { withShownCart } from '@/lib/checkout-helpers';
+import { lineShortage, withShownCart } from '@/lib/checkout-helpers';
 import { confirmAlert } from '@/lib/confirm';
 import { formatMoney, mediaUrl } from '@/lib/format';
 import { ripple } from '@/lib/ripple';
@@ -268,6 +268,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
   const discount = totals?.discount ?? 0;
   const tax = totals?.tax ?? 0;
   const updating = lineBusy !== null || couponBusy;
+  const short = lines.some((line) => lineShortage(line) !== null);
 
   let content: ReactNode;
   if (loading) {
@@ -442,6 +443,11 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
         </ScrollView>
 
         <StickyBar safeBottom={!inTabs}>
+          {short ? (
+            <Text accessibilityLiveRegion="polite" className="mb-2 text-[12px] text-destructive">
+              Ada barang yang stoknya tidak cukup. Ubah jumlahnya atau hapus untuk melanjutkan.
+            </Text>
+          ) : null}
           <View className="flex-row items-center gap-3">
             <View className="min-w-0 flex-1">
               <Text className="text-[12px] text-muted-foreground">Total harga</Text>
@@ -455,7 +461,11 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
                 {formatMoney(totals?.total, cart?.currency)}
               </Text>
             </View>
-            <Button onPress={checkout} loading={updating} className="min-h-11 rounded-md px-5">
+            <Button
+              onPress={checkout}
+              loading={updating}
+              disabled={short}
+              className="min-h-11 rounded-md px-5">
               <Text className="text-[14px] font-medium" maxFontSizeMultiplier={1.2}>
                 {user ? `Checkout (${count})` : 'Masuk & checkout'}
               </Text>
@@ -495,6 +505,8 @@ function CartLineRow({
   onOpen: (href: Href) => void;
 }) {
   const href: Href | null = line.slug ? `/product/${line.slug}` : null;
+  const shortage = lineShortage(line);
+  const stockLeft = line.stock_left ?? 0;
 
   return (
     <View
@@ -514,6 +526,22 @@ function CartLineRow({
         <Text className="mt-1.5 text-[15px] font-extrabold text-foreground">
           {formatMoney(line.unit_price, currency)}
         </Text>
+        {shortage ? (
+          <View className="mt-1 flex-row flex-wrap items-center gap-x-3">
+            <Text className="text-[12px] font-semibold text-destructive">{shortage}</Text>
+            {stockLeft > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Ubah jumlah ${line.name} jadi ${stockLeft}`}
+                disabled={disabled}
+                hitSlop={8}
+                onPress={() => onQty(stockLeft)}
+                className="min-h-9 justify-center active:opacity-60">
+                <Text className="text-[12px] font-bold text-om-navy">Ubah jadi {stockLeft}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
         <View className="mt-1 flex-row items-center justify-end gap-1">
           <Pressable
             accessibilityRole="button"

@@ -22,7 +22,7 @@ import {
 import { useCountdown, usePolling } from '@/lib/countdown';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { expiredPaymentMessage } from '@/lib/order-helpers';
-import { isCancelled, orderStage } from '@/lib/order-status';
+import { isCancelled, isPaid, orderStage } from '@/lib/order-status';
 import { ripple } from '@/lib/ripple';
 import { COLORS } from '@/lib/theme';
 import { toast } from '@/lib/toast';
@@ -78,7 +78,7 @@ export default function OrderPlacedScreen() {
     syncServerClock(received.server_time);
     // The panel renders `payment`: derive it from the neutral payment_action when present.
     const next = { ...received, payment: paymentFromAction(received, received.amount) };
-    const nowPaid = next.payment_status === 'paid';
+    const nowPaid = isPaid(next);
     const before = wasPaid.current;
     wasPaid.current = nowPaid;
     setOrder((current) =>
@@ -134,7 +134,7 @@ export default function OrderPlacedScreen() {
     payment && (payment.virtual_account_number || payment.qris_string || payment.payment_url)
   );
   const countdown = useCountdown(payment?.expiry_date, () => void load());
-  const paid = order?.payment_status === 'paid';
+  const paid = order ? isPaid(order) : false;
   const expired = countdown?.expired ?? false;
   const unpaid = order ? orderStage(order).key === 'unpaid' : false;
 

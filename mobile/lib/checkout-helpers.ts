@@ -16,6 +16,14 @@ export function cartNotice(cart: Cart | null | undefined): string | null {
   return notices.length > 0 ? notices.join(' ') : null;
 }
 
+/** Why a cart line cannot be ordered as it stands, or null when the stock covers it. */
+export function lineShortage(line: Pick<Cart['lines'][number], 'stock_left'>): string | null {
+  if (typeof line.stock_left !== 'number') {
+    return null;
+  }
+  return line.stock_left > 0 ? `Stok tinggal ${line.stock_left}` : 'Stok habis';
+}
+
 export function destinationResultScrollTarget(y: number, topOffset = 64): number {
   return Math.max(0, y - topOffset);
 }

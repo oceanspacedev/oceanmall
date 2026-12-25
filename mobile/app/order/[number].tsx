@@ -56,7 +56,7 @@ import {
   trackingToastMessage,
   trimmedAwb,
 } from '@/lib/order-helpers';
-import { canReviewOrder, isCancelled, orderStage, orderSteps } from '@/lib/order-status';
+import { canReviewOrder, isCancelled, isPaid, orderStage, orderSteps } from '@/lib/order-status';
 import {
   addEvidencePhotos,
   evidenceSkippedMessage,
@@ -186,7 +186,7 @@ export default function OrderScreen() {
     setNow(serverNow());
     // The panel renders `payment`: derive it from the neutral payment_action when present.
     const next = { ...received, payment: paymentFromAction(received, received.amount) };
-    const nowPaid = next.payment_status === 'paid';
+    const nowPaid = isPaid(next);
     const before = wasPaid.current;
     wasPaid.current = nowPaid;
     // Polling returns the same payload most of the time: keep the old object so nothing re-renders.
@@ -317,7 +317,7 @@ export default function OrderScreen() {
   // From the payment itself, not the stage: an unpaid order that already shipped (COD, or an AWB
   // typed before the transfer arrived) still has to be payable.
   const unpaid = order
-    ? !isCancelled(order) && order.status !== 'completed' && order.payment_status !== 'paid'
+    ? !isCancelled(order) && order.status !== 'completed' && !isPaid(order)
     : false;
   const offline = order ? isOfflinePayment(order) : false;
   const offlineNote = order ? offlinePaymentNote(order) : null;
@@ -372,7 +372,7 @@ export default function OrderScreen() {
         // Waits on the payment gateway, not the catalog's 8 s.
         timeoutMs: PROVIDER_TIMEOUT_MS,
       });
-      if (res.data.payment_status === 'paid') {
+      if (isPaid(res.data)) {
         await load();
         return;
       }
@@ -974,7 +974,7 @@ export default function OrderScreen() {
         </Section>
 
         {/* Payment */}
-        {order.payment_status !== 'paid' && !isCancelled(order) && offline ? (
+        {!isPaid(order) && !isCancelled(order) && offline ? (
           <Section title="Pembayaran" icon={CreditCard}>
             <Text
               selectable

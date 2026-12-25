@@ -12,7 +12,7 @@ import {
   trackingToastMessage,
   trimmedAwb,
 } from '@/lib/order-helpers';
-import { orderStage, orderSteps } from '@/lib/order-status';
+import { awaitsReceiptConfirmation, isPaid, orderStage, orderSteps } from '@/lib/order-status';
 
 describe('order-helpers: expired payment messages & renewal boundary', () => {
   it('returns distinct copy when canRetry is true vs false for panel and placed variants', () => {
@@ -114,6 +114,30 @@ describe('order-helpers: shipment tracking & Indonesian status labels', () => {
     const shippedStep = steps.find((s) => s.key === 'shipped');
     assert.equal(paidStep?.done, false);
     assert.equal(shippedStep?.done, true);
+  });
+});
+
+describe('order-status: a partly refunded order', () => {
+  const order = {
+    status: 'processing',
+    payment_status: 'partially_refunded',
+    shipping_status: 'unfulfilled',
+    payment_driver: 'manual',
+  };
+
+  it('was paid: it is being processed, never payable again', () => {
+    assert.equal(isPaid(order), true);
+    assert.equal(orderStage(order).key, 'processing');
+    assert.equal(orderSteps(order).find((step) => step.key === 'paid')?.done, true);
+  });
+
+  it('waits for the buyer once its parcel arrived', () => {
+    assert.equal(awaitsReceiptConfirmation({ ...order, shipping_status: 'delivered' }), true);
+  });
+
+  it('keeps a pending or fully refunded order out of the paid ones', () => {
+    assert.equal(isPaid({ payment_status: 'pending' }), false);
+    assert.equal(isPaid({ payment_status: 'refunded' }), false);
   });
 });
 

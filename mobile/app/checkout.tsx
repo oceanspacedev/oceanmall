@@ -46,6 +46,7 @@ import {
   deliveryReview,
   destinationResultScrollTarget,
   etaLabel,
+  lineShortage,
   orderRefused,
   paymentDisabledReason,
   paymentSelectionAfter,
@@ -852,7 +853,10 @@ export default function CheckoutScreen() {
     !isSplitShipment ||
     allocation.every((s) => Boolean(selectedRatesByShipment[String(s.inventory_id)]));
   const itemCount = checkout.cart.lines.reduce((sum, line) => sum + line.quantity, 0);
+  // Sold out while the buyer was here: the order would be refused.
+  const short = checkout.cart.lines.some((line) => lineShortage(line) !== null);
   const canPlace = Boolean(
+    !short &&
     selectedRate &&
     allSplitRatesSelected &&
     chosenMethod &&
@@ -1245,6 +1249,11 @@ export default function CheckoutScreen() {
                 <Text className="mt-0.5 text-[13px] font-bold">
                   {line.quantity} × {formatMoney(line.unit_price, currency)}
                 </Text>
+                {lineShortage(line) ? (
+                  <Text className="mt-0.5 text-[12px] font-semibold text-destructive">
+                    {lineShortage(line)}
+                  </Text>
+                ) : null}
               </View>
             </View>
           ))}
@@ -1531,7 +1540,11 @@ export default function CheckoutScreen() {
         </View>
         {/* One slot for the hint and the trust line, so the bar never changes height. */}
         <View className="mt-1.5 min-h-4 flex-row items-center gap-1">
-          {!canPlace && busy === null ? (
+          {short ? (
+            <Text className="text-[12px] text-destructive">
+              Ada barang yang stoknya tidak cukup. Ubah jumlahnya di keranjang untuk melanjutkan.
+            </Text>
+          ) : !canPlace && busy === null ? (
             <Text className="text-[12px] text-muted-foreground">
               {!address
                 ? 'Isi alamat pengiriman'

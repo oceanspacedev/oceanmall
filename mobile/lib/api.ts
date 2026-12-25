@@ -536,6 +536,8 @@ export type Cart = {
     slug?: string | null;
     thumbnail?: string | null;
     purchasable_id: number;
+    /** Units left when the line asks for more, else null. Absent from older APIs. */
+    stock_left?: number | null;
   }[];
   totals: {
     subtotal: number;

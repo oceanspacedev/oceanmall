@@ -1,5 +1,6 @@
 import type { OrderDetail } from '@/lib/api';
 import { parseApiDate } from '@/lib/format';
+import { isPaid } from '@/lib/order-status';
 
 export function expiredPaymentMessage(
   canRetry: boolean,
@@ -60,7 +61,7 @@ export function canConfirmOrderReceived(
     return false;
   }
 
-  if (!['paid', 'partially_refunded'].includes(order.payment_status) && !order.is_cod) {
+  if (!isPaid(order) && !order.is_cod) {
     return false;
   }
 

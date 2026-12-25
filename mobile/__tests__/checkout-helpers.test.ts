@@ -13,6 +13,7 @@ import {
   buyNowRefusalReloadsCart,
   etaLabel,
   findPlacedOrderWith,
+  lineShortage,
   isCodPaymentMethod,
   matchPlacedOrder,
   orderRefused,
@@ -339,6 +340,18 @@ describe('checkout-helpers: refused order', () => {
     assert.equal(orderRefused(new ApiError('Checkout sedang diproses.', 409, {})), false);
     assert.equal(orderRefused(new TimeoutError()), false);
     assert.equal(orderRefused(null), false);
+  });
+});
+
+describe('checkout-helpers: a cart line the stock no longer covers', () => {
+  it('says what is left, or that nothing is', () => {
+    assert.equal(lineShortage({ stock_left: 2 }), 'Stok tinggal 2');
+    assert.equal(lineShortage({ stock_left: 0 }), 'Stok habis');
+  });
+
+  it('says nothing when the stock covers the line or the API predates the figure', () => {
+    assert.equal(lineShortage({ stock_left: null }), null);
+    assert.equal(lineShortage({}), null);
   });
 });
 

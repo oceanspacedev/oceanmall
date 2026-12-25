@@ -54,6 +54,14 @@ export function isCancelled(order: Pick<OrderSummary, 'status' | 'payment_status
   );
 }
 
+/**
+ * The store holds the order's money. A partly refunded order was paid: it is not payable again,
+ * and what is left of it still ships.
+ */
+export function isPaid(order: Pick<OrderSummary, 'payment_status'>): boolean {
+  return order.payment_status === 'paid' || order.payment_status === 'partially_refunded';
+}
+
 /** The package has arrived but the customer has not confirmed it yet. */
 export function awaitsReceiptConfirmation(
   order: Pick<OrderSummary, 'status' | 'shipping_status' | 'payment_status'> & { is_cod?: boolean }
@@ -61,7 +69,7 @@ export function awaitsReceiptConfirmation(
   return (
     order.shipping_status === 'delivered' &&
     order.status !== 'completed' &&
-    (order.payment_status === 'paid' || Boolean(order.is_cod))
+    (isPaid(order) || Boolean(order.is_cod))
   );
 }
 
@@ -114,7 +122,7 @@ export function orderStage(order: StageInput): OrderStage {
         : 'Paket sedang dalam perjalanan.',
     };
   }
-  if (order.payment_status !== 'paid' && order.payment_status !== 'partially_refunded') {
+  if (!isPaid(order)) {
     return {
       key: 'unpaid',
       label: 'Belum bayar',
@@ -161,7 +169,7 @@ export function orderSteps(order: StageInput): OrderStep[] {
 
   const flags: boolean[] = [
     true,
-    order.payment_status === 'paid' || completed,
+    isPaid(order) || completed,
     shippingStatus !== 'unfulfilled' || hasAwb,
     shipments.some((shipment) => SHIPPED_SHIPMENT.test((shipment.status ?? '').toLowerCase())) ||
       ['shipped', 'partially_shipped', 'partially_delivered', 'delivered'].includes(shippingStatus),
@@ -172,7 +180,7 @@ export function orderSteps(order: StageInput): OrderStep[] {
     flags[index] = flags[index] || flags[index + 1];
   }
   // Shipping never implies payment: a COD order ships before it is paid.
-  flags[1] = order.payment_status === 'paid' || completed;
+  flags[1] = isPaid(order) || completed;
 
   const labels: [OrderStepKey, string][] = [
     ['ordered', 'Dipesan'],

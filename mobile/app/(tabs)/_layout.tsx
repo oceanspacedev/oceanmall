@@ -1,6 +1,7 @@
 import { Icon } from '@/components/ui/icon';
 import { useCart } from '@/lib/cart';
 import { useUnreadCount } from '@/lib/notifications';
+import { FONTS } from '@/lib/fonts';
 import { COLORS } from '@/lib/theme';
 import { Tabs } from 'expo-router/js-tabs';
 import { House, Search, ShoppingCart, UserRound, type LucideIcon } from 'lucide-react-native';
@@ -63,13 +64,13 @@ export default function TabsLayout() {
         tabBarHideOnKeyboard: true,
         // The bar is chrome: its labels stay one size whatever the system font scale is.
         tabBarAllowFontScaling: false,
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '500' },
+        tabBarLabelStyle: { fontSize: 11, fontFamily: FONTS.medium },
         tabBarItemStyle: { paddingTop: 4 },
         tabBarBadgeStyle: {
           backgroundColor: COLORS.sale,
           color: COLORS.white,
           fontSize: 11,
-          fontWeight: '500',
+          fontFamily: FONTS.medium,
         },
       }}>
       <Tabs.Screen

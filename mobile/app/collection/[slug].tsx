@@ -159,7 +159,7 @@ export default function CollectionScreen() {
                     <Text
                       role="heading"
                       aria-level={2}
-                      className="text-base font-semibold text-white"
+                      className="font-semibold text-base text-white"
                       numberOfLines={2}>
                       {collection.name}
                     </Text>

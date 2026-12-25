@@ -210,7 +210,7 @@ export function ReviewSheet({
               <Text
                 role="heading"
                 aria-level={2}
-                className="flex-1 text-base font-medium text-foreground">
+                className="flex-1 font-medium text-base text-foreground">
                 Tulis ulasan
               </Text>
               <Pressable
@@ -280,7 +280,7 @@ export function ReviewSheet({
               <Text
                 accessibilityElementsHidden
                 importantForAccessibility="no-hide-descendants"
-                className="mb-2 mt-4 text-sm font-medium">
+                className="mb-2 mt-4 font-medium text-sm">
                 Ulasan (opsional)
               </Text>
               <Textarea
@@ -318,7 +318,7 @@ export function ReviewSheet({
                   onPress={() => void report()}
                   className="min-h-11 flex-row items-center gap-2 self-start active:opacity-60">
                   <Icon as={Flag} size={16} className="text-om-navy" />
-                  <Text className="text-sm font-medium text-om-navy">
+                  <Text className="font-medium text-sm text-om-navy">
                     Laporkan ulasan atau masalah
                   </Text>
                 </Pressable>

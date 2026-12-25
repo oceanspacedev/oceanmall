@@ -438,7 +438,7 @@ export default function ProductScreen() {
                   accessibilityElementsHidden
                   importantForAccessibility="no-hide-descendants"
                   className="absolute bottom-3 right-3 rounded-sm bg-black/55 px-2 py-0.5">
-                  <Text className="text-xs font-medium text-white">
+                  <Text className="font-medium text-xs text-white">
                     {imageIndex + 1}/{images.length}
                   </Text>
                 </View>
@@ -455,7 +455,7 @@ export default function ProductScreen() {
               size="detail"
               showPercent
             />
-            <Text className="mt-2 text-base font-medium">{product.name}</Text>
+            <Text className="mt-2 font-medium text-base">{product.name}</Text>
             <View className="mt-2 flex-row flex-wrap items-center gap-x-3 gap-y-1">
               {reviews && reviews.count > 0 ? (
                 <View
@@ -463,7 +463,7 @@ export default function ProductScreen() {
                   accessibilityLabel={`Rating ${formatRating(reviews.average)} dari 5, ${reviews.count} ulasan`}
                   className="flex-row items-center gap-1">
                   <Icon as={Star} size={12} color={COLORS.star} fill={COLORS.star} />
-                  <Text className="text-xs font-medium">{formatRating(reviews.average)}</Text>
+                  <Text className="font-medium text-xs">{formatRating(reviews.average)}</Text>
                   <Text className="text-xs text-muted-foreground">({reviews.count} ulasan)</Text>
                 </View>
               ) : null}
@@ -474,14 +474,14 @@ export default function ProductScreen() {
               ) : null}
               <Text className="text-xs text-muted-foreground">
                 Merek{' '}
-                <Text className="text-xs font-medium text-foreground">
+                <Text className="font-medium text-xs text-foreground">
                   {product.brand?.name ?? 'OceanMall'}
                 </Text>
               </Text>
               {soldOut ? (
-                <Text className="text-xs font-medium text-destructive">Stok habis</Text>
+                <Text className="font-medium text-xs text-destructive">Stok habis</Text>
               ) : stock !== null && stock <= 5 ? (
-                <Text className="text-xs font-medium text-om-sale-text">Tersisa {stock}</Text>
+                <Text className="font-medium text-xs text-om-sale-text">Tersisa {stock}</Text>
               ) : stock !== null ? (
                 <Text className="text-xs text-muted-foreground">Stok {stock}</Text>
               ) : null}
@@ -495,7 +495,7 @@ export default function ProductScreen() {
               <View className="gap-3">
                 {product.options.productOptions.map((opt) => (
                   <View key={opt.id}>
-                    <Text className="mb-2 text-xs font-medium text-muted-foreground">
+                    <Text className="mb-2 font-medium text-xs text-muted-foreground">
                       {opt.name}
                     </Text>
                     <View className="flex-row flex-wrap gap-2">
@@ -662,7 +662,7 @@ export default function ProductScreen() {
                   accessibilityRole="button"
                   onPress={() => setExpanded((value) => !value)}
                   className="mt-1 min-h-11 justify-center self-start active:opacity-60">
-                  <Text className="text-sm font-medium text-om-navy">
+                  <Text className="font-medium text-sm text-om-navy">
                     {expanded ? 'Tampilkan lebih sedikit' : 'Lihat selengkapnya'}
                   </Text>
                 </Pressable>
@@ -675,7 +675,7 @@ export default function ProductScreen() {
             {reviews && reviews.count > 0 ? (
               <>
                 <View className="mb-3 flex-row items-center gap-2">
-                  <Text className="text-base font-semibold text-foreground">
+                  <Text className="font-semibold text-base text-foreground">
                     {formatRating(reviews.average)}
                   </Text>
                   <Stars value={reviews.average} size={16} />
@@ -688,7 +688,7 @@ export default function ProductScreen() {
                     return (
                       <View key={review.id} className="border-t border-border pt-3">
                         <View className="flex-row items-center justify-between gap-2">
-                          <Text className="flex-1 text-sm font-medium" numberOfLines={1}>
+                          <Text className="flex-1 font-medium text-sm" numberOfLines={1}>
                             {name}
                           </Text>
                           {review.created_at ? (
@@ -704,7 +704,7 @@ export default function ProductScreen() {
                           ) : null}
                         </View>
                         {review.title ? (
-                          <Text className="mt-2 text-sm font-medium">{review.title}</Text>
+                          <Text className="mt-2 font-medium text-sm">{review.title}</Text>
                         ) : null}
                         {review.content ? (
                           <Text
@@ -734,7 +734,7 @@ export default function ProductScreen() {
                     accessibilityRole="button"
                     onPress={() => setShowAllReviews((value) => !value)}
                     className="min-h-11 flex-row items-center justify-center gap-1 border-t border-border active:opacity-60">
-                    <Text className="text-sm font-medium text-om-navy">
+                    <Text className="font-medium text-sm text-om-navy">
                       {showAllReviews
                         ? 'Tampilkan lebih sedikit'
                         : // The API sends at most 20 reviews; "semua" only when that is all of them.
@@ -796,7 +796,7 @@ export default function ProductScreen() {
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.85}
-                className="text-sm font-medium text-om-navy">
+                className="font-medium text-sm text-om-navy">
                 Keranjang
               </Text>
             </Button>
@@ -809,7 +809,7 @@ export default function ProductScreen() {
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.85}
-                className="text-sm font-medium">
+                className="font-medium text-sm">
                 {soldOut ? 'Stok habis' : unpriced ? 'Belum tersedia' : 'Beli sekarang'}
               </Text>
             </Button>

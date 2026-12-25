@@ -45,7 +45,7 @@ export function FieldFrame({
       <Text
         nativeID={labelId}
         accessibilityElementsHidden={Platform.OS === 'ios'}
-        className="mb-2 text-sm font-medium text-foreground">
+        className="mb-2 font-medium text-sm text-foreground">
         {label}
       </Text>
       {children}

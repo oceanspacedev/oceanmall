@@ -132,14 +132,14 @@ export default function AccountScreen() {
                 alt={`${user.first_name} ${user.last_name}`}
                 className="size-12 border border-white/30">
                 <AvatarFallback className="bg-white/15">
-                  <Text className="text-base font-medium text-white">{initials}</Text>
+                  <Text className="font-medium text-base text-white">{initials}</Text>
                 </AvatarFallback>
               </Avatar>
               <View className="flex-1">
                 <Text
                   role="heading"
                   aria-level={1}
-                  className="text-base font-medium text-white"
+                  className="font-medium text-base text-white"
                   numberOfLines={1}>
                   {user.first_name} {user.last_name}
                 </Text>
@@ -153,7 +153,7 @@ export default function AccountScreen() {
             // Signed in, but the profile is still on its way (slow or failing /auth/me): never
             // offer Masuk/Daftar here, since signing in again ends the session on other devices.
             <View accessibilityLiveRegion="polite">
-              <Text role="heading" aria-level={1} className="text-base font-medium text-white">
+              <Text role="heading" aria-level={1} className="font-medium text-base text-white">
                 Memuat akunmu…
               </Text>
               <Text className="mt-1 text-sm text-white/80">
@@ -168,7 +168,7 @@ export default function AccountScreen() {
             </View>
           ) : (
             <View>
-              <Text role="heading" aria-level={1} className="text-base font-medium text-white">
+              <Text role="heading" aria-level={1} className="font-medium text-base text-white">
                 Masuk untuk melacak pesanan dan menyimpan alamat
               </Text>
               <View className="mt-4 flex-row gap-3">
@@ -228,7 +228,7 @@ export default function AccountScreen() {
                     {count > 0 ? (
                       <View className="absolute -right-3 -top-2 min-w-5 items-center rounded-full border border-white bg-om-navy px-1">
                         <Text
-                          className="text-2xs font-medium text-white"
+                          className="font-medium text-2xs text-white"
                           style={{ fontVariant: ['tabular-nums'] }}>
                           {count > 99 ? '99+' : count}
                         </Text>

@@ -25,13 +25,13 @@ export function SectionHeader({
         <Text
           role="heading"
           aria-level={2}
-          className="shrink text-base font-semibold text-foreground"
+          className="shrink font-semibold text-base text-foreground"
           numberOfLines={1}>
           {title}
         </Text>
         {badge ? (
           <View className="rounded-sm bg-om-sale-soft px-2 py-0.5">
-            <Text className="text-xs font-medium text-om-sale-text">{badge}</Text>
+            <Text className="font-medium text-xs text-om-sale-text">{badge}</Text>
           </View>
         ) : null}
       </View>
@@ -42,7 +42,7 @@ export function SectionHeader({
             accessibilityLabel={`Lihat semua ${title}`}
             hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
             className="flex-row items-center active:opacity-70">
-            <Text className="text-sm font-medium text-om-navy">Lihat semua</Text>
+            <Text className="font-medium text-sm text-om-navy">Lihat semua</Text>
             <Icon as={ChevronRight} size={14} className="text-om-navy" />
           </Pressable>
         </Link>

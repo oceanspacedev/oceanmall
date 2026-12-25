@@ -3,6 +3,7 @@ import { Text } from '@/components/ui/text';
 import { ToastHost } from '@/components/ui/toast';
 import { announce } from '@/lib/a11y';
 import { API_URL } from '@/lib/config';
+import { FONTS } from '@/lib/fonts';
 import { COLORS } from '@/lib/theme';
 import { CircleCheck, RefreshCw, WifiOff } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -402,7 +403,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 12,
     lineHeight: 16,
-    fontWeight: '600',
+    fontFamily: FONTS.semibold,
     color: COLORS.white,
   },
   titleFill: {
@@ -425,7 +426,7 @@ const styles = StyleSheet.create({
   retryLabel: {
     fontSize: 11,
     lineHeight: 14,
-    fontWeight: '600',
+    fontFamily: FONTS.semibold,
     color: COLORS.white,
   },
   spinner: { transform: [{ scale: 0.62 }] },

@@ -201,7 +201,7 @@ export default function OrderPlacedScreen() {
           aria-level={1}
           numberOfLines={1}
           maxFontSizeMultiplier={1.2}
-          className="flex-1 text-center text-base font-semibold text-white">
+          className="flex-1 text-center font-semibold text-base text-white">
           Pesanan dibuat
         </Text>
         <View className="w-20 items-end">
@@ -211,7 +211,7 @@ export default function OrderPlacedScreen() {
             onPress={goHome}
             android_ripple={ripple.onNavy}
             className="h-11 min-w-11 items-center justify-center px-3 active:opacity-70">
-            <Text maxFontSizeMultiplier={1.2} className="text-sm font-medium text-white">
+            <Text maxFontSizeMultiplier={1.2} className="font-medium text-sm text-white">
               Selesai
             </Text>
           </Pressable>
@@ -255,7 +255,7 @@ export default function OrderPlacedScreen() {
                 <Text
                   role="heading"
                   aria-level={2}
-                  className="text-center text-2xl font-semibold text-foreground">
+                  className="text-center font-semibold text-2xl text-foreground">
                   {title}
                 </Text>
                 {subtitle ? (
@@ -271,7 +271,7 @@ export default function OrderPlacedScreen() {
                       <Text
                         selectable
                         style={{ fontVariant: ['tabular-nums'] }}
-                        className="text-sm font-medium">
+                        className="font-medium text-sm">
                         {order.number}
                       </Text>
                       <CopyButton value={order.number} label="Salin nomor" />
@@ -281,7 +281,7 @@ export default function OrderPlacedScreen() {
                     <Text className="text-sm text-muted-foreground">Total belanja</Text>
                     <Text
                       style={{ fontVariant: ['tabular-nums'] }}
-                      className="text-xl font-semibold text-om-navy">
+                      className="font-semibold text-xl text-om-navy">
                       {formatMoney(order.amount, order.currency)}
                     </Text>
                   </View>
@@ -316,7 +316,7 @@ export default function OrderPlacedScreen() {
                     <Text
                       role="heading"
                       aria-level={3}
-                      className="mb-3 text-sm font-medium text-foreground">
+                      className="mb-3 font-medium text-sm text-foreground">
                       Instruksi pembayaran
                     </Text>
                     <PaymentPanel
@@ -334,7 +334,7 @@ export default function OrderPlacedScreen() {
                     <Text
                       role="heading"
                       aria-level={3}
-                      className="mb-2 text-sm font-medium text-foreground">
+                      className="mb-2 font-medium text-sm text-foreground">
                       Pembayaran
                     </Text>
                     <Text
@@ -379,7 +379,7 @@ export default function OrderPlacedScreen() {
                 accessibilityRole="button"
                 onPress={goHome}
                 className="mt-1 min-h-11 items-center justify-center active:opacity-60">
-                <Text className="text-sm font-medium text-om-navy">Kembali ke beranda</Text>
+                <Text className="font-medium text-sm text-om-navy">Kembali ke beranda</Text>
               </Pressable>
             </StickyBar>
           </>

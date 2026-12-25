@@ -49,13 +49,13 @@ export function WelcomeBanner({
         className="flex-row items-start gap-3 rounded-lg border border-border bg-white pl-4 pr-1 pt-3">
         <Icon as={CircleCheck} size={20} className="text-om-success" />
         <View className="flex-1">
-          <Text className="text-sm font-medium text-foreground">{title}</Text>
+          <Text className="font-medium text-sm text-foreground">{title}</Text>
           <Text className="mt-1 text-xs text-muted-foreground">{body}</Text>
           <Pressable
             accessibilityRole="button"
             onPress={onShop}
             className="min-h-11 justify-center self-start active:opacity-60">
-            <Text className="text-sm font-medium text-om-navy">Mulai belanja</Text>
+            <Text className="font-medium text-sm text-om-navy">Mulai belanja</Text>
           </Pressable>
         </View>
         <Pressable

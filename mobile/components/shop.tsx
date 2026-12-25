@@ -64,7 +64,7 @@ export function Section({
           <Text
             role="heading"
             aria-level={2}
-            className="flex-1 text-base font-semibold text-foreground">
+            className="flex-1 font-semibold text-base text-foreground">
             {title}
           </Text>
           {action && onAction ? (
@@ -73,7 +73,7 @@ export function Section({
               onPress={onAction}
               hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
               className="active:opacity-60">
-              <Text className="text-sm font-medium text-om-navy">{action}</Text>
+              <Text className="font-medium text-sm text-om-navy">{action}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -193,13 +193,13 @@ export function OptionCard({
       <View className="min-w-0 flex-1">
         {badge ? (
           <View className="flex-row flex-wrap items-center gap-2">
-            <Text className="shrink text-sm font-medium" numberOfLines={1}>
+            <Text className="shrink font-medium text-sm" numberOfLines={1}>
               {title}
             </Text>
             {badge}
           </View>
         ) : (
-          <Text className="text-sm font-medium" numberOfLines={1}>
+          <Text className="font-medium text-sm" numberOfLines={1}>
             {title}
           </Text>
         )}
@@ -242,7 +242,7 @@ export function StatusPill({ label, tone = 'navy' }: { label: string; tone?: Pil
   const [bg, fg] = PILL_TONES[tone].split(' ');
   return (
     <View className={cn('self-start rounded-sm px-2 py-0.5', bg)}>
-      <Text className={cn('text-xs font-medium', fg)}>{label}</Text>
+      <Text className={cn('font-medium text-xs', fg)}>{label}</Text>
     </View>
   );
 }
@@ -304,7 +304,7 @@ export function QtyStepper({
         className={cn(box, 'items-center justify-center active:opacity-70')}>
         <Icon as={Minus} size={14} className={canDec ? 'text-om-navy' : 'text-om-disabled'} />
       </Pressable>
-      <Text maxFontSizeMultiplier={1.2} className="min-w-7 text-center text-sm font-medium">
+      <Text maxFontSizeMultiplier={1.2} className="min-w-7 text-center font-medium text-sm">
         {value}
       </Text>
       <Pressable
@@ -357,12 +357,12 @@ export function MenuRow({
       </View>
       <View className={cn('flex-1 flex-row items-center py-4', !last && 'border-b border-border')}>
         <View className="flex-1">
-          <Text className={cn('text-sm font-medium', danger && 'text-destructive')}>{label}</Text>
+          <Text className={cn('font-medium text-sm', danger && 'text-destructive')}>{label}</Text>
           {hint ? <Text className="mt-1 text-xs text-muted-foreground">{hint}</Text> : null}
         </View>
         {badge > 0 ? (
           <View className="mr-2 min-w-5 items-center rounded-full bg-om-sale px-1 py-0.5">
-            <Text className="text-2xs font-medium text-white" maxFontSizeMultiplier={1.2}>
+            <Text className="font-medium text-2xs text-white" maxFontSizeMultiplier={1.2}>
               {badge > 99 ? '99+' : badge}
             </Text>
           </View>
@@ -400,7 +400,7 @@ export function SummaryRow({
         style={{ fontVariant: ['tabular-nums'] }}
         className={cn(
           'shrink text-right text-sm',
-          strong ? 'text-xl font-semibold text-om-navy' : 'font-medium',
+          strong ? 'font-semibold text-xl text-om-navy' : 'font-medium',
           valueClassName
         )}>
         {value}
@@ -432,7 +432,7 @@ export function CopyButton({ value, label = 'Salin' }: { value: string; label?: 
       }}
       className="flex-row items-center gap-1 overflow-hidden rounded-md bg-om-navy-soft px-3 py-2 active:opacity-70">
       <Icon as={copied ? Check : Copy} size={14} className="text-om-navy" />
-      <Text className="text-xs font-medium text-om-navy">{copied ? 'Tersalin' : label}</Text>
+      <Text className="font-medium text-xs text-om-navy">{copied ? 'Tersalin' : label}</Text>
     </Pressable>
   );
 }
@@ -490,7 +490,7 @@ export function SortBar({
 
   return (
     <View className="flex-row items-center justify-between gap-3 border-b border-border bg-white px-4 py-3">
-      <Text className="flex-1 text-base font-medium text-foreground" numberOfLines={1}>
+      <Text className="flex-1 font-medium text-base text-foreground" numberOfLines={1}>
         {`${total ?? 0} produk`}
       </Text>
       <Pressable
@@ -500,8 +500,8 @@ export function SortBar({
         onPress={openSortOptions}
         className="min-h-10 flex-row items-center gap-2 rounded-md border border-input bg-white px-3 active:bg-accent">
         <Icon as={ArrowUpDown} size={14} className="text-om-navy" />
-        <Text className="text-xs font-medium text-foreground">Urutkan:</Text>
-        <Text className="text-xs font-medium text-om-navy">{selectedLabel}</Text>
+        <Text className="font-medium text-xs text-foreground">Urutkan:</Text>
+        <Text className="font-medium text-xs text-om-navy">{selectedLabel}</Text>
         <Icon as={ChevronDown} size={14} className="text-muted-foreground" />
       </Pressable>
     </View>

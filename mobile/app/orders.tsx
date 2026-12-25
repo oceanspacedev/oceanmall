@@ -264,7 +264,7 @@ export default function OrdersScreen() {
                       maxFontSizeMultiplier={1.2}
                       style={{ fontVariant: ['tabular-nums'] }}
                       className={cn(
-                        'text-2xs font-medium',
+                        'font-medium text-2xs',
                         active ? 'text-om-navy' : 'text-muted-foreground'
                       )}>
                       {count}
@@ -385,7 +385,7 @@ function OrderCard({ order, onOpen }: { order: OrderSummary; onOpen: () => void 
       className="mt-2 bg-white p-4 active:bg-accent">
       <View className="flex-row items-start gap-3">
         <View className="min-w-0 flex-1">
-          <Text numberOfLines={1} className="text-sm font-medium">
+          <Text numberOfLines={1} className="font-medium text-sm">
             {order.number}
           </Text>
           <Text className="mt-1 text-xs text-muted-foreground">{formatDate(order.created_at)}</Text>
@@ -420,7 +420,7 @@ function OrderCard({ order, onOpen }: { order: OrderSummary; onOpen: () => void 
             adjustsFontSizeToFit
             minimumFontScale={0.8}
             style={{ fontVariant: ['tabular-nums'] }}
-            className="text-base font-semibold text-foreground">
+            className="font-semibold text-base text-foreground">
             {formatMoney(order.amount, order.currency)}
           </Text>
         </View>
@@ -434,7 +434,7 @@ function OrderCard({ order, onOpen }: { order: OrderSummary; onOpen: () => void 
           <Text
             numberOfLines={1}
             maxFontSizeMultiplier={1.2}
-            className={cn('text-sm font-medium', primaryCta ? 'text-white' : 'text-om-navy')}>
+            className={cn('font-medium text-sm', primaryCta ? 'text-white' : 'text-om-navy')}>
             {cta}
           </Text>
         </View>

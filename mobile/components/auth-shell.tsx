@@ -57,7 +57,7 @@ export function AuthShell({
       bounces={false}>
       <View className="flex-1 px-4 pt-6" style={{ paddingBottom: bottomPad }}>
         <View className="mb-6">
-          <Text role="heading" aria-level={1} className="text-2xl font-semibold text-foreground">
+          <Text role="heading" aria-level={1} className="font-semibold text-2xl text-foreground">
             {title}
           </Text>
           {subtitle ? <Text className="mt-2 text-sm text-muted-foreground">{subtitle}</Text> : null}

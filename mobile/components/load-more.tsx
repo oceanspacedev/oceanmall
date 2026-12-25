@@ -73,7 +73,7 @@ export function LoadMore({
             hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
             onPress={onRetry}
             className="active:opacity-60">
-            <Text className="text-xs font-medium text-om-navy">Coba lagi</Text>
+            <Text className="font-medium text-xs text-om-navy">Coba lagi</Text>
           </Pressable>
         ) : null}
       </View>

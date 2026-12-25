@@ -269,7 +269,7 @@ export default function TwoFactorScreen() {
         {setup && !enabled ? (
           <View className="gap-3 px-3 pt-3">
             <View className="rounded-lg border border-border bg-white p-4">
-              <Text role="heading" aria-level={2} className="text-base font-semibold">
+              <Text role="heading" aria-level={2} className="font-semibold text-base">
                 1. Pindai kode QR
               </Text>
               <Text className="mt-1 text-sm text-muted-foreground">
@@ -298,7 +298,7 @@ export default function TwoFactorScreen() {
               <View className="mt-3 flex-row items-center justify-between gap-2 rounded-md bg-om-surface p-3">
                 <View className="min-w-0 flex-1">
                   <Text className="text-xs text-muted-foreground">Kunci manual</Text>
-                  <Text selectable className="mt-1 font-mono text-sm font-medium text-foreground">
+                  <Text selectable className="mt-1 font-mono text-sm text-foreground">
                     {formatSecret(setup.secret)}
                   </Text>
                 </View>
@@ -307,7 +307,7 @@ export default function TwoFactorScreen() {
             </View>
 
             <View className="rounded-lg border border-border bg-white p-4">
-              <Text role="heading" aria-level={2} className="text-base font-semibold">
+              <Text role="heading" aria-level={2} className="font-semibold text-base">
                 2. Konfirmasi kode
               </Text>
               <Text className="mb-3 mt-1 text-sm text-muted-foreground">
@@ -330,7 +330,7 @@ export default function TwoFactorScreen() {
                 returnKeyType="done"
                 onSubmitEditing={() => void handleConfirmSetup()}
                 style={{ fontVariant: ['tabular-nums'] }}
-                className="text-center font-mono text-xl font-medium tracking-[4px]"
+                className="text-center font-mono text-xl tracking-[4px]"
               />
 
               <Button
@@ -360,10 +360,10 @@ export default function TwoFactorScreen() {
           <View className="gap-3 px-3 pt-3">
             <View className="rounded-lg border border-border bg-white p-4">
               <View className="flex-row items-center justify-between gap-2">
-                <Text role="heading" aria-level={2} className="text-base font-semibold">
+                <Text role="heading" aria-level={2} className="font-semibold text-base">
                   Verifikasi dua langkah
                 </Text>
-                <Text className="text-sm font-medium text-om-success">Aktif</Text>
+                <Text className="font-medium text-sm text-om-success">Aktif</Text>
               </View>
               <Text className="mt-1 text-sm text-muted-foreground">
                 Masuk di perangkat baru memerlukan kode 6 digit dari aplikasi autentikator
@@ -382,7 +382,7 @@ export default function TwoFactorScreen() {
 
             {/* Recovery codes */}
             <View className="rounded-lg border border-border bg-white p-4">
-              <Text role="heading" aria-level={2} className="text-base font-semibold">
+              <Text role="heading" aria-level={2} className="font-semibold text-base">
                 Kode pemulihan
               </Text>
               <Text className="mt-1 text-sm text-muted-foreground">
@@ -397,7 +397,7 @@ export default function TwoFactorScreen() {
                         <Text
                           selectable
                           style={{ fontVariant: ['tabular-nums'] }}
-                          className="font-mono text-sm font-medium text-foreground">
+                          className="font-mono text-sm text-foreground">
                           {code}
                         </Text>
                       </View>
@@ -473,7 +473,7 @@ export default function TwoFactorScreen() {
 
             {/* Disable 2FA */}
             <View className="rounded-lg border border-border bg-white p-4">
-              <Text role="heading" aria-level={2} className="text-base font-semibold">
+              <Text role="heading" aria-level={2} className="font-semibold text-base">
                 Nonaktifkan verifikasi dua langkah
               </Text>
               <Text className="mt-1 text-sm text-muted-foreground">
@@ -512,10 +512,10 @@ export default function TwoFactorScreen() {
           <View className="gap-3 px-3 pt-3">
             <View className="rounded-lg border border-border bg-white p-4">
               <View className="flex-row items-center justify-between gap-2">
-                <Text role="heading" aria-level={2} className="text-base font-semibold">
+                <Text role="heading" aria-level={2} className="font-semibold text-base">
                   Verifikasi dua langkah
                 </Text>
-                <Text className="text-sm font-medium text-muted-foreground">
+                <Text className="font-medium text-sm text-muted-foreground">
                   {pending ? 'Tertunda' : 'Nonaktif'}
                 </Text>
               </View>

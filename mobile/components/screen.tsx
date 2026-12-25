@@ -106,7 +106,7 @@ export function Screen({
           aria-level={1}
           numberOfLines={1}
           maxFontSizeMultiplier={1.2}
-          className="flex-1 text-center text-base font-semibold text-white">
+          className="flex-1 text-center font-semibold text-base text-white">
           {title}
         </Text>
         {right ? (
@@ -160,8 +160,8 @@ export function TabHeader({
           maxFontSizeMultiplier={1.2}
           className={
             children
-              ? 'shrink text-base font-semibold text-white'
-              : 'flex-1 text-base font-semibold text-white'
+              ? 'shrink font-semibold text-base text-white'
+              : 'flex-1 font-semibold text-base text-white'
           }>
           {title}
         </Text>

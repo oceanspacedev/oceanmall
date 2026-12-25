@@ -19,6 +19,7 @@
     "screenshots:compose": "swift scripts/store-screenshots.swift store/screenshots"
   },
   "dependencies": {
+    "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@rn-primitives/accordion": "^1.5.2",
     "@rn-primitives/avatar": "^1.5.2",
     "@rn-primitives/collapsible": "^1.5.2",
@@ -35,6 +36,7 @@
     "expo-clipboard": "~56.0.4",
     "expo-constants": "~56.0.19",
     "expo-file-system": "~56.0.11",
+    "expo-font": "~56.0.7",
     "expo-image": "~56.0.13",
     "expo-image-picker": "~56.0.25",
     "expo-linking": "~56.0.18",

@@ -30,7 +30,7 @@ export function ErrorScreen({ error, retry }: ErrorBoundaryProps) {
         <View className="h-24 w-24 items-center justify-center rounded-full bg-om-sale-soft">
           <Icon as={CircleAlert} size={40} className="text-om-sale" />
         </View>
-        <Text role="heading" aria-level={1} className="mt-6 text-center text-xl font-semibold">
+        <Text role="heading" aria-level={1} className="mt-6 text-center font-semibold text-xl">
           Terjadi kesalahan
         </Text>
         <Text className="mt-2 text-center text-sm text-muted-foreground">

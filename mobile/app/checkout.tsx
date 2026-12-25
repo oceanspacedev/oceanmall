@@ -907,9 +907,9 @@ export default function CheckoutScreen() {
           }}>
           {address && !editingAddress ? (
             <View>
-              <Text className="text-sm font-medium">
+              <Text className="font-medium text-sm">
                 {address.first_name} {address.last_name}
-                <Text className="text-sm font-normal text-muted-foreground">
+                <Text className="font-normal text-sm text-muted-foreground">
                   {address.phone_number ? ` · ${address.phone_number}` : ''}
                 </Text>
               </Text>
@@ -924,7 +924,7 @@ export default function CheckoutScreen() {
             <View>
               {saved.length > 0 ? (
                 <View className="mb-3">
-                  <Text className="mb-2 text-sm font-medium text-muted-foreground">
+                  <Text className="mb-2 font-medium text-sm text-muted-foreground">
                     Alamat tersimpan
                   </Text>
                   {saved.map((row) => {
@@ -955,7 +955,7 @@ export default function CheckoutScreen() {
                   android_ripple={ripple.row}
                   className="min-h-11 flex-row items-center justify-center gap-2 overflow-hidden rounded-md border border-om-navy px-4 py-2 active:opacity-70">
                   <Icon as={Plus} size={16} className="text-om-navy" />
-                  <Text className="text-sm font-medium text-om-navy">Tambah alamat baru</Text>
+                  <Text className="font-medium text-sm text-om-navy">Tambah alamat baru</Text>
                 </Pressable>
               ) : null}
               {!showForm ? addressBanner : null}
@@ -1244,7 +1244,7 @@ export default function CheckoutScreen() {
                   {line.quantity} × {formatMoney(line.unit_price, currency)}
                 </Text>
                 {lineShortage(line) ? (
-                  <Text className="mt-1 text-xs font-medium text-om-sale-text">
+                  <Text className="mt-1 font-medium text-xs text-om-sale-text">
                     {lineShortage(line)}
                   </Text>
                 ) : null}
@@ -1281,7 +1281,7 @@ export default function CheckoutScreen() {
                     <View
                       key={shipment.inventory_id}
                       className="gap-2 border-t border-border pt-4 first:border-t-0 first:pt-0">
-                      <Text className="text-sm font-medium text-foreground">
+                      <Text className="font-medium text-sm text-foreground">
                         Paket {idx + 1} · {shipment.inventory_name}
                       </Text>
                       {pkgRates.length === 0 ? (
@@ -1319,7 +1319,7 @@ export default function CheckoutScreen() {
                               trailing={
                                 <Text
                                   style={{ fontVariant: ['tabular-nums'] }}
-                                  className="text-sm font-semibold">
+                                  className="font-semibold text-sm">
                                   {formatMoney(rate.amount, currency)}
                                 </Text>
                               }
@@ -1374,7 +1374,7 @@ export default function CheckoutScreen() {
                     trailing={
                       <Text
                         style={{ fontVariant: ['tabular-nums'] }}
-                        className="text-sm font-semibold">
+                        className="font-semibold text-sm">
                         {formatMoney(rate.amount, currency)}
                       </Text>
                     }
@@ -1428,9 +1428,9 @@ export default function CheckoutScreen() {
           {review ? (
             <View className="mb-3 border-b border-border pb-3">
               <Text className="text-xs text-muted-foreground">Dikirim ke</Text>
-              <Text className="mt-1 text-sm font-medium">
+              <Text className="mt-1 font-medium text-sm">
                 {review.receiver}
-                <Text className="text-sm font-normal text-muted-foreground">
+                <Text className="font-normal text-sm text-muted-foreground">
                   {review.phone ? ` · ${review.phone}` : ''}
                 </Text>
               </Text>
@@ -1456,7 +1456,7 @@ export default function CheckoutScreen() {
                 accessibilityLabel="Hapus kupon"
                 hitSlop={8}
                 className="ml-2 min-h-9 justify-center active:opacity-60">
-                <Text className="text-sm font-medium text-om-sale-text">
+                <Text className="font-medium text-sm text-om-sale-text">
                   {busy === 'coupon' ? 'Menghapus…' : 'Hapus'}
                 </Text>
               </Pressable>
@@ -1505,7 +1505,7 @@ export default function CheckoutScreen() {
             ) : (
               <Text
                 style={{ fontVariant: ['tabular-nums'] }}
-                className="text-xl font-semibold text-om-navy"
+                className="font-semibold text-xl text-om-navy"
                 numberOfLines={1}>
                 {formatMoney(payable, currency)}
               </Text>

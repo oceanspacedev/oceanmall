@@ -4,9 +4,14 @@ import { AuthGate, AuthProvider } from '@/lib/auth';
 import { CartProvider } from '@/lib/cart';
 import { ConfirmProvider } from '@/lib/confirm';
 import { takePostOnboardingRoute } from '@/lib/first-run';
+import { FONTS } from '@/lib/fonts';
 import { NetworkProvider } from '@/lib/network';
 import { NAV_THEME } from '@/lib/theme';
+import { PlusJakartaSans_400Regular } from '@expo-google-fonts/plus-jakarta-sans/400Regular';
+import { PlusJakartaSans_500Medium } from '@expo-google-fonts/plus-jakarta-sans/500Medium';
+import { PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-sans/600SemiBold';
 import { PortalHost } from '@rn-primitives/portal';
+import { useFonts } from 'expo-font';
 import { Stack, ThemeProvider, useNavigationContainerRef, useRouter, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -75,6 +80,18 @@ function PostOnboardingRedirect() {
 }
 
 export default function RootLayout() {
+  const [fontsLoaded, fontsError] = useFonts({
+    [FONTS.normal]: PlusJakartaSans_400Regular,
+    [FONTS.medium]: PlusJakartaSans_500Medium,
+    [FONTS.semibold]: PlusJakartaSans_600SemiBold,
+  });
+
+  // Fonts that cannot be read leave the text in the system font.
+  if (!fontsLoaded && !fontsError) {
+    // Nothing to draw: the native splash is still covering the screen.
+    return null;
+  }
+
   return (
     <ThemeProvider value={NAV_THEME.light}>
       {/* The one status bar: every header is navy, so icons are light. Screens with a white top

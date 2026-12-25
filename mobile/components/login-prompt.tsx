@@ -42,7 +42,7 @@ export function LoginPrompt({
         onPress={() => router.push({ pathname: '/register', params: { redirect } })}
         className="mt-2 min-h-11 flex-row flex-wrap items-center justify-center gap-1 px-4 active:opacity-60">
         <Text className="text-sm text-muted-foreground">Belum punya akun?</Text>
-        <Text className="text-sm font-medium text-om-navy">Daftar</Text>
+        <Text className="font-medium text-sm text-om-navy">Daftar</Text>
       </Pressable>
     </EmptyState>
   );

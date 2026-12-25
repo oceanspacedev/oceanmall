@@ -70,7 +70,7 @@ function renderHeader({ section }: { section: NotificationSection }) {
     <Text
       role="heading"
       aria-level={2}
-      className="px-4 pb-2 pt-5 text-sm font-medium text-muted-foreground">
+      className="px-4 pb-2 pt-5 font-medium text-sm text-muted-foreground">
       {section.title}
     </Text>
   );
@@ -322,7 +322,7 @@ export default function NotificationsScreen() {
             <Text
               numberOfLines={1}
               maxFontSizeMultiplier={1.2}
-              className="text-xs font-medium text-white">
+              className="font-medium text-xs text-white">
               Tandai semua dibaca
             </Text>
           </Pressable>

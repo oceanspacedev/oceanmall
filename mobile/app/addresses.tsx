@@ -408,7 +408,7 @@ export default function AddressesScreen() {
         className="flex-1 bg-white"
         style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <View className="min-h-14 flex-row items-center justify-between border-b border-border pl-4 pr-1">
-          <Text role="heading" aria-level={1} className="text-base font-semibold">
+          <Text role="heading" aria-level={1} className="font-semibold text-base">
             {editing ? 'Ubah alamat' : 'Tambah alamat'}
           </Text>
           <Pressable
@@ -612,7 +612,7 @@ export default function AddressesScreen() {
           return (
             <View key={address.id} className="rounded-lg border border-border bg-white p-4">
               <View className="min-h-5 flex-row items-center gap-2">
-                <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
+                <Text className="flex-1 font-medium text-sm text-foreground" numberOfLines={1}>
                   {address.first_name} {address.last_name}
                 </Text>
                 {address.shipping_default ? (

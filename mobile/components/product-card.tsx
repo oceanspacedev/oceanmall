@@ -62,12 +62,12 @@ function ProductCardImpl({ product, compact = false }: { product: Product; compa
           <ProductImage uri={uri} recyclingKey={uri} style={{ width: '100%', aspectRatio: 1 }} />
           {off ? (
             <Badge variant="sale" className="absolute left-2 top-2 px-1.5">
-              <Text className="text-xs font-medium">-{off}%</Text>
+              <Text className="font-medium text-xs">-{off}%</Text>
             </Badge>
           ) : null}
           {product.sold_out ? (
             <View className="absolute inset-x-0 bottom-0 items-center bg-black/60 py-1">
-              <Text className="text-xs font-medium text-white">Habis</Text>
+              <Text className="font-medium text-xs text-white">Habis</Text>
             </View>
           ) : null}
         </View>

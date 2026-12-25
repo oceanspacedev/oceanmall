@@ -109,7 +109,7 @@ function ToastActionLink({ action, id }: { action: ToastAction; id: string }) {
         action.onPress();
       }}
       className="active:opacity-70">
-      <Text className="text-sm font-semibold text-om-navy-soft" maxFontSizeMultiplier={1.2}>
+      <Text className="font-semibold text-sm text-om-navy-soft" maxFontSizeMultiplier={1.2}>
         {action.label}
       </Text>
     </Pressable>

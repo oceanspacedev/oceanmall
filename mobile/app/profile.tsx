@@ -99,11 +99,11 @@ export default function ProfileScreen() {
           className="mx-3 flex-row items-center gap-3 rounded-lg border border-border bg-white p-4">
           <Avatar alt={fullName} className="size-12">
             <AvatarFallback className="bg-om-navy">
-              <Text className="text-base font-medium text-white">{initials}</Text>
+              <Text className="font-medium text-base text-white">{initials}</Text>
             </AvatarFallback>
           </Avatar>
           <View className="min-w-0 flex-1">
-            <Text className="text-base font-medium text-foreground" numberOfLines={1}>
+            <Text className="font-medium text-base text-foreground" numberOfLines={1}>
               {fullName}
             </Text>
             <Text className="mt-1 text-sm text-muted-foreground" numberOfLines={1}>
@@ -120,7 +120,7 @@ export default function ProfileScreen() {
                 <Icon as={MailWarning} size={20} className="text-om-warning" />
               </View>
               <View className="flex-1">
-                <Text className="text-sm font-medium text-foreground">
+                <Text className="font-medium text-sm text-foreground">
                   Email belum terverifikasi
                 </Text>
                 <Text className="mt-1 text-sm text-muted-foreground">
@@ -210,7 +210,7 @@ function SectionLabel({ children }: { children: string }) {
     <Text
       role="heading"
       aria-level={2}
-      className="mx-3 mb-2 mt-6 text-sm font-medium text-muted-foreground">
+      className="mx-3 mb-2 mt-6 font-medium text-sm text-muted-foreground">
       {children}
     </Text>
   );
@@ -266,7 +266,7 @@ function ProfileRow({
           <View className="flex-row items-center gap-2">
             <Text className="text-xs text-muted-foreground">{label}</Text>
             {status ? (
-              <Text className={cn('text-xs font-medium', statusColor(statusTone))}>{status}</Text>
+              <Text className={cn('font-medium text-xs', statusColor(statusTone))}>{status}</Text>
             ) : null}
           </View>
           <Text
@@ -317,13 +317,13 @@ function ActionRow({
         )}>
         <View className="min-w-0 flex-1">
           <Text
-            className={cn('text-sm font-medium', danger ? 'text-destructive' : 'text-foreground')}>
+            className={cn('font-medium text-sm', danger ? 'text-destructive' : 'text-foreground')}>
             {title}
           </Text>
           <Text className="mt-1 text-xs text-muted-foreground">{subtitle}</Text>
         </View>
         {status ? (
-          <Text className={cn('text-xs font-medium', statusColor(statusTone))}>{status}</Text>
+          <Text className={cn('font-medium text-xs', statusColor(statusTone))}>{status}</Text>
         ) : null}
         <Icon as={ChevronRight} size={16} className="text-muted-foreground" />
       </View>

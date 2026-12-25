@@ -121,7 +121,7 @@ export function DeleteAccountSheet({
               <Text
                 role="heading"
                 aria-level={2}
-                className="flex-1 text-base font-semibold text-foreground">
+                className="flex-1 font-semibold text-base text-foreground">
                 Hapus akun
               </Text>
               <Pressable
@@ -145,7 +145,7 @@ export function DeleteAccountSheet({
 
               <View className="mt-3 gap-3 rounded-md bg-om-surface p-3">
                 <View>
-                  <Text className="text-xs font-medium text-foreground">Dihapus permanen</Text>
+                  <Text className="font-medium text-xs text-foreground">Dihapus permanen</Text>
                   <Text className="mt-1 text-xs text-muted-foreground">
                     Data profil, alamat tersimpan, notifikasi, ulasan, keranjang, dan semua sesi
                     masuk di semua perangkat
@@ -153,7 +153,7 @@ export function DeleteAccountSheet({
                 </View>
                 <View className="h-px bg-border" />
                 <View>
-                  <Text className="text-xs font-medium text-foreground">Tetap disimpan</Text>
+                  <Text className="font-medium text-xs text-foreground">Tetap disimpan</Text>
                   <Text className="mt-1 text-xs text-muted-foreground">
                     Riwayat pesanan sebagai catatan transaksi, tidak lagi terhubung ke akun
                   </Text>

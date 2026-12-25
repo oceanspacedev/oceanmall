@@ -160,7 +160,7 @@ export function PaymentPanel({
         </View>
       ) : null}
 
-      <Text className="text-sm font-medium text-foreground">
+      <Text className="font-medium text-sm text-foreground">
         {payment.bank_code ? `Bank ${payment.bank_code} · ` : ''}
         {paymentTypeLabel(payment.payment_type)}
       </Text>
@@ -180,7 +180,7 @@ export function PaymentPanel({
             minimumFontScale={0.7}
             maxFontSizeMultiplier={1.3}
             style={{ fontVariant: ['tabular-nums'] }}
-            className="mt-1 text-xl font-semibold tracking-wide text-foreground">
+            className="mt-1 font-semibold text-xl tracking-wide text-foreground">
             {va}
           </Text>
         </View>
@@ -197,7 +197,7 @@ export function PaymentPanel({
             adjustsFontSizeToFit
             minimumFontScale={0.7}
             style={{ fontVariant: ['tabular-nums'] }}
-            className="mt-1 text-xl font-semibold text-om-navy">
+            className="mt-1 font-semibold text-xl text-om-navy">
             {formatMoney(payment.amount, currency)}
           </Text>
         </View>
@@ -206,7 +206,7 @@ export function PaymentPanel({
       {qris !== '' ? (
         <View className="mt-3 items-center">
           {merchant ? (
-            <Text className="mb-3 text-center text-sm font-medium text-foreground">{merchant}</Text>
+            <Text className="mb-3 text-center font-medium text-sm text-foreground">{merchant}</Text>
           ) : null}
           <View
             accessible
@@ -226,7 +226,7 @@ export function PaymentPanel({
           {payment.amount && !compact ? (
             <Text
               style={{ fontVariant: ['tabular-nums'] }}
-              className="mt-3 text-xl font-semibold text-om-navy">
+              className="mt-3 font-semibold text-xl text-om-navy">
               {formatMoney(payment.amount, currency)}
             </Text>
           ) : null}
@@ -248,14 +248,14 @@ export function PaymentPanel({
 
       {!compact && guides.length > 0 ? (
         <View className="mt-4 border-t border-border pt-4">
-          <Text role="heading" aria-level={3} className="text-sm font-medium">
+          <Text role="heading" aria-level={3} className="font-medium text-sm">
             Cara bayar
           </Text>
           <Accordion type="single" collapsible defaultValue={guides[0].title} className="mt-1">
             {guides.map((guide) => (
               <AccordionItem key={guide.title} value={guide.title}>
                 <AccordionTrigger>
-                  <Text className="flex-1 text-sm font-medium">{guide.title}</Text>
+                  <Text className="flex-1 font-medium text-sm">{guide.title}</Text>
                 </AccordionTrigger>
                 <AccordionContent>
                   <View className="gap-2">

@@ -15,6 +15,12 @@ module.exports = {
       '2xl': ['24px', '32px'],
     },
     extend: {
+      // One family per weight (lib/fonts.ts), which is why the fontWeight plugin is off below.
+      fontFamily: {
+        normal: 'PlusJakartaSans-Regular',
+        medium: 'PlusJakartaSans-Medium',
+        semibold: 'PlusJakartaSans-SemiBold',
+      },
       colors: {
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
@@ -91,6 +97,7 @@ module.exports = {
       },
     },
   },
+  corePlugins: { fontWeight: false },
   future: {
     hoverOnlyWhenSupported: true,
   },

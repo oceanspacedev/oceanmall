@@ -330,7 +330,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   truncated (`PostgresRaceGuardTest`). New row-lock race tests extend that class.
   **Place order orders only the checkout the buyer confirmed.** The web page (`checkoutRevision` prop)
   and the app (`checkout_revision` of `GET /api/v1/checkout`) send back the version they showed as
-  `checkout_revision`; a submit for another version is refused (422 "Checkout Anda berubah...")
+  `checkout_revision`; a submit for another version is refused (422 "Data checkout berubah...")
   before anything is reserved, and `CreateOrder` checks it again under the lock. Web always requires
   it (a submit without it is refused). Old-app compatibility: an API submit WITHOUT `checkout_revision`
   (app builds released before it) orders the checkout stored at the submit, as before, still guarded
@@ -347,8 +347,8 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   changed...") unless the plan lists exactly the cart's products and quantities. Place order also
   refreshes unit prices, then asks the providers for every package (`FetchDeliveryRates::askForPlan()`,
   before the order lock; a fresh cached answer is reused). Under the lock it refuses (422) a checkout
-  whose stored address or picks changed meanwhile, or whose web session ended meanwhile ("Checkout
-  Anda berubah...": `CartCheckout::lockedFor()`, `CheckoutSession::ended()`) or whose goods were repriced
+  whose stored address or picks changed meanwhile, or whose web session ended meanwhile ("Data
+  checkout berubah...": `CartCheckout::lockedFor()`, `CheckoutSession::ended()`) or whose goods were repriced
   meanwhile ("Harga di keranjangmu berubah..."), and sells a pick only when those answers, on the
   store's carrier / zone / zone-option terms read again (`FetchDeliveryRates::offer()`, no provider
   call), hold it with the same driver, carrier, COD terms and price (`SelectedShipmentRates::offeredNow()`):
@@ -508,13 +508,21 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   stylesheet reaches browsers without a build step.
 - **The storefront and the app share one look, and a test keeps it.** `npm run test:js` (`tests/js/ui-rules.test.mjs`)
   refuses text sizes outside `text-2xs/xs/sm/base/xl/2xl`, weights above `font-semibold`, uppercase, italic or tracked
-  text, colours that are not tokens, `transition-all` and hover movement, in `resources/js/**/*.vue`, `mobile/app` and
-  `mobile/components`. The tokens live in `resources/css/app.css`, `mobile/tailwind.config.js` and `mobile/global.css`:
+  text, colours that are not tokens, `transition-all`, hover movement and a `fontWeight` in the app, in
+  `resources/js/**/*.vue`, `mobile/app`, `mobile/components` and `mobile/lib`. The tokens live in `resources/css/app.css`, `mobile/tailwind.config.js` and `mobile/global.css`:
   change them in all three. What the test cannot see: navy marks links, prices, the selection and the amount to pay
   only; cards are flat with one hairline and never sit inside a card; the dashed receipt line stands above an amount to
   pay and nowhere else (`.om-receipt-total` on web, `SummaryRow strong` in the app); web main buttons are `size="xl"`
   (44 px), actions inside a card the default size (36 px). Copy says "kamu", "kata sandi", "merek" and "verifikasi dua
   langkah", without exclamation marks, greetings, arrow or tick characters, or claims nobody can check.
+  Both surfaces set Plus Jakarta Sans in 400, 500 and 600. In the app each weight is a font family of its own
+  (`mobile/lib/fonts.ts`, repeated in `mobile/tailwind.config.js`): `font-medium` sets the family, a `fontWeight` would
+  draw the bold twice on Android, and `font-mono` and a weight class replace each other. The logo is the mark with the
+  official OCEANMALL wordmark as an image, never typed text: `brand-logo.vue` on web, `brand-logo.tsx` in the app, both
+  images written by `mobile/scripts/brand-assets.js`.
+- **A buyer reads rupiah as `Rp104.000`, without a space:** `formatMoney()` in `resources/js/lib/money.ts` (web) and
+  `mobile/lib/format.ts` (app), `App\Support\CustomerMoney::format()` in messages, mails and invoices. Shopper's
+  `shopper_money_format()` writes "Rp 104.000": staff pages keep it, a text for a buyer never uses it.
 - **One status per order, worded alike.** `resources/js/components/account/order-status-badge.vue` (web) and
   `orderStage()` in `mobile/lib/order-status.ts` (app) follow the order tabs of the two `OrderController`s: change all of
   them together. An unpaid cash on delivery order is "Diproses", never "Belum bayar" (lists send `is_cod`), and an order

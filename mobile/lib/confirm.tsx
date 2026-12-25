@@ -91,13 +91,14 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           />
           {request ? (
             <View className="w-full max-w-sm rounded-md bg-white p-5">
-              <Text role="heading" aria-level={2} className="text-[16px] font-bold text-foreground">
+              <Text
+                role="heading"
+                aria-level={2}
+                className="font-semibold text-base text-foreground">
                 {request.title}
               </Text>
               {request.message ? (
-                <Text className="mt-1.5 text-[13px] leading-5 text-muted-foreground">
-                  {request.message}
-                </Text>
+                <Text className="mt-1.5 text-sm text-muted-foreground">{request.message}</Text>
               ) : null}
               <View
                 className={cn(
@@ -119,7 +120,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                       )}>
                       <Text
                         className={cn(
-                          'text-[13px] font-bold',
+                          'font-medium text-sm',
                           isCancel ? 'text-foreground' : 'text-white'
                         )}>
                         {button.text ?? 'OK'}

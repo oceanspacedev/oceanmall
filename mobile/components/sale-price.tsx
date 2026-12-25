@@ -40,7 +40,7 @@ export function SalePrice({
         </Text>
         {off && showPercent ? (
           <Badge variant="sale">
-            <Text className="text-xs font-medium">-{off}%</Text>
+            <Text className="font-medium text-xs">-{off}%</Text>
           </Badge>
         ) : null}
       </View>

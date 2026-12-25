@@ -54,7 +54,7 @@ export default function LegalScreen() {
 
         {doc.sections.map((section) => (
           <View key={section.heading} className="mt-6">
-            <Text role="heading" aria-level={2} className="text-base font-semibold text-foreground">
+            <Text role="heading" aria-level={2} className="font-semibold text-base text-foreground">
               {section.heading}
             </Text>
             {section.body.split('\n\n').map((paragraph) => (

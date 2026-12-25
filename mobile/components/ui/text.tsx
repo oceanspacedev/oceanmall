@@ -6,7 +6,7 @@ import { Platform, Text as RNText, type Role } from 'react-native';
 
 const textVariants = cva(
   cn(
-    'text-base text-foreground',
+    'font-normal text-base text-foreground',
     Platform.select({
       web: 'select-text',
     })
@@ -16,21 +16,21 @@ const textVariants = cva(
       variant: {
         default: '',
         h1: cn(
-          'text-center text-2xl font-semibold',
+          'text-center font-semibold text-2xl',
           Platform.select({ web: 'scroll-m-20 text-balance' })
         ),
         h2: cn(
-          'border-b border-border pb-2 text-2xl font-medium',
+          'border-b border-border pb-2 font-medium text-2xl',
           Platform.select({ web: 'scroll-m-20 first:mt-0' })
         ),
-        h3: cn('text-2xl font-medium', Platform.select({ web: 'scroll-m-20' })),
-        h4: cn('text-xl font-medium', Platform.select({ web: 'scroll-m-20' })),
+        h3: cn('font-medium text-2xl', Platform.select({ web: 'scroll-m-20' })),
+        h4: cn('font-medium text-xl', Platform.select({ web: 'scroll-m-20' })),
         p: 'mt-3 leading-7 sm:mt-6',
         blockquote: 'mt-4 border-l-2 pl-3 sm:mt-6 sm:pl-6',
-        code: cn('relative rounded bg-muted px-[0.3rem] py-[0.2rem] font-mono text-sm font-medium'),
+        code: cn('relative rounded bg-muted px-[0.3rem] py-[0.2rem] font-mono text-sm'),
         lead: 'text-xl text-muted-foreground',
-        large: 'text-base font-medium',
-        small: 'text-sm font-medium leading-none',
+        large: 'font-medium text-base',
+        small: 'font-medium text-sm leading-none',
         muted: 'text-sm text-muted-foreground',
       },
     },

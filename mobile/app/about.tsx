@@ -151,7 +151,7 @@ function FaqRow({
           '-mx-4 min-h-12 flex-row items-center gap-3 px-4 py-3',
           Platform.OS === 'ios' && 'active:bg-om-surface'
         )}>
-        <Text className="flex-1 text-sm font-medium text-foreground">{faq.question}</Text>
+        <Text className="flex-1 font-medium text-sm text-foreground">{faq.question}</Text>
         <View style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }}>
           <Icon as={ChevronDown} size={16} className="text-muted-foreground" />
         </View>

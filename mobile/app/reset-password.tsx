@@ -96,7 +96,7 @@ export default function ResetPasswordScreen() {
           <Text
             role="heading"
             aria-level={2}
-            className="mt-4 text-center text-base font-semibold text-foreground">
+            className="mt-4 text-center font-semibold text-base text-foreground">
             Kata sandi diperbarui
           </Text>
           <Text className="mt-2 text-center text-sm text-muted-foreground">

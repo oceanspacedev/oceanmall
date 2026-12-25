@@ -199,7 +199,7 @@ function BannerCarousel({ collections }: { collections: Collection[] }) {
               />
               {/* Extra bottom padding keeps the title clear of the dots. */}
               <View className="absolute inset-x-0 bottom-0 bg-black/40 px-4 pb-6 pt-3">
-                <Text className="text-base font-semibold text-white" numberOfLines={1}>
+                <Text className="font-semibold text-base text-white" numberOfLines={1}>
                   {collection.name}
                 </Text>
                 {collection.products_count ? (
@@ -250,13 +250,13 @@ function CategoryGrid({ categories }: { categories: Category[] }) {
                   height={32}
                   contentFit="contain"
                   fallback={
-                    <Text className="text-sm font-semibold text-om-navy">
+                    <Text className="font-semibold text-sm text-om-navy">
                       {initials(category.name)}
                     </Text>
                   }
                 />
               ) : (
-                <Text className="text-sm font-semibold text-om-navy">
+                <Text className="font-semibold text-sm text-om-navy">
                   {initials(category.name)}
                 </Text>
               )}
@@ -308,13 +308,13 @@ function BrandRail({ brands }: { brands: Brand[] }) {
                     height={36}
                     contentFit="contain"
                     fallback={
-                      <Text className="text-xs font-semibold text-om-navy">
+                      <Text className="font-semibold text-xs text-om-navy">
                         {initials(brand.name)}
                       </Text>
                     }
                   />
                 ) : (
-                  <Text className="text-xs font-semibold text-om-navy">{initials(brand.name)}</Text>
+                  <Text className="font-semibold text-xs text-om-navy">{initials(brand.name)}</Text>
                 )}
               </View>
               <Text className="mt-2 text-center text-xs text-foreground" numberOfLines={1}>

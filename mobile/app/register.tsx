@@ -356,14 +356,14 @@ export default function RegisterScreen() {
         Dengan mendaftar, kamu menyetujui{' '}
         <Text
           accessibilityRole="link"
-          className="text-xs font-medium text-om-navy"
+          className="font-medium text-xs text-om-navy"
           onPress={() => openLegal('syarat-ketentuan')}>
           syarat & ketentuan
         </Text>{' '}
         dan{' '}
         <Text
           accessibilityRole="link"
-          className="text-xs font-medium text-om-navy"
+          className="font-medium text-xs text-om-navy"
           onPress={() => openLegal('kebijakan-privasi')}>
           kebijakan privasi
         </Text>{' '}
@@ -380,7 +380,7 @@ export default function RegisterScreen() {
         hitSlop={LINK_SLOP}
         className="mt-4 min-h-11 flex-row items-center justify-center gap-1 active:opacity-60">
         <Text className="text-sm text-muted-foreground">Sudah punya akun?</Text>
-        <Text className="text-sm font-medium text-om-navy">Masuk</Text>
+        <Text className="font-medium text-sm text-om-navy">Masuk</Text>
       </Pressable>
     </AuthShell>
   );

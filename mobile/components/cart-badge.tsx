@@ -47,7 +47,7 @@ export function CartBadge({ count, className }: { count: number; className?: str
       className={cn('absolute right-1 top-1', className)}>
       <Animated.View style={bump}>
         <View className="min-w-4 items-center rounded-full bg-om-sale px-1">
-          <Text className="text-2xs font-medium text-white" maxFontSizeMultiplier={1.2}>
+          <Text className="font-medium text-2xs text-white" maxFontSizeMultiplier={1.2}>
             {count > 99 ? '99+' : count}
           </Text>
         </View>

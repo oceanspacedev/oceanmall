@@ -14,19 +14,15 @@ const PALETTE =
 
 // Third-party marks keep their own colours.
 const LOGOS = [
-    'resources/js/components/app-logo.vue',
     'resources/js/components/shop/brand-shopper.vue',
     'resources/js/components/shop/brand-vue.vue',
 ];
 
-// The wordmark, and numbers a shopper copies digit by digit.
+// Numbers a shopper copies digit by digit.
 const SPACED_LETTERS = [
     'mobile/app/two-factor.tsx',
     'mobile/components/payment-panel.tsx',
     'resources/js/components/shop/payment-instructions-panel.vue',
-    'resources/js/layouts/auth/auth-simple-layout.vue',
-    'resources/js/layouts/storefront/store-footer.vue',
-    'resources/js/layouts/storefront/store-header.vue',
 ];
 
 const RULES = [
@@ -37,6 +33,10 @@ const RULES = [
     {
         rule: 'weights are font-normal, font-medium and font-semibold',
         pattern: /(?<![\w-])font-(?:bold|extrabold|black)\b/g,
+    },
+    {
+        rule: 'the app names a weight by its class or FONTS (mobile/lib/fonts.ts)',
+        pattern: /\bfontWeight:/g,
     },
     {
         rule: 'sentence case, upright, normal letter spacing',
@@ -75,6 +75,7 @@ const files = [
     ...sources('resources/js', '.vue'),
     ...sources('mobile/app', '.tsx'),
     ...sources('mobile/components', '.tsx'),
+    ...sources('mobile/lib', '.tsx'),
 ];
 
 for (const { rule, pattern, except = [] } of RULES) {

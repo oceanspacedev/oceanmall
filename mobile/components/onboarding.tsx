@@ -105,7 +105,7 @@ export function Onboarding({ onFinish }: { onFinish: (next?: 'login') => void })
             onPress={() => finish()}
             hitSlop={8}
             className="min-h-11 justify-center active:opacity-60">
-            <Text className="text-sm font-medium text-muted-foreground">Lewati</Text>
+            <Text className="font-medium text-sm text-muted-foreground">Lewati</Text>
           </Pressable>
         )}
       </View>
@@ -148,7 +148,7 @@ export function Onboarding({ onFinish }: { onFinish: (next?: 'login') => void })
                 role="heading"
                 aria-level={1}
                 textBreakStrategy="balanced"
-                className="text-center text-2xl font-semibold text-foreground"
+                className="text-center font-semibold text-2xl text-foreground"
                 style={{ marginTop: compact ? 12 : 24 }}>
                 {slide.title}
               </Text>
@@ -192,7 +192,7 @@ export function Onboarding({ onFinish }: { onFinish: (next?: 'login') => void })
           onPress={() => finish('login')}
           className="mt-2 min-h-11 items-center justify-center active:opacity-60">
           <Text className="text-center text-sm text-muted-foreground">
-            Sudah punya akun? <Text className="text-sm font-medium text-om-navy">Masuk</Text>
+            Sudah punya akun? <Text className="font-medium text-sm text-om-navy">Masuk</Text>
           </Text>
         </Pressable>
       </View>

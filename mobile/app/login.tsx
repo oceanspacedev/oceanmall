@@ -123,7 +123,7 @@ export default function LoginScreen() {
       <View className="mt-3 items-end">
         <Link href="/forgot-password" asChild>
           <Pressable accessibilityRole="link" hitSlop={LINK_SLOP} className="active:opacity-60">
-            <Text className="text-sm font-medium text-om-navy">Lupa kata sandi?</Text>
+            <Text className="font-medium text-sm text-om-navy">Lupa kata sandi?</Text>
           </Pressable>
         </Link>
       </View>
@@ -142,7 +142,7 @@ export default function LoginScreen() {
         hitSlop={LINK_SLOP}
         className="mt-4 min-h-11 flex-row items-center justify-center gap-1 active:opacity-60">
         <Text className="text-sm text-muted-foreground">Belum punya akun?</Text>
-        <Text className="text-sm font-medium text-om-navy">Daftar</Text>
+        <Text className="font-medium text-sm text-om-navy">Daftar</Text>
       </Pressable>
     </AuthShell>
   );

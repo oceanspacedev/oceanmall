@@ -124,7 +124,7 @@ export function EmptyState({
 
       {actionLabel && onAction ? (
         <Button className="mt-6 max-w-full" onPress={onAction}>
-          <Text className="shrink text-center text-sm font-medium">{actionLabel}</Text>
+          <Text className="shrink text-center font-medium text-sm">{actionLabel}</Text>
         </Button>
       ) : null}
       {secondaryLabel && onSecondary ? (
@@ -132,7 +132,7 @@ export function EmptyState({
           accessibilityRole="button"
           onPress={onSecondary}
           className="mt-2 min-h-11 items-center justify-center px-4 active:opacity-60">
-          <Text className="text-center text-sm font-medium text-om-navy">{secondaryLabel}</Text>
+          <Text className="text-center font-medium text-sm text-om-navy">{secondaryLabel}</Text>
         </Pressable>
       ) : null}
       {children}

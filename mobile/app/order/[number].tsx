@@ -814,7 +814,7 @@ export default function OrderScreen() {
             {order.payment_proofs!.map((proof) => (
               <View key={proof.id} className="rounded-md bg-om-surface px-3 py-2">
                 <View className="flex-row items-start gap-3">
-                  <Text numberOfLines={1} className="flex-1 text-sm font-medium">
+                  <Text numberOfLines={1} className="flex-1 font-medium text-sm">
                     {proof.original_name}
                   </Text>
                   <Text className="text-xs text-muted-foreground">{statusLabel(proof.status)}</Text>
@@ -854,7 +854,7 @@ export default function OrderScreen() {
                   keyboardType="numeric"
                 />
                 <View>
-                  <Text className="mb-2 text-sm font-medium">
+                  <Text className="mb-2 font-medium text-sm">
                     {Platform.OS === 'web' ? 'File bukti' : 'Foto bukti'}
                   </Text>
                   <Button
@@ -909,7 +909,7 @@ export default function OrderScreen() {
             className="flex-row gap-3">
             <Icon as={style.icon} size={20} className={cn('mt-0.5', style.fg)} />
             <View className="flex-1">
-              <Text className={cn('text-base font-semibold', style.fg)}>{stage.label}</Text>
+              <Text className={cn('font-semibold text-base', style.fg)}>{stage.label}</Text>
               <Text className="mt-1 text-sm text-muted-foreground">{stage.hint}</Text>
             </View>
           </View>
@@ -931,7 +931,7 @@ export default function OrderScreen() {
             <View className="mt-4 flex-row gap-3 rounded-md bg-om-success-soft px-3 py-3">
               <Icon as={Check} size={16} className="mt-0.5 text-om-success" />
               <View className="flex-1">
-                <Text className="text-sm font-medium text-om-success">Pembayaran diterima</Text>
+                <Text className="font-medium text-sm text-om-success">Pembayaran diterima</Text>
                 <Text className="text-xs text-om-success">Pesananmu sedang disiapkan.</Text>
               </View>
             </View>
@@ -1018,7 +1018,7 @@ export default function OrderScreen() {
                       <LogoImage uri={shipment.carrier_logo} fallback={Truck} />
                     </View>
                     <View className="flex-1">
-                      <Text className="text-sm font-medium">
+                      <Text className="font-medium text-sm">
                         {shipment.carrier ?? 'Kurir'} {shipment.service ?? ''}
                       </Text>
                       <Text className="text-xs text-muted-foreground">
@@ -1083,7 +1083,7 @@ export default function OrderScreen() {
                             }))
                           }
                           className="min-h-11 justify-center active:opacity-60">
-                          <Text className="text-sm font-medium text-om-navy">
+                          <Text className="font-medium text-sm text-om-navy">
                             {expanded
                               ? 'Tampilkan lebih sedikit'
                               : `Lihat semua riwayat (${history.length})`}
@@ -1114,10 +1114,10 @@ export default function OrderScreen() {
             <View className="mt-4 flex-row gap-3 border-t border-border pt-4">
               <Icon as={MapPin} size={16} className="mt-0.5 text-muted-foreground" />
               <View className="flex-1">
-                <Text className="text-sm font-medium">
+                <Text className="font-medium text-sm">
                   {order.shipping_address.name}
                   {order.shipping_address.phone ? (
-                    <Text className="text-sm font-normal text-muted-foreground">
+                    <Text className="font-normal text-sm text-muted-foreground">
                       {' '}
                       · {order.shipping_address.phone}
                     </Text>
@@ -1148,7 +1148,7 @@ export default function OrderScreen() {
                     {item.quantity} × {formatMoney(item.unit_price, order.currency)}
                   </Text>
                 </View>
-                <Text style={{ fontVariant: ['tabular-nums'] }} className="text-sm font-semibold">
+                <Text style={{ fontVariant: ['tabular-nums'] }} className="font-semibold text-sm">
                   {formatMoney(item.unit_price * item.quantity, order.currency)}
                 </Text>
               </View>
@@ -1173,7 +1173,7 @@ export default function OrderScreen() {
                   Boolean(item.reviewed || reviewed[slug]) ? (
                     <View className="mt-2 min-h-9 flex-row items-center justify-end gap-1">
                       <Icon as={Check} size={16} className="text-om-success" />
-                      <Text className="text-xs font-medium text-om-success">Sudah diulas</Text>
+                      <Text className="font-medium text-xs text-om-success">Sudah diulas</Text>
                     </View>
                   ) : (
                     <View className="mt-2 items-end">
@@ -1272,7 +1272,7 @@ export default function OrderScreen() {
                 {order.return_requests!.map((ret) => (
                   <View key={ret.id} className="rounded-md bg-om-surface px-3 py-2">
                     <View className="flex-row items-start gap-3">
-                      <Text className="flex-1 text-sm font-medium">
+                      <Text className="flex-1 font-medium text-sm">
                         Retur #{ret.id} · {ret.reason}
                       </Text>
                       <Text className="text-xs text-muted-foreground">
@@ -1304,7 +1304,7 @@ export default function OrderScreen() {
                 ) : (
                   <View className="gap-5">
                     <View>
-                      <Text className="mb-2 text-sm font-medium">Alasan</Text>
+                      <Text className="mb-2 font-medium text-sm">Alasan</Text>
                       <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2">
                         {RETURN_REASONS.map((opt) => {
                           const selected = returnReason === opt;
@@ -1341,7 +1341,7 @@ export default function OrderScreen() {
                       placeholder="Jelaskan kondisi barang yang diterima"
                     />
                     <View>
-                      <Text className="mb-1 text-sm font-medium">Jumlah barang</Text>
+                      <Text className="mb-1 font-medium text-sm">Jumlah barang</Text>
                       {order.items
                         // A line returned in full already has nothing left to offer.
                         .filter((item) => item.id && returnableQuantity(item) > 0)
@@ -1375,7 +1375,7 @@ export default function OrderScreen() {
                     </View>
                     {Platform.OS !== 'web' ? (
                       <View>
-                        <Text className="text-sm font-medium">Foto bukti (opsional)</Text>
+                        <Text className="font-medium text-sm">Foto bukti (opsional)</Text>
                         <Text className="mt-1 text-xs text-muted-foreground">
                           Maks {RETURN_EVIDENCE_MAX_FILES} foto, 5 MB per foto
                         </Text>
@@ -1461,7 +1461,7 @@ export default function OrderScreen() {
           <View className="flex-row items-center justify-between py-1">
             <Text className="shrink-0 text-sm text-muted-foreground">No. pesanan</Text>
             <View className="ml-3 min-w-0 flex-1 flex-row items-center justify-end gap-2">
-              <Text selectable className="shrink text-right text-sm font-medium">
+              <Text selectable className="shrink text-right font-medium text-sm">
                 {order.number}
               </Text>
               <CopyButton value={order.number} label="Salin nomor" />

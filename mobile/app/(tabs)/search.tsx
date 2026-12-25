@@ -73,7 +73,7 @@ function CategoryChips({
             accessibilityRole="link"
             hitSlop={{ top: 4, bottom: 4 }}
             className="min-h-9 justify-center rounded-md border border-border bg-white px-3 active:opacity-70">
-            <Text className="text-sm font-medium text-foreground">{category.name}</Text>
+            <Text className="font-medium text-sm text-foreground">{category.name}</Text>
           </Pressable>
         </Link>
       ))}
@@ -82,7 +82,7 @@ function CategoryChips({
 }
 
 function Initials({ name }: { name: string }) {
-  return <Text className="text-xs font-medium text-om-navy">{name.slice(0, 2).toUpperCase()}</Text>;
+  return <Text className="font-medium text-xs text-om-navy">{name.slice(0, 2).toUpperCase()}</Text>;
 }
 
 /** The idle screen's category list: one row per category with its picture, like Beranda's grid. */
@@ -356,7 +356,7 @@ export default function SearchScreen() {
           {recent.length > 0 ? (
             <View className="mb-6">
               <View className="mb-2 flex-row items-center justify-between">
-                <Text role="heading" aria-level={2} className="text-base font-semibold">
+                <Text role="heading" aria-level={2} className="font-semibold text-base">
                   Pencarian terakhir
                 </Text>
                 <Pressable
@@ -368,7 +368,7 @@ export default function SearchScreen() {
                     setRecent([]);
                   }}
                   className="min-h-11 justify-center active:opacity-70">
-                  <Text className="text-sm font-medium text-om-navy">Hapus</Text>
+                  <Text className="font-medium text-sm text-om-navy">Hapus</Text>
                 </Pressable>
               </View>
               <View className="flex-row flex-wrap gap-2">
@@ -403,7 +403,7 @@ export default function SearchScreen() {
 
           {categories.length > 0 ? (
             <View>
-              <Text role="heading" aria-level={2} className="mb-1 text-base font-semibold">
+              <Text role="heading" aria-level={2} className="mb-1 font-semibold text-base">
                 Jelajahi kategori
               </Text>
               <CategoryRows categories={categories} />
@@ -550,7 +550,7 @@ export default function SearchScreen() {
             autoCorrect={false}
             returnKeyType="search"
             onSubmitEditing={submit}
-            className="ml-2 h-full flex-1 py-0 text-base text-foreground"
+            className="ml-2 h-full flex-1 py-0 font-normal text-base text-foreground"
           />
           {q.length > 0 ? (
             <Pressable

@@ -85,12 +85,12 @@ export default function ForgotPasswordScreen() {
             <Text
               role="heading"
               aria-level={2}
-              className="mt-4 text-center text-base font-semibold text-foreground">
+              className="mt-4 text-center font-semibold text-base text-foreground">
               Cek email kamu
             </Text>
             <Text className="mt-2 text-center text-sm text-muted-foreground">
               Tautan reset kata sandi dikirim ke{' '}
-              <Text className="text-sm font-medium text-foreground">{address}</Text>. Buka tautannya
+              <Text className="font-medium text-sm text-foreground">{address}</Text>. Buka tautannya
               di browser, buat kata sandi baru, lalu masuk lagi di aplikasi.
             </Text>
           </View>
@@ -111,8 +111,8 @@ export default function ForgotPasswordScreen() {
             <Text
               className={
                 countdown > 0 || busy
-                  ? 'text-sm font-medium text-muted-foreground'
-                  : 'text-sm font-medium text-om-navy'
+                  ? 'font-medium text-sm text-muted-foreground'
+                  : 'font-medium text-sm text-om-navy'
               }>
               {busy ? 'Mengirim…' : countdown > 0 ? `Kirim ulang (${countdown})` : 'Kirim ulang'}
             </Text>
@@ -151,7 +151,7 @@ export default function ForgotPasswordScreen() {
             accessibilityRole="link"
             onPress={backToLogin}
             className="mt-4 min-h-11 items-center justify-center active:opacity-60">
-            <Text className="text-sm font-medium text-om-navy">Kembali ke halaman masuk</Text>
+            <Text className="font-medium text-sm text-om-navy">Kembali ke halaman masuk</Text>
           </Pressable>
         </View>
       )}

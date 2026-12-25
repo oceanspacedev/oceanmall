@@ -327,7 +327,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
           <View className="mt-2 bg-white">
             <View className="flex-row items-center gap-2 border-b border-border px-4 py-3">
               <Icon as={Store} size={16} className="text-om-navy" />
-              <Text className="flex-1 text-sm font-medium">OceanMall Official</Text>
+              <Text className="flex-1 font-medium text-sm">OceanMall Official</Text>
             </View>
             {lines.map((line, index) => (
               <CartLineRow
@@ -350,7 +350,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
               <View className="flex-row items-center gap-3 rounded-md bg-om-success-soft py-1 pl-3 pr-1">
                 <Icon as={Ticket} size={16} className="text-om-success" />
                 <View className="flex-1">
-                  <Text className="text-sm font-medium text-om-success">
+                  <Text className="font-medium text-sm text-om-success">
                     Kode {cart.coupon_code} dipakai
                   </Text>
                   {discount > 0 ? (
@@ -404,7 +404,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
                 android_ripple={ripple.row}
                 className="min-h-11 flex-row items-center gap-3 active:opacity-70">
                 <Icon as={Ticket} size={16} className="text-om-navy" />
-                <Text className="flex-1 text-sm font-medium">Pakai kode promo</Text>
+                <Text className="flex-1 font-medium text-sm">Pakai kode promo</Text>
                 <Icon as={ChevronRight} size={16} className="text-muted-foreground" />
               </Pressable>
             )}
@@ -447,7 +447,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
               <Text className="text-xs text-muted-foreground">Total</Text>
               {/* Shrinks rather than truncating at a large system font size on a 360dp screen. */}
               <Text
-                className="text-xl font-semibold text-om-navy"
+                className="font-semibold text-xl text-om-navy"
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.7}
@@ -514,12 +514,12 @@ function CartLineRow({
         ) : null}
         <Text
           style={{ fontVariant: ['tabular-nums'] }}
-          className="mt-1 text-sm font-semibold text-om-navy">
+          className="mt-1 font-semibold text-sm text-om-navy">
           {formatMoney(line.unit_price, currency)}
         </Text>
         {shortage ? (
           <View className="mt-1 flex-row flex-wrap items-center gap-x-3">
-            <Text className="text-xs font-medium text-om-sale-text">{shortage}</Text>
+            <Text className="font-medium text-xs text-om-sale-text">{shortage}</Text>
             {stockLeft > 0 ? (
               <Pressable
                 accessibilityRole="button"
@@ -528,7 +528,7 @@ function CartLineRow({
                 hitSlop={8}
                 onPress={() => onQty(stockLeft)}
                 className="min-h-9 justify-center active:opacity-60">
-                <Text className="text-xs font-medium text-om-navy">Ubah jadi {stockLeft}</Text>
+                <Text className="font-medium text-xs text-om-navy">Ubah jadi {stockLeft}</Text>
               </Pressable>
             ) : null}
           </View>

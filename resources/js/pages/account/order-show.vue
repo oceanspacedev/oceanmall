@@ -387,8 +387,7 @@ const canConfirmReceived = computed(() => {
     );
 
     return (
-        props.order.status !== 'cancelled' &&
-        props.order.status !== 'completed' &&
+        !['cancelled', 'archived', 'completed'].includes(props.order.status) &&
         props.order.shipping_status !== 'delivered' &&
         (['paid', 'partially_refunded'].includes(props.order.payment_status) ||
             Boolean(props.isCod)) &&

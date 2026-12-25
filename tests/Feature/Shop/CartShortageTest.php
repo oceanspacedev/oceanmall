@@ -11,6 +11,7 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Sanctum\Sanctum;
+use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\DiscountApplyTo;
 use Shopper\Core\Enum\DiscountEligibility;
 use Shopper\Core\Enum\DiscountRequirement;
@@ -149,6 +150,50 @@ final class CartShortageTest extends TestCase
         $this->from(route('shop.cart'))
             ->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'SEKALI'])
             ->assertSessionHasErrors(['code' => 'Masuk ke akunmu dulu untuk memakai kupon ini.']);
+    }
+
+    public function test_a_signed_in_buyer_uses_a_once_per_customer_coupon(): void
+    {
+        $product = $this->product('Kabel Data', 5);
+        $this->coupon('SEKALI', ['usage_limit_per_user' => true]);
+        $this->actingAs($buyer = User::factory()->create())->withSession(['zone_country_code' => 'ID']);
+        $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
+
+        $this->from(route('shop.cart'))
+            ->post(route('shop.cart.coupon.store'), ['cart_id' => $this->shownCartId(), 'code' => 'SEKALI'])
+            ->assertSessionHasNoErrors();
+
+        Sanctum::actingAs($buyer);
+        $this->deleteJson('/api/v1/cart/coupon')->assertOk();
+        $this->postJson('/api/v1/cart/coupon', ['code' => 'SEKALI'])->assertOk()->assertJsonPath('data.coupon_code', 'SEKALI');
+    }
+
+    public function test_a_coupon_of_another_zone_or_customer_names_no_minimum(): void
+    {
+        $product = $this->product('Kabel Data', 5);
+        $abroad = Zone::factory()->create(['is_enabled' => true, 'currency_id' => $this->currency->id]);
+        $minimum = ['min_required' => DiscountRequirement::Price->value, 'min_required_value' => 500000];
+        $this->coupon('LUAR', [...$minimum, 'zone_id' => $abroad->id]);
+        $this->coupon('VIP', [...$minimum, 'eligibility' => DiscountEligibility::Customers->value]);
+        Sanctum::actingAs(User::factory()->create());
+        $this->postJson('/api/v1/cart/items', ['product_id' => $product->id, 'quantity' => 1])->assertOk();
+
+        $this->postJson('/api/v1/cart/coupon', ['code' => 'LUAR'])->assertUnprocessable()->assertJsonPath('message', 'Kupon ini tidak berlaku di wilayah belanjamu.');
+        $this->postJson('/api/v1/cart/coupon', ['code' => 'VIP'])->assertUnprocessable()->assertJsonPath('message', 'Kupon ini tidak berlaku untuk akunmu.');
+    }
+
+    public function test_two_lines_of_one_product_share_its_stock(): void
+    {
+        $product = $this->product('Kabel Data', 4);
+        $this->actingAs($buyer = User::factory()->create())->withSession(['zone_country_code' => 'ID']);
+        $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 2])->assertSessionHasNoErrors();
+        $line = Cart::query()->where('customer_id', $buyer->id)->sole()->lines->sole()->replicate();
+        $line->metadata = ['warna' => 'lain'];
+        $line->save();
+
+        $product->decreaseStock($this->inventory->id, 1);
+
+        $this->get(route('shop.cart'))->assertInertia(fn (Assert $page): Assert => $page->has('shortages', 1)->where('shortages.'.$line->id, 1));
     }
 
     /** @param array<string, mixed> $attributes */

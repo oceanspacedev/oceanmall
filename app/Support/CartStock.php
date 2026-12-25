@@ -33,9 +33,21 @@ final class CartStock
             ->groupBy(static fn (object $purchasable): string => $purchasable::class)
             ->each(static fn (Collection $purchasables, string $class) => $class::loadCurrentStock(new EloquentCollection($purchasables->all())));
 
-        return $lines
-            ->filter(static fn (array $entry): bool => (int) $entry[0]->quantity > (int) $entry[1]->stock)
-            ->mapWithKeys(static fn (array $entry): array => [(int) $entry[0]->id => max(0, (int) $entry[1]->stock)])
-            ->all();
+        $left = [];
+        $shortages = [];
+
+        // Two lines of one product share its stock.
+        foreach ($lines as [$line, $purchasable]) {
+            $key = $purchasable::class.':'.$purchasable->getKey();
+            $left[$key] ??= max(0, (int) $purchasable->stock);
+
+            if ((int) $line->quantity > $left[$key]) {
+                $shortages[(int) $line->id] = $left[$key];
+            }
+
+            $left[$key] = max(0, $left[$key] - (int) $line->quantity);
+        }
+
+        return $shortages;
     }
 }

@@ -14,9 +14,11 @@ use App\Integrations\Csa\Jobs\SyncOrderToCsaJob;
 use App\Integrations\Csa\Livewire\CsaOrderSync;
 use App\Integrations\Csa\Models\CsaSyncRecord;
 use App\Integrations\Csa\Support\CsaSettings;
+use App\Livewire\Shopper\Dashboard\TopSellingProducts;
 use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\OrderRefunds;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -639,5 +641,31 @@ final class CsaSyncFlowTest extends TestCase
         (new SyncOrderToCsaJob($order->id))->handle(resolve(SyncOrderToCsa::class));
         $this->assertSame(CsaSyncRecord::STATUS_SYNCED, CsaSyncRecord::sole()->status);
         $this->assertArrayHasKey('paymentInfo', CsaSyncRecord::sole()->request_payload);
+    }
+
+    public function test_an_archived_cancellation_is_not_backfilled_as_a_sale(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['https://csa-core.example.invalid/api/bjual_x' => Http::response(['result' => true, 'onsuccess' => ['cconum' => 'BJ-ERR']])]);
+        $order = $this->createPaidOrder();
+        resolve(RecordOrderRefund::class)->handle($order, 5000, 'partial', User::factory()->create(), reference: 'REF-123');
+        $order->refresh()->forceFill(['status' => OrderStatus::Archived, 'cancelled_at' => now()])->save();
+        $this->assertSame(105000, OrderRefunds::owed($order));
+        $this->artisan('csa:sync-pending', ['--sync' => true])->assertSuccessful();
+        $this->assertSame([], CsaSyncRecord::where('order_id', $order->id)->pluck('status')->all());
+        Http::assertNothingSent();
+    }
+
+    public function test_an_archived_cancellation_is_not_a_best_seller(): void
+    {
+        Http::preventStrayRequests();
+        $order = $this->createPaidOrder();
+        resolve(RecordOrderRefund::class)->handle($order, 5000, 'partial', User::factory()->create(), reference: 'REF-123');
+        $order->refresh()->forceFill(['status' => OrderStatus::Archived, 'cancelled_at' => now()])->save();
+        $this->assertSame(105000, OrderRefunds::owed($order));
+        $this->configureShopperCpanel();
+        $admin = User::factory()->create()->assignRole(config('shopper.admin.roles.admin'));
+        $rows = Livewire::actingAs($admin)->test(TopSellingProducts::class)->viewData('items');
+        $this->assertSame([], $rows->pluck('total_sales', 'sku')->all());
     }
 }

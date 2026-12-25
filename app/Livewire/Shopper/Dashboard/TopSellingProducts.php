@@ -25,6 +25,7 @@ final class TopSellingProducts extends Component
             ->whereNull("{$ordersTable}.deleted_at")
             ->whereIn("{$ordersTable}.payment_status", [PaymentStatus::Paid->value, PaymentStatus::PartiallyRefunded->value])
             ->where("{$ordersTable}.status", '!=', OrderStatus::Cancelled->value)
+            ->whereNull("{$ordersTable}.cancelled_at")
             ->selectRaw("{$itemsTable}.name as name, {$itemsTable}.sku as sku, SUM({$itemsTable}.quantity) as total_qty, SUM({$itemsTable}.unit_price_amount * {$itemsTable}.quantity) as total_sales")
             ->groupBy("{$itemsTable}.name", "{$itemsTable}.sku")
             ->orderByDesc('total_sales')

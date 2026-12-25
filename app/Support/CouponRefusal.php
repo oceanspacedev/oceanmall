@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Models\DiscountRedemption;
 use Shopper\Cart\Models\Cart;
+use Shopper\Core\Enum\DiscountCondition;
 use Shopper\Core\Enum\DiscountEligibility;
 use Shopper\Core\Enum\DiscountRequirement;
 use Shopper\Core\Enum\DiscountStatus;
@@ -42,6 +44,16 @@ final class CouponRefusal
             return 'Masuk ke akunmu dulu untuk memakai kupon ini.';
         }
 
+        // The same order as Shopper's DiscountValidator: a coupon of another
+        // zone must not be refused for a minimum the buyer could reach.
+        if ($discount->zone_id && $cart->zone_id !== $discount->zone_id) {
+            return 'Kupon ini tidak berlaku di wilayah belanjamu.';
+        }
+
+        if ($eligibility === DiscountEligibility::Customers->value && ! self::isFor($discount, $cart)) {
+            return 'Kupon ini tidak berlaku untuk akunmu.';
+        }
+
         $minimum = (int) $discount->min_required_value;
         $requirement = $discount->min_required instanceof DiscountRequirement ? $discount->min_required->value : $discount->min_required;
 
@@ -54,5 +66,14 @@ final class CouponRefusal
         }
 
         return 'Kupon tidak dapat digunakan untuk keranjang ini.';
+    }
+
+    private static function isFor(Discount $discount, Cart $cart): bool
+    {
+        return $discount->items()
+            ->where('condition', DiscountCondition::Eligibility)
+            ->where('discountable_type', config('auth.providers.users.model'))
+            ->where('discountable_id', $cart->customer_id)
+            ->exists();
     }
 }

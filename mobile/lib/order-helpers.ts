@@ -52,7 +52,7 @@ export function trackingToastMessage(trackingRefreshed?: boolean): string {
 export function canConfirmOrderReceived(
   order: Pick<OrderDetail, 'status' | 'payment_status' | 'shipping_status' | 'is_cod' | 'shipments'>
 ): boolean {
-  if (order.status === 'completed' || order.status === 'cancelled') {
+  if (['completed', 'cancelled', 'archived'].includes(order.status)) {
     return false;
   }
 

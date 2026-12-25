@@ -227,8 +227,9 @@ final class RecordOrderRefund
     /**
      * One transfer is one refund: its reference entered again is a form sent
      * twice, or the same payout in other parts, never more money. Only two
-     * different returns may share a transfer: staff pay them out in one go
-     * and record each part.
+     * different returns, or the order and an extra payment it is disputed
+     * for, may share a transfer: staff pay them out in one go and record
+     * each part.
      *
      * @throws RuntimeException
      */

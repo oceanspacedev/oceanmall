@@ -129,6 +129,7 @@ describe('order-helpers: canConfirmOrderReceived & superseded reshipped parcels'
 
     assert.equal(canConfirmOrderReceived(order), true);
     assert.equal(canConfirmOrderReceived({ ...order, payment_status: 'refunded' }), false);
+    assert.equal(canConfirmOrderReceived({ ...order, status: 'archived' }), false);
   });
 
   it('allows confirmation when a superseded returned or delivery_failed parcel has an active reshipped parcel with AWB', () => {

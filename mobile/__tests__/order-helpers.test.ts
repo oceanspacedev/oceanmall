@@ -117,6 +117,24 @@ describe('order-helpers: shipment tracking & Indonesian status labels', () => {
   });
 });
 
+describe('order-status: the word matches the tab the order is in', () => {
+  const placed = { status: 'new', payment_status: 'pending', shipping_status: 'unfulfilled' };
+
+  it('prepares a cash on delivery order instead of asking for payment', () => {
+    assert.equal(orderStage({ ...placed, is_cod: true }).label, 'Diproses');
+    assert.equal(orderStage({ ...placed, is_cod: false }).label, 'Belum bayar');
+    assert.equal(orderStage(placed).label, 'Belum bayar');
+  });
+
+  it('says the money came back, and "Dibatalkan" only for a cancelled order', () => {
+    const refunded = { ...placed, status: 'completed', payment_status: 'refunded' };
+    assert.equal(orderStage(refunded).label, 'Dana dikembalikan');
+    assert.equal(orderStage(refunded).key, 'cancelled');
+    assert.equal(orderStage({ ...refunded, status: 'cancelled' }).label, 'Dibatalkan');
+    assert.equal(orderStage({ ...placed, payment_status: 'voided' }).label, 'Dibatalkan');
+  });
+});
+
 describe('order-status: a partly refunded order', () => {
   const order = {
     status: 'processing',

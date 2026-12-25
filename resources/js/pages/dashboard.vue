@@ -24,6 +24,10 @@ type RecentOrder = {
     currency_code: string;
     status: string;
     payment_status: string;
+    shipping_status: string;
+    /** Every parcel is booked and waits for its courier. */
+    awaiting_pickup: boolean;
+    is_cod: boolean;
     created_at: string | null;
 };
 

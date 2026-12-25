@@ -580,6 +580,8 @@ final class OrderController extends Controller
                 'thumbnail' => $presenter->purchasableThumbnail($first->product),
             ] : null,
             'payment_method' => $order->paymentMethod?->title,
+            // As in the order tabs: cash on delivery is never "Belum bayar".
+            'is_cod' => $order->paymentMethod !== null && OrderPaymentType::methodIsCod($order->paymentMethod),
             // The driver the order pays through, not its method's current one.
             'payment_driver' => $paymentDriver ?? resolve(PaymentActions::class)->driverCode($order),
         ];

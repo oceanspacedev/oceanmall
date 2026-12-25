@@ -510,7 +510,7 @@ export default function OrderScreen() {
               const first = res.data.items.find((item) => item.slug && !reviewed[item.slug ?? '']);
               toast.show({
                 tone: 'success',
-                message: 'Terima kasih! Pesanan selesai.',
+                message: 'Pesanan selesai. Terima kasih.',
                 bottomOffset: BAR_OFFSET,
                 action:
                   first && first.slug && canReviewOrder(res.data)

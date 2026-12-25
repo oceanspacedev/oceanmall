@@ -6,6 +6,12 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Enum\ShippingStatus;
+use Shopper\Core\Models\Order;
+use Shopper\Core\Models\PaymentMethod;
 use Tests\TestCase;
 
 class DashboardTest extends TestCase
@@ -25,5 +31,35 @@ class DashboardTest extends TestCase
 
         $response = $this->get(route('dashboard'));
         $response->assertOk();
+    }
+
+    /** The order lists call an unpaid order "Belum bayar", which cash on delivery never is. */
+    public function test_recent_orders_say_what_the_order_lists_say(): void
+    {
+        $user = User::factory()->create();
+        $order = fn (string $slug): Order => Order::factory()->create([
+            'customer_id' => $user->id,
+            'currency_code' => 'IDR',
+            'status' => OrderStatus::New,
+            'payment_status' => PaymentStatus::Pending,
+            'shipping_status' => ShippingStatus::Unfulfilled,
+            'payment_method_id' => PaymentMethod::query()->create(['title' => $slug, 'slug' => $slug, 'driver' => 'manual', 'is_enabled' => true])->id,
+        ]);
+        $cod = $order('cod');
+        $transfer = $order('bank-transfer');
+
+        $this->actingAs($user);
+        $recent = collect($this->get(route('dashboard'))->assertOk()->inertiaProps('recentOrders'))->keyBy('id');
+
+        $this->assertTrue($recent[$cod->id]['is_cod']);
+        $this->assertFalse($recent[$transfer->id]['is_cod']);
+        $this->assertSame('unfulfilled', $recent[$cod->id]['shipping_status']);
+        $this->assertFalse($recent[$cod->id]['awaiting_pickup']);
+
+        Sanctum::actingAs($user);
+        $listed = collect($this->getJson('/api/v1/orders')->assertOk()->json('data'))->keyBy('id');
+
+        $this->assertTrue($listed[$cod->id]['is_cod']);
+        $this->assertFalse($listed[$transfer->id]['is_cod']);
     }
 }

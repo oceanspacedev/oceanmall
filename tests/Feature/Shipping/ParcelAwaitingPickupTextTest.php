@@ -174,6 +174,8 @@ final class ParcelAwaitingPickupTextTest extends TestCase
         $this->get(route('account.orders.show', $order))->assertInertia(static fn ($page) => $page->where('awaitingPickup', $expected));
         $web = collect($this->get(route('account.orders'))->assertOk()->inertiaProps('orders.data'))->firstWhere('id', $order->id);
         $this->assertSame($expected, $web['awaiting_pickup']);
+        $recent = collect($this->get(route('dashboard'))->assertOk()->inertiaProps('recentOrders'))->firstWhere('id', $order->id);
+        $this->assertSame($expected, $recent['awaiting_pickup']);
     }
 
     /**

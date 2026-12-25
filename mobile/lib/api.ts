@@ -842,6 +842,8 @@ export type OrderSummary = {
   first_item?: { name: string; quantity: number; thumbnail?: string | null } | null;
   payment_method?: string | null;
   payment_driver?: string | null;
+  /** Cash on delivery; absent from the list of servers before it. */
+  is_cod?: boolean;
   /** Every parcel is booked and waits for its courier; absent on servers before it. */
   awaiting_pickup?: boolean;
 };

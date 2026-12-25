@@ -6,7 +6,8 @@ export type OrderTab = 'unpaid' | 'processing' | 'shipped' | 'completed' | 'canc
 /**
  * The one vocabulary for an order's stage. The tab strip on Pesanan, the pill on each order card
  * and the banner on the detail page all read these five labels (plus "Menunggu kurir" and "Tiba di
- * tujuan", the first and last state of "Dikirim"), so the customer sees the same word everywhere.
+ * tujuan", the first and last state of "Dikirim", and "Dana dikembalikan" under "Dibatalkan"), so
+ * the customer sees the same word everywhere. The web's order-status-badge.vue words them alike.
  */
 export const ORDER_TABS: { key: OrderTab | 'all'; label: string }[] = [
   { key: 'all', label: 'Semua' },
@@ -19,7 +20,7 @@ export const ORDER_TABS: { key: OrderTab | 'all'; label: string }[] = [
 
 type StageInput = Pick<
   OrderSummary,
-  'status' | 'payment_status' | 'shipping_status' | 'payment_driver' | 'awaiting_pickup'
+  'status' | 'payment_status' | 'shipping_status' | 'payment_driver' | 'awaiting_pickup' | 'is_cod'
 > & {
   /** Present on the detail payload; the list payload has none. */
   shipments?: {
@@ -103,6 +104,15 @@ function waitsForPickup(order: StageInput): boolean {
 
 /** One customer-facing stage per order, mirroring the API's order tabs. */
 export function orderStage(order: StageInput): OrderStage {
+  // Money back without a cancellation, as after a return: it was not cancelled, but its tab is.
+  if (order.payment_status === 'refunded' && !CANCELLED_STATUSES.includes(order.status)) {
+    return {
+      key: 'cancelled',
+      label: 'Dana dikembalikan',
+      tone: 'muted',
+      hint: 'Dana pesanan ini sudah dikembalikan.',
+    };
+  }
   if (isCancelled(order)) {
     return { key: 'cancelled', label: 'Dibatalkan', tone: 'muted', hint: 'Pesanan dibatalkan.' };
   }
@@ -111,7 +121,7 @@ export function orderStage(order: StageInput): OrderStage {
       key: 'completed',
       label: 'Selesai',
       tone: 'success',
-      hint: 'Pesanan sudah diterima. Terima kasih!',
+      hint: 'Pesanan sudah diterima.',
     };
   }
   if (order.shipping_status && order.shipping_status !== 'unfulfilled') {
@@ -120,7 +130,7 @@ export function orderStage(order: StageInput): OrderStage {
         key: 'shipped',
         label: 'Tiba di tujuan',
         tone: 'navy',
-        hint: 'Paket sudah tiba. Konfirmasi penerimaan, ya.',
+        hint: 'Paket sudah tiba. Konfirmasi jika sudah kamu terima.',
       };
     }
 
@@ -138,7 +148,8 @@ export function orderStage(order: StageInput): OrderStage {
           hint: 'Paket sedang dalam perjalanan.',
         };
   }
-  if (!isPaid(order)) {
+  // Cash on delivery is paid at the door: until then the store prepares it, as its tab says.
+  if (!isPaid(order) && !order.is_cod) {
     return {
       key: 'unpaid',
       label: 'Belum bayar',

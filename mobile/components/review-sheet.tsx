@@ -137,7 +137,7 @@ export function ReviewSheet({
           is_recommended: recommend,
         }),
       });
-      const message = res.message?.trim() || 'Ulasan terkirim. Terima kasih!';
+      const message = res.message?.trim() || 'Ulasan terkirim. Terima kasih.';
       pendingToast.current = { message, tone: 'success' };
       onSubmitted?.({ slug: target.slug, message, alreadyReviewed: false });
       closeThenToast();

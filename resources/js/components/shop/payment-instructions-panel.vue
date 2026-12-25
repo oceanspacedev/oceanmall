@@ -165,344 +165,276 @@ watch(
     },
 );
 
-const copyButtonClass =
-    'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-om-navy/[0.06] px-2.5 text-xs font-medium text-om-navy transition-colors duration-150 hover:bg-om-navy/[0.1] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none';
+// One size for every copy button, so the VA number and the amount line up.
+const copyButtonClass = 'w-28 shrink-0';
 </script>
 
 <template>
     <section
-        class="overflow-hidden rounded-xl border border-border bg-card text-card-foreground"
+        class="flex flex-col gap-5 rounded-lg border border-border bg-card p-5 text-card-foreground"
     >
-        <div class="flex flex-col gap-4 p-5">
-            <div class="flex items-center justify-between gap-3">
-                <p class="text-sm font-medium text-muted-foreground">
-                    {{ methodLabel }}
-                </p>
-                <Badge
-                    v-if="showStatusBadge"
-                    :variant="expired ? 'destructive' : 'warning'"
-                    class="rounded-md text-xs"
+        <div class="flex items-center justify-between gap-3">
+            <p class="text-sm font-medium text-foreground">
+                {{ methodLabel }}
+            </p>
+            <Badge
+                v-if="showStatusBadge"
+                :variant="expired ? 'danger' : 'warning'"
+            >
+                {{ expired ? 'Kedaluwarsa' : 'Menunggu pembayaran' }}
+            </Badge>
+        </div>
+
+        <Alert
+            v-if="expired"
+            variant="destructive"
+            class="border-om-sale-text/20 bg-om-sale-soft text-om-sale-text"
+        >
+            <Clock3 aria-hidden="true" />
+            <AlertDescription class="text-sm text-current">
+                {{ expiredMessage }}
+            </AlertDescription>
+        </Alert>
+
+        <template v-else-if="isVa && payment.virtual_account_number">
+            <div class="flex flex-col gap-1">
+                <div class="flex items-center justify-between gap-3">
+                    <p class="text-xs text-muted-foreground">
+                        Nomor Virtual Account
+                    </p>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        :class="copyButtonClass"
+                        :aria-label="
+                            copiedKey === 'va'
+                                ? 'Nomor Virtual Account tersalin'
+                                : 'Salin nomor Virtual Account'
+                        "
+                        @click="copy(payment.virtual_account_number!, 'va')"
+                    >
+                        <component
+                            :is="copiedKey === 'va' ? Check : Copy"
+                            aria-hidden="true"
+                        />
+                        {{ copiedKey === 'va' ? 'Tersalin' : 'Salin' }}
+                    </Button>
+                </div>
+                <span
+                    class="text-2xl font-semibold tracking-wide break-all text-foreground tabular-nums select-all"
                 >
-                    {{ expired ? 'Kedaluwarsa' : 'Menunggu pembayaran' }}
-                </Badge>
+                    {{ payment.virtual_account_number }}
+                </span>
             </div>
 
-            <div class="flex items-end justify-between gap-3">
-                <div class="flex min-w-0 flex-col gap-0.5">
-                    <p class="text-xs text-muted-foreground">
-                        Total pembayaran
-                    </p>
-                    <p
-                        class="text-2xl leading-tight font-medium text-om-navy tabular-nums sm:text-2xl"
+            <Button
+                v-if="payment.payment_url"
+                as-child
+                variant="outline"
+                class="w-full"
+            >
+                <a
+                    :href="payment.payment_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                >
+                    <ExternalLink aria-hidden="true" />
+                    Buka halaman bayar
+                </a>
+            </Button>
+        </template>
+
+        <template v-else-if="isQris && payment.qris_string">
+            <div class="flex flex-col items-center gap-3">
+                <p
+                    v-if="merchantName"
+                    class="text-center text-sm font-medium text-foreground"
+                >
+                    {{ merchantName }}
+                </p>
+
+                <img
+                    v-if="qrDataUrl"
+                    :src="qrDataUrl"
+                    :alt="merchantName ? `Kode QRIS ${merchantName}` : 'Kode QRIS'"
+                    class="block size-[232px] rounded-lg border border-border bg-white p-3"
+                    width="232"
+                    height="232"
+                />
+                <p
+                    v-else-if="qrError"
+                    class="text-center text-sm text-destructive"
+                >
+                    QR gagal dimuat. Salin kode di bawah.
+                </p>
+                <p v-else class="text-sm text-muted-foreground">
+                    Menyiapkan QR…
+                </p>
+
+                <p class="text-center text-xs text-muted-foreground">
+                    Scan dari aplikasi m-banking atau e-wallet
+                </p>
+
+                <div class="grid w-full grid-cols-2 gap-3 sm:w-auto">
+                    <Button v-if="qrDataUrl" as-child variant="outline">
+                        <a
+                            :href="qrDataUrl"
+                            :download="qrisFileName(payment.payment_id)"
+                        >
+                            <Download aria-hidden="true" />
+                            Simpan QRIS
+                        </a>
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        :class="!qrDataUrl && 'col-span-2'"
+                        @click="copy(payment.qris_string!, 'qris')"
                     >
-                        {{ formatMoney(payment.amount, payment.currency_code) }}
-                    </p>
+                        <component
+                            :is="copiedKey === 'qris' ? Check : Copy"
+                            aria-hidden="true"
+                        />
+                        {{
+                            copiedKey === 'qris'
+                                ? 'Kode tersalin'
+                                : 'Salin kode QRIS'
+                        }}
+                    </Button>
                 </div>
-                <button
+            </div>
+
+            <Button
+                v-if="payment.payment_url"
+                as-child
+                variant="outline"
+                class="w-full"
+            >
+                <a
+                    :href="payment.payment_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                >
+                    <ExternalLink aria-hidden="true" />
+                    Buka halaman bayar
+                </a>
+            </Button>
+        </template>
+
+        <div v-else-if="payment.payment_url" class="flex flex-col gap-3">
+            <p class="text-sm text-foreground">
+                Instruksi lengkap tersedia di halaman pembayaran
+            </p>
+            <Button as-child size="xl">
+                <a
+                    :href="payment.payment_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                >
+                    Buka halaman bayar
+                </a>
+            </Button>
+        </div>
+
+        <Alert v-else variant="warning">
+            <AlertDescription class="text-sm text-current">
+                Instruksi pembayaran belum lengkap. Coba buat ulang dari
+                halaman pesanan.
+            </AlertDescription>
+        </Alert>
+
+        <div class="om-receipt-total flex flex-col gap-1">
+            <div class="flex min-h-9 items-center justify-between gap-3">
+                <p class="text-xs text-muted-foreground">Total pembayaran</p>
+                <Button
                     v-if="isVa && !expired"
                     type="button"
+                    variant="outline"
                     :class="copyButtonClass"
+                    :aria-label="
+                        copiedKey === 'amount'
+                            ? 'Nominal tersalin'
+                            : 'Salin nominal'
+                    "
                     @click="copy(String(payment.amount), 'amount')"
                 >
                     <component
                         :is="copiedKey === 'amount' ? Check : Copy"
-                        class="size-3.5"
                         aria-hidden="true"
                     />
-                    {{ copiedKey === 'amount' ? 'Tersalin' : 'Salin nominal' }}
-                </button>
+                    {{ copiedKey === 'amount' ? 'Tersalin' : 'Salin' }}
+                </Button>
             </div>
-
+            <span class="text-2xl font-semibold text-om-navy tabular-nums">
+                {{ formatMoney(payment.amount, payment.currency_code) }}
+            </span>
             <div
                 v-if="formattedExpiry && !expired"
-                class="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs"
+                class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs"
                 :class="
                     countdown?.urgent
-                        ? 'bg-om-sale-soft text-om-sale'
-                        : 'bg-muted/70 text-muted-foreground'
+                        ? 'text-om-sale-text'
+                        : 'text-muted-foreground'
                 "
             >
-                <span>
-                    Batas bayar
-                    <span
-                        class="font-medium"
-                        :class="countdown?.urgent ? '' : 'text-foreground'"
-                        >{{ formattedExpiry }}</span
-                    >
-                </span>
+                <span>Bayar sebelum {{ formattedExpiry }}</span>
                 <span
                     v-if="countdown"
                     role="timer"
                     :aria-label="`Sisa waktu pembayaran: ${countdown.spoken}`"
-                    class="inline-flex items-center gap-1.5 font-medium tabular-nums"
+                    class="inline-flex items-center gap-1 font-medium tabular-nums"
                 >
-                    <Clock3 class="size-3.5" aria-hidden="true" />
+                    <Clock3 class="size-4" aria-hidden="true" />
                     {{ countdown.text }}
                 </span>
             </div>
         </div>
 
-        <div class="border-t border-dashed border-input" />
-
-        <div class="flex flex-col gap-4 p-5">
-            <Alert
-                v-if="expired"
-                variant="destructive"
-                class="border-om-sale/20 bg-om-sale-soft py-2 text-om-sale"
-            >
-                <Clock3 class="size-4" aria-hidden="true" />
-                <AlertDescription class="text-xs text-current">
-                    {{ expiredMessage }}
-                </AlertDescription>
-            </Alert>
-
-            <template v-else-if="isVa && payment.virtual_account_number">
-                <div
-                    class="flex flex-col gap-1.5 rounded-lg border border-border bg-muted/40 p-4"
-                >
-                    <div class="flex items-center justify-between gap-3">
-                        <p class="text-xs text-muted-foreground">
-                            Nomor Virtual Account
-                        </p>
-                        <button
-                            type="button"
-                            :class="copyButtonClass"
-                            @click="copy(payment.virtual_account_number!, 'va')"
+        <div
+            v-if="!expired && guides.length > 0"
+            class="flex flex-col border-t border-border pt-4"
+        >
+            <h3 class="text-sm font-medium text-foreground">Cara bayar</h3>
+            <ul class="divide-y divide-border">
+                <li v-for="guide in guides" :key="guide.title">
+                    <button
+                        type="button"
+                        class="flex min-h-11 w-full items-center justify-between gap-3 py-2 text-left text-sm text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                        :aria-expanded="openGuide === guide.title"
+                        @click="toggleGuide(guide.title)"
+                    >
+                        {{ guide.title }}
+                        <ChevronDown
+                            class="size-4 shrink-0 text-muted-foreground"
+                            :class="openGuide === guide.title && 'rotate-180'"
+                            aria-hidden="true"
+                        />
+                    </button>
+                    <ol
+                        v-if="openGuide === guide.title"
+                        class="flex flex-col gap-2 pb-4"
+                    >
+                        <li
+                            v-for="(step, index) in guide.steps"
+                            :key="index"
+                            class="flex gap-2 text-sm"
                         >
-                            <component
-                                :is="copiedKey === 'va' ? Check : Copy"
-                                class="size-3.5"
-                                aria-hidden="true"
-                            />
-                            {{
-                                copiedKey === 'va' ? 'Tersalin' : 'Salin nomor'
-                            }}
-                        </button>
-                    </div>
-                    <span
-                        class="block font-mono text-xl font-medium tracking-wider break-all text-foreground tabular-nums select-all sm:text-2xl"
-                    >
-                        {{ payment.virtual_account_number }}
-                    </span>
-                </div>
-
-                <Button
-                    v-if="payment.payment_url"
-                    as-child
-                    variant="outline"
-                    class="h-10 w-full rounded-lg text-sm font-medium"
-                >
-                    <a
-                        :href="payment.payment_url"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        <ExternalLink
-                            class="size-4"
-                            aria-hidden="true"
-                        />
-                        Buka halaman bayar
-                    </a>
-                </Button>
-            </template>
-
-            <template v-else-if="isQris && payment.qris_string">
-                <div
-                    class="flex flex-col items-center gap-3 rounded-lg border border-border bg-muted/40 p-5"
-                >
-                    <p
-                        v-if="merchantName"
-                        class="text-center text-sm font-medium text-foreground"
-                    >
-                        {{ merchantName }}
-                    </p>
-
-                    <div
-                        v-if="qrDataUrl"
-                        class="relative rounded-lg border border-border bg-white p-3"
-                    >
-                        <img
-                            :src="qrDataUrl"
-                            :alt="
-                                merchantName
-                                    ? `Kode QRIS ${merchantName}`
-                                    : 'Kode QRIS'
-                            "
-                            class="block size-[208px]"
-                            width="208"
-                            height="208"
-                        />
-                        <span
-                            class="pointer-events-none absolute top-1.5 left-1.5 size-2.5 rounded-tl-sm border-t-2 border-l-2 border-om-navy/35"
-                            aria-hidden="true"
-                        />
-                        <span
-                            class="pointer-events-none absolute top-1.5 right-1.5 size-2.5 rounded-tr-sm border-t-2 border-r-2 border-om-navy/35"
-                            aria-hidden="true"
-                        />
-                        <span
-                            class="pointer-events-none absolute bottom-1.5 left-1.5 size-2.5 rounded-bl-sm border-b-2 border-l-2 border-om-navy/35"
-                            aria-hidden="true"
-                        />
-                        <span
-                            class="pointer-events-none absolute right-1.5 bottom-1.5 size-2.5 rounded-br-sm border-r-2 border-b-2 border-om-navy/35"
-                            aria-hidden="true"
-                        />
-                    </div>
-                    <p
-                        v-else-if="qrError"
-                        class="text-center text-xs text-destructive"
-                    >
-                        QR gagal dimuat. Salin kode di bawah.
-                    </p>
-                    <p v-else class="text-xs text-muted-foreground">
-                        Menyiapkan QR…
-                    </p>
-
-                    <p class="text-center text-xs text-muted-foreground">
-                        Scan dari aplikasi m-banking atau e-wallet
-                    </p>
-
-                    <div
-                        class="flex flex-wrap items-center justify-center gap-2"
-                    >
-                        <Button
-                            v-if="qrDataUrl"
-                            as-child
-                            variant="outline"
-                            class="h-9 rounded-lg text-xs font-medium"
-                        >
-                            <a
-                                :href="qrDataUrl"
-                                :download="qrisFileName(payment.payment_id)"
+                            <span
+                                class="w-5 shrink-0 text-muted-foreground tabular-nums"
+                                >{{ index + 1 }}.</span
                             >
-                                <Download
-                                    class="size-4"
-                                    aria-hidden="true"
-                                />
-                                Simpan QRIS
-                            </a>
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            class="h-9 rounded-lg text-xs font-medium text-om-navy hover:text-om-navy"
-                            @click="copy(payment.qris_string!, 'qris')"
-                        >
-                            <component
-                                :is="copiedKey === 'qris' ? Check : Copy"
-                                class="size-4"
-                                aria-hidden="true"
-                            />
-                            {{
-                                copiedKey === 'qris'
-                                    ? 'Kode tersalin'
-                                    : 'Salin kode QRIS'
-                            }}
-                        </Button>
-                    </div>
-                </div>
+                            <span class="text-foreground">{{ step }}</span>
+                        </li>
+                    </ol>
+                </li>
+            </ul>
+        </div>
 
-                <Button
-                    v-if="payment.payment_url"
-                    as-child
-                    variant="outline"
-                    class="h-10 w-full rounded-lg text-sm font-medium"
-                >
-                    <a
-                        :href="payment.payment_url"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        <ExternalLink
-                            class="size-4"
-                            aria-hidden="true"
-                        />
-                        Buka halaman bayar
-                    </a>
-                </Button>
-            </template>
-
-            <div
-                v-else-if="payment.payment_url"
-                class="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4"
-            >
-                <p class="text-sm text-foreground">
-                    Instruksi lengkap tersedia di halaman pembayaran
-                </p>
-                <Button as-child size="xl" class="rounded-lg">
-                    <a
-                        :href="payment.payment_url"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        Buka halaman bayar
-                    </a>
-                </Button>
-            </div>
-
-            <Alert v-else variant="warning" class="py-2">
-                <AlertDescription class="text-xs text-current">
-                    Instruksi pembayaran belum lengkap. Coba buat ulang dari
-                    halaman pesanan.
-                </AlertDescription>
-            </Alert>
-
-            <div
-                v-if="!expired && guides.length > 0"
-                class="flex flex-col gap-1 border-t border-dashed border-input pt-4"
-            >
-                <h3 class="text-sm font-medium text-foreground">
-                    Cara bayar
-                </h3>
-                <ul class="divide-y divide-border">
-                    <li v-for="guide in guides" :key="guide.title">
-                        <button
-                            type="button"
-                            class="flex w-full items-center justify-between gap-3 py-3 text-left text-sm font-medium text-foreground focus-visible:outline-none"
-                            :aria-expanded="openGuide === guide.title"
-                            @click="toggleGuide(guide.title)"
-                        >
-                            {{ guide.title }}
-                            <ChevronDown
-                                class="size-4 text-muted-foreground transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                                :class="
-                                    openGuide === guide.title && 'rotate-180'
-                                "
-                                aria-hidden="true"
-                            />
-                        </button>
-                        <ol
-                            v-if="openGuide === guide.title"
-                            class="flex flex-col gap-2 pb-3"
-                        >
-                            <li
-                                v-for="(step, index) in guide.steps"
-                                :key="index"
-                                class="flex gap-2 text-sm "
-                            >
-                                <span
-                                    class="w-5 shrink-0 text-xs leading-5 text-muted-foreground tabular-nums"
-                                    >{{ index + 1 }}.</span
-                                >
-                                <span class="text-foreground">{{ step }}</span>
-                            </li>
-                        </ol>
-                    </li>
-                </ul>
-            </div>
-
-            <div
-                class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground"
-            >
-                <span
-                    >Status pesanan diperbarui otomatis setelah kamu
-                    membayar</span
-                >
-                <span class="font-mono tabular-nums">
-                    Ref {{ payment.payment_id }}
-                </span>
-            </div>
+        <div
+            class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-4 text-xs text-muted-foreground"
+        >
+            <span>Status pesanan diperbarui otomatis setelah kamu membayar</span>
+            <span class="tabular-nums">Referensi {{ payment.payment_id }}</span>
         </div>
     </section>
 </template>

@@ -79,7 +79,7 @@ const methodNote = computed<string | null>(() => {
 
     <div
         v-else-if="redirectUrl"
-        class="flex flex-col gap-3 rounded-xl border border-border bg-card p-5"
+        class="flex flex-col gap-3 rounded-lg border border-border bg-card p-5"
     >
         <p class="text-sm text-foreground">
             Selesaikan pembayaran di halaman pembayaran
@@ -87,7 +87,7 @@ const methodNote = computed<string | null>(() => {
         <p v-if="redirectExpiry" class="text-xs text-muted-foreground">
             Batas bayar {{ redirectExpiry }}
         </p>
-        <Button as-child size="xl" class="rounded-lg">
+        <Button as-child size="xl">
             <a :href="redirectUrl" rel="noopener noreferrer">
                 Lanjutkan pembayaran
             </a>

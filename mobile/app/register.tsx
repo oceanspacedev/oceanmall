@@ -351,18 +351,18 @@ export default function RegisterScreen() {
             event.nativeEvent.actionName === 'terms' ? 'syarat-ketentuan' : 'kebijakan-privasi'
           )
         }
-        className="mt-6 text-center text-[12px] leading-5 text-muted-foreground">
+        className="mt-6 text-center text-xs leading-5 text-muted-foreground">
         Dengan mendaftar, kamu menyetujui{' '}
         <Text
           accessibilityRole="link"
-          className="text-[12px] font-bold leading-5 text-om-navy"
+          className="text-xs font-semibold leading-5 text-om-navy"
           onPress={() => openLegal('syarat-ketentuan')}>
           Syarat & Ketentuan
         </Text>{' '}
         dan{' '}
         <Text
           accessibilityRole="link"
-          className="text-[12px] font-bold leading-5 text-om-navy"
+          className="text-xs font-semibold leading-5 text-om-navy"
           onPress={() => openLegal('kebijakan-privasi')}>
           Kebijakan Privasi
         </Text>{' '}
@@ -373,7 +373,7 @@ export default function RegisterScreen() {
         disabled={!valid}
         loading={busy}
         onPress={() => void submit()}>
-        <Text className="font-bold">Daftar</Text>
+        <Text className="font-semibold">Daftar</Text>
       </Button>
 
       <Pressable
@@ -382,8 +382,8 @@ export default function RegisterScreen() {
         onPress={toLogin}
         hitSlop={LINK_SLOP}
         className="mt-5 min-h-11 flex-row items-center justify-center gap-1 active:opacity-60">
-        <Text className="text-[13px] text-muted-foreground">Sudah punya akun?</Text>
-        <Text className="text-[13px] font-bold text-om-navy">Masuk</Text>
+        <Text className="text-sm text-muted-foreground">Sudah punya akun?</Text>
+        <Text className="text-sm font-semibold text-om-navy">Masuk</Text>
       </Pressable>
     </AuthShell>
   );

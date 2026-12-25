@@ -56,31 +56,26 @@ function ProductCardImpl({ product, compact = false }: { product: Product; compa
         accessibilityLabel={label}
         className={cn(
           'overflow-hidden rounded-lg border border-border bg-white',
-          compact ? 'w-[140px]' : 'mb-2.5 w-[48.5%]'
+          compact ? 'w-[140px]' : 'mb-3 w-[48.5%]'
         )}>
         <View className="relative">
           <ProductImage uri={uri} recyclingKey={uri} style={{ width: '100%', aspectRatio: 1 }} />
           {off ? (
-            <Badge
-              variant="sale"
-              className="absolute left-0 top-0 rounded-none rounded-br-md px-1.5 py-0.5">
-              <Text className="text-[11px] font-extrabold">-{off}%</Text>
+            <Badge variant="sale" className="absolute left-2 top-2 px-1.5">
+              <Text className="text-xs font-medium">-{off}%</Text>
             </Badge>
           ) : null}
           {product.sold_out ? (
             <View className="absolute inset-x-0 bottom-0 items-center bg-black/60 py-1">
-              <Text className="text-[11px] font-semibold text-white">Habis</Text>
+              <Text className="text-xs font-medium text-white">Habis</Text>
             </View>
           ) : null}
         </View>
         {/* grow (not flex-1): stretches to the tallest card in the row, but never collapses when
             the card sits in an auto-height parent. */}
-        <View className="grow justify-between gap-1 p-2">
-          <View className="gap-0.5">
-            <Text
-              className="text-[12px] font-medium leading-4"
-              numberOfLines={2}
-              style={{ minHeight: 32 }}>
+        <View className="grow justify-between gap-2 p-3">
+          <View className="gap-1">
+            <Text className="text-xs text-foreground" numberOfLines={2} style={{ minHeight: 32 }}>
               {product.name}
             </Text>
             <SalePrice
@@ -89,24 +84,24 @@ function ProductCardImpl({ product, compact = false }: { product: Product; compa
               currency={product.currency}
             />
           </View>
-          <View className="min-h-[14px] flex-row items-center gap-1.5">
+          <View className="min-h-4 flex-row items-center gap-2">
             {rating || sold ? (
               <>
                 {rating ? (
                   <View className="flex-row items-center gap-0.5">
-                    <Icon as={Star} size={11} color={COLORS.star} fill={COLORS.star} />
-                    <Text className="text-[11px] text-muted-foreground">{rating}</Text>
+                    <Icon as={Star} size={12} color={COLORS.star} fill={COLORS.star} />
+                    <Text className="text-xs text-muted-foreground">{rating}</Text>
                   </View>
                 ) : null}
                 {rating && sold ? <View className="h-2.5 w-px bg-border" /> : null}
                 {sold ? (
-                  <Text className="shrink text-[11px] text-muted-foreground" numberOfLines={1}>
+                  <Text className="shrink text-xs text-muted-foreground" numberOfLines={1}>
                     {sold} terjual
                   </Text>
                 ) : null}
               </>
             ) : (
-              <Text className="text-[11px] text-muted-foreground" numberOfLines={1}>
+              <Text className="text-xs text-muted-foreground" numberOfLines={1}>
                 {brand ?? 'OceanMall'}
               </Text>
             )}

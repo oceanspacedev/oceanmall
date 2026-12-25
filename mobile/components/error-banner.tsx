@@ -41,7 +41,7 @@ export function ErrorBanner({
         className
       )}>
       <Icon as={CircleAlert} size={15} className="text-om-sale" />
-      <Text className="flex-1 text-[12px] leading-4 text-om-sale-text">{message}</Text>
+      <Text className="flex-1 text-xs text-om-sale-text">{message}</Text>
       {onRetry ? (
         <Pressable
           accessibilityRole="button"
@@ -49,7 +49,7 @@ export function ErrorBanner({
           hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
           onPress={onRetry}
           className="active:opacity-60">
-          <Text className="text-[12px] font-bold text-om-navy">Coba lagi</Text>
+          <Text className="text-xs font-semibold text-om-navy">Coba lagi</Text>
         </Pressable>
       ) : null}
     </View>

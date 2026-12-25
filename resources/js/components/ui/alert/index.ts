@@ -14,9 +14,9 @@ export const alertVariants = cva(
                 destructive:
                     'bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 [&>svg]:text-current',
                 success:
-                    'border-[var(--om-success)]/20 bg-[var(--om-success-soft)] text-[var(--om-success)] [&>svg]:text-current',
+                    'border-om-success/20 bg-om-success-soft text-om-success [&>svg]:text-current',
                 warning:
-                    'border-[var(--om-warning)]/20 bg-[var(--om-warning-soft)] text-[var(--om-warning)] [&>svg]:text-current',
+                    'border-om-warning/20 bg-om-warning-soft text-om-warning [&>svg]:text-current',
                 info: 'border-primary/15 bg-accent text-primary [&>svg]:text-current',
             },
         },

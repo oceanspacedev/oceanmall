@@ -71,7 +71,7 @@ function CategoryChips({
             accessibilityRole="link"
             hitSlop={{ top: 5, bottom: 5 }}
             className="min-h-10 justify-center rounded-md border border-border bg-white px-3.5 py-2 active:opacity-70">
-            <Text className="text-[13px] font-medium text-foreground">{category.name}</Text>
+            <Text className="text-sm font-medium text-foreground">{category.name}</Text>
           </Pressable>
         </Link>
       ))}
@@ -305,9 +305,7 @@ export default function SearchScreen() {
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets>
           {tooShort ? (
-            <Text
-              accessibilityLiveRegion="polite"
-              className="mb-4 text-[12px] text-muted-foreground">
+            <Text accessibilityLiveRegion="polite" className="mb-4 text-xs text-muted-foreground">
               Ketik minimal 2 huruf untuk mencari
             </Text>
           ) : null}
@@ -315,7 +313,7 @@ export default function SearchScreen() {
           {recent.length > 0 ? (
             <View className="mb-6">
               <View className="mb-1 flex-row items-center justify-between">
-                <Text role="heading" aria-level={2} className="text-[15px] font-bold">
+                <Text role="heading" aria-level={2} className="text-base font-semibold">
                   Pencarian terakhir
                 </Text>
                 <Pressable
@@ -327,7 +325,7 @@ export default function SearchScreen() {
                     setRecent([]);
                   }}
                   className="min-h-11 justify-center active:opacity-70">
-                  <Text className="text-[13px] font-semibold text-om-navy">Hapus</Text>
+                  <Text className="text-sm font-medium text-om-navy">Hapus</Text>
                 </Pressable>
               </View>
               <View className="flex-row flex-wrap gap-2.5">
@@ -342,7 +340,7 @@ export default function SearchScreen() {
                       hitSlop={{ top: 8, bottom: 8, left: 4 }}
                       onPress={() => setQ(item)}
                       className="shrink py-1.5 pl-3 pr-1.5 active:opacity-70">
-                      <Text className="shrink text-[12px]" numberOfLines={1}>
+                      <Text className="shrink text-xs" numberOfLines={1}>
                         {item}
                       </Text>
                     </Pressable>
@@ -362,7 +360,7 @@ export default function SearchScreen() {
 
           {categories.length > 0 ? (
             <View>
-              <Text role="heading" aria-level={2} className="mb-3 text-[15px] font-bold">
+              <Text role="heading" aria-level={2} className="mb-3 text-base font-semibold">
                 Jelajahi kategori
               </Text>
               <CategoryChips categories={categories} />
@@ -418,7 +416,7 @@ export default function SearchScreen() {
             message="Coba kata kunci lain atau cek ejaannya.">
             {categories.length > 0 ? (
               <View className="mt-6 w-full items-center">
-                <Text className="mb-3 text-center text-[13px] text-muted-foreground">
+                <Text className="mb-3 text-center text-sm text-muted-foreground">
                   Atau jelajahi kategori
                 </Text>
                 <CategoryChips categories={categories} centered />
@@ -477,7 +475,7 @@ export default function SearchScreen() {
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             />
-            <Text className="shrink text-[12px] text-muted-foreground" numberOfLines={1}>
+            <Text className="shrink text-xs text-muted-foreground" numberOfLines={1}>
               Mencari {'“'}
               {query}
               {'”'}…
@@ -509,7 +507,7 @@ export default function SearchScreen() {
             autoCorrect={false}
             returnKeyType="search"
             onSubmitEditing={submit}
-            className="ml-2 h-full flex-1 py-0 text-[15px] text-foreground"
+            className="ml-2 h-full flex-1 py-0 text-base text-foreground"
           />
           {q.length > 0 ? (
             <Pressable

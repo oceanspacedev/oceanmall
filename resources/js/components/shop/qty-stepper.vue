@@ -83,7 +83,7 @@ function onBlur(event: Event): void {
     <div
         :class="
             cn(
-                'inline-flex items-center rounded-md border border-border bg-background',
+                'inline-flex items-center rounded-md border border-input bg-background',
                 size === 'sm' ? 'h-8' : 'h-11',
                 $props.class,
             )
@@ -109,7 +109,7 @@ function onBlur(event: Event): void {
             :max="max ?? undefined"
             :disabled="disabled"
             aria-label="Jumlah"
-            class="w-12 text-center font-semibold text-foreground tabular-nums bg-transparent border-none focus:outline-none"
+            class="w-12 text-center font-medium text-foreground tabular-nums bg-transparent border-none focus:outline-none"
             :class="size === 'sm' ? 'text-xs' : 'text-sm'"
             @input="onInput"
             @blur="onBlur"

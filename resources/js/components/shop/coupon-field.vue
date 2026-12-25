@@ -68,16 +68,16 @@ function removeCoupon(): void {
                     :class="[
                         'size-4 shrink-0 translate-y-0',
                         couponHasNoDiscount
-                            ? 'text-amber-600'
-                            : 'text-emerald-600',
+                            ? 'text-om-warning'
+                            : 'text-om-success',
                     ]"
                 />
                 <div class="min-w-0">
                     <AlertTitle
-                        class="text-[13px] leading-snug font-semibold"
+                        class="text-sm leading-snug font-medium"
                         >{{ appliedCode }}</AlertTitle
                     >
-                    <AlertDescription class="text-[12px] leading-tight">
+                    <AlertDescription class="text-xs leading-tight">
                         {{
                             couponHasNoDiscount
                                 ? 'Kupon belum memenuhi syarat — hapus atau sesuaikan keranjang'
@@ -106,7 +106,7 @@ function removeCoupon(): void {
                     name="code"
                     autocomplete="off"
                     placeholder="Masukkan kode"
-                    class="h-[var(--om-control-height)] min-w-0 flex-1 text-[13px]"
+                    class="h-11 min-w-0 flex-1"
                     :aria-invalid="Boolean(codeError) || undefined"
                 />
                 <Button

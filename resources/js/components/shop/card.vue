@@ -27,7 +27,7 @@ withDefaults(
     <Card
         :class="
             cn(
-                'gap-0 rounded-md border-border bg-card py-0 text-card-foreground shadow-none',
+                'gap-0 rounded-lg border-border bg-card py-0 text-card-foreground',
                 $props.class,
             )
         "
@@ -39,7 +39,7 @@ withDefaults(
             <slot name="header">
                 <CardTitle
                     v-if="$slots.title"
-                    class="text-[15px] font-semibold"
+                    class="text-base font-medium"
                 >
                     <slot name="title" />
                 </CardTitle>

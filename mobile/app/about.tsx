@@ -85,10 +85,8 @@ export default function AboutScreen() {
       <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: bottomPad }}>
         <View className="items-center bg-white px-6 pb-6 pt-7">
           <BrandLogo variant="dark" size={48} />
-          <Text className="mt-4 text-center text-[14px] font-semibold text-foreground">
-            {TAGLINE}
-          </Text>
-          <Text className="mt-1 text-[12px] text-muted-foreground">{APP_VERSION_LABEL}</Text>
+          <Text className="mt-4 text-center text-sm font-medium text-foreground">{TAGLINE}</Text>
+          <Text className="mt-1 text-xs text-muted-foreground">{APP_VERSION_LABEL}</Text>
         </View>
 
         <Section title="Pertanyaan umum" icon={CircleQuestionMark} flush>
@@ -160,14 +158,12 @@ function FaqRow({
           '-mx-4 min-h-11 flex-row items-center gap-3 px-4 py-3.5',
           Platform.OS === 'ios' && 'active:bg-om-surface'
         )}>
-        <Text className="flex-1 text-[14px] font-medium text-foreground">{faq.question}</Text>
+        <Text className="flex-1 text-sm font-medium text-foreground">{faq.question}</Text>
         <View style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }}>
           <Icon as={ChevronDown} size={18} className="text-muted-foreground" />
         </View>
       </Pressable>
-      {expanded ? (
-        <Text className="pb-4 text-[13px] leading-5 text-muted-foreground">{faq.answer}</Text>
-      ) : null}
+      {expanded ? <Text className="pb-4 text-sm text-muted-foreground">{faq.answer}</Text> : null}
     </View>
   );
 }

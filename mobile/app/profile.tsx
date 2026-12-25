@@ -99,14 +99,14 @@ export default function ProfileScreen() {
           className="mx-3 flex-row items-center gap-3 rounded-lg border border-border bg-white p-4">
           <Avatar alt={fullName} className="size-12">
             <AvatarFallback className="bg-om-navy">
-              <Text className="text-[16px] font-semibold text-white">{initials}</Text>
+              <Text className="text-base font-medium text-white">{initials}</Text>
             </AvatarFallback>
           </Avatar>
           <View className="min-w-0 flex-1">
-            <Text className="text-[16px] font-semibold text-foreground" numberOfLines={1}>
+            <Text className="text-base font-medium text-foreground" numberOfLines={1}>
               {fullName}
             </Text>
-            <Text className="mt-0.5 text-[13px] text-muted-foreground" numberOfLines={1}>
+            <Text className="mt-0.5 text-sm text-muted-foreground" numberOfLines={1}>
               {user.email}
             </Text>
           </View>
@@ -117,13 +117,13 @@ export default function ProfileScreen() {
           <View className="mx-3 mt-3 rounded-lg border border-border bg-white p-4">
             <View className="flex-row items-start gap-3">
               <View className="mt-0.5 w-5 items-center">
-                <Icon as={MailWarning} size={18} strokeWidth={1.6} className="text-om-warning" />
+                <Icon as={MailWarning} size={18} className="text-om-warning" />
               </View>
               <View className="flex-1">
-                <Text className="text-[14px] font-medium text-foreground">
+                <Text className="text-sm font-medium text-foreground">
                   Email belum terverifikasi
                 </Text>
-                <Text className="mt-1 text-[13px] leading-5 text-muted-foreground">
+                <Text className="mt-1 text-sm text-muted-foreground">
                   Verifikasi emailmu agar notifikasi pesanan dan pembayaran selalu masuk ke alamat
                   yang valid. Kamu tetap bisa belanja tanpa menunggu verifikasi.
                 </Text>
@@ -133,9 +133,7 @@ export default function ProfileScreen() {
                   loading={resending}
                   onPress={() => void resendVerify()}
                   className="mt-3 self-start rounded-md border-border">
-                  <Text className="text-[13px] font-medium text-om-navy">
-                    Kirim ulang verifikasi
-                  </Text>
+                  <Text className="text-sm font-medium text-om-navy">Kirim ulang verifikasi</Text>
                 </Button>
               </View>
             </View>
@@ -183,7 +181,7 @@ export default function ProfileScreen() {
             last
           />
         </View>
-        <Text className="mx-3 mt-2 text-[12px] leading-4 text-muted-foreground">
+        <Text className="mx-3 mt-2 text-xs text-muted-foreground">
           Satu akun aktif di satu perangkat. Masuk di perangkat lain otomatis mengeluarkan sesi lama
         </Text>
 
@@ -211,7 +209,7 @@ function SectionLabel({ children }: { children: string }) {
     <Text
       role="heading"
       aria-level={2}
-      className="mx-3 mb-2 mt-5 text-[13px] font-medium text-muted-foreground">
+      className="mx-3 mb-2 mt-5 text-sm font-medium text-muted-foreground">
       {children}
     </Text>
   );
@@ -256,7 +254,7 @@ function ProfileRow({
       android_ripple={ripple.row}
       className={cn('min-h-14 flex-row items-center gap-3 px-4', ROW_PRESSED)}>
       <View className="w-5 items-center">
-        <Icon as={icon} size={18} strokeWidth={1.75} className="text-om-navy" />
+        <Icon as={icon} size={18} className="text-om-navy" />
       </View>
       <View
         className={cn(
@@ -265,23 +263,21 @@ function ProfileRow({
         )}>
         <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-2">
-            <Text className="text-[12px] text-muted-foreground">{label}</Text>
+            <Text className="text-xs text-muted-foreground">{label}</Text>
             {status ? (
-              <Text className={cn('text-[12px] font-medium', statusColor(statusTone))}>
-                {status}
-              </Text>
+              <Text className={cn('text-xs font-medium', statusColor(statusTone))}>{status}</Text>
             ) : null}
           </View>
           <Text
             className={cn(
-              'mt-0.5 text-[14px]',
+              'mt-0.5 text-sm',
               muted ? 'text-muted-foreground' : 'font-medium text-foreground'
             )}
             numberOfLines={1}>
             {value}
           </Text>
         </View>
-        <Icon as={ChevronRight} size={16} strokeWidth={1.6} className="text-muted-foreground" />
+        <Icon as={ChevronRight} size={16} className="text-muted-foreground" />
       </View>
     </Pressable>
   );
@@ -314,12 +310,7 @@ function ActionRow({
       android_ripple={ripple.row}
       className={cn('min-h-14 flex-row items-center gap-3 px-4', ROW_PRESSED)}>
       <View className="w-5 items-center">
-        <Icon
-          as={icon}
-          size={18}
-          strokeWidth={1.75}
-          className={danger ? 'text-destructive' : 'text-om-navy'}
-        />
+        <Icon as={icon} size={18} className={danger ? 'text-destructive' : 'text-om-navy'} />
       </View>
       <View
         className={cn(
@@ -328,18 +319,15 @@ function ActionRow({
         )}>
         <View className="min-w-0 flex-1">
           <Text
-            className={cn(
-              'text-[14px] font-medium',
-              danger ? 'text-destructive' : 'text-foreground'
-            )}>
+            className={cn('text-sm font-medium', danger ? 'text-destructive' : 'text-foreground')}>
             {title}
           </Text>
-          <Text className="mt-0.5 text-[12px] leading-4 text-muted-foreground">{subtitle}</Text>
+          <Text className="mt-0.5 text-xs text-muted-foreground">{subtitle}</Text>
         </View>
         {status ? (
-          <Text className={cn('text-[12px] font-medium', statusColor(statusTone))}>{status}</Text>
+          <Text className={cn('text-xs font-medium', statusColor(statusTone))}>{status}</Text>
         ) : null}
-        <Icon as={ChevronRight} size={16} strokeWidth={1.6} className="text-muted-foreground" />
+        <Icon as={ChevronRight} size={16} className="text-muted-foreground" />
       </View>
     </Pressable>
   );

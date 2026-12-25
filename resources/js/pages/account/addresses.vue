@@ -360,7 +360,7 @@ function setDefaultShipping(address: Address): void {
             type="button"
             variant="outline"
             size="sm"
-            class="h-9 gap-1.5 px-3 text-xs font-semibold text-primary"
+            class="h-9 gap-1.5 px-3 text-xs font-medium text-primary"
             @click="startCreate"
         >
             <Plus class="size-4" aria-hidden="true" />
@@ -389,13 +389,13 @@ function setDefaultShipping(address: Address): void {
                             aria-hidden="true"
                         />
                         <h3
-                            class="min-w-0 flex-1 truncate text-sm font-semibold text-foreground"
+                            class="min-w-0 flex-1 truncate text-sm font-medium text-foreground"
                         >
                             {{ address.first_name }} {{ address.last_name }}
                         </h3>
                         <span
                             v-if="address.shipping_default"
-                            class="shrink-0 rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-primary"
+                            class="shrink-0 rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-primary"
                         >
                             Utama
                         </span>
@@ -403,13 +403,13 @@ function setDefaultShipping(address: Address): void {
 
                     <p
                         v-if="address.phone_number"
-                        class="mt-2 text-[13px] font-medium text-foreground tabular-nums"
+                        class="mt-2 text-sm font-medium text-foreground tabular-nums"
                     >
                         {{ address.phone_number }}
                     </p>
 
                     <address
-                        class="mt-1 text-[13px] leading-5 text-muted-foreground not-italic"
+                        class="mt-1 text-sm text-muted-foreground not-italic"
                     >
                         <span class="block">
                             {{ address.street_address
@@ -430,7 +430,7 @@ function setDefaultShipping(address: Address): void {
                             type="button"
                             variant="outline"
                             size="sm"
-                            class="h-9 gap-1.5 px-3 text-xs font-semibold"
+                            class="h-9 gap-1.5 px-3 text-xs font-medium"
                             @click="startEdit(address)"
                         >
                             <Pencil class="size-3.5" aria-hidden="true" />
@@ -441,7 +441,7 @@ function setDefaultShipping(address: Address): void {
                             type="button"
                             variant="outline"
                             size="sm"
-                            class="h-9 gap-1.5 border-primary/40 px-3 text-xs font-semibold text-primary hover:bg-accent hover:text-primary"
+                            class="h-9 gap-1.5 border-primary/40 px-3 text-xs font-medium text-primary hover:bg-accent hover:text-primary"
                             @click="setDefaultShipping(address)"
                         >
                             <Check class="size-3.5" aria-hidden="true" />
@@ -451,7 +451,7 @@ function setDefaultShipping(address: Address): void {
                             type="button"
                             variant="ghost"
                             size="sm"
-                            class="h-9 gap-1.5 px-3 text-xs font-semibold text-destructive hover:bg-[var(--om-sale-soft)] hover:text-destructive"
+                            class="h-9 gap-1.5 px-3 text-xs font-medium text-destructive hover:bg-om-sale-soft hover:text-destructive"
                             @click="destroy(address)"
                         >
                             <Trash2 class="size-3.5" aria-hidden="true" />
@@ -479,11 +479,11 @@ function setDefaultShipping(address: Address): void {
 
     <Dialog v-model:open="open">
         <DialogContent
-            class="storefront flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 font-sans sm:max-w-lg"
+            class="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
         >
             <div class="border-b border-border px-6 py-4 pr-12">
                 <DialogTitle
-                    class="text-base font-semibold tracking-tight text-foreground"
+                    class="text-base font-medium text-foreground"
                 >
                     {{ editing ? 'Ubah alamat' : 'Tambah alamat' }}
                 </DialogTitle>
@@ -579,7 +579,7 @@ function setDefaultShipping(address: Address): void {
                         </p>
                         <p
                             v-else-if="destinationSearchError"
-                            class="mt-1.5 text-xs text-red-600"
+                            class="mt-1.5 text-xs text-om-sale-text"
                         >
                             {{ destinationSearchError }}
                         </p>
@@ -641,7 +641,7 @@ function setDefaultShipping(address: Address): void {
                     <Button
                         type="button"
                         variant="outline"
-                        class="h-[var(--om-control-height)] px-4 text-[13px] font-semibold"
+                        class="h-11 px-4 text-sm font-medium"
                         @click="open = false"
                     >
                         Batal

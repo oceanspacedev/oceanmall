@@ -42,7 +42,7 @@ function brandShopUrl(brand: Brand): string {
         <Container class="pt-3 lg:hidden">
             <Card
                 v-if="isGuest"
-                class="border-[var(--om-navy)]/25"
+                class="border-om-navy/25"
                 content-class="px-3 py-3"
             >
                 <p class="text-sm leading-snug text-muted-foreground">
@@ -64,7 +64,7 @@ function brandShopUrl(brand: Brand): string {
                 content-class="flex items-center justify-between px-3 py-2.5"
             >
                 <div>
-                    <p class="text-[13px] font-semibold text-[var(--om-navy)]">
+                    <p class="text-sm font-medium text-om-navy">
                         Halo, {{ firstName }}
                     </p>
                     <p class="mt-0.5 text-xs text-muted-foreground">
@@ -100,12 +100,12 @@ function brandShopUrl(brand: Brand): string {
                             />
                             <Smartphone
                                 v-else
-                                class="size-5 text-[var(--om-navy)]"
+                                class="size-5 text-om-navy"
                                 aria-hidden="true"
                             />
                         </div>
                         <span
-                            class="line-clamp-2 text-[11px] leading-tight font-medium text-foreground"
+                            class="line-clamp-2 text-xs leading-tight font-medium text-foreground"
                         >
                             {{ category.name }}
                         </span>
@@ -139,13 +139,13 @@ function brandShopUrl(brand: Brand): string {
                             />
                             <span
                                 v-else
-                                class="text-[11px] font-bold text-[var(--om-navy)]"
+                                class="text-xs font-semibold text-om-navy"
                             >
                                 {{ brand.name.slice(0, 2).toUpperCase() }}
                             </span>
                         </div>
                         <span
-                            class="line-clamp-1 text-center text-[10px] text-muted-foreground"
+                            class="line-clamp-1 text-center text-xs text-muted-foreground"
                         >
                             {{ brand.name }}
                         </span>

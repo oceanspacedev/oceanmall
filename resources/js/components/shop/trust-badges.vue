@@ -42,16 +42,16 @@ const badges = [
                 class="flex flex-col items-center gap-3 px-3 py-4 text-center"
             >
                 <div
-                    class="flex size-11 items-center justify-center rounded-full bg-[var(--om-navy)]/10"
+                    class="flex size-11 items-center justify-center rounded-full bg-om-navy/10"
                 >
                     <component
                         :is="badge.icon"
-                        class="size-5 text-[var(--om-navy)]"
+                        class="size-5 text-om-navy"
                     />
                 </div>
                 <div class="flex flex-col gap-0.5">
                     <CardTitle
-                        class="font-heading text-sm text-[var(--om-navy)]"
+                        class="font-heading text-sm text-om-navy"
                     >
                         {{ badge.title }}
                     </CardTitle>

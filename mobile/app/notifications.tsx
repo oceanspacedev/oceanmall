@@ -70,7 +70,7 @@ function renderHeader({ section }: { section: NotificationSection }) {
     <Text
       role="heading"
       aria-level={2}
-      className="px-4 pb-1 pt-4 text-[13px] font-medium text-muted-foreground">
+      className="px-4 pb-1 pt-4 text-sm font-medium text-muted-foreground">
       {section.title}
     </Text>
   );
@@ -322,7 +322,7 @@ export default function NotificationsScreen() {
             <Text
               numberOfLines={1}
               maxFontSizeMultiplier={1.2}
-              className="text-[12px] font-semibold text-white">
+              className="text-xs font-medium text-white">
               Tandai semua dibaca
             </Text>
           </Pressable>
@@ -401,15 +401,15 @@ function NotificationRow({
       </View>
       <View className="min-w-0 flex-1">
         <View className="flex-row items-start gap-2">
-          <Text className={cn('flex-1 text-[14px] leading-5', read ? 'font-medium' : 'font-bold')}>
+          <Text className={cn('flex-1 text-sm', read ? 'font-medium' : 'font-semibold')}>
             {item.title}
           </Text>
           {!read ? <View className="mt-1.5 size-2 rounded-full bg-om-sale" /> : null}
         </View>
         {item.body ? (
-          <Text className="mt-0.5 text-[13px] leading-5 text-muted-foreground">{item.body}</Text>
+          <Text className="mt-0.5 text-sm text-muted-foreground">{item.body}</Text>
         ) : null}
-        {time ? <Text className="mt-1 text-[12px] text-muted-foreground">{time}</Text> : null}
+        {time ? <Text className="mt-1 text-xs text-muted-foreground">{time}</Text> : null}
       </View>
     </Pressable>
   );

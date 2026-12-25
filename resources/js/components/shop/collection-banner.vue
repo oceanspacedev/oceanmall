@@ -17,11 +17,11 @@ defineProps<{ collection: Collection }>();
                 :src="collection.thumbnail"
                 :alt="collection.name"
                 loading="lazy"
-                class="size-full object-cover object-center transition duration-300 group-hover:scale-[1.02]"
+                class="size-full object-cover object-center"
             />
             <div
                 v-else
-                class="size-full bg-gradient-to-br from-[var(--om-navy)] to-[#0B5FFF]"
+                class="size-full bg-om-navy"
             />
 
             <div
@@ -30,16 +30,16 @@ defineProps<{ collection: Collection }>();
 
             <!-- Leave room on the right for carousel indicator -->
             <div
-                class="absolute inset-x-0 bottom-0 p-3.5 pr-24 sm:p-5 sm:pr-28"
+                class="absolute inset-x-0 bottom-0 p-4 pr-24 sm:p-5 sm:pr-28"
             >
                 <p
-                    class="truncate text-[15px] font-bold tracking-tight text-white sm:text-lg"
+                    class="truncate text-base font-semibold text-white"
                 >
                     {{ collection.name }}
                 </p>
                 <p
                     v-if="collection.products_count"
-                    class="mt-0.5 text-[11px] text-white/80 sm:text-xs"
+                    class="mt-1 text-xs text-white/80"
                 >
                     {{ collection.products_count }} produk
                 </p>

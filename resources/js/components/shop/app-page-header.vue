@@ -39,15 +39,15 @@ const emit = defineEmits<{
             <div class="justify-self-start">
                 <Link
                     :href="backHref ?? home.url()"
-                    class="flex size-11 items-center justify-center text-[var(--om-navy)]"
+                    class="flex size-11 items-center justify-center text-om-navy"
                     aria-label="Kembali"
                 >
-                    <ChevronLeft class="size-5" stroke-width="2.25" />
+                    <ChevronLeft class="size-5" />
                 </Link>
             </div>
 
             <h1
-                class="truncate text-center text-base font-semibold tracking-tight whitespace-nowrap text-foreground"
+                class="truncate text-center text-base font-semibold whitespace-nowrap text-foreground"
             >
                 <slot name="title">{{ title }}</slot>
             </h1>

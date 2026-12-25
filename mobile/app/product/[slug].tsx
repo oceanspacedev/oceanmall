@@ -420,7 +420,7 @@ export default function ProductScreen() {
               </ScrollView>
             ) : (
               <View className="flex-1 items-center justify-center">
-                <Text className="text-[13px] text-muted-foreground">Tidak ada foto</Text>
+                <Text className="text-sm text-muted-foreground">Tidak ada foto</Text>
               </View>
             )}
             {images.length > 1 ? (
@@ -446,7 +446,7 @@ export default function ProductScreen() {
                   accessibilityElementsHidden
                   importantForAccessibility="no-hide-descendants"
                   className="absolute bottom-3 right-3 rounded-sm bg-black/55 px-2 py-0.5">
-                  <Text className="text-[12px] font-semibold text-white">
+                  <Text className="text-xs font-medium text-white">
                     {imageIndex + 1}/{images.length}
                   </Text>
                 </View>
@@ -458,32 +458,30 @@ export default function ProductScreen() {
           <View className="bg-white px-4 pb-4 pt-3">
             {off ? (
               <View className="-mx-4 -mt-3 mb-3 flex-row items-center justify-between bg-om-sale px-4 py-2">
-                <Text className="text-[13px] font-extrabold text-white">Promo hemat {off}%</Text>
-                <Text className="text-[12px] text-white/90">
+                <Text className="text-sm font-semibold text-white">Promo hemat {off}%</Text>
+                <Text className="text-xs text-white/90">
                   Hemat {formatMoney((compare ?? 0) - (price ?? 0), product.currency)}
                 </Text>
               </View>
             ) : null}
             <Text
               className={cn(
-                unpriced
-                  ? 'text-[18px] font-semibold text-muted-foreground'
-                  : 'text-[24px] font-extrabold',
+                unpriced ? 'text-xl font-medium text-muted-foreground' : 'text-2xl font-semibold',
                 !unpriced && (off ? 'text-om-sale' : 'text-om-navy')
               )}>
               {unpriced ? 'Harga belum tersedia' : formatMoney(price, product.currency)}
             </Text>
             {off ? (
               <View className="mt-0.5 flex-row items-center gap-2">
-                <Text className="text-[13px] text-muted-foreground line-through">
+                <Text className="text-sm text-muted-foreground line-through">
                   {formatMoney(compare, product.currency)}
                 </Text>
                 <View className="rounded-sm bg-om-sale-soft px-1.5 py-0.5">
-                  <Text className="text-[12px] font-extrabold text-om-sale-text">-{off}%</Text>
+                  <Text className="text-xs font-semibold text-om-sale-text">-{off}%</Text>
                 </View>
               </View>
             ) : null}
-            <Text className="mt-2 text-[16px] font-semibold leading-6">{product.name}</Text>
+            <Text className="mt-2 text-base font-medium">{product.name}</Text>
             <View className="mt-2 flex-row flex-wrap items-center gap-x-3 gap-y-1">
               {reviews && reviews.count > 0 ? (
                 <View
@@ -491,29 +489,27 @@ export default function ProductScreen() {
                   accessibilityLabel={`Rating ${formatRating(reviews.average)} dari 5, ${reviews.count} ulasan`}
                   className="flex-row items-center gap-1">
                   <Icon as={Star} size={13} color={COLORS.star} fill={COLORS.star} />
-                  <Text className="text-[12px] font-semibold">{formatRating(reviews.average)}</Text>
-                  <Text className="text-[12px] text-muted-foreground">
-                    ({reviews.count} ulasan)
-                  </Text>
+                  <Text className="text-xs font-medium">{formatRating(reviews.average)}</Text>
+                  <Text className="text-xs text-muted-foreground">({reviews.count} ulasan)</Text>
                 </View>
               ) : null}
               {(product.sold_count ?? 0) > 0 ? (
-                <Text className="text-[12px] text-muted-foreground">
+                <Text className="text-xs text-muted-foreground">
                   Terjual {formatCount(product.sold_count)}
                 </Text>
               ) : null}
-              <Text className="text-[12px] text-muted-foreground">
+              <Text className="text-xs text-muted-foreground">
                 Merek{' '}
-                <Text className="text-[12px] font-semibold text-om-navy">
+                <Text className="text-xs font-medium text-om-navy">
                   {product.brand?.name ?? 'OceanMall'}
                 </Text>
               </Text>
               {soldOut ? (
-                <Text className="text-[12px] font-semibold text-destructive">Stok habis</Text>
+                <Text className="text-xs font-medium text-destructive">Stok habis</Text>
               ) : stock !== null && stock <= 5 ? (
-                <Text className="text-[12px] font-semibold text-om-sale-text">Tersisa {stock}</Text>
+                <Text className="text-xs font-medium text-om-sale-text">Tersisa {stock}</Text>
               ) : stock !== null ? (
-                <Text className="text-[12px] text-muted-foreground">Stok {stock}</Text>
+                <Text className="text-xs text-muted-foreground">Stok {stock}</Text>
               ) : null}
             </View>
           </View>
@@ -525,7 +521,7 @@ export default function ProductScreen() {
               <View className="gap-3">
                 {product.options.productOptions.map((opt) => (
                   <View key={opt.id}>
-                    <Text className="mb-1.5 text-[12px] font-semibold text-muted-foreground">
+                    <Text className="mb-1.5 text-xs font-medium text-muted-foreground">
                       {opt.name}
                     </Text>
                     <View className="flex-row flex-wrap gap-2">
@@ -555,11 +551,11 @@ export default function ProductScreen() {
                             )}>
                             <Text
                               className={cn(
-                                'text-[13px]',
+                                'text-sm',
                                 !avail
                                   ? 'text-muted-foreground line-through'
                                   : active
-                                    ? 'font-semibold text-om-navy'
+                                    ? 'font-medium text-om-navy'
                                     : 'text-foreground'
                               )}>
                               {val.value}
@@ -627,18 +623,16 @@ export default function ProductScreen() {
                       )}>
                       <Text
                         className={cn(
-                          'text-[13px]',
+                          'text-sm',
                           empty
                             ? 'text-muted-foreground line-through'
                             : active
-                              ? 'font-semibold text-om-navy'
+                              ? 'font-medium text-om-navy'
                               : 'text-foreground'
                         )}>
                         {name}
                       </Text>
-                      {empty ? (
-                        <Text className="text-[12px] text-muted-foreground">Habis</Text>
-                      ) : null}
+                      {empty ? <Text className="text-xs text-muted-foreground">Habis</Text> : null}
                     </Pressable>
                   );
                 })}
@@ -671,7 +665,7 @@ export default function ProductScreen() {
             <Section title="Deskripsi produk">
               <View>
                 <Text
-                  className="text-[13px] leading-5 text-foreground/80"
+                  className="text-sm text-foreground/80"
                   numberOfLines={expanded ? undefined : DESCRIPTION_PREVIEW_LINES}>
                   {description}
                 </Text>
@@ -684,7 +678,7 @@ export default function ProductScreen() {
                   onTextLayout={(event) =>
                     setCanExpand(event.nativeEvent.lines.length > DESCRIPTION_PREVIEW_LINES)
                   }
-                  className="absolute inset-x-0 top-0 text-[13px] leading-5 opacity-0">
+                  className="absolute inset-x-0 top-0 text-sm opacity-0">
                   {description}
                 </Text>
               </View>
@@ -693,7 +687,7 @@ export default function ProductScreen() {
                   accessibilityRole="button"
                   onPress={() => setExpanded((value) => !value)}
                   className="mt-1 min-h-11 justify-center self-start active:opacity-60">
-                  <Text className="text-[13px] font-semibold text-om-navy">
+                  <Text className="text-sm font-medium text-om-navy">
                     {expanded ? 'Tampilkan lebih sedikit' : 'Lihat selengkapnya'}
                   </Text>
                 </Pressable>
@@ -706,12 +700,12 @@ export default function ProductScreen() {
             {reviews && reviews.count > 0 ? (
               <>
                 <View className="mb-1 flex-row items-center gap-3">
-                  <Text className="text-[28px] font-extrabold text-om-navy">
+                  <Text className="text-2xl font-semibold text-om-navy">
                     {formatRating(reviews.average)}
                   </Text>
                   <View>
                     <Stars value={reviews.average} size={14} />
-                    <Text className="mt-0.5 text-[12px] text-muted-foreground">
+                    <Text className="mt-0.5 text-xs text-muted-foreground">
                       {reviews.count} ulasan
                     </Text>
                   </View>
@@ -733,18 +727,18 @@ export default function ProductScreen() {
                         className="flex-row gap-2.5 border-t border-border py-3">
                         <Avatar alt={name} className="size-8">
                           <AvatarFallback className="bg-om-navy-soft">
-                            <Text className="text-[10px] font-bold text-om-navy">
+                            <Text className="text-xs font-semibold text-om-navy">
                               {initials || 'P'}
                             </Text>
                           </AvatarFallback>
                         </Avatar>
                         <View className="min-w-0 flex-1">
                           <View className="flex-row items-center justify-between gap-2">
-                            <Text className="flex-1 text-[13px] font-semibold" numberOfLines={1}>
+                            <Text className="flex-1 text-sm font-medium" numberOfLines={1}>
                               {name}
                             </Text>
                             {review.created_at ? (
-                              <Text className="text-[12px] text-muted-foreground">
+                              <Text className="text-xs text-muted-foreground">
                                 {formatRelative(review.created_at)}
                               </Text>
                             ) : null}
@@ -756,10 +750,10 @@ export default function ProductScreen() {
                             ) : null}
                           </View>
                           {review.title ? (
-                            <Text className="mt-1 text-[13px] font-medium">{review.title}</Text>
+                            <Text className="mt-1 text-sm font-medium">{review.title}</Text>
                           ) : null}
                           {review.content ? (
-                            <Text className="mt-0.5 text-[13px] leading-5 text-muted-foreground">
+                            <Text className="mt-0.5 text-sm text-muted-foreground">
                               {review.content}
                             </Text>
                           ) : null}
@@ -771,7 +765,7 @@ export default function ProductScreen() {
                             onPress={() => askToReport(review)}
                             className="mt-1 min-h-8 flex-row items-center gap-1 self-start active:opacity-60">
                             <Icon as={Flag} size={11} className="text-muted-foreground" />
-                            <Text className="text-[11px] font-semibold text-muted-foreground">
+                            <Text className="text-xs font-medium text-muted-foreground">
                               {reporting === review.id ? 'Mengirim…' : 'Laporkan'}
                             </Text>
                           </Pressable>
@@ -784,7 +778,7 @@ export default function ProductScreen() {
                     accessibilityRole="button"
                     onPress={() => setShowAllReviews((value) => !value)}
                     className="min-h-11 flex-row items-center justify-center gap-1 border-t border-border active:opacity-60">
-                    <Text className="text-[13px] font-semibold text-om-navy">
+                    <Text className="text-sm font-medium text-om-navy">
                       {showAllReviews
                         ? 'Tampilkan lebih sedikit'
                         : // The API sends at most 20 reviews; "semua" only when that is all of them.
@@ -801,7 +795,7 @@ export default function ProductScreen() {
                 ) : null}
               </>
             ) : (
-              <Text className="text-[13px] text-muted-foreground">
+              <Text className="text-sm text-muted-foreground">
                 Belum ada ulasan. Ulasan muncul setelah pembeli menerima pesanannya.
               </Text>
             )}
@@ -813,7 +807,7 @@ export default function ProductScreen() {
               <Text
                 role="heading"
                 aria-level={2}
-                className="mb-3 px-1 text-[15px] font-bold text-om-navy">
+                className="mb-3 px-1 text-base font-semibold text-om-navy">
                 Produk terkait
               </Text>
               <ProductGrid products={product.related_products ?? []} emptyMessage="" />
@@ -825,9 +819,7 @@ export default function ProductScreen() {
           {error ? (
             <ErrorBanner message={error} className="mx-0 mb-2.5 mt-0" />
           ) : atMaxQty ? (
-            <Text className="mb-2 text-[12px] text-muted-foreground">
-              Maks. {maxQty} per pesanan
-            </Text>
+            <Text className="mb-2 text-xs text-muted-foreground">Maks. {maxQty} per pesanan</Text>
           ) : null}
           <View className="flex-row items-center gap-2">
             <QtyStepper
@@ -851,7 +843,7 @@ export default function ProductScreen() {
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.85}
-                className="text-[13px] font-bold text-om-navy">
+                className="text-sm font-semibold text-om-navy">
                 + Keranjang
               </Text>
             </Button>
@@ -864,7 +856,7 @@ export default function ProductScreen() {
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.85}
-                className="text-[13px] font-bold">
+                className="text-sm font-semibold">
                 {soldOut ? 'Stok habis' : unpriced ? 'Belum tersedia' : 'Beli sekarang'}
               </Text>
             </Button>
@@ -916,8 +908,8 @@ function InfoLine({
         <Icon as={icon} size={15} className="text-om-navy" />
       </View>
       <View className="flex-1">
-        <Text className="text-[13px] font-semibold">{title}</Text>
-        <Text className="text-[12px] leading-4 text-muted-foreground">{text}</Text>
+        <Text className="text-sm font-medium">{title}</Text>
+        <Text className="text-xs text-muted-foreground">{text}</Text>
       </View>
     </View>
   );

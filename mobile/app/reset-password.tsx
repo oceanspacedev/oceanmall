@@ -93,14 +93,14 @@ export default function ResetPasswordScreen() {
           <View className="size-24 items-center justify-center rounded-full bg-om-success-soft">
             <Icon as={CheckCircle2} size={40} className="text-om-success" />
           </View>
-          <Text className="mt-4 text-center text-[18px] font-bold">Kata sandi diperbarui</Text>
-          <Text className="mt-2 text-center text-[13px] text-muted-foreground">
+          <Text className="mt-4 text-center text-xl font-semibold">Kata sandi diperbarui</Text>
+          <Text className="mt-2 text-center text-sm text-muted-foreground">
             Silakan masuk kembali dengan kata sandi baru.
           </Text>
           <Button
             className="mt-6 min-h-11 w-full rounded-md"
             onPress={() => router.replace('/login')}>
-            <Text className="font-bold">Masuk</Text>
+            <Text className="font-semibold">Masuk</Text>
           </Button>
         </View>
       ) : (
@@ -154,7 +154,7 @@ export default function ResetPasswordScreen() {
             disabled={!canSubmit}
             onPress={() => void submit()}
             className="mt-2 min-h-11 rounded-md">
-            <Text className="font-bold">Simpan kata sandi baru</Text>
+            <Text className="font-semibold">Simpan kata sandi baru</Text>
           </Button>
         </View>
       )}

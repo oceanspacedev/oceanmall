@@ -170,7 +170,7 @@ function shippingLabel(order: Order): string {
             :variant="activeTab === tab.value ? 'default' : 'secondary'"
             :class="
                 cn(
-                    'shrink-0 cursor-pointer px-3 py-1.5 text-[12px] font-semibold',
+                    'shrink-0 cursor-pointer px-3 py-1.5 text-xs font-medium',
                     activeTab !== tab.value &&
                         'bg-muted text-muted-foreground hover:bg-muted/80',
                 )
@@ -202,7 +202,7 @@ function shippingLabel(order: Order): string {
                     class="flex items-center justify-between gap-3 border-b border-border bg-muted/50 px-3.5 py-2.5"
                 >
                     <div class="min-w-0">
-                        <p class="text-[13px] font-semibold text-foreground">
+                        <p class="text-sm font-medium text-foreground">
                             #{{ order.number }}
                         </p>
                         <p class="mt-0.5 text-xs text-muted-foreground">
@@ -233,7 +233,7 @@ function shippingLabel(order: Order): string {
                         </template>
                         <template v-else>
                             <p
-                                class="text-[13px] font-semibold text-foreground"
+                                class="text-sm font-medium text-foreground"
                             >
                                 {{ shippingLabel(order) }}
                             </p>
@@ -274,13 +274,13 @@ function shippingLabel(order: Order): string {
                                             product: itemProductSlug(item)!,
                                         })
                                     "
-                                    class="line-clamp-2 text-[13px] font-medium text-foreground"
+                                    class="line-clamp-2 text-sm font-medium text-foreground"
                                 >
                                     {{ item.name }}
                                 </Link>
                                 <p
                                     v-else
-                                    class="line-clamp-2 text-[13px] font-medium text-foreground"
+                                    class="line-clamp-2 text-sm font-medium text-foreground"
                                 >
                                     {{ item.name }}
                                 </p>
@@ -312,7 +312,7 @@ function shippingLabel(order: Order): string {
             :href="link.url ?? '#'"
             :class="
                 cn(
-                    'inline-flex h-9 min-w-9 items-center justify-center rounded-md px-2.5 text-[13px]',
+                    'inline-flex h-9 min-w-9 items-center justify-center rounded-md px-2.5 text-sm',
                     link.active
                         ? 'bg-primary text-primary-foreground'
                         : 'text-muted-foreground',

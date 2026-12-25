@@ -159,11 +159,11 @@ export default function CollectionScreen() {
                     <Text
                       role="heading"
                       aria-level={2}
-                      className="text-[20px] font-extrabold text-white"
+                      className="text-xl font-semibold text-white"
                       numberOfLines={2}>
                       {collection.name}
                     </Text>
-                    <Text className="text-[12px] text-white/90">
+                    <Text className="text-xs text-white/90">
                       {meta?.total ?? products.length} produk pilihan
                     </Text>
                   </View>

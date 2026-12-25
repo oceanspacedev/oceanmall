@@ -187,12 +187,12 @@ usePaymentStatusPolling(
             <template v-if="needsPayment">
                 <header class="flex flex-col gap-1.5">
                     <h1
-                        class="text-[22px] font-semibold tracking-tight text-foreground"
+                        class="text-2xl font-medium text-foreground"
                     >
                         Selesaikan pembayaran
                     </h1>
                     <p
-                        class="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground"
+                        class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
                     >
                         Pesanan
                         <span
@@ -211,7 +211,7 @@ usePaymentStatusPolling(
                         >
                             <component
                                 :is="numberCopied ? Check : Copy"
-                                class="size-3.5 stroke-[1.5]"
+                                class="size-3.5"
                                 aria-hidden="true"
                             />
                         </button>
@@ -223,12 +223,12 @@ usePaymentStatusPolling(
                     variant="destructive"
                     class="mt-4"
                 >
-                    <AlertDescription class="text-[13px] text-current">
+                    <AlertDescription class="text-sm text-current">
                         {{ flashError || paymentError }}
                     </AlertDescription>
                 </Alert>
                 <Alert v-else-if="flashInfo" variant="info" class="mt-4">
-                    <AlertDescription class="text-[13px] text-current">
+                    <AlertDescription class="text-sm text-current">
                         {{ flashInfo }}
                     </AlertDescription>
                 </Alert>
@@ -257,19 +257,19 @@ usePaymentStatusPolling(
                 </Button>
                 <p
                     v-if="canCheckStatus && !expired"
-                    class="mt-2 text-center text-[12px] text-muted-foreground"
+                    class="mt-2 text-center text-xs text-muted-foreground"
                 >
                     Status dicek otomatis selama halaman ini terbuka
                 </p>
 
                 <p
                     v-if="!expired"
-                    class="mt-4 text-center text-[12px] text-muted-foreground"
+                    class="mt-4 text-center text-xs text-muted-foreground"
                 >
                     Belum sempat bayar? Instruksi tersimpan di
                     <Link
                         :href="ordersShow.url(order.public_id)"
-                        class="font-medium text-[var(--om-navy)]"
+                        class="font-medium text-om-navy"
                     >
                         detail pesanan
                     </Link>
@@ -311,30 +311,30 @@ usePaymentStatusPolling(
                             cancelled
                                 ? 'bg-muted text-muted-foreground'
                                 : paymentSetupFailed
-                                  ? 'bg-[var(--om-warning-soft)] text-[var(--om-warning)]'
-                                  : 'bg-[var(--om-success-soft)] text-[var(--om-success)]'
+                                  ? 'bg-om-warning-soft text-om-warning'
+                                  : 'bg-om-success-soft text-om-success'
                         "
                     >
                         <X
                             v-if="cancelled"
-                            class="size-6 stroke-[1.75]"
+                            class="size-6"
                             aria-hidden="true"
                         />
                         <Clock3
                             v-else-if="paymentSetupFailed"
-                            class="size-6 stroke-[1.75]"
+                            class="size-6"
                             aria-hidden="true"
                         />
                         <Check
                             v-else
-                            class="size-6 stroke-[1.75]"
+                            class="size-6"
                             aria-hidden="true"
                         />
                     </div>
 
                     <div class="flex flex-col gap-1">
                         <h1
-                            class="text-[20px] font-semibold tracking-tight text-foreground sm:text-[22px]"
+                            class="text-xl font-medium text-foreground sm:text-2xl"
                         >
                             {{
                                 cancelled
@@ -346,7 +346,7 @@ usePaymentStatusPolling(
                                         : 'Pesanan berhasil dibuat'
                             }}
                         </h1>
-                        <p class="text-[13px] text-muted-foreground">
+                        <p class="text-sm text-muted-foreground">
                             <span
                                 class="font-mono font-medium text-foreground tabular-nums"
                                 >#{{ order.number }}</span
@@ -366,7 +366,7 @@ usePaymentStatusPolling(
 
                 <div class="flex flex-col gap-4 p-6 sm:p-8">
                     <Alert v-if="flashSuccess" variant="success">
-                        <AlertDescription class="text-[13px] text-current">
+                        <AlertDescription class="text-sm text-current">
                             {{ flashSuccess }}
                         </AlertDescription>
                     </Alert>
@@ -376,7 +376,7 @@ usePaymentStatusPolling(
                         variant="info"
                         class="text-left"
                     >
-                        <AlertDescription class="text-[13px] text-current">
+                        <AlertDescription class="text-sm text-current">
                             Pesanan ini sudah dibatalkan, jadi tidak perlu
                             dibayar.
                         </AlertDescription>
@@ -387,11 +387,11 @@ usePaymentStatusPolling(
                         variant="destructive"
                         class="text-left"
                     >
-                        <AlertDescription class="text-[13px] text-current">
+                        <AlertDescription class="text-sm text-current">
                             {{ flashError }}
                             <Link
                                 :href="ordersShow.url(order.public_id)"
-                                class="mt-2 block font-medium text-[var(--om-navy)]"
+                                class="mt-2 block font-medium text-om-navy"
                             >
                                 Bayar di detail pesanan →
                             </Link>
@@ -403,12 +403,12 @@ usePaymentStatusPolling(
                         variant="warning"
                         class="text-left"
                     >
-                        <AlertDescription class="text-[13px] text-current">
+                        <AlertDescription class="text-sm text-current">
                             Instruksi pembayaran belum tersedia. Buka detail
                             pesanan untuk mencoba bayar lagi.
                             <Link
                                 :href="ordersShow.url(order.public_id)"
-                                class="mt-2 block font-medium text-[var(--om-navy)]"
+                                class="mt-2 block font-medium text-om-navy"
                             >
                                 Bayar di detail pesanan →
                             </Link>

@@ -73,7 +73,7 @@ export default function ChangePasswordScreen() {
     <Screen title="Ubah kata sandi" surface>
       <FormScroll>
         <View className="mx-3 mt-3 gap-4 rounded-lg border border-border bg-white p-4">
-          <Text className="text-[13px] leading-5 text-muted-foreground">
+          <Text className="text-sm text-muted-foreground">
             Perangkat lain otomatis keluar setelah kata sandi diubah
           </Text>
           <PasswordField
@@ -133,7 +133,7 @@ export default function ChangePasswordScreen() {
               loading={busy}
               onPress={() => void save()}
               className="min-h-11 rounded-md">
-              <Text className="text-[14px] font-medium">Simpan kata sandi</Text>
+              <Text className="text-sm font-medium">Simpan kata sandi</Text>
             </Button>
           </View>
         </View>

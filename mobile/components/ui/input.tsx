@@ -34,7 +34,7 @@ function Input({ className, invalid = false, onFocus, onBlur, ...props }: InputP
         onBlur?.(event);
       }}
       className={cn(
-        'flex min-h-11 w-full min-w-0 flex-row items-center rounded-md bg-background px-3 py-1 text-[15px] leading-5 text-foreground',
+        'flex min-h-11 w-full min-w-0 flex-row items-center rounded-md bg-background px-3 py-1 text-base text-foreground',
         thick
           ? cn('border-2 px-[11px]', invalid ? 'border-destructive' : 'border-ring')
           : 'border border-input',
@@ -44,7 +44,7 @@ function Input({ className, invalid = false, onFocus, onBlur, ...props }: InputP
             Platform.select({ web: 'disabled:pointer-events-none disabled:cursor-not-allowed' })
           ),
         Platform.select({
-          web: 'outline-none transition-[color,box-shadow] selection:bg-primary selection:text-primary-foreground md:text-sm',
+          web: 'outline-none transition-colors selection:bg-primary selection:text-primary-foreground md:text-sm',
         }),
         className
       )}

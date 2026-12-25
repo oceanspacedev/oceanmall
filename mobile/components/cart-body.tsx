@@ -327,10 +327,10 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
           <View className="mt-2 bg-white">
             <View className="flex-row items-center gap-2 border-b border-border px-4 py-3">
               <Icon as={Store} size={16} className="text-om-navy" />
-              <Text className="flex-1 text-[14px] font-bold">OceanMall Official</Text>
+              <Text className="flex-1 text-sm font-semibold">OceanMall Official</Text>
               <View className="flex-row items-center gap-1 rounded-sm bg-om-navy-soft px-2 py-0.5">
                 <Icon as={ShieldCheck} size={12} className="text-om-navy" />
-                <Text className="text-[11px] font-bold text-om-navy">Resmi</Text>
+                <Text className="text-xs font-semibold text-om-navy">Resmi</Text>
               </View>
             </View>
             {lines.map((line, index) => (
@@ -354,11 +354,11 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
               <View className="flex-row items-center gap-3 rounded-md border border-dashed border-om-success bg-om-success-soft py-1.5 pl-3 pr-1">
                 <Icon as={Ticket} size={18} className="text-om-success" />
                 <View className="flex-1">
-                  <Text className="text-[13px] font-bold text-om-success">
+                  <Text className="text-sm font-semibold text-om-success">
                     Kode {cart.coupon_code} dipakai
                   </Text>
                   {discount > 0 ? (
-                    <Text className="text-[12px] text-om-success">
+                    <Text className="text-xs text-om-success">
                       Hemat {formatMoney(discount, cart?.currency)}
                     </Text>
                   ) : null}
@@ -398,7 +398,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
                   loading={couponBusy}
                   disabled={coupon.trim() === '' || lineBusy !== null}
                   onPress={() => void applyCoupon()}>
-                  <Text className="font-bold">Pakai</Text>
+                  <Text className="font-semibold">Pakai</Text>
                 </Button>
               </View>
             ) : (
@@ -410,7 +410,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
                 <View className="size-9 items-center justify-center rounded-md bg-om-navy-soft">
                   <Icon as={Ticket} size={18} className="text-om-navy" />
                 </View>
-                <Text className="flex-1 text-[14px] font-semibold">Pakai kode promo</Text>
+                <Text className="flex-1 text-sm font-medium">Pakai kode promo</Text>
                 <Icon as={ChevronRight} size={16} className="text-muted-foreground" />
               </Pressable>
             )}
@@ -419,7 +419,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
 
           {/* Summary */}
           <View className="mt-2 bg-white px-4 py-3">
-            <Text role="heading" aria-level={2} className="mb-1 text-[14px] font-bold">
+            <Text role="heading" aria-level={2} className="mb-1 text-sm font-semibold">
               Ringkasan belanja
             </Text>
             <SummaryRow
@@ -444,16 +444,16 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
 
         <StickyBar safeBottom={!inTabs}>
           {short ? (
-            <Text accessibilityLiveRegion="polite" className="mb-2 text-[12px] text-destructive">
+            <Text accessibilityLiveRegion="polite" className="mb-2 text-xs text-destructive">
               Ada barang yang stoknya tidak cukup. Ubah jumlahnya atau hapus untuk melanjutkan.
             </Text>
           ) : null}
           <View className="flex-row items-center gap-3">
             <View className="min-w-0 flex-1">
-              <Text className="text-[12px] text-muted-foreground">Total harga</Text>
+              <Text className="text-xs text-muted-foreground">Total harga</Text>
               {/* Shrinks rather than truncating at a large system font size on a 360dp screen. */}
               <Text
-                className="text-[18px] font-extrabold text-om-navy"
+                className="text-xl font-semibold text-om-navy"
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.7}
@@ -466,7 +466,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
               loading={updating}
               disabled={short}
               className="min-h-11 rounded-md px-5">
-              <Text className="text-[14px] font-medium" maxFontSizeMultiplier={1.2}>
+              <Text className="text-sm font-medium" maxFontSizeMultiplier={1.2}>
                 {user ? `Checkout (${count})` : 'Masuk & checkout'}
               </Text>
             </Button>
@@ -520,15 +520,15 @@ function CartLineRow({
         <LineName name={line.name} href={href} onOpen={onOpen} />
         {line.variant ? (
           <View className="mt-1 self-start rounded-sm bg-om-surface px-2 py-0.5">
-            <Text className="text-[12px] text-muted-foreground">{line.variant}</Text>
+            <Text className="text-xs text-muted-foreground">{line.variant}</Text>
           </View>
         ) : null}
-        <Text className="mt-1.5 text-[15px] font-extrabold text-foreground">
+        <Text className="mt-1.5 text-base font-semibold text-foreground">
           {formatMoney(line.unit_price, currency)}
         </Text>
         {shortage ? (
           <View className="mt-1 flex-row flex-wrap items-center gap-x-3">
-            <Text className="text-[12px] font-semibold text-destructive">{shortage}</Text>
+            <Text className="text-xs font-medium text-destructive">{shortage}</Text>
             {stockLeft > 0 ? (
               <Pressable
                 accessibilityRole="button"
@@ -537,7 +537,7 @@ function CartLineRow({
                 hitSlop={8}
                 onPress={() => onQty(stockLeft)}
                 className="min-h-9 justify-center active:opacity-60">
-                <Text className="text-[12px] font-bold text-om-navy">Ubah jadi {stockLeft}</Text>
+                <Text className="text-xs font-semibold text-om-navy">Ubah jadi {stockLeft}</Text>
               </Pressable>
             ) : null}
           </View>
@@ -562,7 +562,7 @@ function CartLineRow({
           />
         </View>
         {line.quantity > 1 ? (
-          <Text className="mt-1 self-end text-[12px] text-muted-foreground">
+          <Text className="mt-1 self-end text-xs text-muted-foreground">
             Subtotal {formatMoney(line.unit_price * line.quantity, currency)}
           </Text>
         ) : null}
@@ -609,7 +609,7 @@ function LineName({
   onOpen: (href: Href) => void;
 }) {
   const text = (
-    <Text className="text-[14px] leading-5" numberOfLines={2}>
+    <Text className="text-sm" numberOfLines={2}>
       {name}
     </Text>
   );

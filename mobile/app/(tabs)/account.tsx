@@ -137,18 +137,18 @@ export default function AccountScreen() {
                 alt={`${user.first_name} ${user.last_name}`}
                 className="size-14 border-2 border-white/30">
                 <AvatarFallback className="bg-white/15">
-                  <Text className="text-[17px] font-semibold text-white">{initials}</Text>
+                  <Text className="text-base font-medium text-white">{initials}</Text>
                 </AvatarFallback>
               </Avatar>
               <View className="flex-1">
                 <Text
                   role="heading"
                   aria-level={1}
-                  className="text-[17px] font-semibold text-white"
+                  className="text-base font-medium text-white"
                   numberOfLines={1}>
                   {user.first_name} {user.last_name}
                 </Text>
-                <Text className="text-[12px] text-white/75" numberOfLines={1}>
+                <Text className="text-xs text-white/75" numberOfLines={1}>
                   {user.email}
                 </Text>
               </View>
@@ -168,13 +168,10 @@ export default function AccountScreen() {
                   />
                 </View>
                 <View className="flex-1">
-                  <Text
-                    role="heading"
-                    aria-level={1}
-                    className="text-[17px] font-semibold leading-6 text-white">
+                  <Text role="heading" aria-level={1} className="text-base font-medium text-white">
                     Memuat akunmu…
                   </Text>
-                  <Text className="text-[12px] text-white/75">
+                  <Text className="text-xs text-white/75">
                     Koneksi lambat. Tarik ke bawah untuk mencoba lagi.
                   </Text>
                 </View>
@@ -184,7 +181,7 @@ export default function AccountScreen() {
                   className="min-h-11 flex-1 rounded-md bg-white"
                   loading={refreshing}
                   onPress={() => void onRefresh()}>
-                  <Text className="font-bold text-om-navy">Coba lagi</Text>
+                  <Text className="font-semibold text-om-navy">Coba lagi</Text>
                 </Button>
               </View>
             </View>
@@ -202,7 +199,7 @@ export default function AccountScreen() {
                 <Text
                   role="heading"
                   aria-level={1}
-                  className="flex-1 text-[17px] font-semibold leading-6 text-white">
+                  className="flex-1 text-base font-medium text-white">
                   Halo, selamat datang di OceanMall!
                 </Text>
               </View>
@@ -214,13 +211,13 @@ export default function AccountScreen() {
                 <Button
                   className="min-h-11 flex-1 rounded-md bg-white"
                   onPress={() => router.push('/login')}>
-                  <Text className="font-semibold text-om-navy">Masuk</Text>
+                  <Text className="font-medium text-om-navy">Masuk</Text>
                 </Button>
                 <Link href="/register" asChild>
                   <Button
                     variant="outline"
                     className="min-h-11 flex-1 rounded-md border-white bg-transparent">
-                    <Text className="font-semibold text-white">Daftar</Text>
+                    <Text className="font-medium text-white">Daftar</Text>
                   </Button>
                 </Link>
               </View>
@@ -270,16 +267,16 @@ export default function AccountScreen() {
                   android_ripple={ripple.row}
                   className="flex-1 items-center gap-1.5 rounded-md py-1 active:opacity-70">
                   <View>
-                    <Icon as={item.icon} size={22} strokeWidth={1.75} className="text-om-navy" />
+                    <Icon as={item.icon} size={22} className="text-om-navy" />
                     {count > 0 ? (
                       <View className="absolute -right-2.5 -top-1.5 min-w-[18px] items-center rounded-full border-2 border-white bg-om-sale px-1">
-                        <Text className="text-[10px] font-extrabold text-white">
+                        <Text className="text-xs font-semibold text-white">
                           {count > 99 ? '99+' : count}
                         </Text>
                       </View>
                     ) : null}
                   </View>
-                  <Text className="text-center text-[12px] text-foreground">{item.label}</Text>
+                  <Text className="text-center text-xs text-foreground">{item.label}</Text>
                 </Pressable>
               );
             })}
@@ -354,7 +351,7 @@ export default function AccountScreen() {
 
         <View className="mt-6 items-center gap-1.5">
           <BrandLogo variant="dark" size={20} />
-          <Text className="text-[12px] text-muted-foreground">{APP_VERSION_LABEL}</Text>
+          <Text className="text-xs text-muted-foreground">{APP_VERSION_LABEL}</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -366,7 +363,7 @@ function Benefit({ icon, text }: { icon: LucideIcon; text: string }) {
   return (
     <View className="flex-row items-center gap-2">
       <Icon as={icon} size={14} color={COLORS.white} />
-      <Text className="flex-1 text-[12px] text-white/85">{text}</Text>
+      <Text className="flex-1 text-xs text-white/85">{text}</Text>
     </View>
   );
 }

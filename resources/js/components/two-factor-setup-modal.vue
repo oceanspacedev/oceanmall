@@ -115,11 +115,11 @@ watch(
     <Dialog :open="isOpen" @update:open="isOpen = $event">
         <DialogContent class="sm:max-w-md">
             <DialogHeader class="flex flex-col gap-1.5 text-left">
-                <DialogTitle class="text-[15px] font-semibold text-foreground">
+                <DialogTitle class="text-base font-medium text-foreground">
                     {{ modalConfig.title }}
                 </DialogTitle>
                 <DialogDescription
-                    class="text-left text-sm leading-5 text-muted-foreground"
+                    class="text-left text-sm text-muted-foreground"
                 >
                     {{ modalConfig.description }}
                 </DialogDescription>
@@ -158,7 +158,7 @@ watch(
                         <div class="relative flex items-center justify-center">
                             <Separator class="absolute inset-x-0" />
                             <span
-                                class="relative bg-background px-2 text-[12px] text-muted-foreground"
+                                class="relative bg-background px-2 text-xs text-muted-foreground"
                             >
                                 atau masukkan kode manual
                             </span>
@@ -178,7 +178,7 @@ watch(
                                     type="text"
                                     readonly
                                     :model-value="manualSetupKey"
-                                    class="h-11 min-w-0 flex-1 rounded-none border-0 bg-background px-3 font-mono text-[13px] shadow-none focus-visible:ring-0"
+                                    class="h-11 min-w-0 flex-1 rounded-none border-0 bg-background px-3 font-mono text-sm shadow-none focus-visible:ring-0"
                                 />
                                 <Button
                                     type="button"
@@ -188,7 +188,7 @@ watch(
                                 >
                                     <Check
                                         v-if="copied"
-                                        class="text-[var(--om-success)]"
+                                        class="text-om-success"
                                     />
                                     <Copy v-else />
                                 </Button>

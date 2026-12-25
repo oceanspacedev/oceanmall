@@ -987,7 +987,7 @@ const steps = [
 
     <Container class="py-8 sm:py-12">
         <h1
-            class="hidden text-lg font-semibold tracking-tight text-foreground lg:block"
+            class="hidden text-xl font-semibold text-foreground lg:block"
         >
             Checkout
         </h1>
@@ -1008,7 +1008,7 @@ const steps = [
                             step === s.n
                                 ? 'text-primary hover:text-primary'
                                 : maxStep > s.n
-                                  ? 'text-green-600 hover:text-green-600'
+                                  ? 'text-om-success hover:text-om-success'
                                   : 'text-muted-foreground',
                         ]"
                         @click="goToStep(s.n as 1 | 2 | 3)"
@@ -1021,7 +1021,7 @@ const steps = [
                                       ? 'success'
                                       : 'secondary'
                             "
-                            class="size-7 shrink-0 justify-center rounded-full p-0 text-xs font-bold"
+                            class="size-7 shrink-0 justify-center rounded-full p-0 text-xs font-semibold"
                         >
                             <Check
                                 v-if="step > s.n"
@@ -1057,11 +1057,11 @@ const steps = [
                 <template v-if="step === 1">
                     <div v-if="savedAddresses.length" class="mb-8">
                         <h2
-                            class="text-base font-semibold tracking-tight text-foreground"
+                            class="text-base font-medium text-foreground"
                         >
                             Alamat tersimpan
                         </h2>
-                        <p class="mt-1 text-[11px] text-muted-foreground">
+                        <p class="mt-1 text-xs text-muted-foreground">
                             {{
                                 shippingCapabilities.destinationSearch
                                     ? 'Ketuk sekali untuk pakai lagi — kecamatan tersimpan ikut dipakai.'
@@ -1089,7 +1089,7 @@ const steps = [
                                 </p>
                                 <p
                                     v-if="address.destination_label"
-                                    class="mt-1 text-[11px] text-emerald-700"
+                                    class="mt-1 text-xs text-om-success"
                                 >
                                     {{ address.destination_label }}
                                 </p>
@@ -1125,7 +1125,7 @@ const steps = [
                         @submit.prevent="submitAddress"
                     >
                         <h2
-                            class="text-base font-semibold tracking-tight text-foreground"
+                            class="text-base font-medium text-foreground"
                         >
                             Alamat pengiriman
                         </h2>
@@ -1185,12 +1185,12 @@ const steps = [
                                     v-if="
                                         shippingCapabilities.requiresDestination
                                     "
-                                    class="text-red-500"
+                                    class="text-om-sale-text"
                                     >*</span
                                 >
                             </Label>
                             <p
-                                class="text-[11px] leading-snug text-muted-foreground"
+                                class="text-xs leading-snug text-muted-foreground"
                             >
                                 Ketik nama kecamatan / kota, lalu pilih dari
                                 daftar supaya ongkir akurat.
@@ -1201,7 +1201,7 @@ const steps = [
                                     v-model="destinationQuery"
                                     type="search"
                                     autocomplete="off"
-                                    class="h-[var(--om-control-height)] w-full pr-14 text-[13px] [&::-webkit-search-cancel-button]:hidden"
+                                    class="h-11 w-full pr-14 text-sm [&::-webkit-search-cancel-button]:hidden"
                                     placeholder="Contoh: Kedawung Cirebon"
                                     @focus="
                                         destinationQuery.trim().length >= 2 &&
@@ -1230,7 +1230,7 @@ const steps = [
                                             :key="result.id"
                                             type="button"
                                             variant="ghost"
-                                            class="h-auto w-full justify-start rounded-none px-3 py-2.5 text-left text-[13px] font-normal"
+                                            class="h-auto w-full justify-start rounded-none px-3 py-2.5 text-left text-sm font-normal"
                                             @click="selectDestination(result)"
                                         >
                                             {{ result.label }}
@@ -1246,7 +1246,7 @@ const steps = [
                             </p>
                             <p
                                 v-else-if="destinationSearchError"
-                                class="text-xs text-red-600"
+                                class="text-xs text-om-sale-text"
                             >
                                 {{ destinationSearchError }}
                             </p>
@@ -1256,7 +1256,7 @@ const steps = [
                                 class="py-2"
                             >
                                 <AlertDescription
-                                    class="text-[12px] text-current"
+                                    class="text-xs text-current"
                                 >
                                     ✓
                                     {{
@@ -1269,14 +1269,14 @@ const steps = [
                                 v-else-if="
                                     shippingCapabilities.requiresDestination
                                 "
-                                class="text-xs text-amber-700"
+                                class="text-xs text-om-warning"
                             >
                                 Wajib pilih dari daftar pencarian (jangan ketik
                                 manual saja).
                             </p>
                             <p
                                 v-if="addressForm.errors.destination_id"
-                                class="text-xs text-red-600"
+                                class="text-xs text-om-sale-text"
                             >
                                 {{ addressForm.errors.destination_id }}
                             </p>
@@ -1333,7 +1333,7 @@ const steps = [
                         >
                             <Label>Titik lokasi (opsional)</Label>
                             <p
-                                class="text-[11px] leading-snug text-muted-foreground"
+                                class="text-xs leading-snug text-muted-foreground"
                             >
                                 Bagikan lokasi Anda saat ini agar kurir lebih
                                 mudah menemukan alamat.
@@ -1371,13 +1371,13 @@ const steps = [
                             </div>
                             <p
                                 v-if="locationError"
-                                class="text-xs text-amber-700"
+                                class="text-xs text-om-warning"
                             >
                                 {{ locationError }}
                             </p>
                             <p
                                 v-if="addressForm.errors.pin_point"
-                                class="text-xs text-red-600"
+                                class="text-xs text-om-sale-text"
                             >
                                 {{ addressForm.errors.pin_point }}
                             </p>
@@ -1403,7 +1403,7 @@ const steps = [
                     <template v-if="isMultiPackage">
                         <div class="flex flex-col gap-5">
                             <h2
-                                class="text-base font-semibold tracking-tight text-foreground"
+                                class="text-base font-medium text-foreground"
                             >
                                 Metode pengiriman
                             </h2>
@@ -1468,19 +1468,19 @@ const steps = [
                             @submit.prevent="submitShipping"
                         >
                             <h2
-                                class="text-base font-semibold tracking-tight text-foreground"
+                                class="text-base font-medium text-foreground"
                             >
                                 Metode pengiriman
                             </h2>
                             <p
                                 v-if="shippingForm.errors.service_code"
-                                class="text-xs text-red-600"
+                                class="text-xs text-om-sale-text"
                             >
                                 {{ shippingForm.errors.service_code }}
                             </p>
                             <p
                                 v-if="pageErrors.rates"
-                                class="text-xs text-red-600"
+                                class="text-xs text-om-sale-text"
                             >
                                 {{ pageErrors.rates }}
                             </p>
@@ -1543,7 +1543,7 @@ const steps = [
                                                         ) === true
                                                     "
                                                     variant="secondary"
-                                                    class="text-[10px]"
+                                                    class="text-xs"
                                                 >
                                                     Bisa COD
                                                 </Badge>
@@ -1554,7 +1554,7 @@ const steps = [
                                                         ) === false
                                                     "
                                                     variant="outline"
-                                                    class="text-[10px] text-muted-foreground"
+                                                    class="text-xs text-muted-foreground"
                                                 >
                                                     Tidak bisa COD
                                                 </Badge>
@@ -1566,14 +1566,14 @@ const steps = [
                                             >
                                             <span
                                                 v-if="option.estimated_days"
-                                                class="text-[11px] text-muted-foreground/80"
+                                                class="text-xs text-muted-foreground/80"
                                                 >Estimasi:
                                                 {{ option.estimated_days }}
                                                 hari</span
                                             >
                                         </div>
                                     </div>
-                                    <span class="text-sm font-semibold">{{
+                                    <span class="text-sm font-medium">{{
                                         formatMoney(
                                             option.amount,
                                             option.currency,
@@ -1601,7 +1601,7 @@ const steps = [
                 <template v-else>
                     <div class="flex flex-col gap-5">
                         <h2
-                            class="text-[16px] font-semibold tracking-tight text-foreground"
+                            class="text-base font-medium text-foreground"
                         >
                             Metode pembayaran
                         </h2>
@@ -1633,7 +1633,7 @@ const steps = [
                                     :disabled="
                                         Boolean(paymentDisabledReason(method))
                                     "
-                                    class="items-center rounded-lg px-4 py-3 has-[[data-state=checked]]:border-[var(--om-navy)] has-[[data-state=checked]]:bg-[var(--om-navy)]/[0.04]"
+                                    class="items-center rounded-lg px-4 py-3 has-[[data-state=checked]]:border-om-navy has-[[data-state=checked]]:bg-om-navy/[0.04]"
                                 >
                                     <div class="flex items-center gap-3">
                                         <div
@@ -1652,13 +1652,13 @@ const steps = [
                                                     )
                                                 "
                                                 v-else
-                                                class="size-4 stroke-[1.5] text-muted-foreground"
+                                                class="size-4 text-muted-foreground"
                                                 aria-hidden="true"
                                             />
                                         </div>
                                         <div class="min-w-0 flex-1">
                                             <span
-                                                class="block text-[14px] font-medium text-foreground"
+                                                class="block text-sm font-medium text-foreground"
                                                 >{{ method.title }}</span
                                             >
                                             <p
@@ -1667,7 +1667,7 @@ const steps = [
                                                         method,
                                                     )
                                                 "
-                                                class="mt-0.5 text-[12px] text-destructive"
+                                                class="mt-0.5 text-xs text-destructive"
                                             >
                                                 {{
                                                     paymentDisabledReason(
@@ -1681,7 +1681,7 @@ const steps = [
                                                         method,
                                                     )
                                                 "
-                                                class="mt-0.5 text-[12px] text-muted-foreground"
+                                                class="mt-0.5 text-xs text-muted-foreground"
                                             >
                                                 {{
                                                     paymentMethodSubtitle(
@@ -1697,14 +1697,14 @@ const steps = [
                             <section
                                 v-if="confirmation"
                                 aria-label="Periksa pengiriman"
-                                class="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 p-4 text-[13px]"
+                                class="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 p-4 text-sm"
                             >
                                 <div class="flex flex-col gap-1">
                                     <div
                                         class="flex items-center justify-between gap-4"
                                     >
                                         <h3
-                                            class="text-sm font-semibold text-foreground"
+                                            class="text-sm font-medium text-foreground"
                                         >
                                             Dikirim ke
                                         </h3>
@@ -1712,7 +1712,7 @@ const steps = [
                                             type="button"
                                             variant="link"
                                             size="sm"
-                                            class="h-auto px-0 text-[12px] font-medium text-[var(--om-navy)]"
+                                            class="h-auto px-0 text-xs font-medium text-om-navy"
                                             @click="goToStep(1)"
                                         >
                                             Ubah alamat
@@ -1758,7 +1758,7 @@ const steps = [
                                         class="flex items-center justify-between gap-4"
                                     >
                                         <h3
-                                            class="text-sm font-semibold text-foreground"
+                                            class="text-sm font-medium text-foreground"
                                         >
                                             Kurir
                                         </h3>
@@ -1766,7 +1766,7 @@ const steps = [
                                             type="button"
                                             variant="link"
                                             size="sm"
-                                            class="h-auto px-0 text-[12px] font-medium text-[var(--om-navy)]"
+                                            class="h-auto px-0 text-xs font-medium text-om-navy"
                                             @click="goToStep(2)"
                                         >
                                             Ubah kurir
@@ -1820,7 +1820,7 @@ const steps = [
                             >
                                 <div class="flex items-center gap-3">
                                     <h3
-                                        class="text-[13px] font-medium text-muted-foreground"
+                                        class="text-sm font-medium text-muted-foreground"
                                     >
                                         Detail kartu
                                     </h3>
@@ -1857,7 +1857,7 @@ const steps = [
                                                 >Total {{ totalTaxLabel }}</span
                                             >
                                             <span
-                                                class="text-[20px] font-semibold text-[var(--om-navy)] tabular-nums"
+                                                class="text-xl font-medium text-om-navy tabular-nums"
                                                 >{{
                                                     formatMoney(total, currency)
                                                 }}</span
@@ -1883,7 +1883,7 @@ const steps = [
                                         class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
                                     >
                                         <ShieldCheck
-                                            class="size-3.5 stroke-[1.5]"
+                                            class="size-3.5"
                                             aria-hidden="true"
                                         />
                                         Transaksi aman dan terenkripsi
@@ -1915,7 +1915,7 @@ const steps = [
                 >
                     <CardHeader class="gap-1 p-6 pb-0">
                         <CardTitle
-                            class="text-base font-semibold tracking-tight"
+                            class="text-base font-medium"
                         >
                             Ringkasan pesanan
                         </CardTitle>
@@ -2042,7 +2042,7 @@ const steps = [
                                     class="flex items-center justify-between border-b border-border pb-3"
                                 >
                                     <dt>Diskon</dt>
-                                    <dd class="text-emerald-600">
+                                    <dd class="text-om-success">
                                         −{{
                                             formatMoney(
                                                 cartContext.discountTotal,
@@ -2056,12 +2056,12 @@ const steps = [
                                     class="flex items-center justify-between pt-1"
                                 >
                                     <dt
-                                        class="text-base font-semibold text-foreground"
+                                        class="text-base font-medium text-foreground"
                                     >
                                         Total {{ totalTaxLabel }}
                                     </dt>
                                     <dd
-                                        class="text-base font-semibold text-foreground"
+                                        class="text-base font-medium text-foreground"
                                     >
                                         {{ formatMoney(total, currency) }}
                                     </dd>

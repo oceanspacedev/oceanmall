@@ -210,7 +210,7 @@ export function ReviewSheet({
               <Text
                 role="heading"
                 aria-level={2}
-                className="flex-1 text-[16px] font-semibold text-foreground">
+                className="flex-1 text-base font-medium text-foreground">
                 Tulis ulasan
               </Text>
               <Pressable
@@ -236,7 +236,7 @@ export function ReviewSheet({
                     height={48}
                     radius={6}
                   />
-                  <Text numberOfLines={2} className="flex-1 text-[13px] leading-5">
+                  <Text numberOfLines={2} className="flex-1 text-sm">
                     {target.name}
                   </Text>
                 </View>
@@ -270,8 +270,8 @@ export function ReviewSheet({
                 })}
                 <Text
                   className={cn(
-                    'ml-2 flex-1 text-[13px]',
-                    rating > 0 ? 'font-semibold text-foreground' : 'text-muted-foreground'
+                    'ml-2 flex-1 text-sm',
+                    rating > 0 ? 'font-medium text-foreground' : 'text-muted-foreground'
                   )}>
                   {rating > 0 ? RATING_LABELS[rating] : 'Ketuk bintang untuk menilai'}
                 </Text>
@@ -284,11 +284,11 @@ export function ReviewSheet({
                 placeholder="Ceritakan pengalamanmu dengan produk ini (opsional)"
                 accessibilityLabel="Isi ulasan"
                 numberOfLines={5}
-                className="mt-3 min-h-24 text-[14px]"
+                className="mt-3 min-h-24 text-sm"
               />
 
               <View className="mt-3 flex-row items-center justify-between gap-3">
-                <Text className="flex-1 text-[13px]">Aku merekomendasikan produk ini</Text>
+                <Text className="flex-1 text-sm">Aku merekomendasikan produk ini</Text>
                 <Switch
                   value={recommend}
                   onValueChange={(val) => {
@@ -302,7 +302,7 @@ export function ReviewSheet({
                 />
               </View>
 
-              <Text className="mt-3 text-[12px] leading-4 text-muted-foreground">
+              <Text className="mt-3 text-xs text-muted-foreground">
                 Ulasan ditinjau tim OceanMall sebelum tampil di halaman produk.
               </Text>
               {HAS_SUPPORT_CHANNEL ? (
@@ -312,7 +312,7 @@ export function ReviewSheet({
                   onPress={() => void report()}
                   className="min-h-11 flex-row items-center gap-1.5 self-start active:opacity-60">
                   <Icon as={Flag} size={13} className="text-om-navy" />
-                  <Text className="text-[12px] font-bold text-om-navy">
+                  <Text className="text-xs font-semibold text-om-navy">
                     Laporkan ulasan atau masalah
                   </Text>
                 </Pressable>
@@ -326,7 +326,7 @@ export function ReviewSheet({
                 disabled={rating < 1}
                 onPress={() => void submit()}
                 className="min-h-11 rounded-md">
-                <Text className="font-bold">Kirim ulasan</Text>
+                <Text className="font-semibold">Kirim ulasan</Text>
               </Button>
             </View>
           </View>

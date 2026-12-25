@@ -255,14 +255,14 @@ export default function OrdersScreen() {
                 <Text
                   maxFontSizeMultiplier={1.2}
                   className={cn(
-                    'text-[13px]',
-                    active ? 'font-bold text-om-navy' : 'text-muted-foreground'
+                    'text-sm',
+                    active ? 'font-semibold text-om-navy' : 'text-muted-foreground'
                   )}>
                   {item.label}
                 </Text>
                 {count > 0 ? (
                   <View className="min-w-[16px] items-center rounded-full bg-om-sale px-1">
-                    <Text maxFontSizeMultiplier={1.2} className="text-[10px] font-bold text-white">
+                    <Text maxFontSizeMultiplier={1.2} className="text-xs font-semibold text-white">
                       {count}
                     </Text>
                   </View>
@@ -382,10 +382,10 @@ function OrderCard({ order, onOpen }: { order: OrderSummary; onOpen: () => void 
       className="mt-2 bg-white px-4 py-3 active:bg-accent">
       <View className="flex-row items-center gap-2">
         <Icon as={Store} size={14} className="text-om-navy" />
-        <Text className="flex-1 text-[13px] font-bold">OceanMall Official</Text>
+        <Text className="flex-1 text-sm font-semibold">OceanMall Official</Text>
         <StatusPill label={stage.label} tone={stage.tone} />
       </View>
-      <Text className="mt-1 text-[12px] text-muted-foreground">
+      <Text className="mt-1 text-xs text-muted-foreground">
         {formatDate(order.created_at)} · {order.number}
       </Text>
 
@@ -398,10 +398,10 @@ function OrderCard({ order, onOpen }: { order: OrderSummary; onOpen: () => void 
             radius={6}
           />
           <View className="min-w-0 flex-1">
-            <Text className="text-[13px] leading-5" numberOfLines={2}>
+            <Text className="text-sm" numberOfLines={2}>
               {order.first_item.name}
             </Text>
-            <Text className="mt-0.5 text-[12px] text-muted-foreground">
+            <Text className="mt-0.5 text-xs text-muted-foreground">
               {order.first_item.quantity} barang{more > 0 ? ` · +${more} produk lainnya` : ''}
             </Text>
           </View>
@@ -410,12 +410,12 @@ function OrderCard({ order, onOpen }: { order: OrderSummary; onOpen: () => void 
 
       <View className="mt-3 flex-row items-center justify-between gap-3 border-t border-border pt-3">
         <View className="min-w-0 flex-1">
-          <Text className="text-[12px] text-muted-foreground">Total belanja</Text>
+          <Text className="text-xs text-muted-foreground">Total belanja</Text>
           <Text
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.8}
-            className="text-[15px] font-semibold text-foreground">
+            className="text-base font-medium text-foreground">
             {formatMoney(order.amount, order.currency)}
           </Text>
         </View>
@@ -428,7 +428,7 @@ function OrderCard({ order, onOpen }: { order: OrderSummary; onOpen: () => void 
           <Text
             numberOfLines={1}
             maxFontSizeMultiplier={1.2}
-            className={cn('text-[12px] font-bold', primaryCta ? 'text-white' : 'text-om-navy')}>
+            className={cn('text-xs font-semibold', primaryCta ? 'text-white' : 'text-om-navy')}>
             {cta}
           </Text>
         </View>

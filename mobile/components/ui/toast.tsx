@@ -88,9 +88,7 @@ function ToastHost({ topInset }: { topInset?: number }) {
             className="flex-row items-center gap-3 rounded-lg bg-foreground/95 px-4 py-3"
             style={SHADOW.bar}>
             <Icon as={TONE_ICON[current.tone]} size={18} className="text-background" />
-            <Text
-              className="flex-1 text-[13px] leading-[18px] text-background"
-              maxFontSizeMultiplier={1.3}>
+            <Text className="flex-1 text-sm text-background" maxFontSizeMultiplier={1.3}>
               {current.message}
             </Text>
             {current.action ? <ToastActionLink action={current.action} id={current.id} /> : null}
@@ -111,7 +109,7 @@ function ToastActionLink({ action, id }: { action: ToastAction; id: string }) {
         action.onPress();
       }}
       className="active:opacity-70">
-      <Text className="text-[13px] font-bold text-om-navy-soft" maxFontSizeMultiplier={1.2}>
+      <Text className="text-sm font-semibold text-om-navy-soft" maxFontSizeMultiplier={1.2}>
         {action.label}
       </Text>
     </Pressable>

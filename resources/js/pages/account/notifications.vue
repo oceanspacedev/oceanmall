@@ -122,7 +122,7 @@ function markAllRead(): void {
                 variant="ghost"
                 size="sm"
                 :disabled="markingAll"
-                class="h-auto gap-1.5 px-2 py-1 text-xs font-semibold text-primary hover:bg-accent hover:text-[var(--om-navy-hover)]"
+                class="h-auto gap-1.5 px-2 py-1 text-xs font-medium text-primary hover:bg-accent hover:text-om-navy-hover"
                 @click="markAllRead"
             >
                 <CheckCheck class="size-3.5" aria-hidden="true" />
@@ -132,7 +132,7 @@ function markAllRead(): void {
 
         <div class="space-y-5">
             <section v-for="section in sections" :key="section.title">
-                <h2 class="mb-2 text-[13px] font-medium text-muted-foreground">
+                <h2 class="mb-2 text-sm font-medium text-muted-foreground">
                     {{ section.title }}
                 </h2>
                 <div
@@ -168,7 +168,6 @@ function markAllRead(): void {
                                                 .icon
                                         "
                                         class="size-[18px]"
-                                        :stroke-width="1.75"
                                     />
                                 </span>
 
@@ -179,10 +178,10 @@ function markAllRead(): void {
                                         <span
                                             :class="
                                                 cn(
-                                                    'text-[14px] leading-5 text-foreground',
+                                                    'text-sm text-foreground',
                                                     item.read_at
                                                         ? 'font-medium'
-                                                        : 'font-semibold',
+                                                        : 'font-medium',
                                                 )
                                             "
                                         >
@@ -209,7 +208,7 @@ function markAllRead(): void {
                                             </time>
                                             <template v-if="!item.read_at">
                                                 <span
-                                                    class="size-2 shrink-0 rounded-full bg-[var(--om-sale)]"
+                                                    class="size-2 shrink-0 rounded-full bg-om-sale"
                                                     aria-hidden="true"
                                                 />
                                                 <span class="sr-only">
@@ -221,7 +220,7 @@ function markAllRead(): void {
 
                                     <span
                                         v-if="item.body"
-                                        class="mt-1 block text-[13px] leading-relaxed text-foreground/75"
+                                        class="mt-1 block text-sm leading-relaxed text-foreground/75"
                                     >
                                         {{ item.body }}
                                     </span>
@@ -233,7 +232,7 @@ function markAllRead(): void {
                                         <span>{{ item.order_number }}</span>
                                         <ChevronRight
                                             v-if="hasTarget(item)"
-                                            class="size-3.5 transition-transform group-hover:translate-x-0.5"
+                                            class="size-4"
                                             aria-hidden="true"
                                         />
                                     </span>

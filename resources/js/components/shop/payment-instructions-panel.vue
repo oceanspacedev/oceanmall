@@ -166,7 +166,7 @@ watch(
 );
 
 const copyButtonClass =
-    'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[var(--om-navy)]/[0.06] px-2.5 text-[12px] font-medium text-[var(--om-navy)] transition-colors duration-150 hover:bg-[var(--om-navy)]/[0.1] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none';
+    'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-om-navy/[0.06] px-2.5 text-xs font-medium text-om-navy transition-colors duration-150 hover:bg-om-navy/[0.1] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none';
 </script>
 
 <template>
@@ -175,13 +175,13 @@ const copyButtonClass =
     >
         <div class="flex flex-col gap-4 p-5">
             <div class="flex items-center justify-between gap-3">
-                <p class="text-[13px] font-medium text-muted-foreground">
+                <p class="text-sm font-medium text-muted-foreground">
                     {{ methodLabel }}
                 </p>
                 <Badge
                     v-if="showStatusBadge"
                     :variant="expired ? 'destructive' : 'warning'"
-                    class="rounded-md text-[12px]"
+                    class="rounded-md text-xs"
                 >
                     {{ expired ? 'Kedaluwarsa' : 'Menunggu pembayaran' }}
                 </Badge>
@@ -189,11 +189,11 @@ const copyButtonClass =
 
             <div class="flex items-end justify-between gap-3">
                 <div class="flex min-w-0 flex-col gap-0.5">
-                    <p class="text-[12px] text-muted-foreground">
+                    <p class="text-xs text-muted-foreground">
                         Total pembayaran
                     </p>
                     <p
-                        class="text-[24px] leading-tight font-semibold text-[var(--om-navy)] tabular-nums sm:text-[26px]"
+                        class="text-2xl leading-tight font-medium text-om-navy tabular-nums sm:text-2xl"
                     >
                         {{ formatMoney(payment.amount, payment.currency_code) }}
                     </p>
@@ -206,7 +206,7 @@ const copyButtonClass =
                 >
                     <component
                         :is="copiedKey === 'amount' ? Check : Copy"
-                        class="size-3.5 stroke-[1.5]"
+                        class="size-3.5"
                         aria-hidden="true"
                     />
                     {{ copiedKey === 'amount' ? 'Tersalin' : 'Salin nominal' }}
@@ -215,10 +215,10 @@ const copyButtonClass =
 
             <div
                 v-if="formattedExpiry && !expired"
-                class="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-[12px]"
+                class="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs"
                 :class="
                     countdown?.urgent
-                        ? 'bg-[var(--om-sale-soft)] text-[var(--om-sale)]'
+                        ? 'bg-om-sale-soft text-om-sale'
                         : 'bg-muted/70 text-muted-foreground'
                 "
             >
@@ -234,9 +234,9 @@ const copyButtonClass =
                     v-if="countdown"
                     role="timer"
                     :aria-label="`Sisa waktu pembayaran: ${countdown.spoken}`"
-                    class="inline-flex items-center gap-1.5 font-semibold tabular-nums"
+                    class="inline-flex items-center gap-1.5 font-medium tabular-nums"
                 >
-                    <Clock3 class="size-3.5 stroke-[1.5]" aria-hidden="true" />
+                    <Clock3 class="size-3.5" aria-hidden="true" />
                     {{ countdown.text }}
                 </span>
             </div>
@@ -248,10 +248,10 @@ const copyButtonClass =
             <Alert
                 v-if="expired"
                 variant="destructive"
-                class="border-[var(--om-sale)]/20 bg-[var(--om-sale-soft)] py-2 text-[var(--om-sale)]"
+                class="border-om-sale/20 bg-om-sale-soft py-2 text-om-sale"
             >
-                <Clock3 class="size-4 stroke-[1.5]" aria-hidden="true" />
-                <AlertDescription class="text-[12px] text-current">
+                <Clock3 class="size-4" aria-hidden="true" />
+                <AlertDescription class="text-xs text-current">
                     {{ expiredMessage }}
                 </AlertDescription>
             </Alert>
@@ -261,7 +261,7 @@ const copyButtonClass =
                     class="flex flex-col gap-1.5 rounded-lg border border-border bg-muted/40 p-4"
                 >
                     <div class="flex items-center justify-between gap-3">
-                        <p class="text-[12px] text-muted-foreground">
+                        <p class="text-xs text-muted-foreground">
                             Nomor Virtual Account
                         </p>
                         <button
@@ -271,7 +271,7 @@ const copyButtonClass =
                         >
                             <component
                                 :is="copiedKey === 'va' ? Check : Copy"
-                                class="size-3.5 stroke-[1.5]"
+                                class="size-3.5"
                                 aria-hidden="true"
                             />
                             {{
@@ -280,7 +280,7 @@ const copyButtonClass =
                         </button>
                     </div>
                     <span
-                        class="block font-mono text-[20px] font-semibold tracking-wider break-all text-foreground tabular-nums select-all sm:text-[22px]"
+                        class="block font-mono text-xl font-medium tracking-wider break-all text-foreground tabular-nums select-all sm:text-2xl"
                     >
                         {{ payment.virtual_account_number }}
                     </span>
@@ -290,7 +290,7 @@ const copyButtonClass =
                     v-if="payment.payment_url"
                     as-child
                     variant="outline"
-                    class="h-10 w-full rounded-lg text-[13px] font-medium"
+                    class="h-10 w-full rounded-lg text-sm font-medium"
                 >
                     <a
                         :href="payment.payment_url"
@@ -298,7 +298,7 @@ const copyButtonClass =
                         rel="noopener noreferrer"
                     >
                         <ExternalLink
-                            class="size-4 stroke-[1.5]"
+                            class="size-4"
                             aria-hidden="true"
                         />
                         Buka halaman bayar
@@ -312,7 +312,7 @@ const copyButtonClass =
                 >
                     <p
                         v-if="merchantName"
-                        class="text-center text-[14px] font-semibold text-foreground"
+                        class="text-center text-sm font-medium text-foreground"
                     >
                         {{ merchantName }}
                     </p>
@@ -333,33 +333,33 @@ const copyButtonClass =
                             height="208"
                         />
                         <span
-                            class="pointer-events-none absolute top-1.5 left-1.5 size-2.5 rounded-tl-sm border-t-2 border-l-2 border-[var(--om-navy)]/35"
+                            class="pointer-events-none absolute top-1.5 left-1.5 size-2.5 rounded-tl-sm border-t-2 border-l-2 border-om-navy/35"
                             aria-hidden="true"
                         />
                         <span
-                            class="pointer-events-none absolute top-1.5 right-1.5 size-2.5 rounded-tr-sm border-t-2 border-r-2 border-[var(--om-navy)]/35"
+                            class="pointer-events-none absolute top-1.5 right-1.5 size-2.5 rounded-tr-sm border-t-2 border-r-2 border-om-navy/35"
                             aria-hidden="true"
                         />
                         <span
-                            class="pointer-events-none absolute bottom-1.5 left-1.5 size-2.5 rounded-bl-sm border-b-2 border-l-2 border-[var(--om-navy)]/35"
+                            class="pointer-events-none absolute bottom-1.5 left-1.5 size-2.5 rounded-bl-sm border-b-2 border-l-2 border-om-navy/35"
                             aria-hidden="true"
                         />
                         <span
-                            class="pointer-events-none absolute right-1.5 bottom-1.5 size-2.5 rounded-br-sm border-r-2 border-b-2 border-[var(--om-navy)]/35"
+                            class="pointer-events-none absolute right-1.5 bottom-1.5 size-2.5 rounded-br-sm border-r-2 border-b-2 border-om-navy/35"
                             aria-hidden="true"
                         />
                     </div>
                     <p
                         v-else-if="qrError"
-                        class="text-center text-[12px] text-destructive"
+                        class="text-center text-xs text-destructive"
                     >
                         QR gagal dimuat. Salin kode di bawah.
                     </p>
-                    <p v-else class="text-[12px] text-muted-foreground">
+                    <p v-else class="text-xs text-muted-foreground">
                         Menyiapkan QR…
                     </p>
 
-                    <p class="text-center text-[12px] text-muted-foreground">
+                    <p class="text-center text-xs text-muted-foreground">
                         Scan dari aplikasi m-banking atau e-wallet
                     </p>
 
@@ -370,14 +370,14 @@ const copyButtonClass =
                             v-if="qrDataUrl"
                             as-child
                             variant="outline"
-                            class="h-9 rounded-lg text-[12px] font-medium"
+                            class="h-9 rounded-lg text-xs font-medium"
                         >
                             <a
                                 :href="qrDataUrl"
                                 :download="qrisFileName(payment.payment_id)"
                             >
                                 <Download
-                                    class="size-4 stroke-[1.5]"
+                                    class="size-4"
                                     aria-hidden="true"
                                 />
                                 Simpan QRIS
@@ -386,12 +386,12 @@ const copyButtonClass =
                         <Button
                             type="button"
                             variant="ghost"
-                            class="h-9 rounded-lg text-[12px] font-medium text-[var(--om-navy)] hover:text-[var(--om-navy)]"
+                            class="h-9 rounded-lg text-xs font-medium text-om-navy hover:text-om-navy"
                             @click="copy(payment.qris_string!, 'qris')"
                         >
                             <component
                                 :is="copiedKey === 'qris' ? Check : Copy"
-                                class="size-4 stroke-[1.5]"
+                                class="size-4"
                                 aria-hidden="true"
                             />
                             {{
@@ -407,7 +407,7 @@ const copyButtonClass =
                     v-if="payment.payment_url"
                     as-child
                     variant="outline"
-                    class="h-10 w-full rounded-lg text-[13px] font-medium"
+                    class="h-10 w-full rounded-lg text-sm font-medium"
                 >
                     <a
                         :href="payment.payment_url"
@@ -415,7 +415,7 @@ const copyButtonClass =
                         rel="noopener noreferrer"
                     >
                         <ExternalLink
-                            class="size-4 stroke-[1.5]"
+                            class="size-4"
                             aria-hidden="true"
                         />
                         Buka halaman bayar
@@ -427,7 +427,7 @@ const copyButtonClass =
                 v-else-if="payment.payment_url"
                 class="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-4"
             >
-                <p class="text-[13px] text-foreground">
+                <p class="text-sm text-foreground">
                     Instruksi lengkap tersedia di halaman pembayaran
                 </p>
                 <Button as-child size="xl" class="rounded-lg">
@@ -442,7 +442,7 @@ const copyButtonClass =
             </div>
 
             <Alert v-else variant="warning" class="py-2">
-                <AlertDescription class="text-[12px] text-current">
+                <AlertDescription class="text-xs text-current">
                     Instruksi pembayaran belum lengkap. Coba buat ulang dari
                     halaman pesanan.
                 </AlertDescription>
@@ -452,20 +452,20 @@ const copyButtonClass =
                 v-if="!expired && guides.length > 0"
                 class="flex flex-col gap-1 border-t border-dashed border-input pt-4"
             >
-                <h3 class="text-[13px] font-semibold text-foreground">
+                <h3 class="text-sm font-medium text-foreground">
                     Cara bayar
                 </h3>
                 <ul class="divide-y divide-border">
                     <li v-for="guide in guides" :key="guide.title">
                         <button
                             type="button"
-                            class="flex w-full items-center justify-between gap-3 py-3 text-left text-[13px] font-medium text-foreground focus-visible:outline-none"
+                            class="flex w-full items-center justify-between gap-3 py-3 text-left text-sm font-medium text-foreground focus-visible:outline-none"
                             :aria-expanded="openGuide === guide.title"
                             @click="toggleGuide(guide.title)"
                         >
                             {{ guide.title }}
                             <ChevronDown
-                                class="size-4 stroke-[1.5] text-muted-foreground transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                                class="size-4 text-muted-foreground transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]"
                                 :class="
                                     openGuide === guide.title && 'rotate-180'
                                 "
@@ -479,10 +479,10 @@ const copyButtonClass =
                             <li
                                 v-for="(step, index) in guide.steps"
                                 :key="index"
-                                class="flex gap-2 text-[13px] leading-5"
+                                class="flex gap-2 text-sm "
                             >
                                 <span
-                                    class="w-5 shrink-0 text-[12px] leading-5 text-muted-foreground tabular-nums"
+                                    class="w-5 shrink-0 text-xs leading-5 text-muted-foreground tabular-nums"
                                     >{{ index + 1 }}.</span
                                 >
                                 <span class="text-foreground">{{ step }}</span>
@@ -493,7 +493,7 @@ const copyButtonClass =
             </div>
 
             <div
-                class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-[12px] text-muted-foreground"
+                class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground"
             >
                 <span
                     >Status pesanan diperbarui otomatis setelah kamu

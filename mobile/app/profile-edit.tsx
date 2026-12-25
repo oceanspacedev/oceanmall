@@ -243,7 +243,7 @@ export default function ProfileEditScreen() {
               onSubmitEditing={() => void save()}
             />
           )}
-          <Text className="text-[12px] leading-5 text-muted-foreground">{COPY[field].hint}</Text>
+          <Text className="text-xs leading-5 text-muted-foreground">{COPY[field].hint}</Text>
           <View className="mt-2">
             {error ? <ErrorBanner message={error} className="mx-0 mb-2.5 mt-0" /> : null}
             <Button
@@ -251,7 +251,7 @@ export default function ProfileEditScreen() {
               loading={busy}
               onPress={() => void save()}
               className="min-h-11 rounded-md">
-              <Text className="text-[14px] font-medium">Simpan</Text>
+              <Text className="text-sm font-medium">Simpan</Text>
             </Button>
           </View>
         </View>

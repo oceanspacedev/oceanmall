@@ -461,7 +461,7 @@ return;
 
     <Container class="pt-3 pb-4 lg:pt-6">
         <h1
-            class="mb-4 hidden text-lg font-semibold tracking-tight text-foreground lg:block"
+            class="mb-4 hidden text-xl font-semibold text-foreground lg:block"
         >
             Detail produk
         </h1>
@@ -480,7 +480,7 @@ return;
                     <Badge
                         v-if="salePercentage"
                         variant="sale"
-                        class="absolute top-2 left-2 px-2 py-0.5 text-[11px] font-bold"
+                        class="absolute top-2 left-2 px-2 py-0.5 text-xs font-semibold"
                     >
                         -{{ salePercentage }}%
                     </Badge>
@@ -518,12 +518,12 @@ return;
             <div class="mt-4 lg:mt-0">
                 <p
                     v-if="product.brand"
-                    class="mb-1 text-[11px] tracking-wide text-muted-foreground uppercase"
+                    class="mb-1 text-xs text-muted-foreground"
                 >
                     {{ product.brand.name }}
                 </p>
                 <h1
-                    class="text-[17px] leading-snug font-semibold tracking-tight text-foreground"
+                    class="text-base leading-snug font-medium text-foreground"
                 >
                     {{ product.name }}
                 </h1>
@@ -531,7 +531,7 @@ return;
                 <Badge
                     v-if="outOfStock"
                     variant="warning"
-                    class="mt-2 rounded-md text-[11px] font-semibold"
+                    class="mt-2 rounded-md text-xs font-medium"
                 >
                     Stok habis
                 </Badge>
@@ -575,7 +575,7 @@ return;
                                 :class="
                                     option.type === 'colorpicker'
                                         ? 'size-8 min-w-8 rounded-full border-2 border-border p-0 data-[state=on]:border-primary data-[state=on]:ring-2 data-[state=on]:ring-primary/30'
-                                        : 'h-auto min-h-9 max-w-full px-3 py-1.5 text-left text-[13px] font-medium wrap-anywhere whitespace-normal data-[state=on]:bg-primary data-[state=on]:text-primary-foreground'
+                                        : 'h-auto min-h-9 max-w-full px-3 py-1.5 text-left text-sm font-medium wrap-anywhere whitespace-normal data-[state=on]:bg-primary data-[state=on]:text-primary-foreground'
                                 "
                                 :style="
                                     option.type === 'colorpicker' && value.key
@@ -618,7 +618,7 @@ return;
                             :key="v.id"
                             :value="String(v.id)"
                             :disabled="v.stock <= 0 && !v.allow_backorder"
-                            class="h-auto min-h-9 max-w-full px-3 py-1.5 text-left text-[13px] font-medium wrap-anywhere whitespace-normal data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                            class="h-auto min-h-9 max-w-full px-3 py-1.5 text-left text-sm font-medium wrap-anywhere whitespace-normal data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
                         >
                             {{ v.name }}
                         </ToggleGroupItem>
@@ -645,7 +645,7 @@ return;
                         Deskripsi
                     </h3>
                     <div
-                        class="prose prose-sm max-w-none text-[13px] leading-relaxed text-muted-foreground"
+                        class="prose prose-sm max-w-none text-sm leading-relaxed text-muted-foreground"
                         v-html="product.description"
                     />
                 </div>
@@ -654,16 +654,16 @@ return;
 
         <section class="mt-8">
             <Separator class="mb-5" />
-            <h2 class="text-base font-semibold tracking-tight text-foreground">
+            <h2 class="text-base font-medium text-foreground">
                 Ulasan pembeli
             </h2>
 
             <Alert
                 v-if="reviewFlashSuccess"
                 variant="success"
-                class="mt-3 py-2 text-[12px]"
+                class="mt-3 py-2 text-xs"
             >
-                <AlertDescription class="text-[12px]">
+                <AlertDescription class="text-xs">
                     {{ reviewFlashSuccess }}
                 </AlertDescription>
             </Alert>
@@ -679,7 +679,7 @@ return;
                         class="flex flex-col items-center justify-center text-center"
                     >
                         <p
-                            class="text-[2rem] leading-none font-bold tracking-tight text-primary"
+                            class="text-2xl leading-none font-semibold text-primary"
                         >
                             {{ formatAverageRating(reviews.averageRating) }}
                         </p>
@@ -688,7 +688,7 @@ return;
                             :value="reviews.averageRating"
                             size="md"
                         />
-                        <p class="mt-1.5 text-[11px] text-muted-foreground">
+                        <p class="mt-1.5 text-xs text-muted-foreground">
                             {{ reviews.totalCount }} ulasan
                         </p>
                     </div>
@@ -700,7 +700,7 @@ return;
                             class="flex items-center gap-2"
                         >
                             <span
-                                class="w-3 shrink-0 text-right text-[11px] font-medium text-muted-foreground"
+                                class="w-3 shrink-0 text-right text-xs font-medium text-muted-foreground"
                             >
                                 {{ level }}
                             </span>
@@ -715,7 +715,7 @@ return;
                                 />
                             </div>
                             <span
-                                class="w-8 shrink-0 text-right text-[11px] text-muted-foreground tabular-nums"
+                                class="w-8 shrink-0 text-right text-xs text-muted-foreground tabular-nums"
                             >
                                 {{ reviews.breakdown?.[level] ?? 0 }}
                             </span>
@@ -731,7 +731,7 @@ return;
             <template v-if="reviews.items.length">
                 <Separator class="mt-4" />
                 <div class="mt-3 flex items-center justify-between gap-3">
-                    <p class="text-[12px] font-semibold text-foreground">
+                    <p class="text-xs font-medium text-foreground">
                         Semua ulasan
                     </p>
                     <ToggleGroup
@@ -756,7 +756,7 @@ return;
                             v-for="option in reviewSortOptions"
                             :key="option.value"
                             :value="option.value"
-                            class="h-7 px-2 text-[11px] font-semibold data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                            class="h-7 px-2 text-xs font-medium data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
                         >
                             {{ option.label }}
                         </ToggleGroupItem>
@@ -777,7 +777,7 @@ return;
                     <div class="flex gap-3">
                         <Avatar class="size-9 rounded-md">
                             <AvatarFallback
-                                class="rounded-md bg-accent text-[11px] font-bold text-foreground"
+                                class="rounded-md bg-accent text-xs font-semibold text-foreground"
                             >
                                 {{ authorInitials(review.author_name) }}
                             </AvatarFallback>
@@ -787,13 +787,13 @@ return;
                                 class="flex flex-wrap items-center gap-x-2 gap-y-1"
                             >
                                 <p
-                                    class="text-[13px] font-semibold text-foreground"
+                                    class="text-sm font-medium text-foreground"
                                 >
                                     {{ review.author_name }}
                                 </p>
                                 <span
                                     v-if="review.is_recommended"
-                                    class="inline-flex items-center gap-0.5 text-[10px] font-medium text-emerald-700"
+                                    class="inline-flex items-center gap-0.5 text-xs font-medium text-om-success"
                                 >
                                     <BadgeCheck
                                         class="size-3"
@@ -804,12 +804,12 @@ return;
                             </div>
                             <div class="mt-1 flex flex-wrap items-center gap-2">
                                 <RatingStars :value="review.rating" />
-                                <span class="text-[11px] text-muted-foreground">
+                                <span class="text-xs text-muted-foreground">
                                     {{ formatReviewDate(review.created_at) }}
                                 </span>
                                 <button
                                     type="button"
-                                    class="ml-auto text-[11px] font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                                    class="ml-auto text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                                     @click="startReportReview(review.id)"
                                 >
                                     Laporkan
@@ -817,13 +817,13 @@ return;
                             </div>
                             <p
                                 v-if="review.title"
-                                class="mt-2 text-[13px] font-medium text-foreground"
+                                class="mt-2 text-sm font-medium text-foreground"
                             >
                                 {{ review.title }}
                             </p>
                             <p
                                 v-if="review.content"
-                                class="mt-1 text-[13px] leading-relaxed text-muted-foreground"
+                                class="mt-1 text-sm leading-relaxed text-muted-foreground"
                             >
                                 {{ review.content }}
                             </p>
@@ -833,7 +833,7 @@ return;
                             >
                                 <select
                                     v-model="selectedReportReason"
-                                    class="h-8 rounded border border-border bg-background px-2 text-[12px] text-foreground"
+                                    class="h-8 rounded border border-border bg-background px-2 text-xs text-foreground"
                                 >
                                     <option
                                         v-for="reason in reportReasons"
@@ -847,7 +847,7 @@ return;
                                     type="button"
                                     size="sm"
                                     variant="destructive"
-                                    class="h-8 px-3 text-[12px]"
+                                    class="h-8 px-3 text-xs"
                                     :disabled="submittingReport"
                                     @click="submitReportReview(review.id)"
                                 >
@@ -857,7 +857,7 @@ return;
                                     type="button"
                                     size="sm"
                                     variant="ghost"
-                                    class="h-8 px-2 text-[12px]"
+                                    class="h-8 px-2 text-xs"
                                     @click="reportingReviewId = null"
                                 >
                                     Batal
@@ -870,7 +870,7 @@ return;
 
             <p
                 v-if="reviews.totalCount > reviews.items.length"
-                class="mt-2 text-center text-[11px] text-muted-foreground"
+                class="mt-2 text-center text-xs text-muted-foreground"
             >
                 Menampilkan {{ reviews.items.length }} dari
                 {{ reviews.totalCount }} ulasan
@@ -886,18 +886,18 @@ return;
                     class="flex flex-col gap-3"
                     @submit.prevent="submitReview"
                 >
-                    <h3 class="text-sm font-semibold text-foreground">
+                    <h3 class="text-sm font-medium text-foreground">
                         Tulis ulasan
                     </h3>
                     <Alert
                         v-if="reviewError"
                         variant="destructive"
-                        class="py-2 text-[12px]"
+                        class="py-2 text-xs"
                     >
-                        <AlertTitle class="text-[13px]">
+                        <AlertTitle class="text-sm">
                             Ulasan belum terkirim
                         </AlertTitle>
-                        <AlertDescription class="text-[12px]">
+                        <AlertDescription class="text-xs">
                             {{ reviewError }}
                         </AlertDescription>
                     </Alert>
@@ -922,7 +922,7 @@ return;
                             id="review-content"
                             v-model="reviewForm.content"
                             rows="3"
-                            class="mt-1.5 text-[13px]"
+                            class="mt-1.5 text-sm"
                             placeholder="Bagaimana pengalamanmu dengan produk ini?"
                             :aria-invalid="
                                 Boolean(reviewForm.errors.content) || undefined
@@ -930,12 +930,12 @@ return;
                         />
                         <p
                             v-if="reviewForm.errors.content"
-                            class="mt-1 text-[12px] text-destructive"
+                            class="mt-1 text-xs text-destructive"
                         >
                             {{ reviewForm.errors.content }}
                         </p>
                     </div>
-                    <label class="inline-flex cursor-pointer items-center gap-2 text-[13px] text-foreground">
+                    <label class="inline-flex cursor-pointer items-center gap-2 text-sm text-foreground">
                         <input
                             v-model="reviewForm.is_recommended"
                             type="checkbox"
@@ -959,7 +959,7 @@ return;
         <section v-if="product.related_products?.length" class="mt-8">
             <Separator class="mb-5" />
             <h2
-                class="mb-3 text-base font-semibold tracking-tight text-foreground"
+                class="mb-3 text-base font-medium text-foreground"
             >
                 Produk terkait
             </h2>
@@ -997,7 +997,7 @@ return;
     </div>
 
     <div
-        class="h-[calc(var(--om-control-height)+1.25rem)] lg:hidden"
+        class="h-16 lg:hidden"
         aria-hidden="true"
     />
 </template>

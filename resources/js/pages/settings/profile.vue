@@ -199,13 +199,13 @@ function confirmDelete(): void {
     </form>
 
     <div class="mt-10 border-t border-border pt-6">
-        <h3 class="text-[13px] font-semibold text-foreground">Hapus akun</h3>
+        <h3 class="text-sm font-medium text-foreground">Hapus akun</h3>
         <p class="mt-1 text-sm text-muted-foreground">
             Hapus akun dan seluruh datanya secara permanen.
         </p>
         <button
             type="button"
-            class="mt-3 inline-flex h-10 items-center rounded-md px-4 text-[13px] font-semibold text-red-600 ring-1 ring-red-200"
+            class="mt-3 inline-flex h-10 items-center rounded-md px-4 text-sm font-medium text-om-sale-text ring-1 ring-om-sale-text/30"
             @click="openDelete"
         >
             Hapus akun
@@ -213,9 +213,9 @@ function confirmDelete(): void {
     </div>
 
     <Dialog v-model:open="deleteOpen">
-        <DialogContent class="storefront font-sans sm:max-w-lg">
+        <DialogContent class="sm:max-w-lg">
             <DialogTitle>Hapus akun?</DialogTitle>
-            <p class="mt-2 text-sm leading-5 text-muted-foreground">
+            <p class="mt-2 text-sm text-muted-foreground">
                 Setelah dihapus, semua data tidak bisa dikembalikan. Masukkan
                 password untuk konfirmasi.
             </p>
@@ -234,7 +234,7 @@ function confirmDelete(): void {
                 <p
                     v-if="deleteAccountError"
                     role="alert"
-                    class="rounded-md bg-red-50 px-3 py-2 text-[13px] font-medium text-red-700 ring-1 ring-red-200"
+                    class="rounded-md bg-om-sale-soft px-3 py-2 text-sm text-om-sale-text"
                 >
                     {{ deleteAccountError }}
                 </p>
@@ -248,7 +248,7 @@ function confirmDelete(): void {
                     </button>
                     <button
                         type="submit"
-                        class="inline-flex h-10 items-center rounded-md bg-red-600 px-4 text-[13px] font-semibold text-white disabled:opacity-50"
+                        class="inline-flex h-11 items-center rounded-md bg-destructive px-4 text-sm font-medium text-white disabled:opacity-50"
                         :disabled="!canDelete"
                     >
                         Hapus akun

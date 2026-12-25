@@ -81,10 +81,10 @@ const methodNote = computed<string | null>(() => {
         v-else-if="redirectUrl"
         class="flex flex-col gap-3 rounded-xl border border-border bg-card p-5"
     >
-        <p class="text-[13px] text-foreground">
+        <p class="text-sm text-foreground">
             Selesaikan pembayaran di halaman pembayaran
         </p>
-        <p v-if="redirectExpiry" class="text-[12px] text-muted-foreground">
+        <p v-if="redirectExpiry" class="text-xs text-muted-foreground">
             Batas bayar {{ redirectExpiry }}
         </p>
         <Button as-child size="xl" class="rounded-lg">
@@ -96,7 +96,7 @@ const methodNote = computed<string | null>(() => {
 
     <p
         v-else-if="methodNote"
-        class="text-[13px] leading-5 whitespace-pre-line text-muted-foreground"
+        class="text-sm whitespace-pre-line text-muted-foreground"
     >
         {{ methodNote }}
     </p>

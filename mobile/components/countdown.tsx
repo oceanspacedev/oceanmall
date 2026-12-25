@@ -49,8 +49,8 @@ export function Countdown({
         maxFontSizeMultiplier={1.2}
         style={{ fontVariant: ['tabular-nums'] }}
         className={cn(
-          'font-semibold',
-          size === 'lg' ? 'text-[16px]' : 'text-[13px]',
+          'font-medium',
+          size === 'lg' ? 'text-base' : 'text-sm',
           alert ? 'text-om-sale-text' : 'text-om-navy'
         )}>
         {value.text}

@@ -42,7 +42,7 @@ onMounted(async () => {
 <template>
     <Card class="w-full shadow-none">
         <CardHeader class="pb-0">
-            <CardTitle class="text-[13px]">Kode pemulihan 2FA</CardTitle>
+            <CardTitle class="text-sm">Kode pemulihan 2FA</CardTitle>
             <CardDescription class="leading-5">
                 Simpan di tempat aman. Dipakai kalau HP autentikator hilang.
             </CardDescription>
@@ -86,10 +86,8 @@ onMounted(async () => {
 
             <div
                 :class="[
-                    'overflow-hidden transition-all duration-300',
-                    isRecoveryCodesVisible
-                        ? 'h-auto opacity-100'
-                        : 'h-0 opacity-0',
+                    'overflow-hidden',
+                    isRecoveryCodesVisible ? 'h-auto' : 'h-0',
                 ]"
             >
                 <div v-if="errors?.length" class="mt-1">
@@ -98,7 +96,7 @@ onMounted(async () => {
                 <div v-else class="flex flex-col gap-2">
                     <div
                         ref="recoveryCodeSectionRef"
-                        class="grid gap-1 rounded-md bg-muted p-3 font-mono text-[13px] text-foreground"
+                        class="grid gap-1 rounded-md bg-muted p-3 font-mono text-sm text-foreground"
                     >
                         <div
                             v-if="!recoveryCodesList.length"
@@ -119,11 +117,11 @@ onMounted(async () => {
                         </div>
                     </div>
                     <p
-                        class="text-sm leading-5 text-muted-foreground select-none"
+                        class="text-sm text-muted-foreground select-none"
                     >
                         Tiap kode hanya bisa dipakai sekali. Butuh yang baru?
                         Klik
-                        <span class="font-semibold text-foreground"
+                        <span class="font-medium text-foreground"
                             >Buat ulang kode</span
                         >.
                     </p>

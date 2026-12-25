@@ -104,7 +104,7 @@ watch(
                     role="tab"
                     :aria-selected="index === activeIndex"
                     :aria-label="`Slide ${index + 1}: ${collection.name}`"
-                    class="h-1.5 rounded-full transition-all duration-200"
+                    class="h-1.5 rounded-full transition-colors"
                     :class="
                         index === activeIndex
                             ? 'w-5 bg-white'

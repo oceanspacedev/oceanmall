@@ -49,13 +49,13 @@ export function WelcomeBanner({
         className="flex-row items-start gap-3 rounded-sm bg-om-success-soft py-3 pl-3 pr-1">
         <Icon as={PartyPopper} size={20} className="mt-0.5 text-om-success" />
         <View className="flex-1 pb-0.5">
-          <Text className="text-[14px] font-bold text-om-success">{title}</Text>
-          <Text className="mt-0.5 text-[12px] leading-4 text-foreground">{body}</Text>
+          <Text className="text-sm font-semibold text-om-success">{title}</Text>
+          <Text className="mt-0.5 text-xs text-foreground">{body}</Text>
           <Pressable
             accessibilityRole="button"
             onPress={onShop}
             className="mt-1 min-h-11 justify-center self-start active:opacity-60">
-            <Text className="text-[13px] font-bold text-om-navy">Mulai belanja</Text>
+            <Text className="text-sm font-semibold text-om-navy">Mulai belanja</Text>
           </Pressable>
         </View>
         <Pressable

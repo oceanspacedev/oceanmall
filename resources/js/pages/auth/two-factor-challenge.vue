@@ -88,11 +88,11 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
                 :processing="processing"
             />
 
-            <p class="text-center text-[13px] text-muted-foreground">
+            <p class="text-center text-sm text-muted-foreground">
                 atau kamu bisa
                 <button
                     type="button"
-                    class="font-bold text-[var(--om-navy)]"
+                    class="font-semibold text-om-navy"
                     @click="() => toggleRecoveryMode(clearErrors)"
                 >
                     {{ authConfigContent.buttonText }}
@@ -126,11 +126,11 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
                 :processing="processing"
             />
 
-            <p class="text-center text-[13px] text-muted-foreground">
+            <p class="text-center text-sm text-muted-foreground">
                 atau kamu bisa
                 <button
                     type="button"
-                    class="font-bold text-[var(--om-navy)]"
+                    class="font-semibold text-om-navy"
                     @click="() => toggleRecoveryMode(clearErrors)"
                 >
                     {{ authConfigContent.buttonText }}

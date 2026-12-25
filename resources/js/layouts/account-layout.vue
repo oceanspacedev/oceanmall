@@ -161,7 +161,7 @@ function onLogout(): void {
             <aside class="lg:col-span-1">
                 <div class="mb-4 hidden items-center justify-between lg:flex">
                     <h2
-                        class="text-lg font-semibold tracking-tight text-foreground"
+                        class="text-base font-semibold text-foreground"
                     >
                         Akun saya
                     </h2>
@@ -171,7 +171,7 @@ function onLogout(): void {
                 <nav
                     ref="chipStrip"
                     role="navigation"
-                    class="relative mb-3 flex [scrollbar-width:none] gap-1 overflow-x-auto lg:hidden [&::-webkit-scrollbar]:hidden"
+                    class="relative mb-4 flex [scrollbar-width:none] gap-2 overflow-x-auto lg:hidden [&::-webkit-scrollbar]:hidden"
                     aria-label="Menu akun"
                 >
                     <Link
@@ -181,7 +181,7 @@ function onLogout(): void {
                         :aria-current="isActive(item) ? 'page' : undefined"
                         :class="
                             cn(
-                                'shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold transition',
+                                'shrink-0 rounded-full px-3 py-2 text-xs font-medium transition-colors',
                                 isActive(item)
                                     ? 'bg-primary text-primary-foreground'
                                     : 'bg-muted text-muted-foreground',
@@ -204,9 +204,9 @@ function onLogout(): void {
                         :href="item.href"
                         :class="
                             cn(
-                                'rounded-md px-3 py-2 text-sm transition',
+                                'rounded-md px-3 py-2 text-sm transition-colors',
                                 isActive(item)
-                                    ? 'bg-muted font-semibold text-primary'
+                                    ? 'bg-muted font-medium text-primary'
                                     : 'text-muted-foreground hover:bg-muted',
                             )
                         "
@@ -230,29 +230,28 @@ function onLogout(): void {
             <div class="lg:col-span-4">
                 <div class="mb-4 hidden items-center justify-between lg:flex">
                     <h1
-                        class="text-lg font-semibold tracking-tight text-foreground"
+                        class="text-xl font-semibold text-foreground"
                     >
                         {{ headerTitle }}
                     </h1>
                 </div>
                 <div
                     v-if="unverifiedEmail"
-                    class="mb-5 flex flex-col gap-3 rounded-lg border border-[var(--om-warning)]/25 bg-[var(--om-warning-soft)]/70 p-4 sm:flex-row sm:items-center sm:justify-between"
+                    class="mb-4 flex flex-col gap-3 rounded-lg border border-om-warning/25 bg-om-warning-soft p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                     <div class="flex items-start gap-3">
                         <MailWarning
-                            class="mt-0.5 size-[18px] shrink-0 text-[var(--om-warning)]"
-                            :stroke-width="1.75"
+                            class="mt-0.5 size-5 shrink-0 text-om-warning"
                             aria-hidden="true"
                         />
                         <div class="min-w-0">
                             <p
-                                class="text-[13px] font-semibold text-foreground"
+                                class="text-sm font-medium text-foreground"
                             >
                                 Email belum terverifikasi
                             </p>
                             <p
-                                class="mt-0.5 text-xs leading-relaxed text-foreground/75"
+                                class="mt-1 text-xs text-foreground"
                             >
                                 Verifikasi
                                 <span class="font-medium text-foreground">{{
@@ -264,7 +263,7 @@ function onLogout(): void {
                             </p>
                             <p
                                 v-if="verificationSent"
-                                class="mt-1.5 text-xs font-medium text-[var(--om-success)]"
+                                class="mt-2 text-xs font-medium text-om-success"
                             >
                                 Tautan verifikasi baru sudah dikirim ke emailmu.
                             </p>
@@ -275,7 +274,7 @@ function onLogout(): void {
                         variant="outline"
                         size="sm"
                         :disabled="resendingVerification"
-                        class="h-9 shrink-0 self-start border-[var(--om-warning)]/30 bg-card px-3 text-xs font-semibold text-primary hover:bg-accent sm:self-center"
+                        class="shrink-0 self-start sm:self-center"
                         @click="resendVerification"
                     >
                         {{

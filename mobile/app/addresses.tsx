@@ -408,9 +408,7 @@ export default function AddressesScreen() {
         className="flex-1 bg-white"
         style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <View className="flex-row items-center justify-between border-b border-border px-4 py-3">
-          <Text className="text-[16px] font-semibold">
-            {editing ? 'Ubah alamat' : 'Tambah alamat'}
-          </Text>
+          <Text className="text-base font-medium">{editing ? 'Ubah alamat' : 'Tambah alamat'}</Text>
           <Pressable onPress={() => setFormOpen(false)} className="p-2" accessibilityLabel="Tutup">
             <Icon as={X} size={20} className="text-foreground" />
           </Pressable>
@@ -508,7 +506,7 @@ export default function AddressesScreen() {
                         key={row.id}
                         onPress={() => pickDestination(row)}
                         className="border-b border-border px-3 py-2.5 last:border-b-0 active:bg-white">
-                        <Text className="text-[13px]">{row.label}</Text>
+                        <Text className="text-sm">{row.label}</Text>
                       </Pressable>
                     ))}
                   </View>
@@ -569,7 +567,7 @@ export default function AddressesScreen() {
               loading={saving}
               onPress={() => void submitAddress()}
               className="mt-2 min-h-11 rounded-md">
-              <Text className="font-bold">Simpan alamat</Text>
+              <Text className="font-semibold">Simpan alamat</Text>
             </Button>
           </ScrollView>
         </KeyboardAvoider>
@@ -613,15 +611,15 @@ export default function AddressesScreen() {
               )}>
               <View className="flex-row items-center gap-2">
                 <Icon as={MapPin} size={15} className="text-om-navy" />
-                <Text className="flex-1 text-[14px] font-bold">
+                <Text className="flex-1 text-sm font-semibold">
                   {address.first_name} {address.last_name}
                 </Text>
                 {address.shipping_default ? <StatusPill label="Utama" tone="navy" /> : null}
               </View>
               {address.phone_number ? (
-                <Text className="mt-1.5 text-[13px]">{address.phone_number}</Text>
+                <Text className="mt-1.5 text-sm">{address.phone_number}</Text>
               ) : null}
-              <Text className="mt-0.5 text-[13px] leading-5 text-muted-foreground">
+              <Text className="mt-0.5 text-sm text-muted-foreground">
                 {address.street_address}
                 {'\n'}
                 {address.destination_label ??
@@ -636,7 +634,7 @@ export default function AddressesScreen() {
                   onPress={() => openEdit(address)}
                   className="min-h-11 rounded-md px-3">
                   <Icon as={Pencil} size={13} className="text-om-navy" />
-                  <Text className="text-[12px] font-semibold text-om-navy">Ubah</Text>
+                  <Text className="text-xs font-medium text-om-navy">Ubah</Text>
                 </Button>
                 {!address.shipping_default ? (
                   <Button
@@ -647,7 +645,7 @@ export default function AddressesScreen() {
                     onPress={() => void setDefault(address.id)}
                     accessibilityLabel={`Jadikan alamat ${address.first_name} ${address.last_name} sebagai alamat utama`}
                     className="min-h-11 flex-1 rounded-md border-om-navy">
-                    <Text className="text-[12px] font-bold text-om-navy">Jadikan utama</Text>
+                    <Text className="text-xs font-semibold text-om-navy">Jadikan utama</Text>
                   </Button>
                 ) : null}
                 <Button
@@ -658,7 +656,7 @@ export default function AddressesScreen() {
                   accessibilityLabel={`Hapus alamat ${address.first_name} ${address.last_name}`}
                   className="min-h-11 rounded-md px-3">
                   <Icon as={Trash2} size={13} className="text-destructive" />
-                  <Text className="text-[12px] font-semibold text-destructive">Hapus</Text>
+                  <Text className="text-xs font-medium text-destructive">Hapus</Text>
                 </Button>
               </View>
             </View>
@@ -668,7 +666,7 @@ export default function AddressesScreen() {
       <StickyBar>
         <Button onPress={openCreate} className="min-h-11 rounded-md">
           <Icon as={Plus} size={16} color={COLORS.white} />
-          <Text className="font-bold">Tambah alamat baru</Text>
+          <Text className="font-semibold">Tambah alamat baru</Text>
         </Button>
       </StickyBar>
       {formModal}

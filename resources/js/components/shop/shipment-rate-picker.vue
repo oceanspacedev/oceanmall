@@ -217,14 +217,14 @@ function rateCodStatus(option: DeliveryOption): boolean | null {
                                         <Badge
                                             v-if="rateCodStatus(option) === true"
                                             variant="secondary"
-                                            class="text-[10px]"
+                                            class="text-xs"
                                         >
                                             Bisa COD
                                         </Badge>
                                         <Badge
                                             v-else-if="rateCodStatus(option) === false"
                                             variant="outline"
-                                            class="text-[10px] text-muted-foreground"
+                                            class="text-xs text-muted-foreground"
                                         >
                                             Tidak bisa COD
                                         </Badge>
@@ -237,7 +237,7 @@ function rateCodStatus(option: DeliveryOption): boolean | null {
                                     </span>
                                     <span
                                         v-if="option.estimated_days"
-                                        class="text-[11px] text-muted-foreground/80"
+                                        class="text-xs text-muted-foreground/80"
                                     >
                                         Estimasi: {{ option.estimated_days }} hari
                                     </span>
@@ -262,7 +262,7 @@ function rateCodStatus(option: DeliveryOption): boolean | null {
         >
             <CardFooter class="justify-between px-4 py-3 text-sm">
                 <span class="text-muted-foreground">Total ongkir</span>
-                <span class="font-semibold text-foreground">{{
+                <span class="font-medium text-foreground">{{
                     formatMoney(totalShipping, totalCurrency)
                 }}</span>
             </CardFooter>

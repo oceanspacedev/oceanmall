@@ -72,7 +72,7 @@ watch(sort, (value) => {
         <div class="mb-4 hidden items-end justify-between gap-4 lg:flex">
             <div class="min-w-0">
                 <h1
-                    class="text-lg font-semibold tracking-tight text-foreground"
+                    class="text-xl font-semibold text-foreground"
                 >
                     {{ collection.name }}
                 </h1>

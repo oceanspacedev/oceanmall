@@ -84,7 +84,7 @@ export function HomeHeader({ hints }: { hints?: string[] }) {
             <Text
               numberOfLines={1}
               maxFontSizeMultiplier={1.2}
-              className="text-[13px] text-muted-foreground">
+              className="text-sm text-muted-foreground">
               {hint}
             </Text>
           </Animated.View>

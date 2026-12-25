@@ -65,7 +65,7 @@ export function LoadMore({
         accessibilityLiveRegion="polite"
         className="min-h-14 flex-row items-center justify-center gap-2 px-4">
         <Icon as={CircleAlert} size={14} className="text-om-sale" />
-        <Text className="shrink text-[12px] text-muted-foreground">{message}</Text>
+        <Text className="shrink text-xs text-muted-foreground">{message}</Text>
         {onRetry ? (
           <Pressable
             accessibilityRole="button"
@@ -73,7 +73,7 @@ export function LoadMore({
             hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
             onPress={onRetry}
             className="active:opacity-60">
-            <Text className="text-[12px] font-bold text-om-navy">Coba lagi</Text>
+            <Text className="text-xs font-semibold text-om-navy">Coba lagi</Text>
           </Pressable>
         ) : null}
       </View>
@@ -90,7 +90,7 @@ export function LoadMore({
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         />
-        <Text className="text-[12px] text-muted-foreground">Memuat…</Text>
+        <Text className="text-xs text-muted-foreground">Memuat…</Text>
       </View>
     );
   }
@@ -109,7 +109,7 @@ export function LoadMore({
     return (
       <View className="h-14 flex-row items-center justify-center gap-3 px-4">
         <View className="h-px w-10 bg-border" />
-        <Text className="text-[12px] text-muted-foreground">{endLabel ?? DEFAULT_END}</Text>
+        <Text className="text-xs text-muted-foreground">{endLabel ?? DEFAULT_END}</Text>
         <View className="h-px w-10 bg-border" />
       </View>
     );

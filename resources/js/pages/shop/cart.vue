@@ -139,7 +139,7 @@ function confirmClear(): void {
 
     <Container class="pb-8 lg:py-8">
         <div class="hidden items-center justify-between lg:flex">
-            <h1 class="text-lg font-semibold tracking-tight text-foreground">
+            <h1 class="text-xl font-semibold text-foreground">
                 Keranjang
                 <span v-if="!isEmpty" class="font-medium text-muted-foreground">
                     ({{ itemCount }})
@@ -199,7 +199,7 @@ function confirmClear(): void {
                                 >
                                     <div class="min-w-0">
                                         <h3
-                                            class="line-clamp-2 text-[13px] leading-snug font-medium text-foreground"
+                                            class="line-clamp-2 text-sm leading-snug font-medium text-foreground"
                                         >
                                             <Link
                                                 v-if="
@@ -222,7 +222,7 @@ function confirmClear(): void {
                                             </template>
                                         </h3>
                                         <p
-                                            class="mt-0.5 text-[12px] text-muted-foreground"
+                                            class="mt-0.5 text-xs text-muted-foreground"
                                         >
                                             {{
                                                 formatMoney(
@@ -243,14 +243,13 @@ function confirmClear(): void {
                                     >
                                         <Trash2
                                             class="size-4"
-                                            stroke-width="1.75"
                                         />
                                     </Button>
                                 </div>
 
                                 <div
                                     v-if="line.id in shortages"
-                                    class="mt-1.5 flex flex-wrap items-center gap-x-2 text-[12px] font-medium text-destructive"
+                                    class="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs font-medium text-destructive"
                                 >
                                     <p>
                                         {{
@@ -264,7 +263,7 @@ function confirmClear(): void {
                                         type="button"
                                         variant="link"
                                         size="sm"
-                                        class="h-auto px-0 text-[12px]"
+                                        class="h-auto px-0 text-xs"
                                         @click="
                                             cartActions.update(
                                                 line.id,
@@ -277,7 +276,7 @@ function confirmClear(): void {
                                 </div>
                                 <p
                                     v-else-if="line.quantity >= MAX_PER_LINE"
-                                    class="mt-1.5 text-[12px] text-muted-foreground"
+                                    class="mt-1.5 text-xs text-muted-foreground"
                                 >
                                     Maksimal {{ MAX_PER_LINE }} per produk
                                 </p>
@@ -296,7 +295,7 @@ function confirmClear(): void {
                                     />
 
                                     <p
-                                        class="text-[13px] font-bold text-[var(--om-navy)]"
+                                        class="text-sm font-semibold text-om-navy"
                                     >
                                         {{
                                             formatMoney(
@@ -318,7 +317,7 @@ function confirmClear(): void {
                     class="gap-0 rounded-md border-border bg-card py-0 text-card-foreground shadow-none lg:sticky lg:top-6"
                 >
                     <CardHeader class="gap-1 p-4 pb-0">
-                        <CardTitle class="text-[14px]">Ringkasan</CardTitle>
+                        <CardTitle class="text-sm">Ringkasan</CardTitle>
                     </CardHeader>
                     <CardContent class="flex flex-col gap-3 p-4">
                         <CouponField
@@ -326,7 +325,7 @@ function confirmClear(): void {
                             :coupon-code="couponCode"
                             :discount-total="cartContext?.discountTotal"
                         />
-                        <dl class="flex flex-col gap-2 text-[13px]">
+                        <dl class="flex flex-col gap-2 text-sm">
                             <div
                                 class="flex justify-between text-muted-foreground"
                             >
@@ -347,7 +346,7 @@ function confirmClear(): void {
                                 class="flex justify-between text-muted-foreground"
                             >
                                 <dt>Diskon</dt>
-                                <dd class="font-medium text-emerald-600">
+                                <dd class="font-medium text-om-success">
                                     −{{
                                         formatMoney(
                                             cartContext.discountTotal,
@@ -365,17 +364,17 @@ function confirmClear(): void {
                         </dl>
                         <Separator />
                         <div class="flex items-center justify-between gap-3">
-                            <span class="text-[13px] font-bold text-foreground"
+                            <span class="text-sm font-semibold text-foreground"
                                 >Total</span
                             >
                             <span
-                                class="text-lg font-semibold tracking-tight text-foreground"
+                                class="text-base font-medium text-foreground"
                             >
                                 {{ formatMoney(totalAmount, currency) }}
                             </span>
                         </div>
                         <template v-if="hasShortage">
-                            <p class="text-[12px] text-destructive">
+                            <p class="text-xs text-destructive">
                                 {{ SHORTAGE_HINT }}
                             </p>
                             <Button
@@ -404,7 +403,7 @@ function confirmClear(): void {
                             as-child
                             variant="link"
                             size="sm"
-                            class="hidden h-auto px-0 text-[12px] font-bold lg:inline-flex"
+                            class="hidden h-auto px-0 text-xs font-semibold lg:inline-flex"
                         >
                             <Link :href="shop.index.url()">
                                 Lanjut belanja
@@ -430,11 +429,10 @@ function confirmClear(): void {
             <div class="min-w-0 flex-1">
                 <p
                     class="text-muted-foreground"
-                    :style="{ fontSize: 'var(--om-text-micro)' }"
                 >
                     Total {{ taxLabel }}
                 </p>
-                <p class="text-lg font-semibold tracking-tight text-foreground">
+                <p class="text-base font-medium text-foreground">
                     {{ formatMoney(totalAmount, currency) }}
                 </p>
             </div>
@@ -456,7 +454,7 @@ function confirmClear(): void {
 
     <div
         v-if="!isEmpty"
-        class="h-[calc(var(--om-control-height)+1.25rem)] lg:hidden"
+        class="h-16 lg:hidden"
         aria-hidden="true"
     />
 </template>

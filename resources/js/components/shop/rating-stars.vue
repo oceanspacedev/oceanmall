@@ -77,7 +77,6 @@ function select(n: number): void {
         >
             <Star
                 class="absolute inset-0 size-full text-muted-foreground/40"
-                stroke-width="1.5"
                 aria-hidden="true"
             />
             <span
@@ -89,7 +88,6 @@ function select(n: number): void {
                 <Star
                     class="block fill-current"
                     :class="sizeClass"
-                    stroke-width="1.5"
                 />
             </span>
         </component>

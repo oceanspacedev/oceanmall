@@ -3,35 +3,38 @@
 @tailwind utilities;
 
 /*
- * Light-only theme: the app ships one palette, so there is no `.dark:root`
- * block. Variables here must stay in sync with lib/theme.ts (THEME, COLORS).
+ * OceanMall: navy ink on white paper, like a receipt. Light only, so there is no
+ * `.dark:root` block. Same values as the web shop (resources/css/app.css) and
+ * lib/theme.ts (THEME, COLORS): change all three.
  *
- * Radius rule (--radius is 0.5rem, so rounded-sm = 4px, rounded-md = 6px,
- * rounded-lg = 8px): controls (buttons, inputs, chips) use rounded-sm, cards
- * rounded-lg, banners rounded-xl (12px), pills and avatars rounded-full.
+ * Radius: marks and badges rounded-sm (4px), controls and pictures rounded-md (8px),
+ * cards rounded-lg (12px), banners rounded-xl (16px), avatars and counts rounded-full.
+ *
+ * Text (tailwind.config.js): 2xs tab bar and counts, xs meta, sm body and controls,
+ * base titles, xl amounts to pay, 2xl product price and page openers. Weights 400 to 600.
  */
 @layer base {
   :root {
     --background: 0 0% 100%;
-    --foreground: 0 0% 3.9%;
+    --foreground: 221 39% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 0 0% 3.9%;
+    --card-foreground: 221 39% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 3.9%;
+    --popover-foreground: 221 39% 11%;
     --primary: 221 84% 23%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 96.1%;
-    --secondary-foreground: 0 0% 9%;
-    --muted: 0 0% 96.1%;
-    --muted-foreground: 0 0% 45.1%;
-    --accent: 220 20% 94%;
+    --secondary: 220 16% 96%;
+    --secondary-foreground: 221 39% 11%;
+    --muted: 220 16% 96%;
+    --muted-foreground: 220 9% 42%;
+    --accent: 221 38% 95%;
     --accent-foreground: 221 84% 23%;
-    --destructive: 350 84% 45%;
+    --destructive: 345 83% 41%;
     --destructive-foreground: 0 0% 100%;
-    --border: 0 0% 92.8%;
-    --input: 0 0% 89.8%;
+    --border: 220 14% 91%;
+    --input: 220 13% 85%;
     --ring: 221 84% 23%;
-    --radius: 0.5rem;
+    --radius: 0.75rem;
     --chart-1: 12 76% 61%;
     --chart-2: 173 58% 39%;
     --chart-3: 197 37% 24%;
@@ -40,17 +43,17 @@
     --om-navy: 221 84% 23%;
     --om-navy-hover: 221 84% 29%;
     --om-disabled: 226 18% 87%;
-    --om-sale: 350 84% 51%;
-    --om-sale-text: 350 84% 45%;
+    --om-sale: 347 77% 50%;
+    --om-sale-text: 345 83% 41%;
     --om-sale-soft: 355 100% 97%;
-    --om-success: 161 80% 23%;
-    --om-success-soft: 152 76% 97%;
-    --om-warning: 32 87% 37%;
-    --om-warning-soft: 48 100% 97%;
+    --om-success: 163 94% 24%;
+    --om-success-soft: 152 81% 96%;
+    --om-warning: 26 90% 37%;
+    --om-warning-soft: 48 100% 96%;
     --om-surface: 220 16% 96%;
-    --om-navy-soft: 221 70% 96%;
-    --om-star: 42 100% 50%;
-    --om-star-empty: 0 0% 85%;
+    --om-navy-soft: 222 62% 96%;
+    --om-star: 40 100% 48%;
+    --om-star-empty: 222 15% 87%;
     --om-chrome-height: 3.75rem;
     --om-control-height: 2.75rem;
   }

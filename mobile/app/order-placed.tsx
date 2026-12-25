@@ -208,7 +208,7 @@ export default function OrderPlacedScreen() {
           aria-level={1}
           numberOfLines={1}
           maxFontSizeMultiplier={1.2}
-          className="flex-1 text-center text-[16px] font-bold text-white">
+          className="flex-1 text-center text-base font-semibold text-white">
           Pesanan dibuat
         </Text>
         <View className="w-20 items-end">
@@ -218,7 +218,7 @@ export default function OrderPlacedScreen() {
             onPress={goHome}
             android_ripple={ripple.onNavy}
             className="h-11 min-w-11 items-center justify-center px-3 active:opacity-70">
-            <Text maxFontSizeMultiplier={1.2} className="text-[14px] font-bold text-white">
+            <Text maxFontSizeMultiplier={1.2} className="text-sm font-semibold text-white">
               Selesai
             </Text>
           </Pressable>
@@ -268,45 +268,43 @@ export default function OrderPlacedScreen() {
                     status === 'waiting' && 'bg-om-navy-soft'
                   )}>
                   {status === 'done' ? (
-                    <Icon as={Check} size={26} color={COLORS.success} strokeWidth={2} />
+                    <Icon as={Check} size={26} color={COLORS.success} />
                   ) : status === 'alert' ? (
-                    <Icon as={CircleAlert} size={26} color={COLORS.saleText} strokeWidth={1.75} />
+                    <Icon as={CircleAlert} size={26} color={COLORS.saleText} />
                   ) : (
-                    <Icon as={Clock} size={26} color={COLORS.navy} strokeWidth={1.75} />
+                    <Icon as={Clock} size={26} color={COLORS.navy} />
                   )}
                 </Animated.View>
                 <Text
                   role="heading"
                   aria-level={2}
-                  className="mt-4 text-center text-[20px] font-semibold text-foreground">
+                  className="mt-4 text-center text-xl font-medium text-foreground">
                   {title}
                 </Text>
                 {subtitle ? (
-                  <Text className="mt-1 text-center text-[13px] leading-5 text-muted-foreground">
-                    {subtitle}
-                  </Text>
+                  <Text className="mt-1 text-center text-sm text-muted-foreground">{subtitle}</Text>
                 ) : null}
               </View>
 
               <View className="mx-4 mt-4 overflow-hidden rounded-xl border border-border bg-white">
                 <View className="gap-1 p-4">
                   <View className="flex-row items-center justify-between py-1">
-                    <Text className="text-[13px] text-muted-foreground">No. pesanan</Text>
+                    <Text className="text-sm text-muted-foreground">No. pesanan</Text>
                     <View className="flex-row items-center gap-2">
                       <Text
                         selectable
                         style={{ fontVariant: ['tabular-nums'] }}
-                        className="text-[13px] font-semibold">
+                        className="text-sm font-medium">
                         {order.number}
                       </Text>
                       <CopyButton value={order.number} label="Salin nomor" />
                     </View>
                   </View>
                   <View className="flex-row items-center justify-between py-1">
-                    <Text className="text-[13px] text-muted-foreground">Total belanja</Text>
+                    <Text className="text-sm text-muted-foreground">Total belanja</Text>
                     <Text
                       style={{ fontVariant: ['tabular-nums'] }}
-                      className="text-[18px] font-semibold text-om-navy">
+                      className="text-xl font-medium text-om-navy">
                       {formatMoney(order.amount, order.currency)}
                     </Text>
                   </View>
@@ -321,14 +319,13 @@ export default function OrderPlacedScreen() {
                         <Icon
                           as={Clock}
                           size={16}
-                          strokeWidth={1.5}
                           className={
                             countdown.urgent ? 'text-om-sale-text' : 'text-muted-foreground'
                           }
                         />
                         <Text
                           className={cn(
-                            'flex-1 text-[13px] font-medium',
+                            'flex-1 text-sm font-medium',
                             countdown.urgent ? 'text-om-sale-text' : 'text-muted-foreground'
                           )}>
                           Bayar dalam
@@ -338,7 +335,7 @@ export default function OrderPlacedScreen() {
                       {payment?.expiry_date ? (
                         <Text
                           className={cn(
-                            'mt-1 text-[12px]',
+                            'mt-1 text-xs',
                             countdown.urgent ? 'text-om-sale-text' : 'text-muted-foreground'
                           )}>
                           Batas bayar {formatDateTime(payment.expiry_date)}
@@ -355,7 +352,7 @@ export default function OrderPlacedScreen() {
                       <Text
                         role="heading"
                         aria-level={3}
-                        className="mb-3 text-[14px] font-semibold text-foreground">
+                        className="mb-3 text-sm font-medium text-foreground">
                         Instruksi pembayaran
                       </Text>
                       <PaymentPanel
@@ -376,13 +373,13 @@ export default function OrderPlacedScreen() {
                       <Text
                         role="heading"
                         aria-level={3}
-                        className="mb-2 text-[14px] font-semibold text-foreground">
+                        className="mb-2 text-sm font-medium text-foreground">
                         Pembayaran
                       </Text>
                       <Text
                         selectable
                         className={cn(
-                          'text-[13px] leading-5',
+                          'text-sm',
                           offlineNote?.copyable ? 'text-foreground' : 'text-muted-foreground'
                         )}>
                         {offlineNote?.text ??
@@ -402,13 +399,8 @@ export default function OrderPlacedScreen() {
                 <View
                   accessibilityRole="alert"
                   className="mx-4 mt-3 flex-row items-start gap-2 rounded-lg bg-om-sale-soft px-3 py-3">
-                  <Icon
-                    as={CircleAlert}
-                    size={16}
-                    strokeWidth={1.5}
-                    className="mt-0.5 text-om-sale"
-                  />
-                  <Text className="flex-1 text-[13px] leading-5 text-om-sale-text">
+                  <Icon as={CircleAlert} size={16} className="mt-0.5 text-om-sale" />
+                  <Text className="flex-1 text-sm text-om-sale-text">
                     {expired
                       ? expiredPaymentMessage(Boolean(order?.can_retry_payment), 'placed')
                       : (notice ?? MISSING_PAYMENT_NOTICE)}
@@ -419,7 +411,7 @@ export default function OrderPlacedScreen() {
 
             <StickyBar>
               <Button onPress={openOrder} className="min-h-11 rounded-lg">
-                <Text className="font-semibold">
+                <Text className="font-medium">
                   {showPayment ? 'Lihat cara bayar' : 'Lihat pesanan'}
                 </Text>
               </Button>
@@ -427,7 +419,7 @@ export default function OrderPlacedScreen() {
                 accessibilityRole="button"
                 onPress={goHome}
                 className="mt-1 min-h-11 items-center justify-center active:opacity-60">
-                <Text className="text-[14px] font-semibold text-om-navy">Kembali ke beranda</Text>
+                <Text className="text-sm font-medium text-om-navy">Kembali ke beranda</Text>
               </Pressable>
             </StickyBar>
           </>

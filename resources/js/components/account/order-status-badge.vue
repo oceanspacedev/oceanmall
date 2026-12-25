@@ -14,21 +14,21 @@ const props = defineProps<{
 
 const variantMap: Record<string, BadgeVariants['variant']> = {
     pending: 'warning',
-    confirmed: 'default',
-    processing: 'default',
+    confirmed: 'info',
+    processing: 'info',
     completed: 'success',
     paid: 'success',
     authorized: 'success',
-    shipped: 'default',
-    in_transit: 'default',
+    shipped: 'info',
+    in_transit: 'info',
     delivered: 'success',
-    cancelled: 'destructive',
-    failed: 'destructive',
+    cancelled: 'danger',
+    failed: 'danger',
     refunded: 'secondary',
     partially_refunded: 'warning',
     partially_paid: 'warning',
     voided: 'secondary',
-    returned: 'outline',
+    returned: 'secondary',
 };
 
 const labelMap: Record<string, string> = {

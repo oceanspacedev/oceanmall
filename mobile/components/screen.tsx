@@ -97,7 +97,7 @@ export function Screen({
 
   return (
     <SafeAreaView className="flex-1 bg-om-navy" edges={['top']}>
-      <View className="min-h-[52px] flex-row items-center bg-om-navy px-1">
+      <View className="min-h-14 flex-row items-center bg-om-navy px-1">
         <HeaderIconButton icon={ChevronLeft} label="Kembali" onPress={goBack} />
         {/* Keeps the title centred when two actions sit on the right. */}
         {!right && rightExtra && showCart ? <View className="w-11" /> : null}
@@ -106,7 +106,7 @@ export function Screen({
           aria-level={1}
           numberOfLines={1}
           maxFontSizeMultiplier={1.2}
-          className="flex-1 text-center text-[16px] font-bold text-white">
+          className="flex-1 text-center text-base font-semibold text-white">
           {title}
         </Text>
         {right ? (
@@ -151,7 +151,7 @@ export function TabHeader({
   children?: ReactNode;
 }) {
   return (
-    <View className="min-h-[56px] flex-row items-center gap-2 bg-om-navy px-3">
+    <View className="min-h-14 flex-row items-center gap-2 bg-om-navy px-4">
       {title ? (
         <Text
           role="heading"
@@ -160,8 +160,8 @@ export function TabHeader({
           maxFontSizeMultiplier={1.2}
           className={
             children
-              ? 'shrink text-[17px] font-extrabold text-white'
-              : 'flex-1 text-[17px] font-extrabold text-white'
+              ? 'shrink text-base font-semibold text-white'
+              : 'flex-1 text-base font-semibold text-white'
           }>
           {title}
         </Text>

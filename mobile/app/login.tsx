@@ -124,7 +124,7 @@ export default function LoginScreen() {
       <View className="mt-3 items-end">
         <Link href="/forgot-password" asChild>
           <Pressable accessibilityRole="link" hitSlop={LINK_SLOP} className="active:opacity-60">
-            <Text className="text-[13px] font-bold text-om-navy">Lupa kata sandi?</Text>
+            <Text className="text-sm font-semibold text-om-navy">Lupa kata sandi?</Text>
           </Pressable>
         </Link>
       </View>
@@ -136,7 +136,7 @@ export default function LoginScreen() {
           disabled={!ready}
           loading={busy}
           onPress={() => void submit()}>
-          <Text className="font-bold">Masuk</Text>
+          <Text className="font-semibold">Masuk</Text>
         </Button>
       </View>
 
@@ -146,8 +146,8 @@ export default function LoginScreen() {
         onPress={toRegister}
         hitSlop={LINK_SLOP}
         className="mt-5 min-h-11 flex-row items-center justify-center gap-1 active:opacity-60">
-        <Text className="text-[13px] text-muted-foreground">Belum punya akun?</Text>
-        <Text className="text-[13px] font-bold text-om-navy">Daftar</Text>
+        <Text className="text-sm text-muted-foreground">Belum punya akun?</Text>
+        <Text className="text-sm font-semibold text-om-navy">Daftar</Text>
       </Pressable>
     </AuthShell>
   );

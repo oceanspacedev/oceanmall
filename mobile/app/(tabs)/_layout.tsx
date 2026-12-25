@@ -24,13 +24,7 @@ function TabGlyph({
   outlineOnly?: boolean;
 }) {
   return (
-    <Icon
-      as={as}
-      color={color}
-      size={24}
-      fill={focused && !outlineOnly ? color : 'transparent'}
-      strokeWidth={focused ? (outlineOnly ? 2.5 : 2.25) : 2}
-    />
+    <Icon as={as} color={color} size={22} fill={focused && !outlineOnly ? color : 'transparent'} />
   );
 }
 
@@ -63,19 +57,19 @@ export default function TabsLayout() {
           borderTopWidth: StyleSheet.hairlineWidth,
           borderTopColor: COLORS.border,
         },
-        // slate-500 on white is 4.77:1 (the old inactive grey was 3.08:1).
+        // The muted text colour, 5.6:1 on white.
         tabBarActiveTintColor: COLORS.navy,
         tabBarInactiveTintColor: COLORS.slate,
         tabBarHideOnKeyboard: true,
         // The bar is chrome: its labels stay one size whatever the system font scale is.
         tabBarAllowFontScaling: false,
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '500' },
         tabBarItemStyle: { paddingTop: 4 },
         tabBarBadgeStyle: {
           backgroundColor: COLORS.sale,
           color: COLORS.white,
-          fontSize: 10,
-          fontWeight: '700',
+          fontSize: 11,
+          fontWeight: '500',
         },
       }}>
       <Tabs.Screen

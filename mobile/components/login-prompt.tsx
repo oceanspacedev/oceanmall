@@ -41,8 +41,8 @@ export function LoginPrompt({
         accessibilityLabel="Belum punya akun? Daftar"
         onPress={() => router.push({ pathname: '/register', params: { redirect } })}
         className="mt-2 min-h-11 flex-row flex-wrap items-center justify-center gap-1 px-4 active:opacity-60">
-        <Text className="text-[14px] text-muted-foreground">Belum punya akun?</Text>
-        <Text className="text-[14px] font-bold text-om-navy">Daftar</Text>
+        <Text className="text-sm text-muted-foreground">Belum punya akun?</Text>
+        <Text className="text-sm font-semibold text-om-navy">Daftar</Text>
       </Pressable>
     </EmptyState>
   );

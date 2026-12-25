@@ -34,7 +34,7 @@ const canSubmit = computed(() => email.value.trim().length > 0);
 
     <div
         v-if="status"
-        class="mb-5 rounded-lg bg-emerald-50 px-3.5 py-3 text-[13px] font-medium text-emerald-700"
+        class="mb-5 rounded-lg bg-om-success-soft px-3.5 py-3 text-sm font-medium text-om-success"
     >
         {{ status }}
     </div>

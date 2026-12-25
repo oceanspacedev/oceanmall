@@ -641,7 +641,7 @@ function submitReturn(): void {
     </Breadcrumb>
 
     <div class="mt-6">
-        <h1 class="text-lg font-semibold tracking-tight text-foreground">
+        <h1 class="text-xl font-semibold text-foreground">
             Detail pesanan
         </h1>
         <p class="mt-1 text-sm text-muted-foreground">
@@ -725,17 +725,17 @@ function submitReturn(): void {
         <Alert
             v-if="paymentError"
             variant="destructive"
-            class="py-2 text-[12px]"
+            class="py-2 text-xs"
         >
             <AlertDescription>{{ paymentError }}</AlertDescription>
         </Alert>
-        <Alert v-else-if="flashInfo" variant="info" class="py-2 text-[12px]">
+        <Alert v-else-if="flashInfo" variant="info" class="py-2 text-xs">
             <AlertDescription>{{ flashInfo }}</AlertDescription>
         </Alert>
         <Alert
             v-else-if="flashSuccess"
             variant="success"
-            class="py-2 text-[12px]"
+            class="py-2 text-xs"
         >
             <AlertDescription>{{ flashSuccess }}</AlertDescription>
         </Alert>
@@ -749,10 +749,10 @@ function submitReturn(): void {
             v-else
             class="flex flex-col gap-2 rounded-xl border border-border bg-card p-5"
         >
-            <h3 class="text-[14px] font-semibold text-foreground">
+            <h3 class="text-sm font-medium text-foreground">
                 Menunggu pembayaran
             </h3>
-            <p class="text-[13px] text-muted-foreground">
+            <p class="text-sm text-muted-foreground">
                 Instruksi pembayaran belum siap. Ketuk tombol di bawah untuk
                 membuatnya.
             </p>
@@ -798,12 +798,12 @@ function submitReturn(): void {
         class="mt-5 flex flex-col gap-3 rounded-xl border border-border bg-card p-5"
     >
         <div>
-            <h3 class="text-[14px] font-semibold text-foreground">
+            <h3 class="text-sm font-medium text-foreground">
                 Informasi pembayaran
             </h3>
             <p
                 v-if="offlinePaymentTitle"
-                class="mt-0.5 text-[12px] text-muted-foreground"
+                class="mt-0.5 text-xs text-muted-foreground"
             >
                 {{ offlinePaymentTitle }}
             </p>
@@ -854,7 +854,7 @@ function submitReturn(): void {
             order.status !== 'completed'
         "
         variant="info"
-        class="mt-4 py-2 text-[12px]"
+        class="mt-4 py-2 text-xs"
     >
         <AlertDescription>
             Paket sudah diterima · Menunggu konfirmasi penyelesaian pembayaran
@@ -1163,7 +1163,7 @@ function submitReturn(): void {
             </CardHeader>
             <CardContent class="p-4 pt-3">
                 <address class="text-sm text-muted-foreground not-italic">
-                    <p class="font-medium text-[var(--om-navy)]">
+                    <p class="font-medium text-om-navy">
                         {{
                             order.shipping_address.full_name ??
                             `${order.shipping_address.first_name ?? ''} ${order.shipping_address.last_name ?? ''}`.trim()
@@ -1200,7 +1200,7 @@ function submitReturn(): void {
                 <dl class="flex flex-col gap-2 text-sm">
                     <div class="flex justify-between">
                         <dt class="text-muted-foreground">Produk</dt>
-                        <dd class="text-[var(--om-navy)]">
+                        <dd class="text-om-navy">
                             {{ formatMoney(itemsTotal, order.currency_code) }}
                         </dd>
                     </div>
@@ -1215,7 +1215,7 @@ function submitReturn(): void {
                                 }})</span
                             >
                         </dt>
-                        <dd class="text-[var(--om-navy)]">
+                        <dd class="text-om-navy">
                             {{
                                 shippingPrice > 0
                                     ? formatMoney(
@@ -1231,7 +1231,7 @@ function submitReturn(): void {
                         class="flex justify-between"
                     >
                         <dt class="text-muted-foreground">Diskon kupon</dt>
-                        <dd class="text-emerald-600">
+                        <dd class="text-om-success">
                             -{{
                                 formatMoney(
                                     summary!.discount,
@@ -1251,7 +1251,7 @@ function submitReturn(): void {
                                     : 'Pajak'
                             }}
                         </dt>
-                        <dd class="text-[var(--om-navy)]">
+                        <dd class="text-om-navy">
                             {{
                                 formatMoney(
                                     order.tax_amount!,
@@ -1265,7 +1265,7 @@ function submitReturn(): void {
                         class="flex justify-between"
                     >
                         <dt class="text-muted-foreground">Sudah direfund</dt>
-                        <dd class="text-[var(--om-navy)]">
+                        <dd class="text-om-navy">
                             -{{
                                 formatMoney(refundedTotal!, order.currency_code)
                             }}
@@ -1273,10 +1273,10 @@ function submitReturn(): void {
                     </div>
                     <Separator />
                     <div class="flex justify-between pt-2">
-                        <dt class="font-semibold text-[var(--om-navy)]">
+                        <dt class="font-medium text-om-navy">
                             Total
                         </dt>
-                        <dd class="font-semibold text-[var(--om-navy)]">
+                        <dd class="font-medium text-om-navy">
                             {{
                                 formatMoney(
                                     order.price_amount,
@@ -1312,7 +1312,7 @@ function submitReturn(): void {
                     class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
                 >
                     <div>
-                        <p class="text-sm font-medium text-[var(--om-navy)]">
+                        <p class="text-sm font-medium text-om-navy">
                             Paket {{ index + 1 }}
                             <span v-if="shipment.inventory_name">
                                 · {{ shipment.inventory_name }}
@@ -1333,7 +1333,7 @@ function submitReturn(): void {
                             </p>
                         </div>
                     </div>
-                    <p class="text-sm font-medium text-[var(--om-navy)]">
+                    <p class="text-sm font-medium text-om-navy">
                         {{ formatShipmentStatus(shipment.status) }}
                         <span
                             v-if="shipment.is_superseded"
@@ -1347,13 +1347,13 @@ function submitReturn(): void {
                 <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-3">
                     <div>
                         <dt class="text-muted-foreground">AWB</dt>
-                        <dd class="mt-1 text-[var(--om-navy)]">
+                        <dd class="mt-1 text-om-navy">
                             {{ shipment.awb ?? missingResi(shipment) }}
                         </dd>
                     </div>
                     <div>
                         <dt class="text-muted-foreground">Nomor resi</dt>
-                        <dd class="mt-1 text-[var(--om-navy)]">
+                        <dd class="mt-1 text-om-navy">
                             {{
                                 shipment.tracking_number ??
                                 shipment.awb ??
@@ -1363,7 +1363,7 @@ function submitReturn(): void {
                     </div>
                     <div>
                         <dt class="text-muted-foreground">Biaya ongkir</dt>
-                        <dd class="mt-1 text-[var(--om-navy)]">
+                        <dd class="mt-1 text-om-navy">
                             {{ formatMoney(shipment.cost, shipment.currency) }}
                         </dd>
                     </div>
@@ -1417,7 +1417,7 @@ function submitReturn(): void {
                             <span
                                 class="absolute top-1 -left-[21px] size-2 rounded-full bg-muted-foreground/50"
                             />
-                            <p class="text-sm text-[var(--om-navy)]">
+                            <p class="text-sm text-om-navy">
                                 {{ event.description }}
                             </p>
                             <p
@@ -1471,13 +1471,13 @@ function submitReturn(): void {
                                 product: itemProductSlug(item)!,
                             })
                         "
-                        class="line-clamp-2 text-sm font-medium text-[var(--om-navy)] hover:underline"
+                        class="line-clamp-2 text-sm font-medium text-om-navy hover:underline"
                     >
                         {{ item.name }}
                     </Link>
                     <p
                         v-else
-                        class="line-clamp-2 text-sm font-medium text-[var(--om-navy)]"
+                        class="line-clamp-2 text-sm font-medium text-om-navy"
                     >
                         {{ item.name }}
                     </p>
@@ -1497,7 +1497,7 @@ function submitReturn(): void {
                         }}
                     </p>
                 </div>
-                <p class="shrink-0 text-sm font-medium text-[var(--om-navy)]">
+                <p class="shrink-0 text-sm font-medium text-om-navy">
                     {{
                         formatMoney(
                             item.unit_price_amount * item.quantity,

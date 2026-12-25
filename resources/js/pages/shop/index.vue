@@ -56,7 +56,7 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null;
 // TabsTrigger ships a boxed, stretched pill (flex-1, border on four sides). These are
 // underline tabs, so the box and the stretch are cleared and only the bottom edge shows.
 const tabTriggerClass =
-    'h-auto flex-none shrink-0 cursor-pointer rounded-none border-0 border-b-2 border-b-transparent bg-transparent px-0.5 pt-1 pb-2.5 text-[13px] font-medium text-muted-foreground shadow-none transition-colors hover:text-foreground focus-visible:border-b-primary focus-visible:ring-0 focus-visible:outline-none data-[state=active]:border-b-primary data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-[var(--om-navy)] data-[state=active]:shadow-none';
+    'h-auto flex-none shrink-0 cursor-pointer rounded-none border-0 border-b-2 border-b-transparent bg-transparent px-0.5 pt-1 pb-2.5 text-sm font-medium text-muted-foreground shadow-none transition-colors hover:text-foreground focus-visible:border-b-primary focus-visible:ring-0 focus-visible:outline-none data-[state=active]:border-b-primary data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-om-navy data-[state=active]:shadow-none';
 
 const brandOptions = computed(() => [
     { value: '', label: 'Semua merek' },
@@ -209,7 +209,7 @@ function clearFilters(): void {
 
     <Container class="pt-3 pb-8 lg:pt-6">
         <div class="mb-4 hidden lg:block">
-            <h1 class="text-lg font-semibold tracking-tight text-foreground">
+            <h1 class="text-xl font-semibold text-foreground">
                 {{ pageTitle }}
             </h1>
         </div>
@@ -264,8 +264,8 @@ function clearFilters(): void {
                 placeholder="Urutkan"
             />
 
-            <p class="ml-auto text-[12px] text-muted-foreground">
-                <span class="font-semibold text-foreground tabular-nums">{{
+            <p class="ml-auto text-xs text-muted-foreground">
+                <span class="font-medium text-foreground tabular-nums">{{
                     products.total
                 }}</span>
                 produk
@@ -274,7 +274,7 @@ function clearFilters(): void {
                     type="button"
                     variant="link"
                     size="sm"
-                    class="ml-2 h-auto px-0 text-[12px] font-semibold"
+                    class="ml-2 h-auto px-0 text-xs font-medium"
                     @click="clearFilters"
                 >
                     Reset

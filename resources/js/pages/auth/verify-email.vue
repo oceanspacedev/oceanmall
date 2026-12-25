@@ -26,7 +26,7 @@ defineProps<{
 
     <div
         v-if="status === 'verification-link-sent'"
-        class="mb-5 rounded-xl bg-emerald-50 px-3.5 py-3 text-[13px] font-medium text-emerald-700"
+        class="mb-5 rounded-xl bg-om-success-soft px-3.5 py-3 text-sm font-medium text-om-success"
     >
         Link verifikasi baru sudah dikirim ke emailmu.
     </div>
@@ -44,7 +44,7 @@ defineProps<{
 
         <Link
             :href="dashboard.url()"
-            class="cursor-pointer py-2 text-center text-[13px] font-semibold text-[var(--om-navy)]"
+            class="cursor-pointer py-2 text-center text-sm font-medium text-om-navy"
         >
             Lanjut ke akun dulu
         </Link>
@@ -53,7 +53,7 @@ defineProps<{
             :href="logout.url()"
             method="post"
             as="button"
-            class="cursor-pointer py-2 text-center text-[13px] font-bold text-[var(--om-navy)]"
+            class="cursor-pointer py-2 text-center text-sm font-semibold text-om-navy"
         >
             Keluar
         </Link>

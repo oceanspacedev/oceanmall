@@ -6,6 +6,14 @@ module.exports = {
   content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}', './lib/**/*.{ts,tsx}'],
   presets: [require('nativewind/preset')],
   theme: {
+    fontSize: {
+      '2xs': ['11px', '14px'],
+      xs: ['12px', '16px'],
+      sm: ['14px', '20px'],
+      base: ['16px', '24px'],
+      xl: ['20px', '28px'],
+      '2xl': ['24px', '32px'],
+    },
     extend: {
       colors: {
         border: 'hsl(var(--border))',
@@ -59,9 +67,10 @@ module.exports = {
         },
       },
       borderRadius: {
+        xl: 'calc(var(--radius) + 4px)',
         lg: 'var(--radius)',
-        md: 'calc(var(--radius) - 2px)',
-        sm: 'calc(var(--radius) - 4px)',
+        md: 'calc(var(--radius) - 4px)',
+        sm: 'calc(var(--radius) - 8px)',
       },
       borderWidth: {
         hairline: hairlineWidth(),

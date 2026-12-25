@@ -77,52 +77,46 @@ const trustPoints = [
                 <div>
                     <Link
                         :href="home.url()"
-                        class="inline-flex items-center gap-2.5"
+                        class="inline-flex items-center gap-3"
                     >
                         <BrandIcon class="h-9 w-9" />
                         <div class="flex flex-col">
                             <span
-                                class="inline-flex items-baseline text-[1.3125rem] leading-none tracking-[-0.03em]"
+                                class="inline-flex items-baseline text-xl leading-none tracking-[-0.03em]"
                             >
                                 <span
-                                    class="font-extrabold text-[var(--om-navy)]"
+                                    class="font-semibold text-om-navy"
                                     >Ocean</span
-                                ><span class="font-medium text-zinc-500"
+                                ><span class="font-medium text-muted-foreground"
                                     >Mall</span
                                 >
                             </span>
                             <span
-                                class="mt-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase"
+                                class="mt-1 text-xs text-muted-foreground"
                             >
-                                Belanja Lebih Luas
+                                Belanja lebih luas
                             </span>
                         </div>
                     </Link>
                     <p
-                        class="mt-4 max-w-xs text-sm leading-6 text-muted-foreground"
+                        class="mt-4 max-w-xs text-sm text-muted-foreground"
                     >
                         Belanja gadget & lifestyle terpercaya. Produk original,
                         pengiriman ke seluruh Indonesia, pembayaran aman.
                     </p>
-                    <p class="mt-5 text-sm text-foreground">
-                        Pengiriman ke
-                        <span class="font-semibold text-[var(--om-navy)]"
-                            >seluruh Indonesia</span
-                        >
-                    </p>
 
                     <div v-if="hasMobileApps" class="mt-6">
-                        <p class="text-xs font-semibold text-foreground">
-                            Unduh Aplikasi
+                        <p class="text-xs font-medium text-foreground">
+                            Unduh aplikasi
                         </p>
-                        <div class="mt-2.5 flex flex-wrap items-center gap-2.5">
+                        <div class="mt-2.5 flex flex-wrap items-center gap-3">
                             <a
                                 v-if="mobileApps?.play_store"
                                 :href="mobileApps.play_store"
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 aria-label="Dapatkan OceanMall di Google Play"
-                                class="inline-block rounded-[6px] transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+                                class="inline-block rounded-md transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
                             >
                                 <img
                                     src="/images/badges/google-play.svg"
@@ -137,7 +131,7 @@ const trustPoints = [
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 aria-label="Download OceanMall di App Store"
-                                class="inline-block rounded-[6px] transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+                                class="inline-block rounded-md transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
                             >
                                 <img
                                     src="/images/badges/app-store.svg"
@@ -151,21 +145,21 @@ const trustPoints = [
                 </div>
                 <div class="space-y-8">
                     <div>
-                        <h3 class="text-sm font-bold text-foreground">
+                        <h3 class="text-sm font-semibold text-foreground">
                             Belanja
                         </h3>
-                        <ul role="list" class="mt-4 space-y-2.5">
+                        <ul role="list" class="mt-4 space-y-3">
                             <li>
                                 <Link
                                     :href="shop.index.url()"
-                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
+                                    class="text-sm text-muted-foreground hover:text-om-navy"
                                     >Semua produk</Link
                                 >
                             </li>
                             <li>
                                 <Link
                                     :href="shop.categories.url()"
-                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
+                                    class="text-sm text-muted-foreground hover:text-om-navy"
                                     >Kategori</Link
                                 >
                             </li>
@@ -173,36 +167,36 @@ const trustPoints = [
                     </div>
 
                     <div v-if="legal">
-                        <h3 class="text-sm font-bold text-foreground">
+                        <h3 class="text-sm font-semibold text-foreground">
                             Informasi
                         </h3>
-                        <ul role="list" class="mt-4 space-y-2.5">
+                        <ul role="list" class="mt-4 space-y-3">
                             <li>
                                 <a
                                     :href="legal.terms"
-                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
-                                    >Syarat &amp; Ketentuan</a
+                                    class="text-sm text-muted-foreground hover:text-om-navy"
+                                    >Syarat &amp; ketentuan</a
                                 >
                             </li>
                             <li>
                                 <a
                                     :href="legal.privacy"
-                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
-                                    >Kebijakan Privasi</a
+                                    class="text-sm text-muted-foreground hover:text-om-navy"
+                                    >Kebijakan privasi</a
                                 >
                             </li>
                             <li>
                                 <a
                                     :href="legal.returns"
-                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
-                                    >Kebijakan Pengembalian</a
+                                    class="text-sm text-muted-foreground hover:text-om-navy"
+                                    >Kebijakan pengembalian</a
                                 >
                             </li>
                             <li>
                                 <a
                                     :href="legal.support"
-                                    class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
-                                    >Bantuan &amp; Kontak</a
+                                    class="text-sm text-muted-foreground hover:text-om-navy"
+                                    >Bantuan &amp; kontak</a
                                 >
                             </li>
                         </ul>
@@ -210,8 +204,8 @@ const trustPoints = [
                 </div>
 
                 <div v-if="footerCategories.length">
-                    <h3 class="text-sm font-bold text-foreground">Kategori</h3>
-                    <ul role="list" class="mt-4 space-y-2.5">
+                    <h3 class="text-sm font-semibold text-foreground">Kategori</h3>
+                    <ul role="list" class="mt-4 space-y-3">
                         <li
                             v-for="category in footerCategories"
                             :key="category.id"
@@ -222,7 +216,7 @@ const trustPoints = [
                                         category: category.slug,
                                     })
                                 "
-                                class="text-sm text-muted-foreground hover:text-[var(--om-navy)]"
+                                class="text-sm text-muted-foreground hover:text-om-navy"
                             >
                                 {{ category.name }}
                             </Link>
@@ -233,14 +227,14 @@ const trustPoints = [
                 <!-- Commerce logos -->
                 <div
                     v-if="paymentMethods.length || shippingCouriers.length"
-                    class="space-y-7"
+                    class="space-y-8"
                 >
                     <div v-if="paymentMethods.length">
-                        <h3 class="text-sm font-bold text-foreground">
-                            Metode Pembayaran
+                        <h3 class="text-sm font-semibold text-foreground">
+                            Metode pembayaran
                         </h3>
                         <ul
-                            class="mt-3 flex flex-wrap items-center gap-x-3.5 gap-y-3"
+                            class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3"
                         >
                             <li
                                 v-for="method in paymentMethods"
@@ -257,7 +251,7 @@ const trustPoints = [
                                 />
                                 <span
                                     v-else
-                                    class="text-xs font-semibold text-foreground"
+                                    class="text-xs font-medium text-foreground"
                                 >
                                     {{ method.title }}
                                 </span>
@@ -266,8 +260,8 @@ const trustPoints = [
                     </div>
 
                     <div v-if="shippingCouriers.length">
-                        <h3 class="text-sm font-bold text-foreground">
-                            Jasa Pengiriman
+                        <h3 class="text-sm font-semibold text-foreground">
+                            Jasa pengiriman
                         </h3>
                         <ul
                             class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3"
@@ -287,7 +281,7 @@ const trustPoints = [
                                 />
                                 <span
                                     v-else
-                                    class="text-xs font-semibold text-foreground"
+                                    class="text-xs font-medium text-foreground"
                                 >
                                     {{ courier.label }}
                                 </span>
@@ -304,7 +298,7 @@ const trustPoints = [
                     <p>© {{ currentYear }} OceanMall. Hak cipta dilindungi.</p>
                     <address v-if="seller" class="text-xs not-italic">
                         Penjual:
-                        <span class="font-semibold text-foreground">{{
+                        <span class="font-medium text-foreground">{{
                             seller.legal_name ?? seller.name
                         }}</span>
                         <template v-if="seller.address">
@@ -325,7 +319,7 @@ const trustPoints = [
                     >
                         <component
                             :is="point.icon"
-                            class="size-3.5 shrink-0 text-[var(--om-navy)]"
+                            class="size-3.5 shrink-0 text-om-navy"
                             aria-hidden="true"
                         />
                         <span>{{ point.label }}</span>

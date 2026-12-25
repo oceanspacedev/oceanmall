@@ -40,7 +40,7 @@ export function PasswordChecklist({ value, extra }: { value: string; extra?: Che
           </View>
           <Text
             accessible={false}
-            className={cn('text-[12px]', row.met ? 'text-om-success' : 'text-muted-foreground')}>
+            className={cn('text-xs', row.met ? 'text-om-success' : 'text-muted-foreground')}>
             {row.label}
           </Text>
         </View>

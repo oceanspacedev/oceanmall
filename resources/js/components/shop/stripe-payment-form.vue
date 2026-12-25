@@ -45,7 +45,7 @@ async function pay(): Promise<void> {
                         >Total {{ totalTaxLabel }}</span
                     >
                     <span
-                        class="text-[20px] font-semibold text-[var(--om-navy)] tabular-nums"
+                        class="text-xl font-medium text-om-navy tabular-nums"
                         >{{ formatMoney(total, currency) }}</span
                     >
                 </div>
@@ -62,7 +62,7 @@ async function pay(): Promise<void> {
             <p
                 class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
             >
-                <ShieldCheck class="size-3.5 stroke-[1.5]" aria-hidden="true" />
+                <ShieldCheck class="size-3.5" aria-hidden="true" />
                 Transaksi aman dan terenkripsi
             </p>
         </div>

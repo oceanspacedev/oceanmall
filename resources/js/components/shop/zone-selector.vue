@@ -74,7 +74,7 @@ function select(country: CountryByZoneData): void {
             <span class="truncate">
                 <template v-if="zone">
                     Dikirim ke
-                    <span class="font-semibold underline underline-offset-2">{{
+                    <span class="font-medium underline underline-offset-2">{{
                         zone.country_name
                     }}</span>
                 </template>
@@ -86,7 +86,7 @@ function select(country: CountryByZoneData): void {
             <p class="text-sm/5 text-muted-foreground">Dikirim ke:</p>
             <button
                 type="button"
-                class="group ml-4 flex items-center font-medium hover:text-[var(--om-navy)]"
+                class="group ml-4 flex items-center font-medium hover:text-om-navy"
                 @click="open = true"
             >
                 <img
@@ -109,7 +109,7 @@ function select(country: CountryByZoneData): void {
                     class="gap-0 rounded-md border-border bg-card py-0 text-card-foreground shadow-none"
                 >
                     <CardHeader class="gap-2 p-4 pb-0">
-                        <DialogTitle class="text-lg leading-none font-semibold">
+                        <DialogTitle class="text-base leading-none font-medium">
                             Pilih negara
                         </DialogTitle>
 
@@ -118,7 +118,7 @@ function select(country: CountryByZoneData): void {
                             class="text-sm text-muted-foreground"
                         >
                             Saat ini dikirim ke:
-                            <span class="font-semibold text-[var(--om-navy)]">{{
+                            <span class="font-medium text-om-navy">{{
                                 zone.country_name
                             }}</span>
                         </DialogDescription>
@@ -140,7 +140,7 @@ function select(country: CountryByZoneData): void {
                                 class="py-4 first:pt-0 last:pb-0"
                             >
                                 <h4
-                                    class="text-sm font-medium text-[var(--om-navy)]"
+                                    class="text-sm font-medium text-om-navy"
                                 >
                                     {{ zoneName }}
                                 </h4>
@@ -158,7 +158,7 @@ function select(country: CountryByZoneData): void {
                                                 'flex w-full items-center rounded-md px-3 py-2 text-sm transition',
                                                 zone?.country_code ===
                                                 country.countryCode
-                                                    ? 'bg-muted font-medium text-[var(--om-navy)]'
+                                                    ? 'bg-muted font-medium text-om-navy'
                                                     : 'text-muted-foreground hover:bg-accent',
                                             ]"
                                             @click="select(country)"

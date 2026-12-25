@@ -65,7 +65,7 @@ return;
             size="sm"
             :class="
                 cn(
-                    'h-9 min-w-[8.5rem] border-input bg-background text-[12px] font-medium shadow-none',
+                    'h-9 min-w-[8.5rem] border-input bg-background text-xs font-medium shadow-none',
                     triggerClass,
                     $props.class,
                 )

@@ -96,7 +96,7 @@ function formatDate(value: string | null): string {
             class="flex items-center justify-between gap-3 border-b border-border px-4 py-3.5"
         >
             <div>
-                <h3 class="text-sm font-semibold text-foreground">
+                <h3 class="text-sm font-medium text-foreground">
                     Pesanan terbaru
                 </h3>
                 <p class="text-xs text-muted-foreground">
@@ -122,7 +122,7 @@ function formatDate(value: string | null): string {
                 >
                     <span class="min-w-0 flex-1">
                         <span
-                            class="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-foreground"
+                            class="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground"
                         >
                             #{{ order.number }}
                             <OrderStatusBadge
@@ -130,7 +130,7 @@ function formatDate(value: string | null): string {
                             />
                         </span>
                         <span
-                            class="mt-0.5 block text-[12px] text-muted-foreground"
+                            class="mt-0.5 block text-xs text-muted-foreground"
                         >
                             {{ formatDate(order.created_at) }}
                             ·
@@ -179,13 +179,12 @@ function formatDate(value: string | null): string {
                     <component
                         :is="item.icon"
                         class="size-5"
-                        stroke-width="1.75"
                         aria-hidden="true"
                     />
                 </span>
                 <span class="min-w-0 flex-1">
                     <span
-                        class="block text-[13px] font-semibold text-foreground"
+                        class="block text-sm font-medium text-foreground"
                         >{{ item.label }}</span
                     >
                     <span class="mt-0.5 block text-sm text-muted-foreground">{{

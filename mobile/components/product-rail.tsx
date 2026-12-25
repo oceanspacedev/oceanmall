@@ -25,13 +25,13 @@ export function SectionHeader({
         <Text
           role="heading"
           aria-level={2}
-          className="shrink text-[15px] font-bold text-om-navy"
+          className="shrink text-base font-semibold text-foreground"
           numberOfLines={1}>
           {title}
         </Text>
         {badge ? (
-          <View className="rounded-full bg-om-sale-soft px-2 py-0.5">
-            <Text className="text-[11px] font-bold text-om-sale-text">{badge}</Text>
+          <View className="rounded-sm bg-om-sale-soft px-2 py-0.5">
+            <Text className="text-xs font-medium text-om-sale-text">{badge}</Text>
           </View>
         ) : null}
       </View>
@@ -42,7 +42,7 @@ export function SectionHeader({
             accessibilityLabel={`Lihat semua ${title}`}
             hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
             className="flex-row items-center active:opacity-70">
-            <Text className="text-[12px] font-semibold text-om-navy">Lihat semua</Text>
+            <Text className="text-sm font-medium text-om-navy">Lihat semua</Text>
             <Icon as={ChevronRight} size={14} className="text-om-navy" />
           </Pressable>
         </Link>
@@ -68,7 +68,7 @@ export function ProductRail({
   }
 
   return (
-    <View className="mb-5">
+    <View className="mb-6">
       <SectionHeader title={title} href={href} badge={badge} />
       <ScrollView
         horizontal

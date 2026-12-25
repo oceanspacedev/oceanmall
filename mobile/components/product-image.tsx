@@ -119,8 +119,7 @@ function Fallback({
       importantForAccessibility="no-hide-descendants"
       onLayout={onLayout}
       style={[StyleSheet.absoluteFill, styles.center]}>
-      {children ??
-        (size > 0 ? <Icon as={icon} size={size} color={COLORS.slate} strokeWidth={1.5} /> : null)}
+      {children ?? (size > 0 ? <Icon as={icon} size={size} color={COLORS.slate} /> : null)}
     </View>
   );
 }

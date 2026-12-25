@@ -24,7 +24,7 @@ export function OrderStepper({ steps }: { steps: OrderStep[] }) {
         <View className="size-5 items-center justify-center rounded-full bg-om-sale">
           <Icon as={X} size={12} color={COLORS.white} strokeWidth={3} />
         </View>
-        <Text className="text-[13px] font-bold text-om-sale-text">Dibatalkan</Text>
+        <Text className="text-sm font-semibold text-om-sale-text">Dibatalkan</Text>
       </View>
     );
   }
@@ -84,8 +84,8 @@ export function OrderStepper({ steps }: { steps: OrderStep[] }) {
               numberOfLines={1}
               maxFontSizeMultiplier={1.15}
               className={cn(
-                'mt-1.5 text-[10px]',
-                index === latest ? 'font-bold text-foreground' : 'text-muted-foreground'
+                'mt-1.5 text-xs',
+                index === latest ? 'font-semibold text-foreground' : 'text-muted-foreground'
               )}>
               {step.label}
             </Text>

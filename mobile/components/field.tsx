@@ -45,18 +45,18 @@ export function FieldFrame({
       <Text
         nativeID={labelId}
         accessibilityElementsHidden={Platform.OS === 'ios'}
-        className="mb-2 text-[13px] font-semibold text-foreground">
+        className="mb-2 text-sm font-medium text-foreground">
         {label}
       </Text>
       {children}
       <View accessibilityLiveRegion="polite">
         {error ? (
-          <View className="mt-1.5 flex-row items-start gap-1.5">
+          <View className="mt-1 flex-row items-start gap-1">
             <Icon as={CircleAlert} size={14} className="mt-0.5 text-om-sale-text" />
-            <Text className="flex-1 text-[12px] leading-4 text-om-sale-text">{error}</Text>
+            <Text className="flex-1 text-xs text-om-sale-text">{error}</Text>
           </View>
         ) : hint ? (
-          <Text className="mt-1.5 text-[12px] leading-4 text-muted-foreground">{hint}</Text>
+          <Text className="mt-1 text-xs text-muted-foreground">{hint}</Text>
         ) : null}
       </View>
     </View>
@@ -92,7 +92,7 @@ export function Field({
         invalid={Boolean(error)}
         {...inputA11yProps(label, labelId, error || hint)}
         {...(multiline ? { multiline: true, numberOfLines: 3, textAlignVertical: 'top' } : null)}
-        className={cn(multiline && 'h-auto min-h-[88px] py-2.5', className)}
+        className={cn(multiline && 'h-auto min-h-[88px] py-3', className)}
         {...props}
       />
     </FieldFrame>

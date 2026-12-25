@@ -73,7 +73,7 @@ onUnmounted(() => {
 
     <Container class="py-6 sm:py-10">
         <div class="hidden lg:block">
-            <h1 class="text-lg font-semibold tracking-tight text-foreground">
+            <h1 class="text-xl font-semibold text-foreground">
                 <template v-if="query">
                     Hasil pencarian untuk &ldquo;{{ query }}&rdquo;
                 </template>

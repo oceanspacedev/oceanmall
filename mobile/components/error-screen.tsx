@@ -30,18 +30,18 @@ export function ErrorScreen({ error, retry }: ErrorBoundaryProps) {
         <View className="h-24 w-24 items-center justify-center rounded-full bg-om-sale-soft">
           <Icon as={CircleAlert} size={40} className="text-om-sale" />
         </View>
-        <Text role="heading" aria-level={1} className="mt-6 text-center text-[18px] font-bold">
+        <Text role="heading" aria-level={1} className="mt-6 text-center text-xl font-semibold">
           Terjadi kesalahan
         </Text>
-        <Text className="mt-2 text-center text-[13px] text-muted-foreground">
+        <Text className="mt-2 text-center text-sm text-muted-foreground">
           Aplikasi mengalami gangguan. Coba buka lagi halaman ini.
         </Text>
         <Button className="mt-6 min-h-12 w-full max-w-xs rounded-sm" onPress={() => void retry()}>
-          <Text className="text-[15px] font-bold">Coba lagi</Text>
+          <Text className="text-base font-semibold">Coba lagi</Text>
         </Button>
         {__DEV__ ? (
           <View className="mt-6 w-full rounded-sm bg-om-surface p-3">
-            <Text className="font-mono text-[11px] text-muted-foreground">{error.message}</Text>
+            <Text className="font-mono text-xs text-muted-foreground">{error.message}</Text>
           </View>
         ) : null}
       </ScrollView>

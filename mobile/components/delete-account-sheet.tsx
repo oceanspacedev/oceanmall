@@ -121,7 +121,7 @@ export function DeleteAccountSheet({
               <Text
                 role="heading"
                 aria-level={2}
-                className="flex-1 text-[16px] font-semibold text-foreground">
+                className="flex-1 text-base font-medium text-foreground">
                 Hapus akun
               </Text>
               <Pressable
@@ -130,7 +130,7 @@ export function DeleteAccountSheet({
                 onPress={requestClose}
                 android_ripple={ripple.icon}
                 className="h-11 w-11 items-center justify-center active:opacity-70">
-                <Icon as={X} size={18} strokeWidth={1.6} className="text-muted-foreground" />
+                <Icon as={X} size={18} className="text-muted-foreground" />
               </Pressable>
             </View>
 
@@ -139,22 +139,22 @@ export function DeleteAccountSheet({
               keyboardShouldPersistTaps="handled"
               contentContainerClassName="px-4 py-4"
               showsVerticalScrollIndicator={false}>
-              <Text className="text-[13px] leading-5 text-foreground">
+              <Text className="text-sm text-foreground">
                 Akun langsung dihapus dan tidak bisa dikembalikan
               </Text>
 
               <View className="mt-3 gap-2.5 rounded-md border border-border bg-om-surface px-3.5 py-3">
                 <View>
-                  <Text className="text-[12px] font-medium text-foreground">Dihapus permanen</Text>
-                  <Text className="mt-0.5 text-[12px] leading-4 text-muted-foreground">
+                  <Text className="text-xs font-medium text-foreground">Dihapus permanen</Text>
+                  <Text className="mt-0.5 text-xs text-muted-foreground">
                     Data profil, alamat tersimpan, notifikasi, ulasan, keranjang, dan semua sesi
                     masuk di semua perangkat
                   </Text>
                 </View>
                 <View className="h-px bg-border" />
                 <View>
-                  <Text className="text-[12px] font-medium text-foreground">Tetap disimpan</Text>
-                  <Text className="mt-0.5 text-[12px] leading-4 text-muted-foreground">
+                  <Text className="text-xs font-medium text-foreground">Tetap disimpan</Text>
+                  <Text className="mt-0.5 text-xs text-muted-foreground">
                     Riwayat pesanan sebagai catatan transaksi, tidak lagi terhubung ke akun
                   </Text>
                 </View>
@@ -185,7 +185,7 @@ export function DeleteAccountSheet({
                   disabled={busy}
                   onPress={requestClose}
                   className="min-h-11 flex-1 rounded-md border-border">
-                  <Text className="text-[14px] font-medium text-foreground">Batal</Text>
+                  <Text className="text-sm font-medium text-foreground">Batal</Text>
                 </Button>
                 <Button
                   variant="destructive"
@@ -193,7 +193,7 @@ export function DeleteAccountSheet({
                   disabled={password.length === 0}
                   onPress={() => void confirm()}
                   className="min-h-11 flex-1 rounded-md">
-                  <Text className="text-[14px] font-medium">Hapus akun</Text>
+                  <Text className="text-sm font-medium">Hapus akun</Text>
                 </Button>
               </View>
             </View>

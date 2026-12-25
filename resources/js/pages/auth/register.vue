@@ -165,14 +165,14 @@ const canSubmit = computed(
 
         <p
             v-if="legal"
-            class="text-center text-[12px] leading-5 text-muted-foreground"
+            class="text-center text-xs leading-5 text-muted-foreground"
         >
             Dengan mendaftar, kamu menyetujui
-            <a :href="legal.terms" class="font-semibold text-[var(--om-navy)]"
+            <a :href="legal.terms" class="font-medium text-om-navy"
                 >Syarat &amp; Ketentuan</a
             >
             dan
-            <a :href="legal.privacy" class="font-semibold text-[var(--om-navy)]"
+            <a :href="legal.privacy" class="font-medium text-om-navy"
                 >Kebijakan Privasi</a
             >
             OceanMall.

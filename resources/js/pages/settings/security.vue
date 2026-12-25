@@ -64,7 +64,7 @@ onUnmounted(() => clearTwoFactorAuthData());
 
     <div class="flex flex-col gap-5">
         <div>
-            <h2 class="text-[13px] font-semibold text-foreground">
+            <h2 class="text-sm font-medium text-foreground">
                 Ubah password
             </h2>
             <p class="mt-1 text-sm text-muted-foreground">
@@ -134,7 +134,7 @@ onUnmounted(() => clearTwoFactorAuthData());
         <Separator />
 
         <div>
-            <h2 class="text-[13px] font-semibold text-foreground">
+            <h2 class="text-sm font-medium text-foreground">
                 Autentikasi dua faktor
             </h2>
             <p class="mt-1 text-sm text-muted-foreground">
@@ -143,7 +143,7 @@ onUnmounted(() => clearTwoFactorAuthData());
         </div>
 
         <div v-if="!twoFactorEnabled" class="flex flex-col items-start gap-3">
-            <p class="text-sm leading-5 text-muted-foreground">
+            <p class="text-sm text-muted-foreground">
                 Setelah diaktifkan, kamu akan diminta kode dari aplikasi
                 autentikator di HP saat login.
             </p>
@@ -174,7 +174,7 @@ onUnmounted(() => clearTwoFactorAuthData());
         </div>
 
         <div v-else class="flex flex-col items-start gap-3">
-            <p class="text-sm leading-5 text-muted-foreground">
+            <p class="text-sm text-muted-foreground">
                 2FA aktif. Saat login, masukkan kode dari aplikasi autentikator.
             </p>
 
@@ -182,7 +182,7 @@ onUnmounted(() => clearTwoFactorAuthData());
                 <Button
                     type="submit"
                     variant="destructive"
-                    class="h-10 px-4 text-[13px] font-semibold"
+                    class="h-10 px-4 text-sm font-medium"
                     :disabled="processing"
                 >
                     Nonaktifkan 2FA

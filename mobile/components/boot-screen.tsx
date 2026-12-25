@@ -36,7 +36,7 @@ export function BootScreen() {
         className="absolute inset-x-0 items-center"
         style={{ top: '50%', marginTop: SPINNER_OFFSET }}>
         <ActivityIndicator color={COLORS.white} />
-        <Text className="mt-3 text-[13px] text-white/70" maxFontSizeMultiplier={1.2}>
+        <Text className="mt-3 text-sm text-white/70" maxFontSizeMultiplier={1.2}>
           Menyiapkan OceanMall…
         </Text>
       </View>

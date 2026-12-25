@@ -29,7 +29,7 @@ function productLabel(count: number): string {
 
     <Container class="pt-4 pb-8 lg:pt-6">
         <h1
-            class="mb-1 hidden text-lg font-semibold tracking-tight text-foreground lg:block"
+            class="mb-1 hidden text-xl font-semibold text-foreground lg:block"
         >
             Kategori
         </h1>
@@ -76,7 +76,7 @@ function productLabel(count: number): string {
                     </div>
                     <div class="px-2.5 py-2">
                         <h3
-                            class="line-clamp-1 text-[13px] font-semibold text-foreground"
+                            class="line-clamp-1 text-sm font-medium text-foreground"
                         >
                             {{ category.name }}
                         </h3>

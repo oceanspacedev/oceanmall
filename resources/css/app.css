@@ -11,17 +11,20 @@
 
 @theme inline {
     --font-sans:
-        Instrument Sans, ui-sans-serif, system-ui, sans-serif,
+        'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif,
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
 
-    --font-heading:
-        Figtree, ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
-        'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    /* Tab bar labels and count badges only; everything else starts at text-xs. */
+    --text-2xs: 0.6875rem;
+    --text-2xs--line-height: 0.875rem;
 
+    /* Radius: marks and badges sm (4), controls and pictures md (8), cards lg (12), banners xl (16). */
+
+    --radius-sm: calc(var(--radius) - 8px);
+    --radius-md: calc(var(--radius) - 4px);
     --radius-lg: var(--radius);
-    --radius-md: calc(var(--radius) - 2px);
-    --radius-sm: calc(var(--radius) - 4px);
+    --radius-xl: calc(var(--radius) + 4px);
 
     --color-background: var(--background);
     --color-foreground: var(--foreground);
@@ -50,6 +53,20 @@
     --color-border: var(--border);
     --color-input: var(--input);
     --color-ring: var(--ring);
+
+    --color-om-navy: var(--om-navy);
+    --color-om-navy-hover: var(--om-navy-hover);
+    --color-om-navy-soft: var(--om-navy-soft);
+    --color-om-disabled: var(--om-disabled);
+    --color-om-sale: var(--om-sale);
+    --color-om-sale-text: var(--om-sale-text);
+    --color-om-sale-soft: var(--om-sale-soft);
+    --color-om-success: var(--om-success);
+    --color-om-success-soft: var(--om-success-soft);
+    --color-om-warning: var(--om-warning);
+    --color-om-warning-soft: var(--om-warning-soft);
+    --color-om-star: var(--om-star);
+    --color-om-star-empty: var(--om-star-empty);
 
     --color-chart-1: var(--chart-1);
     --color-chart-2: var(--chart-2);
@@ -85,42 +102,55 @@
     }
 }
 
-@layer utilities {
-    body,
-    html {
-        --font-sans:
-            'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
-            'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-            'Noto Color Emoji';
-    }
-}
-
 :root {
+    /*
+     * OceanMall: navy ink on white paper, like a receipt. Same values as the
+     * app (mobile/global.css); change both.
+     */
+    --om-navy: #0a2a6b;
+    --om-navy-hover: #0b3a8f;
+    --om-navy-soft: #eef2fb;
+    --om-disabled: #d8dce6;
+    --om-sale: #e11d48; /* fills */
+    --om-sale-text: #be123c; /* text on white or sale-soft */
+    --om-sale-soft: #fff1f3;
+    --om-success: #047857;
+    --om-success-soft: #ecfdf5;
+    --om-warning: #b45309;
+    --om-warning-soft: #fffbeb;
+    --om-star: #f5a300;
+    --om-star-empty: #d9dce3;
+
+    --om-chrome-height: 3.75rem; /* header and tab bar */
+    --om-header-height: var(--om-chrome-height);
+    --om-bottom-nav-height: var(--om-chrome-height);
+    --om-control-height: 2.75rem; /* inputs and page buttons */
+
     --background: hsl(0 0% 100%);
-    --foreground: hsl(0 0% 3.9%);
+    --foreground: hsl(221 39% 11%);
     --card: hsl(0 0% 100%);
-    --card-foreground: hsl(0 0% 3.9%);
+    --card-foreground: hsl(221 39% 11%);
     --popover: hsl(0 0% 100%);
-    --popover-foreground: hsl(0 0% 3.9%);
-    --primary: hsl(0 0% 9%);
-    --primary-foreground: hsl(0 0% 98%);
-    --secondary: hsl(0 0% 92.1%);
-    --secondary-foreground: hsl(0 0% 9%);
-    --muted: hsl(0 0% 96.1%);
-    --muted-foreground: hsl(0 0% 45.1%);
-    --accent: hsl(0 0% 96.1%);
-    --accent-foreground: hsl(0 0% 9%);
-    --destructive: hsl(0 84.2% 60.2%);
-    --destructive-foreground: hsl(0 0% 98%);
-    --border: hsl(0 0% 92.8%);
-    --input: hsl(0 0% 89.8%);
-    --ring: hsl(0 0% 3.9%);
+    --popover-foreground: hsl(221 39% 11%);
+    --primary: var(--om-navy);
+    --primary-foreground: hsl(0 0% 100%);
+    --secondary: hsl(220 16% 96%);
+    --secondary-foreground: hsl(221 39% 11%);
+    --muted: hsl(220 16% 96%);
+    --muted-foreground: hsl(220 9% 42%);
+    --accent: hsl(221 38% 95%);
+    --accent-foreground: var(--om-navy);
+    --destructive: var(--om-sale-text);
+    --destructive-foreground: hsl(0 0% 100%);
+    --border: hsl(220 14% 91%);
+    --input: hsl(220 13% 85%);
+    --ring: var(--om-navy);
     --chart-1: hsl(12 76% 61%);
     --chart-2: hsl(173 58% 39%);
     --chart-3: hsl(197 37% 24%);
     --chart-4: hsl(43 74% 66%);
     --chart-5: hsl(27 87% 67%);
-    --radius: 0.5rem;
+    --radius: 0.75rem;
     --sidebar-background: hsl(0 0% 98%);
     --sidebar-foreground: hsl(240 5.3% 26.1%);
     --sidebar-primary: hsl(0 0% 10%);
@@ -177,142 +207,26 @@
     }
 }
 
-/* OceanMall storefront — locked design tokens (cart/login as source of truth) */
-.storefront {
-    /* Brand */
-    --om-navy: #0a2a6b;
-    --om-navy-hover: #0b3a8f;
-    --om-disabled: #d8dce6;
-    --om-sale: #e11d48;
-    --om-sale-soft: #fff1f3;
-    --om-success: #047857;
-    --om-success-soft: #ecfdf5;
-    --om-warning: #b45309;
-    --om-warning-soft: #fffbeb;
+@layer components {
+    /* One stroke for every icon, whatever its size. */
+    .lucide {
+        stroke-width: 1.75;
+    }
 
-    /* Chrome — header & bottom nav same weight */
-    --om-chrome-height: 3.75rem; /* 60px */
-    --om-header-height: var(--om-chrome-height);
-    --om-bottom-nav-height: var(--om-chrome-height);
+    .om-page-title {
+        @apply text-base font-semibold text-foreground;
+    }
 
-    /* Controls */
-    --om-control-height: 2.75rem; /* 44px */
-    --om-radius: 0.375rem; /* ~6px */
+    .om-action-primary {
+        @apply text-sm font-medium text-om-navy;
+    }
 
-    /* Type scale */
-    --om-text-title: 0.9375rem; /* 15px */
-    --om-text-body: 0.8125rem; /* 13px */
-    --om-text-meta: 0.75rem; /* 12px */
-    --om-text-nav: 0.6875rem; /* 11px */
-    --om-text-micro: 0.625rem; /* 10px */
+    .om-action-muted {
+        @apply text-sm font-medium text-muted-foreground;
+    }
 
-    --font-sans:
-        'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif,
-        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-        'Noto Color Emoji';
-    --font-heading:
-        'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif,
-        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-        'Noto Color Emoji';
-    --primary: var(--om-navy);
-    --primary-foreground: #ffffff;
-    --ring: var(--om-navy);
-    --accent: #eef1f7;
-    --accent-foreground: var(--om-navy);
-    --destructive: var(--om-sale);
-    --radius: var(--om-radius);
-    color: #18181b;
-    background-color: #ffffff;
-}
-
-.storefront .dark,
-.dark .storefront {
-    --primary: var(--om-navy);
-    --primary-foreground: #ffffff;
-    --ring: var(--om-navy);
-    --accent: #eef1f7;
-    --accent-foreground: var(--om-navy);
-}
-
-.storefront-heading {
-    color: var(--om-navy);
-}
-
-.dark .storefront-heading {
-    color: var(--om-navy);
-}
-
-.storefront-price {
-    color: var(--om-navy);
-    font-weight: 700;
-}
-
-.dark .storefront-price {
-    color: var(--om-navy);
-}
-
-/* Shared primitives */
-.om-page-title {
-    font-size: var(--om-text-title);
-    font-weight: 700;
-    color: var(--om-navy);
-    line-height: 1.2;
-}
-
-.om-action-primary {
-    font-size: var(--om-text-body);
-    font-weight: 700;
-    color: var(--om-navy);
-    line-height: 1;
-}
-
-.om-action-muted {
-    font-size: var(--om-text-body);
-    font-weight: 600;
-    color: #71717a;
-    line-height: 1;
-}
-
-.om-control {
-    height: var(--om-control-height);
-    border-radius: var(--om-radius);
-    font-size: var(--om-text-body);
-}
-
-.om-btn-primary {
-    height: var(--om-control-height);
-    border-radius: var(--om-radius);
-    background: var(--om-navy);
-    color: #fff;
-    font-size: var(--om-text-body);
-    font-weight: 700;
-}
-
-.om-btn-primary:disabled,
-.om-btn-primary[disabled] {
-    background: var(--om-disabled);
-    color: #fff;
-    cursor: not-allowed;
-}
-
-.om-btn-outline {
-    height: var(--om-control-height);
-    border-radius: var(--om-radius);
-    border: 1px solid var(--om-navy);
-    color: var(--om-navy);
-    font-size: var(--om-text-body);
-    font-weight: 600;
-    background: #fff;
-}
-
-.om-label {
-    display: block;
-    font-size: var(--om-text-meta);
-    font-weight: 600;
-    color: #27272a;
-}
-
-.om-meta {
-    font-size: var(--om-text-meta);
-    color: #71717a;
+    /* The receipt line: a dashed rule above the amount to pay, and nowhere else. */
+    .om-receipt-total {
+        @apply border-t border-dashed border-input pt-3;
+    }
 }

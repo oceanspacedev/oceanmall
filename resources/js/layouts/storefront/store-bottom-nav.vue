@@ -70,7 +70,7 @@ function itemClass(key: string): string {
 
     return [
         'flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1',
-        on ? 'text-[var(--om-navy)]' : 'text-muted-foreground',
+        on ? 'text-om-navy' : 'text-muted-foreground',
     ].join(' ');
 }
 </script>
@@ -86,72 +86,58 @@ function itemClass(key: string): string {
             :style="{ height: 'var(--om-bottom-nav-height)' }"
         >
             <Link :href="home.url()" :class="itemClass('home')">
-                <Home class="size-6" stroke-width="1.75" aria-hidden="true" />
+                <Home class="size-5" aria-hidden="true" />
                 <span
-                    class="leading-none font-semibold"
-                    :style="{ fontSize: 'var(--om-text-nav)' }"
-                    >Beranda</span
+                    class="text-2xs font-medium">Beranda</span
                 >
             </Link>
 
             <Link :href="categories.url()" :class="itemClass('categories')">
                 <Grid2x2
-                    class="size-6"
-                    stroke-width="1.75"
+                    class="size-5"
                     aria-hidden="true"
                 />
                 <span
-                    class="leading-none font-semibold"
-                    :style="{ fontSize: 'var(--om-text-nav)' }"
-                    >Kategori</span
+                    class="text-2xs font-medium">Kategori</span
                 >
             </Link>
 
             <Link :href="shopIndex.url()" :class="itemClass('shop')">
                 <ShoppingBag
-                    class="size-6"
-                    stroke-width="1.75"
+                    class="size-5"
                     aria-hidden="true"
                 />
                 <span
-                    class="leading-none font-semibold"
-                    :style="{ fontSize: 'var(--om-text-nav)' }"
-                    >Belanja</span
+                    class="text-2xs font-medium">Belanja</span
                 >
             </Link>
 
             <Link :href="cart.url()" :class="itemClass('cart')">
                 <span class="relative">
                     <ShoppingCart
-                        class="size-6"
-                        stroke-width="1.75"
+                        class="size-5"
                         aria-hidden="true"
                     />
                     <Badge
                         v-if="cartCount > 0"
                         variant="count"
-                        class="absolute -top-1.5 -right-2.5"
+                        class="absolute -top-2 -right-2.5"
                     >
                         {{ cartCount > 99 ? '99+' : cartCount }}
                     </Badge>
                 </span>
                 <span
-                    class="leading-none font-semibold"
-                    :style="{ fontSize: 'var(--om-text-nav)' }"
-                    >Keranjang</span
+                    class="text-2xs font-medium">Keranjang</span
                 >
             </Link>
 
             <Link :href="accountHref" :class="itemClass('account')">
                 <UserRound
-                    class="size-6"
-                    stroke-width="1.75"
+                    class="size-5"
                     aria-hidden="true"
                 />
                 <span
-                    class="leading-none font-semibold"
-                    :style="{ fontSize: 'var(--om-text-nav)' }"
-                    >Akun</span
+                    class="text-2xs font-medium">Akun</span
                 >
             </Link>
         </div>

@@ -112,19 +112,19 @@ export function EmptyState({
         textBreakStrategy="balanced"
         className={cn(
           'text-center font-semibold text-foreground',
-          compact ? 'text-[16px] leading-[22px]' : 'text-[20px] leading-[26px]'
+          compact ? 'text-base' : 'text-xl'
         )}>
         {title}
       </Text>
       <Text
         textBreakStrategy="balanced"
-        className="mt-2 max-w-[280px] text-center text-[14px] leading-[21px] text-muted-foreground">
+        className="mt-2 max-w-[280px] text-center text-sm text-muted-foreground">
         {message}
       </Text>
 
       {actionLabel && onAction ? (
-        <Button className="mt-6 min-h-11 w-[216px] max-w-full rounded-md" onPress={onAction}>
-          <Text className="shrink text-center text-[14px] font-medium">{actionLabel}</Text>
+        <Button className="mt-6 max-w-full" onPress={onAction}>
+          <Text className="shrink text-center text-sm font-medium">{actionLabel}</Text>
         </Button>
       ) : null}
       {secondaryLabel && onSecondary ? (
@@ -132,7 +132,7 @@ export function EmptyState({
           accessibilityRole="button"
           onPress={onSecondary}
           className="mt-2 min-h-11 items-center justify-center px-4 active:opacity-60">
-          <Text className="text-center text-[14px] font-bold text-om-navy">{secondaryLabel}</Text>
+          <Text className="text-center text-sm font-medium text-om-navy">{secondaryLabel}</Text>
         </Pressable>
       ) : null}
       {children}

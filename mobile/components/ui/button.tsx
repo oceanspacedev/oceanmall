@@ -10,7 +10,7 @@ const buttonVariants = cva(
   cn(
     'group shrink-0 flex-row items-center justify-center gap-2 overflow-hidden rounded-md',
     Platform.select({
-      web: "aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive whitespace-nowrap outline-none transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+      web: "aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive whitespace-nowrap outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
     })
   ),
   {
@@ -27,7 +27,7 @@ const buttonVariants = cva(
           })
         ),
         outline: cn(
-          'border border-border bg-background active:bg-accent',
+          'border border-input bg-background active:bg-accent',
           Platform.select({
             web: 'hover:bg-accent',
           })
@@ -41,9 +41,9 @@ const buttonVariants = cva(
       },
       // Minimum heights, so large system text grows the button instead of clipping its label.
       size: {
-        default: cn('min-h-11 px-4 py-2', Platform.select({ web: 'has-[>svg]:px-3' })),
-        sm: cn('min-h-9 gap-1.5 rounded-md px-3', Platform.select({ web: 'has-[>svg]:px-2.5' })),
-        lg: cn('min-h-12 rounded-md px-6', Platform.select({ web: 'has-[>svg]:px-4' })),
+        default: cn('min-h-11 px-4 py-2'),
+        sm: cn('min-h-9 gap-2 rounded-md px-3'),
+        lg: cn('min-h-12 rounded-md px-5'),
         icon: 'h-10 w-10',
       },
     },

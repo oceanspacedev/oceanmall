@@ -199,13 +199,11 @@ function BannerCarousel({ collections }: { collections: Collection[] }) {
               />
               {/* Extra bottom padding keeps the title clear of the dots. */}
               <View className="absolute inset-x-0 bottom-0 bg-black/40 px-4 pb-6 pt-2.5">
-                <Text className="text-[17px] font-semibold text-white" numberOfLines={1}>
+                <Text className="text-base font-medium text-white" numberOfLines={1}>
                   {collection.name}
                 </Text>
                 {collection.products_count ? (
-                  <Text className="text-[12px] text-white/90">
-                    {collection.products_count} produk
-                  </Text>
+                  <Text className="text-xs text-white/90">{collection.products_count} produk</Text>
                 ) : null}
               </View>
             </PressableScale>
@@ -252,19 +250,19 @@ function CategoryGrid({ categories }: { categories: Category[] }) {
                   height={32}
                   contentFit="contain"
                   fallback={
-                    <Text className="text-[14px] font-bold text-om-navy">
+                    <Text className="text-sm font-semibold text-om-navy">
                       {initials(category.name)}
                     </Text>
                   }
                 />
               ) : (
-                <Text className="text-[14px] font-bold text-om-navy">
+                <Text className="text-sm font-semibold text-om-navy">
                   {initials(category.name)}
                 </Text>
               )}
             </View>
             <Text
-              className="mt-1.5 px-0.5 text-center text-[12px] font-medium leading-4"
+              className="mt-1.5 px-0.5 text-center text-xs font-medium"
               numberOfLines={2}
               style={{ minHeight: 32 }}>
               {category.name}
@@ -279,7 +277,7 @@ function CategoryGrid({ categories }: { categories: Category[] }) {
               <Icon as={Grid3x3} size={24} color={COLORS.navy} />
             </View>
             <Text
-              className="mt-1.5 px-0.5 text-center text-[12px] font-medium leading-4"
+              className="mt-1.5 px-0.5 text-center text-xs font-medium"
               numberOfLines={2}
               style={{ minHeight: 32 }}>
               Lainnya
@@ -316,16 +314,16 @@ function BrandRail({ brands }: { brands: Brand[] }) {
                     height={36}
                     contentFit="contain"
                     fallback={
-                      <Text className="text-[12px] font-bold text-om-navy">
+                      <Text className="text-xs font-semibold text-om-navy">
                         {initials(brand.name)}
                       </Text>
                     }
                   />
                 ) : (
-                  <Text className="text-[12px] font-bold text-om-navy">{initials(brand.name)}</Text>
+                  <Text className="text-xs font-semibold text-om-navy">{initials(brand.name)}</Text>
                 )}
               </View>
-              <Text className="text-center text-[11px] text-muted-foreground" numberOfLines={1}>
+              <Text className="text-center text-xs text-muted-foreground" numberOfLines={1}>
                 {brand.name}
               </Text>
             </PressableScale>

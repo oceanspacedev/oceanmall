@@ -39,12 +39,12 @@ function onUpdate(value: unknown): void {
 </script>
 
 <template>
-    <div class="flex flex-col gap-1.5">
+    <div class="flex flex-col gap-2">
         <div class="flex items-center gap-1">
             <Label :for="id">{{ label }}</Label>
             <span
                 v-if="required"
-                class="text-sm leading-none text-red-500"
+                class="text-sm leading-none text-om-sale-text"
                 aria-hidden="true"
                 >*</span
             >
@@ -57,7 +57,7 @@ function onUpdate(value: unknown): void {
                 :id="id"
                 :class="
                     cn(
-                        'h-[var(--om-control-height)] w-full text-[13px] shadow-none data-[size=default]:h-[var(--om-control-height)]',
+                        'h-11 w-full data-[size=default]:h-11',
                         !selected && 'text-muted-foreground',
                         props.class,
                     )
@@ -66,7 +66,7 @@ function onUpdate(value: unknown): void {
             >
                 <SelectValue :placeholder="placeholder ?? 'Pilih'" />
             </SelectTrigger>
-            <SelectContent class="storefront">
+            <SelectContent >
                 <SelectGroup>
                     <SelectItem
                         v-for="option in options"

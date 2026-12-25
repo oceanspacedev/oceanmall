@@ -60,11 +60,11 @@ export function AuthShell({
           <Text
             role="heading"
             aria-level={1}
-            className="text-[22px] font-bold leading-7 text-om-navy">
+            className="text-2xl font-semibold leading-7 text-om-navy">
             {title}
           </Text>
           {subtitle ? (
-            <Text className="mt-1.5 text-[14px] leading-5 text-muted-foreground">{subtitle}</Text>
+            <Text className="mt-1.5 text-sm text-muted-foreground">{subtitle}</Text>
           ) : null}
         </View>
         {children}

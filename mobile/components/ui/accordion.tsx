@@ -91,7 +91,7 @@ function AccordionTrigger({
               'min-h-11 flex-row items-center justify-between gap-4 rounded-md py-3 disabled:opacity-50',
               Platform.select({
                 native: 'active:opacity-70',
-                web: 'flex flex-1 outline-none transition-all hover:underline focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none [&[data-state=open]>svg]:rotate-180',
+                web: 'flex flex-1 outline-none transition-colors hover:underline focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none [&[data-state=open]>svg]:rotate-180',
               }),
               className
             )}>

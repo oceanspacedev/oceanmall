@@ -7,10 +7,12 @@ namespace App\Support;
 use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Models\OrderShipment;
 use App\Models\OrderShipmentLine;
+use App\Models\ProductVariant;
 use App\Shipping\InventoryOrigins;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Collection;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Models\Inventory;
@@ -29,7 +31,7 @@ final class OrderShipmentOpsPresenter
     public function shipments(Order $order): array
     {
         $shipmentModels = OrderShipment::query()
-            ->with(['lines.purchasable', 'inventory', 'order.shippingAddress', 'order.customer'])
+            ->with(['lines.purchasable' => static fn (MorphTo $purchasable) => $purchasable->morphWith([ProductVariant::class => ['product']]), 'inventory', 'order.shippingAddress', 'order.customer'])
             ->where('order_id', $order->id)
             ->orderBy('id')
             ->get();
@@ -175,9 +177,11 @@ final class OrderShipmentOpsPresenter
 
                         return [
                             'id' => $line->id,
-                            'name' => $purchasable instanceof Model
-                                ? (string) ($purchasable->getAttribute('name') ?? class_basename($purchasable))
-                                : 'Item',
+                            'name' => match (true) {
+                                $purchasable instanceof ProductVariant && filled($purchasable->product?->name) => $purchasable->product->name.' / '.$purchasable->name,
+                                $purchasable instanceof Model => (string) ($purchasable->getAttribute('name') ?? class_basename($purchasable)),
+                                default => 'Item',
+                            },
                             'sku' => $purchasable instanceof Model
                                 ? (string) ($purchasable->getAttribute('sku') ?? '')
                                 : '',

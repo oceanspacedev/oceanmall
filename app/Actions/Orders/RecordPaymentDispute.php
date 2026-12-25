@@ -8,6 +8,7 @@ use App\Actions\Notify\NotifyOrderCustomer;
 use App\Enums\OrderNotificationType;
 use App\Models\OrderNote;
 use App\Models\PaymentDispute;
+use Illuminate\Support\Facades\DB;
 use Shopper\Core\Models\Order;
 use Throwable;
 
@@ -38,52 +39,65 @@ final readonly class RecordPaymentDispute
             : 'order-'.($order?->id ?? 'unknown').'-'.substr(sha1((string) json_encode($payload)), 0, 12);
 
         try {
-            // One payment, one dispute: a wrong amount reported again after the
-            // order was cancelled is the same money, perhaps already paid back.
-            $known = PaymentDispute::query()
-                ->where('driver', $driver)
-                ->where('reference', $normalizedReference)
-                ->oldest('id')
-                ->first();
+            $dispute = DB::transaction(static function () use ($order, $driver, $type, $normalizedReference, $amount, $expectedAmount, $currencyCode, $reason, $payload): PaymentDispute {
+                // Two callbacks of one payment may name it differently (a wrong
+                // amount, then paid after the cancel): the order row makes the
+                // second one wait and find the first.
+                if ($order instanceof Order) {
+                    Order::query()->whereKey($order->id)->lockForUpdate()->first();
+                }
 
-            if ($known instanceof PaymentDispute) {
-                return $known;
-            }
+                // One payment, one dispute: a wrong amount reported again after the
+                // order was cancelled is the same money, perhaps already paid back.
+                $known = PaymentDispute::query()
+                    ->where('driver', $driver)
+                    ->where('reference', $normalizedReference)
+                    ->oldest('id')
+                    ->first();
 
-            $dispute = PaymentDispute::query()->firstOrCreate(
-                [
-                    'driver' => $driver,
-                    'reference' => $normalizedReference,
-                    'type' => $type,
-                ],
-                [
-                    'order_id' => $order?->id,
-                    'status' => PaymentDispute::STATUS_OPEN,
-                    'amount' => $amount,
-                    'expected_amount' => $expectedAmount ?? ($order !== null ? (int) $order->price_amount : null),
-                    'currency_code' => $currencyCode ?? ($order?->currency_code ?: 'IDR'),
-                    'reason' => $reason,
-                    'provider_payload' => $payload,
-                ],
-            );
+                if ($known instanceof PaymentDispute) {
+                    return $known;
+                }
+
+                $dispute = PaymentDispute::query()->firstOrCreate(
+                    [
+                        'driver' => $driver,
+                        'reference' => $normalizedReference,
+                        'type' => $type,
+                    ],
+                    [
+                        'order_id' => $order?->id,
+                        'status' => PaymentDispute::STATUS_OPEN,
+                        'amount' => $amount,
+                        'expected_amount' => $expectedAmount ?? ($order !== null ? (int) $order->price_amount : null),
+                        'currency_code' => $currencyCode ?? ($order?->currency_code ?: 'IDR'),
+                        'reason' => $reason,
+                        'provider_payload' => $payload,
+                    ],
+                );
+
+                if ($dispute->wasRecentlyCreated && $order instanceof Order) {
+                    OrderNote::query()->create([
+                        'order_id' => $order->id,
+                        'type' => OrderNote::TYPE_AUDIT,
+                        'body' => sprintf(
+                            'Sengketa pembayaran terdeteksi [%s] (%s): ref %s.',
+                            $type,
+                            $driver,
+                            $normalizedReference,
+                        ),
+                        'metadata' => [
+                            'dispute_id' => $dispute->id,
+                            'type' => $type,
+                            'amount' => $amount,
+                        ],
+                    ]);
+                }
+
+                return $dispute;
+            });
 
             if ($dispute->wasRecentlyCreated && $order instanceof Order) {
-                OrderNote::query()->create([
-                    'order_id' => $order->id,
-                    'type' => OrderNote::TYPE_AUDIT,
-                    'body' => sprintf(
-                        'Sengketa pembayaran terdeteksi [%s] (%s): ref %s.',
-                        $type,
-                        $driver,
-                        $normalizedReference,
-                    ),
-                    'metadata' => [
-                        'dispute_id' => $dispute->id,
-                        'type' => $type,
-                        'amount' => $amount,
-                    ],
-                ]);
-
                 $this->tellCustomer($order, $dispute);
             }
 

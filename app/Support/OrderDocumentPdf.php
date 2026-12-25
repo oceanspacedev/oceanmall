@@ -7,6 +7,7 @@ namespace App\Support;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
 
 /**
@@ -73,7 +74,7 @@ final class OrderDocumentPdf
         $issuedAt = Carbon::parse($order->paid_at ?? $order->created_at ?? now())
             ->timezone('Asia/Jakarta')
             ->translatedFormat('d M Y H:i').' WIB';
-        $paymentStatus = strtoupper((string) ($order->payment_status?->value ?? $order->payment_status ?? 'PENDING'));
+        $paymentStatus = ($order->payment_status ?? PaymentStatus::Pending)->getLabel();
 
         $metaWidth = 220.0;
         $metaX = $right - $metaWidth;

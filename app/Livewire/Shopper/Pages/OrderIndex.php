@@ -8,6 +8,7 @@ use Filament\Actions\BulkAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Shopper\Core\Models\Contracts\Order;
 use Shopper\Livewire\Pages\Order\Index;
@@ -23,6 +24,21 @@ class OrderIndex extends Index
             $statusColumn
                 ->view('shopper.livewire.tables.cells.orders.status')
                 ->extraCellAttributes(['class' => 'whitespace-nowrap', 'style' => 'min-width: 12rem;']);
+        }
+
+        $customerColumn = $configured->getColumn('customer.first_name');
+        if ($customerColumn instanceof TextColumn) {
+            $customerColumn->searchable(query: static fn (Builder $query, string $search): Builder => $query->whereHas(
+                'customer',
+                static function (Builder $customer) use ($search): void {
+                    foreach (preg_split('/\s+/u', mb_strtolower(trim($search)), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+                        $customer->where(static fn (Builder $name): Builder => $name
+                            ->whereRaw('lower(first_name) like ?', ["%{$word}%"])
+                            ->orWhereRaw('lower(last_name) like ?', ["%{$word}%"])
+                            ->orWhereRaw('lower(email) like ?', ["%{$word}%"]));
+                    }
+                },
+            ));
         }
 
         $totalColumn = $configured->getColumn('total');

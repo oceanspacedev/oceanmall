@@ -20,7 +20,6 @@ ACTIONS = {
     "CancelTakesLock": "{a}: takes OrderPaymentLock and re-reads the order",
     "CancelReconciles": "{a}: CancelUnpaidKomerceOrder asks Komerce for the status of charge {snap}",
     "CancelReconcileLock": "{a}: its reconcile runs MarkOrderPaid for charge {snap}",
-    "CancelRemote": "{a}: cancels charge {snap} at Komerce",
     "CancelRefresh": "{a}: refreshes the order (still unpaid and open)",
     "CancelLocal": "{a}: CancelOrderWithProviders cancels the order under the row lock",
     "CancelFailsTxns": "{a}: marks the order's pending Komerce transactions failed",
@@ -29,7 +28,6 @@ ACTIONS = {
     "RetryStarts": "the customer presses \"pay again\": RetryOrderPayment finds the order open",
     "RetryRetrievesPrev": "the retry reads charge {prev} back from Komerce",
     "RetryReconcileLock": "the retry's reconcile runs MarkOrderPaid for charge {prev}",
-    "RetryCancelsPrev": "the retry cancels charge {prev} at Komerce",
     "RetryMarksFailed": "the retry marks pending transactions failed and refreshes the order",
     "RetryCreatesCharge": "the retry opens charge 2 at Komerce",
     "RetryPersists": "the retry saves charge 2 as the order's payment and shows it to the customer",
@@ -94,8 +92,6 @@ def explain(output: str) -> list[str]:
         )
         if name == "RetryPersists" and prev.get("ref") == cur.get("ref"):
             text = "the retry locks the order, finds it paid or closed and refuses to save charge 2 (PaymentRetryRefused)"
-        if name == "CancelRemote" and prev.get("remote") == cur.get("remote"):
-            text += " (nothing to cancel: QRISLY has no cancel call, or the charge is not pending)"
         changes = [f"{k}={cur[k]}" for k in SHOWN if k in cur and prev.get(k) != cur[k]]
         lines.append(f"{number - 1}. {text}" + (f"   [{'; '.join(changes)}]" if changes else ""))
         prev = cur

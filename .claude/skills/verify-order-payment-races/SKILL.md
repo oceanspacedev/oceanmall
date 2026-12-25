@@ -25,7 +25,7 @@ Harm if broken is in brackets.
 | ExpiryOnlyWhileAwaitingPayment | Only New + Pending can be cancelled by expiry at its final locked write, including after provider reconciliation. [refunded order cancelled, reservation released] | `ExpireUnpaidOrders`, `KomerceDriver`, `CancelUnpaidKomerceOrder`, `CancelOrderWithProviders::expireLocally` |
 | EveryCaptureAccounted | Every paid charge Komerce got a 200 for is the order's capture or a payment dispute. [money on no record, never refunded] | `MarkOrderPaidFromKomerce.php:75`, `:140`, `:205` |
 | NoChargeForClosedOrder | No replacement charge is opened or persisted for a cancelled, voided or fully refunded order. [an extra payable charge] | `RetryKomercePayment.php:65`, `CreateKomercePayment.php:46-55` |
-| VoidedOrderHasNoPayableCharge | A voided order leaves no Payment API charge the customer can still pay. [same] | `CancelUnpaidKomerceOrder.php:60` |
+| OnePayableCharge | The customer never holds two charges of one order that can both be paid. [paid twice] | `RetryKomercePayment.php` `closePreviousCharges` |
 | StockReleasedOnce | Reserved stock goes back at most once. [phantom stock, oversell] | `ReleaseOrderShipmentStock.php:19` |
 | CancelledGoodsNeverShip | Once a cancel has played out, the courier never collects a cancelled order. [goods leave while stock is back on sale] | `CancelOrderWithProviders.php:37`, `ShipmentFulfillment.php:33` |
 | CouponReleasedOnce | An unpaid cancelled order gives its coupon use back at most once. [coupon limit exceeded] | `ReleaseDiscountOnOrderCancelled.php:22` |
@@ -43,20 +43,11 @@ Needs Java 11 or later and Python 3.8 or later. The first run downloads TLC 1.7.
 jar never goes into git. Exit 0 means every rule holds (with `--mutants`, every broken variant was
 caught). Exit 1 means a rule broke, an anchor is missing, or a mutant was missed. Exit 2 means TLC
 or Java could not run. `--out DIR` keeps the generated specs, configs and TLC output.
-The default check currently exits **1** for QRISLY (D-L6-04); the full per-rule
-search on a failing provider takes longer than an all-green run. A green
-mutation run is a test of the checker, **not** a green product result.
+Both runs take a few seconds.
 
-Last run, 2026-12-12, code at `5a3f206`, TLC 1.7.4 (pinned jar), Java 21, no
-database: all 15 anchors found. The default check exits 1 (14 min). Payment API
-holds all 12 rules (232,321 distinct states), manual holds all 12 (3,600), and
-QRISLY breaks only NoChargeForClosedOrder. Its 11 other rules hold (4,234,973
-distinct states). The counterexample is the 10-step D-L6-04 path that ends when
-the retry opens charge 2 at Komerce; the save is never reached.
-`--mutants` exits 0 with 18 of 18 caught. `retry-saves-charge-for-closed` breaks
-at the save (step 11, `ref=2` on a refunded order) with `StrictTiming = FALSE`.
-As a control, every guard on with `StrictTiming = FALSE` holds all 12 rules for
-all three providers (QRISLY 4,207,055 distinct states).
+Last run, 2026-12-25, TLC 1.7.4 (pinned jar), no database: every anchor found, the default
+check exits 0. Payment API and QRISLY hold all 12 rules (203,870 distinct states each), manual
+holds all 12 (3,600). `--mutants` exits 0 with 18 of 18 caught.
 
 How it stays tied to the code: `scripts/anchors.tsv` lists, for each guard the model assumes
 (the row lock in MarkOrderPaid, the payment lock, the coupon checks, and so on), the code that
@@ -79,18 +70,19 @@ Yes if the diff touches a file below. The last column is where the model stands 
 | `app/Actions/Orders/RecordOrderRefund.php` `handle` | `StaffRefunds` |
 | `app/Integrations/Komerce/Http/Controllers/KomercePaymentWebhookController.php`, `KomerceQrislyWebhookController.php` | `WebhookArrives` (a 503 is not modeled: see bounds) |
 | `app/Actions/Orders/CancelOrderWithProviders.php` `handle`, `cancel` | `StaffStarts`, `CancelTakesLock`, `CancelLocal`, `ApplyCancel`, `StaffCancelsPaid`; AutoCancelRefusesPaid, CancelLocksOrder, CancelHoldsPaymentLock |
-| `app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php` `handle` | `CancelReconciles`, `CancelRemote`, `CancelRefresh`, `CancelFailsTxns` |
+| `app/Integrations/Komerce/Actions/Payment/CancelUnpaidKomerceOrder.php` `handle` | `CancelReconciles`, `CancelRefresh`, `CancelFailsTxns` |
 | `app/Console/Commands/ExpireUnpaidOrders.php` `handle` | `ExpiryStarts`, `CancelTakesLock`; CancelHoldsPaymentLock |
 | `app/Actions/Orders/RetryOrderPayment.php`, `app/Payment/OrderPaymentLock.php` | `RetryStarts`, `RetryEnds`, `lockHolder`; RetryHoldsPaymentLock |
-| `app/Integrations/Komerce/Actions/Payment/RetryKomercePayment.php` `handle`, `closePreviousCharge` | `RetryRetrievesPrev`, `RetryReconcileLock`, `RetryCancelsPrev`, `RetryMarksFailed`; RetryCancelsPreviousCharge, RetryRechecksOrder |
+| `app/Integrations/Komerce/Actions/Payment/RetryKomercePayment.php` `handle`, `closePreviousCharges` | `RetryRetrievesPrev`, `RetryReconcileLock`, `RetryMarksFailed`; RetryRefusesPayableCharge, RetryRechecksOrder |
 | `app/Integrations/Komerce/Actions/Payment/CreateKomercePayment.php` `handle` | `RetryCreatesCharge`, `RetryPersists`; RetryPersistRechecksOrder |
 | `app/Listeners/ReleaseDiscountOnOrderCancelled.php`, `CancelShipmentsOnOrderCancelled.php` | `OrderCancelledListeners`; CouponReleaseChecksPaid, CouponReleaseOnce |
 | `app/Actions/Stock/ReleaseOrderShipmentStock.php` | `ApplyCancel` (stock part); CancelLocksOrder |
 | `app/Shipping/ShipmentFulfillment.php`, `app/Integrations/Komerce/Services/KomerceDeliveryFulfillment.php` `execute`, `app/Actions/Shipping/DispatchShipmentFulfillment.php` | `FulfilStarts` through `FulfilPickupPersists`; FulfilRechecksOrder |
 
-**Sync commit: `5a3f206`.** This includes the callback changes in `45abe78` and `3bda2f1`,
-and the pay-again save re-check under the order row lock in `5a3f206` (`RetryPersists`,
-RetryPersistRechecksOrder).
+**Sync commit: `c095516d`**, plus the 2026-12-25 fixes to refunds, disputes and the cancel's
+refund ticket (one transaction each, no new step in the model). `c095516d` removed the remote
+cancel (Komerce publishes no cancel endpoint: a charge paid after the cancel becomes a dispute)
+and made pay again refuse while an earlier charge can still be paid (`RetryRefusesPayableCharge`).
 The model starts with a configured provider and an issued charge (or a manual
 proof); it does not model the scheduler's local-only grace/no-initiation
 branches changed in `8a0ec3b`. Failed read-backs and dispute-storage failures
@@ -102,14 +94,8 @@ intent, its forwarding by Komerce, and the final locked write. Its mutant
 retains the older paid-only guard; a fully refunded order still witnesses
 the stronger invariant's failure without the new guard. Processing/Pending
 and New/Refunded are also checked independently in PHP fixtures.
-The Payment API completion line has **232,321 distinct states**, not the
-intermediate progress count. `CancelRemote` conservatively allows an attempt
-even when the new preflight would refuse it. It models a remote state change
-only on a pending charge, not dispatch of a cancel request, stale reads,
-dispute type, or atomicity between a local snapshot and the provider. Neither
-the TLC pass nor the final row lock proves the absence of such requests.
 The command/ledger and two-session evidence for those boundaries is L6-17/18.
-When `git diff 5a3f206 -- <files above>` is not empty, read the change against the model before
+When `git diff c095516d -- <files above>` is not empty, read the change against the model before
 trusting a pass, and move this commit forward only after you have confirmed that the model still
 describes the code at the new commit.
 
@@ -146,7 +132,7 @@ the mutants, and move the sync commit.
   two uploaded transfer proofs. Each paid callback can be delivered twice. One expiry run, one
   staff or customer cancel, one retry, one fulfilment, up to two staff refunds (partial, then
   full). Both cancellers are on; `Provider` is `payment_api` (VA and Payment API QRIS),
-  `qrisly` (no remote cancel) and `manual` (bank transfer and proof).
+  `qrisly` and `manual` (bank transfer and proof).
 - The default check uses `StrictTiming = TRUE`: refunds may land during the
   provider round trip as well as before or after it. Mutation controls isolate
   removal of each guard by excluding that already-known failure, except the
@@ -186,17 +172,10 @@ reserves under the discount row lock), Komerce HTTP failures, worker crashes, an
 - D-L6-03, fixed in `8b0da3d`: with QRISLY, pay again opened a new QR for an order paid and
   refunded while it ran (NoChargeForClosedOrder). Replay:
   `scripts/qa/l6/scenarios/L6-10-qrisly-retry-vs-refund.sh`.
-- D-L6-04, open: with QRISLY the old QR can settle and the sale can be
-  refunded while pay again waits for Komerce. Komerce is asked for a new QR
-  and opens it. `CreateKomercePayment.php:46-55` (since `5a3f206`) then locks
-  the order row, finds it paid or closed, and refuses to save that QR
-  (`PaymentRetryRefused`): no pending transaction or `payment_ref` is
-  written, so the customer is not shown it. The charge stays open at the
-  provider until it expires, because QRISLY has no cancel call.
-  NoChargeForClosedOrder still fails at `RetryCreatesCharge` for that opened
-  charge. `scripts/qa/l6/scenarios/L6-11-qrisly-refund-during-create.sh`
-  replayed the save before `5a3f206` and was not rerun after it. The owner
-  must decide when a still-payable QR may be replaced.
+- D-L6-04, closed by `c095516d`: with QRISLY the old QR could settle and the sale be refunded
+  while pay again waited for Komerce, which then opened a QR for a refunded order. Pay again now
+  refuses while the old QR can still be paid, so no payment can land on it meanwhile. The mutant
+  `refund-inside-retry-gap` switches that refusal off and shows the old path.
 - D-L6-06 and D-L6-07: an unverifiable secondary charge was acknowledged, and
   a duplicate of an already-refunded capture could raise a false late-payment
   dispute. Application regressions cover these: the model does not simulate

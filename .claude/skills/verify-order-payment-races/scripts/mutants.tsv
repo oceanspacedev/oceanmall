@@ -7,13 +7,13 @@ no-row-lock-in-cancel	CancelLocksOrder,CancelHoldsPaymentLock	payment_api	StockR
 coupon-release-ignores-paid	CouponReleaseChecksPaid	payment_api	PaidOrderKeepsCoupon	cancelling a paid order gives its coupon use back
 coupon-released-twice	CouponReleaseOnce	payment_api	CouponReleasedOnce	a repeated OrderCancelled gives the coupon use back again
 fulfil-without-recheck	FulfilRechecksOrder	payment_api	CancelledGoodsNeverShip	the courier is booked for an order cancelled meanwhile
-retry-keeps-old-va-open	RetryCancelsPreviousCharge	payment_api	VoidedOrderHasNoPayableCharge	the old VA stays payable after pay again and after the cancel
+retry-next-to-payable-charge	RetryRefusesPayableCharge	payment_api	OnePayableCharge	pay again opens a second charge while the first can still be paid
 cancel-without-payment-lock	CancelHoldsPaymentLock	payment_api	NoChargeForClosedOrder	D-L6-01: pay again opens a charge on an order cancelled meanwhile
 retry-without-payment-lock	RetryHoldsPaymentLock	payment_api	NoChargeForClosedOrder	D-L6-01 from the retry side
-lost-capture-not-disputed	LateCaptureIsDisputed	qrisly	EveryCaptureAccounted	D-L6-02: a second paid QR is answered 200 and recorded nowhere
+lost-capture-not-disputed	LateCaptureIsDisputed,RetryRefusesPayableCharge	qrisly	EveryCaptureAccounted	D-L6-02: a second paid QR is answered 200 and recorded nowhere
 partial-refund-repaid	MarkPaidKeepsRefunds	manual	RefundedOrderNeverRepaid	a proof approved after a partial refund marks the order paid again (the L2 review case)
 refund-repaid-twice-fired	MarkPaidKeepsRefunds	manual	OrderPaidFiresOnce	same case: OrderPaid fires a second time
 refunded-order-repaid	MarkPaidRefusesClosed	manual	RefundedOrderNeverRepaid	a proof approved after a full refund marks the order paid again
-retry-ignores-refund	RetryRechecksOrder	qrisly	NoChargeForClosedOrder	D-L6-03: pay again opens a QR for an order refunded while it ran
-retry-saves-charge-for-closed	RetryPersistRechecksOrder	qrisly	NoChargeForClosedOrder	D-L6-03 follow-up (5a3f206): a QR generated while the order was paid and refunded is saved and shown
-refund-inside-retry-gap	StrictTiming=TRUE	qrisly	NoChargeForClosedOrder	D-L6-04 (open): a refund inside pay again's check-to-create gap still gets a new QR
+retry-ignores-refund	RetryRechecksOrder,RetryRefusesPayableCharge	qrisly	NoChargeForClosedOrder	D-L6-03: pay again opens a QR for an order refunded while it ran
+retry-saves-charge-for-closed	RetryPersistRechecksOrder,RetryRefusesPayableCharge	qrisly	NoChargeForClosedOrder	D-L6-03 follow-up (5a3f206): a QR generated while the order was paid and refunded is saved and shown
+refund-inside-retry-gap	StrictTiming=TRUE,RetryRefusesPayableCharge	qrisly	NoChargeForClosedOrder	D-L6-04 without the refusal that closed it: a refund inside pay again's check-to-create gap still gets a new QR

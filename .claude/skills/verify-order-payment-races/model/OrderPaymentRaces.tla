@@ -30,7 +30,7 @@ CONSTANTS
     CouponReleaseOnce,        \* ... and gives it back once (discount_id cleared)
     FulfilRechecksOrder,      \* ShipmentFulfillment::assertEligible before each booking call
     RetryHoldsPaymentLock,    \* RetryOrderPayment holds OrderPaymentLock and re-reads the order
-    RetryCancelsPreviousCharge, \* RetryKomercePayment cancels a pending Payment API charge before it opens the next
+    RetryRefusesPayableCharge, \* RetryKomercePayment opens no charge next to one the customer can still pay
     RetryRechecksOrder,       \* RetryKomercePayment refuses, after closing the old charge, an order paid, refunded or closed meanwhile
     RetryPersistRechecksOrder, \* CreateKomercePayment saves the new charge only for an order still open under its row lock
     CancelHoldsPaymentLock,   \* staff / customer cancel and orders:expire-unpaid hold OrderPaymentLock and re-read the order
@@ -320,14 +320,14 @@ CancelReconciles(a) ==
     /\ pcC[a] = "reconcile"
     /\ IF Closed           \* cancelled_order / paid_after_cancel: the cancel goes on
           THEN /\ disputes' = ReadDisputes(c)
-               /\ pcC' = [pcC EXCEPT ![a] = "cancelremote"]
+               /\ pcC' = [pcC EXCEPT ![a] = "refresh"]
        ELSE IF HoldsCapture   \* already_processed: not cancelled
           THEN /\ disputes' = ReadDisputes(c)
                /\ pcC' = [pcC EXCEPT ![a] = "unlock"]
        ELSE IF remote[c] = "paid"
           THEN /\ pcC' = [pcC EXCEPT ![a] = "reconcilelock"]
                /\ UNCHANGED disputes
-       ELSE /\ pcC' = [pcC EXCEPT ![a] = "cancelremote"]
+       ELSE /\ pcC' = [pcC EXCEPT ![a] = "refresh"]
             /\ UNCHANGED disputes
     /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, status, pay, ref, remote, txn, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel,
@@ -342,27 +342,13 @@ CancelReconcileLock(a) ==
        ELSE UNCHANGED <<pay, status, txn, paidEvents, ghost>>
     /\ disputes' = DisputesAfter(c, v)
     \* handled / already_processed stop the cancel (line 55); paid_after_cancel goes on.
-    /\ pcC' = [pcC EXCEPT ![a] = IF v = "cancelled_order" THEN "cancelremote" ELSE "unlock"]
+    /\ pcC' = [pcC EXCEPT ![a] = IF v = "cancelled_order" THEN "refresh" ELSE "unlock"]
     /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, ref, remote, acked, cancelEvents, stockReleases, discountHeld, couponUse,
                    couponReleases, parcel, lockHolder, snap, pcR, prevR, pcF>>
 
-\* Conservative abstraction: allow the HTTP operation even when the PHP
-\* expiry preflight would skip it. This models effects, not outbound calls;
-\* a locally eligible preflight and remote acceptance are NOT one atomic step.
-\* cancelRemotePayment cancels the charge named in the
-\* order object's metadata. QRISLY has no cancel endpoint. A refusal (already
-\* paid, expired, cancelled) is reported and the cancel goes on.
-CancelRemote(a) ==
-    LET c == snap[a] IN
-    /\ pcC[a] = "cancelremote"
-    /\ remote' = IF Provider = "payment_api" /\ remote[c] = "pending"
-                    THEN [remote EXCEPT ![c] = "cancelled"] ELSE remote
-    /\ pcC' = [pcC EXCEPT ![a] = "refresh"]
-    /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, status, pay, ref, txn, disputes, acked, paidEvents, cancelEvents,
-                   stockReleases, discountHeld, couponUse, couponReleases, parcel,
-                   lockHolder, snap, pcR, prevR, pcF, ghost>>
-
-\* Lines 62-66: refresh, stop if paid or cancelled meanwhile.
+\* Komerce publishes no cancel endpoint: the charge stays open there until it
+\* expires, and one paid after the cancel becomes a dispute (EveryCaptureAccounted).
+\* Lines 86-97: refresh, stop if paid or cancelled meanwhile.
 CancelRefresh(a) ==
     /\ pcC[a] = "refresh"
     /\ pcC' = [pcC EXCEPT ![a] = IF pay = "paid" \/ status = "cancelled" THEN "unlock" ELSE "local"]
@@ -474,20 +460,19 @@ RetryStarts ==
                    stockReleases, discountHeld, couponUse, couponReleases, parcel,
                    pcW, pcC, snap, pcF, ghost>>
 
-\* closePreviousCharge: Payment API reads the old charge back (178-187);
-\* QRISLY reconciles it through MarkOrderPaidFromKomerce (116-131) and has
-\* nothing to cancel.
+\* closePreviousCharges: the old charge is read back at the sub-provider that
+\* issued it. Paid: MarkOrderPaidFromKomerce settles it. Still payable: the
+\* retry is refused. Expired or failed: it may be replaced.
 RetryRetrievesPrev ==
     /\ pcR = "retrieveprev"
-    /\ pcR' = CASE remote[prevR] = "paid" /\ Provider = "qrisly" -> "reconcilelock"
-                [] remote[prevR] = "paid" -> "unlock"                 \* alreadyPaid: refused
-                [] Provider = "payment_api" /\ remote[prevR] = "pending" /\ RetryCancelsPreviousCharge -> "cancelprev"
+    /\ pcR' = CASE remote[prevR] = "paid" -> "reconcilelock"
+                [] remote[prevR] = "pending" /\ RetryRefusesPayableCharge -> "unlock"
                 [] OTHER -> "markfailed"
     /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel,
                    lockHolder, pcW, pcC, snap, prevR, pcF, ghost>>
 
-\* QRISLY's reconcile settles the paid old charge, then the retry is refused (118-120).
+\* The paid old charge is settled, then the retry is refused (alreadyPaid).
 RetryReconcileLock ==
     LET v == MarkPaidVerdict(prevR) IN
     /\ pcR = "reconcilelock"
@@ -497,18 +482,6 @@ RetryReconcileLock ==
     /\ pcR' = "unlock"
     /\ UNCHANGED <<proofTxn, refunds, pcP, ref, remote, acked, cancelEvents, stockReleases, discountHeld, couponUse,
                    couponReleases, parcel, lockHolder, pcW, pcC, snap, prevR, pcF>>
-
-\* Line 185: cancel the old charge; Komerce refuses a paid one and the retry fails.
-RetryCancelsPrev ==
-    /\ pcR = "cancelprev"
-    /\ IF remote[prevR] = "pending"
-          THEN /\ remote' = [remote EXCEPT ![prevR] = "cancelled"]
-               /\ pcR' = "markfailed"
-          ELSE /\ pcR' = "unlock"
-               /\ UNCHANGED remote
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, txn, disputes, acked, paidEvents, cancelEvents,
-                   stockReleases, discountHeld, couponUse, couponReleases, parcel,
-                   lockHolder, pcW, pcC, snap, prevR, pcF, ghost>>
 
 \* markPendingTransactionsFailed (197), then line 65: refresh and refuse an
 \* order that holds a capture or was closed meanwhile.
@@ -698,10 +671,10 @@ Next ==
     \/ ExpiryStarts \/ StaffStarts \/ StaffCancelsPaid
     \/ \E a \in Cancellers :
           \/ CancelTakesLock(a) \/ CancelReconciles(a) \/ CancelReconcileLock(a)
-          \/ CancelRemote(a) \/ CancelRefresh(a) \/ CancelLocal(a)
+          \/ CancelRefresh(a) \/ CancelLocal(a)
           \/ CancelFailsTxns(a) \/ CancelEnds(a)
     \/ OrderCancelledListeners
-    \/ RetryStarts \/ RetryRetrievesPrev \/ RetryReconcileLock \/ RetryCancelsPrev \/ RetryMarksFailed
+    \/ RetryStarts \/ RetryRetrievesPrev \/ RetryReconcileLock \/ RetryMarksFailed
     \/ RetryCreatesCharge \/ RetryPersists \/ RetryEnds
     \/ FulfilStarts \/ FulfilStoreCheck \/ FulfilStores \/ FulfilStorePersists
     \/ FulfilPickupCheck \/ FulfilPickup \/ FulfilPickupPersists
@@ -737,11 +710,9 @@ EveryCaptureAccounted ==
 \* opened for, or shown on, a cancelled, voided or refunded order.
 NoChargeForClosedOrder == ~ghost.chargeForClosed
 
-\* CancelUnpaidKomerceOrder.php:60, 93-128: the Payment API charge is
-\* cancelled at Komerce before the order is voided, so a voided order has no
-\* charge the customer can still pay. (QRISLY has no cancel endpoint.)
-VoidedOrderHasNoPayableCharge ==
-    Provider = "payment_api" /\ pay = "voided" => \A c \in Charges : remote[c] # "pending"
+\* RetryKomercePayment.php closePreviousCharges: a new charge is opened only
+\* once every earlier one is closed at Komerce, so the customer never holds two.
+OnePayableCharge == Cardinality({c \in Charges : remote[c] = "pending"}) <= 1
 
 \* MarkOrderPaid.php (holdsCapture, isClosed): a partially or fully refunded
 \* order is never marked paid again by a late capture or proof approval.

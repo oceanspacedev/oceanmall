@@ -55,6 +55,23 @@ export function isNetworkFailure(error: unknown): boolean {
   );
 }
 
+/**
+ * True when a fetch rejection means the request never reached the server. expo/fetch (the global
+ * fetch since SDK 56) reports every native failure as "fetch failed: …"; React Native's own fetch
+ * says "Network request failed"; browsers say "Failed to fetch", "Load failed" (Safari) or
+ * "NetworkError when attempting to fetch resource." (Firefox). Anything else was thrown while the
+ * request was being built (a body fetch cannot encode, a file it cannot read): not "offline".
+ */
+export function isTransportFailure(error: unknown): boolean {
+  if (error instanceof NetworkError) {
+    return true;
+  }
+  const message = error instanceof Error ? error.message : '';
+  return /^fetch failed\b|network request failed|failed to fetch|load failed|networkerror/i.test(
+    message
+  );
+}
+
 type Listener = (online: boolean) => void;
 
 let reachable = true;

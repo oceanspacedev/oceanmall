@@ -34,9 +34,8 @@ import {
 } from '@/lib/api';
 import { announce, useReducedMotion } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
-import { WEB_URL } from '@/lib/config';
 import { confirmAlert } from '@/lib/confirm';
-import { TimeoutError } from '@/lib/network';
+import { TimeoutError, useNetwork } from '@/lib/network';
 import { HAS_SUPPORT_CHANNEL, sendSupportMessage } from '@/lib/support';
 import { usePolling } from '@/lib/countdown';
 import {
@@ -66,6 +65,8 @@ import {
   type EvidencePhoto,
 } from '@/lib/return-evidence';
 import { getSecureItem, setSecureItem } from '@/lib/storage';
+import { filePart } from '@/lib/upload';
+import type { UploadPart } from '@/lib/upload-helpers';
 import { COLORS } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { useRefresh } from '@/lib/use-refresh';
@@ -101,7 +102,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Keyboard, Linking, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 
 const STAGE_STYLE: Record<string, { bg: string; icon: LucideIcon }> = {
@@ -159,8 +160,10 @@ export default function OrderScreen() {
   const [proofBank, setProofBank] = useState('');
   const [proofSenderName, setProofSenderName] = useState('');
   const [proofAmount, setProofAmount] = useState('');
-  const [proofFile, setProofFile] = useState<File | null>(null);
-  const [proofFileName, setProofFileName] = useState<string | null>(null);
+  // The picked proof: a browser File on web, a photo read from the device on Android and iOS.
+  const [proofFile, setProofFile] = useState<{ part: Blob | UploadPart; name: string } | null>(
+    null
+  );
   const wasPaid = useRef<boolean | null>(null);
   const busyRef = useRef(false);
   const busy = busyAction !== null;
@@ -238,6 +241,17 @@ export default function OrderScreen() {
     return load();
   }, [load]);
 
+  // A load that failed while offline is tried again once the connection is back.
+  const { offline: deviceOffline } = useNetwork();
+  const wasOffline = useRef(deviceOffline);
+  useEffect(() => {
+    const recovered = wasOffline.current && !deviceOffline;
+    wasOffline.current = deviceOffline;
+    if (recovered && loadError) {
+      void load();
+    }
+  }, [deviceOffline, loadError, load]);
+
   const { refreshing, onRefresh } = useRefresh(handleRefresh);
 
   // Right after checkout the screen under this one is the cart that has just been emptied (or
@@ -306,6 +320,7 @@ export default function OrderScreen() {
     ? !isCancelled(order) && order.status !== 'completed' && order.payment_status !== 'paid'
     : false;
   const offline = order ? isOfflinePayment(order) : false;
+  const offlineNote = order ? offlinePaymentNote(order) : null;
   const needsOnlinePayment = unpaid && !offline;
   const paymentExpiry = parseApiDate(order?.payment?.expiry_date)?.getTime();
   const paymentExpired = paymentExpiry !== undefined && paymentExpiry <= now;
@@ -590,22 +605,50 @@ export default function OrderScreen() {
     void Linking.openURL(order.invoice_url);
   }
 
-  function pickProofWebFile() {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') {
-      if (order) {
-        void Linking.openURL(`${WEB_URL}/account/orders/${order.public_id ?? order.id}`);
+  // A file from the browser on web; on a phone, a photo through the same system picker as the
+  // return photos (no photo-library permission is requested).
+  async function pickProofFile() {
+    if (Platform.OS === 'web') {
+      if (typeof document === 'undefined') {
+        return;
       }
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.jpg,.jpeg,.png,.webp,.pdf';
+      input.onchange = () => {
+        const picked = input.files?.[0] ?? null;
+        setProofFile(picked ? { part: picked, name: picked.name } : null);
+      };
+      input.click();
       return;
     }
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.jpg,.jpeg,.png,.webp,.pdf';
-    input.onchange = () => {
-      const picked = input.files?.[0] ?? null;
-      setProofFile(picked);
-      setProofFileName(picked?.name ?? null);
-    };
-    input.click();
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.7,
+        // JPEG instead of the HEIC originals, which the proof API refuses.
+        preferredAssetRepresentationMode:
+          ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+      });
+      if (result.canceled) {
+        return;
+      }
+      const { photos, skipped } = addEvidencePhotos([], result.assets, 'bukti-transfer');
+      const notice = evidenceSkippedMessage(skipped);
+      if (notice) {
+        toast.show({ tone: 'error', message: notice, bottomOffset: BAR_OFFSET });
+      }
+      if (photos[0]) {
+        setError(null);
+        setProofFile({ part: filePart(photos[0]), name: photos[0].name });
+      }
+    } catch {
+      toast.show({
+        tone: 'error',
+        message: 'Foto belum bisa ditambahkan. Coba lagi, ya.',
+        bottomOffset: BAR_OFFSET,
+      });
+    }
   }
 
   async function submitProof() {
@@ -613,11 +656,17 @@ export default function OrderScreen() {
       return;
     }
     if (!proofFile) {
-      setError('Pilih file bukti transfer terlebih dahulu (.jpg, .png, atau .pdf).');
+      setError(
+        Platform.OS === 'web'
+          ? 'Pilih file bukti transfer terlebih dahulu (.jpg, .png, atau .pdf).'
+          : 'Pilih foto bukti transfer terlebih dahulu.'
+      );
       return;
     }
+    // The form closes on success: a keyboard left open would outlive the field it served.
+    Keyboard.dismiss();
     const formData = new FormData();
-    formData.append('proof', proofFile);
+    formData.append('proof', proofFile.part as Blob);
     if (proofBank.trim()) {
       formData.append('sender_bank', proofBank.trim());
     }
@@ -632,11 +681,12 @@ export default function OrderScreen() {
       const res = await api<{ data: OrderDetail }>(`/orders/${orderNumber}/payment-proof`, {
         method: 'POST',
         body: formData,
+        // A photo of up to 5 MB over a phone connection.
+        timeoutMs: RETURN_UPLOAD_TIMEOUT_MS,
       });
       applyOrder(res.data);
       setProofOpen(false);
       setProofFile(null);
-      setProofFileName(null);
       toast.show({
         tone: 'success',
         message: 'Bukti transfer berhasil diunggah.',
@@ -714,6 +764,7 @@ export default function OrderScreen() {
       setError('Pilih minimal 1 barang yang ingin diretur.');
       return;
     }
+    Keyboard.dismiss();
     const form = new FormData();
     form.append('reason', returnReason);
     if (returnDescription.trim()) {
@@ -724,12 +775,7 @@ export default function OrderScreen() {
       form.append(`items[${index}][qty]`, String(item.qty));
     });
     for (const photo of returnPhotos) {
-      // React Native uploads { uri, name, type } as a file part.
-      form.append('evidence[]', {
-        uri: photo.uri,
-        name: photo.name,
-        type: photo.type,
-      } as unknown as Blob);
+      form.append('evidence[]', filePart(photo) as unknown as Blob);
     }
     const orderNumber = order.number;
     await run('return', async () => {
@@ -760,6 +806,99 @@ export default function OrderScreen() {
     Boolean(order.can_cancel) ||
     (stage.key === 'completed' && Boolean(firstSlug)) ||
     Boolean(error);
+
+  // Waiting for payment, the proof form sits right under the payment note that names the account
+  // to pay; afterwards the proofs and their review come after the order's contents.
+  const proofSection =
+    order.can_upload_payment_proof || (order.payment_proofs?.length ?? 0) > 0 ? (
+      <Section title="Bukti transfer bank" icon={CreditCard}>
+        {(order.payment_proofs?.length ?? 0) > 0 ? (
+          <View className="gap-1.5">
+            {order.payment_proofs!.map((proof) => (
+              <View key={proof.id} className="rounded-md bg-om-surface px-3 py-2">
+                <Text className="text-[13px] font-semibold">
+                  {proof.original_name} · {statusLabel(proof.status)}
+                </Text>
+                {proof.verification_notes ? (
+                  <Text className="mt-0.5 text-[12px] text-muted-foreground">
+                    {proof.verification_notes}
+                  </Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {order.can_upload_payment_proof ? (
+          <View className="mt-3">
+            {!proofOpen ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onPress={() => setProofOpen(true)}
+                className="min-h-10 self-start rounded-md border-om-navy">
+                <Text className="text-[12px] font-bold text-om-navy">Unggah bukti transfer</Text>
+              </Button>
+            ) : (
+              <View className="gap-2.5 rounded-md border border-border p-3">
+                <Text className="text-[13px] font-bold">Unggah Bukti Transfer</Text>
+                <TextInput
+                  value={proofBank}
+                  onChangeText={setProofBank}
+                  placeholder="Bank pengirim (mis. BCA)"
+                  className="rounded-md border border-border bg-white px-3 py-2 text-[13px] text-foreground"
+                />
+                <TextInput
+                  value={proofSenderName}
+                  onChangeText={setProofSenderName}
+                  placeholder="Nama pemilik rekening"
+                  className="rounded-md border border-border bg-white px-3 py-2 text-[13px] text-foreground"
+                />
+                <TextInput
+                  value={proofAmount}
+                  onChangeText={setProofAmount}
+                  keyboardType="numeric"
+                  placeholder="Nominal transfer"
+                  className="rounded-md border border-border bg-white px-3 py-2 text-[13px] text-foreground"
+                />
+                <View className="flex-row flex-wrap items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onPress={() => void pickProofFile()}
+                    className="min-h-10 max-w-full rounded-md border-om-navy">
+                    {Platform.OS === 'web' ? null : (
+                      <Icon as={ImagePlus} size={14} className="text-om-navy" />
+                    )}
+                    <Text numberOfLines={1} className="shrink text-[12px] font-bold text-om-navy">
+                      {proofFile?.name ??
+                        (Platform.OS === 'web'
+                          ? 'Pilih file (.jpg/.png/.pdf)'
+                          : 'Pilih foto bukti')}
+                    </Text>
+                  </Button>
+                  <Button
+                    size="sm"
+                    loading={busyAction === 'proof'}
+                    disabled={busy}
+                    onPress={() => void submitProof()}
+                    className="min-h-10 rounded-md">
+                    <Text className="text-[12px] font-bold text-white">Kirim bukti</Text>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => setProofOpen(false)}
+                    className="min-h-10 rounded-md">
+                    <Text className="text-[12px] font-semibold text-muted-foreground">Batal</Text>
+                  </Button>
+                </View>
+              </View>
+            )}
+          </View>
+        ) : null}
+      </Section>
+    ) : null;
 
   return (
     <Screen title="Detail pesanan" surface>
@@ -837,10 +976,20 @@ export default function OrderScreen() {
         {/* Payment */}
         {order.payment_status !== 'paid' && !isCancelled(order) && offline ? (
           <Section title="Pembayaran" icon={CreditCard}>
-            <Text className="text-[13px] text-muted-foreground">
-              {offlinePaymentNote(order) ??
+            <Text
+              selectable
+              className={cn(
+                'text-[13px] leading-5',
+                offlineNote?.copyable ? 'text-foreground' : 'text-muted-foreground'
+              )}>
+              {offlineNote?.text ??
                 'Pembayaran tidak dilakukan di aplikasi. Kami konfirmasi setelah pembayaran diterima.'}
             </Text>
+            {offlineNote?.copyable ? (
+              <View className="mt-2 items-start">
+                <CopyButton value={offlineNote.text} label="Salin instruksi" />
+              </View>
+            ) : null}
           </Section>
         ) : needsOnlinePayment ? (
           <Section title="Instruksi pembayaran" icon={CreditCard}>
@@ -867,6 +1016,8 @@ export default function OrderScreen() {
             ) : null}
           </Section>
         ) : null}
+
+        {unpaid ? proofSection : null}
 
         {/* Shipping */}
         <Section title="Info pengiriman" icon={Truck}>
@@ -1132,96 +1283,7 @@ export default function OrderScreen() {
           />
         </Section>
 
-        {order.can_upload_payment_proof || (order.payment_proofs?.length ?? 0) > 0 ? (
-          <Section title="Bukti transfer bank" icon={CreditCard}>
-            {(order.payment_proofs?.length ?? 0) > 0 ? (
-              <View className="gap-1.5">
-                {order.payment_proofs!.map((proof) => (
-                  <View key={proof.id} className="rounded-md bg-om-surface px-3 py-2">
-                    <Text className="text-[13px] font-semibold">
-                      {proof.original_name} · {statusLabel(proof.status)}
-                    </Text>
-                    {proof.verification_notes ? (
-                      <Text className="mt-0.5 text-[12px] text-muted-foreground">
-                        {proof.verification_notes}
-                      </Text>
-                    ) : null}
-                  </View>
-                ))}
-              </View>
-            ) : null}
-            {order.can_upload_payment_proof ? (
-              <View className="mt-3">
-                {!proofOpen ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onPress={() => setProofOpen(true)}
-                    className="min-h-10 self-start rounded-md border-om-navy">
-                    <Text className="text-[12px] font-bold text-om-navy">
-                      Unggah bukti transfer
-                    </Text>
-                  </Button>
-                ) : (
-                  <View className="gap-2.5 rounded-md border border-border p-3">
-                    <Text className="text-[13px] font-bold">Unggah Bukti Transfer</Text>
-                    <TextInput
-                      value={proofBank}
-                      onChangeText={setProofBank}
-                      placeholder="Bank pengirim (mis. BCA)"
-                      className="rounded-md border border-border bg-white px-3 py-2 text-[13px] text-foreground"
-                    />
-                    <TextInput
-                      value={proofSenderName}
-                      onChangeText={setProofSenderName}
-                      placeholder="Nama pemilik rekening"
-                      className="rounded-md border border-border bg-white px-3 py-2 text-[13px] text-foreground"
-                    />
-                    <TextInput
-                      value={proofAmount}
-                      onChangeText={setProofAmount}
-                      keyboardType="numeric"
-                      placeholder="Nominal transfer"
-                      className="rounded-md border border-border bg-white px-3 py-2 text-[13px] text-foreground"
-                    />
-                    <View className="flex-row flex-wrap items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onPress={pickProofWebFile}
-                        className="min-h-10 rounded-md border-om-navy">
-                        <Text className="text-[12px] font-bold text-om-navy">
-                          {Platform.OS === 'web'
-                            ? (proofFileName ?? 'Pilih file (.jpg/.png/.pdf)')
-                            : 'Unggah lewat Web'}
-                        </Text>
-                      </Button>
-                      {Platform.OS === 'web' ? (
-                        <Button
-                          size="sm"
-                          loading={busyAction === 'proof'}
-                          disabled={busy}
-                          onPress={() => void submitProof()}
-                          className="min-h-10 rounded-md">
-                          <Text className="text-[12px] font-bold text-white">Kirim bukti</Text>
-                        </Button>
-                      ) : null}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onPress={() => setProofOpen(false)}
-                        className="min-h-10 rounded-md">
-                        <Text className="text-[12px] font-semibold text-muted-foreground">
-                          Batal
-                        </Text>
-                      </Button>
-                    </View>
-                  </View>
-                )}
-              </View>
-            ) : null}
-          </Section>
-        ) : null}
+        {unpaid ? null : proofSection}
 
         {order.can_request_return || (order.return_requests?.length ?? 0) > 0 ? (
           <Section title="Retur / Garansi (RMA)" icon={FileText}>

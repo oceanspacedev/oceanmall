@@ -12,6 +12,7 @@ import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { api, errorMessage, type OrderSummary } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useNetwork } from '@/lib/network';
 import { formatDate, formatMoney, mediaUrl } from '@/lib/format';
 import {
   awaitsReceiptConfirmation,
@@ -118,6 +119,18 @@ export default function OrdersScreen() {
   );
 
   const { refreshing, onRefresh } = useRefresh(() => load());
+
+  // A list that failed while offline loads again once the connection is back, like the other
+  // screens, instead of keeping "Kamu sedang offline" over a working network.
+  const { offline } = useNetwork();
+  const wasOffline = useRef(offline);
+  useEffect(() => {
+    const recovered = wasOffline.current && !offline;
+    wasOffline.current = offline;
+    if (recovered && error) {
+      void load(true);
+    }
+  }, [offline, error, load]);
 
   function selectTab(next: TabKey) {
     if (next === tab) {

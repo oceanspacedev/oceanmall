@@ -4,6 +4,7 @@ import { parseApiDate } from '@/lib/format';
 import {
   fetchWithTimeout,
   isNetworkFailure,
+  isTransportFailure,
   NetworkError,
   OFFLINE_COPY,
   reportNetworkFailure,
@@ -290,8 +291,10 @@ export async function api<T>(path: string, { timeoutMs, ...init }: ApiInit = {})
     syncServerClock(response.headers.get('Date'));
     reportNetworkSuccess();
   } catch (error) {
-    // A timeout means a slow server, not a lost connection: leave the offline state alone.
-    if (error instanceof TimeoutError) {
+    // A timeout means a slow server, not a lost connection: leave the offline state alone. So does
+    // an error raised while the request was built: nothing was sent, and the screen says so in
+    // its own words (errorMessage's fallback) instead of "Kamu sedang offline".
+    if (error instanceof TimeoutError || !isTransportFailure(error)) {
       throw error;
     }
     reportNetworkFailure();
@@ -611,8 +614,14 @@ export function isOfflinePayment(source: PaymentSource): boolean {
   return source.payment_action?.kind === 'none';
 }
 
-/** The method's own note for an offline payment (instructions, else description). */
-export function offlinePaymentNote(source: PaymentSource): string | null {
+/**
+ * The method's own note for an offline payment, as the web shows it: its instructions (for a
+ * manual transfer, the account to pay), else its description. `copyable` is true only for a
+ * transfer's instructions: a COD order pays the courier, and a description names no account.
+ */
+export function offlinePaymentNote(
+  source: PaymentSource & { is_cod?: boolean }
+): { text: string; copyable: boolean } | null {
   if (!isOfflinePayment(source)) {
     return null;
   }
@@ -620,10 +629,12 @@ export function offlinePaymentNote(source: PaymentSource): string | null {
   const { instructions, description } = source.payment_action?.data ?? {};
 
   if (typeof instructions === 'string' && instructions.trim() !== '') {
-    return instructions.trim();
+    return { text: instructions.trim(), copyable: source.is_cod !== true };
   }
 
-  return typeof description === 'string' && description.trim() !== '' ? description.trim() : null;
+  return typeof description === 'string' && description.trim() !== ''
+    ? { text: description.trim(), copyable: false }
+    : null;
 }
 
 export type ShippingRate = {

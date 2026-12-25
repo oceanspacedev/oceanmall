@@ -8,14 +8,36 @@ import {
   apiFieldErrors,
   errorMessage,
   findPlacedOrder,
+  offlinePaymentNote,
 } from '@/lib/api';
-import { NetworkError, TimeoutError } from '@/lib/network';
+import {
+  isTransportFailure,
+  NetworkError,
+  reportNetworkSuccess,
+  subscribeNetwork,
+  TimeoutError,
+} from '@/lib/network';
 
 const originalFetch = globalThis.fetch;
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  reportNetworkSuccess();
 });
+
+/** The app's online state as the strip sees it after `task`. */
+async function onlineAfter(task: () => Promise<unknown>): Promise<boolean> {
+  let online = true;
+  const unsubscribe = subscribeNetwork((value) => {
+    online = value;
+  });
+  try {
+    await task().catch(() => {});
+  } finally {
+    unsubscribe();
+  }
+  return online;
+}
 
 describe('api error localization & contracts', () => {
   it('preserves 429 Indonesian WIB quota copy and falls back on framework throttle', () => {
@@ -170,5 +192,113 @@ describe('api error localization & contracts', () => {
       urls.some((u) => u.includes('status=unpaid')),
       false
     );
+  });
+
+  it('tells a lost connection from a request that could not be built', () => {
+    for (const message of [
+      'fetch failed: Unable to resolve host "staging-mall.oceanspace.co.id"',
+      'Network request failed',
+      'Failed to fetch',
+      'Load failed',
+      'NetworkError when attempting to fetch resource.',
+    ]) {
+      assert.equal(isTransportFailure(new TypeError(message)), true, message);
+    }
+    assert.equal(isTransportFailure(new NetworkError()), true);
+    assert.equal(isTransportFailure(new Error('Unsupported FormDataPart implementation')), false);
+    assert.equal(isTransportFailure(new TypeError('Unsupported BodyInit type')), false);
+    assert.equal(isTransportFailure(new Error("File 'file:///x.jpg' does not exist")), false);
+  });
+
+  it('api(): a body fetch cannot send is not "Kamu sedang offline"', async () => {
+    globalThis.fetch = (async () => {
+      throw new Error('Unsupported FormDataPart implementation');
+    }) as typeof fetch;
+
+    const online = await onlineAfter(() =>
+      assert.rejects(
+        () => api('/orders/ORD-1/returns', { method: 'POST', body: new FormData() }),
+        (err: unknown) => {
+          assert.equal(err instanceof NetworkError, false);
+          assert.equal(errorMessage(err), 'Ada yang tidak beres. Coba lagi, ya.');
+          return true;
+        }
+      )
+    );
+    assert.equal(online, true);
+  });
+
+  it('api(): a failed connection still reads as offline', async () => {
+    globalThis.fetch = (async () => {
+      throw new Error('fetch failed: Unable to resolve host "staging-mall.oceanspace.co.id"');
+    }) as typeof fetch;
+
+    const online = await onlineAfter(() =>
+      assert.rejects(
+        () => api('/orders'),
+        (err: unknown) => {
+          assert.equal(err instanceof NetworkError, true);
+          assert.equal(errorMessage(err), 'Kamu sedang offline');
+          return true;
+        }
+      )
+    );
+    assert.equal(online, false);
+  });
+});
+
+describe('manual transfer and COD note', () => {
+  const action = (data: Record<string, unknown>) => ({
+    payment_action: { driver: 'manual', kind: 'none' as const, data },
+  });
+
+  it("shows a transfer's instructions with a copy button", () => {
+    assert.deepEqual(
+      offlinePaymentNote({
+        ...action({
+          title: 'Transfer Bank Manual',
+          description: 'Transfer ke rekening toko dan unggah bukti pembayaran.',
+          instructions: '  BCA 1234567890\na.n. PT Ocean Space  ',
+        }),
+        is_cod: false,
+      }),
+      { text: 'BCA 1234567890\na.n. PT Ocean Space', copyable: true }
+    );
+  });
+
+  it('falls back to the description, which is never copied', () => {
+    assert.deepEqual(
+      offlinePaymentNote(
+        action({
+          description: 'Transfer ke rekening toko dan unggah bukti pembayaran.',
+          instructions: ' ',
+        })
+      ),
+      { text: 'Transfer ke rekening toko dan unggah bukti pembayaran.', copyable: false }
+    );
+    assert.deepEqual(
+      offlinePaymentNote({
+        ...action({ description: 'Bayar di tempat saat barang diterima.', instructions: null }),
+        is_cod: true,
+      }),
+      { text: 'Bayar di tempat saat barang diterima.', copyable: false }
+    );
+  });
+
+  it('never offers to copy a COD note', () => {
+    assert.deepEqual(
+      offlinePaymentNote({ ...action({ instructions: 'Siapkan uang pas.' }), is_cod: true }),
+      { text: 'Siapkan uang pas.', copyable: false }
+    );
+  });
+
+  it('shows nothing for online payments, a closed order or an empty method', () => {
+    assert.equal(
+      offlinePaymentNote({ payment_action: { driver: 'komerce', kind: 'instructions', data: {} } }),
+      null
+    );
+    assert.equal(offlinePaymentNote({ payment_action: null }), null);
+    assert.equal(offlinePaymentNote({}), null);
+    assert.equal(offlinePaymentNote(action({})), null);
   });
 });

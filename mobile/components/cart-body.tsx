@@ -177,6 +177,8 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
       });
     } catch (e) {
       setCouponError(errorMessage(e, 'Kode promo tidak valid'));
+      // The message sits under the field, where the open keyboard and the checkout bar cover it.
+      Keyboard.dismiss();
     } finally {
       setCouponBusy(false);
     }

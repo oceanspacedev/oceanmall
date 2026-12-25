@@ -46,9 +46,17 @@ final readonly class RefreshShipmentTracking
 
     private const UNSCANNED_AWB_PREFIX = 'Nomor resi belum tercatat di pelacakan kurir.';
 
+    /**
+     * The same "not found" answer for a parcel the courier already collected
+     * (a webhook or staff recorded the scan before the provider's tracking
+     * caught up): the history shown stays right, so the text must not say the
+     * parcel is still being packed.
+     */
+    private const LAGGING_TRACKING_MESSAGE = 'Kurir belum memperbarui pelacakan nomor resi ini. Riwayat pengiriman yang tampil adalah kabar terakhir yang kami terima.';
+
     public static function isUnscannedAwbMessage(string $message): bool
     {
-        return str_starts_with($message, self::UNSCANNED_AWB_PREFIX);
+        return str_starts_with($message, self::UNSCANNED_AWB_PREFIX) || $message === self::LAGGING_TRACKING_MESSAGE;
     }
 
     /**
@@ -117,7 +125,7 @@ final readonly class RefreshShipmentTracking
             report($e);
             $shipment->refresh();
 
-            throw new RuntimeException($this->localizedFailureMessage($e), 0, $e);
+            throw new RuntimeException($this->localizedFailureMessage($e, $shipment), 0, $e);
         }
 
         $shipment->refresh();
@@ -192,7 +200,7 @@ final readonly class RefreshShipmentTracking
         return null;
     }
 
-    private function localizedFailureMessage(Throwable $e): string
+    private function localizedFailureMessage(Throwable $e, OrderShipment $shipment): string
     {
         $raw = $e->getMessage();
 
@@ -209,7 +217,9 @@ final readonly class RefreshShipmentTracking
         }
 
         if (preg_match('/(invalid (?:cnote|awb|waybill)|(?:cnote|awb|waybill|airway bill|tracking)[^.\n]*not found)/i', $raw) === 1) {
-            return self::UNSCANNED_AWB_PREFIX.' Paket masih dipacking atau belum di-scan oleh kurir.';
+            return $this->collected($shipment)
+                ? self::LAGGING_TRACKING_MESSAGE
+                : self::UNSCANNED_AWB_PREFIX.' Paket masih dipacking atau belum di-scan oleh kurir.';
         }
 
         if (preg_match('/(429|quota|kuota|limit|too many|exhausted)/i', $raw) === 1) {
@@ -235,6 +245,15 @@ final readonly class RefreshShipmentTracking
         }
 
         return 'Gagal memperbarui pelacakan dari penyedia pengiriman. Coba lagi sebentar.';
+    }
+
+    /** The stored status already says a courier collected the parcel. */
+    private function collected(OrderShipment $shipment): bool
+    {
+        $status = is_string($shipment->status) ? $shipment->status : null;
+
+        return $status !== NormalizeShipmentStatus::CANCELLED
+            && NormalizeShipmentStatus::rank($status) >= NormalizeShipmentStatus::rank(NormalizeShipmentStatus::PICKED_UP);
     }
 
     /**

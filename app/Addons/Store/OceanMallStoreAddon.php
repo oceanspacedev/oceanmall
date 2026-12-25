@@ -98,7 +98,8 @@ final class OceanMallStoreAddon extends BaseAddon
         Livewire::component('oceanmall-dashboard.recent-orders', RecentOrders::class);
 
         $panel->addonSidebar(OceanMallStoreSidebar::class);
-        $panel->addonStyles(['css/cpanel-addon.css']);
+        // Versioned: browsers keep an unversioned stylesheet across releases.
+        $panel->addonStyles(['css/cpanel-addon.css?v='.hash_file('xxh32', public_path('css/cpanel-addon.css'))]);
 
         $panel->addonRoutes(static function (): void {
             Route::get('orders/payment-proofs', ManualPaymentProofs::class)->name('orders.payment-proofs');

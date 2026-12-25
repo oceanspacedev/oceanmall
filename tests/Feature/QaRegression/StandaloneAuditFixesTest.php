@@ -468,7 +468,7 @@ final class StandaloneAuditFixesTest extends TestCase
         ] as $url) {
             $this->get($url)
                 ->assertOk()
-                ->assertSee('css/cpanel-addon.css', false);
+                ->assertSee('css/cpanel-addon.css?v=', false);
         }
 
         Livewire::actingAs($admin)

@@ -257,7 +257,8 @@ final class F3CheckoutShippingQuotingBoundaryTest extends VendorPackageTierTestC
             && ($req->data()['destination_pin_point'] ?? null) === '-6.7366,108.5414');
 
         // 3. Valid komerce origin + missing warehouse coordinates AND missing customer pin_point ->
-        //    SuggestAllocation allocates warehouse, KomerceShippingDriver::quote() executes and degrades to [] without 500.
+        //    SuggestAllocation allocates warehouse, KomerceShippingDriver::quote() executes and degrades to [] without 500,
+        //    and says it is the store's setup (a warehouse without its pin point), not an address without service.
         $this->fixtures->inventory->update(['latitude' => null, 'longitude' => null]);
 
         $this->applyTier('delivery_only', [], applyHttpFake: false)
@@ -273,6 +274,7 @@ final class F3CheckoutShippingQuotingBoundaryTest extends VendorPackageTierTestC
         $noCoordsRes = $this->apiLoadCheckout($noCoordsApi)->assertOk();
         $this->assertCount(1, $noCoordsRes->json('data.allocation'));
         $this->assertSame([], $noCoordsRes->json('data.shipping_rates'));
+        $this->assertSame('setup', $noCoordsRes->json('data.shipping_rates_failure.reason'));
 
         ['user' => $noCoordsWeb] = $this->webCustomerWithCart($product);
         $this->webSaveShippingAddress($noCoordsWeb, [
@@ -285,7 +287,7 @@ final class F3CheckoutShippingQuotingBoundaryTest extends VendorPackageTierTestC
             ->assertInertia(function (Assert $page): void {
                 $props = $page->toArray()['props'];
                 $this->assertSame([], $props['deliveryOptions']);
-                $this->assertStringContainsString('Belum ada opsi pengiriman', (string) ($props['shippingRatesHint'] ?? ''));
+                $this->assertStringContainsString('pengaturan pengiriman toko belum lengkap', (string) ($props['shippingRatesHint'] ?? ''));
             });
 
         Http::assertNotSent(fn ($req): bool => str_contains($req->url(), '/tariff/api/v1/calculate'));

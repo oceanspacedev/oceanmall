@@ -7,6 +7,7 @@ namespace App\Livewire\Shopper\Dashboard;
 use App\Models\OrderPaymentProof;
 use App\Models\OrderReturnRequest;
 use App\Models\PaymentDispute;
+use App\Shipping\WarehousePinPoints;
 use App\Support\ProviderQuotaRegistry;
 use Illuminate\Contracts\View\View;
 use Livewire\Component;
@@ -17,7 +18,7 @@ use Shopper\Core\Models\Order;
 
 final class OperationalAlerts extends Component
 {
-    public function render(ProviderQuotaRegistry $quotas): View
+    public function render(ProviderQuotaRegistry $quotas, WarehousePinPoints $pinPoints): View
     {
         $pendingProofs = OrderPaymentProof::query()->where('status', 'pending')->count();
         $openDisputes = PaymentDispute::query()->where('status', 'open')->count();
@@ -39,6 +40,8 @@ final class OperationalAlerts extends Component
             'pendingReturns' => $pendingReturns,
             'overdueShipments' => $overdueShipments,
             'providerQuotas' => $quotas->all(),
+            // Checkout offers no courier for a cart shipped from one of these.
+            'warehousesWithoutPin' => $pinPoints->missing(),
         ]);
     }
 }

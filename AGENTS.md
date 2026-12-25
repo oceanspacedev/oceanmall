@@ -546,7 +546,21 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   provider configured it uses Shopper's zone options; when a configured provider returns nothing
   (quota, outage, no origin) checkout shows no courier plus a hint, as before the refactor, unless
   `SHIPPING_FALLBACK_TO_ZONE_OPTIONS=true` (`SHIPPING_COMBINE_ZONE_OPTIONS=true` always offers manual
-  carriers' zone options next to provider quotes, also when the provider answers nothing). Driver switches `shopper.{shipping,payment}.drivers.{code}.enabled`
+  carriers' zone options next to provider quotes, also when the provider answers nothing). A driver says why it
+  quoted nothing with `ShippingQuoteContext::markFailure()`: `QUOTA`, `UNAVAILABLE` (outage: "try again") or
+  `SETUP` (the store's own setup, e.g. a warehouse without the pin point Komerce Delivery needs: the hint tells
+  the shopper to contact the store, never to retry; API `shipping_rates_failure.reason = setup`). Staff see such
+  warehouses (`App\Shipping\WarehousePinPoints`: a selling driver `RequiresCoordinates` and the warehouse has
+  no latitude / longitude) on the cpanel dashboard, on the location form and in `providers:status`
+  (`F3WarehouseWithoutPinPointTest`). **The location form's latitude / longitude are text fields, never
+  `->numeric()`:** a browser number field hands the server an empty value for text it cannot read (Safari,
+  Firefox) or rewrites it (Chrome glues a pasted "lat, long" into one number), and the form then saved an
+  empty or wrong pin point and said "saved". `App\Shipping\PinPointInput` reads what was typed (decimal
+  comma, a "lat, long" pair pasted from a map into either field) on blur and again in `store()`; anything
+  else is refused in its field, and one coordinate without the other too. The form renders our
+  `livewire/shopper/inventory-form` view, not Shopper's: its save button also carried `wire:click="store"`,
+  so every save ran twice and a form the browser refused to submit was saved all the same
+  (`PinPointInputTest`, `InventoryRajaOngkirOriginTest`). Driver switches `shopper.{shipping,payment}.drivers.{code}.enabled`
   follow Shopper's rule (missing = off, parsed as bool: `App\Support\OperatorSwitch`). The
   `2026_11_18_000100`–`000400` migrations are expand-only (rolling-deploy safe at the schema level; swap
   ALL queue workers at once): `000100` COPIES `sh_inventories.rajaongkir_origin_id` into

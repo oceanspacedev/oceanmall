@@ -44,8 +44,13 @@ return [
         'shipping_origin_summary' => 'Titik keberangkatan paket dari gudang ini. Koordinat dipakai kurir yang butuh titik jemput; ID origin penyedia hanya muncul saat penyedia pengiriman seperti itu aktif.',
         'shipping_origin_id' => 'ID origin :provider',
         'shipping_origin_helper' => 'ID area dari pencarian destinasi :provider. Wajib agar checkout menampilkan tarif :provider dari gudang ini. Kosongkan untuk diisi otomatis dari alamat lokasi.',
-        'latitude_helper' => 'Koordinat lintang gudang, untuk kurir yang butuh titik jemput. Contoh: -6.7366',
+        'latitude_helper' => 'Koordinat lintang gudang, untuk kurir yang butuh titik jemput. Contoh: -6.7366. Titik yang disalin dari Google Maps ("-6.7366, 108.5414") boleh ditempel di sini: bujurnya terisi sendiri.',
         'longitude_helper' => 'Koordinat bujur gudang, untuk kurir yang butuh titik jemput. Contoh: 108.5414',
+        'latitude_required_helper' => 'Wajib diisi: penyedia pengiriman yang aktif menghitung ongkir dan menjemput paket dari titik ini. Tanpa koordinat, pembeli tidak mendapat pilihan kurir. Contoh: -6.7366. Titik yang disalin dari Google Maps ("-6.7366, 108.5414") boleh ditempel di sini: bujurnya terisi sendiri.',
+        'longitude_required_helper' => 'Wajib diisi bersama latitude. Contoh: 108.5414',
+        'latitude_invalid' => 'Lintang harus berupa derajat desimal antara -90 dan 90. Contoh: -6.7366',
+        'longitude_invalid' => 'Bujur harus berupa derajat desimal antara -180 dan 180. Contoh: 108.5414',
+        'pin_point_incomplete' => 'Isi lintang dan bujur dua-duanya, atau kosongkan keduanya.',
     ],
 
     'analytics' => [

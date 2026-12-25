@@ -232,7 +232,8 @@ Semua jadwal terdaftar di [`routes/console.php`](../routes/console.php) (dan ser
 | `komerce:capabilities` | Harian 00:05 (saat Komerce aktif) | Probe tier plan & produk aktif Komerce Collaborator |
 | `shipping:sync-carriers` | Harian 00:15 | Sinkronisasi daftar kurir, logo, & status aktif dari provider pengiriman |
 | `carts:prune` | Harian 02:30 | Menghapus keranjang terbengkalai (satu keranjang per transaksi via `CartLock`) |
-| `providers:status` | Manual | Menampilkan 1 payment provider & 1 shipping provider aktif saat ini |
+| `providers:status` | Manual | Menampilkan 1 payment provider & 1 shipping provider aktif saat ini, dan memperingatkan gudang yang belum punya titik koordinat padahal penyedia pengiriman membutuhkannya (pembeli tidak mendapat kurir dari gudang itu; peringatan yang sama tampil di dasbor `/cpanel`) |
+| `accounts:demo-passwords [--rotate]` | Manual | Melaporkan akun demo (`admin@oceanmall.test`, `customer@oceanmall.test`) dan akun staf yang masih memakai kata sandi bawaan; `--rotate` menggantinya dengan kata sandi acak |
 | `storage:check [--write]` | Manual | Verifikasi disk `media`, `private`, dan `livewire_tmp` (S3/R2/MinIO) |
 | `csa:status` | Manual | Diagnostik status, pemetaan bank/gudang/reason, warning kesiapan, & statistik antrean CSA |
 | `komerce:uat` | Manual | Skor kesiapan UAT Komerce Payment & RajaOngkir/Delivery |

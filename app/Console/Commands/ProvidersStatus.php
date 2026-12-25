@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Shipping\WarehousePinPoints;
 use App\Support\ActiveProvider;
 use App\Support\OperatorSwitch;
 use Illuminate\Console\Command;
@@ -18,7 +19,7 @@ final class ProvidersStatus extends Command
 
     protected $description = 'Show the one payment and the one shipping provider the store sells through';
 
-    public function handle(): int
+    public function handle(WarehousePinPoints $pinPoints): int
     {
         $rows = [];
         $warnings = [];
@@ -57,6 +58,12 @@ final class ProvidersStatus extends Command
 
         foreach ($warnings as $warning) {
             $this->warn($warning);
+        }
+
+        // The selling shipping provider quotes by warehouse coordinates: a
+        // warehouse without them gets no courier at checkout.
+        foreach ($pinPoints->missing() as $warehouse) {
+            $this->warn('Warehouse #'.$warehouse->getKey().' "'.$warehouse->getAttribute('name').'" has no pin point (latitude/longitude): checkout offers no courier for a cart shipped from it. Set it in /cpanel under Settings > Locations.');
         }
 
         $this->line('Providers standing by take no new orders; they still finish the orders they already hold.');

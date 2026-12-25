@@ -1,4 +1,30 @@
 <div class="space-y-4">
+    @if ($warehousesWithoutPin->isNotEmpty())
+        <div class="space-y-2">
+            <x-shopper::alert
+                color="danger"
+                icon="heroicon-o-map-pin"
+                title="Ongkir tidak bisa dihitung: gudang belum punya titik koordinat"
+                :message="'Penyedia pengiriman yang aktif menghitung ongkir dan menjemput paket memakai latitude dan longitude gudang. Pembeli tidak mendapat pilihan kurir untuk pesanan yang dikirim dari: '.$warehousesWithoutPin->pluck('name')->implode(', ').'. Isi koordinatnya di Pengaturan › Lokasi.'"
+            />
+
+            @if (shopper()->auth()->user()?->can('edit_inventories'))
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                    @foreach ($warehousesWithoutPin as $warehouse)
+                        <x-shopper::link
+                            :href="route('shopper.settings.locations.edit', $warehouse)"
+                            wire:navigate
+                            class="inline-flex items-center gap-1 font-medium text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
+                        >
+                            Isi koordinat {{ $warehouse->name }}
+                            <x-untitledui-arrow-narrow-right class="size-3.5" />
+                        </x-shopper::link>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    @endif
+
     <div class="om-stat-grid-4">
         <x-shopper::card>
             <x-slot:title>

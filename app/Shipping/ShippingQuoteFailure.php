@@ -18,6 +18,13 @@ final readonly class ShippingQuoteFailure
     /** Transport or provider error (timeout, 5xx, error envelope). */
     public const UNAVAILABLE = 'unavailable';
 
+    /**
+     * The store's own shipping setup is incomplete (a warehouse without the
+     * pin point its provider needs): trying again changes nothing, staff
+     * have to complete it (App\Shipping\WarehousePinPoints).
+     */
+    public const SETUP = 'setup';
+
     public function __construct(
         public string $driver,
         public string $reason,
@@ -28,5 +35,10 @@ final readonly class ShippingQuoteFailure
     public function isQuota(): bool
     {
         return $this->reason === self::QUOTA;
+    }
+
+    public function isSetup(): bool
+    {
+        return $this->reason === self::SETUP;
     }
 }

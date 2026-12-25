@@ -697,9 +697,13 @@ export const LEGACY_CAPABILITIES: ShippingCapabilities = {
   requires_coordinates: false,
 };
 
-/** checkout_currency: the cart is in a currency checkout does not sell in (IDR only). */
+/**
+ * checkout_currency: the cart is in a currency checkout does not sell in (IDR only).
+ * setup: the store's shipping setup is incomplete (a warehouse without its pin
+ * point), so trying again does not help. The text shown is shipping_rates_hint.
+ */
 export type ShippingRatesFailureReason =
-  'quota' | 'unavailable' | 'no_destination' | 'no_allocation' | 'checkout_currency';
+  'quota' | 'unavailable' | 'setup' | 'no_destination' | 'no_allocation' | 'checkout_currency';
 
 export type ShippingRatesFailure = {
   reason: ShippingRatesFailureReason;

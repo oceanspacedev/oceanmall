@@ -410,6 +410,12 @@ final class CheckoutController extends Controller
             ]);
         }
 
+        // The store's own setup (a warehouse without its pin point): a reload
+        // cannot help, so the shopper is not told to try again.
+        if ($failure?->isSetup()) {
+            return __('Ongkos kirim belum bisa dihitung karena pengaturan pengiriman toko belum lengkap. Silakan hubungi kami untuk menyelesaikan pesanan.');
+        }
+
         if ($failure !== null) {
             return __('Gagal mengambil tarif ongkir (gangguan koneksi ke layanan pengiriman). Silakan muat ulang halaman atau coba lagi beberapa saat.');
         }

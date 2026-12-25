@@ -28,6 +28,7 @@ use App\Shipping\Contracts\ValidatesOriginIds;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
 use App\Shipping\ShippingQuoteFailure;
+use App\Shipping\WarehousePinPoints;
 use App\Support\EnabledCarriers;
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
@@ -308,11 +309,11 @@ final class RajaOngkirDriver extends Driver implements DelegatesFulfillment, Del
 
         if ($origin instanceof Inventory
             && Komerce::shippingDeliveryEnabled()
-            && ! (is_numeric($origin->getAttribute('latitude')) && is_numeric($origin->getAttribute('longitude')))) {
+            && ! WarehousePinPoints::has($origin)) {
             $message = 'Warehouse #'.$origin->getKey().' has no pin point (latitude/longitude): Komerce Delivery cannot issue an airway bill for it.';
 
             Log::warning($message, ['inventory_id' => $origin->getKey(), 'inventory' => $origin->getAttribute('name')]);
-            $context->markFailure($this->code(), ShippingQuoteFailure::UNAVAILABLE, $message);
+            $context->markFailure($this->code(), ShippingQuoteFailure::SETUP, $message);
 
             return collect();
         }

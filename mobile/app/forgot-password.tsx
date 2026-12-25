@@ -100,9 +100,11 @@ export default function ForgotPasswordScreen() {
           <Button className="mt-6 min-h-11 rounded-md" onPress={backToLogin}>
             <Text className="font-bold">Kembali ke halaman masuk</Text>
           </Button>
+          {/* No `busy` state: Android would keep reading "busy" here (see buttonA11y), and the
+              text already says "Mengirim…". */}
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: countdown > 0 || busy, busy }}
+            accessibilityState={{ disabled: countdown > 0 || busy }}
             disabled={countdown > 0 || busy}
             onPress={() => void submit()}
             className="mt-2 min-h-11 items-center justify-center active:opacity-60">

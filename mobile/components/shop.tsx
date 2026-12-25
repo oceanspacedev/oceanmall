@@ -3,6 +3,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
 import { useKeyboardCoversBottom } from '@/components/keyboard-avoider';
 import { announce } from '@/lib/a11y';
+import { textOf } from '@/lib/a11y-helpers';
 import { ripple } from '@/lib/ripple';
 import { COLORS, SHADOW } from '@/lib/theme';
 import { setBottomBarTop } from '@/lib/toast';
@@ -20,15 +21,7 @@ import {
   Plus,
   type LucideIcon,
 } from 'lucide-react-native';
-import {
-  isValidElement,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   ActionSheetIOS,
   Alert,
@@ -134,23 +127,6 @@ export function StickyBar({
       {children}
     </View>
   );
-}
-
-/** Plain text of a node, so a `trailing` price can be part of the spoken label. */
-function textOf(node: ReactNode): string {
-  if (node === null || node === undefined || typeof node === 'boolean') {
-    return '';
-  }
-  if (typeof node === 'string' || typeof node === 'number') {
-    return String(node);
-  }
-  if (Array.isArray(node)) {
-    return node.map(textOf).join('');
-  }
-  if (isValidElement<{ children?: ReactNode }>(node)) {
-    return textOf(node.props.children);
-  }
-  return '';
 }
 
 /**

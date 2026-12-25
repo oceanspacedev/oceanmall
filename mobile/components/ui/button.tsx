@@ -1,4 +1,5 @@
 import { TextClassContext } from '@/components/ui/text';
+import { buttonA11y, textOf } from '@/lib/a11y-helpers';
 import { COLORS } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { cva, type VariantProps } from 'class-variance-authority';
@@ -101,6 +102,11 @@ type ButtonProps = Omit<React.ComponentProps<typeof Pressable>, 'children'> &
      * mounted (invisible), so the button keeps its width.
      */
     loading?: boolean;
+    /**
+     * Spoken name. Left out, it is the text of the children; pass it when that text is rendered
+     * by a component of its own, or should be read differently from what is shown.
+     */
+    accessibilityLabel?: string;
   };
 
 function Button({
@@ -112,10 +118,19 @@ function Button({
   children,
   android_ripple,
   accessibilityState,
+  accessibilityLabel,
+  'aria-label': ariaLabel,
   ...props
 }: ButtonProps) {
   const resolvedVariant = variant ?? 'default';
   const isDisabled = Boolean(disabled) || loading;
+  const a11y = buttonA11y({
+    label: ariaLabel ?? accessibilityLabel ?? textOf(children),
+    busy: loading || Boolean(accessibilityState?.busy),
+    disabled: isDisabled,
+    state: accessibilityState,
+    platform: Platform.OS,
+  });
   const onSolid = resolvedVariant === 'default' || resolvedVariant === 'destructive';
   // A disabled solid button reads as clearly inactive (light fill, muted but legible
   // label) rather than a washed-out brand or pink colour. Other variants just fade.
@@ -125,6 +140,9 @@ function Button({
     <TextClassContext.Provider
       value={cn(buttonTextVariants({ variant, size }), solidDisabled && 'text-muted-foreground')}>
       <Pressable
+        // A native view that carried a label is never handed to a button without one: Android
+        // would keep reading the old label (see buttonA11y).
+        key={a11y.accessibilityLabel ? 'labelled' : 'unlabelled'}
         className={cn(
           Boolean(disabled) && !solidDisabled && 'opacity-50',
           buttonVariants({ variant, size }),
@@ -140,11 +158,8 @@ function Button({
             : android_ripple
         }
         disabled={isDisabled}
-        accessibilityState={{
-          ...accessibilityState,
-          disabled: isDisabled,
-          busy: loading || accessibilityState?.busy,
-        }}
+        accessibilityLabel={a11y.accessibilityLabel}
+        accessibilityState={a11y.accessibilityState}
         {...props}>
         {loading ? (
           <>

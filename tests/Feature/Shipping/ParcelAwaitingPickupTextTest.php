@@ -6,6 +6,7 @@ namespace Tests\Feature\Shipping;
 
 use App\Actions\Notify\NotifyOrderCustomer;
 use App\Actions\Shipping\NormalizeShipmentStatus;
+use App\Actions\Shipping\SyncOrderShippingFromShipments;
 use App\Enums\OrderNotificationType;
 use App\Models\OrderShipment;
 use App\Models\User;
@@ -60,6 +61,41 @@ final class ParcelAwaitingPickupTextTest extends TestCase
         $this->parcel($manual, NormalizeShipmentStatus::LABELED, booked: false);
         $this->assertAwaiting(false, $manual);
         $this->assertSame(['Pesanan dikirim', "Pesanan {$manual->number} sedang dalam pengiriman."], $this->notice($manual, OrderNotificationType::Shipped));
+    }
+
+    public function test_a_split_order_has_not_left_while_its_other_parcel_is_not_booked(): void
+    {
+        $split = $this->shipped();
+        $this->parcel($split, NormalizeShipmentStatus::LABELED, booked: true);
+        $this->parcel($split, NormalizeShipmentStatus::PENDING, booked: false)->update(['awb' => null]);
+
+        $this->assertAwaiting(true, $split);
+    }
+
+    public function test_the_buyer_is_told_once_when_the_courier_collects_a_booked_parcel(): void
+    {
+        $order = $this->shipped();
+        $order->forceFill(['shipping_status' => ShippingStatus::Unfulfilled])->save();
+        $parcel = $this->parcel($order, NormalizeShipmentStatus::LABELED, booked: true);
+        $sync = function () use ($order): array {
+            resolve(SyncOrderShippingFromShipments::class)->handle($order->refresh());
+            $this->travel(2)->minutes();
+
+            return $this->buyer->notifications()->reorder('created_at')->get()->pluck('data.title')->all();
+        };
+
+        $this->assertSame(['Resi pesanan sudah terbit'], $sync());
+        $this->assertSame(['Resi pesanan sudah terbit'], $sync());
+
+        $parcel->update(['status' => NormalizeShipmentStatus::PICKED_UP]);
+        $this->assertSame(['Resi pesanan sudah terbit', 'Pesanan dikirim'], $sync());
+
+        $parcel->update(['status' => NormalizeShipmentStatus::IN_TRANSIT]);
+        $this->assertSame(['Resi pesanan sudah terbit', 'Pesanan dikirim'], $sync());
+        $this->assertSame(
+            ["Resi pesanan sudah terbit — {$order->number}", "Pesanan dikirim — {$order->number}"],
+            resolve('mailer')->getSymfonyTransport()->messages()->map(static fn ($sent): string => $sent->getOriginalMessage()->getSubject())->all(),
+        );
     }
 
     public function test_an_order_that_arrived_and_is_completed_asks_for_no_confirmation(): void

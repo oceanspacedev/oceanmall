@@ -379,7 +379,7 @@ final class PaymentActions
      */
     public function openChargeUntil(Order $order): ?CarbonInterface
     {
-        if ($order->status !== OrderStatus::Cancelled || OrderRefunds::tookPayment($order)) {
+        if (! OrderRefunds::wasCancelled($order) || OrderRefunds::tookPayment($order)) {
             return null;
         }
 

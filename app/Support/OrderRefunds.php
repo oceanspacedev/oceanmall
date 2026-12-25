@@ -79,13 +79,17 @@ final class OrderRefunds
             : self::of($order);
     }
 
-    /** What a cancelled order still holds of the buyer's money, archived since or not. */
+    /** Cancelled, archived since or not. */
+    public static function wasCancelled(Order $order): bool
+    {
+        return $order->status === OrderStatus::Cancelled
+            || ($order->status === OrderStatus::Archived && $order->cancelled_at !== null);
+    }
+
+    /** What a cancelled order still holds of the buyer's money. */
     public static function owed(Order $order): int
     {
-        $cancelled = $order->status === OrderStatus::Cancelled
-            || ($order->status === OrderStatus::Archived && $order->cancelled_at !== null);
-
-        return $cancelled && self::holdsMoney($order)
+        return self::wasCancelled($order) && self::holdsMoney($order)
             ? max(0, (int) $order->price_amount - self::of($order))
             : 0;
     }

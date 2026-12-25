@@ -1,4 +1,4 @@
-{{-- Shopper's customers/show, plus the suspended badge and switch; the actions also show on a phone. --}}
+{{-- Shopper's customers/show, plus the suspended badge and button; the actions also show on a phone. --}}
 <div x-data="{ currentTab: $wire.entangle('activeTab') }" class="py-5">
     <x-shopper::container>
         <x-shopper::breadcrumb :back="route('shopper.customers.index')" :current="$customer->full_name">
@@ -54,7 +54,7 @@
                 </div>
             </div>
             <div class="mt-4 flex flex-wrap gap-3 lg:mt-0 lg:ml-4">
-                {{ $this->toggleSuspensionAction }}
+                {{ $customer->isSuspended() ? $this->reactivateAction : $this->suspendAction }}
                 {{ $this->anonymizeAction }}
             </div>
         </div>

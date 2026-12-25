@@ -8,6 +8,7 @@ use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Actions\Notify\NotifyOrderCustomer;
 use App\Enums\OrderNotificationType;
 use App\Models\OrderShipment;
+use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShipmentTimeline;
 use App\Support\EnabledCarriers;
@@ -15,6 +16,7 @@ use App\Support\OrderPaymentType;
 use App\Support\OrderRefunds;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Shopper\Core\Enum\FulfillmentStatus;
 use Shopper\Core\Enum\OrderStatus;
@@ -159,6 +161,14 @@ final class SyncOrderShippingFromShipments
             if (in_array($shippingStatus, [ShippingStatus::Delivered, ShippingStatus::PartiallyDelivered], true)) {
                 $this->notifyOrderCustomer->handle($order, OrderNotificationType::Delivered);
             }
+        } elseif (
+            in_array($shippingStatus, [ShippingStatus::Shipped, ShippingStatus::PartiallyShipped], true)
+            && ParcelHandover::collectedFromStore($shipments)
+            && Cache::add("order-collected:{$order->id}", true, 60)
+        ) {
+            // Shipped since the resi was booked, collected only now. The key
+            // keeps a webhook and a tracking refresh from both telling it.
+            $this->notifyOrderCustomer->handle($order, OrderNotificationType::Shipped);
         }
 
         return $order;

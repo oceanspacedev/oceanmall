@@ -38,11 +38,18 @@ final class NotifyOrderCustomer
             try {
                 $customer = $order->customer;
 
-                if (! $customer instanceof User || $this->alreadySent($customer, $order, $type, $ref)) {
+                if (! $customer instanceof User) {
                     return;
                 }
 
                 $context += $this->facts($order, $type);
+                // "The resi is out" leaves "it is on its way" to be told once.
+                $ref ??= ($context['awaiting_pickup'] ?? false) ? 'booked' : null;
+
+                if ($this->alreadySent($customer, $order, $type, $ref)) {
+                    return;
+                }
+
                 $customer->notify(new OrderStatusNotification($order, $type, $ref, $context));
             } catch (Throwable $e) {
                 report($e);

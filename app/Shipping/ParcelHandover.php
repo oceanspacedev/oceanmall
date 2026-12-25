@@ -62,8 +62,9 @@ final class ParcelHandover
     }
 
     /**
-     * Whether every live parcel still waits for its courier: the order counts
-     * as shipped from the resi on, but nothing has left the store yet.
+     * Whether a parcel waits for its courier and none has left the store: the
+     * order counts as shipped from the resi on. A parcel of a split order that
+     * is not booked yet has not left either.
      *
      * @param  Collection<int, OrderShipment>  $shipments
      */
@@ -71,7 +72,20 @@ final class ParcelHandover
     {
         $live = self::live($shipments);
 
-        return $live->isNotEmpty() && $live->every(self::awaitsPickup(...));
+        return $live->contains(self::awaitsPickup(...))
+            && $live->every(static fn (OrderShipment $shipment): bool => self::awaitsPickup($shipment) || self::notBooked($shipment));
+    }
+
+    /**
+     * Whether a courier collected a parcel that was booked with a provider,
+     * and is still on its way with it.
+     *
+     * @param  Collection<int, OrderShipment>  $shipments
+     */
+    public static function collectedFromStore(Collection $shipments): bool
+    {
+        return self::live($shipments)->contains(static fn (OrderShipment $shipment): bool => ShipmentMetadata::externalReference($shipment) !== null
+            && in_array(strtolower(trim((string) $shipment->status)), [NormalizeShipmentStatus::PICKED_UP, NormalizeShipmentStatus::IN_TRANSIT], true));
     }
 
     /**
@@ -209,6 +223,14 @@ final class ParcelHandover
     {
         return $live->reject(static fn (OrderShipment $shipment): bool => NormalizeShipmentStatus::rank($shipment->status) >= NormalizeShipmentStatus::rank(NormalizeShipmentStatus::PICKED_UP))
             ->values();
+    }
+
+    /** Neither a provider order nor a resi, and no scan. */
+    private static function notBooked(OrderShipment $shipment): bool
+    {
+        return trim((string) ($shipment->awb ?: $shipment->tracking_number)) === ''
+            && ShipmentMetadata::externalReference($shipment) === null
+            && in_array(strtolower(trim((string) $shipment->status)), self::WAITING, true);
     }
 
     /** A resi was entered or the row moved past pending. */

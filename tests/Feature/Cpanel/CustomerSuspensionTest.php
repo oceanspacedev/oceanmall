@@ -36,9 +36,11 @@ final class CustomerSuspensionTest extends TestCase
         $admin = $this->account('admin');
 
         $this->page($admin)
-            ->assertActionHasLabel('toggleSuspension', 'Tangguhkan')
-            ->callAction('toggleSuspension')
-            ->assertNotified('Akun pelanggan ditangguhkan dan sesinya diakhiri.');
+            ->assertSee('Tangguhkan')
+            ->assertDontSee('Aktifkan kembali')
+            ->callAction('suspend')
+            ->assertNotified('Akun pelanggan ditangguhkan dan sesinya diakhiri.')
+            ->assertSee('Aktifkan kembali');
 
         $this->assertTrue($this->customer->refresh()->isSuspended());
         $this->app['auth']->forgetGuards();
@@ -47,12 +49,22 @@ final class CustomerSuspensionTest extends TestCase
 
         $this->page($admin)
             ->assertSee('Ditangguhkan')
-            ->assertActionHasLabel('toggleSuspension', 'Aktifkan kembali')
-            ->callAction('toggleSuspension')
-            ->assertNotified('Akun pelanggan diaktifkan kembali.');
+            ->callAction('reactivate')
+            ->assertNotified('Akun pelanggan diaktifkan kembali.')
+            ->assertDontSee('Aktifkan kembali');
 
         $this->assertFalse($this->customer->refresh()->isSuspended());
         $this->login()->assertOk();
+    }
+
+    public function test_a_confirmed_suspension_stands_when_a_colleague_suspended_the_customer_meanwhile(): void
+    {
+        $page = $this->page($this->account('admin'))->mountAction('suspend');
+        $this->customer->suspend();
+
+        $page->callMountedAction()->assertNotified('Akun pelanggan ditangguhkan dan sesinya diakhiri.');
+
+        $this->assertTrue($this->customer->refresh()->isSuspended());
     }
 
     public function test_the_customer_list_shows_and_filters_suspended_accounts(): void
@@ -74,24 +86,24 @@ final class CustomerSuspensionTest extends TestCase
         $reader = $this->account('user');
         $reader->givePermissionTo(['access_dashboard', 'read_customers']);
 
-        $this->page($reader)->assertActionHidden('toggleSuspension');
+        $this->page($reader)->assertActionHidden('suspend')->assertActionHidden('reactivate');
     }
 
     public function test_a_staff_account_is_not_suspended_here_nor_let_back_in(): void
     {
         $admin = $this->account('admin');
         $this->customer->assignRole(config('shopper.admin.roles.manager'));
-        $this->page($admin)->assertActionHidden('toggleSuspension');
+        $this->page($admin)->assertActionHidden('suspend')->assertActionHidden('reactivate');
 
         $this->customer->suspend();
-        $this->page($admin)->assertActionHidden('toggleSuspension');
+        $this->page($admin)->assertActionHidden('suspend')->assertActionHidden('reactivate');
     }
 
     public function test_an_anonymized_account_cannot_be_suspended(): void
     {
         $this->customer->update(['email' => 'anonymized_1_abc@anonymized.local']);
 
-        $this->page($this->account('admin'))->assertActionHidden('toggleSuspension');
+        $this->page($this->account('admin'))->assertActionHidden('suspend')->assertActionHidden('reactivate');
     }
 
     private function page(User $staff): Testable

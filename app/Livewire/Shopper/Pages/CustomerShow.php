@@ -13,47 +13,63 @@ use Mckenziearts\Icons\Untitledui\Enums\Untitledui;
 use Shopper\Livewire\Pages\Customers\Show;
 
 /**
- * The customer page with a switch to suspend the account: it is signed out on
+ * The customer page with a button to suspend the account: it is signed out on
  * every device at once and cannot sign in again until staff lift it
  * (User::booted(), ActiveAccountUserProvider). Orders already placed go on.
  * A staff account is suspended on the team page, under its own rules.
  */
 class CustomerShow extends Show
 {
-    public function toggleSuspensionAction(): Action
+    public function suspendAction(): Action
     {
-        $suspended = $this->account()->isSuspended();
+        return $this->suspensionAction('suspend')
+            ->label('Tangguhkan')
+            ->icon(Untitledui::SlashCircle01)
+            ->color('warning')
+            ->modalHeading('Tangguhkan pelanggan ini?')
+            ->modalDescription('Pelanggan langsung keluar dari semua perangkat dan tidak bisa masuk sampai diaktifkan kembali. Pesanan yang sudah dibuat tetap diproses.')
+            ->modalSubmitActionLabel('Ya, tangguhkan')
+            ->action(fn () => $this->setSuspended(true, 'Akun pelanggan ditangguhkan dan sesinya diakhiri.'));
+    }
 
-        return Action::make('toggleSuspension')
-            ->label($suspended ? 'Aktifkan kembali' : 'Tangguhkan')
-            ->icon($suspended ? Untitledui::UserCheck02 : Untitledui::SlashCircle01)
-            ->color($suspended ? 'success' : 'warning')
-            ->authorize('edit_customers')
-            ->visible($this->canBeSuspended())
-            ->requiresConfirmation()
-            ->modalHeading($suspended ? 'Aktifkan kembali pelanggan ini?' : 'Tangguhkan pelanggan ini?')
-            ->modalDescription($suspended
-                ? 'Pelanggan bisa masuk dan berbelanja lagi.'
-                : 'Pelanggan langsung keluar dari semua perangkat dan tidak bisa masuk sampai diaktifkan kembali. Pesanan yang sudah dibuat tetap diproses.')
-            ->modalSubmitActionLabel($suspended ? 'Ya, aktifkan' : 'Ya, tangguhkan')
-            ->action(function () use ($suspended): void {
-                $this->authorize('edit_customers');
-                abort_unless($this->canBeSuspended(), 403);
-
-                $customer = $this->account();
-                $suspended ? $customer->unsuspend() : $customer->suspend();
-
-                Notification::make()
-                    ->title($suspended ? 'Akun pelanggan diaktifkan kembali.' : 'Akun pelanggan ditangguhkan dan sesinya diakhiri.')
-                    ->success()
-                    ->send();
-            });
+    public function reactivateAction(): Action
+    {
+        return $this->suspensionAction('reactivate')
+            ->label('Aktifkan kembali')
+            ->icon(Untitledui::UserCheck02)
+            ->color('success')
+            ->modalHeading('Aktifkan kembali pelanggan ini?')
+            ->modalDescription('Pelanggan bisa masuk dan berbelanja lagi.')
+            ->modalSubmitActionLabel('Ya, aktifkan')
+            ->action(fn () => $this->setSuspended(false, 'Akun pelanggan diaktifkan kembali.'));
     }
 
     public function render(): View
     {
         return view('livewire.shopper.pages.customer-show')
             ->title(__('shopper::forms.actions.show_label', ['label' => $this->account()->full_name]));
+    }
+
+    private function suspensionAction(string $name): Action
+    {
+        return Action::make($name)
+            ->authorize('edit_customers')
+            ->visible(fn (): bool => $this->canBeSuspended())
+            ->requiresConfirmation();
+    }
+
+    /** What the confirmed dialog said, also when a colleague did it meanwhile. */
+    private function setSuspended(bool $suspended, string $done): void
+    {
+        $this->authorize('edit_customers');
+        abort_unless($this->canBeSuspended(), 403);
+
+        $customer = $this->account();
+        if ($customer->isSuspended() !== $suspended) {
+            $suspended ? $customer->suspend() : $customer->unsuspend();
+        }
+
+        Notification::make()->title($done)->success()->send();
     }
 
     /** Neither an anonymized account, which belongs to no one, nor staff. */

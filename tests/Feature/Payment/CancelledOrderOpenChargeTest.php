@@ -67,6 +67,8 @@ final class CancelledOrderOpenChargeTest extends TestCase
         $order = $this->order('2026-12-26 09:30:00');
         $order->forceFill(['status' => OrderStatus::Cancelled, 'payment_status' => PaymentStatus::Voided])->save();
         $this->assertNotNull($payments->openChargeUntil($order));
+        $order->forceFill(['status' => OrderStatus::Archived, 'cancelled_at' => now()])->save();
+        $this->assertNotNull($payments->openChargeUntil($order), 'Archiving a cancelled order withdraws nothing.');
 
         Carbon::setTestNow('2026-12-26 09:31:00');
         $this->assertNull($payments->openChargeUntil($order));

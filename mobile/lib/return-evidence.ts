@@ -1,4 +1,7 @@
-/** Same limits as the return API (`evidence` max 5 files, 5 MB each, jpg/png/webp/pdf). */
+/**
+ * Same limits as the return API (`evidence` max 5 files, 5 MB each, jpg/png/webp/pdf). The
+ * payment proof API takes one file of the same size and types.
+ */
 export const RETURN_EVIDENCE_MAX_FILES = 5;
 export const RETURN_EVIDENCE_MAX_BYTES = 5 * 1024 * 1024;
 /** Up to 25 MB over a phone connection: far longer than the default request timeout. */
@@ -39,11 +42,12 @@ function mimeOf(image: PickedImage): string | null {
 /**
  * Adds picked photos to the ones already chosen: formats the API refuses (HEIC, ...) and files
  * over 5 MB are left out, and nothing past the fifth photo is kept. `skipped` says what was left
- * out, for evidenceSkippedMessage.
+ * out, for evidenceSkippedMessage. A photo without a file name is named `<fallbackName>-<n>`.
  */
 export function addEvidencePhotos(
   current: EvidencePhoto[],
-  picked: PickedImage[]
+  picked: PickedImage[],
+  fallbackName = 'retur'
 ): { photos: EvidencePhoto[]; skipped: EvidenceSkips } {
   const photos = [...current];
   const skipped: EvidenceSkips = { tooLarge: 0, unsupported: 0, overLimit: 0 };
@@ -66,7 +70,7 @@ export function addEvidencePhotos(
     const base = (image.fileName ?? '').replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_-]+/g, '-');
     photos.push({
       uri: image.uri,
-      name: `${base || `retur-${photos.length + 1}`}.${extension}`,
+      name: `${base || `${fallbackName}-${photos.length + 1}`}.${extension}`,
       type,
     });
   }

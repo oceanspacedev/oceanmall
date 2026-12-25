@@ -457,11 +457,12 @@ final class KomerceOrderShipping extends Component
         $history = is_array($rawHistory) ? $rawHistory : [];
 
         $courierName = strtoupper((string) ($shipment->carrier_code ?: 'Kurir'));
-        $history[] = [
+        // Newest first, as the order pages read a history: their first row is the current one.
+        array_unshift($history, [
             'description' => "[PICKED_UP] Paket telah diserahkan oleh penjual ke kurir {$courierName}. Sedang dalam perjalanan ke alamat tujuan.",
             'datetime' => now()->format('Y-m-d H:i:s'),
             'location' => 'Pusat Drop Point '.$courierName,
-        ];
+        ]);
 
         $komerce = is_array($metadata['komerce'] ?? null) ? $metadata['komerce'] : [];
         $komerce['tracking_history'] = $history;
@@ -508,11 +509,11 @@ final class KomerceOrderShipping extends Component
         $history = is_array($rawHistory) ? $rawHistory : [];
 
         $destCity = $this->order->shippingAddress?->city ?? 'Kota Tujuan';
-        $history[] = [
+        array_unshift($history, [
             'description' => '[DELIVERED] Paket telah sampai di alamat tujuan dan diterima oleh penerima.',
             'datetime' => now()->format('Y-m-d H:i:s'),
             'location' => $destCity,
-        ];
+        ]);
 
         $komerce = is_array($metadata['komerce'] ?? null) ? $metadata['komerce'] : [];
         $komerce['tracking_history'] = $history;

@@ -18,6 +18,9 @@ namespace App\Shipping;
  */
 final class SelectedRate
 {
+    /** @var list<string> */
+    private const array STORE_ONLY = ['shipping_cashback', 'shipping_cost_net', 'service_fee', 'grandtotal'];
+
     /** Keys only the rate picker shows; never needed after selection. */
     private const DISPLAY_ONLY = ['description', 'carrier_logo', 'provider_service_code'];
 
@@ -143,6 +146,18 @@ final class SelectedRate
         $amount = (int) ($rate['amount'] ?? $rate['price'] ?? 0);
 
         return [...$rate, 'price' => (int) ($rate['price'] ?? $amount), 'amount' => $amount];
+    }
+
+    /**
+     * A rate as the shopper may read it: what the courier charges the store
+     * (cashback, net cost, fees) stays with the stored rate.
+     *
+     * @param  array<string, mixed>  $rate
+     * @return array<string, mixed>
+     */
+    public static function forCustomer(array $rate): array
+    {
+        return array_diff_key($rate, array_flip(self::STORE_ONLY));
     }
 
     /**

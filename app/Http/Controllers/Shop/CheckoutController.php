@@ -269,12 +269,15 @@ final class CheckoutController extends Controller
             'shippingAddress' => is_array($shippingAddress)
                 ? AddressDestination::forDriver($shippingAddress, $destinationDrivers)
                 : $shippingAddress,
-            'deliveryOptions' => $deliveryOptions,
+            'deliveryOptions' => array_map(SelectedRate::forCustomer(...), $deliveryOptions),
             'selectedDeliveryOption' => is_array($shippingOption)
                 ? SelectedRate::optionKeyOf(is_array($shippingOption[0] ?? null) ? $shippingOption[0] : $shippingOption)
                 : null,
             'allocation' => $allocation,
-            'deliveryOptionsByShipment' => $deliveryOptionsByShipment,
+            'deliveryOptionsByShipment' => array_map(
+                static fn (array $rows): array => array_map(SelectedRate::forCustomer(...), $rows),
+                $deliveryOptionsByShipment,
+            ),
             'selectedRatesByShipment' => collect($selectedByShipment)->map(
                 fn (mixed $rate): string => is_array($rate) ? (string) (SelectedRate::optionKeyOf($rate) ?? '') : (string) $rate
             )->all(),

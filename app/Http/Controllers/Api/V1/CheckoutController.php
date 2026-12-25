@@ -162,11 +162,14 @@ final class CheckoutController extends Controller
                 // with the `amount` the app reads also on picks stored before
                 // the website wrote it (split deliveries).
                 'shipping_option' => is_array($state['shipping_option'][0] ?? null)
-                    ? [...SelectedRate::priced($state['shipping_option'][0]), 'service_code' => SelectedRate::optionKeyOf($state['shipping_option'][0])]
+                    ? [...SelectedRate::forCustomer(SelectedRate::priced($state['shipping_option'][0])), 'service_code' => SelectedRate::optionKeyOf($state['shipping_option'][0])]
                     : null,
-                'shipping_rates' => $rates,
+                'shipping_rates' => array_map(SelectedRate::forCustomer(...), $rates),
                 'allocation' => $allocationPayload,
-                'shipping_rates_by_shipment' => $ratesByShipment === [] ? (object) [] : $ratesByShipment,
+                'shipping_rates_by_shipment' => $ratesByShipment === [] ? (object) [] : array_map(
+                    static fn (array $rows): array => array_map(SelectedRate::forCustomer(...), $rows),
+                    $ratesByShipment,
+                ),
                 'shipping_options_by_shipment' => $selectedByShipment === [] ? (object) [] : $selectedByShipment,
                 'shipping_capabilities' => $capabilities->toApi(),
                 'shipping_rates_hint' => $ratesFeedback['hint'],

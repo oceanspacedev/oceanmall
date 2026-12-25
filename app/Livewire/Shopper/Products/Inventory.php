@@ -14,8 +14,8 @@ use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
-use Shopper\Core\Models\InventoryHistory;
 use Mckenziearts\Icons\Untitledui\Enums\Untitledui;
+use Shopper\Core\Models\InventoryHistory;
 
 class Inventory extends \Shopper\Livewire\Components\Products\Form\Inventory
 {
@@ -135,7 +135,7 @@ class Inventory extends \Shopper\Livewire\Components\Products\Form\Inventory
                         }
 
                         Notification::make()
-                            ->title(__('shopper::notifications.products.inventory.updated'))
+                            ->title(__('shopper::notifications.update', ['item' => __('shopper::words.stock')]))
                             ->success()
                             ->send();
 

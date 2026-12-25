@@ -22,6 +22,7 @@ use App\Listeners\RecordOrderPaidFinancials;
 use App\Listeners\ReleaseDiscountOnOrderCancelled;
 use App\Listeners\SendOrderPaidNotification;
 use App\Livewire\Shopper\Pages\Dashboard as ShopperDashboardPage;
+use App\Livewire\Shopper\Pages\DiscountIndex as ShopperDiscountIndexPage;
 use App\Livewire\Shopper\Pages\OrderDetail;
 use App\Livewire\Shopper\Pages\OrderIndex as ShopperOrderIndexPage;
 use App\Livewire\Shopper\Pages\OrderShipments;
@@ -86,6 +87,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Pluralizer;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -193,6 +195,10 @@ class AppServiceProvider extends ServiceProvider
             config()->set(
                 'shopper.components.dashboard.pages.dashboard',
                 ShopperDashboardPage::class,
+            );
+            config()->set(
+                'shopper.components.discount.pages.discount-index',
+                ShopperDiscountIndexPage::class,
             );
         });
     }
@@ -396,6 +402,12 @@ class AppServiceProvider extends ServiceProvider
                 ->uncompromised()
             : null,
         );
+
+        // Shopper's team page pluralises the translated word with English rules
+        // ("0 akuns"); Indonesian nouns do not take a plural ending.
+        if (! in_array('akun', Pluralizer::$uncountable, true)) {
+            Pluralizer::$uncountable[] = 'akun';
+        }
     }
 
     /**

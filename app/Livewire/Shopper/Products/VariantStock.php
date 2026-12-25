@@ -14,8 +14,8 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
-use Shopper\Core\Models\InventoryHistory;
 use Mckenziearts\Icons\Untitledui\Enums\Untitledui;
+use Shopper\Core\Models\InventoryHistory;
 
 class VariantStock extends \Shopper\Livewire\Components\Products\VariantStock
 {
@@ -98,7 +98,7 @@ class VariantStock extends \Shopper\Livewire\Components\Products\VariantStock
                 }
 
                 Notification::make()
-                    ->title(__('shopper::notifications.products.inventory.updated'))
+                    ->title(__('shopper::notifications.update', ['item' => __('shopper::words.stock')]))
                     ->success()
                     ->send();
             });

@@ -27,6 +27,7 @@ use App\Livewire\Shopper\Pages\PaymentDisputes;
 use App\Livewire\Shopper\Products;
 use App\Livewire\Shopper\Settings\TeamPermissions;
 use App\Livewire\Shopper\Settings\UsersRole;
+use App\Livewire\Shopper\SlideOvers\AddProduct;
 use App\Livewire\Shopper\SlideOvers\CreateShippingLabel;
 use App\Livewire\Shopper\SlideOvers\CreateTeamMember;
 use App\Livewire\Shopper\SlideOvers\DiscountForm;
@@ -86,6 +87,7 @@ final class OceanMallStoreAddon extends BaseAddon
             'slide-overs.create-shipping-label' => CreateShippingLabel::class,
             'slide-overs.review-detail' => ReviewDetail::class,
             'slide-overs.discount-form' => DiscountForm::class,
+            'slide-overs.add-product' => AddProduct::class,
             'slide-overs.shipment-add-event' => ShipmentAddEvent::class,
         ]);
 

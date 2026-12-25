@@ -4,18 +4,23 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Support;
 
+use App\Shipping\DestinationCoordinateResolver;
 use App\Shipping\ProviderRequestFailure;
 use App\Support\ProviderBusy;
 use App\Support\ProviderGate;
 use Closure;
 use GuzzleHttp\Exception\ConnectException;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Mockery;
+use RuntimeException;
 use Shopper\Shipping\Exceptions\ShippingException;
 use Symfony\Component\Finder\Finder;
 use Tests\TestCase;
@@ -246,6 +251,43 @@ final class ProviderGateTest extends TestCase
         }
 
         $this->assertSame([], $bare, 'Start provider requests with ProviderGate::http(): a bare call can hold every web worker.');
+    }
+
+    public function test_an_answer_reaches_the_caller_when_its_place_cannot_be_given_back(): void
+    {
+        Exceptions::fake();
+        Http::fake(['courier.example.invalid/*' => Http::response(['order_no' => 'KOM-1'])]);
+        $place = Mockery::mock(Lock::class);
+        $place->shouldReceive('get')->andReturn(true);
+        $place->shouldReceive('release')->andThrow(new RuntimeException('Redis went away'));
+        Cache::shouldReceive('lock')->andReturn($place);
+        $booked = null;
+
+        $this->page(function () use (&$booked): void {
+            $booked = ProviderGate::http('courier')->post(self::COURIER)->json('order_no');
+        });
+
+        $this->assertSame('KOM-1', $booked);
+        Exceptions::assertReported(static fn (RuntimeException $e): bool => $e->getMessage() === 'Redis went away');
+    }
+
+    public function test_an_address_nobody_looked_up_is_looked_up_the_next_time(): void
+    {
+        config()->set('provider-gate.max_waiting', 1);
+        Http::fake(['nominatim.openstreetmap.org/*' => Http::response([['lat' => '-6.7063', 'lon' => '108.557']])]);
+        $pins = [];
+        $lookUp = function () use (&$pins): void {
+            $pins[] = resolve(DestinationCoordinateResolver::class)
+                ->resolve(['city' => 'Kota Cirebon', 'state' => 'Jawa Barat', 'postal_code' => '45134']);
+        };
+        $othersWait = Cache::lock('provider-gate:nominatim:1', 60);
+        $othersWait->get();
+
+        $this->page($lookUp);
+        $othersWait->release();
+        $this->page($lookUp, 'gate.again');
+
+        $this->assertSame([null, '-6.7063,108.557'], $pins);
     }
 
     private function page(Closure $calls, string $name = 'gate.page'): void

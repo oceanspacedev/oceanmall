@@ -152,11 +152,16 @@ final readonly class ProviderGate
         return null;
     }
 
-    /** @param  list<Lock>  $places */
+    /**
+     * Never throws: the provider has answered, and an error here would tell the
+     * caller it did not. A place that cannot be given back lapses by itself.
+     *
+     * @param  list<Lock>  $places
+     */
     private static function release(array $places): void
     {
         foreach ($places as $place) {
-            $place->release();
+            rescue(static fn (): bool => $place->release());
         }
     }
 

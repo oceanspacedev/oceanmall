@@ -516,7 +516,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   number cast.** A `->numeric()` field casts first, so its rules see 25 and it is saved as Rp 25 without an
   error. Price fields use `App\Livewire\Shopper\Forms\MoneyInput`; Shopper's plain number fields for coupon
   amounts are read and checked in our `DiscountForm::store()` (`DiscountAmountTest`).
-- **Test suite is green as of 2026-12-25 (2815 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
+- **Test suite is green as of 2026-12-25 (2819 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.
   `tests/Feature/E2E/VendorPackageTier/` runs every vendor module against each Komerce package tier
@@ -693,6 +693,8 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   and commands are never limited. Name services by what they answer, not by host: Komerce's tariffs and
   payments share one host. It is no global HTTP middleware because Inertia SSR uses the same client. Workers
   and the cap belong together (`docs/deployment.md`, "Jumlah Worker Web dan Provider yang Lambat").
+  A refusal is never an answer: cache no miss, "unavailable" or quota from it (`ProviderBusy::causedBy()`), and
+  hand a write nobody would repeat to the queue, which the gate does not limit (`CancelShipmentBooking`).
 - **Mobile QA on sandbox.** On our runs the sandbox payment page could not be completed (Komerce's
   docs describe a "Simulate Payment" button on it; not re-checked since) and webhooks cannot reach a
   laptop: `php artisan komerce:simulate-payment ORD-...` (local env + sandbox host only) marks an order

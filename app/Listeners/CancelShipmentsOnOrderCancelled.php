@@ -6,10 +6,12 @@ namespace App\Listeners;
 
 use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Actions\Shipping\SyncOrderShippingFromShipments;
+use App\Jobs\CancelShipmentBooking;
 use App\Models\OrderShipment;
 use App\Shipping\Contracts\CancelsShipments;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
+use App\Support\ProviderBusy;
 use Shopper\Core\Events\Orders\OrderCancelled;
 use Shopper\Core\Models\Order;
 use Throwable;
@@ -62,6 +64,10 @@ final readonly class CancelShipmentsOnOrderCancelled
             try {
                 $driver->cancelShipment($shipment);
             } catch (Throwable $e) {
+                if (ProviderBusy::causedBy($e)) {
+                    CancelShipmentBooking::dispatch((int) $shipment->id);
+                }
+
                 report($e);
             }
         }

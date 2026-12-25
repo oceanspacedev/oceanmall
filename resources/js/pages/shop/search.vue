@@ -71,71 +71,61 @@ onUnmounted(() => {
         max-width-class="max-w-7xl"
     />
 
-    <Container class="py-6 sm:py-10">
-        <div class="hidden lg:block">
-            <h1 class="text-xl font-semibold text-foreground">
-                <template v-if="query">
-                    Hasil pencarian untuk &ldquo;{{ query }}&rdquo;
-                </template>
-                <template v-else>Cari produk</template>
-            </h1>
-        </div>
+    <Container class="pt-4 pb-8 lg:pt-6">
+        <h1 class="hidden text-xl font-semibold text-foreground lg:block">
+            <template v-if="query">
+                Hasil pencarian untuk &ldquo;{{ query }}&rdquo;
+            </template>
+            <template v-else>Cari produk</template>
+        </h1>
 
         <label class="sr-only" for="shop-search">Cari</label>
         <SearchField
             id="shop-search"
             v-model="search"
-            placeholder="Cari brand, produk, atau kategori…"
-            class="mt-0 max-w-xl lg:hidden"
+            placeholder="Contoh: kabel data"
+            class="lg:hidden"
         />
 
-        <div class="mt-6 lg:mt-8">
-            <EmptyState
-                v-if="products === null"
-                title="Mulai pencarian"
-                description="Ketik minimal 2 karakter untuk mencari produk, brand, atau kategori."
-                illustration="search-empty"
-                compact
-                class="py-10"
-            />
+        <EmptyState
+            v-if="products === null"
+            title="Mulai pencarian"
+            description="Ketik minimal 2 karakter untuk mencari produk, merek, atau kategori"
+            illustration="search-empty"
+        />
 
-            <EmptyState
-                v-else-if="!products.data.length"
-                :title="`Tidak ada hasil untuk “${query}”`"
-                description="Periksa ejaan kata kunci atau coba cari nama brand dan kategori lain."
-                illustration="search-empty"
-            >
-                <template #action>
-                    <Button as-child variant="outline" size="xl">
-                        <Link :href="shopIndex.url()">Lihat semua produk</Link>
-                    </Button>
-                </template>
-            </EmptyState>
-
-            <template v-else>
-                <p class="mb-6 text-sm text-muted-foreground">
-                    {{ products.total }} hasil untuk &ldquo;<span
-                        class="font-medium text-foreground"
-                        >{{ query }}</span
-                    >&rdquo;
-                </p>
-
-                <div
-                    class="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-4 xl:gap-x-6"
-                >
-                    <ProductCard
-                        v-for="product in products.data"
-                        :key="product.id"
-                        :product="product"
-                    />
-                </div>
-
-                <PagePagination
-                    v-if="products.last_page > 1"
-                    :links="products.links"
-                    class="mt-8"
-                />
+        <EmptyState
+            v-else-if="!products.data.length"
+            :title="`Tidak ada hasil untuk “${query}”`"
+            description="Periksa ejaan atau coba nama merek dan kategori lain"
+            illustration="search-empty"
+        >
+            <template #action>
+                <Button as-child variant="outline" size="xl">
+                    <Link :href="shopIndex.url()">Lihat semua produk</Link>
+                </Button>
             </template>
-        </div>
+        </EmptyState>
+
+        <template v-else>
+            <p class="mt-4 text-xs text-muted-foreground tabular-nums">
+                {{ products.total }} produk
+            </p>
+
+            <div
+                class="mt-4 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+            >
+                <ProductCard
+                    v-for="product in products.data"
+                    :key="product.id"
+                    :product="product"
+                />
+            </div>
+
+            <PagePagination
+                v-if="products.last_page > 1"
+                :links="products.links"
+            />
+        </template>
     </Container>
 </template>

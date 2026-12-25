@@ -9,7 +9,7 @@ defineProps<{ collection: Collection }>();
 <template>
     <Link
         :href="shop.collection.url({ collection: collection.slug })"
-        class="group relative block overflow-hidden rounded-2xl bg-muted"
+        class="group relative block overflow-hidden rounded-xl bg-muted"
     >
         <div class="relative aspect-[16/9] sm:aspect-[2/1]">
             <img
@@ -28,13 +28,8 @@ defineProps<{ collection: Collection }>();
                 class="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent"
             />
 
-            <!-- Leave room on the right for carousel indicator -->
-            <div
-                class="absolute inset-x-0 bottom-0 p-4 pr-24 sm:p-5 sm:pr-28"
-            >
-                <p
-                    class="truncate text-base font-semibold text-white"
-                >
+            <div class="absolute inset-x-0 bottom-0 p-4 sm:p-5">
+                <p class="truncate text-base font-semibold text-white">
                     {{ collection.name }}
                 </p>
                 <p

@@ -207,23 +207,23 @@ function clearFilters(): void {
         max-width-class="max-w-7xl"
     />
 
-    <Container class="pt-3 pb-8 lg:pt-6">
-        <div class="mb-4 hidden lg:block">
-            <h1 class="text-xl font-semibold text-foreground">
-                {{ pageTitle }}
-            </h1>
-        </div>
+    <Container class="pt-4 pb-8 lg:pt-6">
+        <h1 class="mb-4 hidden text-xl font-semibold text-foreground lg:block">
+            {{ pageTitle }}
+        </h1>
 
+        <label class="sr-only" for="shop-search">Cari di katalog</label>
         <SearchField
+            id="shop-search"
             v-model="search"
-            placeholder="Cari di katalog…"
+            placeholder="Contoh: kabel data"
             class="lg:hidden"
         />
 
         <Tabs
             v-if="categories.length"
             :model-value="filters.category ?? ALL_CATEGORIES"
-            class="mt-3 lg:mt-0"
+            class="mt-4 lg:mt-0"
             @update:model-value="
                 (v) => filterByCategory(v === ALL_CATEGORIES ? null : String(v))
             "
@@ -246,14 +246,14 @@ function clearFilters(): void {
             </TabsList>
         </Tabs>
 
-        <!-- One compact toolbar: merek + sort + count -->
-        <div class="mt-3 flex flex-wrap items-center gap-2">
+        <div class="mt-4 flex items-center gap-2">
             <label class="sr-only" for="shop-brand">Merek</label>
             <FilterSelect
                 id="shop-brand"
                 v-model="brand"
                 :options="brandOptions"
                 placeholder="Merek"
+                class="min-w-0 flex-1 gap-1 pr-2 sm:w-44 sm:flex-none"
             />
 
             <label class="sr-only" for="shop-sort">Urutkan</label>
@@ -262,19 +262,18 @@ function clearFilters(): void {
                 v-model="sort"
                 :options="sortOptions"
                 placeholder="Urutkan"
+                class="min-w-0 flex-1 gap-1 pr-2 sm:w-44 sm:flex-none"
             />
 
-            <p class="ml-auto text-xs text-muted-foreground">
-                <span class="font-medium text-foreground tabular-nums">{{
-                    products.total
-                }}</span>
-                produk
+            <p
+                class="ml-auto flex shrink-0 items-center gap-3 text-xs text-muted-foreground tabular-nums"
+            >
+                {{ products.total }} produk
                 <Button
                     v-if="hasActiveFilters"
                     type="button"
                     variant="link"
-                    size="sm"
-                    class="ml-2 h-auto px-0 text-xs font-medium"
+                    class="h-9 px-0 text-xs"
                     @click="clearFilters"
                 >
                     Reset
@@ -285,7 +284,7 @@ function clearFilters(): void {
         <EmptyState
             v-if="!products.data.length"
             title="Produk tidak ditemukan"
-            description="Coba ubah pencarian atau filter."
+            description="Coba ubah pencarian atau filter"
             :illustration="hasActiveFilters ? 'search-empty' : 'catalog-empty'"
             :action-label="hasActiveFilters ? 'Reset filter' : undefined"
             @action="clearFilters"
@@ -293,7 +292,7 @@ function clearFilters(): void {
 
         <template v-else>
             <div
-                class="mt-4 grid grid-cols-2 gap-x-2.5 gap-y-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+                class="mt-4 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
             >
                 <ProductCard
                     v-for="product in products.data"

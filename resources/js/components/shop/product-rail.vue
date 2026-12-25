@@ -9,38 +9,33 @@ withDefaults(
         href: string;
         products: Product[];
         linkLabel?: string;
-        tone?: 'plain' | 'soft';
     }>(),
     {
         linkLabel: 'Semua',
-        tone: 'plain',
     },
 );
 </script>
 
 <template>
-    <section
-        v-if="products.length"
-        :class="['mt-5', tone === 'soft' && 'bg-muted/50 py-4']"
-    >
-        <div class="mx-auto max-w-7xl px-4 sm:px-6">
-            <SectionHeader
-                class="mb-3"
-                :title="title"
-                :action-href="href"
-                :action-label="linkLabel"
-            />
+    <section v-if="products.length" class="mx-auto max-w-7xl">
+        <SectionHeader
+            class="mb-3 px-4 sm:px-6"
+            :title="title"
+            :action-href="href"
+            :action-label="linkLabel"
+        />
 
+        <!-- The track bleeds to the screen edge while scrolling; the padding and
+             the scroll padding keep its first and last card on the page margin. -->
+        <div
+            class="flex snap-x snap-mandatory scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto px-4 sm:scroll-px-6 sm:px-6 [&::-webkit-scrollbar]:hidden"
+        >
             <div
-                class="-mx-4 flex snap-x snap-mandatory [scrollbar-width:none] gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden"
+                v-for="product in products"
+                :key="product.id"
+                class="w-38 shrink-0 snap-start sm:w-42"
             >
-                <div
-                    v-for="product in products"
-                    :key="product.id"
-                    class="w-[9.5rem] shrink-0 snap-start sm:w-[10.5rem]"
-                >
-                    <ProductCard :product="product" />
-                </div>
+                <ProductCard :product="product" />
             </div>
         </div>
     </section>

@@ -12,7 +12,7 @@ defineProps<{ category: Category }>();
         class="group relative flex flex-col items-center"
     >
         <div
-            class="relative size-20 overflow-hidden rounded-2xl bg-muted ring-1 ring-border transition group-hover:ring-primary sm:size-24"
+            class="relative size-20 overflow-hidden rounded-lg border border-border bg-card transition-colors group-hover:border-primary sm:size-24"
         >
             <img
                 v-if="category.thumbnail"
@@ -23,7 +23,7 @@ defineProps<{ category: Category }>();
             />
         </div>
         <span
-            class="mt-2.5 line-clamp-2 text-center text-xs font-medium text-foreground transition group-hover:text-primary sm:text-sm"
+            class="mt-2 line-clamp-2 text-center text-sm font-medium text-foreground transition-colors group-hover:text-primary"
         >
             {{ category.name }}
         </span>

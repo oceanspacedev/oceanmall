@@ -35,7 +35,7 @@ import {
 import { announce, useReducedMotion } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
 import { confirmAlert } from '@/lib/confirm';
-import { TimeoutError } from '@/lib/network';
+import { TimeoutError, useNetwork } from '@/lib/network';
 import { HAS_SUPPORT_CHANNEL, sendSupportMessage } from '@/lib/support';
 import { usePolling } from '@/lib/countdown';
 import {
@@ -240,6 +240,17 @@ export default function OrderScreen() {
     setError(null);
     return load();
   }, [load]);
+
+  // A load that failed while offline is tried again once the connection is back.
+  const { offline: deviceOffline } = useNetwork();
+  const wasOffline = useRef(deviceOffline);
+  useEffect(() => {
+    const recovered = wasOffline.current && !deviceOffline;
+    wasOffline.current = deviceOffline;
+    if (recovered && loadError) {
+      void load();
+    }
+  }, [deviceOffline, loadError, load]);
 
   const { refreshing, onRefresh } = useRefresh(handleRefresh);
 

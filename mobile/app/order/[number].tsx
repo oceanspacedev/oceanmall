@@ -1100,6 +1100,12 @@ export default function OrderScreen() {
                   value={`−${formatMoney(order.breakdown.refunded, order.currency)}`}
                 />
               ) : null}
+              {(order.breakdown.refund_due ?? 0) > 0 ? (
+                <SummaryRow
+                  label="Akan kami kembalikan"
+                  value={formatMoney(order.breakdown.refund_due ?? 0, order.currency)}
+                />
+              ) : null}
             </>
           ) : (
             <>

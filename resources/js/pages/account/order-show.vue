@@ -149,6 +149,7 @@ const props = defineProps<{
     paymentProofs?: PaymentProofItem[];
     returnRequests?: ReturnRequestItem[];
     refundedTotal?: number;
+    refundDue?: number;
     summary?: {
         subtotal: number;
         discount: number;
@@ -665,6 +666,14 @@ function submitReturn(): void {
             </a>
         </Button>
     </div>
+
+    <Alert v-if="(refundDue ?? 0) > 0" class="mt-5">
+        <AlertDescription>
+            Pesanan ini dibatalkan setelah dibayar. Kami akan mengembalikan
+            {{ formatMoney(refundDue!, order.currency_code) }} dan memberi tahu
+            Anda begitu pengembaliannya kami catat.
+        </AlertDescription>
+    </Alert>
 
     <Alert
         v-if="flashError && !paymentError"

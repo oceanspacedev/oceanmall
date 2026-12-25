@@ -241,10 +241,12 @@ final class CpanelCancelReleaseStockTest extends TestCase
         // status onto the sole warehouse shipment, and must keep stock reserved.
         $order = $this->order('manual', PaymentStatus::Pending, OrderStatus::Processing);
         $this->label($order, ShipmentStatus::PickedUp);
+        $page = Livewire::actingAs($this->admin())->test(OrderDetail::class, ['order' => $order]);
 
-        Livewire::actingAs($this->admin())
-            ->test(OrderDetail::class, ['order' => $order])
-            ->callAction('cancelOrder');
+        $page->callAction('cancelOrder')->assertHasActionErrors(['parcel_with_courier']);
+        $this->assertSame(OrderStatus::Processing, $order->refresh()->status, 'staff must confirm the parcel is not on its way to the buyer');
+
+        $page->setActionData(['parcel_with_courier' => true])->callMountedAction();
 
         $this->assertSame(OrderStatus::Cancelled, $order->refresh()->status);
         $this->assertSame(8, $this->stock(), 'a parcel already with the courier must not go back to stock');

@@ -18,14 +18,17 @@ use App\Shipping\Contracts\CancelsShipments;
 use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
+use App\Support\OrderRefunds;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Events\Orders\OrderCancelled;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderRefund;
 
 /**
  * Staff "cancel order" (every order, provider-routed or manual / COD), routed
@@ -36,7 +39,7 @@ use Shopper\Core\Models\Order;
  * - otherwise the order is cancelled here: an unpaid payment is voided and,
  *   unless goods already left the warehouse (hasShipped()), the reserved
  *   stock is released (once) and shipments no provider handles are marked
- *   cancelled.
+ *   cancelled. A paid order opens a refund ticket for the money it holds.
  *
  * Shopper's OrderCancelled is then fired after the transaction; its listener
  * CancelShipmentsOnOrderCancelled cancels every provider shipment whose
@@ -69,7 +72,7 @@ final readonly class CancelOrderWithProviders
     public function handle(
         Order $order,
         bool $throughPaymentProvider = true,
-        string $reason = 'Cancelled by staff',
+        string $reason = 'Dibatalkan oleh toko',
         ?User $actor = null,
         ?Closure $abortIf = null,
     ): Order {
@@ -134,19 +137,15 @@ final readonly class CancelOrderWithProviders
                 if ($result->status === OrderStatus::Cancelled) {
                     $this->closeUnshippedLocalShipments($result);
 
-                    if (! OrderNote::query()
-                        ->where('order_id', $result->id)
-                        ->where('type', OrderNote::TYPE_AUDIT)
-                        ->where('body', 'like', 'Pesanan dibatalkan:%')
-                        ->exists()) {
-                        OrderNote::query()->create([
+                    // The driver cancels without knowing who asked for it.
+                    OrderNote::query()->updateOrCreate(
+                        [
                             'order_id' => $result->id,
-                            'user_id' => $actor?->id,
                             'type' => OrderNote::TYPE_AUDIT,
                             'body' => 'Pesanan dibatalkan: '.$reason,
-                            'metadata' => ['reason' => $reason],
-                        ]);
-                    }
+                        ],
+                        ['user_id' => $actor?->id, 'metadata' => ['reason' => $reason]],
+                    );
                 }
 
                 return $result;
@@ -190,6 +189,10 @@ final readonly class CancelOrderWithProviders
 
             $order->forceFill($updates)->save();
 
+            if ($throughPaymentProvider) {
+                self::openRefundTicket($order, $reason, $actor);
+            }
+
             $shipments = OrderShipment::query()->where('order_id', $order->id)->get();
             $activeShipments = ParcelHandover::live($shipments);
             $staleShipments = ParcelHandover::stale($shipments);
@@ -224,10 +227,42 @@ final readonly class CancelOrderWithProviders
         // Outside the transaction that held the order lock: provider HTTP calls
         // happen in the OrderCancelled listener (CancelShipmentsOnOrderCancelled),
         // once, through each shipment's CancelsShipments driver.
-        $this->notifyOrderCustomer->handle($cancelled, OrderNotificationType::Cancelled);
+        $owed = OrderRefunds::owed($cancelled);
+        $this->notifyOrderCustomer->handle(
+            $cancelled,
+            OrderNotificationType::Cancelled,
+            context: $owed > 0 ? ['amount' => shopper_money_format($owed, (string) $cancelled->currency_code)] : [],
+        );
         event(new OrderCancelled($cancelled));
 
         return $cancelled;
+    }
+
+    /**
+     * The buyer's money a cancelled order still holds, as a refund to pay
+     * out: RecordOrderRefund settles this ticket when staff record it.
+     */
+    private static function openRefundTicket(Order $order, string $reason, ?User $actor): void
+    {
+        $owed = OrderRefunds::owed($order);
+
+        if ($owed <= 0) {
+            return;
+        }
+
+        OrderRefund::query()->firstOrCreate(
+            [
+                'order_id' => $order->id,
+                'status' => OrderRefundStatus::Awaiting,
+            ],
+            [
+                'user_id' => $order->customer_id,
+                'amount' => $owed,
+                'currency' => $order->currency_code,
+                'reason' => 'Tiket refund otomatis pembatalan: '.$reason,
+                'refunded_by' => $actor?->id,
+            ],
+        );
     }
 
     /**

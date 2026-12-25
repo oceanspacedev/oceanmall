@@ -868,6 +868,8 @@ export type OrderDetail = OrderSummary & {
     tax_inclusive: boolean;
     shipping: number;
     refunded: number;
+    /** What a cancelled order still owes the buyer; absent on servers before it. */
+    refund_due?: number;
     total: number;
   };
   shipments: {

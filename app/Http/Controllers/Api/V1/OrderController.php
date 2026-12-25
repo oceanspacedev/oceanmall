@@ -334,6 +334,7 @@ final class OrderController extends Controller
                     'tax_inclusive' => $totals['tax_inclusive'],
                     'shipping' => $totals['shipping'],
                     'refunded' => $refundedTotal,
+                    'refund_due' => OrderRefunds::owed($order),
                     'total' => (int) $order->price_amount,
                 ],
                 'shipments' => $shipments,

@@ -13,10 +13,14 @@ use App\Support\OrderShipmentOpsPresenter;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Mckenziearts\Icons\Untitledui\Enums\Untitledui;
 use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Enum\ShipmentStatus;
 use Shopper\Core\Models\OrderShipping;
 use Shopper\Livewire\Pages\Order\Shipments as ShopperShipments;
 use Shopper\Shipping\Contracts\ShippingDriver;
@@ -37,9 +41,55 @@ final class OrderShipments extends ShopperShipments
     /** @var array<int, OrderShipment|null> */
     private array $matchedShipments = [];
 
+    /**
+     * Shopper's parcel row keeps its last courier status after the order was
+     * cancelled: it is listed as cancelled, not as still on its way.
+     *
+     * @return array<string, Tab>
+     */
+    public function getTabs(): array
+    {
+        $tabs = parent::getTabs();
+        $open = [
+            'pending' => [ShipmentStatus::Pending],
+            'in_transit' => [ShipmentStatus::PickedUp, ShipmentStatus::InTransit, ShipmentStatus::AtSortingCenter, ShipmentStatus::OutForDelivery],
+            'failed' => [ShipmentStatus::DeliveryFailed],
+        ];
+
+        foreach ($open as $key => $statuses) {
+            $scope = static fn (Builder $query): Builder => $query
+                ->whereIn('status', $statuses)
+                ->whereRelation('order', 'status', '!=', OrderStatus::Cancelled->value);
+
+            $tabs[$key]
+                ->badge(static fn (): int => $scope(OrderShipping::query())->count())
+                ->query($scope);
+        }
+
+        $cancelled = static fn (Builder $query): Builder => $query
+            ->where('status', '!=', ShipmentStatus::Delivered)
+            ->whereRelation('order', 'status', OrderStatus::Cancelled->value);
+
+        $tabs['cancelled'] = Tab::make('Dibatalkan')
+            ->badge(static fn (): int => $cancelled(OrderShipping::query())->count())
+            ->badgeColor('gray')
+            ->query($cancelled);
+
+        return $tabs;
+    }
+
     public function table(Table $table): Table
     {
         $table = parent::table($table);
+
+        $status = $table->getColumn('status');
+
+        if ($status instanceof TextColumn) {
+            $status
+                ->color(fn (OrderShipping $record): ?string => $this->isCancelledRecord($record) ? 'gray' : $record->status?->getColor())
+                ->icon(fn (OrderShipping $record): ?string => $this->isCancelledRecord($record) ? null : $record->status?->getIcon())
+                ->formatStateUsing(fn (OrderShipping $record): string => $this->isCancelledRecord($record) ? 'Dibatalkan' : ($record->status?->getLabel() ?? '—'));
+        }
 
         $shopperActions = array_map(function ($action) {
             if (! $action instanceof Action) {

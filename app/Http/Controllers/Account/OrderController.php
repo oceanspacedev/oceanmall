@@ -247,6 +247,7 @@ final class OrderController extends Controller
             'paymentProofs' => $proofs,
             'returnRequests' => $returns,
             'refundedTotal' => $refundedTotal,
+            'refundDue' => OrderRefunds::owed($order),
             'summary' => OrderTotals::of($order, $orderShipments),
         ]);
     }

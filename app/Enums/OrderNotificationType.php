@@ -54,7 +54,8 @@ enum OrderNotificationType: string
             self::Paid => "Pembayaran untuk pesanan {$orderNumber} sudah kami terima.",
             self::Shipped => "Pesanan {$orderNumber} sedang dalam pengiriman.",
             self::Delivered => "Pesanan {$orderNumber} sudah sampai. Silakan konfirmasi jika sudah diterima.",
-            self::Cancelled => "Pesanan {$orderNumber} telah dibatalkan.",
+            self::Cancelled => "Pesanan {$orderNumber} telah dibatalkan."
+                .($amount === '' ? '' : " Dana{$amount} akan kami kembalikan."),
             self::ProofRejected => "Bukti transfer untuk pesanan {$orderNumber} ditolak.{$reason}"
                 .' Unggah ulang bukti transfer yang benar di halaman pesanan.'
                 .' Jika Anda sudah mentransfer sesuai tagihan, hubungi kami.',

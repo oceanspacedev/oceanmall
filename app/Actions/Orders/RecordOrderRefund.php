@@ -91,6 +91,8 @@ final class RecordOrderRefund
                 ));
             }
 
+            self::refuseRepeated($lockedOrder, $amount, $reference, $returnRequestId, $dispute);
+
             $txReference = $reference ? trim($reference) : ('refund-'.$lockedOrder->number.'-'.now()->timestamp);
             $gatewayTx = null;
 
@@ -219,5 +221,33 @@ final class RecordOrderRefund
 
             return $refund;
         });
+    }
+
+    /**
+     * One transfer is one refund: the same reference and amount entered twice
+     * for the same purpose is a form sent twice, not a second payout.
+     *
+     * @throws RuntimeException
+     */
+    private static function refuseRepeated(Order $order, int $amount, ?string $reference, ?int $returnRequestId, ?PaymentDispute $dispute): void
+    {
+        $key = ClaimBankTransfer::key((string) $reference);
+
+        if ($key === '') {
+            return;
+        }
+
+        $repeated = OrderRefund::query()
+            ->where('order_id', $order->id)
+            ->where('status', OrderRefundStatus::Refunded->value)
+            ->where('amount', $amount)
+            ->where('return_request_id', $returnRequestId)
+            ->where('payment_dispute_id', $dispute?->id)
+            ->pluck('reference')
+            ->contains(static fn (?string $recorded): bool => ClaimBankTransfer::key((string) $recorded) === $key);
+
+        if ($repeated) {
+            throw new RuntimeException(sprintf('Refund dengan referensi %s dan nominal yang sama sudah dicatat untuk pesanan ini.', trim((string) $reference)));
+        }
     }
 }

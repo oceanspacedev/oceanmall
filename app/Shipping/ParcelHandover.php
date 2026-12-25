@@ -59,6 +59,24 @@ final class ParcelHandover
     }
 
     /**
+     * Live parcels the courier is carrying to the buyer: collected, and not
+     * yet delivered, failed or sent back.
+     *
+     * @param  Collection<int, OrderShipment>  $shipments
+     * @return Collection<int, OrderShipment>
+     */
+    public static function onTheRoad(Collection $shipments): Collection
+    {
+        return self::live($shipments)
+            ->filter(static fn (OrderShipment $shipment): bool => in_array(
+                strtolower(trim((string) $shipment->status)),
+                [NormalizeShipmentStatus::PICKED_UP, NormalizeShipmentStatus::IN_TRANSIT],
+                true,
+            ))
+            ->values();
+    }
+
+    /**
      * For the pick list: the live parcels the courier has not collected, by
      * their own status, and the order items a collected Shopper row carried.
      * A booked resi still waits for pickup, and a row under another resi

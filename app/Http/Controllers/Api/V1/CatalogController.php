@@ -16,6 +16,7 @@ use App\Models\ProductVariant;
 use App\Support\CatalogCache;
 use App\Support\CatalogFilter;
 use App\Support\CustomerCatalogPresenter;
+use App\Support\RequestText;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -147,7 +148,7 @@ final class CatalogController extends Controller
             ->with(['media', 'brand:id,name,slug'])
             ->withCurrentPrices();
 
-        $search = mb_substr(trim((string) $request->string('search', '')), 0, 100);
+        $search = mb_substr(trim(RequestText::of($request, 'search')), 0, 100);
         if ($search !== '') {
             // Explicit ESCAPE: SQLite has no default LIKE escape character.
             // lower() on both sides: LIKE is case-sensitive on PostgreSQL.
@@ -173,7 +174,7 @@ final class CatalogController extends Controller
         }
 
         $pageNumber = min(max(1, $request->integer('page', 1)), self::MAX_CATALOG_PAGE);
-        $page = Product::applyCatalogSort($query, (string) $request->string('sort', 'latest'))
+        $page = Product::applyCatalogSort($query, RequestText::of($request, 'sort', 'latest'))
             ->paginate(20, ['*'], 'page', $pageNumber);
 
         return response()->json([
@@ -251,7 +252,7 @@ final class CatalogController extends Controller
             'q' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $query = trim((string) $request->string('q', ''));
+        $query = trim(RequestText::of($request, 'q'));
         if (mb_strlen($query) < 2) {
             return response()->json([
                 'data' => [],
@@ -289,7 +290,7 @@ final class CatalogController extends Controller
             ->where('slug', $slug)
             ->firstOrFail();
 
-        $sort = $request->string('sort')->value() === 'name' ? 'name' : 'latest';
+        $sort = RequestText::of($request, 'sort') === 'name' ? 'name' : 'latest';
         $productsTable = shopper_table('products');
         $query = $collection->products()
             ->select("{$productsTable}.id", "{$productsTable}.name", "{$productsTable}.slug", "{$productsTable}.brand_id", "{$productsTable}.featured", "{$productsTable}.published_at", "{$productsTable}.created_at", "{$productsTable}.updated_at")

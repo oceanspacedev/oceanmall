@@ -37,8 +37,8 @@ Route::prefix('v1')->group(function (): void {
         Route::get('cart', [CartController::class, 'show']);
         Route::post('cart/items', [CartController::class, 'add'])->middleware('throttle:mobile-cart');
         Route::post('cart/buy-now', [CartController::class, 'buyNow'])->middleware('throttle:mobile-cart');
-        Route::patch('cart/items/{line}', [CartController::class, 'update'])->middleware('throttle:mobile-cart')->whereNumber('line');
-        Route::delete('cart/items/{line}', [CartController::class, 'destroy'])->middleware('throttle:mobile-cart')->whereNumber('line');
+        Route::patch('cart/items/{line}', [CartController::class, 'update'])->middleware('throttle:mobile-cart')->where('line', '[0-9]{1,18}');
+        Route::delete('cart/items/{line}', [CartController::class, 'destroy'])->middleware('throttle:mobile-cart')->where('line', '[0-9]{1,18}');
         Route::delete('cart', [CartController::class, 'clear'])->middleware('throttle:mobile-cart');
         Route::post('cart/coupon', [CartController::class, 'applyCoupon'])->middleware('throttle:coupon');
         Route::delete('cart/coupon', [CartController::class, 'removeCoupon'])->middleware('throttle:mobile-cart');
@@ -75,7 +75,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('orders/{number}/retry-payment', [OrderController::class, 'retryPayment'])->middleware('throttle:checkout-payment');
         Route::post('orders/{number}/sync-payment', [OrderController::class, 'syncPayment'])->middleware('throttle:mobile-sync-payment');
         Route::post('orders/{number}/shipments/{shipment}/track', [OrderController::class, 'track'])
-            ->whereNumber('shipment')
+            ->where('shipment', '[0-9]{1,18}')
             ->middleware('throttle:shipment-track');
         Route::post('orders/{number}/confirm-received', [OrderController::class, 'confirmReceived'])->middleware('throttle:order-action');
         Route::post('orders/{number}/cancel', [OrderController::class, 'cancel'])->middleware('throttle:order-action');
@@ -86,14 +86,14 @@ Route::prefix('v1')->group(function (): void {
             ->middleware('throttle:mobile-review');
         Route::post('catalog/reviews/{review}/report', ReviewReportController::class)
             ->middleware('throttle:mobile-review-report')
-            ->whereNumber('review');
+            ->where('review', '[0-9]{1,18}');
 
         Route::get('addresses', [AddressController::class, 'index']);
         Route::post('addresses', [AddressController::class, 'store'])->middleware('throttle:account-address');
-        Route::patch('addresses/{address}', [AddressController::class, 'update'])->whereNumber('address')->middleware('throttle:account-address');
-        Route::delete('addresses/{address}', [AddressController::class, 'destroy'])->whereNumber('address')->middleware('throttle:account-address');
-        Route::patch('addresses/{address}/default-shipping', [AddressController::class, 'setDefaultShipping'])->whereNumber('address')->middleware('throttle:account-address');
-        Route::patch('addresses/{address}/default-billing', [AddressController::class, 'setDefaultBilling'])->whereNumber('address')->middleware('throttle:account-address');
+        Route::patch('addresses/{address}', [AddressController::class, 'update'])->where('address', '[0-9]{1,18}')->middleware('throttle:account-address');
+        Route::delete('addresses/{address}', [AddressController::class, 'destroy'])->where('address', '[0-9]{1,18}')->middleware('throttle:account-address');
+        Route::patch('addresses/{address}/default-shipping', [AddressController::class, 'setDefaultShipping'])->where('address', '[0-9]{1,18}')->middleware('throttle:account-address');
+        Route::patch('addresses/{address}/default-billing', [AddressController::class, 'setDefaultBilling'])->where('address', '[0-9]{1,18}')->middleware('throttle:account-address');
 
         Route::get('notifications', [NotificationController::class, 'index']);
         Route::post('notifications/read-all', [NotificationController::class, 'markAllRead'])->middleware('throttle:account-notification');

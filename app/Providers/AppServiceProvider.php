@@ -60,6 +60,7 @@ use App\Support\CustomerCart;
 use App\Support\LegalContent;
 use App\Support\PaymentLogos;
 use App\Support\ProviderQuotaRegistry;
+use App\Support\RequestText;
 use App\Support\StorageDisk;
 use App\Support\StoreSettings;
 use Aws\CommandInterface;
@@ -537,7 +538,7 @@ class AppServiceProvider extends ServiceProvider
         // Guard both per-IP and per-account email so distributed credential stuffing
         // against a single email cannot bypass the IP counter.
         RateLimiter::for('mobile-login', static function (Request $request) use ($byIp): array {
-            $email = mb_strtolower(trim((string) $request->input('email', '')));
+            $email = User::normalizeEmail(RequestText::of($request, 'email'));
             $buckets = [Limit::perMinute(10)->by('ip:'.$byIp($request))];
             if ($email !== '') {
                 $buckets[] = Limit::perMinute(10)->by('email:'.$email);

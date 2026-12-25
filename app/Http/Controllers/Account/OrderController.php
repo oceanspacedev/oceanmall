@@ -23,6 +23,7 @@ use App\Support\CarrierLogos;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\OrderPaymentType;
 use App\Support\OrderTotals;
+use App\Support\RequestText;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -52,7 +53,7 @@ final class OrderController extends Controller
 
     public function index(Request $request): Response
     {
-        $tab = (string) $request->string('tab', 'all');
+        $tab = RequestText::of($request, 'tab', 'all');
 
         $query = Order::query()
             ->where('customer_id', auth()->id())

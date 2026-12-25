@@ -19,7 +19,7 @@ trait PasswordValidationRules
     /** @return array<int, string> */
     protected function currentPasswordRules(): array
     {
-        return ['required', 'string', 'current_password'];
+        return ['bail', 'required', 'string', 'current_password'];
     }
 
     protected function newPasswordRule(?User $user = null): Password

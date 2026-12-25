@@ -100,11 +100,11 @@ Route::post('shop/{product:slug}/reviews', [ProductReviewController::class, 'sto
     ->name('shop.product.reviews.store');
 Route::post('shop/reviews/{review}/report', [ProductReviewController::class, 'report'])
     ->middleware(['auth', 'throttle:web-review-report'])
-    ->whereNumber('review')
+    ->where('review', '[0-9]{1,18}')
     ->name('shop.reviews.report');
 Route::get('email/verify/{id}/{hash}', VerifyEmailLinkController::class)
     ->middleware(['signed', 'throttle:web-verify-email'])
-    ->whereNumber('id')
+    ->where('id', '[0-9]{1,18}')
     ->name('verification.verify');
 // {order} is the order's code; links signed before the code carry its id.
 Route::get('orders/id/{order}/invoice/signed', [OrderInvoiceController::class, 'signedCustomerById'])
@@ -125,8 +125,8 @@ Route::middleware('throttle:web-cart')->group(function (): void {
     Route::post('cart', [CartController::class, 'add'])->name('shop.cart.add');
     Route::post('cart/coupon', [CartCouponController::class, 'store'])->middleware('throttle:coupon')->name('shop.cart.coupon.store');
     Route::delete('cart/coupon', [CartCouponController::class, 'destroy'])->name('shop.cart.coupon.destroy');
-    Route::patch('cart/{line}', [CartController::class, 'update'])->whereNumber('line')->name('shop.cart.update');
-    Route::delete('cart/{line}', [CartController::class, 'destroy'])->whereNumber('line')->name('shop.cart.destroy');
+    Route::patch('cart/{line}', [CartController::class, 'update'])->where('line', '[0-9]{1,18}')->name('shop.cart.update');
+    Route::delete('cart/{line}', [CartController::class, 'destroy'])->where('line', '[0-9]{1,18}')->name('shop.cart.destroy');
     Route::delete('cart', [CartController::class, 'clear'])->name('shop.cart.clear');
 });
 
@@ -260,28 +260,28 @@ Route::middleware(['auth', 'verified'])
     ->prefix(config('shopper.admin.prefix', 'cpanel'))
     ->group(function (): void {
         Route::get('orders/{order}/fulfillment/label', PrintShipmentLabelController::class)
-            ->whereNumber('order')
+            ->where('order', '[0-9]{1,18}')
             ->name('shopper.orders.fulfillment.print-label');
         Route::post('orders/{order}/fulfillment/override-allocation', OverrideAllocationController::class)
-            ->whereNumber('order')
+            ->where('order', '[0-9]{1,18}')
             ->name('shopper.orders.fulfillment.override-allocation');
         Route::get('orders/{order}/packing-slip', [WarehouseDocsController::class, 'packingSlip'])
-            ->whereNumber('order')
+            ->where('order', '[0-9]{1,18}')
             ->name('shopper.orders.warehouse.packing-slip');
         Route::get('orders/warehouse/pick-list', [WarehouseDocsController::class, 'pickList'])
             ->name('shopper.orders.warehouse.pick-list');
         Route::get('orders/warehouse/bulk-labels', [WarehouseDocsController::class, 'bulkLabels'])
             ->name('shopper.orders.warehouse.bulk-labels');
         Route::get('orders/{order}/invoice', [OrderInvoiceController::class, 'staff'])
-            ->whereNumber('order')
+            ->where('order', '[0-9]{1,18}')
             ->name('cpanel.orders.invoice');
         Route::get('reports/finance/export', FinanceExportController::class)
             ->name('cpanel.reports.finance.export');
         Route::get('orders/{order}/payment-proofs/{proof}', [OrderFileController::class, 'showProof'])
-            ->whereNumber(['order', 'proof'])
+            ->where(['order' => '[0-9]{1,18}', 'proof' => '[0-9]{1,18}'])
             ->name('shopper.orders.payment-proofs.show');
         Route::get('orders/{order}/returns/{returnRequest}/evidence/{index}', [OrderFileController::class, 'showReturnEvidence'])
-            ->whereNumber(['order', 'returnRequest', 'index'])
+            ->where(['order' => '[0-9]{1,18}', 'returnRequest' => '[0-9]{1,18}', 'index' => '[0-9]{1,18}'])
             ->name('shopper.orders.returns.evidence');
     });
 

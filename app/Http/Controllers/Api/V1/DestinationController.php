@@ -9,6 +9,7 @@ use App\Shipping\AddressBookDestinations;
 use App\Shipping\AddressDestination;
 use App\Shipping\ShippingCapabilities;
 use App\Support\ProviderQuotaRegistry;
+use App\Support\RequestText;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
@@ -30,7 +31,7 @@ final class DestinationController extends Controller
 
         if ($driver === null) {
             return response()->json(['data' => $addressBook->search(
-                (string) $request->query('q', ''),
+                RequestText::of($request, 'q'),
                 max(1, min(50, (int) $request->query('limit', 10))),
             )]);
         }

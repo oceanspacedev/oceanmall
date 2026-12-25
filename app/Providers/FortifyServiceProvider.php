@@ -9,6 +9,7 @@ use App\Actions\Fortify\ResetUserPassword;
 use App\Concerns\PasswordValidationRules;
 use App\Http\Responses\PasswordResetLinkRequestedResponse;
 use App\Models\User;
+use App\Support\RequestText;
 use App\Support\StaffTwoFactor;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -74,12 +75,12 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::createUsersUsing(CreateNewUser::class);
         Fortify::authenticateUsing(static function (Request $request): ?User {
-            $email = User::normalizeEmail((string) $request->input(Fortify::username(), ''));
+            $email = User::normalizeEmail(RequestText::of($request, Fortify::username()));
             $user = $email !== '' ? User::findByEmail($email) : null;
 
             // An anonymized account belongs to no one: it fails like a wrong
             // password, even while also suspended.
-            if (! $user instanceof User || $user->isAnonymized() || ! Hash::check((string) $request->input('password', ''), (string) $user->password)) {
+            if (! $user instanceof User || $user->isAnonymized() || ! Hash::check(RequestText::of($request, 'password'), (string) $user->password)) {
                 return null;
             }
 
@@ -143,7 +144,7 @@ class FortifyServiceProvider extends ServiceProvider
         RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute(5)->by($request->session()->get('login.id')));
 
         RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
+            $throttleKey = Str::transliterate(Str::lower(RequestText::of($request, Fortify::username())).'|'.$request->ip());
 
             // Local/testing needs headroom for browser E2E (multiple login journeys).
             $perMinute = app()->environment(['local', 'testing']) ? 60 : 5;

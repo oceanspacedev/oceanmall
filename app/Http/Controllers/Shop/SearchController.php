@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Shop;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
+use App\Support\RequestText;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -19,7 +20,7 @@ final class SearchController extends Controller
             'q' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $query = trim((string) $request->string('q', ''));
+        $query = trim(RequestText::of($request, 'q'));
         $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($query));
         $pattern = "%{$escaped}%";
         $productsTable = shopper_table('products');

@@ -42,7 +42,7 @@ final readonly class CatalogPage
     /** @param array{categories?: list<array{id: int}>, brands?: list<array{id: int}>} $choices */
     public function __construct(Request $request, ?Category $category = null, array $choices = [])
     {
-        $sort = (string) $request->string('sort', 'latest');
+        $sort = RequestText::of($request, 'sort', 'latest');
         $this->sort = in_array($sort, ['latest', 'name', 'price_asc', 'price_desc'], true) ? $sort : 'latest';
         $this->page = min(max(1, $request->integer('page', 1)), self::MAX_CATALOG_PAGE);
         $this->perPage = $category ? 12 : 20;
@@ -54,7 +54,7 @@ final readonly class CatalogPage
         $this->brandRef = $brandFilter->ref;
         $this->featured = ! $category && $request->boolean('featured');
         $this->promo = ! $category && $request->boolean('promo');
-        $this->search = $category ? '' : mb_substr(trim((string) $request->string('search', '')), 0, 100);
+        $this->search = $category ? '' : mb_substr(trim(RequestText::of($request, 'search')), 0, 100);
 
         // Route binding bounds a category page. Only known filter IDs can key a shop page.
         $this->cacheable = $this->page <= self::MAX_CACHED_PAGE && $this->search === ''

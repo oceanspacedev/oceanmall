@@ -73,14 +73,19 @@ class MoneyInput extends ShopperMoneyInput
     /**
      * "149.000" typed past the mask is 149000 in a currency without minor units.
      */
-    private function readAmount(mixed $state): mixed
+    public static function read(mixed $state, string $currency): mixed
     {
         if (is_string($state)
             && preg_match('/^\d{1,3}(\.\d{3})+$/', trim($state)) === 1
-            && is_no_division_currency($this->getCurrency())) {
+            && is_no_division_currency($currency)) {
             return str_replace('.', '', trim($state));
         }
 
         return $state;
+    }
+
+    private function readAmount(mixed $state): mixed
+    {
+        return self::read($state, $this->getCurrency());
     }
 }

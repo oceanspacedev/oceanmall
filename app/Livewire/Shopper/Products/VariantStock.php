@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Shopper\Products;
 
+use App\Livewire\Shopper\Forms\StockQuantity;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -34,11 +35,10 @@ class VariantStock extends \Shopper\Livewire\Components\Products\VariantStock
                     ->options($this->inventories->pluck('name', 'id'))
                     ->native(false)
                     ->required(),
-                TextInput::make('quantity')
+                StockQuantity::limit(TextInput::make('quantity')
                     ->label(__('shopper::forms.label.quantity'))
                     ->placeholder('-10 or -5 or 50, etc')
-                    ->numeric()
-                    ->required(),
+                    ->required(), signed: true),
                 Textarea::make('reason')
                     ->label('Alasan Penyesuaian Stok')
                     ->placeholder('Contoh: Stock opname varian, retur layak jual, rusak')

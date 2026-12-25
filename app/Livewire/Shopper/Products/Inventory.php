@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Livewire\Shopper\Products;
 
+use App\Livewire\Shopper\Forms\StockQuantity;
+use App\Livewire\Shopper\SchemaFields;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
@@ -19,6 +22,17 @@ use Shopper\Core\Models\InventoryHistory;
 
 class Inventory extends \Shopper\Livewire\Components\Products\Form\Inventory
 {
+    public function form(Schema $schema): Schema
+    {
+        $schema = parent::form($schema);
+
+        foreach (SchemaFields::named($schema, 'security_stock') as $field) {
+            StockQuantity::limit($field);
+        }
+
+        return $schema;
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -71,11 +85,10 @@ class Inventory extends \Shopper\Livewire\Components\Products\Form\Inventory
                             ->relationship('inventory', 'name')
                             ->native(false)
                             ->required(),
-                        TextInput::make('quantity')
+                        StockQuantity::limit(TextInput::make('quantity')
                             ->label(__('shopper::forms.label.quantity'))
                             ->placeholder('-10 or -5 or 50, etc')
-                            ->numeric()
-                            ->required(),
+                            ->required(), signed: true),
                         Textarea::make('reason')
                             ->label('Alasan Penyesuaian Stok')
                             ->placeholder('Contoh: Stock opname, barang masuk PO, barang rusak')

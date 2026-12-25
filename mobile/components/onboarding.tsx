@@ -21,17 +21,17 @@ import {
 const SLIDES = [
   {
     title: 'Temukan favoritmu',
-    body: 'Cari produk incaranmu atau lihat promo hari ini di Beranda.',
+    body: 'Cari produk incaranmu atau lihat promo hari ini di Beranda',
     image: require('@/assets/illustrations/png/intro-discover.png'),
   },
   {
     title: 'Cek total belanja',
-    body: 'Bandingkan ongkir, lalu pilih cara bayar yang sesuai untukmu.',
+    body: 'Bandingkan ongkir, lalu pilih cara bayar yang sesuai untukmu',
     image: require('@/assets/illustrations/png/intro-checkout.png'),
   },
   {
     title: 'Pantau pesananmu',
-    body: 'Cek status pembayaran dan lacak paketmu dari menu Akun.',
+    body: 'Cek status pembayaran dan lacak paketmu dari menu Akun',
     image: require('@/assets/illustrations/png/intro-delivery.png'),
   },
 ] as const;
@@ -104,8 +104,8 @@ export function Onboarding({ onFinish }: { onFinish: (next?: 'login') => void })
             accessibilityLabel="Lewati pengenalan"
             onPress={() => finish()}
             hitSlop={8}
-            className="min-h-12 justify-center active:opacity-60">
-            <Text className="text-base font-medium text-muted-foreground">Lewati</Text>
+            className="min-h-11 justify-center active:opacity-60">
+            <Text className="text-sm font-medium text-muted-foreground">Lewati</Text>
           </Pressable>
         )}
       </View>
@@ -154,7 +154,7 @@ export function Onboarding({ onFinish }: { onFinish: (next?: 'login') => void })
               </Text>
               <Text
                 textBreakStrategy="balanced"
-                className="max-w-[310px] text-center text-base text-muted-foreground"
+                className="max-w-[310px] text-center text-sm text-muted-foreground"
                 style={{ marginTop: compact ? 8 : 12 }}>
                 {slide.body}
               </Text>
@@ -162,7 +162,7 @@ export function Onboarding({ onFinish }: { onFinish: (next?: 'login') => void })
           ))}
         </ScrollView>
       </ScrollView>
-      <View className="w-full max-w-[480px] self-center px-6 pb-3 pt-2">
+      <View className="w-full max-w-[480px] self-center px-6 pb-4 pt-2">
         <View
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
@@ -177,21 +177,20 @@ export function Onboarding({ onFinish }: { onFinish: (next?: 'login') => void })
         <Button
           accessibilityLabel={action}
           accessibilityHint={`Halaman ${index + 1} dari ${SLIDES.length}`}
-          className="min-h-[52px] rounded-lg"
           onPress={() =>
             last
               ? finish()
               : scrollRef.current?.scrollTo({ x: width * (index + 1), animated: !reduceMotion })
           }>
-          <Text className="shrink text-center text-base font-medium">{action}</Text>
-          {!last && <Icon as={ArrowRight} size={20} accessible={false} />}
+          <Text className="shrink text-center">{action}</Text>
+          {!last && <Icon as={ArrowRight} size={16} accessible={false} />}
         </Button>
 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Sudah punya akun? Masuk"
           onPress={() => finish('login')}
-          className="mt-1 min-h-12 items-center justify-center active:opacity-60">
+          className="mt-2 min-h-11 items-center justify-center active:opacity-60">
           <Text className="text-center text-sm text-muted-foreground">
             Sudah punya akun? <Text className="text-sm font-medium text-om-navy">Masuk</Text>
           </Text>

@@ -19,7 +19,7 @@ import {
   type Collection,
   type Product,
 } from '@/lib/api';
-import { discountPercent, mediaUrl } from '@/lib/format';
+import { mediaUrl } from '@/lib/format';
 import { useNetwork } from '@/lib/network';
 import { COLORS } from '@/lib/theme';
 import { useRefresh } from '@/lib/use-refresh';
@@ -39,7 +39,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from '@/components/safe-area-view';
 
-const BANNER_PAD = 12;
+const BANNER_PAD = 16;
 // Must be >= BANNER_PAD, or a sliver of the neighbouring banner shows at the screen edge.
 const BANNER_GAP = BANNER_PAD;
 const BANNER_HEIGHT = 156;
@@ -83,18 +83,18 @@ function HomeSkeleton() {
   return (
     <View accessibilityLiveRegion="polite" className="flex-1 overflow-hidden bg-om-surface">
       <Text className="absolute h-px w-px opacity-0">Memuat…</Text>
-      <Skeleton className="mx-3 mt-3 rounded-lg" style={{ height: BANNER_HEIGHT }} />
-      <View className="mx-3 mt-3 flex-row flex-wrap rounded-lg border border-border bg-white p-3">
+      <Skeleton className="mx-4 mt-3 rounded-lg" style={{ height: BANNER_HEIGHT }} />
+      <View className="mx-4 mt-3 flex-row flex-wrap rounded-lg border border-border bg-white p-2">
         {Array.from({ length: MAX_CATEGORY_TILES }, (_, index) => (
           <View key={index} className="w-1/4 items-center py-2">
-            <Skeleton className="size-[52px] rounded-md" />
-            <View className="mt-1.5 h-8 items-center">
+            <Skeleton className="size-12 rounded-md" />
+            <View className="mt-2 h-4 items-center justify-center">
               <Skeleton className="h-3 w-12" />
             </View>
           </View>
         ))}
       </View>
-      <View className="mt-3 px-3">
+      <View className="mt-6 px-4">
         <ProductGridSkeleton count={4} />
       </View>
     </View>
@@ -198,8 +198,8 @@ function BannerCarousel({ collections }: { collections: Collection[] }) {
                 style={StyleSheet.absoluteFill}
               />
               {/* Extra bottom padding keeps the title clear of the dots. */}
-              <View className="absolute inset-x-0 bottom-0 bg-black/40 px-4 pb-6 pt-2.5">
-                <Text className="text-base font-medium text-white" numberOfLines={1}>
+              <View className="absolute inset-x-0 bottom-0 bg-black/40 px-4 pb-6 pt-3">
+                <Text className="text-base font-semibold text-white" numberOfLines={1}>
                   {collection.name}
                 </Text>
                 {collection.products_count ? (
@@ -237,11 +237,11 @@ function CategoryGrid({ categories }: { categories: Category[] }) {
   const shown = overflow ? categories.slice(0, MAX_CATEGORY_TILES - 1) : categories;
 
   return (
-    <View className="mx-3 mt-3 flex-row flex-wrap rounded-lg border border-border bg-white p-3">
+    <View className="mx-4 mt-3 flex-row flex-wrap rounded-lg border border-border bg-white p-2">
       {shown.map((category) => (
         <Link key={category.id} href={`/category/${category.slug}`} asChild>
           <PressableScale accessibilityRole="link" className="w-1/4 items-center py-2">
-            <View className="size-[52px] items-center justify-center overflow-hidden rounded-md bg-om-navy-soft">
+            <View className="size-12 items-center justify-center overflow-hidden rounded-md bg-om-navy-soft">
               {category.thumbnail ? (
                 <ProductImage
                   uri={mediaUrl(category.thumbnail)}
@@ -261,10 +261,7 @@ function CategoryGrid({ categories }: { categories: Category[] }) {
                 </Text>
               )}
             </View>
-            <Text
-              className="mt-1.5 px-0.5 text-center text-xs font-medium"
-              numberOfLines={2}
-              style={{ minHeight: 32 }}>
+            <Text className="mt-2 text-center text-xs text-foreground" numberOfLines={2}>
               {category.name}
             </Text>
           </PressableScale>
@@ -273,13 +270,10 @@ function CategoryGrid({ categories }: { categories: Category[] }) {
       {overflow ? (
         <Link href="/(tabs)/search" asChild>
           <PressableScale accessibilityRole="link" className="w-1/4 items-center py-2">
-            <View className="size-[52px] items-center justify-center rounded-md bg-om-navy-soft">
-              <Icon as={Grid3x3} size={24} color={COLORS.navy} />
+            <View className="size-12 items-center justify-center rounded-md bg-om-navy-soft">
+              <Icon as={Grid3x3} size={20} color={COLORS.navy} />
             </View>
-            <Text
-              className="mt-1.5 px-0.5 text-center text-xs font-medium"
-              numberOfLines={2}
-              style={{ minHeight: 32 }}>
+            <Text className="mt-2 text-center text-xs text-foreground" numberOfLines={2}>
               Lainnya
             </Text>
           </PressableScale>
@@ -291,7 +285,7 @@ function CategoryGrid({ categories }: { categories: Category[] }) {
 
 function BrandRail({ brands }: { brands: Brand[] }) {
   return (
-    <View className="mt-3 bg-white pb-4 pt-4">
+    <View className="mt-3 bg-white py-6">
       <SectionHeader title="Brand pilihan" />
       <ScrollView
         horizontal
@@ -305,7 +299,7 @@ function BrandRail({ brands }: { brands: Brand[] }) {
             href={{ pathname: '/shop', params: { brand: String(brand.id), title: brand.name } }}
             asChild>
             <PressableScale accessibilityRole="link" className="w-[72px] items-center">
-              <View className="mb-1.5 size-12 items-center justify-center overflow-hidden rounded-full border border-border bg-card">
+              <View className="size-12 items-center justify-center overflow-hidden rounded-full border border-border bg-card">
                 {brand.thumbnail ? (
                   <ProductImage
                     uri={mediaUrl(brand.thumbnail)}
@@ -323,7 +317,7 @@ function BrandRail({ brands }: { brands: Brand[] }) {
                   <Text className="text-xs font-semibold text-om-navy">{initials(brand.name)}</Text>
                 )}
               </View>
-              <Text className="text-center text-xs text-muted-foreground" numberOfLines={1}>
+              <Text className="mt-2 text-center text-xs text-foreground" numberOfLines={1}>
                 {brand.name}
               </Text>
             </PressableScale>
@@ -438,12 +432,6 @@ export default function HomeScreen() {
     collections.length === 0 &&
     categories.length === 0 &&
     brands.length === 0;
-  // maxOff is the best discount among today's promo products (the API has no promo end time, so
-  // there is deliberately no countdown).
-  const maxOff = promo.reduce(
-    (best, product) => Math.max(best, discountPercent(product.price, product.compare_price) ?? 0),
-    0
-  );
 
   function renderBody() {
     if (loading) {
@@ -483,22 +471,17 @@ export default function HomeScreen() {
             {categories.length > 0 ? <CategoryGrid categories={categories} /> : null}
 
             {promo.length > 0 ? (
-              <View className="mt-3 bg-white pt-4">
-                <ProductRail
-                  title="Promo hari ini"
-                  badge={maxOff > 0 ? `Hemat s.d. ${maxOff}%` : undefined}
-                  href="/promo"
-                  products={promo}
-                />
+              <View className="mt-3 bg-white pt-6">
+                <ProductRail title="Promo hari ini" href="/promo" products={promo} />
               </View>
             ) : null}
 
             {brands.length > 0 ? <BrandRail brands={brands} /> : null}
 
             {featured.length > 0 ? (
-              <View className="mt-3 pt-3">
+              <View className="mt-6">
                 <SectionHeader title="Rekomendasi untukmu" href="/featured" />
-                <View className="px-3">
+                <View className="px-4">
                   <ProductGrid products={featured} emptyMessage="" />
                 </View>
               </View>

@@ -100,6 +100,7 @@ type Shipment = {
     inventory_name: string | null;
     status: string;
     is_superseded?: boolean;
+    awaiting_pickup?: boolean;
     awb: string | null;
     tracking_number: string | null;
     carrier: string | null;
@@ -360,6 +361,7 @@ function shipmentCarrierService(shipment: Shipment): string | null {
 
 const trackingShipmentId = ref<number | null>(null);
 const trackingError = ref<{ id: number; message: string } | null>(null);
+const showReceivedForm = ref(false);
 const confirmingReceived = ref(false);
 const receivedError = ref<string | null>(null);
 
@@ -383,6 +385,7 @@ const canConfirmReceived = computed(() => {
             (shipment) =>
                 shipment.status.toLowerCase() !== 'returned' &&
                 shipment.status.toLowerCase() !== 'delivery_failed' &&
+                !shipment.awaiting_pickup &&
                 Boolean(shipment.awb || shipment.tracking_number),
         )
     );
@@ -419,6 +422,9 @@ function confirmReceived(): void {
         {},
         {
             preserveScroll: true,
+            onSuccess: () => {
+                showReceivedForm.value = false;
+            },
             onError: (errors) => {
                 receivedError.value =
                     errors.received ??
@@ -776,10 +782,9 @@ function submitReturn(): void {
             v-if="canConfirmReceived"
             type="button"
             size="xl"
-            :disabled="confirmingReceived"
-            @click="confirmReceived"
+            @click="showReceivedForm = !showReceivedForm"
         >
-            {{ confirmingReceived ? 'Memproses…' : 'Tandai sudah diterima' }}
+            Tandai sudah diterima
         </Button>
         <Button
             v-if="canCancel"
@@ -813,6 +818,40 @@ function submitReturn(): void {
             oleh toko.
         </AlertDescription>
     </Alert>
+
+    <Card
+        v-if="showReceivedForm && canConfirmReceived"
+        class="mt-4 gap-0 py-0 shadow-none"
+    >
+        <CardContent class="space-y-3 p-4">
+            <p class="text-sm font-medium text-foreground">
+                Pesanan sudah diterima?
+            </p>
+            <p class="text-sm text-muted-foreground">
+                Pastikan paket sudah sampai dan isinya sesuai pesanan.
+                Konfirmasi ini tidak bisa dibatalkan.
+            </p>
+            <div class="flex gap-2">
+                <Button
+                    type="button"
+                    size="sm"
+                    :disabled="confirmingReceived"
+                    @click="confirmReceived"
+                >
+                    {{
+                        confirmingReceived ? 'Memproses…' : 'Ya, sudah diterima'
+                    }}
+                </Button>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    @click="showReceivedForm = false"
+                    >Tutup</Button
+                >
+            </div>
+        </CardContent>
+    </Card>
     <p v-if="receivedError" class="mt-2 text-sm text-destructive">
         {{ receivedError }}
     </p>

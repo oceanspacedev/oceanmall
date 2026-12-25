@@ -446,7 +446,10 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   is sent again after a non-200 answer, so a redelivery is not guaranteed: the customer's status
   check and the re-check in `orders:expire-unpaid` are what settle the order then;
   `docs/official-contracts/payment-api-v1.md` §9); `ConfirmOrderReceived`
-  needs every non-cancelled parcel shipped. Staff confirming a bank transfer (proof approval, the order
+  needs every non-cancelled parcel shipped: it has a resi, and a parcel booked with a provider
+  (`external_reference`; its resi exists from the booking on) has been collected by its courier
+  (`ParcelHandover::awaitsPickup()`, sent to web and app as `awaiting_pickup`); a resi staff typed in needs
+  no scan, as none may ever come. Staff confirming a bank transfer (proof approval, the order
   page's mark-paid) must enter the mutation reference and claim it, plus the proof file's SHA-256, in
   `payment_claims` (unique; a reference is claimed as the SHA-256 of its canonical form, new input
   is capped at 120 characters) through `ClaimBankTransfer`, inside the capture transaction after

@@ -64,7 +64,7 @@ export function canConfirmOrderReceived(
     return false;
   }
 
-  // Every parcel that still travels must have shipped (cancelled or superseded reshipped parcels are excluded).
+  // Every parcel that still travels must have left the store (cancelled or superseded reshipped parcels are excluded).
   const liveShipments = order.shipments.filter(
     (shipment) => shipment.status.toLowerCase() !== 'cancelled' && !shipment.is_superseded
   );
@@ -79,6 +79,11 @@ export function canConfirmOrderReceived(
 
   return liveShipments.every((shipment) => {
     const status = shipment.status.toLowerCase();
-    return status !== 'returned' && status !== 'delivery_failed' && trimmedAwb(shipment) !== null;
+    return (
+      status !== 'returned' &&
+      status !== 'delivery_failed' &&
+      !shipment.awaiting_pickup &&
+      trimmedAwb(shipment) !== null
+    );
   });
 }

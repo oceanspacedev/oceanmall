@@ -46,6 +46,19 @@ final class ParcelHandover
     }
 
     /**
+     * A parcel booked with a provider that its courier has not collected yet.
+     * The provider hands out the resi at booking, so that resi does not say
+     * the parcel left; its tracking does. A resi staff typed in themselves
+     * (no provider order number) does: they enter it when they hand the
+     * parcel over, and no scan may ever follow.
+     */
+    public static function awaitsPickup(OrderShipment $shipment): bool
+    {
+        return ShipmentMetadata::externalReference($shipment) !== null
+            && in_array(strtolower(trim((string) $shipment->status)), ['', 'ready', NormalizeShipmentStatus::PENDING, NormalizeShipmentStatus::LABELED], true);
+    }
+
+    /**
      * For the pick list: the live parcels the courier has not collected, by
      * their own status, and the order items a collected Shopper row carried.
      * A booked resi still waits for pickup, and a row under another resi

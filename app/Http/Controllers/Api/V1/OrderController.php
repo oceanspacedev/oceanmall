@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Payment\Exceptions\PaymentRetryRefused;
 use App\Payment\PaymentActions;
 use App\Shipping\AddressDestination;
+use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShipmentTimeline;
 use App\Shipping\ShippingCapabilities;
@@ -219,6 +220,7 @@ final class OrderController extends Controller
                     'id' => $shipment->id,
                     'status' => $shipment->status,
                     'is_superseded' => $isSuperseded,
+                    'awaiting_pickup' => ParcelHandover::awaitsPickup($shipment),
                     'awb' => $shipment->awb,
                     'tracking_number' => $shipment->tracking_number,
                     'carrier' => $shipment->carrier_name ?? $shipment->carrier_code,

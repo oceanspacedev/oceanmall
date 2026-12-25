@@ -146,6 +146,22 @@ describe('order-helpers: canConfirmOrderReceived & superseded reshipped parcels'
     );
   });
 
+  it('waits for the courier to collect every parcel booked with a provider', () => {
+    const order = (awaitingPickup: boolean) => ({
+      status: 'processing',
+      payment_status: 'paid',
+      shipping_status: 'shipped',
+      is_cod: false,
+      shipments: [
+        { id: 1, status: 'in_transit', awb: 'AWB-1', awaiting_pickup: false },
+        { id: 2, status: 'labeled', awb: 'AWB-2', awaiting_pickup: awaitingPickup },
+      ],
+    });
+
+    assert.equal(canConfirmOrderReceived(order(true)), false);
+    assert.equal(canConfirmOrderReceived(order(false)), true);
+  });
+
   it('blocks confirmation when replacement parcel lacks AWB or when a non-superseded parcel is returned/delivery_failed', () => {
     assert.equal(
       canConfirmOrderReceived({

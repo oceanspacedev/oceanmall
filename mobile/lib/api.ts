@@ -868,6 +868,8 @@ export type OrderDetail = OrderSummary & {
     id: number;
     status: string;
     is_superseded?: boolean;
+    /** Booked with a provider and not collected by the courier yet. */
+    awaiting_pickup?: boolean;
     awb?: string | null;
     tracking_number?: string | null;
     carrier?: string | null;

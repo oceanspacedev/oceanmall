@@ -7,8 +7,9 @@ namespace App\Actions\Account;
 use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Actions\Shipping\SyncOrderShippingFromShipments;
 use App\Models\OrderShipment;
-use App\Shipping\ShipmentMetadata;
+use App\Shipping\ParcelHandover;
 use App\Support\OrderPaymentType;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Shopper\Core\Enum\OrderStatus;
@@ -26,8 +27,16 @@ final readonly class ConfirmOrderReceived
         return DB::transaction(function () use ($order): Order {
             $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
+            $shipments = OrderShipment::query()->where('order_id', $locked->id)->get();
+
+            // Cancelled parcels and returned/failed parcels already superseded by a
+            // reshipment never arrive; unreshipped returned/failed parcels must go
+            // through RTS/reship first.
+            $live = ParcelHandover::live($shipments);
+
             if ($locked->shipping_status === ShippingStatus::Delivered) {
                 if ($locked->payment_status === PaymentStatus::Paid && $locked->status !== OrderStatus::Completed) {
+                    self::refuseUncollected($live);
                     $locked->forceFill(['status' => OrderStatus::Completed])->save();
                     event(new OrderCompleted($locked));
                 }
@@ -49,21 +58,11 @@ final readonly class ConfirmOrderReceived
                 ]);
             }
 
-            $shipments = OrderShipment::query()->where('order_id', $locked->id)->get();
-
             if ($shipments->isEmpty()) {
                 throw ValidationException::withMessages([
                     'received' => __('This order has no shipments to confirm.'),
                 ]);
             }
-
-            // Cancelled parcels and returned/failed parcels already superseded by a
-            // reshipment never arrive; unreshipped returned/failed parcels must go
-            // through RTS/reship first.
-            $live = $shipments->reject(
-                static fn (OrderShipment $shipment): bool => strtolower((string) $shipment->status) === NormalizeShipmentStatus::CANCELLED
-                    || ShipmentMetadata::isSupersededByReship($shipment, $shipments),
-            )->values();
 
             if (in_array($locked->shipping_status, [ShippingStatus::Returned, ShippingStatus::PartiallyReturned], true)
                 && $live->count() === $shipments->reject(static fn (OrderShipment $s): bool => strtolower((string) $s->status) === NormalizeShipmentStatus::CANCELLED)->count()) {
@@ -100,6 +99,8 @@ final readonly class ConfirmOrderReceived
                 ]);
             }
 
+            self::refuseUncollected($live);
+
             foreach ($live as $shipment) {
                 $shipment->forceFill(['status' => NormalizeShipmentStatus::DELIVERED])->save();
             }
@@ -115,5 +116,22 @@ final readonly class ConfirmOrderReceived
 
             return $locked;
         });
+    }
+
+    /**
+     * Confirming completes the order and opens returns: not while a parcel is
+     * still at the store waiting for its courier. An order can read delivered
+     * before that: one item line shipped from two warehouses is delivered with
+     * its first parcel.
+     *
+     * @param  Collection<int, OrderShipment>  $live
+     */
+    private static function refuseUncollected(Collection $live): void
+    {
+        if ($live->contains(ParcelHandover::awaitsPickup(...))) {
+            throw ValidationException::withMessages([
+                'received' => __('The courier has not picked up every package of this order yet. You can confirm receipt once they have arrived.'),
+            ]);
+        }
     }
 }

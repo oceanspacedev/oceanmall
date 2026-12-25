@@ -71,7 +71,7 @@ export default function LoginScreen() {
     });
 
   return (
-    <AuthShell title={context.title} subtitle={context.subtitle} scrollRef={scrollRef}>
+    <AuthShell title={context.title} scrollRef={scrollRef}>
       <View className="gap-4">
         <Field
           label="Email"
@@ -101,7 +101,6 @@ export default function LoginScreen() {
           onChangeText={setPassword}
           autoComplete="current-password"
           textContentType="password"
-          placeholder="Masukkan kata sandi"
           returnKeyType={needsCode ? 'next' : 'go'}
           onSubmitEditing={() => (needsCode ? codeRef.current?.focus() : void submit())}
         />
@@ -115,7 +114,7 @@ export default function LoginScreen() {
             autoCorrect={false}
             autoComplete="one-time-code"
             textContentType="oneTimeCode"
-            placeholder="Kode dari aplikasi autentikator atau kode pemulihan"
+            hint="Kode dari aplikasi autentikator atau kode pemulihan"
             returnKeyType="go"
             onSubmitEditing={() => void submit()}
           />
@@ -124,19 +123,15 @@ export default function LoginScreen() {
       <View className="mt-3 items-end">
         <Link href="/forgot-password" asChild>
           <Pressable accessibilityRole="link" hitSlop={LINK_SLOP} className="active:opacity-60">
-            <Text className="text-sm font-semibold text-om-navy">Lupa kata sandi?</Text>
+            <Text className="text-sm font-medium text-om-navy">Lupa kata sandi?</Text>
           </Pressable>
         </Link>
       </View>
 
-      <View className="mt-5">
+      <View className="mt-6">
         {error ? <ErrorBanner message={error} className="mx-0 mb-3 mt-0" /> : null}
-        <Button
-          className="min-h-11 rounded-md"
-          disabled={!ready}
-          loading={busy}
-          onPress={() => void submit()}>
-          <Text className="font-semibold">Masuk</Text>
+        <Button disabled={!ready} loading={busy} onPress={() => void submit()}>
+          <Text>Masuk</Text>
         </Button>
       </View>
 
@@ -145,9 +140,9 @@ export default function LoginScreen() {
         accessibilityLabel="Belum punya akun? Daftar"
         onPress={toRegister}
         hitSlop={LINK_SLOP}
-        className="mt-5 min-h-11 flex-row items-center justify-center gap-1 active:opacity-60">
+        className="mt-4 min-h-11 flex-row items-center justify-center gap-1 active:opacity-60">
         <Text className="text-sm text-muted-foreground">Belum punya akun?</Text>
-        <Text className="text-sm font-semibold text-om-navy">Daftar</Text>
+        <Text className="text-sm font-medium text-om-navy">Daftar</Text>
       </Pressable>
     </AuthShell>
   );

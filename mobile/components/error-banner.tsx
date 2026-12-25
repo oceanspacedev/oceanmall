@@ -37,10 +37,10 @@ export function ErrorBanner({
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
       className={cn(
-        'mx-4 mt-3 flex-row items-center gap-2 rounded-md bg-om-sale-soft px-3 py-2.5',
+        'mx-4 mt-3 flex-row items-center gap-2 rounded-md bg-om-sale-soft p-3',
         className
       )}>
-      <Icon as={CircleAlert} size={15} className="text-om-sale" />
+      <Icon as={CircleAlert} size={16} className="text-om-sale-text" />
       <Text className="flex-1 text-xs text-om-sale-text">{message}</Text>
       {onRetry ? (
         <Pressable
@@ -49,7 +49,7 @@ export function ErrorBanner({
           hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
           onPress={onRetry}
           className="active:opacity-60">
-          <Text className="text-xs font-semibold text-om-navy">Coba lagi</Text>
+          <Text className="text-xs font-medium text-om-navy">Coba lagi</Text>
         </Pressable>
       ) : null}
     </View>

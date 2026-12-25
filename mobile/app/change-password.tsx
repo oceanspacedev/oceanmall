@@ -73,9 +73,6 @@ export default function ChangePasswordScreen() {
     <Screen title="Ubah kata sandi" surface>
       <FormScroll>
         <View className="mx-3 mt-3 gap-4 rounded-lg border border-border bg-white p-4">
-          <Text className="text-sm text-muted-foreground">
-            Perangkat lain otomatis keluar setelah kata sandi diubah
-          </Text>
           <PasswordField
             label="Kata sandi saat ini"
             value={current}
@@ -86,7 +83,6 @@ export default function ChangePasswordScreen() {
             error={currentError}
             autoFocus
             autoComplete="current-password"
-            placeholder="Kata sandi lama"
             returnKeyType="next"
             submitBehavior="submit"
             onSubmitEditing={() => passwordRef.current?.focus()}
@@ -102,7 +98,6 @@ export default function ChangePasswordScreen() {
             error={passwordError}
             autoComplete="new-password"
             passwordRules={PASSWORD_RULES_STRING}
-            placeholder="Masukkan kata sandi baru"
             returnKeyType="next"
             submitBehavior="submit"
             onSubmitEditing={() => confirmRef.current?.focus()}
@@ -115,7 +110,6 @@ export default function ChangePasswordScreen() {
             onBlur={() => setConfirmTouched(true)}
             error={showMismatch ? PASSWORD_MISMATCH_ERROR : null}
             autoComplete="new-password"
-            placeholder="Ketik ulang kata sandi baru"
             returnKeyType="done"
             onSubmitEditing={() => void save()}
           />
@@ -127,14 +121,13 @@ export default function ChangePasswordScreen() {
             ]}
           />
           <View className="mt-2">
-            {error ? <ErrorBanner message={error} className="mx-0 mb-2.5 mt-0" /> : null}
-            <Button
-              disabled={!canSave}
-              loading={busy}
-              onPress={() => void save()}
-              className="min-h-11 rounded-md">
-              <Text className="text-sm font-medium">Simpan kata sandi</Text>
+            {error ? <ErrorBanner message={error} className="mx-0 mb-3 mt-0" /> : null}
+            <Button disabled={!canSave} loading={busy} onPress={() => void save()}>
+              <Text>Simpan kata sandi</Text>
             </Button>
+            <Text className="mt-2 text-center text-xs text-muted-foreground">
+              Perangkat lain otomatis keluar setelah kata sandi diubah
+            </Text>
           </View>
         </View>
       </FormScroll>

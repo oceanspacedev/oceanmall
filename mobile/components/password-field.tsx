@@ -45,7 +45,7 @@ export function PasswordField({
           onPress={() => setVisible((current) => !current)}
           android_ripple={ripple.icon}
           className="absolute right-0 top-0 h-11 w-11 items-center justify-center active:opacity-60">
-          <Icon as={visible ? EyeOff : Eye} size={18} className="text-muted-foreground" />
+          <Icon as={visible ? EyeOff : Eye} size={20} className="text-muted-foreground" />
         </Pressable>
       </View>
     </FieldFrame>

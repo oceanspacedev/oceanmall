@@ -2,7 +2,7 @@ import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { announce, useReducedMotion } from '@/lib/a11y';
 import { ripple } from '@/lib/ripple';
-import { PartyPopper, X } from 'lucide-react-native';
+import { CircleCheck, X } from 'lucide-react-native';
 import { useEffect } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -28,7 +28,7 @@ export function WelcomeBanner({
   overlap?: boolean;
 }) {
   const reduceMotion = useReducedMotion();
-  const title = firstName ? `Akunmu sudah aktif, ${firstName}!` : 'Akunmu sudah aktif!';
+  const title = firstName ? `Akunmu sudah aktif, ${firstName}` : 'Akunmu sudah aktif';
   const body = 'Alamat pengiriman kamu isi saat checkout dan tersimpan untuk belanja berikutnya.';
 
   useEffect(() => {
@@ -46,16 +46,16 @@ export function WelcomeBanner({
       style={{ marginHorizontal: 12, marginTop: overlap ? -40 : 12 }}>
       <View
         accessibilityLiveRegion="polite"
-        className="flex-row items-start gap-3 rounded-sm bg-om-success-soft py-3 pl-3 pr-1">
-        <Icon as={PartyPopper} size={20} className="mt-0.5 text-om-success" />
-        <View className="flex-1 pb-0.5">
-          <Text className="text-sm font-semibold text-om-success">{title}</Text>
-          <Text className="mt-0.5 text-xs text-foreground">{body}</Text>
+        className="flex-row items-start gap-3 rounded-lg border border-border bg-white pl-4 pr-1 pt-3">
+        <Icon as={CircleCheck} size={20} className="text-om-success" />
+        <View className="flex-1">
+          <Text className="text-sm font-medium text-foreground">{title}</Text>
+          <Text className="mt-1 text-xs text-muted-foreground">{body}</Text>
           <Pressable
             accessibilityRole="button"
             onPress={onShop}
-            className="mt-1 min-h-11 justify-center self-start active:opacity-60">
-            <Text className="text-sm font-semibold text-om-navy">Mulai belanja</Text>
+            className="min-h-11 justify-center self-start active:opacity-60">
+            <Text className="text-sm font-medium text-om-navy">Mulai belanja</Text>
           </Pressable>
         </View>
         <Pressable

@@ -35,15 +35,15 @@ const VISIBLE_INPUTS: Record<EditField, InputKey[]> = {
 const COPY: Record<EditField, { title: string; hint: string }> = {
   name: {
     title: 'Ubah nama',
-    hint: 'Nama ini dipakai sebagai penerima di alamat baru dan ulasanmu.',
+    hint: 'Dipakai sebagai penerima di alamat baru dan di ulasanmu',
   },
   email: {
     title: 'Ubah email',
-    hint: 'Email dipakai untuk masuk dan menerima tautan reset kata sandi.',
+    hint: 'Dipakai untuk masuk dan menerima tautan reset kata sandi',
   },
   phone: {
     title: 'Ubah nomor HP',
-    hint: 'Nomor HP membantu kurir menghubungimu saat mengantar paket.',
+    hint: 'Membantu kurir menghubungimu saat mengantar paket',
   },
 };
 
@@ -166,7 +166,7 @@ export default function ProfileEditScreen() {
   return (
     <Screen title={COPY[field].title} surface>
       <FormScroll>
-        <View className="mx-3 mt-3 gap-3.5 rounded-lg border border-border bg-white p-4">
+        <View className="mx-3 mt-3 gap-4 rounded-lg border border-border bg-white p-4">
           {field === 'name' ? (
             <>
               <Field
@@ -178,7 +178,7 @@ export default function ProfileEditScreen() {
                 autoFocus
                 autoCapitalize="words"
                 autoComplete="given-name"
-                placeholder="Contoh: Budi"
+                placeholder="Budi"
                 returnKeyType="next"
                 submitBehavior="submit"
                 onSubmitEditing={() => lastNameRef.current?.focus()}
@@ -192,7 +192,7 @@ export default function ProfileEditScreen() {
                 error={fieldError('lastName')}
                 autoCapitalize="words"
                 autoComplete="family-name"
-                placeholder="Contoh: Santoso"
+                placeholder="Santoso"
                 returnKeyType="done"
                 onSubmitEditing={() => void save()}
               />
@@ -223,7 +223,6 @@ export default function ProfileEditScreen() {
                 onBlur={() => touch('password')}
                 error={fieldError('password')}
                 autoComplete="current-password"
-                placeholder="Kata sandi akunmu"
                 returnKeyType="done"
                 onSubmitEditing={() => void save()}
               />
@@ -243,15 +242,11 @@ export default function ProfileEditScreen() {
               onSubmitEditing={() => void save()}
             />
           )}
-          <Text className="text-xs leading-5 text-muted-foreground">{COPY[field].hint}</Text>
-          <View className="mt-2">
-            {error ? <ErrorBanner message={error} className="mx-0 mb-2.5 mt-0" /> : null}
-            <Button
-              disabled={!changed || !valid}
-              loading={busy}
-              onPress={() => void save()}
-              className="min-h-11 rounded-md">
-              <Text className="text-sm font-medium">Simpan</Text>
+          <Text className="-mt-2 text-xs text-muted-foreground">{COPY[field].hint}</Text>
+          <View>
+            {error ? <ErrorBanner message={error} className="mx-0 mb-3 mt-0" /> : null}
+            <Button disabled={!changed || !valid} loading={busy} onPress={() => void save()}>
+              <Text>Simpan</Text>
             </Button>
           </View>
         </View>

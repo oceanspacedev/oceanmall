@@ -1,4 +1,3 @@
-import { BrandLogo } from '@/components/brand-logo';
 import { BrandRefreshControl } from '@/components/brand-refresh-control';
 import { MenuRow } from '@/components/shop';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -9,15 +8,13 @@ import { WelcomeBanner } from '@/components/welcome-banner';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { confirmAlert } from '@/lib/confirm';
-import { APP_VERSION, APP_VERSION_LABEL } from '@/lib/legal-content';
+import { APP_VERSION } from '@/lib/legal-content';
 import { useUnreadCount } from '@/lib/notifications';
 import { ripple } from '@/lib/ripple';
 import { contactSupport, supportChannels } from '@/lib/support';
-import { COLORS, SHADOW } from '@/lib/theme';
 import { useRefresh } from '@/lib/use-refresh';
 import { cn } from '@/lib/utils';
 import { consumeWelcomePending } from '@/lib/welcome';
-import { Image } from 'expo-image';
 import { Link, useFocusEffect, useRouter, useScrollToTop, type Href } from 'expo-router';
 import {
   Bell,
@@ -50,8 +47,6 @@ const ORDER_SHORTCUTS: { key: keyof OrderCounts; label: string; icon: LucideIcon
   { key: 'shipped', label: 'Dikirim', icon: Truck },
   { key: 'completed', label: 'Selesai', icon: CircleCheckBig },
 ];
-
-const LOGO_MARK = require('@/assets/images/logo-mark.png');
 
 export default function AccountScreen() {
   const { user, sessionPending, retrySession, logout } = useAuth();
@@ -126,7 +121,7 @@ export default function AccountScreen() {
           ) : undefined
         }>
         {/* Profile header */}
-        <View className="bg-om-navy px-4 pb-14 pt-3">
+        <View className="bg-om-navy px-4 pb-6 pt-4">
           {user ? (
             <Pressable
               accessibilityRole="button"
@@ -135,7 +130,7 @@ export default function AccountScreen() {
               className="flex-row items-center gap-3 active:opacity-80">
               <Avatar
                 alt={`${user.first_name} ${user.last_name}`}
-                className="size-14 border-2 border-white/30">
+                className="size-12 border border-white/30">
                 <AvatarFallback className="bg-white/15">
                   <Text className="text-base font-medium text-white">{initials}</Text>
                 </AvatarFallback>
@@ -152,72 +147,37 @@ export default function AccountScreen() {
                   {user.email}
                 </Text>
               </View>
-              <Icon as={ChevronRight} size={18} color="rgba(255,255,255,0.8)" />
+              <Icon as={ChevronRight} size={20} color="rgba(255,255,255,0.8)" />
             </Pressable>
           ) : sessionPending ? (
             // Signed in, but the profile is still on its way (slow or failing /auth/me): never
             // offer Masuk/Daftar here, since signing in again ends the session on other devices.
             <View accessibilityLiveRegion="polite">
-              <View className="flex-row items-center gap-3">
-                <View className="size-14 items-center justify-center rounded-full bg-white">
-                  <Image
-                    source={LOGO_MARK}
-                    style={{ width: 40, height: 40 }}
-                    contentFit="contain"
-                    accessible={false}
-                  />
-                </View>
-                <View className="flex-1">
-                  <Text role="heading" aria-level={1} className="text-base font-medium text-white">
-                    Memuat akunmu…
-                  </Text>
-                  <Text className="text-xs text-white/75">
-                    Koneksi lambat. Tarik ke bawah untuk mencoba lagi.
-                  </Text>
-                </View>
-              </View>
-              <View className="mt-4 flex-row">
-                <Button
-                  className="min-h-11 flex-1 rounded-md bg-white"
-                  loading={refreshing}
-                  onPress={() => void onRefresh()}>
-                  <Text className="font-semibold text-om-navy">Coba lagi</Text>
-                </Button>
-              </View>
+              <Text role="heading" aria-level={1} className="text-base font-medium text-white">
+                Memuat akunmu…
+              </Text>
+              <Text className="mt-1 text-sm text-white/80">
+                Koneksi lambat. Tarik ke bawah untuk mencoba lagi.
+              </Text>
+              <Button
+                className="mt-4 bg-white"
+                loading={refreshing}
+                onPress={() => void onRefresh()}>
+                <Text className="text-om-navy">Coba lagi</Text>
+              </Button>
             </View>
           ) : (
             <View>
-              <View className="flex-row items-center gap-3">
-                <View className="size-14 items-center justify-center rounded-full bg-white">
-                  <Image
-                    source={LOGO_MARK}
-                    style={{ width: 40, height: 40 }}
-                    contentFit="contain"
-                    accessible={false}
-                  />
-                </View>
-                <Text
-                  role="heading"
-                  aria-level={1}
-                  className="flex-1 text-base font-medium text-white">
-                  Halo, selamat datang di OceanMall!
-                </Text>
-              </View>
-              <View className="mt-3 gap-1.5">
-                <Benefit icon={Truck} text="Lacak pesanan & resi pengiriman" />
-                <Benefit icon={Wallet} text="Pantau status pembayaran" />
-              </View>
-              <View className="mt-4 flex-row gap-2.5">
-                <Button
-                  className="min-h-11 flex-1 rounded-md bg-white"
-                  onPress={() => router.push('/login')}>
-                  <Text className="font-medium text-om-navy">Masuk</Text>
+              <Text role="heading" aria-level={1} className="text-base font-medium text-white">
+                Masuk untuk melacak pesanan dan menyimpan alamat
+              </Text>
+              <View className="mt-4 flex-row gap-3">
+                <Button className="flex-1 bg-white" onPress={() => router.push('/login')}>
+                  <Text className="text-om-navy">Masuk</Text>
                 </Button>
                 <Link href="/register" asChild>
-                  <Button
-                    variant="outline"
-                    className="min-h-11 flex-1 rounded-md border-white bg-transparent">
-                    <Text className="font-medium text-white">Daftar</Text>
+                  <Button variant="outline" className="flex-1 border-white/60 bg-transparent">
+                    <Text className="text-white">Daftar</Text>
                   </Button>
                 </Link>
               </View>
@@ -227,7 +187,6 @@ export default function AccountScreen() {
 
         {showWelcome && user ? (
           <WelcomeBanner
-            overlap
             firstName={user.first_name}
             onShop={() => {
               setWelcome(false);
@@ -237,13 +196,7 @@ export default function AccountScreen() {
           />
         ) : null}
 
-        {/* The first card after the header overlaps it. */}
-        <View
-          style={SHADOW.card}
-          className={cn(
-            'mx-3 rounded-lg border border-border bg-white px-2 py-3.5',
-            showWelcome ? 'mt-3' : '-mt-10'
-          )}>
+        <View className="mx-3 mt-3 rounded-lg border border-border bg-white px-2 py-3">
           <View className="flex-row">
             {ORDER_SHORTCUTS.map((item) => {
               const count = user ? (counts[item.key] ?? 0) : 0;
@@ -265,18 +218,31 @@ export default function AccountScreen() {
                           })
                   }
                   android_ripple={ripple.row}
-                  className="flex-1 items-center gap-1.5 rounded-md py-1 active:opacity-70">
+                  className="flex-1 items-center gap-2 rounded-md py-1 active:opacity-70">
                   <View>
-                    <Icon as={item.icon} size={22} className="text-om-navy" />
+                    <Icon
+                      as={item.icon}
+                      size={20}
+                      className={user ? 'text-om-navy' : 'text-muted-foreground'}
+                    />
                     {count > 0 ? (
-                      <View className="absolute -right-2.5 -top-1.5 min-w-[18px] items-center rounded-full border-2 border-white bg-om-sale px-1">
-                        <Text className="text-xs font-semibold text-white">
+                      <View className="absolute -right-3 -top-2 min-w-5 items-center rounded-full border border-white bg-om-navy px-1">
+                        <Text
+                          className="text-2xs font-medium text-white"
+                          maxFontSizeMultiplier={1.2}
+                          style={{ fontVariant: ['tabular-nums'] }}>
                           {count > 99 ? '99+' : count}
                         </Text>
                       </View>
                     ) : null}
                   </View>
-                  <Text className="text-center text-xs text-foreground">{item.label}</Text>
+                  <Text
+                    className={cn(
+                      'text-center text-xs',
+                      user ? 'text-foreground' : 'text-muted-foreground'
+                    )}>
+                    {item.label}
+                  </Text>
                 </Pressable>
               );
             })}
@@ -288,34 +254,26 @@ export default function AccountScreen() {
             <MenuRow
               icon={MapPin}
               label="Daftar alamat"
-              hint="Alamat utama dan alamat tersimpan"
               onPress={() => router.push('/addresses')}
             />
             <MenuRow
               icon={Bell}
               label="Notifikasi"
-              hint="Info pesanan & pembayaran"
               badge={unread}
               onPress={() => router.push('/notifications')}
             />
             <MenuRow
               icon={UserRound}
               label="Profil & keamanan"
-              hint="Data diri, kata sandi, dan 2FA"
               onPress={() => router.push('/profile')}
-              last
             />
+            <MenuRow icon={LogOut} label="Keluar" danger last onPress={confirmLogout} />
           </View>
         ) : null}
 
         {/* Help, legal and about: for guests and signed-in customers alike. */}
         <View className="mx-3 mt-3 overflow-hidden rounded-lg border border-border bg-white">
-          <MenuRow
-            icon={LifeBuoy}
-            label="Pusat bantuan"
-            hint="Pertanyaan umum"
-            onPress={() => open('/about')}
-          />
+          <MenuRow icon={LifeBuoy} label="Pusat bantuan" onPress={() => open('/about')} />
           {channels.length > 0 ? (
             <MenuRow
               icon={MessageCircle}
@@ -342,28 +300,7 @@ export default function AccountScreen() {
             last
           />
         </View>
-
-        {user ? (
-          <View className="mx-3 mt-3 overflow-hidden rounded-lg border border-border bg-white">
-            <MenuRow icon={LogOut} label="Keluar" danger last onPress={confirmLogout} />
-          </View>
-        ) : null}
-
-        <View className="mt-6 items-center gap-1.5">
-          <BrandLogo variant="dark" size={20} />
-          <Text className="text-xs text-muted-foreground">{APP_VERSION_LABEL}</Text>
-        </View>
       </ScrollView>
     </SafeAreaView>
-  );
-}
-
-/** One short line under the guest greeting: what an account is for. */
-function Benefit({ icon, text }: { icon: LucideIcon; text: string }) {
-  return (
-    <View className="flex-row items-center gap-2">
-      <Icon as={icon} size={14} color={COLORS.white} />
-      <Text className="flex-1 text-xs text-white/85">{text}</Text>
-    </View>
   );
 }

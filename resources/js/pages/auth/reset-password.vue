@@ -8,10 +8,10 @@ import { update } from '@/routes/password';
 
 defineOptions({
     layout: {
-        title: 'Reset Password',
-        description: 'Masukkan password baru untuk akunmu.',
+        title: 'Atur ulang kata sandi',
+        description: 'Buat kata sandi baru untuk akunmu.',
         illustration: 'intro-delivery',
-        brandTitle: 'Buat password baru yang mudah diingat',
+        brandTitle: 'Satu langkah lagi untuk masuk',
         brandSubtitle:
             'Setelah disimpan, kamu bisa langsung masuk kembali ke akun OceanMall-mu.',
     },
@@ -33,14 +33,14 @@ const canSubmit = computed(
 </script>
 
 <template>
-    <Head title="Reset Password" />
+    <Head title="Atur ulang kata sandi" />
 
     <Form
         v-bind="update.form()"
         :transform="(data) => ({ ...data, token, email })"
         :reset-on-success="['password', 'password_confirmation']"
         v-slot="{ errors, processing }"
-        class="flex flex-col gap-3.5"
+        class="flex flex-col gap-4"
     >
         <AuthTextField
             id="email"
@@ -57,11 +57,10 @@ const canSubmit = computed(
         <AuthPasswordField
             id="password"
             v-model="password"
-            label="Password baru"
+            label="Kata sandi baru"
             name="password"
             autocomplete="new-password"
             autofocus
-            placeholder="Masukkan password baru *"
             show-minimum
             :passwordrules="passwordRules"
             :error="errors.password"
@@ -70,17 +69,16 @@ const canSubmit = computed(
         <AuthPasswordField
             id="password_confirmation"
             v-model="passwordConfirmation"
-            label="Konfirmasi password"
+            label="Ulangi kata sandi baru"
             name="password_confirmation"
             autocomplete="new-password"
-            placeholder="Ulangi password baru *"
             :passwordrules="passwordRules"
             :error="errors.password_confirmation"
         />
 
         <AuthSubmitButton
             class="mt-2"
-            label="Simpan password"
+            label="Simpan kata sandi"
             :enabled="canSubmit"
             :processing="processing"
             data-test="reset-password-button"

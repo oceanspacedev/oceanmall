@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Form } from '@inertiajs/vue3';
-import { Eye, EyeOff, RefreshCw } from 'lucide-vue-next';
 import { nextTick, onMounted, ref, useTemplateRef } from 'vue';
 import AlertError from '@/components/alert-error.vue';
 import { Button } from '@/components/ui/button';
@@ -40,23 +39,21 @@ onMounted(async () => {
 </script>
 
 <template>
-    <Card class="w-full shadow-none">
-        <CardHeader class="pb-0">
-            <CardTitle class="text-sm">Kode pemulihan 2FA</CardTitle>
-            <CardDescription class="leading-5">
+    <Card class="w-full">
+        <CardHeader>
+            <CardTitle>Kode pemulihan</CardTitle>
+            <CardDescription>
                 Simpan di tempat aman. Dipakai kalau HP autentikator hilang.
             </CardDescription>
         </CardHeader>
 
-        <CardContent class="flex flex-col gap-3 pt-3">
-            <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <CardContent class="flex flex-col gap-3">
+            <div class="flex flex-wrap gap-2">
                 <Button
                     type="button"
                     variant="outline"
-                    size="xl"
                     @click="toggleRecoveryCodesVisibility"
                 >
-                    <component :is="isRecoveryCodesVisible ? EyeOff : Eye" />
                     {{
                         isRecoveryCodesVisible
                             ? 'Sembunyikan kode'
@@ -75,39 +72,27 @@ onMounted(async () => {
                     <Button
                         type="submit"
                         variant="outline"
-                        size="xl"
                         :disabled="processing"
                     >
-                        <RefreshCw />
                         Buat ulang kode
                     </Button>
                 </Form>
             </div>
 
-            <div
-                :class="[
-                    'overflow-hidden',
-                    isRecoveryCodesVisible ? 'h-auto' : 'h-0',
-                ]"
-            >
-                <div v-if="errors?.length" class="mt-1">
-                    <AlertError :errors="errors" />
-                </div>
+            <div v-if="isRecoveryCodesVisible">
+                <AlertError v-if="errors?.length" :errors="errors" />
                 <div v-else class="flex flex-col gap-2">
                     <div
                         ref="recoveryCodeSectionRef"
-                        class="grid gap-1 rounded-md bg-muted p-3 font-mono text-sm text-foreground"
+                        class="grid gap-1 rounded-md bg-muted p-3 font-mono text-sm text-foreground sm:grid-cols-2"
                     >
-                        <div
-                            v-if="!recoveryCodesList.length"
-                            class="flex flex-col gap-2"
-                        >
+                        <template v-if="!recoveryCodesList.length">
                             <Skeleton
                                 v-for="n in 8"
                                 :key="n"
-                                class="h-4 w-full"
+                                class="h-5 w-full"
                             />
-                        </div>
+                        </template>
                         <div
                             v-else
                             v-for="(code, index) in recoveryCodesList"
@@ -116,11 +101,9 @@ onMounted(async () => {
                             {{ code }}
                         </div>
                     </div>
-                    <p
-                        class="text-sm text-muted-foreground select-none"
-                    >
+                    <p class="text-xs text-muted-foreground select-none">
                         Tiap kode hanya bisa dipakai sekali. Butuh yang baru?
-                        Klik
+                        Pilih
                         <span class="font-medium text-foreground"
                             >Buat ulang kode</span
                         >.

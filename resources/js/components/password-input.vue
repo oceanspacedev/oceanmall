@@ -31,14 +31,14 @@ defineExpose({
         <button
             type="button"
             @click="showPassword = !showPassword"
-            class="absolute inset-y-0 right-0 flex items-center rounded-r-xl px-3.5 text-om-navy hover:text-om-navy focus-visible:outline-none"
+            class="absolute inset-y-0 right-0 flex items-center rounded-r-md px-3 text-muted-foreground hover:text-foreground focus-visible:outline-none"
             :aria-label="
-                showPassword ? 'Sembunyikan password' : 'Tampilkan password'
+                showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'
             "
             :tabindex="-1"
         >
-            <EyeOff v-if="showPassword" class="size-[18px]" />
-            <Eye v-else class="size-[18px]" />
+            <EyeOff v-if="showPassword" class="size-4" />
+            <Eye v-else class="size-4" />
         </button>
     </div>
 </template>

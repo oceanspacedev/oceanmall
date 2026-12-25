@@ -20,15 +20,15 @@ const authConfigContent = computed<TwoFactorConfigContent>(() => {
     if (showRecoveryInput.value) {
         return {
             title: 'Kode pemulihan',
-            description: 'Masukkan salah satu kode pemulihan darurat akunmu.',
-            buttonText: 'pakai kode autentikator',
+            description: 'Masukkan salah satu kode pemulihan akunmu.',
+            buttonText: 'Pakai kode dari aplikasi autentikator',
         };
     }
 
     return {
         title: 'Kode autentikasi',
         description: 'Masukkan kode dari aplikasi autentikator.',
-        buttonText: 'pakai kode pemulihan',
+        buttonText: 'Pakai kode pemulihan',
     };
 });
 
@@ -56,7 +56,7 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
     <template v-if="!showRecoveryInput">
         <Form
             v-bind="store.form()"
-            class="flex flex-col gap-3.5"
+            class="flex flex-col gap-4"
             reset-on-error
             @error="code = ''"
             #default="{ errors, processing, clearErrors }"
@@ -83,28 +83,26 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
             </div>
 
             <AuthSubmitButton
+                class="mt-2"
                 label="Lanjut"
                 :enabled="canSubmitCode"
                 :processing="processing"
             />
 
-            <p class="text-center text-sm text-muted-foreground">
-                atau kamu bisa
-                <button
-                    type="button"
-                    class="font-semibold text-om-navy"
-                    @click="() => toggleRecoveryMode(clearErrors)"
-                >
-                    {{ authConfigContent.buttonText }}
-                </button>
-            </p>
+            <button
+                type="button"
+                class="om-action-primary inline-flex h-11 items-center justify-center"
+                @click="() => toggleRecoveryMode(clearErrors)"
+            >
+                {{ authConfigContent.buttonText }}
+            </button>
         </Form>
     </template>
 
     <template v-else>
         <Form
             v-bind="store.form()"
-            class="flex flex-col gap-3.5"
+            class="flex flex-col gap-4"
             reset-on-error
             #default="{ errors, processing, clearErrors }"
         >
@@ -116,26 +114,23 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
                 name="recovery_code"
                 autocomplete="one-time-code"
                 autofocus
-                placeholder="Masukkan kode pemulihan *"
                 :error="errors.recovery_code"
             />
 
             <AuthSubmitButton
+                class="mt-2"
                 label="Lanjut"
                 :enabled="canSubmitRecovery"
                 :processing="processing"
             />
 
-            <p class="text-center text-sm text-muted-foreground">
-                atau kamu bisa
-                <button
-                    type="button"
-                    class="font-semibold text-om-navy"
-                    @click="() => toggleRecoveryMode(clearErrors)"
-                >
-                    {{ authConfigContent.buttonText }}
-                </button>
-            </p>
+            <button
+                type="button"
+                class="om-action-primary inline-flex h-11 items-center justify-center"
+                @click="() => toggleRecoveryMode(clearErrors)"
+            >
+                {{ authConfigContent.buttonText }}
+            </button>
         </Form>
     </template>
 </template>

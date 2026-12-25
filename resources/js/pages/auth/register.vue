@@ -20,7 +20,7 @@ defineOptions({
         actionHref: login.url(),
         footerPrompt: 'Sudah punya akun?',
         illustration: 'intro-checkout',
-        brandTitle: 'Mulai belanja di OceanMall dalam 1 menit',
+        brandTitle: 'Mulai belanja di OceanMall',
         brandSubtitle:
             'Satu akun untuk web dan aplikasi, keranjang dan pesananmu selalu sinkron.',
     },
@@ -71,9 +71,9 @@ const canSubmit = computed(
         v-bind="store.form()"
         :reset-on-success="['password', 'password_confirmation']"
         v-slot="{ errors, processing }"
-        class="flex flex-col gap-3.5"
+        class="flex flex-col gap-4"
     >
-        <div class="grid grid-cols-2 gap-2.5">
+        <div class="grid grid-cols-2 gap-3">
             <AuthTextField
                 id="first_name"
                 v-model="firstName"
@@ -83,7 +83,6 @@ const canSubmit = computed(
                 required
                 autofocus
                 autocomplete="given-name"
-                placeholder="Nama depan *"
                 :error="errors.first_name"
             />
 
@@ -95,7 +94,6 @@ const canSubmit = computed(
                 name="last_name"
                 required
                 autocomplete="family-name"
-                placeholder="Nama belakang *"
                 :error="errors.last_name"
             />
         </div>
@@ -108,7 +106,6 @@ const canSubmit = computed(
             name="email"
             required
             autocomplete="email"
-            placeholder="Masukkan emailmu *"
             :error="errors.email"
         />
 
@@ -133,11 +130,10 @@ const canSubmit = computed(
         <AuthPasswordField
             id="password"
             v-model="password"
-            label="Password"
+            label="Kata sandi"
             name="password"
             required
             autocomplete="new-password"
-            placeholder="Buat passwordmu *"
             show-minimum
             :passwordrules="passwordRules"
             :error="errors.password"
@@ -146,34 +142,30 @@ const canSubmit = computed(
         <AuthPasswordField
             id="password_confirmation"
             v-model="passwordConfirmation"
-            label="Konfirmasi password"
+            label="Ulangi kata sandi"
             name="password_confirmation"
             required
             autocomplete="new-password"
-            placeholder="Ulangi passwordmu *"
             :passwordrules="passwordRules"
             :error="errors.password_confirmation"
         />
 
         <AuthSubmitButton
-            class="mt-1"
+            class="mt-2"
             label="Daftar"
             :enabled="canSubmit"
             :processing="processing"
             data-test="register-user-button"
         />
 
-        <p
-            v-if="legal"
-            class="text-center text-xs leading-5 text-muted-foreground"
-        >
+        <p v-if="legal" class="text-center text-xs text-muted-foreground">
             Dengan mendaftar, kamu menyetujui
             <a :href="legal.terms" class="font-medium text-om-navy"
-                >Syarat &amp; Ketentuan</a
+                >syarat &amp; ketentuan</a
             >
             dan
             <a :href="legal.privacy" class="font-medium text-om-navy"
-                >Kebijakan Privasi</a
+                >kebijakan privasi</a
             >
             OceanMall.
         </p>

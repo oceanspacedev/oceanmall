@@ -12,14 +12,16 @@
     <p class="muted">Ada pertanyaan soal pesanan, pembayaran, pengiriman, atau akunmu? Hubungi kami.</p>
 
     <h2>Hubungi kami</h2>
-    <ul>
-        @if ($whatsapp)
-            <li>WhatsApp: <a href="https://wa.me/{{ $whatsapp }}">+{{ $whatsapp }}</a></li>
-        @endif
-        @if ($email)
-            <li>Email: <a href="mailto:{{ $email }}">{{ $email }}</a></li>
-        @endif
-    </ul>
+    @if ($whatsapp || $email)
+        <ul>
+            @if ($whatsapp)
+                <li>WhatsApp: <a href="https://wa.me/{{ $whatsapp }}">+{{ $whatsapp }}</a></li>
+            @endif
+            @if ($email)
+                <li>Email: <a href="mailto:{{ $email }}">{{ $email }}</a></li>
+            @endif
+        </ul>
+    @endif
     <p>Sebutkan nomor pesananmu kalau menanyakan pesanan, supaya kami bisa menelusurinya.</p>
 
     <h2>Pertanyaan umum</h2>

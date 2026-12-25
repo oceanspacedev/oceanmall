@@ -8,16 +8,16 @@ import { email as emailRoute } from '@/routes/password';
 
 defineOptions({
     layout: {
-        title: 'Lupa Password',
+        title: 'Lupa kata sandi',
         description:
-            'Masukkan email terdaftar. Kami kirim link untuk atur ulang password.',
+            'Masukkan email akunmu. Kami kirim tautan untuk mengatur ulang kata sandi.',
         actionLabel: 'Masuk',
         actionHref: login.url(),
-        footerPrompt: 'Sudah ingat passwordmu?',
+        footerPrompt: 'Sudah ingat kata sandimu?',
         illustration: 'intro-delivery',
         brandTitle: 'Akses akunmu kembali dengan aman',
         brandSubtitle:
-            'Kami kirim tautan pemulihan ke emailmu agar kamu bisa lanjut belanja tanpa hambatan.',
+            'Buka tautan yang kami kirim ke emailmu, buat kata sandi baru, lalu masuk lagi.',
     },
 });
 
@@ -30,11 +30,11 @@ const canSubmit = computed(() => email.value.trim().length > 0);
 </script>
 
 <template>
-    <Head title="Lupa Password" />
+    <Head title="Lupa kata sandi" />
 
     <div
         v-if="status"
-        class="mb-5 rounded-lg bg-om-success-soft px-3.5 py-3 text-sm font-medium text-om-success"
+        class="mb-4 rounded-md bg-om-success-soft px-4 py-3 text-sm text-om-success"
     >
         {{ status }}
     </div>
@@ -42,7 +42,7 @@ const canSubmit = computed(() => email.value.trim().length > 0);
     <Form
         v-bind="emailRoute.form()"
         v-slot="{ errors, processing }"
-        class="flex flex-col gap-3.5"
+        class="flex flex-col gap-4"
     >
         <AuthTextField
             id="email"
@@ -52,13 +52,12 @@ const canSubmit = computed(() => email.value.trim().length > 0);
             name="email"
             autocomplete="email"
             autofocus
-            placeholder="Masukkan emailmu *"
             :error="errors.email"
         />
 
         <AuthSubmitButton
-            class="mt-1"
-            label="Kirim link reset"
+            class="mt-2"
+            label="Kirim tautan"
             :enabled="canSubmit"
             :processing="processing"
             data-test="email-password-reset-link-button"

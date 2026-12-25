@@ -142,6 +142,8 @@ const props = defineProps<{
     canRetryPayment?: boolean;
     canCancel?: boolean;
     canRequestReturn?: boolean;
+    /** Order item id => units a new return can still claim. */
+    returnableQuantities?: Record<number, number>;
     canUploadPaymentProof?: boolean;
     isCod?: boolean;
     paymentProofs?: PaymentProofItem[];
@@ -264,11 +266,22 @@ const returnDescription = ref('');
 const returnEvidence = ref<File[]>([]);
 const returnSubmitting = ref(false);
 const returnError = ref<string | null>(null);
-const returnQuantities = ref<Record<number, number>>(
-    Object.fromEntries(
-        props.order.items.map((item) => [item.id, item.quantity]),
-    ),
+// What is left of a line to return: units of it not yet in another return.
+function returnableOf(item: { id: number }): number {
+    return props.returnableQuantities?.[item.id] ?? 0;
+}
+
+const returnableItems = computed(() =>
+    props.order.items.filter((item) => returnableOf(item) > 0),
 );
+
+function returnableSeed(): Record<number, number> {
+    return Object.fromEntries(
+        props.order.items.map((item) => [item.id, returnableOf(item)]),
+    );
+}
+
+const returnQuantities = ref<Record<number, number>>(returnableSeed());
 
 const flashError = computed(() => {
     const flash = page.props.flash as
@@ -546,7 +559,7 @@ function submitPaymentProof(): void {
 }
 
 function submitReturn(): void {
-    const items = props.order.items
+    const items = returnableItems.value
         .map((item) => ({
             order_item_id: item.id,
             qty: Number(returnQuantities.value[item.id] ?? 0),
@@ -576,6 +589,8 @@ function submitReturn(): void {
                 showReturnForm.value = false;
                 returnEvidence.value = [];
                 returnDescription.value = '';
+                // The page now carries what is left after this return.
+                returnQuantities.value = returnableSeed();
             },
             onError: (errors) => {
                 returnError.value =
@@ -1049,18 +1064,18 @@ function submitReturn(): void {
                     class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
                 />
                 <div
-                    v-for="item in order.items"
+                    v-for="item in returnableItems"
                     :key="item.id"
                     class="flex items-center justify-between gap-2 text-xs"
                 >
                     <span class="truncate"
-                        >{{ item.name }} (Maks {{ item.quantity }})</span
+                        >{{ item.name }} (Maks {{ returnableOf(item) }})</span
                     >
                     <input
                         v-model.number="returnQuantities[item.id]"
                         type="number"
                         min="0"
-                        :max="item.quantity"
+                        :max="returnableOf(item)"
                         class="w-20 rounded border border-border px-2 py-1 text-right"
                     />
                 </div>

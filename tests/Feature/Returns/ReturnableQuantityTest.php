@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Returns;
 
+use App\Actions\Account\SubmitReturnRequest;
 use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Models\OrderReturnRequest;
 use App\Models\OrderShipment;
@@ -11,6 +12,8 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia;
 use Laravel\Sanctum\Sanctum;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
@@ -82,6 +85,59 @@ final class ReturnableQuantityTest extends TestCase
             ->assertSessionHasErrors('items');
 
         $this->assertSame(0, OrderReturnRequest::query()->count());
+    }
+
+    /**
+     * The order pages offer a return only for units still left to return.
+     * Before, the button and every line at its ordered quantity stayed once
+     * all of it was in a return, and the form could only be refused.
+     */
+    public function test_the_app_offers_only_what_is_left_to_return(): void
+    {
+        [$order, $line] = $this->orderOfThreeUnits(firstShips: 1, secondCancelled: false);
+        Sanctum::actingAs($this->customer);
+        $offered = fn (): TestResponse => $this->getJson("/api/v1/orders/{$order->number}")->assertOk();
+
+        $offered()->assertJsonPath('data.can_request_return', true)->assertJsonPath('data.items.0.returnable_quantity', 3);
+
+        $this->postJson("/api/v1/orders/{$order->number}/returns", $this->returnForm($line, 2))->assertCreated();
+        $offered()->assertJsonPath('data.can_request_return', true)->assertJsonPath('data.items.0.returnable_quantity', 1);
+
+        $this->postJson("/api/v1/orders/{$order->number}/returns", $this->returnForm($line, 1))->assertCreated();
+        $offered()->assertJsonPath('data.can_request_return', false)->assertJsonPath('data.items.0.returnable_quantity', 0);
+
+        // A return staff rejected claims nothing: its unit is offered again.
+        OrderReturnRequest::query()->latest('id')->firstOrFail()->update(['status' => OrderReturnRequest::STATUS_REJECTED]);
+        $offered()->assertJsonPath('data.can_request_return', true)->assertJsonPath('data.items.0.returnable_quantity', 1);
+    }
+
+    public function test_the_website_offers_only_what_a_parcel_delivered_and_no_return_claims(): void
+    {
+        [$order, $line] = $this->orderOfThreeUnits(firstShips: 1, secondCancelled: true);
+        $page = fn (): TestResponse => $this->actingAs($this->customer)->get(route('account.orders.show', $order))->assertOk();
+
+        $page()->assertInertia(fn (AssertableInertia $inertia) => $inertia
+            ->where('canRequestReturn', true)
+            ->where("returnableQuantities.{$line->id}", 1));
+
+        $this->returnRequest($order, [[$line, 1]], OrderReturnRequest::STATUS_REQUESTED);
+
+        $page()->assertInertia(fn (AssertableInertia $inertia) => $inertia
+            ->where('canRequestReturn', false)
+            ->where("returnableQuantities.{$line->id}", 0));
+    }
+
+    public function test_an_order_past_the_return_window_offers_no_line(): void
+    {
+        [$order] = $this->orderOfThreeUnits(firstShips: 1, secondCancelled: false);
+        Order::query()->whereKey($order->id)->update(['updated_at' => now()->subDays(SubmitReturnRequest::WINDOW_DAYS + 1)]);
+        Sanctum::actingAs($this->customer);
+
+        $this->getJson("/api/v1/orders/{$order->number}")
+            ->assertOk()
+            ->assertJsonPath('data.can_request_return', false)
+            ->assertJsonPath('data.items.0.returnable_quantity', 0);
+        $this->assertSame([], resolve(SubmitReturnRequest::class)->returnable($order->fresh()));
     }
 
     public function test_staff_cannot_approve_more_than_was_delivered(): void

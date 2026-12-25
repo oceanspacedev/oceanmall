@@ -300,11 +300,14 @@ final class OrderController extends Controller
             ->values()
             ->all();
 
+        // What a new return could still claim, per line: the form offers only that.
+        $returnable = resolve(SubmitReturnRequest::class)->returnable($order);
+
         return response()->json([
             'data' => [
                 ...$this->orderSummary($order),
                 'server_time' => now()->toIso8601String(),
-                'items' => $order->items->map(static function ($item) use ($presenter, $reviewedProductIds): array {
+                'items' => $order->items->map(static function ($item) use ($presenter, $reviewedProductIds, $returnable): array {
                     $parentId = $item->product instanceof ProductVariant
                         ? (int) $item->product->product_id
                         : (int) ($item->product?->id ?? ($item->product_type === 'product' ? $item->product_id : 0));
@@ -314,6 +317,7 @@ final class OrderController extends Controller
                         'name' => $item->name,
                         'sku' => $item->sku,
                         'quantity' => (int) $item->quantity,
+                        'returnable_quantity' => (int) ($returnable[(int) $item->id] ?? 0),
                         'unit_price' => (int) $item->unit_price_amount,
                         'thumbnail' => $presenter->purchasableThumbnail($item->product),
                         'slug' => $presenter->purchasableSlug($item->product),
@@ -341,7 +345,7 @@ final class OrderController extends Controller
                 'payment' => PaymentActions::legacyInstructions($paymentAction),
                 'can_retry_payment' => $payments->canRetry($order),
                 'can_cancel' => resolve(CancelCustomerOrder::class)->canCancel($order),
-                'can_request_return' => resolve(SubmitReturnRequest::class)->canRequest($order),
+                'can_request_return' => array_sum($returnable) > 0,
                 'can_upload_payment_proof' => resolve(UploadPaymentProof::class)->canUpload($order),
                 'invoice_number' => $order->invoice_number,
                 'invoice_url' => $order->status !== OrderStatus::Cancelled

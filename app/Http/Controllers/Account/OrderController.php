@@ -234,13 +234,17 @@ final class OrderController extends Controller
 
         self::forCustomer($order);
 
+        // What a new return could still claim, per order line: the form offers only that.
+        $returnable = resolve(SubmitReturnRequest::class)->returnable($order);
+
         return Inertia::render('account/order-show', [
             'order' => $order,
             'shipments' => $shipments,
             'paymentAction' => $payments->forOrder($order),
             'canRetryPayment' => $payments->canRetry($order),
             'canCancel' => resolve(CancelCustomerOrder::class)->canCancel($order),
-            'canRequestReturn' => resolve(SubmitReturnRequest::class)->canRequest($order),
+            'canRequestReturn' => array_sum($returnable) > 0,
+            'returnableQuantities' => (object) $returnable,
             'canUploadPaymentProof' => resolve(UploadPaymentProof::class)->canUpload($order),
             'isCod' => OrderPaymentType::isCod($order),
             'paymentProofs' => $proofs,

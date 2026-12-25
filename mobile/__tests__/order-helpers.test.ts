@@ -7,6 +7,8 @@ import {
   canTrackShipment,
   expiredPaymentMessage,
   paymentNeedsRenewal,
+  returnQuantity,
+  returnableQuantity,
   trackingToastMessage,
   trimmedAwb,
 } from '@/lib/order-helpers';
@@ -274,5 +276,28 @@ describe('order-helpers: canConfirmOrderReceived & superseded reshipped parcels'
     });
     assert.equal(stage.key, 'shipped');
     assert.match(stage.hint, /menunggu penjemputan/);
+  });
+});
+
+describe('order-helpers: what a return form offers', () => {
+  it('offers what the server says is left of a line', () => {
+    assert.equal(returnableQuantity({ quantity: 3, returnable_quantity: 1 }), 1);
+    assert.equal(returnableQuantity({ quantity: 3, returnable_quantity: 0 }), 0);
+    assert.equal(returnableQuantity({ quantity: 3, returnable_quantity: -2 }), 0);
+  });
+
+  it('offers the ordered quantity to a server that does not send the figure', () => {
+    assert.equal(returnableQuantity({ quantity: 3 }), 3);
+    assert.equal(returnableQuantity({ quantity: 3, returnable_quantity: null }), 3);
+  });
+
+  it('sends what was picked, never more than is left', () => {
+    const line = { quantity: 3, returnable_quantity: 1 };
+
+    assert.equal(returnQuantity(line, 3), 1);
+    assert.equal(returnQuantity(line, 1), 1);
+    assert.equal(returnQuantity(line, 0), 0);
+    assert.equal(returnQuantity(line, undefined), 0);
+    assert.equal(returnQuantity({ quantity: 2, returnable_quantity: 0 }, 2), 0);
   });
 });

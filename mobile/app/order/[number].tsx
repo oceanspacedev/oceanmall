@@ -52,6 +52,8 @@ import {
   canConfirmOrderReceived,
   canTrackShipment,
   paymentNeedsRenewal,
+  returnQuantity,
+  returnableQuantity,
   trackingToastMessage,
   trimmedAwb,
 } from '@/lib/order-helpers';
@@ -195,7 +197,7 @@ export default function OrderScreen() {
       const seeded: Record<number, number> = {};
       for (const item of received.items) {
         if (item.id) {
-          seeded[item.id] = item.quantity;
+          seeded[item.id] = returnableQuantity(item);
         }
       }
       return seeded;
@@ -702,11 +704,11 @@ export default function OrderScreen() {
     const items = order.items
       .filter(
         (item): item is OrderDetail['items'][number] & { id: number } =>
-          typeof item.id === 'number' && (returnQuantities[item.id] ?? 0) > 0
+          typeof item.id === 'number' && returnQuantity(item, returnQuantities[item.id]) > 0
       )
       .map((item) => ({
         order_item_id: item.id,
-        qty: Math.min(item.quantity, Math.max(1, returnQuantities[item.id] ?? 0)),
+        qty: returnQuantity(item, returnQuantities[item.id]),
       }));
     if (items.length === 0) {
       setError('Pilih minimal 1 barang yang ingin diretur.');
@@ -1281,15 +1283,17 @@ export default function OrderScreen() {
                       className="min-h-16 rounded-md border border-border bg-white px-3 py-2 text-[13px] text-foreground"
                     />
                     {order.items
-                      .filter((item) => item.id)
+                      // A line returned in full already has nothing left to offer.
+                      .filter((item) => item.id && returnableQuantity(item) > 0)
                       .map((item) => {
-                        const qty = returnQuantities[item.id as number] ?? 0;
+                        const max = returnableQuantity(item);
+                        const qty = returnQuantity(item, returnQuantities[item.id as number]);
                         return (
                           <View
                             key={item.id}
                             className="flex-row items-center justify-between gap-2 py-1">
                             <Text className="flex-1 text-[12px]" numberOfLines={1}>
-                              {item.name} (Maks {item.quantity})
+                              {item.name} (Maks {max})
                             </Text>
                             <View className="flex-row items-center gap-2">
                               <Button
@@ -1313,7 +1317,7 @@ export default function OrderScreen() {
                                 onPress={() =>
                                   setReturnQuantities((prev) => ({
                                     ...prev,
-                                    [item.id as number]: Math.min(item.quantity, qty + 1),
+                                    [item.id as number]: Math.min(max, qty + 1),
                                   }))
                                 }
                                 className="h-8 min-w-8 px-2">

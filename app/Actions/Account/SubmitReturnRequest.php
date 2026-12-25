@@ -17,6 +17,7 @@ use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderItem;
 use Throwable;
 
 final class SubmitReturnRequest
@@ -39,6 +40,33 @@ final class SubmitReturnRequest
         $referenceDate = $order->updated_at ?? $order->created_at;
 
         return $referenceDate === null || $referenceDate->greaterThanOrEqualTo(now()->subDays(self::WINDOW_DAYS));
+    }
+
+    /**
+     * The units of each order line a new return can still claim (order item
+     * id => units, never below 0): what handle() accepts for that line on its
+     * own. Empty when the order takes no return at all. The order pages offer
+     * the return form by this, so a line returned in full is not offered again.
+     * Two lines of one product share its delivered units: each shows what is
+     * left of them, and handle() counts the lines of one request together.
+     *
+     * @return array<int, int>
+     */
+    public function returnable(Order $order): array
+    {
+        if (! $this->canRequest($order)) {
+            return [];
+        }
+
+        $order->loadMissing('items');
+        [$requested, $delivered, $claimed] = $this->claims($order);
+        $left = [];
+
+        foreach ($order->items as $item) {
+            $left[(int) $item->id] = max(0, self::left($item, $requested, $delivered, $claimed));
+        }
+
+        return $left;
     }
 
     /**
@@ -134,23 +162,7 @@ final class SubmitReturnRequest
     private function normalizedItems(Order $order, array $requestedItems): array
     {
         $itemsById = $order->items->keyBy('id');
-        $delivered = DeliveredUnits::of($order);
-        $existing = OrderReturnRequest::query()
-            ->where('order_id', $order->id)
-            ->whereNotIn('status', [OrderReturnRequest::STATUS_REJECTED])
-            ->get();
-
-        $alreadyRequestedQty = [];
-        foreach ($existing as $return) {
-            foreach ((array) $return->items as $row) {
-                $id = (int) ($row['order_item_id'] ?? 0);
-                $qty = (int) ($row['qty'] ?? 0);
-                if ($id > 0 && $qty > 0) {
-                    $alreadyRequestedQty[$id] = ($alreadyRequestedQty[$id] ?? 0) + $qty;
-                }
-            }
-        }
-        $claimed = $delivered->claimedBy($existing);
+        [$alreadyRequestedQty, $delivered, $claimed] = $this->claims($order);
 
         $normalizedItems = [];
         foreach ($requestedItems as $entry) {
@@ -165,10 +177,7 @@ final class SubmitReturnRequest
             }
 
             $key = DeliveredUnits::itemKey($orderItem);
-            $remaining = min(
-                (int) $orderItem->quantity - ($alreadyRequestedQty[$itemId] ?? 0),
-                $delivered->units($key) - ($claimed[$key] ?? 0),
-            );
+            $remaining = self::left($orderItem, $alreadyRequestedQty, $delivered, $claimed);
             if ($qty > $remaining) {
                 throw ValidationException::withMessages([
                     'items' => __('Jumlah retur untuk :name melebihi sisa qty yang tersedia (:remaining).', [
@@ -196,5 +205,50 @@ final class SubmitReturnRequest
         }
 
         return $normalizedItems;
+    }
+
+    /**
+     * What the order's other returns (not rejected) already claim, per order
+     * line and per product, next to the units its live parcels delivered.
+     *
+     * @return array{0: array<int, int>, 1: DeliveredUnits, 2: array<string, int>}
+     */
+    private function claims(Order $order): array
+    {
+        $delivered = DeliveredUnits::of($order);
+        $existing = OrderReturnRequest::query()
+            ->where('order_id', $order->id)
+            ->whereNotIn('status', [OrderReturnRequest::STATUS_REJECTED])
+            ->get();
+
+        $requested = [];
+        foreach ($existing as $return) {
+            foreach ((array) $return->items as $row) {
+                $id = (int) ($row['order_item_id'] ?? 0);
+                $qty = (int) ($row['qty'] ?? 0);
+                if ($id > 0 && $qty > 0) {
+                    $requested[$id] = ($requested[$id] ?? 0) + $qty;
+                }
+            }
+        }
+
+        return [$requested, $delivered, $delivered->claimedBy($existing)];
+    }
+
+    /**
+     * Units left of the line: of its ordered quantity, and of the delivered
+     * units of its product. Below 0 when more was claimed than delivered.
+     *
+     * @param  array<int, int>  $requested  Order item id => units claimed
+     * @param  array<string, int>  $claimed  Product key => units claimed
+     */
+    private static function left(OrderItem $item, array $requested, DeliveredUnits $delivered, array $claimed): int
+    {
+        $key = DeliveredUnits::itemKey($item);
+
+        return min(
+            (int) $item->quantity - ($requested[(int) $item->id] ?? 0),
+            $delivered->units($key) - ($claimed[$key] ?? 0),
+        );
     }
 }

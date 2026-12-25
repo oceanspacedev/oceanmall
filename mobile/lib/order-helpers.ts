@@ -87,3 +87,22 @@ export function canConfirmOrderReceived(
     );
   });
 }
+
+/**
+ * Units of an order line a new return can still claim. A server released before it sent the
+ * figure says nothing, and the ordered quantity is offered as before (it refuses what is over).
+ */
+export function returnableQuantity(item: {
+  quantity: number;
+  returnable_quantity?: number | null;
+}): number {
+  return Math.max(0, item.returnable_quantity ?? item.quantity);
+}
+
+/** The quantity a return form sends for a line: what was picked, within what is left. */
+export function returnQuantity(
+  item: Parameters<typeof returnableQuantity>[0],
+  picked: number | undefined
+): number {
+  return Math.min(returnableQuantity(item), Math.max(0, picked ?? 0));
+}

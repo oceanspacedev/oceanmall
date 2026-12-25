@@ -847,6 +847,8 @@ export type OrderDetail = OrderSummary & {
     name: string;
     sku?: string | null;
     quantity: number;
+    /** Units a new return can still claim; absent from servers released before it. */
+    returnable_quantity?: number;
     unit_price: number;
     thumbnail?: string | null;
     slug?: string | null;

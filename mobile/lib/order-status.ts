@@ -119,7 +119,10 @@ export function orderStage(order: StageInput): OrderStage {
         key: 'shipped',
         label: 'Tiba di tujuan',
         tone: 'navy',
-        hint: 'Paket sudah sampai. Menunggu konfirmasi pembayaran dari toko.',
+        // A paid order completes by itself; cash on delivery waits for the store.
+        hint: isPaid(order)
+          ? 'Paket sudah sampai.'
+          : 'Paket sudah sampai. Menunggu konfirmasi pembayaran dari toko.',
       };
     }
 

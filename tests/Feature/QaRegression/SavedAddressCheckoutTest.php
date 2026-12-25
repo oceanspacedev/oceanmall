@@ -103,6 +103,25 @@ final class SavedAddressCheckoutTest extends TestCase
             ->assertJsonValidationErrors('service_code');
     }
 
+    public function test_the_billing_address_follows_the_address_changed_during_checkout(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+        $this->postJson('/api/v1/cart/items', ['product_id' => $this->stockedProduct()->id, 'quantity' => 1])->assertOk();
+
+        $this->postJson('/api/v1/checkout/shipping-address', $this->addressPayload())->assertOk();
+        $this->postJson('/api/v1/checkout/shipping-address', [
+            ...$this->addressPayload(),
+            'street_address' => 'Jalan Pindahan 9',
+        ])->assertOk();
+
+        $addresses = Cart::query()->sole()->addresses()->pluck('address_1', 'type')->all();
+        $this->assertSame([
+            AddressType::Billing->value => 'Jalan Pindahan 9',
+            AddressType::Shipping->value => 'Jalan Pindahan 9',
+        ], collect($addresses)->sortKeys()->all());
+    }
+
     public function test_api_order_with_a_saved_address_has_its_shipping_address(): void
     {
         $user = User::factory()->create();

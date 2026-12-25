@@ -41,9 +41,8 @@ final class AttachCartShippingAddress
 
         $cartManager = resolve(CartManager::class);
         $cartManager->addAddress($cart, AddressType::Shipping, $payload);
-
-        if (! $cart->addresses()->where('type', AddressType::Billing)->exists()) {
-            $cartManager->addAddress($cart, AddressType::Billing, $payload);
-        }
+        // No surface asks for a separate billing address: it follows the
+        // address the buyer confirmed, never an earlier one of the cart.
+        $cartManager->addAddress($cart, AddressType::Billing, $payload);
     }
 }

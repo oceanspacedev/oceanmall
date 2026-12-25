@@ -166,7 +166,57 @@ npm run start
 
 > **Wajib Maintenance Window saat Upgrade `2026_12_22_000100_add_public_id_to_orders`:** Migrasi menambahkan kolom `sh_orders.public_id` (kode acak UUID untuk link pesanan di web), mengisinya untuk semua pesanan lama (termasuk yang terhapus lunak), lalu memasang indeks unik `sh_orders_public_id_unique`. Worker HTTP/Octane dan queue rilis lama masih membuat pesanan tanpa kode, dan link web, email, serta notifikasi pesanan seperti itu gagal dibuat (`php artisan migrate` tidak mengisinya lagi setelah migrasi tercatat selesai). Migrasi yang terputus di tengah jalan aman dijalankan lagi: hanya baris tanpa kode yang diisi. Pakai urutan yang sama dengan `2026_12_17_000100` di atas: `php artisan down`, hentikan semua worker lama, `migrate --force`, `route:cache`, lalu jalankan hanya worker versi baru dan `php artisan up`. Link lama yang memakai id angka (email, notifikasi, link pelacakan, return URL penyedia pembayaran) tetap berfungsi: pemilik pesanan diarahkan ke link berkode, orang lain mendapat 404.
 
-> **Catatan `php artisan shopper:link`:** Jangan jalankan `php artisan shopper:link` pada `php artisan serve` lokal karena symlink `public/cpanel` akan menutupi route `/cpanel` dan menyebabkan 404. Di production dengan Nginx/Octane, biarkan symlink bawaan repo apa adanya.
+> **Catatan `php artisan shopper:link`:** Jangan jalankan `php artisan shopper:link` pada `php artisan serve` lokal karena symlink `public/cpanel` akan menutupi route `/cpanel` dan menyebabkan 404. Di production dengan Nginx/Octane, biarkan symlink bawaan repo apa adanya. Symlink itu folder sungguhan bagi Nginx, jadi `/cpanel` butuh aturan di bagian berikut.
+
+### Reverse Proxy di Depan Aplikasi (Nginx / Proxy Luar)
+
+Hal-hal berikut wajib dipenuhi **di setiap proxy** antara pengunjung dan aplikasi: Nginx di depan Octane/PHP-FPM, dan proxy luar bila ada (load balancer, Nginx Proxy Manager, panel hosting). Ketiga gejala di bawah terjadi di staging pada 24 Desember 2026 dan hilang setelah pengaturan ini dipasang.
+
+| Gejala | Penyebab | Yang dipasang |
+|---|---|---|
+| `/shop`, `/cart`, halaman produk dan kategori menjawab **502** saat dibuka langsung atau di-refresh; navigasi di dalam situs dan API tetap normal | Header respons halaman penuh berukuran 4–5 kB (header `Link` untuk preload aset ditambah cookie), di atas buffer bawaan Nginx (4k): `upstream sent too big header while reading response header from upstream` | Buffer header 16k di **setiap** proxy |
+| `/cpanel` dialihkan ke `http://domain:8089/cpanel/`, lalu `/cpanel/` menjawab 403 | `public/cpanel` adalah folder (symlink aset Shopper), jadi Nginx menambahkan garis miring dengan skema dan port internalnya sendiri, dan folder itu tidak punya index | Aturan `/cpanel` dan `absolute_redirect off` |
+| Setiap form menjawab **419** | Situs terbuka lewat `http://`, sedangkan cookie sesi hanya berlaku di HTTPS (`SESSION_SECURE_COOKIE=true`) sehingga browser tidak pernah menyimpannya | Pengalihan `http` ke `https` |
+
+Tambahkan ke blok `server` Nginx yang meneruskan ke aplikasi:
+
+```nginx
+    # 1) Header respons aplikasi 4-5 kB: naikkan dari bawaan nginx (4k)
+    proxy_buffer_size 16k;
+    proxy_buffers 8 16k;
+    proxy_busy_buffers_size 32k;
+    fastcgi_buffer_size 16k;
+    fastcgi_buffers 8 16k;
+    fastcgi_busy_buffers_size 32k;
+
+    # 2) Pengalihan buatan nginx tetap relatif, bukan http://domain:8089/...
+    absolute_redirect off;
+
+    # 3) http -> https menurut skema yang dilaporkan proxy luar
+    set $to_https 0;
+    if ($http_x_forwarded_proto = "http") { set $to_https 1; }
+    if ($uri ~ "^/\.well-known/") { set $to_https 0; }
+    if ($to_https) { return 301 https://$host$request_uri; }
+
+    # 4) /cpanel adalah route aplikasi, bukan folder public/cpanel
+    location = /cpanel  { return 302 /cpanel/dashboard; }
+    location = /cpanel/ { return 302 /cpanel/dashboard; }
+```
+
+- Baris `proxy_*` dipakai Octane dan baris `fastcgi_*` dipakai PHP-FPM; yang tidak terpakai diabaikan.
+- Bagian 2 dan 3 untuk Nginx yang berada di belakang proxy lain dan mendengarkan port internal. Bila Nginx ini sendiri yang memegang port 443, pengalihan ke HTTPS cukup dari blok `server` port 80 (`return 301 https://$host$request_uri;`).
+- Bagian 3 mengandalkan proxy luar mengirim `X-Forwarded-Proto`; permintaan tanpa header itu tidak dialihkan. `/.well-known/` dikecualikan supaya penerbitan sertifikat lewat HTTP tetap berjalan.
+- **Proxy luar butuh tiga baris `proxy_*` yang sama.** Di Nginx Proxy Manager, misalnya, tempatnya di *Proxy Hosts › edit host › Advanced › Custom Nginx Configuration*.
+- Keputusan pemilik (24 Desember 2026): batas ini dinaikkan di proxy; aplikasi tidak membatasi header `Link` (`AddLinkHeadersForPreloadedAssets` di `bootstrap/app.php`). Karena itu setiap proxy baru di depan aplikasi wajib memakai buffer di atas.
+- Browser menyimpan pengalihan 301: browser yang pernah membuka `/cpanel` sebelum aturan ini dipasang tetap melompat ke alamat lama sampai cache-nya dibersihkan.
+
+Cek dari luar tanpa bergantung pada halaman aplikasi (`public/build` adalah folder, jadi Nginx membalas dengan pengalihan yang memuat ulang query sepanjang 5 kB):
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' "https://DOMAIN-ANDA/build?pad=$(printf 'a%.0s' {1..5000})"
+```
+
+`301` berarti semua proxy meloloskan header di atas 4 kB. `502` berarti masih ada yang membatasi; tulisan di halaman error-nya (`nginx`, `openresty`) menunjukkan proxy yang menolak.
 
 ### Data Awal Production (`db:seed`)
 

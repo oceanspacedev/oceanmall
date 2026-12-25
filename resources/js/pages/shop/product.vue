@@ -575,7 +575,7 @@ return;
                                 :class="
                                     option.type === 'colorpicker'
                                         ? 'size-8 min-w-8 rounded-full border-2 border-border p-0 data-[state=on]:border-primary data-[state=on]:ring-2 data-[state=on]:ring-primary/30'
-                                        : 'h-9 px-3 text-[13px] font-medium data-[state=on]:bg-primary data-[state=on]:text-primary-foreground'
+                                        : 'h-auto min-h-9 max-w-full px-3 py-1.5 text-left text-[13px] font-medium wrap-anywhere whitespace-normal data-[state=on]:bg-primary data-[state=on]:text-primary-foreground'
                                 "
                                 :style="
                                     option.type === 'colorpicker' && value.key
@@ -618,7 +618,7 @@ return;
                             :key="v.id"
                             :value="String(v.id)"
                             :disabled="v.stock <= 0 && !v.allow_backorder"
-                            class="h-9 px-3 text-[13px] font-medium data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                            class="h-auto min-h-9 max-w-full px-3 py-1.5 text-left text-[13px] font-medium wrap-anywhere whitespace-normal data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
                         >
                             {{ v.name }}
                         </ToggleGroupItem>

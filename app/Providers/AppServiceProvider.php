@@ -21,6 +21,7 @@ use App\Listeners\FulfillShipmentsOnOrderPaid;
 use App\Listeners\RecordOrderPaidFinancials;
 use App\Listeners\ReleaseDiscountOnOrderCancelled;
 use App\Listeners\SendOrderPaidNotification;
+use App\Livewire\Shopper\Forms\MoneyInput;
 use App\Livewire\Shopper\Pages\Dashboard as ShopperDashboardPage;
 use App\Livewire\Shopper\Pages\DiscountIndex as ShopperDiscountIndexPage;
 use App\Livewire\Shopper\Pages\OrderDetail;
@@ -97,6 +98,7 @@ use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 use Shopper\Cart\Models\Cart;
+use Shopper\Components\Form\MoneyInput as ShopperMoneyInput;
 use Shopper\Contracts\LoginResponse as ShopperLoginResponse;
 use Shopper\Core\Contracts\StockAllocator;
 use Shopper\Core\Events\Orders\OrderCancelled;
@@ -147,6 +149,10 @@ class AppServiceProvider extends ServiceProvider
         ));
 
         $this->registerShopperAddons();
+
+        // Filament builds fields through the container: every price field of the
+        // panel reads and masks rupiah without decimals (App\Livewire\Shopper\Forms\MoneyInput).
+        $this->app->bind(ShopperMoneyInput::class, MoneyInput::class);
 
         // Order *pages* are routed straight from config('shopper.components.order.pages.*')
         // and Shopper loads its routes before addons boot, so these overrides cannot live

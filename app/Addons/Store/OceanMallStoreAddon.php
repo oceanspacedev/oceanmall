@@ -31,6 +31,7 @@ use App\Livewire\Shopper\SlideOvers\AddProduct;
 use App\Livewire\Shopper\SlideOvers\CreateShippingLabel;
 use App\Livewire\Shopper\SlideOvers\CreateTeamMember;
 use App\Livewire\Shopper\SlideOvers\DiscountForm;
+use App\Livewire\Shopper\SlideOvers\ManagePricing;
 use App\Livewire\Shopper\SlideOvers\ReviewDetail;
 use App\Livewire\Shopper\SlideOvers\ShipmentAddEvent;
 use Illuminate\Support\Facades\Route;
@@ -88,6 +89,7 @@ final class OceanMallStoreAddon extends BaseAddon
             'slide-overs.review-detail' => ReviewDetail::class,
             'slide-overs.discount-form' => DiscountForm::class,
             'slide-overs.add-product' => AddProduct::class,
+            'slide-overs.manage-pricing' => ManagePricing::class,
             'slide-overs.shipment-add-event' => ShipmentAddEvent::class,
         ]);
 

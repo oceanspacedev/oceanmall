@@ -256,12 +256,12 @@
                                 <div>
                                     <p class="font-semibold text-gray-900 dark:text-white om-tabular">
                                         {{ shopper_money_format((int) $refund->amount, (string) $refund->currency) }}
-                                        <span class="font-normal text-gray-500">· {{ $refund->method ?: 'manual' }} ({{ $refund->reference ?: '-' }})</span>
+                                        <span class="font-normal text-gray-500">· {{ in_array($refund->method, [null, '', 'manual_bank_transfer'], true) ? 'Transfer Bank Manual' : $refund->method }} ({{ $refund->reference ?: '-' }})</span>
                                     </p>
                                     <p class="mt-0.5 text-gray-600 dark:text-gray-300">{{ $refund->reason }}</p>
                                 </div>
                                 <x-filament::badge size="sm" :color="$refundStatus === 'refunded' ? 'success' : 'gray'">
-                                    {{ $refundStatus }}
+                                    {{ $refund->status instanceof \Shopper\Core\Contracts\HasLabel ? $refund->status->getLabel() : $refundStatus }}
                                 </x-filament::badge>
                             </div>
                         @endforeach

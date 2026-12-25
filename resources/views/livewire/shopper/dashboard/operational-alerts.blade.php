@@ -25,6 +25,26 @@
         </div>
     @endif
 
+    @if ($transfersWithoutAccount->isNotEmpty())
+        <div class="space-y-2">
+            <x-shopper::alert
+                color="danger"
+                icon="heroicon-o-building-library"
+                title="Pembeli tidak tahu harus transfer ke mana"
+                :message="'Metode pembayaran '.$transfersWithoutAccount->implode(', ').' aktif tanpa nomor rekening. Isi bank, nomor rekening, dan nama pemiliknya di kolom instruksi metode itu, atau matikan metodenya.'"
+            />
+
+            <x-shopper::link
+                :href="route('shopper.settings.payment-methods')"
+                wire:navigate
+                class="inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
+            >
+                Buka metode pembayaran
+                <x-untitledui-arrow-narrow-right class="size-3.5" />
+            </x-shopper::link>
+        </div>
+    @endif
+
     @if ($ordersToRefund->isNotEmpty() || $returnsToRefund > 0)
         <div class="space-y-2">
             <x-shopper::alert

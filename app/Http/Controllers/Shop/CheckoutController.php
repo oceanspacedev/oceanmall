@@ -42,6 +42,7 @@ use App\Shipping\ShippingQuoteContext;
 use App\Support\CartGone;
 use App\Support\CartOwner;
 use App\Support\CartPricing;
+use App\Support\CartStock;
 use App\Support\CheckoutChanged;
 use App\Support\CheckoutCurrency;
 use App\Support\CustomerCart;
@@ -853,7 +854,17 @@ final class CheckoutController extends Controller
             // meanwhile, a package without a delivery option): show that
             // message instead of the generic error. Nothing was created.
             if ($order === null) {
-                return back()->withErrors(['order' => $e->getMessage() !== '' ? $e->getMessage() : __('An error occurred while placing your order. Please try again.')]);
+                $message = $e->getMessage() !== '' ? $e->getMessage() : __('An error occurred while placing your order. Please try again.');
+                $stored = $e->getStatusCode() === 422 ? $cart->fresh() : null;
+
+                // Only the cart page can change what sold out, and marks it.
+                if ($stored instanceof Cart && CartStock::shortages($stored) !== []) {
+                    Inertia::flash('toast', ['type' => 'error', 'message' => $message]);
+
+                    return redirect()->route('shop.cart')->withErrors(['order' => $message]);
+                }
+
+                return back()->withErrors(['order' => $message]);
             }
 
             report($e);

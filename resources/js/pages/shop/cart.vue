@@ -21,10 +21,15 @@ const props = defineProps<{
     cart: Cart | null;
     cartContext: CartContext | null;
     couponCode?: string | null;
+    /** Line id => units left, for lines that ask for more than is in stock. */
+    shortages: Record<number, number>;
 }>();
 
 // App\Http\Controllers\Shop\CartController refuses more of one product.
 const MAX_PER_LINE = 10;
+
+const SHORTAGE_HINT =
+    'Ada barang yang stoknya tidak cukup. Ubah jumlahnya atau hapus untuk melanjutkan.';
 
 const page = usePage();
 const shopContext = useShop();
@@ -37,6 +42,8 @@ const currency = computed(
 const cartActions = useCart();
 
 const isEmpty = computed(() => !props.cart || !props.cart.lines.length);
+
+const hasShortage = computed(() => Object.keys(props.shortages).length > 0);
 
 const itemCount = computed(
     () => props.cart?.lines.reduce((sum, line) => sum + line.quantity, 0) ?? 0,
@@ -241,8 +248,35 @@ function confirmClear(): void {
                                     </Button>
                                 </div>
 
+                                <div
+                                    v-if="line.id in shortages"
+                                    class="mt-1.5 flex flex-wrap items-center gap-x-2 text-[12px] font-medium text-destructive"
+                                >
+                                    <p>
+                                        {{
+                                            shortages[line.id] > 0
+                                                ? `Stok tinggal ${shortages[line.id]}`
+                                                : 'Stok habis'
+                                        }}
+                                    </p>
+                                    <Button
+                                        v-if="shortages[line.id] > 0"
+                                        type="button"
+                                        variant="link"
+                                        size="sm"
+                                        class="h-auto px-0 text-[12px]"
+                                        @click="
+                                            cartActions.update(
+                                                line.id,
+                                                shortages[line.id],
+                                            )
+                                        "
+                                    >
+                                        Ubah jadi {{ shortages[line.id] }}
+                                    </Button>
+                                </div>
                                 <p
-                                    v-if="line.quantity >= MAX_PER_LINE"
+                                    v-else-if="line.quantity >= MAX_PER_LINE"
                                     class="mt-1.5 text-[12px] text-muted-foreground"
                                 >
                                     Maksimal {{ MAX_PER_LINE }} per produk
@@ -340,7 +374,20 @@ function confirmClear(): void {
                                 {{ formatMoney(totalAmount, currency) }}
                             </span>
                         </div>
+                        <template v-if="hasShortage">
+                            <p class="text-[12px] text-destructive">
+                                {{ SHORTAGE_HINT }}
+                            </p>
+                            <Button
+                                size="xl"
+                                class="hidden w-full lg:flex"
+                                disabled
+                            >
+                                Bayar
+                            </Button>
+                        </template>
                         <Button
+                            v-else
                             as-child
                             size="xl"
                             class="hidden w-full lg:flex"
@@ -391,7 +438,15 @@ function confirmClear(): void {
                     {{ formatMoney(totalAmount, currency) }}
                 </p>
             </div>
-            <Button as-child size="xl" class="inline-flex shrink-0 px-5">
+            <Button
+                v-if="hasShortage"
+                size="xl"
+                class="inline-flex shrink-0 px-5"
+                disabled
+            >
+                Bayar
+            </Button>
+            <Button v-else as-child size="xl" class="inline-flex shrink-0 px-5">
                 <Link :href="checkout.index.url()">
                     {{ page.props.auth.user ? 'Bayar' : 'Masuk & bayar' }}
                 </Link>

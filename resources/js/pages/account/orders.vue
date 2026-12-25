@@ -119,7 +119,7 @@ function itemProductSlug(item: OrderItem): string | null {
 
 function shippingLabel(order: Order): string {
     if (order.shipping_status === 'delivered') {
-        return 'Terkirim';
+        return order.status === 'completed' ? 'Selesai' : 'Terkirim';
     }
 
     if (

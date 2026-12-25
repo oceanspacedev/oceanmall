@@ -82,6 +82,7 @@ final class CustomerCatalogPresenter
     public function cart(Cart $cart, mixed $context, array $notices = []): array
     {
         $cart->loadMissing(['lines.purchasable.media']);
+        $shortages = CartStock::shortages($cart);
 
         return [
             'id' => $cart->id,
@@ -91,7 +92,7 @@ final class CustomerCatalogPresenter
             'currency' => $cart->currency_code,
             'coupon_code' => $cart->coupon_code,
             'notices' => $notices,
-            'lines' => $cart->lines->map(function (CartLine $line): array {
+            'lines' => $cart->lines->map(function (CartLine $line) use ($shortages): array {
                 $purchasable = $line->purchasable;
 
                 return [
@@ -104,6 +105,8 @@ final class CustomerCatalogPresenter
                     'thumbnail' => $this->purchasableThumbnail($purchasable),
                     'purchasable_type' => $line->purchasable_type,
                     'purchasable_id' => $line->purchasable_id,
+                    // Units left when the line asks for more, else null.
+                    'stock_left' => $shortages[(int) $line->id] ?? null,
                 ];
             })->values()->all(),
             'totals' => $context ? [

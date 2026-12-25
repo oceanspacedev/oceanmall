@@ -13,14 +13,19 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KeepEndedSessionEnded;
 use App\Http\Middleware\OptionalSanctumAuth;
 use App\Http\Middleware\SecurityHeaders;
+use Carbon\CarbonInterval;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Session\Middleware\StartSession;
+use Inertia\Inertia;
 use Shopper\Http\Middleware\DispatchShopper;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -100,4 +105,23 @@ return Application::configure(basePath: dirname(__DIR__))
             && $e->getMessage() === 'Your email address is not verified.'
                 ? new HttpException(403, __($e->getMessage()), $e, $e->getHeaders())
                 : $e);
+
+        // A form sent too often: Inertia opens a bare 429 page in a dialog
+        // over the form, so its page answers instead.
+        $exceptions->render(static function (ThrottleRequestsException $e, Request $request): ?RedirectResponse {
+            if (! $request->header('X-Inertia') || $request->isMethod('GET')) {
+                return null;
+            }
+
+            $seconds = (int) ($e->getHeaders()['Retry-After'] ?? 0);
+            $wait = $seconds > 90
+                ? CarbonInterval::minutes((int) ceil($seconds / 60))->cascade()->locale('id')->forHumans(['parts' => 2])
+                : max(1, $seconds).' detik';
+            $message = "Terlalu banyak percobaan. Coba lagi dalam {$wait}.";
+
+            Inertia::flash('toast', ['type' => 'error', 'message' => $message]);
+
+            // Also as an error: a form must not take the answer for a success.
+            return back(303)->withErrors(['throttle' => $message]);
+        });
     })->create();

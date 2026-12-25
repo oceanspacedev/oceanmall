@@ -186,7 +186,7 @@ final class GuestCartOwnershipTest extends TestCase
     {
         return [
             'an unknown code' => ['NOPE', 'Kode kupon tidak valid.', false],
-            'a coupon that takes nothing off' => ['NOLRUPIAH', 'Kupon tidak dapat digunakan untuk keranjang ini.', true],
+            'a coupon that takes nothing off' => ['NOLRUPIAH', 'Kupon ini berlaku untuk pembelian minimal 50 barang.', true],
         ];
     }
 

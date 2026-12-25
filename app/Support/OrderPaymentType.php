@@ -69,6 +69,16 @@ final class OrderPaymentType
             return false;
         }
 
+        return self::methodIsBankTransfer($method);
+    }
+
+    /** A manual method that is a transfer to the store's own account, not COD. */
+    public static function methodIsBankTransfer(PaymentMethod $method): bool
+    {
+        if (self::methodIsCod($method)) {
+            return false;
+        }
+
         $meta = PaymentMethodCatalog::metadata($method);
         $metaType = strtolower(trim((string) ($meta['payment_type'] ?? '')));
         $slug = strtolower(trim((string) $method->slug));

@@ -8,6 +8,7 @@ use App\Models\OrderPaymentProof;
 use App\Models\OrderReturnRequest;
 use App\Models\PaymentDispute;
 use App\Shipping\WarehousePinPoints;
+use App\Support\OrderPaymentType;
 use App\Support\OrderRefunds;
 use App\Support\ProviderQuotaRegistry;
 use Illuminate\Contracts\View\View;
@@ -16,6 +17,7 @@ use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\PaymentMethod;
 
 final class OperationalAlerts extends Component
 {
@@ -26,7 +28,7 @@ final class OperationalAlerts extends Component
         $pendingReturns = OrderReturnRequest::query()->where('status', 'requested')->count();
         $overdueShipments = Order::query()
             ->whereIn('payment_status', [PaymentStatus::Paid->value, PaymentStatus::PartiallyRefunded->value])
-            ->where('status', '!=', OrderStatus::Cancelled->value)
+            ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Archived->value])
             ->where('shipping_status', ShippingStatus::Unfulfilled->value)
             ->where(static function ($q): void {
                 $cutoff = now()->subDay();
@@ -48,6 +50,13 @@ final class OperationalAlerts extends Component
             'overdueShipments' => $overdueShipments,
             'ordersToRefund' => OrderRefunds::owing(),
             'returnsToRefund' => $returnsToRefund,
+            // The buyer reads the account number from the method's instructions.
+            'transfersWithoutAccount' => PaymentMethod::query()
+                ->where('is_enabled', true)
+                ->where(static fn ($query) => $query->whereNull('driver')->orWhereIn('driver', ['', 'manual']))
+                ->get()
+                ->filter(static fn (PaymentMethod $method): bool => blank($method->instructions) && OrderPaymentType::methodIsBankTransfer($method))
+                ->pluck('title'),
             'providerQuotas' => $quotas->all(),
             // Checkout offers no courier for a cart shipped from one of these.
             'warehousesWithoutPin' => $pinPoints->missing(),

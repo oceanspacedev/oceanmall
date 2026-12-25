@@ -489,7 +489,13 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   every other request answers 429.
 - **`public/css/cpanel-addon.css` is linked with its content hash** (`OceanMallStoreAddon`): a changed
   stylesheet reaches browsers without a build step.
-- **Test suite is green as of 2026-12-14 (2349 tests; on SQLite 33 are skipped: the 26 race replays, which need PostgreSQL or MySQL, 6 MySQL-only tests and 1 PostgreSQL-only; on MySQL 9.6 with the race replays 2 are skipped; older notes: 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
+- **Tighten a Shopper form through `App\Livewire\Shopper\SchemaFields::named()`, never by calling
+  `$schema->getFlatFields()` yourself inside `form()`.** Listing the fields fixes their keys, and Filament
+  names the schema (`form`) only after `form()` returned: the page then asks for `data.products` while the
+  server knows `form.products`, so a searched select finds nothing, an upload fails and a hint action does
+  nothing, with every Livewire test that sets `data.x` still green (`ShopperFormFieldKeysTest`; add each new
+  override to it).
+- **Test suite is green as of 2026-12-25 (2760 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.
   `tests/Feature/E2E/VendorPackageTier/` runs every vendor module against each Komerce package tier

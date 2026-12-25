@@ -496,7 +496,8 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
 - **"Dikirim" for the buyer starts at the courier's pickup.** The order's `shipping_status` is `shipped` from the
   booked resi on; what the buyer reads asks `ParcelHandover::allAwaitPickup()` first (`awaiting_pickup`). The
   notice sent at booking says the resi is out (stored with ref `booked`); "Pesanan dikirim" follows once, when a
-  sync finds a booked parcel collected (`ParcelAwaitingPickupTextTest`).
+  sync finds a booked parcel collected, and no "resi is out" comes after it (`ParcelAwaitingPickupTextTest`).
+  `NotifyOrderCustomer` claims each notice for a minute in the cache, so two overlapping syncs send one.
 - **What the cart says before checkout.** `App\Support\CartStock::shortages()` lists the lines that ask for
   more than is in stock (web prop `shortages`, app `stock_left` per line, null when fine); it reads stock on
   copies, so the figure never travels on the product model. A coupon refused says why through
@@ -515,7 +516,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   number cast.** A `->numeric()` field casts first, so its rules see 25 and it is saved as Rp 25 without an
   error. Price fields use `App\Livewire\Shopper\Forms\MoneyInput`; Shopper's plain number fields for coupon
   amounts are read and checked in our `DiscountForm::store()` (`DiscountAmountTest`).
-- **Test suite is green as of 2026-12-25 (2799 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
+- **Test suite is green as of 2026-12-25 (2801 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.
   `tests/Feature/E2E/VendorPackageTier/` runs every vendor module against each Komerce package tier

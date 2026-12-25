@@ -10,7 +10,10 @@ use App\Actions\Shipping\SyncOrderShippingFromShipments;
 use App\Enums\OrderNotificationType;
 use App\Models\OrderShipment;
 use App\Models\User;
+use App\Notifications\OrderStatusNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\Events\NotificationSending;
+use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -96,6 +99,39 @@ final class ParcelAwaitingPickupTextTest extends TestCase
             ["Resi pesanan sudah terbit — {$order->number}", "Pesanan dikirim — {$order->number}"],
             resolve('mailer')->getSymfonyTransport()->messages()->map(static fn ($sent): string => $sent->getOriginalMessage()->getSubject())->all(),
         );
+    }
+
+    public function test_two_syncs_at_once_tell_it_once(): void
+    {
+        $order = $this->shipped();
+        $order->forceFill(['shipping_status' => ShippingStatus::Unfulfilled])->save();
+        $this->parcel($order, NormalizeShipmentStatus::PICKED_UP, booked: true);
+        $overlapped = false;
+        // The tracking refresh of another worker, between this one's look at
+        // what was sent and its own notice.
+        Event::listen(NotificationSending::class, static function (NotificationSending $event) use (&$overlapped, $order): void {
+            if (! $overlapped && $event->notification instanceof OrderStatusNotification) {
+                $overlapped = true;
+                resolve(SyncOrderShippingFromShipments::class)->handle(Order::query()->findOrFail($order->id));
+            }
+        });
+
+        resolve(SyncOrderShippingFromShipments::class)->handle($order->refresh());
+
+        $this->assertTrue($overlapped);
+        $this->assertSame(['Pesanan dikirim'], $this->buyer->notifications()->get()->pluck('data.title')->all());
+    }
+
+    public function test_a_resi_booked_after_the_order_was_on_its_way_is_no_news(): void
+    {
+        $order = $this->shipped();
+        $parcel = $this->parcel($order, NormalizeShipmentStatus::IN_TRANSIT, booked: true);
+        $this->notice($order, OrderNotificationType::Shipped);
+
+        $parcel->update(['status' => NormalizeShipmentStatus::LABELED]);
+        $this->notice($order, OrderNotificationType::Shipped);
+
+        $this->assertSame(['Pesanan dikirim'], $this->buyer->notifications()->get()->pluck('data.title')->all());
     }
 
     public function test_an_order_that_arrived_and_is_completed_asks_for_no_confirmation(): void

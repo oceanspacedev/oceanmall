@@ -10,6 +10,7 @@ use App\Notifications\OrderStatusMail;
 use App\Notifications\OrderStatusNotification;
 use App\Payment\PaymentActions;
 use App\Shipping\ParcelHandover;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\ShippingStatus;
@@ -35,6 +36,8 @@ final class NotifyOrderCustomer
     public function handle(Order $order, OrderNotificationType $type, ?string $ref = null, array $context = []): void
     {
         DB::afterCommit(function () use ($order, $type, $ref, $context): void {
+            $claim = null;
+
             try {
                 $customer = $order->customer;
 
@@ -43,16 +46,29 @@ final class NotifyOrderCustomer
                 }
 
                 $context += $this->facts($order, $type);
-                // "The resi is out" leaves "it is on its way" to be told once.
+                // "The resi is out" leaves "it is on its way" to be told once,
+                // and is no news after it (a second parcel, a reship).
                 $ref ??= ($context['awaiting_pickup'] ?? false) ? 'booked' : null;
 
-                if ($this->alreadySent($customer, $order, $type, $ref)) {
+                if ($this->alreadySent($customer, $order, $type, $ref === 'booked' ? ['booked', null] : [$ref])) {
                     return;
                 }
 
+                // A webhook and a tracking refresh both get here before
+                // either has stored its notice: one of them tells it.
+                $key = "order-notice:{$order->id}:{$type->value}:{$ref}";
+                if (! Cache::add($key, true, 60)) {
+                    return;
+                }
+
+                $claim = $key;
                 $customer->notify(new OrderStatusNotification($order, $type, $ref, $context));
             } catch (Throwable $e) {
                 report($e);
+
+                if ($claim !== null) {
+                    Cache::forget($claim);
+                }
 
                 return;
             }
@@ -97,8 +113,10 @@ final class NotifyOrderCustomer
      * JSON path: PostgreSQL has no `->>` operator for text and the query
      * would fail there. The customer's notifications since the order exists
      * are few; they are compared in PHP instead, the same on every database.
+     *
+     * @param  list<string|null>  $refs
      */
-    private function alreadySent(User $customer, Order $order, OrderNotificationType $type, ?string $ref): bool
+    private function alreadySent(User $customer, Order $order, OrderNotificationType $type, array $refs): bool
     {
         $query = $customer->notifications()
             ->where('type', OrderStatusNotification::class);
@@ -112,7 +130,7 @@ final class NotifyOrderCustomer
 
             if ((string) ($data['order_id'] ?? '') === (string) $order->id
                 && ($data['type'] ?? null) === $type->value
-                && ($data['ref'] ?? null) === $ref) {
+                && in_array($data['ref'] ?? null, $refs, true)) {
                 return true;
             }
         }

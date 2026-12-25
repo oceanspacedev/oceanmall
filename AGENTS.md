@@ -470,6 +470,25 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   "Upgrading: klaim mutasi bank"). Order mails (`OrderStatusMail`) and the verification mail
   (`QueuedVerifyEmail`) are QUEUED: a worker must run everywhere; `OrderStatusNotification` is the
   in-app (database) notification only.
+- **An order refunded in part is a paid order.** Ask `App\Support\OrderRefunds`, never
+  `payment_status === Paid`: `holdsMoney()` (Paid, PartiallyRefunded: it ships, is received, completed,
+  returned) and `tookPayment()` (Refunded too: accounting). Automation books no courier for it
+  (`OrderShipmentObserver`, `shipping:fulfill-paid`), as the refunded goods may be in the parcel: staff do.
+  Money a cancelled order still owes is `OrderRefunds::owed()` / `owing()`: the dashboard lists it and the
+  buyer reads it until the refund is recorded. "Cancelled" there is the status OR `cancelled_at`: archiving
+  a cancelled order keeps what it owes, so a report or export that leaves cancelled orders out must check
+  `cancelled_at` as well. `RecordOrderRefund` takes one transfer reference once per order, except for two
+  different returns or a payment dispute. Cancelling an order whose parcel a courier has
+  (`ParcelHandover::onTheRoad()`) needs staff to tick that the parcel is lost or recalled; its goods stay
+  out of stock until staff add them back (`PartlyRefundedOrderTest`, `CancelRefundTicketTest`).
+- **What the cart says before checkout.** `App\Support\CartStock::shortages()` lists the lines that ask for
+  more than is in stock (web prop `shortages`, app `stock_left` per line, null when fine); it reads stock on
+  copies, so the figure never travels on the product model. A coupon refused says why through
+  `App\Support\CouponRefusal` on web and app alike, in the order of Shopper's `DiscountValidator`.
+  An Inertia form over a rate limit goes back with a toast and a `throttle` error (`bootstrap/app.php`),
+  every other request answers 429.
+- **`public/css/cpanel-addon.css` is linked with its content hash** (`OceanMallStoreAddon`): a changed
+  stylesheet reaches browsers without a build step.
 - **Test suite is green as of 2026-12-14 (2349 tests; on SQLite 33 are skipped: the 26 race replays, which need PostgreSQL or MySQL, 6 MySQL-only tests and 1 PostgreSQL-only; on MySQL 9.6 with the race replays 2 are skipped; older notes: 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.

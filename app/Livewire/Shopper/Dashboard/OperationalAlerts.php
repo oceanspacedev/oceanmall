@@ -51,9 +51,11 @@ final class OperationalAlerts extends Component
             'ordersToRefund' => OrderRefunds::owing(),
             'returnsToRefund' => $returnsToRefund,
             // The buyer reads the account number from the method's instructions.
+            // Checkout sells a method only in a zone it is attached to.
             'transfersWithoutAccount' => PaymentMethod::query()
                 ->where('is_enabled', true)
                 ->where(static fn ($query) => $query->whereNull('driver')->orWhereIn('driver', ['', 'manual']))
+                ->whereRelation('zones', 'is_enabled', true)
                 ->get()
                 ->filter(static fn (PaymentMethod $method): bool => blank($method->instructions) && OrderPaymentType::methodIsBankTransfer($method))
                 ->pluck('title'),

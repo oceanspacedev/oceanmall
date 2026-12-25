@@ -18,6 +18,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 
 /**
@@ -166,8 +167,8 @@ final class WarehouseDocsController extends Controller
      * Goods to pick, per warehouse holding a live parcel the courier has not
      * collected (ParcelHandover). Goods no live parcel covers are listed under
      * "Gudang belum ditentukan", less the lines a collected Shopper shipment
-     * carried and, once part of the order was refunded, those of a cancelled
-     * parcel.
+     * carried. Those of a cancelled parcel stand apart once part of the order
+     * was refunded: they may be what was refunded, or still have to ship.
      *
      * @param  Collection<int, Order>  $orders
      * @return list<array{inventory_id: int|null, name: string, items: list<array{name: string, sku: string, qty: int, orders: list<string>}>}>
@@ -203,13 +204,7 @@ final class WarehouseDocsController extends Controller
                 $uncovered[$key] = ($uncovered[$key] ?? 0) + ($carried ? 0 : (int) $item->quantity);
             }
 
-            // A cancelled parcel of a partly refunded order: its goods may be what
-            // was refunded. Booked again, they are in a live parcel.
-            $covered = $order->payment_status === PaymentStatus::PartiallyRefunded
-                ? $live->concat($stale->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $shipments)))
-                : $live;
-
-            foreach ($covered as $shipment) {
+            foreach ($live as $shipment) {
                 foreach ($shipment->lines as $line) {
                     $key = $line->purchasable_type.':'.$line->purchasable_id;
 
@@ -229,21 +224,37 @@ final class WarehouseDocsController extends Controller
                 }
             }
 
+            $cancelled = $order->payment_status === PaymentStatus::PartiallyRefunded
+                ? $stale->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $shipments))
+                    ->flatMap(static fn (OrderShipment $shipment): Collection => $shipment->lines)
+                    ->groupBy(static fn ($line): string => $line->purchasable_type.':'.$line->purchasable_id)
+                    ->map(static fn (Collection $lines): int => (int) $lines->sum('qty'))
+                : collect();
+
             foreach ($uncovered as $key => $qty) {
-                if ($qty > 0) {
-                    $unassigned[] = [null, $itemsByKey->get($key), $qty, (string) $order->number];
+                $check = min(max(0, $qty), (int) $cancelled->get($key, 0));
+
+                foreach (['check' => $check, 'unassigned' => $qty - $check] as $group => $units) {
+                    if ($units > 0) {
+                        $unassigned[] = [$group, $itemsByKey->get($key), $units, (string) $order->number];
+                    }
                 }
             }
         }
 
         $warehouses = [];
 
-        foreach ([...$picks, ...$unassigned] as [$inventory, $item, $qty, $orderNumber]) {
-            $group = $inventory?->id ?? 'unassigned';
+        foreach ([...$picks, ...$unassigned] as [$place, $item, $qty, $orderNumber]) {
+            $inventory = $place instanceof Inventory ? $place : null;
+            $group = $inventory?->id ?? (is_string($place) ? $place : 'unassigned');
             $key = $item->product_type.':'.$item->product_id;
             $warehouses[$group] ??= [
                 'inventory_id' => $inventory?->id,
-                'name' => $inventory !== null ? $inventory->name.' ('.$inventory->code.')' : 'Gudang belum ditentukan',
+                'name' => match (true) {
+                    $inventory !== null => $inventory->name.' ('.$inventory->code.')',
+                    $group === 'check' => 'Paket dibatalkan, pesanan direfund sebagian: cek dulu apakah masih dikirim',
+                    default => 'Gudang belum ditentukan',
+                },
                 'items' => [],
             ];
             $warehouses[$group]['items'][$key] ??= ['name' => (string) $item->name, 'sku' => $item->sku ?: '-', 'qty' => 0, 'orders' => []];

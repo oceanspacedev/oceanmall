@@ -212,7 +212,7 @@ final readonly class CsaPayloadBuilder
         ];
 
         // On bso_x, paymentInfo is optional (only included when payment / DP exists).
-        if (OrderRefunds::tookPayment($order)) {
+        if (OrderRefunds::holdsMoney($order)) {
             $bankCode = $this->requireBankCode($order);
             $expectedPayment = $ctx['items_net'] - $ctx['header_discount'] + $ctx['nadj'] + $ctx['nadj2'];
 

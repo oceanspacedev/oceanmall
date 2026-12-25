@@ -359,7 +359,7 @@ final class PickListTest extends TestCase
         return $shipment;
     }
 
-    public function test_goods_of_a_cancelled_parcel_are_not_picked_once_the_order_is_partly_refunded(): void
+    public function test_goods_of_a_cancelled_parcel_stand_apart_once_the_order_is_partly_refunded(): void
     {
         Http::preventStrayRequests();
         $order = $this->order('ORD-SPLIT', OrderStatus::Processing, PaymentStatus::Paid);
@@ -370,6 +370,10 @@ final class PickListTest extends TestCase
         $this->parcel($order, Inventory::factory()->create(), [[$second, 1]], status: 'cancelled');
         resolve(RecordOrderRefund::class)->handle($order, 50000, 'SKU-REFUND habis', $this->admin, reference: 'TRF-111');
         $this->assertSame(PaymentStatus::PartiallyRefunded, $order->refresh()->payment_status);
-        $this->assertSame(['SKU-SHIP'], collect($this->pickList($order))->pluck('items')->flatten(1)->pluck('sku')->all());
+
+        [$pick, $check] = $this->pickList($order);
+        $this->assertSame(['SKU-SHIP'], collect($pick['items'])->pluck('sku')->all());
+        $this->assertStringContainsString('cek dulu apakah masih dikirim', $check['name']);
+        $this->assertSame(['SKU-REFUND'], collect($check['items'])->pluck('sku')->all());
     }
 }

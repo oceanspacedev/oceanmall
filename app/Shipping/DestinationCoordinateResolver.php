@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Shipping;
 
+use App\Support\ProviderGate;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -162,7 +162,7 @@ final class DestinationCoordinateResolver
 
         foreach (array_unique(array_filter($queries)) as $query) {
             try {
-                $response = Http::withHeaders([
+                $response = ProviderGate::http('nominatim')->withHeaders([
                     'User-Agent' => 'OceanMall/1.0 (shipping-delivery-geocoder)',
                 ])
                     ->timeout(3)

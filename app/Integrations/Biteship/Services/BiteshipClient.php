@@ -7,10 +7,10 @@ namespace App\Integrations\Biteship\Services;
 use App\Integrations\Biteship\Biteship;
 use App\Integrations\Biteship\Exceptions\BiteshipApiException;
 use App\Integrations\Biteship\Exceptions\BiteshipNotConfiguredException;
+use App\Support\ProviderGate;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
-use Illuminate\Support\Facades\Http;
 
 /**
  * Thin HTTP client for the Biteship API (https://biteship.com/id/docs/api).
@@ -51,7 +51,12 @@ final class BiteshipClient
      */
     public function rates(array $payload): array
     {
-        return $this->post('/v1/rates/couriers', $payload);
+        return $this->send(
+            static fn (PendingRequest $request): Response => $request
+                ->withOptions([ProviderGate::READS => true])
+                ->post('/v1/rates/couriers', $payload),
+            'POST /v1/rates/couriers',
+        );
     }
 
     /**
@@ -170,7 +175,7 @@ final class BiteshipClient
     {
         $timeout = max(1, (int) config('biteship.timeout', 30));
 
-        return Http::baseUrl(Biteship::baseUrl())
+        return ProviderGate::http('biteship')->baseUrl(Biteship::baseUrl())
             // The raw key, as in Biteship's own examples (`authorization: <key>`).
             ->withHeaders(['Authorization' => Biteship::apiKey()])
             ->acceptJson()

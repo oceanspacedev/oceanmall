@@ -7,10 +7,10 @@ namespace App\Integrations\Xendit\Services;
 use App\Integrations\Xendit\Exceptions\XenditApiException;
 use App\Integrations\Xendit\Exceptions\XenditNotConfiguredException;
 use App\Integrations\Xendit\Xendit;
+use App\Support\ProviderGate;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
-use Illuminate\Support\Facades\Http;
 
 /**
  * Xendit Invoice API (https://api.xendit.co), Basic auth with the secret key
@@ -64,7 +64,7 @@ final class XenditClient
 
         $timeout = max(1, (int) config('xendit.timeout', 15));
 
-        return Http::baseUrl((string) config('xendit.base_url', 'https://api.xendit.co'))
+        return ProviderGate::http('xendit')->baseUrl((string) config('xendit.base_url', 'https://api.xendit.co'))
             ->withBasicAuth(Xendit::secretKey(), '')
             ->acceptJson()
             ->asJson()

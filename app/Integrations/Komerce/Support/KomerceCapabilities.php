@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace App\Integrations\Komerce\Support;
 
 use App\Integrations\Komerce\Komerce;
+use App\Support\ProviderGate;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
 use Psr\Http\Message\ResponseInterface;
 use Throwable;
 
@@ -228,7 +228,7 @@ final class KomerceCapabilities
             }
 
             try {
-                $response = Http::baseUrl(rtrim($probe['base'], '/'))
+                $response = ProviderGate::http("komerce.{$product}")->baseUrl(rtrim($probe['base'], '/'))
                     ->withHeaders($probe['headers'])
                     ->connectTimeout(3)
                     ->timeout(8)

@@ -138,8 +138,31 @@ npm ci
 npm run build
 
 # Jalankan Octane di 127.0.0.1:8087 (diteruskan oleh Nginx reverse proxy)
-npm run start
+npm run start -- --workers=20
 ```
+
+### Jumlah Worker Web dan Provider yang Lambat
+
+Worker web yang menunggu jawaban API kurir atau pembayaran tidak bisa melayani pengunjung lain. Dua angka ini harus cocok satu sama lain:
+
+| Setelan | Isi | Tanpa disetel |
+| --- | --- | --- |
+| `--workers` | Jumlah worker web per server. Worker yang menunggu provider tidak memakai CPU, jadi jumlahnya boleh jauh di atas jumlah inti CPU. | 2 × inti CPU |
+| `PROVIDER_MAX_WAITING` | Halaman yang boleh menunggu satu layanan provider pada saat yang sama. Isi seperempat dari jumlah worker semua server yang berbagi Redis. | 5 |
+
+Semua layanan bersama-sama boleh menahan paling banyak dua kali `PROVIDER_MAX_WAITING`, jadi dengan perbandingan di atas separuh worker selalu melayani toko. Server 2 inti tanpa `--workers` hanya punya 4 worker: batas 5 tidak melindungi apa pun di sana.
+
+Bila jatah penuh, pembeli berikutnya langsung mendapat pesan "coba lagi": kurir belum tampil, atau pesanan sudah dibuat dan pembayarannya dibuat ulang dari halaman pesanan. Callback pembayaran, antrean, dan perintah terjadwal tidak pernah dibatasi. Log mencatat `Provider calls are refused` paling sering sekali per menit per layanan. Bila pesan itu muncul padahal provider sehat, naikkan jumlah worker dan `PROVIDER_MAX_WAITING` bersama-sama.
+
+Hasil ukur 2026-12-25 di Apple M4 (20 worker, 40 pengunjung halaman depan dan 40 pencarian wilayah bersamaan; bukan angka untuk VPS):
+
+| API kurir | Halaman depan, sebelum | Halaman depan, sesudah |
+| --- | --- | --- |
+| Tidak dipanggil | 793 / detik | 816 / detik |
+| Menjawab dalam 1 detik | 33 / detik | 573 / detik |
+| Tidak menjawab | 1 / detik | 553 / detik |
+
+Dua puluh worker itu memakai sekitar 670 MB RAM.
 
 > **Wajib Maintenance Window saat Upgrade `2026_12_17_000100_enforce_unique_order_number`:** Jangan lakukan rolling deploy ketika migrasi ini belum terpasang. Migrasi menambahkan kolom `sh_orders.renumbered_from`, merenumber nomor pesanan duplikat (dengan mempertahankan pemilik `csa_sync_records`), lalu memasang indeks unik `sh_orders_number_unique`. Jika worker Octane/HTTP atau queue lama masih aktif saat migrasi berjalan, link invoice bertanda tangan lama yang belum kedaluwarsa bisa mengarah ke pesanan pelanggan lain, checkout lama masih memanggil `generate_number()`, dan worker CSA lama dapat berlomba dengan migrasi. Jalankan urutan berikut:
 >

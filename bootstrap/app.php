@@ -13,6 +13,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\KeepEndedSessionEnded;
 use App\Http\Middleware\OptionalSanctumAuth;
 use App\Http\Middleware\SecurityHeaders;
+use App\Support\ProviderBusy;
 use Carbon\CarbonInterval;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
@@ -99,6 +100,9 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Provider modules set their own report levels (see app/Integrations/*).
+
+        // One warning a minute says that calls are refused (ProviderGate), not a stack trace for each.
+        $exceptions->dontReportWhen(ProviderBusy::causedBy(...));
 
         // Laravel's `verified` middleware answers JSON clients with an untranslated sentence.
         $exceptions->map(HttpException::class, static fn (HttpException $e): HttpException => $e->getStatusCode() === 403

@@ -516,7 +516,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   number cast.** A `->numeric()` field casts first, so its rules see 25 and it is saved as Rp 25 without an
   error. Price fields use `App\Livewire\Shopper\Forms\MoneyInput`; Shopper's plain number fields for coupon
   amounts are read and checked in our `DiscountForm::store()` (`DiscountAmountTest`).
-- **Test suite is green as of 2026-12-25 (2802 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
+- **Test suite is green as of 2026-12-25 (2814 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.
   `tests/Feature/E2E/VendorPackageTier/` runs every vendor module against each Komerce package tier
@@ -668,16 +668,31 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   request/job, but every write (`observe()`/`touch()`) re-reads the cache and rewrites only that
   product's entry under a short `Cache::lock`, so a concurrent 429 / "not entitled" verdict is never
   erased by a stale memo; the daily counter uses atomic `Cache::add` + `increment`.
-- **The Collaborator account is currently on the free (Starter) plan**: Shipping Cost Check (100
-  requests/day, 17 domestic couriers), Payment API and QRISLY only — **no Shipping Delivery API in
-  production** (sandbox keys do have it). Everything degrades by `Komerce::shippingDeliveryEnabled()`:
-  checkout quotes via RajaOngkir Cost (cached 12 h per route+weight), destination searches are
-  cached 30 days, `shipping:sync-carriers` enables whatever Cost quotes, and cpanel falls back to
-  Shopper's manual AWB entry (`CreateShippingLabel::save()` → `parent::save()`), with tracking via
-  Cost `track/waybill`. Keep an eye on the daily quota; upgrading the plan re-enables Delivery.
-  The `komerce` cpanel card renders for orders shipped (or quoted) through a Komerce driver
-  (`rajaongkir` or `komerce`), so it also shows on Starter; Delivery-only buttons inside it stay
-  hidden without the Delivery API.
+- **The store's Komerce account is on the Enterprise plan** (owner, 2026-12-25): Shipping Cost, Shipping
+  Delivery and Payment. An older note here said "free Starter plan, no Delivery API in production"; that is
+  not true any more. Never state the plan from a note: `php artisan komerce:capabilities` asks the APIs. On
+  the sandbox keys it finds all three products and infers `komship` (no daily quota); the production keys
+  were not probed from a development machine, and Payment sells for real only once Komerce approved Live mode
+  (`docs/official-contracts/README.md`). A key without Delivery still degrades by
+  `Komerce::shippingDeliveryEnabled()`: checkout quotes via RajaOngkir Cost (cached 12 h per route+weight),
+  destination searches are cached 30 days, `shipping:sync-carriers` enables whatever Cost quotes, and cpanel
+  falls back to Shopper's manual AWB entry (`CreateShippingLabel::save()` → `parent::save()`), with tracking
+  via Cost `track/waybill`. The `komerce` cpanel card renders for orders shipped (or quoted) through a
+  Komerce driver (`rajaongkir` or `komerce`), so it also shows without Delivery; Delivery-only buttons
+  inside it stay hidden then.
+- **Start every provider request with `App\Support\ProviderGate::http('<service>')`, never with `Http::`**
+  (`ProviderGateTest` scans `app/`; commands excepted). A web worker waiting for a provider serves nobody
+  else: 40 searches against a dead courier API took the home page from 793 to 1 request/s. For page and API
+  requests at most `PROVIDER_MAX_WAITING` (5) wait per service and twice that over all services; the next is
+  refused at once with `ProviderBusy`, a `ConnectException` that counts as never sent
+  (`ProviderRequestFailure::notSent()`) and is recognised by its text (`ProviderBusy::causedBy()`), because
+  Shopper's `apiError()` keeps nothing else: such errors are not reported, one warning a minute is. Its text
+  must never look like a quota ("limit", "too many", "429"). Reads wait `PROVIDER_READ_SECONDS` (10) per
+  request and service; a POST that only reads says so with the `ProviderGate::READS` option; writes keep their
+  provider's timeout, as a cut-off write has an unknown outcome. Webhook routes (`webhooks.*`), queue workers
+  and commands are never limited. Name services by what they answer, not by host: Komerce's tariffs and
+  payments share one host. It is no global HTTP middleware because Inertia SSR uses the same client. Workers
+  and the cap belong together (`docs/deployment.md`, "Jumlah Worker Web dan Provider yang Lambat").
 - **Mobile QA on sandbox.** On our runs the sandbox payment page could not be completed (Komerce's
   docs describe a "Simulate Payment" button on it; not re-checked since) and webhooks cannot reach a
   laptop: `php artisan komerce:simulate-payment ORD-...` (local env + sandbox host only) marks an order

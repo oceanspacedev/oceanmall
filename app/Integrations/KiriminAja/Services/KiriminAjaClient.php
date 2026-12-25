@@ -6,10 +6,11 @@ namespace App\Integrations\KiriminAja\Services;
 
 use App\Integrations\KiriminAja\Exceptions\KiriminAjaException;
 use App\Integrations\KiriminAja\KiriminAja;
+use App\Shipping\ProviderRequestFailure;
+use App\Support\ProviderGate;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
-use Illuminate\Support\Facades\Http;
 use Throwable;
 
 /**
@@ -194,7 +195,7 @@ final class KiriminAjaClient
 
         $timeout = max(1, (int) config('kiriminaja.timeout', 30));
 
-        $request = Http::baseUrl(KiriminAja::baseUrl())
+        $request = ProviderGate::http('kiriminaja')->baseUrl(KiriminAja::baseUrl())
             ->withToken(KiriminAja::apiKey())
             ->acceptJson()
             ->asJson()
@@ -202,7 +203,8 @@ final class KiriminAjaClient
             ->timeout($timeout);
 
         return $retry
-            ? $request->retry(2, 300, static fn (Throwable $e): bool => $e instanceof ConnectionException, throw: false)
+            ? $request->withOptions([ProviderGate::READS => true])
+                ->retry(2, 300, static fn (Throwable $e): bool => ProviderRequestFailure::retryable($e, 'GET'), throw: false)
             : $request;
     }
 

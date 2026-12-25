@@ -96,9 +96,9 @@ final class RajaOngkirDriver extends Driver implements DelegatesFulfillment, Del
     }
 
     /**
-     * Destination (subdistrict) search. Destination data is static and the
-     * free Collaborator plan allows only 100 Shipping Cost requests/day, so
-     * each search is remembered.
+     * Destination (subdistrict) search. Destination data is static and some
+     * plans have a daily request quota (Starter: 100), so each search is
+     * remembered.
      *
      * @return list<array<string, mixed>>
      */
@@ -344,7 +344,7 @@ final class RajaOngkirDriver extends Driver implements DelegatesFulfillment, Del
 
         if (! is_array($response)) {
             try {
-                // Free Collaborator plan allows 100 Shipping Cost requests/day; tariffs
+                // Some plans have a daily request quota (Starter: 100) and tariffs
                 // change rarely, so keep a route+weight quote for hours.
                 $response = $this->costClient->calculate(
                     origin: ['id' => $originId],

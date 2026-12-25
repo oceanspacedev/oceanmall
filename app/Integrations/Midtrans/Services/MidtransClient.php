@@ -7,10 +7,11 @@ namespace App\Integrations\Midtrans\Services;
 use App\Integrations\Midtrans\Exceptions\MidtransApiException;
 use App\Integrations\Midtrans\Exceptions\MidtransNotConfiguredException;
 use App\Integrations\Midtrans\Midtrans;
+use App\Shipping\ProviderRequestFailure;
+use App\Support\ProviderGate;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
-use Illuminate\Support\Facades\Http;
 use Throwable;
 
 /**
@@ -117,7 +118,7 @@ final class MidtransClient
         $request = $this->http(Midtrans::apiBaseUrl());
 
         if ($retry) {
-            $request = $request->retry(2, 300, static fn (Throwable $e): bool => $e instanceof ConnectionException, throw: false);
+            $request = $request->retry(2, 300, static fn (Throwable $e): bool => ProviderRequestFailure::retryable($e, 'GET'), throw: false);
         }
 
         $path = '/v2/'.rawurlencode($orderId).'/'.$action;
@@ -167,7 +168,7 @@ final class MidtransClient
 
         $timeout = max(1, (int) config('midtrans.timeout', 30));
 
-        return Http::baseUrl($baseUrl)
+        return ProviderGate::http('midtrans')->baseUrl($baseUrl)
             ->withBasicAuth(Midtrans::serverKey(), '')
             ->connectTimeout(min(10, $timeout))
             ->timeout($timeout)

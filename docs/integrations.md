@@ -91,7 +91,7 @@ Kontrak resmi provider terdokumentasi di [`docs/official-contracts/README.md`](o
 | `KOMERCE_WEBHOOK_SECRET` | Opsional; jika kosong otomatis diturunkan dari `APP_KEY`. |
 | `KOMERCE_PICKUP_VEHICLE` / `KOMERCE_PICKUP_TIME` | Default `Motor` dan `10:00` (`HH:mm`). |
 | `KOMERCE_QRISLY_API_KEY` / `KOMERCE_QRISLY_QRIS_ID` | Opsional. Jika kosong, QRIS otomatis lewat Payment API. Baca [`qrisly-v1.md`](official-contracts/qrisly-v1.md) sebelum mengaktifkan. |
-| `KOMERCE_TIMEOUT` | Timeout HTTP client (detik). |
+| `KOMERCE_TIMEOUT` | Timeout HTTP client (detik, default 30). Dari halaman toko, panggilan yang hanya membaca (ongkir, wilayah, status, tracking) dibatasi `PROVIDER_READ_SECONDS` (default 10). |
 | `PAYMENT_KOMERCE_ENABLED` | Saklar operator driver payment `komerce` (default `true`). |
 | `RAJAONGKIR_COURIERS` | Override manual kurir (default kosong: ambil dari `shipping:sync-carriers`). |
 | `KOMERCE_PAYMENT_BASE_URL` / `RAJAONGKIR_DELIVERY_BASE_URL` / `RAJAONGKIR_COST_BASE_URL` | Override opsional; host sandbox/live dipilih otomatis dari `KOMERCE_SANDBOX`. |

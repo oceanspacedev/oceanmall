@@ -111,7 +111,7 @@ class VariantStock extends \Shopper\Livewire\Components\Products\VariantStock
     public function histories(): Collection
     {
         return InventoryHistory::query()
-            ->with(['inventory', 'user'])
+            ->with(StockHistory::RELATIONS)
             ->where('stockable_id', $this->variant->id)
             ->whereIn('stockable_type', array_unique([
                 $this->variant->getMorphClass(),

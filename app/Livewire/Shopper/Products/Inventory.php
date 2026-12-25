@@ -37,7 +37,7 @@ class Inventory extends \Shopper\Livewire\Components\Products\Form\Inventory
     {
         return $table
             ->query(
-                InventoryHistory::with(['inventory', 'stockable', 'user'])
+                InventoryHistory::with(['stockable', ...StockHistory::RELATIONS])
                     ->where('stockable_id', $this->product->id)
                     ->whereIn('stockable_type', array_unique([$this->product->getMorphClass(), 'product']))
                     ->latest()
@@ -48,23 +48,23 @@ class Inventory extends \Shopper\Livewire\Components\Products\Form\Inventory
                     ->since()
                     ->sortable(),
                 TextColumn::make('event')
-                    ->label(__('shopper::words.event')),
+                    ->label(__('shopper::words.event'))
+                    ->state(static fn (InventoryHistory $record): string => StockHistory::event($record)),
                 TextColumn::make('inventory.name')
                     ->label(__('shopper::pages/settings/menu.location')),
-                TextColumn::make('user.full_name')
+                TextColumn::make('staff')
                     ->label('Oleh Staf')
+                    ->state(static fn (InventoryHistory $record): ?string => StockHistory::staff($record))
                     ->placeholder('-'),
                 TextColumn::make('description')
                     ->label('Alasan / Catatan')
-                    ->limit(50)
+                    ->state(static fn (InventoryHistory $record): ?string => StockHistory::note($record))
+                    ->wrap()
                     ->placeholder('-'),
-                TextColumn::make('adjustment')
-                    ->label(__('shopper::words.adjustment'))
-                    ->color(static fn (InventoryHistory $record): string => $record->old_quantity <= 0 ? 'danger' : 'success')
-                    ->alignRight(),
                 TextColumn::make('quantity')
                     ->label(__('shopper::pages/products.inventory.movement'))
-                    ->color(static fn (InventoryHistory $record): string => $record->quantity <= 0 ? 'danger' : 'gray')
+                    ->formatStateUsing(static fn (InventoryHistory $record): string => StockHistory::movement($record))
+                    ->color(static fn (InventoryHistory $record): string => $record->quantity < 0 ? 'danger' : 'success')
                     ->alignRight()
                     ->summarize([
                         Sum::make()

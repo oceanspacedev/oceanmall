@@ -17,6 +17,17 @@ final class ProviderQuotaRegistry
     private array $resolvers = [];
 
     /**
+     * Does a provider error say that a quota is used up? The address it names
+     * does not count: a search that timed out carries "limit=10" in it.
+     */
+    public static function blamedBy(Throwable $error): bool
+    {
+        $text = (string) preg_replace('#https?://\S+#i', '', $error->getMessage());
+
+        return preg_match('/(\b429\b|quota|kuota|limit|too many|exhausted)/i', $text) === 1;
+    }
+
+    /**
      * @param  Closure(): ?array<string, mixed>  $resolver
      */
     public function extend(string $key, Closure $resolver): void

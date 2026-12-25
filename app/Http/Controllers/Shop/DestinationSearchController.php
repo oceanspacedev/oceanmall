@@ -9,7 +9,6 @@ use App\Shipping\AddressDestination;
 use App\Shipping\ShippingCapabilities;
 use App\Support\ProviderQuotaRegistry;
 use Carbon\CarbonImmutable;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Throwable;
@@ -36,7 +35,7 @@ final class DestinationSearchController extends Controller
         } catch (Throwable $e) {
             report($e);
 
-            if ($this->isQuotaError($e)) {
+            if (ProviderQuotaRegistry::blamedBy($e)) {
                 $retryAtWib = $this->quotaRetryAtWib();
 
                 return response()->json([
@@ -55,12 +54,6 @@ final class DestinationSearchController extends Controller
         }
 
         return response()->json(['data' => AddressDestination::searchRows($results)]);
-    }
-
-    private function isQuotaError(Throwable $e): bool
-    {
-        return ($e instanceof RequestException && $e->response->status() === 429)
-            || preg_match('/(429|quota|kuota|limit|too many|exhausted)/i', $e->getMessage()) === 1;
     }
 
     private function quotaRetryAtWib(): ?string

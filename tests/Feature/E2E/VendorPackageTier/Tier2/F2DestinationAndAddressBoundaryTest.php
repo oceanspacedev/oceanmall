@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\E2E\VendorPackageTier\Tier2;
 
+use GuzzleHttp\Exception\ConnectException;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Feature\E2E\VendorPackageTier\Support\KomerceHttpFakeBuilder;
@@ -68,6 +70,20 @@ final class F2DestinationAndAddressBoundaryTest extends VendorPackageTierTestCas
         $this->webSearchDestinations($webUser, 'bandung')
             ->assertStatus(502)
             ->assertJsonPath('data', []);
+    }
+
+    public function test_a_search_that_timed_out_is_not_reported_as_a_used_up_quota(): void
+    {
+        // As cURL words it: the address of the request, "limit=10" included.
+        $this->applyTier('starter')
+            ->withRoute(KomerceHttpFakeBuilder::COST_BASE.'/api/v1/destination/domestic-destination*', static function (Request $request): never {
+                throw new ConnectException('cURL error 28: Operation timed out after 10429 milliseconds with 0 bytes received (see https://curl.se/libcurl/c/libcurl-errors.html) for '.$request->url(), $request->toPsrRequest());
+            })
+            ->apply();
+        $product = $this->fixtures->createStockedProduct();
+
+        $this->apiSearchDestinations($this->apiCustomerWithCart($product), 'bandung')->assertStatus(502);
+        $this->webSearchDestinations($this->webCustomerWithCart($product)['user'], 'bandung')->assertStatus(502);
     }
 
     public function test_missing_destination_rejected_when_requires_destination_true_and_mirrored_to_legacy_key(): void

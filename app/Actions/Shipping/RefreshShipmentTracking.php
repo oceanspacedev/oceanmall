@@ -222,7 +222,7 @@ final readonly class RefreshShipmentTracking
                 : self::UNSCANNED_AWB_PREFIX.' Paket masih dipacking atau belum di-scan oleh kurir.';
         }
 
-        if (preg_match('/(429|quota|kuota|limit|too many|exhausted)/i', $raw) === 1) {
+        if (ProviderQuotaRegistry::blamedBy($e)) {
             foreach (resolve(ProviderQuotaRegistry::class)->all() as $quota) {
                 if (($quota['exhausted'] ?? false) !== true) {
                     continue;

@@ -154,6 +154,11 @@ final class ErrorReportTest extends TestCase
             'Kurir menolak: Budi Santoso, Li',
             'Kurir menolak: [disaring] [disaring], [disaring]',
         ];
+        yield 'short names alone' => [
+            ['errors' => ['destination_name' => ['li', 'ng'], 'up' => '李']],
+            'Kurir menolak di kota: li ng, 李',
+            'Kurir menolak di kota: [disaring] [disaring], [disaring]',
+        ];
         yield 'after one of our keys' => [
             ['message' => 'kunci-kurir-93 ditolak untuk Jl. Sudirman No. 1'],
             'Kurir menolak: kunci-kurir-93 ditolak untuk Jl. Sudirman No. 1',

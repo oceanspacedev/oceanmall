@@ -247,7 +247,8 @@ final readonly class ErrorReport
     }
 
     /**
-     * The words a name could be. Two letters are one (Li) or a preposition (di); a mail provider is none.
+     * The words a name could be. Two letters are one (Li) or a preposition (di), unless they are all that
+     * was said; a mail provider is none.
      *
      * @return array<string, true>
      */
@@ -255,8 +256,9 @@ final readonly class ErrorReport
     {
         preg_match_all('~[\pL\pN_]+~u', (string) preg_replace('~@[\w.-]+~', ' ', $text), $words);
 
+        $alone = preg_match('~\s~u', trim($text)) !== 1;
         $names = array_filter($words[0], static fn (string $word): bool => preg_match('~\pL~u', $word) === 1
-            && (mb_strlen($word) > 2 || preg_match('~^\P{Ll}\pL$~u', $word) === 1));
+            && ($alone || mb_strlen($word) > 2 || preg_match('~^\P{Ll}\pL$~u', $word) === 1));
 
         return array_fill_keys(array_map(mb_strtolower(...), $names), true);
     }

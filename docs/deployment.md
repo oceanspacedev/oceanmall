@@ -331,6 +331,7 @@ php artisan sentry:test     # harus muncul di Sentry dalam satu menit; ini hanya
 - **Yang dikirim:** jenis error dan kalimat pertamanya (paling panjang 500 karakter), baris kode, alamat halaman, metode, jenis dan versi browser (hanya untuk error di browser), versi server, nama perintah, dan langkah sebelumnya (alamat dan status panggilan provider, query SQL tanpa nilainya). Laporan ditulis ulang dari daftar itu (`App\Support\ErrorReport`, `resources/js/lib/error-reports-client.ts`); hal lain tidak ikut, juga bila versi SDK baru mulai mengumpulkannya.
 - **Yang diganti `[disaring]` di dalam kalimat:** email, nomor telepon, token, kunci API kita, semua kata yang diisi pengunjung pada permintaan itu, dan kalimat jawaban provider sejak kata pertamanya (`App\Support\ProviderAnswers`). Kalimat lengkapnya tetap ada di log server.
 - **Yang tidak bisa dikenali:** nama atau alamat yang hanya dibaca dari database, dan nama di dalam error JavaScript. Jangan menulisnya di pesan exception.
+- **Alamat IP:** laporan dari browser dikirim langsung ke Sentry, jadi server Sentry melihat IP dan jenis browser pengunjung saat menerimanya. Laporannya meminta IP tidak disimpan; nyalakan juga Settings > Projects > oceanmall-web > Security & Privacy > "Prevent Storing of IP Addresses".
 - **Yang belum dikirim:** jejak kecepatan (tracing) dan log. Error di aplikasi HP belum dilaporkan; yang tercatat hanya error API di server.
 
 ---

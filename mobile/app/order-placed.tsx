@@ -7,7 +7,7 @@ import { DetailSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { announce, useReducedMotion } from '@/lib/a11y';
+import { announce } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
 import {
   api,
@@ -24,21 +24,19 @@ import { formatDateTime, formatMoney } from '@/lib/format';
 import { expiredPaymentMessage } from '@/lib/order-helpers';
 import { isCancelled, isPaid, orderStage } from '@/lib/order-status';
 import { ripple } from '@/lib/ripple';
-import { COLORS } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Check, CircleAlert, Clock, Receipt } from 'lucide-react-native';
+import { CircleAlert, Receipt } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
 import { SafeAreaView } from '@/components/safe-area-view';
 
 const MISSING_PAYMENT_NOTICE =
   'Instruksi pembayaran belum tersedia. Buka pesananmu untuk melanjutkan pembayaran.';
 
 /**
- * The moment after "Bayar": a check, the order number, the total, a live countdown to the
+ * The moment after "Bayar": the order number, the total, a live countdown to the
  * payment deadline and the virtual account or QR code to pay with.
  *
  * It is not a <Screen>: that header's Back would return to a cart that has just been emptied.
@@ -49,7 +47,6 @@ export default function OrderPlacedScreen() {
   const { number, notice } = useLocalSearchParams<{ number: string; notice?: string }>();
   const router = useRouter();
   const { user } = useAuth();
-  const reduceMotion = useReducedMotion();
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -189,13 +186,6 @@ export default function OrderPlacedScreen() {
         : offline
           ? 'Selesaikan pembayaran sesuai instruksi di bawah'
           : 'Selesaikan pembayaran agar pesananmu segera diproses';
-  // The icon says what is true now: done, needs attention, or waiting for the buyer to pay.
-  const status: 'done' | 'alert' | 'waiting' =
-    paid || (offline && !missingPayment)
-      ? 'done'
-      : cancelled || missingPayment
-        ? 'alert'
-        : 'waiting';
 
   return (
     <SafeAreaView className="flex-1 bg-om-navy" edges={['top']}>
@@ -218,7 +208,7 @@ export default function OrderPlacedScreen() {
             onPress={goHome}
             android_ripple={ripple.onNavy}
             className="h-11 min-w-11 items-center justify-center px-3 active:opacity-70">
-            <Text maxFontSizeMultiplier={1.2} className="text-sm font-semibold text-white">
+            <Text maxFontSizeMultiplier={1.2} className="text-sm font-medium text-white">
               Selesai
             </Text>
           </Pressable>
@@ -258,36 +248,20 @@ export default function OrderPlacedScreen() {
         ) : (
           <>
             <ScrollView className="flex-1" contentContainerClassName="pb-4">
-              <View className="items-center bg-white px-6 pb-5 pt-6">
-                <Animated.View
-                  entering={reduceMotion ? undefined : FadeIn.duration(220)}
-                  className={cn(
-                    'size-14 items-center justify-center rounded-full',
-                    status === 'done' && 'bg-om-success-soft',
-                    status === 'alert' && 'bg-om-sale-soft',
-                    status === 'waiting' && 'bg-om-navy-soft'
-                  )}>
-                  {status === 'done' ? (
-                    <Icon as={Check} size={26} color={COLORS.success} />
-                  ) : status === 'alert' ? (
-                    <Icon as={CircleAlert} size={26} color={COLORS.saleText} />
-                  ) : (
-                    <Icon as={Clock} size={26} color={COLORS.navy} />
-                  )}
-                </Animated.View>
+              <View className="items-center bg-white px-6 py-6">
                 <Text
                   role="heading"
                   aria-level={2}
-                  className="mt-4 text-center text-xl font-medium text-foreground">
+                  className="text-center text-2xl font-semibold text-foreground">
                   {title}
                 </Text>
                 {subtitle ? (
-                  <Text className="mt-1 text-center text-sm text-muted-foreground">{subtitle}</Text>
+                  <Text className="mt-2 text-center text-sm text-muted-foreground">{subtitle}</Text>
                 ) : null}
               </View>
 
-              <View className="mx-4 mt-4 overflow-hidden rounded-xl border border-border bg-white">
-                <View className="gap-1 p-4">
+              <View className="mx-4 mt-4 overflow-hidden rounded-lg border border-border bg-white">
+                <View className="gap-2 p-4">
                   <View className="flex-row items-center justify-between py-1">
                     <Text className="text-sm text-muted-foreground">No. pesanan</Text>
                     <View className="flex-row items-center gap-2">
@@ -304,38 +278,27 @@ export default function OrderPlacedScreen() {
                     <Text className="text-sm text-muted-foreground">Total belanja</Text>
                     <Text
                       style={{ fontVariant: ['tabular-nums'] }}
-                      className="text-xl font-medium text-om-navy">
+                      className="text-xl font-semibold text-om-navy">
                       {formatMoney(order.amount, order.currency)}
                     </Text>
                   </View>
 
                   {showPayment && countdown ? (
-                    <View
-                      className={cn(
-                        'mt-2 rounded-lg px-3 py-2.5',
-                        countdown.urgent ? 'bg-om-sale-soft' : 'bg-om-surface'
-                      )}>
-                      <View className="flex-row items-center gap-2">
-                        <Icon
-                          as={Clock}
-                          size={16}
-                          className={
-                            countdown.urgent ? 'text-om-sale-text' : 'text-muted-foreground'
-                          }
-                        />
+                    <View className="py-1">
+                      <View className="flex-row items-center justify-between gap-3">
                         <Text
                           className={cn(
-                            'flex-1 text-sm font-medium',
+                            'text-sm',
                             countdown.urgent ? 'text-om-sale-text' : 'text-muted-foreground'
                           )}>
                           Bayar dalam
                         </Text>
-                        <Countdown state={countdown} size="lg" />
+                        <Countdown state={countdown} />
                       </View>
                       {payment?.expiry_date ? (
                         <Text
                           className={cn(
-                            'mt-1 text-xs',
+                            'mt-1 text-right text-xs',
                             countdown.urgent ? 'text-om-sale-text' : 'text-muted-foreground'
                           )}>
                           Batas bayar {formatDateTime(payment.expiry_date)}
@@ -346,52 +309,46 @@ export default function OrderPlacedScreen() {
                 </View>
 
                 {showPayment ? (
-                  <>
-                    <View className="border-t border-dashed border-border" />
-                    <View className="p-4">
-                      <Text
-                        role="heading"
-                        aria-level={3}
-                        className="mb-3 text-sm font-medium text-foreground">
-                        Instruksi pembayaran
-                      </Text>
-                      <PaymentPanel
-                        compact
-                        canRetry={order?.can_retry_payment ?? false}
-                        payment={payment}
-                        currency={order?.currency}
-                        onClosed={() => void checkAfterSheet()}
-                      />
-                    </View>
-                  </>
+                  <View className="border-t border-border p-4">
+                    <Text
+                      role="heading"
+                      aria-level={3}
+                      className="mb-3 text-sm font-medium text-foreground">
+                      Instruksi pembayaran
+                    </Text>
+                    <PaymentPanel
+                      compact
+                      canRetry={order?.can_retry_payment ?? false}
+                      payment={payment}
+                      currency={order?.currency}
+                      onClosed={() => void checkAfterSheet()}
+                    />
+                  </View>
                 ) : null}
 
                 {offline && order ? (
-                  <>
-                    <View className="border-t border-dashed border-border" />
-                    <View className="p-4">
-                      <Text
-                        role="heading"
-                        aria-level={3}
-                        className="mb-2 text-sm font-medium text-foreground">
-                        Pembayaran
-                      </Text>
-                      <Text
-                        selectable
-                        className={cn(
-                          'text-sm',
-                          offlineNote?.copyable ? 'text-foreground' : 'text-muted-foreground'
-                        )}>
-                        {offlineNote?.text ??
-                          'Pembayaran tidak dilakukan di aplikasi. Kami konfirmasi setelah pembayaran diterima.'}
-                      </Text>
-                      {offlineNote?.copyable ? (
-                        <View className="mt-2 items-start">
-                          <CopyButton value={offlineNote.text} label="Salin instruksi" />
-                        </View>
-                      ) : null}
-                    </View>
-                  </>
+                  <View className="border-t border-border p-4">
+                    <Text
+                      role="heading"
+                      aria-level={3}
+                      className="mb-2 text-sm font-medium text-foreground">
+                      Pembayaran
+                    </Text>
+                    <Text
+                      selectable
+                      className={cn(
+                        'text-sm',
+                        offlineNote?.copyable ? 'text-foreground' : 'text-muted-foreground'
+                      )}>
+                      {offlineNote?.text ??
+                        'Pembayaran tidak dilakukan di aplikasi. Kami konfirmasi setelah pembayaran diterima.'}
+                    </Text>
+                    {offlineNote?.copyable ? (
+                      <View className="mt-2 items-start">
+                        <CopyButton value={offlineNote.text} label="Salin instruksi" />
+                      </View>
+                    ) : null}
+                  </View>
                 ) : null}
               </View>
 
@@ -410,7 +367,7 @@ export default function OrderPlacedScreen() {
             </ScrollView>
 
             <StickyBar>
-              <Button onPress={openOrder} className="min-h-11 rounded-lg">
+              <Button onPress={openOrder}>
                 <Text className="font-medium">
                   {showPayment ? 'Lihat cara bayar' : 'Lihat pesanan'}
                 </Text>

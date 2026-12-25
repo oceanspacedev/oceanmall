@@ -21,7 +21,7 @@ import { toast } from '@/lib/toast';
 import { useRefresh } from '@/lib/use-refresh';
 import { cn } from '@/lib/utils';
 import { useFocusEffect, useRouter, useScrollToTop, type Href } from 'expo-router';
-import { ChevronRight, ShieldCheck, Store, Ticket, Trash2, X } from 'lucide-react-native';
+import { ChevronRight, Store, Ticket, Trash2, X } from 'lucide-react-native';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, View } from 'react-native';
 
@@ -300,8 +300,8 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
       <EmptyState
         layout={inTabs ? 'tab' : 'screen'}
         illustration="cart-empty"
-        title="Wah, keranjangmu kosong"
-        message="Yuk, isi dengan produk incaranmu dan nikmati promo hari ini."
+        title="Keranjangmu kosong"
+        message="Produk yang kamu tambahkan ke keranjang muncul di sini."
         actionLabel="Mulai belanja"
         // In the tab, Beranda is a sibling tab (navigate); on the stack page it is the screen
         // underneath (dismissTo pops to it instead of mounting a second tab navigator).
@@ -327,11 +327,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
           <View className="mt-2 bg-white">
             <View className="flex-row items-center gap-2 border-b border-border px-4 py-3">
               <Icon as={Store} size={16} className="text-om-navy" />
-              <Text className="flex-1 text-sm font-semibold">OceanMall Official</Text>
-              <View className="flex-row items-center gap-1 rounded-sm bg-om-navy-soft px-2 py-0.5">
-                <Icon as={ShieldCheck} size={12} className="text-om-navy" />
-                <Text className="text-xs font-semibold text-om-navy">Resmi</Text>
-              </View>
+              <Text className="flex-1 text-sm font-medium">OceanMall Official</Text>
             </View>
             {lines.map((line, index) => (
               <CartLineRow
@@ -351,10 +347,10 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
           {/* Promo code */}
           <View className="mt-2 bg-white px-4 py-3">
             {cart?.coupon_code ? (
-              <View className="flex-row items-center gap-3 rounded-md border border-dashed border-om-success bg-om-success-soft py-1.5 pl-3 pr-1">
-                <Icon as={Ticket} size={18} className="text-om-success" />
+              <View className="flex-row items-center gap-3 rounded-md bg-om-success-soft py-1 pl-3 pr-1">
+                <Icon as={Ticket} size={16} className="text-om-success" />
                 <View className="flex-1">
-                  <Text className="text-sm font-semibold text-om-success">
+                  <Text className="text-sm font-medium text-om-success">
                     Kode {cart.coupon_code} dipakai
                   </Text>
                   {discount > 0 ? (
@@ -378,7 +374,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
                 <Input
                   autoFocus
                   accessibilityLabel="Kode promo"
-                  placeholder="Masukkan kode promo"
+                  placeholder="Kode promo"
                   value={coupon}
                   onChangeText={(value) => {
                     setCoupon(value);
@@ -398,7 +394,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
                   loading={couponBusy}
                   disabled={coupon.trim() === '' || lineBusy !== null}
                   onPress={() => void applyCoupon()}>
-                  <Text className="font-semibold">Pakai</Text>
+                  <Text>Pakai</Text>
                 </Button>
               </View>
             ) : (
@@ -407,9 +403,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
                 onPress={() => setCouponOpen(true)}
                 android_ripple={ripple.row}
                 className="min-h-11 flex-row items-center gap-3 active:opacity-70">
-                <View className="size-9 items-center justify-center rounded-md bg-om-navy-soft">
-                  <Icon as={Ticket} size={18} className="text-om-navy" />
-                </View>
+                <Icon as={Ticket} size={16} className="text-om-navy" />
                 <Text className="flex-1 text-sm font-medium">Pakai kode promo</Text>
                 <Icon as={ChevronRight} size={16} className="text-muted-foreground" />
               </Pressable>
@@ -419,9 +413,6 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
 
           {/* Summary */}
           <View className="mt-2 bg-white px-4 py-3">
-            <Text role="heading" aria-level={2} className="mb-1 text-sm font-semibold">
-              Ringkasan belanja
-            </Text>
             <SummaryRow
               label={`Total harga (${count} barang)`}
               value={formatMoney(totals?.subtotal, cart?.currency)}
@@ -444,29 +435,26 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
 
         <StickyBar safeBottom={!inTabs}>
           {short ? (
-            <Text accessibilityLiveRegion="polite" className="mb-2 text-xs text-destructive">
+            <Text accessibilityLiveRegion="polite" className="mb-2 text-xs text-om-sale-text">
               Ada barang yang stoknya tidak cukup. Ubah jumlahnya atau hapus untuk melanjutkan.
             </Text>
           ) : null}
           <View className="flex-row items-center gap-3">
             <View className="min-w-0 flex-1">
-              <Text className="text-xs text-muted-foreground">Total harga</Text>
+              <Text className="text-xs text-muted-foreground">Total</Text>
               {/* Shrinks rather than truncating at a large system font size on a 360dp screen. */}
               <Text
                 className="text-xl font-semibold text-om-navy"
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.7}
-                maxFontSizeMultiplier={1.3}>
+                maxFontSizeMultiplier={1.3}
+                style={{ fontVariant: ['tabular-nums'] }}>
                 {formatMoney(totals?.total, cart?.currency)}
               </Text>
             </View>
-            <Button
-              onPress={checkout}
-              loading={updating}
-              disabled={short}
-              className="min-h-11 rounded-md px-5">
-              <Text className="text-sm font-medium" maxFontSizeMultiplier={1.2}>
+            <Button onPress={checkout} loading={updating} disabled={short} className="px-5">
+              <Text maxFontSizeMultiplier={1.2}>
                 {user ? `Checkout (${count})` : 'Masuk & checkout'}
               </Text>
             </Button>
@@ -511,7 +499,7 @@ function CartLineRow({
   return (
     <View
       className={cn(
-        'flex-row gap-3 px-4 py-3.5',
+        'flex-row gap-3 px-4 py-4',
         divided && 'border-b border-border',
         busy && 'opacity-50'
       )}>
@@ -519,16 +507,11 @@ function CartLineRow({
       <View className="min-w-0 flex-1">
         <LineName name={line.name} href={href} onOpen={onOpen} />
         {line.variant ? (
-          <View className="mt-1 self-start rounded-sm bg-om-surface px-2 py-0.5">
-            <Text className="text-xs text-muted-foreground">{line.variant}</Text>
-          </View>
+          <Text className="mt-1 text-xs text-muted-foreground">{line.variant}</Text>
         ) : null}
-        <Text className="mt-1.5 text-base font-semibold text-foreground">
-          {formatMoney(line.unit_price, currency)}
-        </Text>
         {shortage ? (
           <View className="mt-1 flex-row flex-wrap items-center gap-x-3">
-            <Text className="text-xs font-medium text-destructive">{shortage}</Text>
+            <Text className="text-xs font-medium text-om-sale-text">{shortage}</Text>
             {stockLeft > 0 ? (
               <Pressable
                 accessibilityRole="button"
@@ -537,12 +520,18 @@ function CartLineRow({
                 hitSlop={8}
                 onPress={() => onQty(stockLeft)}
                 className="min-h-9 justify-center active:opacity-60">
-                <Text className="text-xs font-semibold text-om-navy">Ubah jadi {stockLeft}</Text>
+                <Text className="text-xs font-medium text-om-navy">Ubah jadi {stockLeft}</Text>
               </Pressable>
             ) : null}
           </View>
         ) : null}
-        <View className="mt-1 flex-row items-center justify-end gap-1">
+        <View className="mt-2 flex-row items-center gap-1">
+          <Text
+            numberOfLines={1}
+            style={{ fontVariant: ['tabular-nums'] }}
+            className="min-w-0 flex-1 text-sm font-semibold text-om-navy">
+            {formatMoney(line.unit_price, currency)}
+          </Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Hapus ${line.name} dari keranjang`}
@@ -550,7 +539,7 @@ function CartLineRow({
             onPress={onRemove}
             android_ripple={ripple.icon}
             className="h-11 w-11 items-center justify-center active:opacity-70">
-            <Icon as={Trash2} size={18} className="text-muted-foreground" />
+            <Icon as={Trash2} size={16} className="text-muted-foreground" />
           </Pressable>
           <QtyStepper
             size="sm"
@@ -562,7 +551,9 @@ function CartLineRow({
           />
         </View>
         {line.quantity > 1 ? (
-          <Text className="mt-1 self-end text-xs text-muted-foreground">
+          <Text
+            style={{ fontVariant: ['tabular-nums'] }}
+            className="mt-1 text-right text-xs text-muted-foreground">
             Subtotal {formatMoney(line.unit_price * line.quantity, currency)}
           </Text>
         ) : null}

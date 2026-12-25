@@ -10,13 +10,11 @@ use App\Shipping\ShipmentMetadata;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
-use Shopper\Core\Models\OrderRefund;
 
 /**
  * Shared portable finance, COGS, PPN 11%, promo ROI, and settlement calculator
@@ -36,7 +34,7 @@ final class FinanceReportService
     public function profitAndMargin(CarbonInterface $from, CarbonInterface $to): array
     {
         $orders = $this->paidOrdersInRange($from, $to);
-        $refundsByOrder = self::refundsByOrder($orders->pluck('id')->all());
+        $refundsByOrder = OrderRefunds::byOrder($orders->pluck('id')->all());
         $freightByOrder = self::parcelFreightByOrder($orders->pluck('id')->all());
         $unitsSold = self::unitsSold($orders);
 
@@ -121,7 +119,7 @@ final class FinanceReportService
     public function ppnReport(CarbonInterface $from, CarbonInterface $to): array
     {
         $orders = $this->paidOrdersInRange($from, $to);
-        $refundsByOrder = self::refundsByOrder($orders->pluck('id')->all());
+        $refundsByOrder = OrderRefunds::byOrder($orders->pluck('id')->all());
 
         $summary = ['orders' => 0, 'taxable_total' => 0, 'dpp' => 0, 'ppn' => 0];
         $rows = [];
@@ -159,7 +157,7 @@ final class FinanceReportService
     public function promoRoi(CarbonInterface $from, CarbonInterface $to): array
     {
         $orders = $this->paidOrdersInRange($from, $to, onlyDiscounted: true);
-        $refundsByOrder = self::refundsByOrder($orders->pluck('id')->all());
+        $refundsByOrder = OrderRefunds::byOrder($orders->pluck('id')->all());
         $freightByOrder = self::parcelFreightByOrder($orders->pluck('id')->all());
         $unitsSold = self::unitsSold($orders);
         $discounts = Discount::query()
@@ -298,7 +296,7 @@ final class FinanceReportService
      * Cost of the goods an order sold, from the items' cost snapshot: only
      * the units that did not come back into stock (unitsSold()).
      *
-     * @param  array<string, int>|null  $unitsSold  units sold per "type:id", loaded when null
+     * @param  array<string, int>|null  $unitsSold  units sold per product (DeliveredUnits::key()), loaded when null
      */
     public static function costOfGoods(Order $order, ?array $unitsSold = null): int
     {
@@ -308,7 +306,7 @@ final class FinanceReportService
         // the lowest line id first (the ledger names the product, not the line).
         $cogs = 0;
         foreach ($order->items->sortBy('id') as $item) {
-            $key = $item->product_type.':'.$item->product_id;
+            $key = DeliveredUnits::itemKey($item);
             $units = min((int) $item->quantity, max(0, $unitsSold[$key] ?? 0));
             $unitsSold[$key] = ($unitsSold[$key] ?? 0) - $units;
             $cogs += (int) ($item->unit_cost_amount ?? 0) * $units;
@@ -350,7 +348,7 @@ final class FinanceReportService
             }
 
             foreach ($order->items as $item) {
-                $key = $item->product_type.':'.$item->product_id;
+                $key = DeliveredUnits::itemKey($item);
                 $sold[$order->id][$key] = ($sold[$order->id][$key] ?? 0) + (int) $item->quantity;
             }
         }
@@ -364,11 +362,9 @@ final class FinanceReportService
                 ->toBase()
                 ->get()
                 ->each(static function (object $row) use (&$sold, $cancelled): void {
-                    $key = $row->stockable_type.':'.$row->stockable_id;
+                    $key = DeliveredUnits::key((string) $row->stockable_type, (int) $row->stockable_id);
                     $id = (int) $row->reference_id;
-                    $sold[$id][$key] = isset($cancelled[$id])
-                        ? -(int) $row->quantity
-                        : ($sold[$id][$key] ?? 0) - (int) $row->returned;
+                    $sold[$id][$key] = ($sold[$id][$key] ?? 0) - (int) (isset($cancelled[$id]) ? $row->quantity : $row->returned);
                 });
         }
 
@@ -395,35 +391,6 @@ final class FinanceReportService
             })
             ->orderByDesc('id')
             ->get();
-    }
-
-    /**
-     * @param  list<int>  $orderIds
-     * @return array<int, int>
-     */
-    public static function refundsByOrder(array $orderIds): array
-    {
-        if ($orderIds === []) {
-            return [];
-        }
-
-        $out = [];
-        foreach (array_chunk(array_values(array_unique($orderIds)), 1000) as $chunk) {
-            $rows = OrderRefund::query()
-                ->whereIn('order_id', $chunk)
-                // Money actually returned, the rule RecordOrderRefund uses: a ticket
-                // still awaiting processing is not a refund yet.
-                ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
-                ->selectRaw('order_id, SUM(amount) as total_refund')
-                ->groupBy('order_id')
-                ->pluck('total_refund', 'order_id');
-
-            foreach ($rows as $oid => $total) {
-                $out[(int) $oid] = (int) $total;
-            }
-        }
-
-        return $out;
     }
 
     /**

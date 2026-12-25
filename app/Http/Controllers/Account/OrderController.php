@@ -22,18 +22,17 @@ use App\Shipping\ShippingCapabilities;
 use App\Support\CarrierLogos;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\OrderPaymentType;
+use App\Support\OrderRefunds;
 use App\Support\OrderTotals;
 use App\Support\RequestText;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
-use Shopper\Core\Models\OrderRefund;
 
 final class OrderController extends Controller
 {
@@ -228,10 +227,7 @@ final class OrderController extends Controller
             ->values()
             ->all();
 
-        $refundedTotal = (int) OrderRefund::query()
-            ->where('order_id', $order->id)
-            ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
-            ->sum('amount');
+        $refundedTotal = OrderRefunds::shownTo($order);
 
         self::forCustomer($order);
 

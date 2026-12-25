@@ -11,6 +11,7 @@ use App\Models\PaymentDispute;
 use App\Models\User;
 use App\Payment\Drivers\ConfirmFirstStripeDriver;
 use App\Payment\PaymentActions;
+use App\Support\OrderRefunds;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Core\Enum\OrderRefundStatus;
@@ -80,10 +81,7 @@ final class RecordOrderRefund
                 throw new RuntimeException('Pesanan belum dibayar sehingga tidak ada dana yang bisa direfund.');
             }
 
-            $alreadyRefunded = (int) OrderRefund::query()
-                ->where('order_id', $lockedOrder->id)
-                ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
-                ->sum('amount');
+            $alreadyRefunded = OrderRefunds::of($lockedOrder);
 
             if ($dispute === null && ($alreadyRefunded + $amount) > (int) $lockedOrder->price_amount) {
                 throw new RuntimeException(sprintf(
@@ -181,7 +179,8 @@ final class RecordOrderRefund
             ]);
             $refund->save();
 
-            if ($dispute === null || in_array($lockedOrder->payment_status, [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded], true)) {
+            // The order keeps the payment it holds when only the extra money goes back.
+            if ($dispute === null) {
                 $newTotal = $alreadyRefunded + $amount;
                 $newPaymentStatus = $newTotal >= (int) $lockedOrder->price_amount
                     ? PaymentStatus::Refunded

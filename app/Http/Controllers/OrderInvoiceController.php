@@ -11,6 +11,7 @@ use App\Models\OrderShipment;
 use App\Models\User;
 use App\Shipping\ShipmentMetadata;
 use App\Support\OrderDocumentPdf;
+use App\Support\OrderRefunds;
 use App\Support\StoreSettings;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -18,10 +19,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
-use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
-use Shopper\Core\Models\OrderRefund;
 
 /**
  * Renders the printable HTML/PDF-ready A4 commercial / tax invoice for an order.
@@ -141,11 +140,7 @@ final class OrderInvoiceController extends Controller
                     ->sum('cost')
                 : 0);
         $shippingAmount = (int) ($order->shippingOption?->price ?? ($shipmentsCost > 0 ? $shipmentsCost : max(0, (int) $order->price_amount - $itemsSubtotal + $discountAmount)));
-        $refundedTotal = (int) OrderRefund::query()
-            ->where('order_id', $order->id)
-            ->where('status', '!=', OrderRefundStatus::Rejected->value)
-            ->where('status', '!=', OrderRefundStatus::Cancelled->value)
-            ->sum('amount');
+        $refundedTotal = OrderRefunds::shownTo($order);
 
         $settings = resolve(StoreSettings::class)->many([
             'is_pkp',

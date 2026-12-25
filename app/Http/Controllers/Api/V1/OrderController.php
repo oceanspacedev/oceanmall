@@ -29,6 +29,7 @@ use App\Shipping\ShippingCapabilities;
 use App\Support\CarrierLogos;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\OrderPaymentType;
+use App\Support\OrderRefunds;
 use App\Support\OrderTotals;
 use App\Support\StorageDisk;
 use Illuminate\Database\Eloquent\Builder;
@@ -38,12 +39,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
-use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
-use Shopper\Core\Models\OrderRefund;
 use Shopper\Core\Models\Review;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -262,10 +261,7 @@ final class OrderController extends Controller
                 ->all()
             : [];
 
-        $refundedTotal = (int) OrderRefund::query()
-            ->where('order_id', $order->id)
-            ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
-            ->sum('amount');
+        $refundedTotal = OrderRefunds::shownTo($order);
 
         $proofs = OrderPaymentProof::query()
             ->where('order_id', $order->id)

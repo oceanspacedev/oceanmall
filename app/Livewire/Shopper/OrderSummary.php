@@ -7,6 +7,7 @@ namespace App\Livewire\Shopper;
 use App\Models\OrderShipment;
 use App\Shipping\ShipmentMetadata;
 use App\Support\FinanceReportService;
+use App\Support\OrderRefunds;
 use App\Support\OrderTotalSplit;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
@@ -36,7 +37,7 @@ class OrderSummary extends BaseOrderSummary
             : $itemsNet;
         $itemsQty = (int) $this->order->items->sum('quantity');
         $total = (int) ($this->order->price_amount ?? $itemsNet);
-        $refundedTotal = FinanceReportService::refundsByOrder([$this->order->id])[$this->order->id] ?? 0;
+        $refundedTotal = OrderRefunds::of($this->order);
         $parcelFreight = ShipmentMetadata::freight(
             OrderShipment::query()->where('order_id', $this->order->id)->get(['id', 'status', 'cost', 'metadata']),
         );

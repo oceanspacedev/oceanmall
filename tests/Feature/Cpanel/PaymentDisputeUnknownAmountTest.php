@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Cpanel;
 
+use App\Actions\Orders\RecordOrderRefund;
 use App\Livewire\Shopper\OrderFinanceOpsPanel;
 use App\Livewire\Shopper\Pages\PaymentDisputes;
 use App\Models\PaymentDispute;
 use App\Models\User;
+use App\Support\OrderRefunds;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -64,7 +66,7 @@ final class PaymentDisputeUnknownAmountTest extends TestCase
             ->call('resolveDisputeRefund', $dispute->id)
             ->assertHasNoErrors();
 
-        $this->assertRefunded($order, $dispute, 40000, PaymentStatus::PartiallyRefunded);
+        $this->assertRefunded($order, $dispute, 40000);
         $this->assertSame($amount, $dispute->fresh()->amount, 'The dispute keeps what the provider reported.');
     }
 
@@ -82,7 +84,7 @@ final class PaymentDisputeUnknownAmountTest extends TestCase
             ->call('resolveDisputeRefund', $dispute->id)
             ->assertHasNoErrors();
 
-        $this->assertRefunded($order, $dispute, 150000, PaymentStatus::Refunded);
+        $this->assertRefunded($order, $dispute, 150000);
     }
 
     #[DataProvider('unknownAmounts')]
@@ -106,7 +108,7 @@ final class PaymentDisputeUnknownAmountTest extends TestCase
             ->callMountedAction()
             ->assertHasNoFormErrors();
 
-        $this->assertRefunded($order, $dispute, 40000, PaymentStatus::PartiallyRefunded);
+        $this->assertRefunded($order, $dispute, 40000);
         $this->assertSame($amount, $dispute->fresh()->amount, 'The dispute keeps what the provider reported.');
     }
 
@@ -122,7 +124,7 @@ final class PaymentDisputeUnknownAmountTest extends TestCase
             ->callTableAction('resolveRefundAction', $dispute, data: ['amount' => 1, 'reference' => 'TRF-1', 'notes' => 'Cek mutasi'])
             ->assertHasNoTableActionErrors();
 
-        $this->assertRefunded($order, $dispute, 150000, PaymentStatus::Refunded);
+        $this->assertRefunded($order, $dispute, 150000);
     }
 
     public function test_queue_has_no_endpoint_that_refunds_the_order_total(): void
@@ -148,13 +150,19 @@ final class PaymentDisputeUnknownAmountTest extends TestCase
         $this->assertSame($amount, $dispute->fresh()->amount);
     }
 
-    private function assertRefunded(Order $order, PaymentDispute $dispute, int $amount, PaymentStatus $status): void
+    private function assertRefunded(Order $order, PaymentDispute $dispute, int $amount): void
     {
         $refunds = OrderRefund::query()->where('order_id', $order->id)->get();
         $this->assertCount(1, $refunds);
         $this->assertSame($amount, (int) $refunds->first()->amount);
         $this->assertSame($dispute->id, (int) $refunds->first()->payment_dispute_id);
-        $this->assertSame($status, $order->fresh()->payment_status);
+        // The second payment went back; the order keeps the one it holds, and
+        // that one can still be refunded in full.
+        $this->assertSame(PaymentStatus::Paid, $order->fresh()->payment_status);
+        $this->assertSame(0, OrderRefunds::of($order));
+        resolve(RecordOrderRefund::class)->handle($order, 150000, 'Barang diretur', User::factory()->create());
+        $this->assertSame(PaymentStatus::Refunded, $order->fresh()->payment_status);
+        $this->assertSame(150000, OrderRefunds::of($order));
         $this->assertSame(PaymentDispute::STATUS_RESOLVED_REFUNDED, $dispute->fresh()->status);
     }
 

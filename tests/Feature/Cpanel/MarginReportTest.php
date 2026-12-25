@@ -151,6 +151,10 @@ final class MarginReportTest extends TestCase
         $row = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now())['rows'][0];
         $this->assertSame([30000, 70000], [$row['cogs'], $row['gross_profit']], 'One of the two units stayed sold.');
         $this->assertSame(30000, FinanceReportService::costOfGoods($order->fresh()));
+
+        // The line may name the product by its class, the stock history by its alias.
+        $order->items()->first()->update(['product_type' => Product::class]);
+        $this->assertSame(30000, FinanceReportService::costOfGoods($order->fresh()));
     }
 
     /**

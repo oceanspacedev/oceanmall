@@ -13,6 +13,7 @@ use App\Models\OrderPaymentProof;
 use App\Models\OrderReturnRequest;
 use App\Models\PaymentDispute;
 use App\Models\User;
+use App\Support\OrderRefunds;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -27,7 +28,6 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use RuntimeException;
-use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
 use Throwable;
@@ -307,10 +307,7 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
 
     private function refundedTotal(): int
     {
-        return (int) OrderRefund::query()
-            ->where('order_id', $this->order->id)
-            ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
-            ->sum('amount');
+        return OrderRefunds::of($this->order);
     }
 
     private function actor(): User

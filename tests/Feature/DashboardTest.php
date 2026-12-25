@@ -62,4 +62,54 @@ class DashboardTest extends TestCase
         $this->assertTrue($listed[$cod->id]['is_cod']);
         $this->assertFalse($listed[$transfer->id]['is_cod']);
     }
+
+    /** A gateway order still waits for its payment after its method's metadata was edited to COD. */
+    public function test_a_gateway_order_never_reads_as_cash_on_delivery(): void
+    {
+        $user = User::factory()->create();
+        $order = Order::factory()->create([
+            'customer_id' => $user->id,
+            'currency_code' => 'IDR',
+            'status' => OrderStatus::New,
+            'payment_status' => PaymentStatus::Pending,
+            'shipping_status' => ShippingStatus::Unfulfilled,
+            'payment_method_id' => PaymentMethod::query()->create(['title' => 'Kartu', 'slug' => 'kartu', 'driver' => 'stripe', 'is_enabled' => true, 'metadata' => json_encode(['payment_type' => 'cod'])])->id,
+            'metadata' => json_encode(['payment' => ['driver' => 'stripe']]),
+        ]);
+
+        $this->actingAs($user);
+        $recent = collect($this->get(route('dashboard'))->assertOk()->inertiaProps('recentOrders'))->keyBy('id');
+        $this->assertFalse($recent[$order->id]['is_cod']);
+
+        Sanctum::actingAs($user);
+        $listed = collect($this->getJson('/api/v1/orders')->assertOk()->json('data'))->keyBy('id');
+        $this->assertFalse($listed[$order->id]['is_cod']);
+    }
+
+    /** Staff can archive a cancelled order: its status then no longer says it was cancelled. */
+    public function test_an_archived_order_still_says_it_was_cancelled(): void
+    {
+        $user = User::factory()->create();
+        $archived = fn (bool $cancelled): Order => Order::factory()->create([
+            'customer_id' => $user->id,
+            'currency_code' => 'IDR',
+            'status' => OrderStatus::Archived,
+            'payment_status' => PaymentStatus::PartiallyRefunded,
+            'shipping_status' => ShippingStatus::Unfulfilled,
+            'cancelled_at' => $cancelled ? now() : null,
+        ]);
+        $cancelled = $archived(true);
+        $kept = $archived(false);
+
+        $this->actingAs($user);
+        $recent = collect($this->get(route('dashboard'))->assertOk()->inertiaProps('recentOrders'))->keyBy('id');
+        $web = collect($this->get(route('account.orders'))->assertOk()->inertiaProps('orders')['data'])->keyBy('id');
+        Sanctum::actingAs($user);
+        $app = collect($this->getJson('/api/v1/orders')->assertOk()->json('data'))->keyBy('id');
+
+        foreach ([$recent, $web, $app] as $list) {
+            $this->assertNotNull($list[$cancelled->id]['cancelled_at']);
+            $this->assertNull($list[$kept->id]['cancelled_at']);
+        }
+    }
 }

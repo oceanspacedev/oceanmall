@@ -834,6 +834,8 @@ export type OrderSummary = {
   status: string;
   payment_status: string;
   shipping_status?: string;
+  /** Kept when staff archive a cancelled order; absent on servers before it. */
+  cancelled_at?: string | null;
   amount: number;
   currency?: string;
   created_at?: string | null;

@@ -1533,7 +1533,7 @@ const steps = [
                                             class="flex items-baseline justify-between gap-3"
                                         >
                                             <span
-                                                class="truncate text-sm font-medium text-foreground"
+                                                class="min-w-0 text-sm font-medium break-words text-foreground"
                                                 >{{
                                                     formatCourierTitle(option)
                                                 }}</span
@@ -1552,7 +1552,7 @@ const steps = [
                                             class="flex min-h-5 items-center justify-between gap-3"
                                         >
                                             <span
-                                                class="truncate text-xs text-muted-foreground"
+                                                class="min-w-0 text-xs break-words text-muted-foreground"
                                                 >{{
                                                     courierDetail(option)
                                                 }}</span
@@ -1930,7 +1930,7 @@ const steps = [
                                 </div>
                                 <div class="flex min-w-0 flex-1 flex-col gap-1">
                                     <p
-                                        class="line-clamp-2 text-sm font-medium text-foreground"
+                                        class="text-sm font-medium break-words text-foreground"
                                     >
                                         {{ lineName(line) }}
                                     </p>

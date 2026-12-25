@@ -211,7 +211,7 @@ function rateCodStatus(option: DeliveryOption): boolean | null {
                                 class="flex items-baseline justify-between gap-3"
                             >
                                 <span
-                                    class="truncate text-sm font-medium text-foreground"
+                                    class="min-w-0 text-sm font-medium break-words text-foreground"
                                 >
                                     {{ formatCourierTitle(option) }}
                                 </span>
@@ -226,7 +226,9 @@ function rateCodStatus(option: DeliveryOption): boolean | null {
                             <div
                                 class="flex min-h-5 items-center justify-between gap-3"
                             >
-                                <span class="truncate text-xs text-muted-foreground">
+                                <span
+                                    class="min-w-0 text-xs break-words text-muted-foreground"
+                                >
                                     {{ courierDetail(option) }}
                                 </span>
                                 <Badge

@@ -196,7 +196,6 @@ export function PaymentPanel({
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.7}
-            maxFontSizeMultiplier={1.3}
             style={{ fontVariant: ['tabular-nums'] }}
             className="mt-1 text-xl font-semibold text-om-navy">
             {formatMoney(payment.amount, currency)}

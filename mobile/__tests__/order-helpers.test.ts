@@ -133,6 +133,15 @@ describe('order-status: the word matches the tab the order is in', () => {
     assert.equal(orderStage({ ...refunded, status: 'cancelled' }).label, 'Dibatalkan');
     assert.equal(orderStage({ ...placed, payment_status: 'voided' }).label, 'Dibatalkan');
   });
+
+  it('still says "Dibatalkan" once staff archived a cancelled order', () => {
+    const archived = { ...placed, status: 'archived', payment_status: 'partially_refunded' };
+    assert.equal(
+      orderStage({ ...archived, cancelled_at: '2026-12-25T10:00:00+07:00' }).label,
+      'Dibatalkan'
+    );
+    assert.equal(orderStage({ ...archived, cancelled_at: null }).label, 'Diproses');
+  });
 });
 
 describe('order-status: a partly refunded order', () => {

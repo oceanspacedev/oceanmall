@@ -229,7 +229,6 @@ export default function AccountScreen() {
                       <View className="absolute -right-3 -top-2 min-w-5 items-center rounded-full border border-white bg-om-navy px-1">
                         <Text
                           className="text-2xs font-medium text-white"
-                          maxFontSizeMultiplier={1.2}
                           style={{ fontVariant: ['tabular-nums'] }}>
                           {count > 99 ? '99+' : count}
                         </Text>

@@ -160,6 +160,8 @@ function Button({
         disabled={isDisabled}
         accessibilityLabel={a11y.accessibilityLabel}
         accessibilityState={a11y.accessibilityState}
+        // 36dp tall, 44dp to touch.
+        hitSlop={size === 'sm' ? { top: 4, bottom: 4 } : undefined}
         {...props}>
         {loading ? (
           <>

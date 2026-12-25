@@ -20,7 +20,13 @@ export const ORDER_TABS: { key: OrderTab | 'all'; label: string }[] = [
 
 type StageInput = Pick<
   OrderSummary,
-  'status' | 'payment_status' | 'shipping_status' | 'payment_driver' | 'awaiting_pickup' | 'is_cod'
+  | 'status'
+  | 'payment_status'
+  | 'shipping_status'
+  | 'cancelled_at'
+  | 'payment_driver'
+  | 'awaiting_pickup'
+  | 'is_cod'
 > & {
   /** Present on the detail payload; the list payload has none. */
   shipments?: {
@@ -49,9 +55,17 @@ const CLOSED_PAYMENTS = ['voided', 'refunded'];
 const SHIPPED_SHIPMENT = /labeled|picked_up|shipped|in_transit|delivered/;
 const MOVING_SHIPMENT = /picked_up|shipped|in_transit|delivered/;
 
-export function isCancelled(order: Pick<OrderSummary, 'status' | 'payment_status'>): boolean {
+export function isCancelled(
+  order: Pick<OrderSummary, 'status' | 'payment_status' | 'cancelled_at'>
+): boolean {
+  return wasCancelled(order) || CLOSED_PAYMENTS.includes(order.payment_status);
+}
+
+/** Cancelled, archived by staff since or not. */
+function wasCancelled(order: Pick<OrderSummary, 'status' | 'cancelled_at'>): boolean {
   return (
-    CANCELLED_STATUSES.includes(order.status) || CLOSED_PAYMENTS.includes(order.payment_status)
+    CANCELLED_STATUSES.includes(order.status) ||
+    (order.status === 'archived' && Boolean(order.cancelled_at))
   );
 }
 
@@ -94,7 +108,7 @@ function waitsForPickup(order: StageInput): boolean {
 /** One customer-facing stage per order, mirroring the API's order tabs. */
 export function orderStage(order: StageInput): OrderStage {
   // Money back without a cancellation, as after a return: it was not cancelled, but its tab is.
-  if (order.payment_status === 'refunded' && !CANCELLED_STATUSES.includes(order.status)) {
+  if (order.payment_status === 'refunded' && !wasCancelled(order)) {
     return {
       key: 'cancelled',
       label: 'Dana dikembalikan',

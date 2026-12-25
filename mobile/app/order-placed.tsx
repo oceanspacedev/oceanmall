@@ -22,7 +22,7 @@ import {
 import { useCountdown, usePolling } from '@/lib/countdown';
 import { formatDateTime, formatMoney } from '@/lib/format';
 import { expiredPaymentMessage } from '@/lib/order-helpers';
-import { isCancelled, isPaid } from '@/lib/order-status';
+import { isCancelled, isPaid, orderStage } from '@/lib/order-status';
 import { ripple } from '@/lib/ripple';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -133,8 +133,8 @@ export default function OrderPlacedScreen() {
   const countdown = useCountdown(payment?.expiry_date, () => void load());
   const paid = order ? isPaid(order) : false;
   const expired = countdown?.expired ?? false;
-  // From the payment itself, not the stage: a COD order is unpaid and already being prepared.
-  const unpaid = order ? !isPaid(order) && !isCancelled(order) : false;
+  // A COD order is unpaid too, though its stage already says "Diproses".
+  const unpaid = order ? orderStage({ ...order, is_cod: false }).key === 'unpaid' : false;
 
   // Paying from a banking app and coming back flips this screen to "Pembayaran diterima".
   usePolling(

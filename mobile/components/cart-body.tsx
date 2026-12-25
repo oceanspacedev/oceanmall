@@ -413,6 +413,9 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
 
           {/* Summary */}
           <View className="mt-2 bg-white px-4 py-3">
+            <Text role="heading" aria-level={2} className="absolute h-px w-px opacity-0">
+              Ringkasan belanja
+            </Text>
             <SummaryRow
               label={`Total harga (${count} barang)`}
               value={formatMoney(totals?.subtotal, cart?.currency)}
@@ -509,6 +512,11 @@ function CartLineRow({
         {line.variant ? (
           <Text className="mt-1 text-xs text-muted-foreground">{line.variant}</Text>
         ) : null}
+        <Text
+          style={{ fontVariant: ['tabular-nums'] }}
+          className="mt-1 text-sm font-semibold text-om-navy">
+          {formatMoney(line.unit_price, currency)}
+        </Text>
         {shortage ? (
           <View className="mt-1 flex-row flex-wrap items-center gap-x-3">
             <Text className="text-xs font-medium text-om-sale-text">{shortage}</Text>
@@ -525,13 +533,7 @@ function CartLineRow({
             ) : null}
           </View>
         ) : null}
-        <View className="mt-2 flex-row items-center gap-1">
-          <Text
-            numberOfLines={1}
-            style={{ fontVariant: ['tabular-nums'] }}
-            className="min-w-0 flex-1 text-sm font-semibold text-om-navy">
-            {formatMoney(line.unit_price, currency)}
-          </Text>
+        <View className="mt-1 flex-row items-center justify-end gap-1">
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Hapus ${line.name} dari keranjang`}

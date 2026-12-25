@@ -560,6 +560,7 @@ final class OrderController extends Controller
     {
         $first = $order->items->first();
         $presenter = resolve(CustomerCatalogPresenter::class);
+        $paymentDriver ??= resolve(PaymentActions::class)->driverCode($order);
 
         return [
             'id' => $order->id,
@@ -572,6 +573,8 @@ final class OrderController extends Controller
             'amount' => (int) $order->price_amount,
             'currency' => $order->currency_code,
             'created_at' => optional($order->created_at)?->toIso8601String(),
+            // Kept when staff archive a cancelled order, whose status then no longer says so.
+            'cancelled_at' => $order->cancelled_at?->toIso8601String(),
             'item_count' => (int) $order->items->sum('quantity'),
             'line_count' => $order->items->count(),
             'first_item' => $first ? [
@@ -581,9 +584,9 @@ final class OrderController extends Controller
             ] : null,
             'payment_method' => $order->paymentMethod?->title,
             // As in the order tabs: cash on delivery is never "Belum bayar".
-            'is_cod' => $order->paymentMethod !== null && OrderPaymentType::methodIsCod($order->paymentMethod),
+            'is_cod' => OrderPaymentType::isCod($order, $paymentDriver),
             // The driver the order pays through, not its method's current one.
-            'payment_driver' => $paymentDriver ?? resolve(PaymentActions::class)->driverCode($order),
+            'payment_driver' => $paymentDriver,
         ];
     }
 

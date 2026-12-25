@@ -1560,13 +1560,9 @@ export default function CheckoutScreen() {
   );
 }
 
-/** Service and delivery estimate; a rate without an estimate shows only its service. */
+/** Service and delivery estimate; a rate without an estimate says so. */
 function courierSubtitle(rate: ShippingRate): string {
-  const estimate =
-    rate.estimated_days === null || rate.estimated_days === undefined || rate.estimated_days === ''
-      ? null
-      : etaLabel(rate.estimated_days);
-  return [rate.service_name, estimate].filter(Boolean).join(' · ');
+  return [rate.service_name, etaLabel(rate.estimated_days)].filter(Boolean).join(' · ');
 }
 
 /** Two courier-shaped placeholders, shown while the quotes for a new address are fetched. */

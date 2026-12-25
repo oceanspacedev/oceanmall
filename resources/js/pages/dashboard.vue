@@ -28,6 +28,7 @@ type RecentOrder = {
     /** Every parcel is booked and waits for its courier. */
     awaiting_pickup: boolean;
     is_cod: boolean;
+    cancelled_at: string | null;
     created_at: string | null;
 };
 

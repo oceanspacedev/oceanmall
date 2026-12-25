@@ -17,12 +17,13 @@ use Shopper\Core\Models\PaymentMethod;
  */
 final class OrderPaymentType
 {
-    public static function isCod(Order $order): bool
+    /** @param  string|null  $driver  The order's driver when a list resolved them all at once */
+    public static function isCod(Order $order, ?string $driver = null): bool
     {
         // Only orders owned by Shopper's manual driver can be cash on
         // delivery: a gateway order whose payment method carries stale
         // payment_type=cod metadata must never ship unpaid or remit by hand.
-        if (resolve(PaymentActions::class)->driverCode($order) !== 'manual') {
+        if (($driver ?? resolve(PaymentActions::class)->driverCode($order)) !== 'manual') {
             return false;
         }
 

@@ -11,6 +11,8 @@ import type { BadgeVariants } from '@/components/ui/badge';
 const props = defineProps<{
     order: {
         status: string;
+        /** Kept when staff archive a cancelled order, whose status then no longer says so. */
+        cancelled_at?: string | null;
         payment_status: string;
         shipping_status?: string | null;
         /** Every parcel is booked and waits for its courier. */
@@ -27,7 +29,11 @@ const PAID = ['paid', 'partially_refunded'];
 const stage = computed<Stage>(() => {
     const order = props.order;
 
-    if (order.status === 'cancelled' || order.payment_status === 'voided') {
+    if (
+        order.status === 'cancelled' ||
+        (order.status === 'archived' && order.cancelled_at) ||
+        order.payment_status === 'voided'
+    ) {
         return { label: 'Dibatalkan', variant: 'secondary' };
     }
 

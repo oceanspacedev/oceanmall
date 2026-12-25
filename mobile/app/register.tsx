@@ -322,8 +322,10 @@ export default function RegisterScreen() {
             submitBehavior="submit"
             onSubmitEditing={() => refs.confirm.current?.focus()}
           />
-          {/* The error above already names the rule. */}
-          {fieldError('password') ? null : <PasswordChecklist value={password} />}
+          {/* The error above already names the rule, unless it only says the field is empty. */}
+          {password !== '' && fieldError('password') ? null : (
+            <PasswordChecklist value={password} />
+          )}
         </View>
         <PasswordField
           ref={refs.confirm}

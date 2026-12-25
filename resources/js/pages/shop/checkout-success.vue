@@ -255,6 +255,13 @@ usePaymentStatusPolling(
                             : 'Sudah bayar? Cek status'
                     }}
                 </Button>
+                <!-- The VA and QR panels say this themselves. -->
+                <p
+                    v-if="paymentAction?.kind === 'redirect' && !expired"
+                    class="mt-3 text-center text-xs text-muted-foreground"
+                >
+                    Status dicek otomatis selama halaman ini terbuka
+                </p>
                 <p
                     v-if="!expired"
                     class="mt-3 text-center text-xs text-muted-foreground"

@@ -179,6 +179,7 @@ onUnmounted(() => clearTwoFactorAuthData());
                     <AuthSubmitButton
                         class="sm:w-auto sm:px-8"
                         label="Aktifkan"
+                        aria-label="Aktifkan verifikasi dua langkah"
                         :enabled="!processing"
                         :processing="processing"
                     />
@@ -192,6 +193,7 @@ onUnmounted(() => clearTwoFactorAuthData());
                         variant="outline"
                         size="xl"
                         class="w-full border-om-sale-text/30 text-om-sale-text hover:bg-om-sale-soft hover:text-om-sale-text sm:w-auto"
+                        aria-label="Nonaktifkan verifikasi dua langkah"
                         :disabled="processing"
                     >
                         Nonaktifkan

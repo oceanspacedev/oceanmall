@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Payment\PaymentActions;
 use App\Shipping\ParcelHandover;
 use App\Support\OrderPaymentType;
 use Illuminate\Http\Request;
@@ -22,12 +23,13 @@ final class DashboardController extends Controller
             ->with('paymentMethod')
             ->latest('id')
             ->limit(5)
-            ->get(['id', 'public_id', 'number', 'price_amount', 'currency_code', 'status', 'payment_status', 'shipping_status', 'payment_method_id', 'created_at']);
+            ->get(['id', 'public_id', 'number', 'price_amount', 'currency_code', 'status', 'payment_status', 'shipping_status', 'payment_method_id', 'metadata', 'cancelled_at', 'created_at']);
 
         $awaitingPickup = ParcelHandover::awaitingPickupAmong($orders);
+        $drivers = resolve(PaymentActions::class)->driverCodesForOrders($orders);
 
         $recentOrders = $orders
-            ->map(static function (Order $order) use ($awaitingPickup): array {
+            ->map(static function (Order $order) use ($awaitingPickup, $drivers): array {
                 $status = $order->status;
                 $payment = $order->payment_status;
 
@@ -49,7 +51,8 @@ final class DashboardController extends Controller
                     'shipping_status' => $order->shipping_status->value,
                     'awaiting_pickup' => $awaitingPickup[(int) $order->id],
                     // As in the order tabs: cash on delivery is never "Belum bayar".
-                    'is_cod' => $order->paymentMethod !== null && OrderPaymentType::methodIsCod($order->paymentMethod),
+                    'is_cod' => OrderPaymentType::isCod($order, $drivers[(int) $order->id]),
+                    'cancelled_at' => $order->cancelled_at?->toIso8601String(),
                     'created_at' => optional($order->created_at)?->toIso8601String(),
                 ];
             })

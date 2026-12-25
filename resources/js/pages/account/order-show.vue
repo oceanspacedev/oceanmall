@@ -350,6 +350,14 @@ const PROOF_STATUS_LABELS: Record<string, string> = {
     rejected: 'Ditolak',
 };
 
+/** What a return holds, as an order can come back in part. */
+function returnedLines(request: ReturnRequestItem): string {
+    return request.items
+        .filter((item) => item.name)
+        .map((item) => `${item.qty} × ${item.name}`)
+        .join(', ');
+}
+
 const RETURN_STATUS_LABELS: Record<string, string> = {
     requested: 'Diajukan',
     approved: 'Disetujui',
@@ -1018,6 +1026,12 @@ function submitReturn(): void {
                             </span>
                         </div>
                         <p
+                            v-if="returnedLines(ret)"
+                            class="text-muted-foreground"
+                        >
+                            {{ returnedLines(ret) }}
+                        </p>
+                        <p
                             v-if="ret.resolution_notes"
                             class="text-muted-foreground"
                         >
@@ -1416,6 +1430,21 @@ function submitReturn(): void {
                                         shipment.awb ??
                                         missingResi(shipment)
                                     }}
+                                </dd>
+                            </div>
+                            <div
+                                v-if="
+                                    shipment.awb &&
+                                    shipment.tracking_number &&
+                                    shipment.awb !== shipment.tracking_number
+                                "
+                                class="flex justify-between gap-3"
+                            >
+                                <dt class="text-muted-foreground">AWB</dt>
+                                <dd
+                                    class="min-w-0 text-right break-all text-foreground tabular-nums"
+                                >
+                                    {{ shipment.awb }}
                                 </dd>
                             </div>
                             <div class="flex justify-between gap-3">

@@ -23,7 +23,7 @@ withDefaults(
         :for="id"
         :class="
             cn(
-                'flex cursor-pointer items-start gap-3 rounded-md border border-border bg-card p-3 transition-colors has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-accent/60',
+                'flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3 transition-colors has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-om-navy-soft',
                 disabled && 'cursor-not-allowed opacity-60',
                 $props.class,
             )

@@ -4,13 +4,6 @@ import { computed } from 'vue';
 import SelectableCard from '@/components/shop/selectable-card.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import {
-    Card,
-    CardContent,
-    CardFooter,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { formatMoney } from '@/lib/format';
 import type { DeliveryOption } from '@/types/shop';
@@ -123,6 +116,23 @@ return option.service_name;
     return `${carrier} - ${option.service_name}`;
 }
 
+// The line under the courier's name: what the service is and how long it takes,
+// without a description that only repeats the service name ("Layanan SPXSTD").
+function courierDetail(option: DeliveryOption): string {
+    const description = (option.description ?? '').trim();
+    const named = description.replace(/^layanan\s+/i, '').toLowerCase();
+    const repeats =
+        named === option.service_name.toLowerCase() ||
+        formatCourierTitle(option).toLowerCase().includes(named);
+
+    return [
+        option.estimated_days ? `Estimasi ${option.estimated_days} hari` : '',
+        repeats ? '' : description,
+    ]
+        .filter(Boolean)
+        .join(' · ');
+}
+
 function rateCodStatus(option: DeliveryOption): boolean | null {
     if (!props.codOffered) {
         return null;
@@ -150,122 +160,104 @@ function rateCodStatus(option: DeliveryOption): boolean | null {
 
 <template>
     <div class="flex flex-col gap-6">
-        <Card
+        <section
             v-for="(pkg, pkgIndex) in packages"
             :key="pkg.inventory_id"
-            class="gap-0 rounded-md border-border bg-card py-0 text-card-foreground shadow-none"
+            class="flex flex-col gap-3"
         >
-            <CardHeader class="flex flex-row items-center gap-2 p-4 pb-0">
-                <Badge variant="secondary">Paket {{ pkgIndex + 1 }}</Badge>
-                <CardTitle class="text-sm">
-                    {{ pkg.inventory_name }}
-                </CardTitle>
-            </CardHeader>
+            <h3 class="text-sm font-medium text-foreground">
+                Paket {{ pkgIndex + 1 }} · {{ pkg.inventory_name }}
+            </h3>
 
-            <CardContent class="p-4">
-                <Alert
-                    v-if="!optionsFor(pkg.inventory_id).length"
-                    variant="warning"
-                >
-                    <AlertDescription class="text-sm text-current">
-                        {{
-                            emptyHint ||
-                            'Belum ada opsi pengiriman untuk paket ini. Silakan periksa kembali alamat pengiriman atau hubungi kami.'
-                        }}
-                    </AlertDescription>
-                </Alert>
+            <Alert v-if="!optionsFor(pkg.inventory_id).length" variant="warning">
+                <AlertDescription class="text-sm text-current">
+                    {{
+                        emptyHint ||
+                        'Belum ada opsi pengiriman untuk paket ini. Periksa lagi alamat pengiriman atau hubungi kami.'
+                    }}
+                </AlertDescription>
+            </Alert>
 
-                <RadioGroup
-                    v-else
-                    :model-value="selectedRateFor(pkg.inventory_id)"
-                    class="flex flex-col gap-2"
-                    @update:model-value="
-                        (value) => selectRate(pkg.inventory_id, value)
-                    "
+            <RadioGroup
+                v-else
+                :model-value="selectedRateFor(pkg.inventory_id)"
+                class="flex flex-col gap-2"
+                @update:model-value="
+                    (value) => selectRate(pkg.inventory_id, value)
+                "
+            >
+                <SelectableCard
+                    v-for="option in optionsFor(pkg.inventory_id)"
+                    :key="String(option.service_code)"
+                    :id="`shipment_rate_${pkg.inventory_id}_${option.service_code}`"
+                    :value="String(option.service_code)"
+                    class="items-center"
                 >
-                    <SelectableCard
-                        v-for="option in optionsFor(pkg.inventory_id)"
-                        :key="String(option.service_code)"
-                        :id="`shipment_rate_${pkg.inventory_id}_${option.service_code}`"
-                        :value="String(option.service_code)"
-                        class="items-center p-3"
-                    >
-                        <div class="flex items-center justify-between gap-4">
-                            <div class="flex items-center gap-3">
-                                <div
-                                    class="flex items-center justify-center h-10 w-16 rounded-md bg-white border border-border/60 p-1.5 shrink-0 shadow-2xs"
-                                >
-                                    <img
-                                        v-if="option.carrier_logo"
-                                        :src="option.carrier_logo"
-                                        :alt="option.carrier_name ?? ''"
-                                        class="max-h-full max-w-full object-contain"
-                                        loading="lazy"
-                                    />
-                                    <Truck
-                                        v-else
-                                        class="size-5 text-muted-foreground"
-                                    />
-                                </div>
-                                <div class="flex flex-col">
-                                    <div class="flex flex-wrap items-center gap-1.5">
-                                        <span
-                                            class="text-sm font-medium text-foreground"
-                                        >
-                                            {{ formatCourierTitle(option) }}
-                                        </span>
-                                        <Badge
-                                            v-if="rateCodStatus(option) === true"
-                                            variant="secondary"
-                                            class="text-xs"
-                                        >
-                                            Bisa COD
-                                        </Badge>
-                                        <Badge
-                                            v-else-if="rateCodStatus(option) === false"
-                                            variant="outline"
-                                            class="text-xs text-muted-foreground"
-                                        >
-                                            Tidak bisa COD
-                                        </Badge>
-                                    </div>
-                                    <span
-                                        v-if="option.description"
-                                        class="text-xs text-muted-foreground font-normal"
-                                    >
-                                        {{ option.description }}
-                                    </span>
-                                    <span
-                                        v-if="option.estimated_days"
-                                        class="text-xs text-muted-foreground/80"
-                                    >
-                                        Estimasi: {{ option.estimated_days }} hari
-                                    </span>
-                                </div>
-                            </div>
-                            <span
-                                class="shrink-0 text-sm font-medium text-foreground"
-                            >
-                                {{
-                                    formatMoney(option.amount, option.currency)
-                                }}
-                            </span>
+                    <div class="flex items-center gap-3">
+                        <div
+                            class="flex h-10 w-16 shrink-0 items-center justify-center rounded-md border border-border bg-white p-1"
+                        >
+                            <img
+                                v-if="option.carrier_logo"
+                                :src="option.carrier_logo"
+                                :alt="option.carrier_name ?? ''"
+                                class="max-h-full max-w-full object-contain"
+                                loading="lazy"
+                            />
+                            <Truck v-else class="size-5 text-muted-foreground" />
                         </div>
-                    </SelectableCard>
-                </RadioGroup>
-            </CardContent>
-        </Card>
+                        <div class="flex min-w-0 flex-1 flex-col gap-1">
+                            <div
+                                class="flex items-baseline justify-between gap-3"
+                            >
+                                <span
+                                    class="truncate text-sm font-medium text-foreground"
+                                >
+                                    {{ formatCourierTitle(option) }}
+                                </span>
+                                <span
+                                    class="shrink-0 text-sm font-semibold text-foreground tabular-nums"
+                                >
+                                    {{
+                                        formatMoney(option.amount, option.currency)
+                                    }}
+                                </span>
+                            </div>
+                            <div
+                                class="flex min-h-5 items-center justify-between gap-3"
+                            >
+                                <span class="truncate text-xs text-muted-foreground">
+                                    {{ courierDetail(option) }}
+                                </span>
+                                <Badge
+                                    v-if="rateCodStatus(option) === true"
+                                    variant="secondary"
+                                    class="shrink-0"
+                                >
+                                    Bisa COD
+                                </Badge>
+                                <Badge
+                                    v-else-if="rateCodStatus(option) === false"
+                                    variant="outline"
+                                    class="shrink-0 text-muted-foreground"
+                                >
+                                    Tidak bisa COD
+                                </Badge>
+                            </div>
+                        </div>
+                    </div>
+                </SelectableCard>
+            </RadioGroup>
+        </section>
 
-        <Card
+        <div
             v-if="packages.length > 1 && allSelected"
-            class="gap-0 rounded-md border-border bg-muted py-0 text-card-foreground shadow-none"
+            class="flex items-center justify-between gap-3 border-t border-border pt-4 text-sm"
         >
-            <CardFooter class="justify-between px-4 py-3 text-sm">
-                <span class="text-muted-foreground">Total ongkir</span>
-                <span class="font-medium text-foreground">{{
-                    formatMoney(totalShipping, totalCurrency)
-                }}</span>
-            </CardFooter>
-        </Card>
+            <span class="text-muted-foreground">Total ongkir</span>
+            <span class="font-semibold text-foreground tabular-nums">{{
+                formatMoney(totalShipping, totalCurrency)
+            }}</span>
+        </div>
     </div>
 </template>

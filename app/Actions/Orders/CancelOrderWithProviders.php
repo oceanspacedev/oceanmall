@@ -124,7 +124,7 @@ final readonly class CancelOrderWithProviders
             return $order;
         }
 
-        $paid = $order->payment_status === PaymentStatus::Paid;
+        $paid = OrderRefunds::tookPayment($order);
 
         if (! $paid && $throughPaymentProvider) {
             $driver = $this->payments->driver($order);
@@ -170,7 +170,7 @@ final readonly class CancelOrderWithProviders
             }
 
             // An automatic expiry never cancels an order paid meanwhile.
-            if (! $throughPaymentProvider && ! $paid && $order->payment_status === PaymentStatus::Paid) {
+            if (! $throughPaymentProvider && ! $paid && OrderRefunds::tookPayment($order)) {
                 return null;
             }
 
@@ -179,11 +179,7 @@ final readonly class CancelOrderWithProviders
                 'cancelled_at' => now(),
             ];
 
-            if (! $paid && ! in_array($order->payment_status, [
-                PaymentStatus::Paid,
-                PaymentStatus::PartiallyRefunded,
-                PaymentStatus::Refunded,
-            ], true)) {
+            if (! OrderRefunds::tookPayment($order)) {
                 $updates['payment_status'] = PaymentStatus::Voided;
             }
 

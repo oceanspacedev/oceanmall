@@ -85,8 +85,10 @@ final class OrderPaymentType
     }
 
     /**
-     * Paid orders are fulfillable, and COD orders remain fulfillable while
-     * still unpaid until cash is collected upon delivery.
+     * Paid orders are fulfillable, also when part was refunded (an item that
+     * was out of stock, freight charged too high) and the rest still ships.
+     * COD orders remain fulfillable while still unpaid until cash is
+     * collected upon delivery.
      */
     public static function canFulfill(Order $order): bool
     {
@@ -94,7 +96,7 @@ final class OrderPaymentType
             return false;
         }
 
-        if ($order->payment_status === PaymentStatus::Paid) {
+        if (OrderRefunds::holdsMoney($order)) {
             return true;
         }
 

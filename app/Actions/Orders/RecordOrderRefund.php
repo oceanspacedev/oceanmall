@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Payment\Drivers\ConfirmFirstStripeDriver;
 use App\Payment\PaymentActions;
 use App\Support\OrderRefunds;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Core\Enum\OrderRefundStatus;
@@ -225,7 +226,9 @@ final class RecordOrderRefund
 
     /**
      * One transfer is one refund: the same reference and amount entered twice
-     * for the same purpose is a form sent twice, not a second payout.
+     * is a form sent twice, not a second payout, also when the first one was
+     * tied to a return since. Only two different returns may share a
+     * transfer: staff pay them out in one go and record each part.
      *
      * @throws RuntimeException
      */
@@ -241,7 +244,8 @@ final class RecordOrderRefund
             ->where('order_id', $order->id)
             ->where('status', OrderRefundStatus::Refunded->value)
             ->where('amount', $amount)
-            ->where('return_request_id', $returnRequestId)
+            ->when($returnRequestId !== null, static fn (Builder $query): Builder => $query
+                ->where(static fn (Builder $query): Builder => $query->whereNull('return_request_id')->orWhere('return_request_id', $returnRequestId)))
             ->where('payment_dispute_id', $dispute?->id)
             ->pluck('reference')
             ->contains(static fn (?string $recorded): bool => ClaimBankTransfer::key((string) $recorded) === $key);

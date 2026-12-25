@@ -12,12 +12,12 @@ use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShipmentTimeline;
 use App\Support\EnabledCarriers;
 use App\Support\OrderPaymentType;
+use App\Support\OrderRefunds;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Shopper\Core\Enum\FulfillmentStatus;
 use Shopper\Core\Enum\OrderStatus;
-use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShipmentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Events\Orders\OrderCompleted;
@@ -129,7 +129,7 @@ final class SyncOrderShippingFromShipments
         });
 
         $completed = $parcelStatus === ShippingStatus::Delivered
-            && (! OrderPaymentType::isCod($order) || $order->payment_status === PaymentStatus::Paid)
+            && (! OrderPaymentType::isCod($order) || OrderRefunds::holdsMoney($order))
             && Order::query()
                 ->whereKey($order->id)
                 ->whereIn('status', [OrderStatus::New->value, OrderStatus::Processing->value])

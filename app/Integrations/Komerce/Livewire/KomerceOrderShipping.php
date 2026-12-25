@@ -20,6 +20,7 @@ use App\Shipping\ShipmentFulfillment;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use App\Support\OrderPaymentType;
+use App\Support\OrderRefunds;
 use App\Support\OrderShipmentOpsPresenter;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Client\ConnectionException;
@@ -631,7 +632,7 @@ final class KomerceOrderShipping extends Component
             'overridableShipments' => $overridable,
             // Only an order paid through a provider that reconciles can be
             // "synced"; manual / COD orders use Shopper's own mark-paid.
-            'canSyncPayment' => $this->order->payment_status !== PaymentStatus::Paid
+            'canSyncPayment' => ! OrderRefunds::tookPayment($this->order)
                 && $payments->reconciler($this->order) !== null,
         ]);
     }

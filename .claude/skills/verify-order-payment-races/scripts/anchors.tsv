@@ -10,7 +10,7 @@ MarkPaidRefusesClosed	app/Actions/Orders/MarkOrderPaid.php	if \(self::isClosed\(
 MarkPaidRefusesClosed	app/Actions/Orders/MarkOrderPaid.php	function isClosed\(Order \$order\): bool\s*\{\s*return \$order->status === OrderStatus::Cancelled\s*\|\| in_array\(\$order->payment_status, \[\s*PaymentStatus::Voided,\s*PaymentStatus::Refunded,
 MarkPaidKeepsRefunds	app/Actions/Orders/MarkOrderPaid.php	if \(self::holdsCapture\(\$lockedOrder\)\) \{\s*return self::ALREADY_PROCESSED;
 MarkPaidKeepsRefunds	app/Actions/Orders/MarkOrderPaid.php	function holdsCapture\(Order \$order\): bool\s*\{\s*return in_array\(\$order->payment_status, \[PaymentStatus::Paid, PaymentStatus::PartiallyRefunded\], true\);
-AutoCancelRefusesPaid	app/Actions/Orders/CancelOrderWithProviders.php	if \(! \$throughPaymentProvider && ! \$paid && \$order->payment_status === PaymentStatus::Paid\) \{\s*return null;
+AutoCancelRefusesPaid	app/Actions/Orders/CancelOrderWithProviders.php	if \(! \$throughPaymentProvider && ! \$paid && OrderRefunds::tookPayment\(\$order\)\) \{\s*return null;
 CancelLocksOrder	app/Actions/Orders/CancelOrderWithProviders.php	\$order = Order::query\(\)->lockForUpdate\(\)->findOrFail\(\$order->id\);\s*if \(\$order->status === OrderStatus::Cancelled\) \{\s*return null;
 CancelLocksOrder	app/Actions/Stock/ReleaseOrderShipmentStock.php	\$released = data_get\(\$metadata, 'stock_released_at'\)
 CouponReleaseChecksPaid	app/Listeners/ReleaseDiscountOnOrderCancelled.php	in_array\(\$order->payment_status, \[PaymentStatus::Paid, PaymentStatus::PartiallyRefunded, PaymentStatus::Refunded\], true\)

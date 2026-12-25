@@ -9,11 +9,11 @@ use App\Actions\Shipping\SyncOrderShippingFromShipments;
 use App\Models\OrderShipment;
 use App\Shipping\ParcelHandover;
 use App\Support\OrderPaymentType;
+use App\Support\OrderRefunds;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Shopper\Core\Enum\OrderStatus;
-use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Events\Orders\OrderCompleted;
 use Shopper\Core\Models\Order;
@@ -35,7 +35,7 @@ final readonly class ConfirmOrderReceived
             $live = ParcelHandover::live($shipments);
 
             if ($locked->shipping_status === ShippingStatus::Delivered) {
-                if ($locked->payment_status === PaymentStatus::Paid && $locked->status !== OrderStatus::Completed) {
+                if (OrderRefunds::holdsMoney($locked) && $locked->status !== OrderStatus::Completed) {
                     self::refuseUncollected($live);
                     $locked->forceFill(['status' => OrderStatus::Completed])->save();
                     event(new OrderCompleted($locked));
@@ -50,7 +50,7 @@ final readonly class ConfirmOrderReceived
                 ]);
             }
 
-            $isPaid = $locked->payment_status === PaymentStatus::Paid;
+            $isPaid = OrderRefunds::holdsMoney($locked);
 
             if (! $isPaid && ! OrderPaymentType::isCod($locked)) {
                 throw ValidationException::withMessages([

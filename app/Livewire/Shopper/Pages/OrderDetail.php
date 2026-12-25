@@ -30,7 +30,6 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\On;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
-use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Events\Orders\OrderCompleted;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderShipping;
@@ -59,12 +58,13 @@ final class OrderDetail extends ShopperOrderDetail
 
     public function startProcessingAction(): Action
     {
-        // An unpaid order taken into process never expires (only a new one
-        // does) and keeps its stock reserved for a buyer who may never pay.
+        // An unpaid order (a card authorized but not captured included) taken
+        // into process never expires (only a new one does) and keeps its
+        // stock reserved for a buyer who may never pay.
         return parent::startProcessingAction()
             ->authorize('manage-order-fulfillment')
             ->visible($this->order->isNew()
-                && (! $this->order->isPaymentPending() || OrderPaymentType::isCod($this->order)));
+                && (OrderRefunds::holdsMoney($this->order) || OrderPaymentType::isCod($this->order)));
     }
 
     public function markPaidAction(): Action
@@ -305,7 +305,7 @@ final class OrderDetail extends ShopperOrderDetail
     public function cancelOrderAction(): Action
     {
         $withProviders = $this->cancelsWithProviders();
-        $onTheRoad = ParcelHandover::onTheRoad(OrderShipment::query()->where('order_id', $this->order->id)->get())->isNotEmpty();
+        $onTheRoad = resolve(ParcelHandover::class)->onTheRoad($this->order);
 
         return parent::cancelOrderAction()
             ->authorize('orders-cancel')
@@ -394,7 +394,7 @@ final class OrderDetail extends ShopperOrderDetail
                     && $this->order->canBeCancelled()
                     && ! $cancel->hasShipped($this->order)) {
                     try {
-                        $cancel->handle($this->order);
+                        $cancel->handle($this->order, actor: Auth::user() instanceof User ? Auth::user() : null);
                     } catch (Throwable $e) {
                         report($e);
 
@@ -439,7 +439,7 @@ final class OrderDetail extends ShopperOrderDetail
      */
     private function cancelsWithProviders(): bool
     {
-        if ($this->order->payment_status !== PaymentStatus::Paid) {
+        if (! OrderRefunds::tookPayment($this->order)) {
             $driver = resolve(PaymentActions::class)->driver($this->order);
 
             if ($driver instanceof ExpiresPayments && resolve(PaymentActions::class)->reconciler($this->order) !== null) {

@@ -25,7 +25,7 @@ final class OperationalAlerts extends Component
         $openDisputes = PaymentDispute::query()->where('status', 'open')->count();
         $pendingReturns = OrderReturnRequest::query()->where('status', 'requested')->count();
         $overdueShipments = Order::query()
-            ->where('payment_status', PaymentStatus::Paid->value)
+            ->whereIn('payment_status', [PaymentStatus::Paid->value, PaymentStatus::PartiallyRefunded->value])
             ->where('status', '!=', OrderStatus::Cancelled->value)
             ->where('shipping_status', ShippingStatus::Unfulfilled->value)
             ->where(static function ($q): void {

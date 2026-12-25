@@ -108,7 +108,7 @@ final class OrderController extends Controller
             ->where("{$ordersTable}.customer_id", $userId)
             ->selectRaw(
                 "SUM(CASE WHEN {$ordersTable}.payment_status IN (?, ?) AND {$ordersTable}.shipping_status = ? AND {$ordersTable}.status NOT IN (?, ?, ?) AND COALESCE({$methodsTable}.slug, '') != 'cod' THEN 1 ELSE 0 END) as unpaid_cnt, "
-                ."SUM(CASE WHEN ({$ordersTable}.payment_status = ? OR {$methodsTable}.slug = 'cod') AND {$ordersTable}.status IN (?, ?) AND {$ordersTable}.shipping_status = ? THEN 1 ELSE 0 END) as processing_cnt, "
+                ."SUM(CASE WHEN ({$ordersTable}.payment_status IN (?, ?) OR {$methodsTable}.slug = 'cod') AND {$ordersTable}.status IN (?, ?) AND {$ordersTable}.shipping_status = ? THEN 1 ELSE 0 END) as processing_cnt, "
                 ."SUM(CASE WHEN {$ordersTable}.payment_status NOT IN (?, ?) AND {$ordersTable}.status NOT IN (?, ?, ?) AND {$ordersTable}.shipping_status NOT IN (?, ?, ?) THEN 1 ELSE 0 END) as shipped_cnt, "
                 ."SUM(CASE WHEN {$ordersTable}.status = ? AND {$ordersTable}.payment_status NOT IN (?, ?) THEN 1 ELSE 0 END) as completed_cnt, "
                 ."SUM(CASE WHEN {$ordersTable}.status = ? OR {$ordersTable}.payment_status IN (?, ?) THEN 1 ELSE 0 END) as cancelled_cnt",
@@ -121,6 +121,7 @@ final class OrderController extends Controller
                     OrderStatus::Completed->value,
 
                     PaymentStatus::Paid->value,
+                    PaymentStatus::PartiallyRefunded->value,
                     OrderStatus::New->value,
                     OrderStatus::Processing->value,
                     ShippingStatus::Unfulfilled->value,
@@ -169,7 +170,7 @@ final class OrderController extends Controller
                 ->whereDoesntHave('paymentMethod', static fn (Builder $pm) => $pm->where('slug', 'cod')),
             'processing' => $query
                 ->where(static function (Builder $q): void {
-                    $q->where('payment_status', PaymentStatus::Paid)
+                    $q->whereIn('payment_status', [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded])
                         ->orWhereHas('paymentMethod', static fn (Builder $pm) => $pm->where('slug', 'cod'));
                 })
                 ->whereIn('status', [OrderStatus::New, OrderStatus::Processing])

@@ -352,6 +352,23 @@ final class ReturnableQuantityTest extends TestCase
         Sanctum::actingAs($this->customer);
 
         $this->postJson("/api/v1/orders/{$order->number}/returns", $this->returnForm($line, 3))->assertUnprocessable();
+
+        // Completed by staff, its only parcel (no lines recorded) back at the store.
+        $completed = $this->order();
+        $line = $this->line($completed, 3);
+        OrderShipment::query()->create(['order_id' => $completed->id, 'inventory_id' => $this->first->id, 'status' => 'returned', 'cost' => 15000]);
+
+        $this->postJson("/api/v1/orders/{$completed->number}/returns", $this->returnForm($line, 3))->assertUnprocessable();
+    }
+
+    public function test_the_refund_of_a_return_starts_from_what_each_line_cost(): void
+    {
+        $order = $this->order();
+        $full = $this->line($order, 1);
+        $discounted = $this->line($order, 2);
+        $discounted->forceFill(['discount_amount' => 30000])->save();
+
+        $this->assertSame(85000, ProcessReturnRequest::paidForReturned($this->returnRequest($order, [[$full, 1], [$discounted, 1]])));
     }
 
     /**

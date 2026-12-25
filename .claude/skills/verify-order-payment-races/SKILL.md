@@ -176,6 +176,11 @@ reserves under the discount row lock), Komerce HTTP failures, worker crashes, an
   while pay again waited for Komerce, which then opened a QR for a refunded order. Pay again now
   refuses while the old QR can still be paid, so no payment can land on it meanwhile. The mutant
   `refund-inside-retry-gap` switches that refusal off and shows the old path.
+- Withdrawn by `c095516d`: `VoidedOrderHasNoPayableCharge` (a cancelled order leaves no charge
+  the customer can still pay) no longer holds and is no longer a rule. Komerce publishes no
+  cancel endpoint, so a VA or QR issued before the cancel stays payable at the provider until it
+  expires. The app stops showing it, and money that lands on it anyway is a payment dispute
+  staff pay back (EveryCaptureAccounted). A green run says nothing about the old guarantee.
 - D-L6-06 and D-L6-07: an unverifiable secondary charge was acknowledged, and
   a duplicate of an already-refunded capture could raise a false late-payment
   dispute. Application regressions cover these: the model does not simulate

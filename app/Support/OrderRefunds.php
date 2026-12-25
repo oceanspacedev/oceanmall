@@ -23,6 +23,18 @@ final class OrderRefunds
     /** Payment states in which part of what the buyer paid is still with the store. */
     private const array HOLDS_MONEY = [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded];
 
+    /** Whether the buyer's money came in, whatever was paid back since. */
+    public static function tookPayment(Order $order): bool
+    {
+        return self::holdsMoney($order) || $order->payment_status === PaymentStatus::Refunded;
+    }
+
+    /** Whether part of what the buyer paid is still with the store. */
+    public static function holdsMoney(Order $order): bool
+    {
+        return in_array($order->payment_status, self::HOLDS_MONEY, true);
+    }
+
     /**
      * What was paid back of each order's own payment.
      *
@@ -67,10 +79,13 @@ final class OrderRefunds
             : self::of($order);
     }
 
-    /** What a cancelled order still holds of the buyer's money. */
+    /** What a cancelled order still holds of the buyer's money, archived since or not. */
     public static function owed(Order $order): int
     {
-        return $order->status === OrderStatus::Cancelled && in_array($order->payment_status, self::HOLDS_MONEY, true)
+        $cancelled = $order->status === OrderStatus::Cancelled
+            || ($order->status === OrderStatus::Archived && $order->cancelled_at !== null);
+
+        return $cancelled && self::holdsMoney($order)
             ? max(0, (int) $order->price_amount - self::of($order))
             : 0;
     }
@@ -84,7 +99,11 @@ final class OrderRefunds
     public static function owing(): Collection
     {
         return Order::query()
-            ->where('status', OrderStatus::Cancelled->value)
+            ->where(static fn (Builder $query): Builder => $query
+                ->where('status', OrderStatus::Cancelled->value)
+                ->orWhere(static fn (Builder $query): Builder => $query
+                    ->where('status', OrderStatus::Archived->value)
+                    ->whereNotNull('cancelled_at')))
             ->whereIn('payment_status', array_column(self::HOLDS_MONEY, 'value'))
             ->where('price_amount', '>', 0)
             ->orderBy('cancelled_at')

@@ -22,6 +22,9 @@ use Shopper\Core\Models\OrderShipping;
  */
 final class ParcelHandover
 {
+    /** Parcel statuses from before the courier's first scan. */
+    private const array WAITING = ['', 'ready', NormalizeShipmentStatus::PENDING, NormalizeShipmentStatus::LABELED];
+
     /**
      * Parcels that still count: not cancelled, not replaced by a reship.
      *
@@ -55,25 +58,28 @@ final class ParcelHandover
     public static function awaitsPickup(OrderShipment $shipment): bool
     {
         return ShipmentMetadata::externalReference($shipment) !== null
-            && in_array(strtolower(trim((string) $shipment->status)), ['', 'ready', NormalizeShipmentStatus::PENDING, NormalizeShipmentStatus::LABELED], true);
+            && in_array(strtolower(trim((string) $shipment->status)), self::WAITING, true);
     }
 
     /**
-     * Live parcels the courier is carrying to the buyer: collected, and not
-     * yet delivered, failed or sent back.
-     *
-     * @param  Collection<int, OrderShipment>  $shipments
-     * @return Collection<int, OrderShipment>
+     * Whether a courier is carrying goods of this order to the buyer: a live
+     * parcel collected, or handed over under a resi staff typed in, and not
+     * yet delivered, failed or sent back; or such a Shopper row no parcel
+     * accounts for (an order recorded before warehouse parcels).
      */
-    public static function onTheRoad(Collection $shipments): Collection
+    public function onTheRoad(Order $order): bool
     {
-        return self::live($shipments)
-            ->filter(static fn (OrderShipment $shipment): bool => in_array(
-                strtolower(trim((string) $shipment->status)),
-                [NormalizeShipmentStatus::PICKED_UP, NormalizeShipmentStatus::IN_TRANSIT],
-                true,
-            ))
-            ->values();
+        $shipments = OrderShipment::query()->where('order_id', $order->id)->get();
+
+        return self::live($shipments)->contains(static function (OrderShipment $shipment): bool {
+            $status = strtolower(trim((string) $shipment->status));
+
+            return in_array($status, [NormalizeShipmentStatus::PICKED_UP, NormalizeShipmentStatus::IN_TRANSIT], true)
+                || (trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== ''
+                    && ShipmentMetadata::externalReference($shipment) === null
+                    && in_array($status, self::WAITING, true));
+        }) || $this->carried($order, $shipments, static fn (OrderShipping $row): bool => self::collected($row)
+            && ! in_array(self::status($row), [ShipmentStatus::Delivered->value, ShipmentStatus::DeliveryFailed->value, ShipmentStatus::Returned->value], true)) !== [];
     }
 
     /**

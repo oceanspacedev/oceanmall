@@ -24,7 +24,8 @@ use Shopper\Core\Models\OrderItem;
  * never reached the customer.
  * A product no parcel of the order lists (an order recorded before parcels
  * listed their lines) counts what its order lines ordered, from no known
- * warehouse.
+ * warehouse; nothing when every parcel of the order was cancelled, failed or
+ * went back to the store.
  *
  * A return is measured against it: the customer requests (SubmitReturnRequest),
  * staff approve and restock (ProcessReturnRequest) at most the units
@@ -32,12 +33,20 @@ use Shopper\Core\Models\OrderItem;
  */
 final readonly class DeliveredUnits
 {
+    /** Parcel statuses whose goods the customer does not have. */
+    private const array NOT_RECEIVED = [
+        NormalizeShipmentStatus::CANCELLED,
+        NormalizeShipmentStatus::DELIVERY_FAILED,
+        NormalizeShipmentStatus::RETURNED,
+    ];
+
     /**
      * @param  array<string, array<int, int>>  $shipped  Product key => [inventory id => units] in received parcels
      * @param  array<string, int>  $sent  Product key => units in parcels neither cancelled, replaced nor back at the store: with the customer or on their way
      * @param  array<string, true>  $recorded  Product keys a parcel of the order lists, cancelled ones included
      * @param  array<string, int>  $ordered  Product key => units the order lines ordered
      * @param  array<int, string>  $itemKeys  Order item id => product key
+     * @param  bool  $noneArrived  Every parcel of the order was cancelled, failed or went back
      */
     private function __construct(
         private array $shipped,
@@ -45,6 +54,7 @@ final readonly class DeliveredUnits
         private array $recorded,
         private array $ordered,
         private array $itemKeys,
+        private bool $noneArrived,
     ) {}
 
     public static function of(Order $order): self
@@ -88,7 +98,10 @@ final readonly class DeliveredUnits
             $ordered[$key] = ($ordered[$key] ?? 0) + (int) $item->quantity;
         }
 
-        return new self($shipped, $sent, $recorded, $ordered, $itemKeys);
+        $noneArrived = $shipments->isNotEmpty() && $shipments->every(static fn (OrderShipment $shipment): bool => in_array(self::status($shipment), self::NOT_RECEIVED, true)
+            || ShipmentMetadata::isSupersededByReship($shipment, $shipments));
+
+        return new self($shipped, $sent, $recorded, $ordered, $itemKeys, $noneArrived);
     }
 
     /**
@@ -103,11 +116,7 @@ final readonly class DeliveredUnits
         $status = self::status($shipment);
 
         return $status === NormalizeShipmentStatus::DELIVERED
-            || ($orderCompleted && ! in_array($status, [
-                NormalizeShipmentStatus::CANCELLED,
-                NormalizeShipmentStatus::DELIVERY_FAILED,
-                NormalizeShipmentStatus::RETURNED,
-            ], true));
+            || ($orderCompleted && ! in_array($status, self::NOT_RECEIVED, true));
     }
 
     private static function status(OrderShipment $shipment): string
@@ -140,7 +149,7 @@ final readonly class DeliveredUnits
     {
         return isset($this->recorded[$key])
             ? array_sum($this->shipped[$key] ?? [])
-            : ($this->ordered[$key] ?? 0);
+            : ($this->noneArrived ? 0 : ($this->ordered[$key] ?? 0));
     }
 
     /**

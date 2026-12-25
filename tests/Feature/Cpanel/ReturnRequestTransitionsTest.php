@@ -165,6 +165,29 @@ final class ReturnRequestTransitionsTest extends TestCase
         resolve(ProcessReturnRequest::class)->settleWith($other, $refund, $admin);
     }
 
+    public function test_a_transfer_tied_to_a_return_is_not_recorded_again_on_the_order(): void
+    {
+        [$return] = $this->returnRequest(OrderReturnRequest::STATUS_RESTOCKED);
+        $second = $return->replicate();
+        $second->save();
+        $admin = $this->admin();
+        $order = Order::query()->findOrFail($return->order_id);
+        $record = static fn (?int $returnId = null) => resolve(RecordOrderRefund::class)
+            ->handle($order->refresh(), 50000, 'Retur', $admin, reference: 'FT 12345', returnRequestId: $returnId);
+        resolve(ProcessReturnRequest::class)->settleWith($return, $record(), $admin);
+
+        try {
+            $record();
+            $this->fail('One transfer was recorded twice.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('sudah dicatat', $e->getMessage());
+        }
+
+        // One transfer may pay out two returns, each its own part.
+        $record($second->id);
+        $this->assertSame(100000, (int) OrderRefund::query()->where('order_id', $order->id)->sum('amount'));
+    }
+
     /** @return array{OrderReturnRequest, Product, Inventory} */
     private function returnRequest(string $status): array
     {

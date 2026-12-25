@@ -298,9 +298,16 @@ final readonly class ProcessReturnRequest
 
         $paid = 0.0;
 
-        foreach (self::returnedProducts($returnRequest, $order) as [$item, $qty]) {
+        // Line by line: two lines of one product may carry different discounts.
+        foreach ((array) $returnRequest->items as $entry) {
+            $item = $order->items->firstWhere('id', (int) ($entry['order_item_id'] ?? 0));
+
+            if (! $item instanceof OrderItem) {
+                continue;
+            }
+
             $line = (int) $item->unit_price_amount * (int) $item->quantity - (int) ($item->discount_amount ?? 0);
-            $paid += $line * $qty / max(1, (int) $item->quantity);
+            $paid += $line * max(0, (int) ($entry['qty'] ?? 0)) / max(1, (int) $item->quantity);
         }
 
         return (int) min(round($paid), max(0, (int) $order->price_amount - OrderRefunds::of($order)));

@@ -66,7 +66,7 @@ final class OrderController extends Controller
                 ->whereDoesntHave('paymentMethod', static fn ($pm) => $pm->where('slug', 'cod')),
             'processing' => $query
                 ->where(static function ($q): void {
-                    $q->where('payment_status', PaymentStatus::Paid)
+                    $q->whereIn('payment_status', [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded])
                         ->orWhereHas('paymentMethod', static fn ($pm) => $pm->where('slug', 'cod'));
                 })
                 ->whereIn('status', [OrderStatus::New, OrderStatus::Processing])

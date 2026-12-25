@@ -8,17 +8,25 @@ use App\Actions\Orders\RecordOrderRefund;
 use App\Livewire\Shopper\Dashboard\OperationalAlerts;
 use App\Livewire\Shopper\OrderFinanceOpsPanel;
 use App\Livewire\Shopper\Pages\OrderDetail;
+use App\Models\OrderNote;
+use App\Models\OrderShipment;
 use App\Models\User;
+use App\Support\OrderRefunds;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Models\Carrier;
+use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
+use Shopper\Core\Models\OrderShipping;
 use Shopper\Core\Models\PaymentMethod;
+use Shopper\Payment\Models\PaymentTransaction;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -120,11 +128,108 @@ final class CancelRefundTicketTest extends TestCase
         $order->update(['status' => OrderStatus::New]);
         Livewire::actingAs($admin)->test(OrderDetail::class, ['order' => $order])->assertActionVisible('startProcessing');
 
+        // The rest of a partly refunded order still ships.
+        $order->update(['payment_status' => PaymentStatus::PartiallyRefunded]);
+        Livewire::actingAs($admin)->test(OrderDetail::class, ['order' => $order])->assertActionVisible('startProcessing');
+
+        // A card authorized but not captured has paid nothing yet.
+        foreach ([PaymentStatus::Pending, PaymentStatus::Authorized, PaymentStatus::Refunded] as $unpaid) {
+            $order->update(['payment_status' => $unpaid]);
+            Livewire::actingAs($admin)->test(OrderDetail::class, ['order' => $order])->assertActionHidden('startProcessing');
+        }
+
         $order->update(['payment_status' => PaymentStatus::Pending]);
-        Livewire::actingAs($admin)->test(OrderDetail::class, ['order' => $order])->assertActionHidden('startProcessing');
 
         $order->paymentMethod->update(['metadata' => ['payment_type' => 'cod']]);
         Livewire::actingAs($admin)->test(OrderDetail::class, ['order' => $order->fresh()])->assertActionVisible('startProcessing');
+    }
+
+    public function test_a_partly_refunded_gateway_order_is_cancelled_and_owes_the_rest(): void
+    {
+        Http::preventStrayRequests();
+        $this->requireModules('Komerce');
+        config(['komerce.payment_api_key' => 'test', 'komerce.payment_base_url' => 'https://payment.example.invalid', 'shopper.payment.drivers.komerce.enabled' => true]);
+        $admin = $this->admin();
+        $order = $this->paidOrder(88900);
+        $order->paymentMethod->update(['driver' => 'komerce']);
+        $order->forceFill(['metadata' => json_encode(['komerce' => ['payment_ref' => 'KP-1', 'provider' => 'payment_api', 'payment_type' => 'bank_transfer']])])->save();
+        PaymentTransaction::query()->create([
+            'order_id' => $order->id,
+            'payment_method_id' => $order->payment_method_id,
+            'driver' => 'komerce',
+            'type' => 'capture',
+            'status' => 'success',
+            'amount' => 88900,
+            'currency_code' => 'IDR',
+            'reference' => 'KP-1',
+        ]);
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 30000, 'Sebagian', $admin, reference: 'TRF-1');
+
+        Livewire::actingAs($admin)->test(OrderDetail::class, ['order' => $order->refresh()])->callAction('cancelOrder');
+
+        $this->assertSame(OrderStatus::Cancelled, $order->refresh()->status);
+        $this->assertSame(58900, (int) OrderRefund::query()->where('order_id', $order->id)->where('status', 'awaiting')->sole()->amount);
+    }
+
+    public function test_archiving_a_cancelled_order_does_not_forget_what_it_owes(): void
+    {
+        Http::preventStrayRequests();
+        $admin = $this->admin();
+        $order = $this->paidOrder(88900);
+        Livewire::actingAs($admin)->test(OrderDetail::class, ['order' => $order])->callAction('cancelOrder');
+        resolve(RecordOrderRefund::class)->handle($order->refresh(), 30000, 'Sebagian', $admin, reference: 'TRF-1');
+
+        Livewire::actingAs($admin)->test(OrderDetail::class, ['order' => $order->refresh()])->callAction('archive');
+
+        $this->assertSame(OrderStatus::Archived, $order->refresh()->status);
+        $this->assertSame(58900, OrderRefunds::owed($order));
+        Livewire::actingAs($admin)->test(OperationalAlerts::class)->assertSee('Dana pelanggan belum dikembalikan')->assertSee($order->number);
+
+        resolve(RecordOrderRefund::class)->handle($order, 58900, 'Sisanya', $admin, reference: 'TRF-2');
+        Livewire::actingAs($admin)->test(OperationalAlerts::class)->assertDontSee('Dana pelanggan belum dikembalikan');
+    }
+
+    public function test_archiving_an_open_order_names_the_staff_member_who_ended_it(): void
+    {
+        Http::preventStrayRequests();
+        $admin = $this->admin();
+        $order = $this->paidOrder(88900);
+        $order->update(['payment_status' => PaymentStatus::Pending, 'status' => OrderStatus::New]);
+
+        Livewire::actingAs($admin)->test(OrderDetail::class, ['order' => $order])->callAction('archive');
+
+        $this->assertSame($admin->id, (int) OrderNote::query()->where('order_id', $order->id)->where('body', 'like', 'Pesanan dibatalkan:%')->sole()->user_id);
+    }
+
+    /** @return array<string, array{0: bool}> */
+    public static function parcelsHandedOver(): array
+    {
+        return ['a Shopper row from before warehouse parcels' => [true], 'a resi staff typed in' => [false]];
+    }
+
+    #[DataProvider('parcelsHandedOver')]
+    public function test_a_parcel_handed_to_a_courier_by_hand_asks_before_the_cancel(bool $legacy): void
+    {
+        Http::preventStrayRequests();
+        $admin = $this->admin();
+        $order = $this->paidOrder(88900);
+
+        if ($legacy) {
+            OrderShipping::query()->create(['order_id' => $order->id, 'carrier_id' => Carrier::factory()->create(['driver' => 'manual'])->id, 'tracking_number' => 'A12345', 'status' => 'in_transit']);
+        } else {
+            OrderShipment::query()->create(['order_id' => $order->id, 'inventory_id' => Inventory::factory()->create()->id, 'status' => 'labeled', 'awb' => 'A12345', 'cost' => 9000]);
+        }
+
+        Livewire::actingAs($admin)
+            ->test(OrderDetail::class, ['order' => $order])
+            ->callAction('cancelOrder')
+            ->assertHasActionErrors(['parcel_with_courier']);
+        $this->assertSame(OrderStatus::Processing, $order->refresh()->status);
+
+        Livewire::actingAs($admin)
+            ->test(OrderDetail::class, ['order' => $order])
+            ->callAction('cancelOrder', data: ['parcel_with_courier' => true]);
+        $this->assertSame(OrderStatus::Cancelled, $order->refresh()->status);
     }
 
     private function admin(): User

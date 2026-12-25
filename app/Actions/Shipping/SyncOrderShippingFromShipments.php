@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Shipping;
 
+use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Actions\Notify\NotifyOrderCustomer;
 use App\Enums\OrderNotificationType;
 use App\Models\OrderShipment;
@@ -103,9 +104,14 @@ final class SyncOrderShippingFromShipments
             ->all();
 
         $previousShipping = $order->shipping_status;
-        $shippingStatus = $statuses === []
+        $parcelStatus = $statuses === []
             ? ShippingStatus::Unfulfilled
             : $this->aggregateShippingStatus($statuses);
+        // Goods the buyer sent back stay sent back: the parcels only know
+        // that they were delivered.
+        $shippingStatus = in_array($parcelStatus, [ShippingStatus::Delivered, ShippingStatus::PartiallyDelivered], true)
+            ? ProcessReturnRequest::returnedStatus($order) ?? $parcelStatus
+            : $parcelStatus;
 
         // Conditional updates claim each transition atomically: a webhook racing
         // a tracking refresh cannot fire the same events or notifications twice.
@@ -116,7 +122,7 @@ final class SyncOrderShippingFromShipments
             })
             ->update(['shipping_status' => $shippingStatus->value, 'updated_at' => now()]) > 0;
 
-        $completed = $shippingStatus === ShippingStatus::Delivered
+        $completed = $parcelStatus === ShippingStatus::Delivered
             && (! OrderPaymentType::isCod($order) || $order->payment_status === PaymentStatus::Paid)
             && Order::query()
                 ->whereKey($order->id)

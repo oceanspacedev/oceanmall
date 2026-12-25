@@ -31,7 +31,7 @@ final class SubmitReturnRequest
         }
 
         $eligibleStatus = $order->status === OrderStatus::Completed
-            || in_array($order->shipping_status, [ShippingStatus::Delivered, ShippingStatus::PartiallyDelivered], true);
+            || in_array($order->shipping_status, [ShippingStatus::Delivered, ShippingStatus::PartiallyDelivered, ShippingStatus::PartiallyReturned], true);
 
         if (! $eligibleStatus) {
             return false;

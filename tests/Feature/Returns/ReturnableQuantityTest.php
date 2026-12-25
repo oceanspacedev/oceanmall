@@ -6,6 +6,7 @@ namespace Tests\Feature\Returns;
 
 use App\Actions\Account\SubmitReturnRequest;
 use App\Actions\Cpanel\ProcessReturnRequest;
+use App\Actions\Shipping\SyncOrderShippingFromShipments;
 use App\Models\OrderReturnRequest;
 use App\Models\OrderShipment;
 use App\Models\Product;
@@ -173,6 +174,37 @@ final class ReturnableQuantityTest extends TestCase
         resolve(ProcessReturnRequest::class)->restock($return, $staff);
 
         $this->assertSame([1, 0], $this->stock());
+        $this->assertSame(ShippingStatus::Returned, $order->fresh()->shipping_status, 'The two units of the cancelled parcel are not waited for.');
+    }
+
+    public function test_a_later_parcel_scan_keeps_the_goods_sent_back_and_the_way_to_return_the_rest(): void
+    {
+        [$order, $line] = $this->partlyDeliveredOrder('in_transit');
+        $return = $this->returnRequest($order, [[$line, 1]]);
+        resolve(ProcessReturnRequest::class)->restock($return, User::factory()->create());
+
+        $this->assertSame(ShippingStatus::PartiallyReturned, $order->fresh()->shipping_status, 'Two units are still on their way.');
+
+        OrderShipment::query()->where('order_id', $order->id)->update(['status' => 'delivered']);
+        $synced = resolve(SyncOrderShippingFromShipments::class)->handle($order->fresh());
+
+        $this->assertSame(ShippingStatus::PartiallyReturned, $synced->shipping_status);
+        $this->assertSame(OrderStatus::Completed, $synced->status);
+        $this->assertSame([(int) $line->id => 2], resolve(SubmitReturnRequest::class)->returnable($synced));
+
+        resolve(ProcessReturnRequest::class)->restock($this->returnRequest($order, [[$line, 2]]), User::factory()->create());
+        $this->assertSame(ShippingStatus::Returned, resolve(SyncOrderShippingFromShipments::class)->handle($order->fresh())->shipping_status);
+    }
+
+    public function test_a_processing_order_with_one_return_received_still_takes_another(): void
+    {
+        $order = $this->order(OrderStatus::Processing, ShippingStatus::PartiallyDelivered);
+        $line = $this->line($order, 3);
+        $this->parcel($order, $this->first, 2);
+        $this->parcel($order, $this->second, 1, 'in_transit');
+        resolve(ProcessReturnRequest::class)->restock($this->returnRequest($order, [[$line, 1]]), User::factory()->create());
+
+        $this->assertSame([(int) $line->id => 1], resolve(SubmitReturnRequest::class)->returnable($order->fresh()));
     }
 
     public function test_a_full_return_after_one_parcel_was_cancelled_credits_only_what_shipped(): void

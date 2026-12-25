@@ -136,17 +136,7 @@ final readonly class ProcessReturnRequest
                 'restock_inventory_id' => $inventoryId,
             ])->save();
 
-            $orderQty = (int) $order->items->sum('quantity');
-            // Every return of the order received so far, this one included.
-            $returnedQty = OrderReturnRequest::query()
-                ->where('order_id', $order->id)
-                ->whereNotNull('restocked_at')
-                ->get(['items'])
-                ->sum(static fn (OrderReturnRequest $return): int => array_sum(array_map(static fn (array $i): int => (int) ($i['qty'] ?? 0), (array) $return->items)));
-
-            $order->forceFill([
-                'shipping_status' => $returnedQty >= $orderQty ? ShippingStatus::Returned : ShippingStatus::PartiallyReturned,
-            ])->save();
+            $order->forceFill(['shipping_status' => self::returnedStatus($order)])->save();
 
             OrderNote::query()->create([
                 'order_id' => $order->id,
@@ -160,6 +150,24 @@ final readonly class ProcessReturnRequest
 
             return $locked->refresh();
         });
+    }
+
+    /**
+     * The shipping status of an order with goods received back; null when no
+     * return of it was received.
+     */
+    public static function returnedStatus(Order $order): ?ShippingStatus
+    {
+        $received = OrderReturnRequest::query()
+            ->where('order_id', $order->id)
+            ->whereNotNull('restocked_at')
+            ->get();
+
+        return match (true) {
+            $received->isEmpty() => null,
+            DeliveredUnits::of($order)->allBackWith($received) => ShippingStatus::Returned,
+            default => ShippingStatus::PartiallyReturned,
+        };
     }
 
     /**

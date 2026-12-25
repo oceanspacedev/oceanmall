@@ -30,6 +30,15 @@ const firstName = computed(() => {
     return user?.first_name ?? user?.name?.split(' ')[0] ?? '';
 });
 
+// Categories and brands share one shortcut: four columns across a phone,
+// fixed columns from sm up, so both rows line up under each other.
+const shortcutRow =
+    'grid auto-cols-[calc((100%-2.25rem)/4)] grid-flow-col gap-3 overflow-x-auto [scrollbar-width:none] sm:auto-cols-[5.5rem] sm:gap-4 [&::-webkit-scrollbar]:hidden';
+const shortcutItem = 'flex flex-col items-center gap-2 text-center';
+const shortcutTile =
+    'flex size-14 items-center justify-center overflow-hidden rounded-lg border border-border bg-card';
+const shortcutLabel = 'line-clamp-2 text-xs text-foreground';
+
 function brandShopUrl(brand: Brand): string {
     return shop.index.url({ query: { brand: brand.slug || String(brand.id) } });
 }
@@ -38,37 +47,32 @@ function brandShopUrl(brand: Brand): string {
 <template>
     <Head title="Belanja online" />
 
-    <div class="pb-6">
-        <Container class="pt-3 lg:hidden">
-            <Card
-                v-if="isGuest"
-                class="border-om-navy/25"
-                content-class="px-3 py-3"
-            >
-                <p class="text-sm leading-snug text-muted-foreground">
-                    Masuk atau daftar akun OceanMall untuk kemudahan berbelanja
-                    dan promo eksklusif bagi member
+    <div class="space-y-6 pt-4 pb-8 lg:space-y-8 lg:pt-6">
+        <Container class="lg:hidden">
+            <Card v-if="isGuest" content-class="p-3">
+                <p class="text-sm text-muted-foreground">
+                    Masuk untuk melacak pesananmu
                 </p>
-                <div class="mt-2.5 grid grid-cols-2 gap-2">
-                    <Button as-child variant="outline" size="xl">
-                        <Link :href="login.url()"> Masuk </Link>
+                <div class="mt-3 grid grid-cols-2 gap-3">
+                    <Button as-child variant="outline">
+                        <Link :href="login.url()">Masuk</Link>
                     </Button>
-                    <Button as-child size="xl">
-                        <Link :href="register.url()"> Daftar </Link>
+                    <Button as-child>
+                        <Link :href="register.url()">Daftar</Link>
                     </Button>
                 </div>
             </Card>
 
             <Card
                 v-else
-                content-class="flex items-center justify-between px-3 py-2.5"
+                content-class="flex items-center justify-between gap-3 px-4 py-3"
             >
-                <div>
-                    <p class="text-sm font-medium text-om-navy">
-                        Halo, {{ firstName }}
+                <div class="min-w-0">
+                    <p class="truncate text-sm font-medium text-foreground">
+                        {{ firstName }}
                     </p>
-                    <p class="mt-0.5 text-xs text-muted-foreground">
-                        Siap belanja hari ini?
+                    <p class="mt-1 text-xs text-muted-foreground">
+                        Pesanan, alamat, dan pengaturan akun
                     </p>
                 </div>
                 <Link :href="dashboard.url()" class="om-action-primary">
@@ -77,82 +81,63 @@ function brandShopUrl(brand: Brand): string {
             </Card>
         </Container>
 
-        <section v-if="categories.length" class="mt-4">
-            <Container>
-                <div
-                    class="flex [scrollbar-width:none] gap-3 overflow-x-auto pb-0.5 [&::-webkit-scrollbar]:hidden"
+        <Container v-if="categories.length">
+            <nav :class="shortcutRow" aria-label="Kategori">
+                <Link
+                    v-for="category in categories"
+                    :key="category.id"
+                    :href="shop.category.url({ category: category.slug })"
+                    :class="shortcutItem"
                 >
-                    <Link
-                        v-for="category in categories"
-                        :key="category.id"
-                        :href="shop.category.url({ category: category.slug })"
-                        class="flex w-[4.5rem] shrink-0 flex-col items-center gap-1.5 text-center"
-                    >
-                        <div
-                            class="flex size-11 items-center justify-center overflow-hidden rounded-full bg-muted ring-1 ring-border/60"
-                        >
-                            <img
-                                v-if="category.thumbnail"
-                                :src="category.thumbnail"
-                                :alt="category.name"
-                                class="size-full object-cover"
-                                loading="lazy"
-                            />
-                            <Smartphone
-                                v-else
-                                class="size-5 text-om-navy"
-                                aria-hidden="true"
-                            />
-                        </div>
-                        <span
-                            class="line-clamp-2 text-xs leading-tight font-medium text-foreground"
-                        >
-                            {{ category.name }}
-                        </span>
-                    </Link>
-                </div>
-            </Container>
-        </section>
+                    <span :class="shortcutTile">
+                        <img
+                            v-if="category.thumbnail"
+                            :src="category.thumbnail"
+                            alt=""
+                            class="size-full object-cover"
+                            loading="lazy"
+                        />
+                        <Smartphone
+                            v-else
+                            class="size-5 text-muted-foreground"
+                            aria-hidden="true"
+                        />
+                    </span>
+                    <span :class="shortcutLabel">{{ category.name }}</span>
+                </Link>
+            </nav>
+        </Container>
 
         <HeroCarousel :collections="featuredCollections" />
 
-        <section v-if="brands.length" class="mt-4">
-            <Container>
-                <div
-                    class="flex [scrollbar-width:none] gap-3 overflow-x-auto pb-0.5 [&::-webkit-scrollbar]:hidden"
+        <Container v-if="brands.length">
+            <nav :class="shortcutRow" aria-label="Merek">
+                <Link
+                    v-for="brand in brands"
+                    :key="brand.id"
+                    :href="brandShopUrl(brand)"
+                    :class="shortcutItem"
                 >
-                    <Link
-                        v-for="brand in brands"
-                        :key="brand.id"
-                        :href="brandShopUrl(brand)"
-                        class="flex w-[4.25rem] shrink-0 flex-col items-center gap-1"
-                    >
-                        <div
-                            class="flex size-12 items-center justify-center overflow-hidden rounded-full bg-card ring-1 ring-border"
-                        >
-                            <img
-                                v-if="brand.thumbnail"
-                                :src="brand.thumbnail"
-                                :alt="brand.name"
-                                class="size-full object-contain p-1.5"
-                                loading="lazy"
-                            />
-                            <span
-                                v-else
-                                class="text-xs font-semibold text-om-navy"
-                            >
-                                {{ brand.name.slice(0, 2).toUpperCase() }}
-                            </span>
-                        </div>
+                    <span :class="shortcutTile">
+                        <img
+                            v-if="brand.thumbnail"
+                            :src="brand.thumbnail"
+                            alt=""
+                            class="size-full object-contain p-2"
+                            loading="lazy"
+                        />
                         <span
-                            class="line-clamp-1 text-center text-xs text-muted-foreground"
+                            v-else
+                            class="text-sm font-medium text-foreground"
+                            aria-hidden="true"
                         >
-                            {{ brand.name }}
+                            {{ brand.name.slice(0, 2).toUpperCase() }}
                         </span>
-                    </Link>
-                </div>
-            </Container>
-        </section>
+                    </span>
+                    <span :class="shortcutLabel">{{ brand.name }}</span>
+                </Link>
+            </nav>
+        </Container>
 
         <ProductRail
             v-if="latestProducts.length"
@@ -166,7 +151,6 @@ function brandShopUrl(brand: Brand): string {
             title="Promo hari ini"
             :href="shop.index.url({ query: { promo: 1 } })"
             :products="promoProducts"
-            tone="soft"
         />
 
         <ProductRail

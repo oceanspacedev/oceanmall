@@ -49,7 +49,7 @@ function scrollToIndex(index: number): void {
     }
 
     el.scrollTo({
-        left: child.offsetLeft - (el.clientWidth - child.offsetWidth) / 2,
+        left: child.offsetLeft - parseFloat(getComputedStyle(el).paddingLeft),
         behavior: 'smooth',
     });
 }
@@ -74,15 +74,15 @@ watch(
 </script>
 
 <template>
-    <section v-if="collections.length" class="relative mt-4">
+    <section v-if="collections.length">
         <div
             ref="track"
-            class="flex snap-x snap-mandatory [scrollbar-width:none] gap-3 overflow-x-auto px-4 pb-1 sm:gap-4 sm:px-6 lg:mx-auto lg:max-w-7xl [&::-webkit-scrollbar]:hidden"
+            class="relative flex snap-x snap-mandatory scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto px-4 sm:scroll-px-6 sm:gap-4 sm:px-6 lg:mx-auto lg:max-w-7xl [&::-webkit-scrollbar]:hidden"
         >
             <div
                 v-for="collection in collections"
                 :key="collection.id"
-                class="w-[min(100%,calc(100vw-2.75rem))] shrink-0 snap-center sm:w-[min(100%,36rem)] lg:w-[min(100%,42rem)]"
+                class="w-[calc(100vw-3rem)] shrink-0 snap-start sm:w-[min(100%,36rem)] lg:w-[min(100%,42rem)]"
             >
                 <CollectionBanner :collection="collection" />
             </div>
@@ -90,29 +90,25 @@ watch(
 
         <div
             v-if="collections.length > 1"
-            class="pointer-events-none absolute right-5 bottom-3 z-10 sm:right-8 lg:right-[max(1.5rem,calc((100%-80rem)/2+1.5rem))]"
+            class="mt-3 flex justify-center gap-2"
+            role="tablist"
+            aria-label="Slide promo"
         >
-            <div
-                class="pointer-events-auto flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1.5 backdrop-blur-[2px]"
-                role="tablist"
-                aria-label="Slide promo"
-            >
-                <button
-                    v-for="(collection, index) in collections"
-                    :key="collection.id"
-                    type="button"
-                    role="tab"
-                    :aria-selected="index === activeIndex"
-                    :aria-label="`Slide ${index + 1}: ${collection.name}`"
-                    class="h-1.5 rounded-full transition-colors"
-                    :class="
-                        index === activeIndex
-                            ? 'w-5 bg-white'
-                            : 'w-1.5 bg-white/55 hover:bg-white/80'
-                    "
-                    @click="scrollToIndex(index)"
-                />
-            </div>
+            <button
+                v-for="(collection, index) in collections"
+                :key="collection.id"
+                type="button"
+                role="tab"
+                :aria-selected="index === activeIndex"
+                :aria-label="`Slide ${index + 1}: ${collection.name}`"
+                class="h-2 rounded-full transition-colors"
+                :class="
+                    index === activeIndex
+                        ? 'w-5 bg-primary'
+                        : 'w-2 bg-border hover:bg-muted-foreground'
+                "
+                @click="scrollToIndex(index)"
+            />
         </div>
     </section>
 </template>

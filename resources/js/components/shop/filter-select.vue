@@ -62,10 +62,9 @@ return;
     <Select :model-value="selected" @update:model-value="onUpdate">
         <SelectTrigger
             :id="id"
-            size="sm"
             :class="
                 cn(
-                    'h-9 min-w-[8.5rem] border-input bg-background text-xs font-medium shadow-none',
+                    'min-w-36 border-input bg-background text-sm shadow-none',
                     triggerClass,
                     $props.class,
                 )

@@ -14,6 +14,7 @@ import type { Collection, Product } from '@/types/shop';
 
 type Paginated<T> = {
     data: T[];
+    total: number;
     current_page: number;
     last_page: number;
     links: Array<{ url: string | null; label: string; active: boolean }>;
@@ -29,7 +30,7 @@ const sort = ref<string>(props.filters.sort);
 
 const sortOptions = [
     { value: 'latest', label: 'Terbaru' },
-    { value: 'name', label: 'Nama' },
+    { value: 'name', label: 'Nama A–Z' },
     { value: 'price_asc', label: 'Harga terendah' },
     { value: 'price_desc', label: 'Harga tertinggi' },
 ];
@@ -55,50 +56,35 @@ watch(sort, (value) => {
         :title="collection.name"
         :back-href="home.url()"
         max-width-class="max-w-7xl"
-    >
-        <template #end>
+    />
+
+    <Container class="pt-4 pb-8 lg:pt-6">
+        <h1 class="hidden text-xl font-semibold text-foreground lg:block">
+            {{ collection.name }}
+        </h1>
+        <p
+            v-if="description"
+            class="line-clamp-2 text-sm text-muted-foreground lg:mt-1"
+        >
+            {{ description }}
+        </p>
+
+        <div class="mt-4 flex items-center justify-between gap-2">
             <label class="sr-only" for="collection-sort">Urutkan</label>
             <FilterSelect
                 id="collection-sort"
                 v-model="sort"
                 :options="sortOptions"
                 placeholder="Urutkan"
-                class="mr-1 max-w-[7.5rem] truncate"
+                class="sm:w-44"
             />
-        </template>
-    </AppPageHeader>
-
-    <Container class="pt-3 pb-8 lg:pt-6">
-        <div class="mb-4 hidden items-end justify-between gap-4 lg:flex">
-            <div class="min-w-0">
-                <h1
-                    class="text-xl font-semibold text-foreground"
-                >
-                    {{ collection.name }}
-                </h1>
-                <p
-                    v-if="description"
-                    class="mt-1 line-clamp-2 text-sm text-muted-foreground"
-                >
-                    {{ description }}
-                </p>
-            </div>
-            <label class="sr-only" for="collection-sort-desktop">Urutkan</label>
-            <FilterSelect
-                id="collection-sort-desktop"
-                v-model="sort"
-                :options="sortOptions"
-                placeholder="Urutkan"
-                class="shrink-0"
-            />
+            <p
+                v-if="products.data.length"
+                class="shrink-0 text-xs text-muted-foreground tabular-nums"
+            >
+                {{ products.total }} produk
+            </p>
         </div>
-
-        <p
-            v-if="description"
-            class="mb-4 line-clamp-2 text-sm text-muted-foreground lg:hidden"
-        >
-            {{ description }}
-        </p>
 
         <EmptyState
             v-if="!products.data.length"
@@ -108,7 +94,7 @@ watch(sort, (value) => {
 
         <template v-else>
             <div
-                class="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+                class="mt-4 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
             >
                 <ProductCard
                     v-for="product in products.data"

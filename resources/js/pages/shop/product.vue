@@ -14,9 +14,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card as UiCard, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useCart } from '@/composables/useCart';
@@ -459,28 +457,22 @@ return;
         max-width-class="max-w-7xl"
     />
 
-    <Container class="pt-3 pb-4 lg:pt-6">
-        <h1
-            class="mb-4 hidden text-xl font-semibold text-foreground lg:block"
-        >
-            Detail produk
-        </h1>
-
-        <div class="lg:grid lg:grid-cols-2 lg:gap-x-10">
+    <Container class="pt-4 pb-8 lg:pt-6">
+        <div class="lg:grid lg:grid-cols-2 lg:gap-x-12">
             <div>
                 <div
-                    class="relative aspect-square overflow-hidden rounded-md bg-muted"
+                    class="relative aspect-square overflow-hidden rounded-lg border border-border bg-card"
                 >
                     <img
                         v-if="activeImage"
                         :src="activeImage"
                         :alt="product.name"
-                        class="size-full object-contain object-center p-3"
+                        class="size-full object-contain object-center"
                     />
                     <Badge
                         v-if="salePercentage"
                         variant="sale"
-                        class="absolute top-2 left-2 px-2 py-0.5 text-xs font-semibold"
+                        class="absolute top-3 left-3 px-2 py-0.5 text-xs font-semibold"
                     >
                         -{{ salePercentage }}%
                     </Badge>
@@ -492,7 +484,7 @@ return;
                     :model-value="activeImage ?? undefined"
                     variant="outline"
                     :spacing="2"
-                    class="mt-2.5 grid w-full grid-cols-4"
+                    class="mt-3 grid w-full grid-cols-5"
                     @update:model-value="
                         (value) => {
                             if (typeof value === 'string') activeImage = value;
@@ -503,13 +495,13 @@ return;
                         v-for="url in gallery"
                         :key="url"
                         :value="url"
-                        class="aspect-square h-auto min-w-0 overflow-hidden rounded-md bg-muted p-0 data-[state=on]:ring-2 data-[state=on]:ring-primary"
+                        class="aspect-square h-auto min-w-0 overflow-hidden rounded-md bg-card p-0 data-[state=on]:border-primary data-[state=on]:ring-1 data-[state=on]:ring-primary"
                         :aria-label="`Gambar produk`"
                     >
                         <img
                             :src="url"
                             alt=""
-                            class="size-full object-contain object-center p-1"
+                            class="size-full object-contain object-center"
                         />
                     </ToggleGroupItem>
                 </ToggleGroup>
@@ -523,7 +515,7 @@ return;
                     {{ product.brand.name }}
                 </p>
                 <h1
-                    class="text-base leading-snug font-medium text-foreground"
+                    class="text-base leading-snug font-medium text-foreground lg:text-xl lg:font-semibold"
                 >
                     {{ product.name }}
                 </h1>
@@ -531,18 +523,18 @@ return;
                 <Badge
                     v-if="outOfStock"
                     variant="warning"
-                    class="mt-2 rounded-md text-xs font-medium"
+                    class="mt-2 text-xs font-medium"
                 >
                     Stok habis
                 </Badge>
 
                 <div class="mt-3">
-                    <PriceDisplay :price="displayPrice ?? null" size="md" />
+                    <PriceDisplay :price="displayPrice ?? null" size="lg" />
                 </div>
 
                 <div
                     v-if="hasVariants && variantOptions"
-                    class="mt-5 flex flex-col gap-4"
+                    class="mt-6 flex flex-col gap-4"
                 >
                     <div
                         v-for="option in variantOptions.productOptions"
@@ -575,7 +567,7 @@ return;
                                 :class="
                                     option.type === 'colorpicker'
                                         ? 'size-8 min-w-8 rounded-full border-2 border-border p-0 data-[state=on]:border-primary data-[state=on]:ring-2 data-[state=on]:ring-primary/30'
-                                        : 'h-auto min-h-9 max-w-full px-3 py-1.5 text-left text-sm font-medium wrap-anywhere whitespace-normal data-[state=on]:bg-primary data-[state=on]:text-primary-foreground'
+                                        : 'h-auto min-h-9 max-w-full px-3 py-2 text-left text-sm font-medium wrap-anywhere whitespace-normal data-[state=on]:bg-primary data-[state=on]:text-primary-foreground'
                                 "
                                 :style="
                                     option.type === 'colorpicker' && value.key
@@ -596,7 +588,7 @@ return;
 
                 <div
                     v-else-if="hasFlatVariants && product.variants?.length"
-                    class="mt-5 flex flex-col gap-2"
+                    class="mt-6 flex flex-col gap-2"
                 >
                     <Label>Varian</Label>
                     <ToggleGroup
@@ -618,14 +610,14 @@ return;
                             :key="v.id"
                             :value="String(v.id)"
                             :disabled="v.stock <= 0 && !v.allow_backorder"
-                            class="h-auto min-h-9 max-w-full px-3 py-1.5 text-left text-sm font-medium wrap-anywhere whitespace-normal data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                            class="h-auto min-h-9 max-w-full px-3 py-2 text-left text-sm font-medium wrap-anywhere whitespace-normal data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
                         >
                             {{ v.name }}
                         </ToggleGroupItem>
                     </ToggleGroup>
                 </div>
 
-                <div class="mt-5 hidden items-center gap-3 lg:flex">
+                <div class="mt-6 hidden items-center gap-3 lg:flex">
                     <QtyStepper v-model="quantity" :min="1" :max="maxQuantity" />
 
                     <Button
@@ -639,99 +631,97 @@ return;
                     </Button>
                 </div>
 
-                <div v-if="product.description" class="mt-6">
-                    <Separator class="mb-4" />
-                    <h3 class="mb-2 text-sm font-medium text-foreground">
+                <div
+                    v-if="product.description"
+                    class="mt-6 border-t border-border pt-6"
+                >
+                    <h2 class="mb-3 text-base font-semibold text-foreground">
                         Deskripsi
-                    </h3>
+                    </h2>
                     <div
-                        class="prose prose-sm max-w-none text-sm leading-relaxed text-muted-foreground"
+                        class="prose prose-sm max-w-none text-sm leading-relaxed text-muted-foreground prose-p:my-2 prose-ul:my-2 prose-ul:pl-4 prose-li:my-1 prose-li:pl-1 prose-li:marker:text-muted-foreground"
                         v-html="product.description"
                     />
                 </div>
             </div>
         </div>
 
-        <section class="mt-8">
-            <Separator class="mb-5" />
-            <h2 class="text-base font-medium text-foreground">
+        <section
+            class="mt-8 border-t border-border pt-6 lg:pt-8 lg:[&>*]:max-w-3xl"
+        >
+            <h2 class="text-base font-semibold text-foreground">
                 Ulasan pembeli
             </h2>
 
             <Alert
                 v-if="reviewFlashSuccess"
                 variant="success"
-                class="mt-3 py-2 text-xs"
+                class="mt-3"
             >
-                <AlertDescription class="text-xs">
+                <AlertDescription>
                     {{ reviewFlashSuccess }}
                 </AlertDescription>
             </Alert>
 
-            <UiCard
+            <div
                 v-if="reviews.totalCount > 0"
-                class="mt-3 gap-0 py-0 shadow-none"
+                class="mt-4 grid gap-4 sm:grid-cols-[8rem_1fr] sm:items-center sm:gap-6"
             >
-                <CardContent
-                    class="grid gap-4 bg-muted/70 p-3.5 sm:grid-cols-[7.5rem_1fr] sm:gap-5 sm:p-4"
-                >
-                    <div
-                        class="flex flex-col items-center justify-center text-center"
+                <div class="flex items-center gap-3 sm:flex-col sm:items-start sm:gap-1">
+                    <p
+                        class="text-2xl leading-none font-semibold text-foreground tabular-nums"
                     >
-                        <p
-                            class="text-2xl leading-none font-semibold text-primary"
-                        >
-                            {{ formatAverageRating(reviews.averageRating) }}
-                        </p>
-                        <RatingStars
-                            class="mt-2"
-                            :value="reviews.averageRating"
-                            size="md"
-                        />
-                        <p class="mt-1.5 text-xs text-muted-foreground">
+                        {{ formatAverageRating(reviews.averageRating) }}
+                    </p>
+                    <div class="flex flex-col gap-1">
+                        <RatingStars :value="reviews.averageRating" size="md" />
+                        <p class="text-xs text-muted-foreground">
                             {{ reviews.totalCount }} ulasan
                         </p>
                     </div>
+                </div>
 
-                    <div class="flex flex-col gap-1.5">
-                        <div
-                            v-for="level in ratingLevels"
-                            :key="level"
-                            class="flex items-center gap-2"
+                <div class="flex flex-col gap-1">
+                    <div
+                        v-for="level in ratingLevels"
+                        :key="level"
+                        class="flex items-center gap-2"
+                    >
+                        <span
+                            class="w-3 shrink-0 text-right text-xs text-muted-foreground tabular-nums"
                         >
-                            <span
-                                class="w-3 shrink-0 text-right text-xs font-medium text-muted-foreground"
-                            >
-                                {{ level }}
-                            </span>
+                            {{ level }}
+                        </span>
+                        <div
+                            class="h-2 flex-1 overflow-hidden rounded-sm bg-om-star-empty"
+                        >
                             <div
-                                class="h-1.5 flex-1 overflow-hidden rounded-sm bg-border"
-                            >
-                                <div
-                                    class="h-full rounded-sm bg-primary"
-                                    :style="{
-                                        width: `${breakdownPercent(level)}%`,
-                                    }"
-                                />
-                            </div>
-                            <span
-                                class="w-8 shrink-0 text-right text-xs text-muted-foreground tabular-nums"
-                            >
-                                {{ reviews.breakdown?.[level] ?? 0 }}
-                            </span>
+                                class="h-full rounded-sm bg-om-star"
+                                :style="{
+                                    width: `${breakdownPercent(level)}%`,
+                                }"
+                            />
                         </div>
+                        <span
+                            class="w-6 shrink-0 text-right text-xs text-muted-foreground tabular-nums"
+                        >
+                            {{ reviews.breakdown?.[level] ?? 0 }}
+                        </span>
                     </div>
-                </CardContent>
-            </UiCard>
+                </div>
+            </div>
 
             <p v-else class="mt-2 text-sm text-muted-foreground">
                 Belum ada ulasan yang disetujui
             </p>
 
             <template v-if="reviews.items.length">
-                <Separator class="mt-4" />
-                <div class="mt-3 flex items-center justify-between gap-3">
-                    <p class="text-xs font-medium text-foreground">
+                <div
+                    class="mt-6 flex items-center justify-between gap-3 border-t border-border pt-4"
+                >
+                    <p
+                        class="text-sm font-medium whitespace-nowrap text-foreground"
+                    >
                         Semua ulasan
                     </p>
                     <ToggleGroup
@@ -756,7 +746,7 @@ return;
                             v-for="option in reviewSortOptions"
                             :key="option.value"
                             :value="option.value"
-                            class="h-7 px-2 text-xs font-medium data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                            class="h-9 px-2 text-sm font-medium data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
                         >
                             {{ option.label }}
                         </ToggleGroupItem>
@@ -767,7 +757,7 @@ return;
             <ul
                 v-if="sortedReviews.length"
                 role="list"
-                class="mt-1 divide-y divide-border"
+                class="mt-2 divide-y divide-border"
             >
                 <li
                     v-for="review in sortedReviews"
@@ -775,9 +765,9 @@ return;
                     class="py-4"
                 >
                     <div class="flex gap-3">
-                        <Avatar class="size-9 rounded-md">
+                        <Avatar class="size-9">
                             <AvatarFallback
-                                class="rounded-md bg-accent text-xs font-semibold text-foreground"
+                                class="bg-muted text-xs font-medium text-foreground"
                             >
                                 {{ authorInitials(review.author_name) }}
                             </AvatarFallback>
@@ -793,10 +783,10 @@ return;
                                 </p>
                                 <span
                                     v-if="review.is_recommended"
-                                    class="inline-flex items-center gap-0.5 text-xs font-medium text-om-success"
+                                    class="inline-flex items-center gap-1 text-xs text-om-success"
                                 >
                                     <BadgeCheck
-                                        class="size-3"
+                                        class="size-4"
                                         aria-hidden="true"
                                     />
                                     Direkomendasikan
@@ -829,11 +819,12 @@ return;
                             </p>
                             <div
                                 v-if="reportingReviewId === review.id"
-                                class="mt-2.5 flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/40 p-2.5"
+                                class="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border p-3"
                             >
                                 <select
                                     v-model="selectedReportReason"
-                                    class="h-8 rounded border border-border bg-background px-2 text-xs text-foreground"
+                                    aria-label="Alasan laporan"
+                                    class="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm text-foreground"
                                 >
                                     <option
                                         v-for="reason in reportReasons"
@@ -845,9 +836,7 @@ return;
                                 </select>
                                 <Button
                                     type="button"
-                                    size="sm"
                                     variant="destructive"
-                                    class="h-8 px-3 text-xs"
                                     :disabled="submittingReport"
                                     @click="submitReportReview(review.id)"
                                 >
@@ -855,9 +844,7 @@ return;
                                 </Button>
                                 <Button
                                     type="button"
-                                    size="sm"
                                     variant="ghost"
-                                    class="h-8 px-2 text-xs"
                                     @click="reportingReviewId = null"
                                 >
                                     Batal
@@ -870,7 +857,7 @@ return;
 
             <p
                 v-if="reviews.totalCount > reviews.items.length"
-                class="mt-2 text-center text-xs text-muted-foreground"
+                class="mt-2 text-xs text-muted-foreground"
             >
                 Menampilkan {{ reviews.items.length }} dari
                 {{ reviews.totalCount }} ulasan
@@ -878,31 +865,23 @@ return;
 
             <Card
                 v-if="canReview"
-                class="mt-5"
-                :padded="false"
-                content-class="p-4"
+                class="mt-6"
             >
                 <form
                     class="flex flex-col gap-3"
                     @submit.prevent="submitReview"
                 >
-                    <h3 class="text-sm font-medium text-foreground">
+                    <h3 class="text-base font-medium text-foreground">
                         Tulis ulasan
                     </h3>
-                    <Alert
-                        v-if="reviewError"
-                        variant="destructive"
-                        class="py-2 text-xs"
-                    >
-                        <AlertTitle class="text-sm">
-                            Ulasan belum terkirim
-                        </AlertTitle>
-                        <AlertDescription class="text-xs">
+                    <Alert v-if="reviewError" variant="destructive">
+                        <AlertTitle>Ulasan belum terkirim</AlertTitle>
+                        <AlertDescription>
                             {{ reviewError }}
                         </AlertDescription>
                     </Alert>
                     <div>
-                        <Label class="mb-1.5">Rating</Label>
+                        <Label class="mb-2">Rating</Label>
                         <RatingStars
                             :value="reviewForm.rating"
                             size="lg"
@@ -922,7 +901,7 @@ return;
                             id="review-content"
                             v-model="reviewForm.content"
                             rows="3"
-                            class="mt-1.5 text-sm"
+                            class="mt-2 text-sm"
                             placeholder="Bagaimana pengalamanmu dengan produk ini?"
                             :aria-invalid="
                                 Boolean(reviewForm.errors.content) || undefined
@@ -946,7 +925,6 @@ return;
                     </label>
                     <Button
                         type="submit"
-                        size="xl"
                         class="self-start"
                         :disabled="reviewForm.processing"
                     >
@@ -956,15 +934,15 @@ return;
             </Card>
         </section>
 
-        <section v-if="product.related_products?.length" class="mt-8">
-            <Separator class="mb-5" />
-            <h2
-                class="mb-3 text-base font-medium text-foreground"
-            >
+        <section
+            v-if="product.related_products?.length"
+            class="mt-8 border-t border-border pt-6 lg:pt-8"
+        >
+            <h2 class="mb-3 text-base font-semibold text-foreground">
                 Produk terkait
             </h2>
             <div
-                class="grid grid-cols-2 gap-x-2.5 gap-y-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+                class="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
             >
                 <ProductCard
                     v-for="related in product.related_products"
@@ -975,14 +953,14 @@ return;
         </section>
     </Container>
     <div
-        class="fixed inset-x-0 z-40 border-t border-border bg-card px-4 py-2.5 sm:px-6 lg:hidden"
+        class="fixed inset-x-0 z-40 border-t border-border bg-card px-4 py-2 sm:px-6 lg:hidden"
         style="
             bottom: calc(
                 var(--om-bottom-nav-height) + env(safe-area-inset-bottom, 0px)
             );
         "
     >
-        <div class="mx-auto flex max-w-7xl items-center gap-2.5">
+        <div class="mx-auto flex max-w-7xl items-center gap-3">
             <QtyStepper v-model="quantity" :min="1" :max="maxQuantity" />
             <Button
                 type="button"

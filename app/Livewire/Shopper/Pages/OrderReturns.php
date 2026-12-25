@@ -31,6 +31,7 @@ use Livewire\Attributes\Layout;
 use Livewire\Component;
 use RuntimeException;
 use Shopper\Core\Models\Inventory;
+use Shopper\Core\Models\OrderRefund;
 
 #[Layout('shopper::components.layouts.app')]
 final class OrderReturns extends Component implements HasActions, HasSchemas, HasTable
@@ -186,6 +187,33 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
 
                         Notification::make()->title('Stok retur dikembalikan.')->success()->send();
                     }),
+                Action::make('refundReturn')
+                    ->label('Catat Refund')
+                    ->icon('heroicon-o-banknotes')
+                    ->color('warning')
+                    ->visible(fn (OrderReturnRequest $record): bool => $record->canMoveTo(OrderReturnRequest::STATUS_REFUNDED)
+                        && ($this->actor()->isAdmin() || Gate::allows('orders-refund')))
+                    ->modalHeading('Catat Pengembalian Dana Retur')
+                    ->schema(static fn (OrderReturnRequest $record): array => self::refundFields($record))
+                    ->action(function (OrderReturnRequest $record, array $data): void {
+                        $actor = $this->actor();
+                        abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
+                        $process = resolve(ProcessReturnRequest::class);
+
+                        try {
+                            if (filled($data['recorded_refund_id'] ?? null)) {
+                                $process->settleWith($record, OrderRefund::query()->findOrFail((int) $data['recorded_refund_id']), $actor);
+                            } else {
+                                $process->refund($record, $actor, (int) ($data['amount'] ?? 0), reference: trim((string) ($data['reference'] ?? '')) ?: null);
+                            }
+                        } catch (RuntimeException $e) {
+                            self::notifyRefused($e);
+
+                            return;
+                        }
+
+                        Notification::make()->title('Refund retur dicatat.')->success()->send();
+                    }),
                 Action::make('rejectReturn')
                     ->label('Tolak')
                     ->icon('heroicon-o-x-mark')
@@ -279,6 +307,45 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                 array_keys($product['warehouses']),
                 $product['warehouses'],
             )), $products);
+    }
+
+    /**
+     * A transfer to record now, or one staff already recorded on the order.
+     *
+     * @return list<Select|TextInput>
+     */
+    private static function refundFields(OrderReturnRequest $record): array
+    {
+        $recorded = ProcessReturnRequest::untiedRefunds($record)->latest('id')->get()
+            ->mapWithKeys(static fn (OrderRefund $refund): array => [$refund->id => sprintf(
+                '%s · %s',
+                shopper_money_format((int) $refund->amount, (string) $refund->currency),
+                $refund->reference,
+            )])
+            ->all();
+        $isNew = static fn (Get $get): bool => blank($get('recorded_refund_id'));
+
+        return [
+            Select::make('recorded_refund_id')
+                ->label('Refund yang sudah dicatat di pesanan')
+                ->options($recorded)
+                ->placeholder('Belum dicatat, isi di bawah')
+                ->live()
+                ->visible($recorded !== []),
+            TextInput::make('amount')
+                ->label('Nominal Refund')
+                ->helperText('Harga barang yang diretur. Ongkir tidak termasuk.')
+                ->numeric()
+                ->minValue(1)
+                ->required($isNew)
+                ->visible($isNew)
+                ->default(ProcessReturnRequest::paidForReturned($record)),
+            TextInput::make('reference')
+                ->label('Referensi Transfer')
+                ->required($isNew)
+                ->visible($isNew)
+                ->maxLength(120),
+        ];
     }
 
     /**

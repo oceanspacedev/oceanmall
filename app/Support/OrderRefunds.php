@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Support;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Shopper\Core\Enum\OrderRefundStatus;
+use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
@@ -18,6 +20,9 @@ use Shopper\Core\Models\OrderRefund;
  */
 final class OrderRefunds
 {
+    /** Payment states in which part of what the buyer paid is still with the store. */
+    private const array HOLDS_MONEY = [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded];
+
     /**
      * What was paid back of each order's own payment.
      *
@@ -60,6 +65,31 @@ final class OrderRefunds
         return $order->payment_status === PaymentStatus::Voided
             ? (int) self::paidBack()->where('order_id', $order->id)->sum('amount')
             : self::of($order);
+    }
+
+    /** What a cancelled order still holds of the buyer's money. */
+    public static function owed(Order $order): int
+    {
+        return $order->status === OrderStatus::Cancelled && in_array($order->payment_status, self::HOLDS_MONEY, true)
+            ? max(0, (int) $order->price_amount - self::of($order))
+            : 0;
+    }
+
+    /**
+     * Cancelled orders that still hold the buyer's money, oldest cancel
+     * first: staff see them on the dashboard until the refund is recorded.
+     *
+     * @return Collection<int, Order>
+     */
+    public static function owing(): Collection
+    {
+        return Order::query()
+            ->where('status', OrderStatus::Cancelled->value)
+            ->whereIn('payment_status', array_column(self::HOLDS_MONEY, 'value'))
+            ->where('price_amount', '>', 0)
+            ->orderBy('cancelled_at')
+            ->orderBy('id')
+            ->get();
     }
 
     /** @return Builder<OrderRefund> */

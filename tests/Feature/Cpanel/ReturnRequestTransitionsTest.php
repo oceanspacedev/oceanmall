@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Cpanel;
 
 use App\Actions\Cpanel\ProcessReturnRequest;
+use App\Actions\Orders\RecordOrderRefund;
+use App\Livewire\Shopper\Dashboard\OperationalAlerts;
 use App\Livewire\Shopper\OrderFinanceOpsPanel;
 use App\Livewire\Shopper\Pages\OrderReturns;
 use App\Models\OrderReturnRequest;
@@ -20,6 +22,7 @@ use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
+use Shopper\Core\Models\OrderRefund;
 use Shopper\Core\Models\Product;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -118,6 +121,48 @@ final class ReturnRequestTransitionsTest extends TestCase
 
         $this->assertSame(OrderReturnRequest::STATUS_RESTOCKED, $return->fresh()->status);
         $this->assertSame(7, $product->stockInventory($inventory->id));
+    }
+
+    /** The refund of a restocked return had no form: it was recorded on the order and the return never settled. */
+    public function test_staff_record_the_refund_of_a_restocked_return_in_the_returns_queue(): void
+    {
+        [$return] = $this->returnRequest(OrderReturnRequest::STATUS_RESTOCKED);
+        $admin = $this->admin();
+        Livewire::actingAs($admin)->test(OperationalAlerts::class)->assertSee('1 retur sudah diterima tanpa catatan refund');
+
+        Livewire::actingAs($admin)->test(OrderReturns::class)
+            ->set('statusFilter', 'all')
+            ->mountTableAction('refundReturn', $return)
+            ->assertTableActionDataSet(['amount' => 200000])
+            ->setTableActionData(['amount' => 150000, 'reference' => 'TRF-RMA-1'])
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame(OrderReturnRequest::STATUS_REFUNDED, $return->fresh()->status);
+        $refund = OrderRefund::query()->sole();
+        $this->assertSame([$return->id, 150000, 'TRF-RMA-1'], [(int) $refund->return_request_id, (int) $refund->amount, $refund->reference]);
+        $this->assertSame(PaymentStatus::PartiallyRefunded, $return->order->fresh()->payment_status);
+        Livewire::actingAs($admin)->test(OperationalAlerts::class)->assertDontSee('Dana pelanggan belum dikembalikan');
+    }
+
+    public function test_a_refund_already_recorded_on_the_order_settles_its_return_once(): void
+    {
+        [$return] = $this->returnRequest(OrderReturnRequest::STATUS_RESTOCKED);
+        [$other] = $this->returnRequest(OrderReturnRequest::STATUS_RESTOCKED);
+        $admin = $this->admin();
+        $refund = resolve(RecordOrderRefund::class)->handle($return->order, 150000, 'Retur', $admin, reference: 'TRF-1');
+
+        Livewire::actingAs($admin)->test(OrderReturns::class)
+            ->set('statusFilter', 'all')
+            ->callTableAction('refundReturn', $return, data: ['recorded_refund_id' => $refund->id])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame(OrderReturnRequest::STATUS_REFUNDED, $return->fresh()->status);
+        $this->assertSame($return->id, (int) $refund->fresh()->return_request_id);
+        $this->assertSame(150000, (int) OrderRefund::query()->where('order_id', $return->order_id)->sum('amount'), 'No second payout was recorded.');
+
+        $this->expectException(RuntimeException::class);
+        resolve(ProcessReturnRequest::class)->settleWith($other, $refund, $admin);
     }
 
     /** @return array{OrderReturnRequest, Product, Inventory} */

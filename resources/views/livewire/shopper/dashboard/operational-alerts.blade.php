@@ -25,6 +25,44 @@
         </div>
     @endif
 
+    @if ($ordersToRefund->isNotEmpty() || $returnsToRefund > 0)
+        <div class="space-y-2">
+            <x-shopper::alert
+                color="warning"
+                icon="heroicon-o-banknotes"
+                title="Dana pelanggan belum dikembalikan"
+                :message="collect([
+                    $ordersToRefund->isNotEmpty() ? $ordersToRefund->count().' pesanan dibatalkan setelah dibayar.' : null,
+                    $returnsToRefund > 0 ? $returnsToRefund.' retur sudah diterima tanpa catatan refund.' : null,
+                ])->filter()->implode(' ').' Transfer dananya, lalu catat refundnya.'"
+            />
+
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                @foreach ($ordersToRefund->take(8) as $order)
+                    <x-shopper::link
+                        :href="route('shopper.orders.detail', $order)"
+                        wire:navigate
+                        class="inline-flex items-center gap-1 font-medium text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
+                    >
+                        #{{ $order->number }}
+                        <x-untitledui-arrow-narrow-right class="size-3.5" />
+                    </x-shopper::link>
+                @endforeach
+
+                @if ($returnsToRefund > 0)
+                    <x-shopper::link
+                        :href="route('shopper.orders.returns')"
+                        wire:navigate
+                        class="inline-flex items-center gap-1 font-medium text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
+                    >
+                        Daftar retur
+                        <x-untitledui-arrow-narrow-right class="size-3.5" />
+                    </x-shopper::link>
+                @endif
+            </div>
+        </div>
+    @endif
+
     <div class="om-stat-grid-4">
         <x-shopper::card>
             <x-slot:title>

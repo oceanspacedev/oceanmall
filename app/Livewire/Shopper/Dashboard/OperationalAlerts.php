@@ -8,6 +8,7 @@ use App\Models\OrderPaymentProof;
 use App\Models\OrderReturnRequest;
 use App\Models\PaymentDispute;
 use App\Shipping\WarehousePinPoints;
+use App\Support\OrderRefunds;
 use App\Support\ProviderQuotaRegistry;
 use Illuminate\Contracts\View\View;
 use Livewire\Component;
@@ -34,11 +35,19 @@ final class OperationalAlerts extends Component
             })
             ->count();
 
+        // Goods are back, the money is not: until the return's refund is recorded.
+        $returnsToRefund = OrderReturnRequest::query()
+            ->where('status', OrderReturnRequest::STATUS_RESTOCKED)
+            ->whereRelation('order', 'payment_status', '!=', PaymentStatus::Refunded->value)
+            ->count();
+
         return view('livewire.shopper.dashboard.operational-alerts', [
             'pendingProofs' => $pendingProofs,
             'openDisputes' => $openDisputes,
             'pendingReturns' => $pendingReturns,
             'overdueShipments' => $overdueShipments,
+            'ordersToRefund' => OrderRefunds::owing(),
+            'returnsToRefund' => $returnsToRefund,
             'providerQuotas' => $quotas->all(),
             // Checkout offers no courier for a cart shipped from one of these.
             'warehousesWithoutPin' => $pinPoints->missing(),

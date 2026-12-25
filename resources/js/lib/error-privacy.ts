@@ -22,7 +22,7 @@ export function cleanText(text: string): string {
         .trimStart()
         .split('\n', 1)[0]
         .slice(0, 4 * LONGEST)
-        .replace(/\s+/g, ' ')
+        .replace(/[\s\u0085\u200B-\u200D\uFEFF]+/g, ' ')
         .trim();
     // Not half an address: the word that is cut goes as a whole.
     const short =
@@ -39,4 +39,12 @@ export function cleanText(text: string): string {
 /** An address on this site or another: the path is kept, the query string and the fragment are not. */
 export function cleanUrl(url: string): string {
     return cleanText(url.split(/[?#]/, 1)[0]);
+}
+
+/** Browser and system with their versions; whatever else a user agent carries is dropped. */
+export function browserName(agent: string): string {
+    const known =
+        /(?:Windows NT|Android|iPhone OS|CPU OS|Mac OS X) [\d._]+|(?:Chrome|CriOS|Firefox|FxiOS|Version|Safari|EdgA?|EdgiOS|OPR|SamsungBrowser|FBAV)\/[\d.]+|Instagram [\d.]+/g;
+
+    return (agent.match(known) ?? []).join(' ');
 }

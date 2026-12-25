@@ -55,9 +55,9 @@ final readonly class ErrorReport
 
     /**
      * @param  list<string>  $secrets
-     * @param  array<string, true>  $typed
+     * @param  array<string, true>  $words
      */
-    private function __construct(private array $secrets, private array $typed, private ProviderAnswers $answers) {}
+    private function __construct(private array $secrets, private array $words, private ProviderAnswers $answers) {}
 
     public static function clean(Event $event): Event
     {
@@ -96,12 +96,14 @@ final readonly class ErrorReport
     {
         $line = mb_strcut(Str::before(ltrim($text), "\n"), 0, 4 * self::LONGEST);
 
-        return trim(preg_replace('~\s+~u', ' ', $line) ?? $line);
+        return trim(preg_replace('~[\s\x{85}\x{200B}-\x{200D}\x{FEFF}]+~u', ' ', $line) ?? $line);
     }
 
     private static function here(): self
     {
-        return new self(self::secrets(), self::typed(), app(ProviderAnswers::class));
+        $answers = app(ProviderAnswers::class);
+
+        return new self(self::secrets(), self::typed() + $answers->words(), $answers);
     }
 
     private function rewrite(Event $event): Event
@@ -157,15 +159,9 @@ final readonly class ErrorReport
      */
     private function request(array $request): array
     {
-        $agent = (array) Arr::first(
-            (array) ($request['headers'] ?? []),
-            static fn (mixed $value, int|string $name): bool => strtolower((string) $name) === 'user-agent',
-        );
-
         return array_filter([
             'method' => $request['method'] ?? null,
             'url' => isset($request['url']) ? $this->say((string) $request['url']) : null,
-            'headers' => $agent === [] ? null : ['User-Agent' => $this->say((string) reset($agent))],
         ]);
     }
 
@@ -202,7 +198,8 @@ final readonly class ErrorReport
             $text = $this->database($text);
         }
 
-        $text = $this->answers->cut(str_replace($this->secrets, self::HIDDEN, $text), self::HIDDEN);
+        // The answer first: a sentence that begins with one of our keys is not recognised without it.
+        $text = str_replace($this->secrets, self::HIDDEN, $this->answers->cut($text, self::HIDDEN));
 
         // Not half an address: the word that is cut goes as a whole.
         if (strlen($text) > self::LONGEST) {
@@ -211,7 +208,7 @@ final readonly class ErrorReport
 
         return preg_replace_callback(
             '~%[0-9a-f]{2}|[\pL\pN_]+~iu',
-            fn (array $word): string => isset($this->typed[mb_strtolower($word[0])]) ? self::HIDDEN : $word[0],
+            fn (array $word): string => isset($this->words[mb_strtolower($word[0])]) ? self::HIDDEN : $word[0],
             $this->replace(self::PATTERNS, $text),
         ) ?? self::HIDDEN;
     }
@@ -243,18 +240,25 @@ final readonly class ErrorReport
                 return;
             }
 
-            // A mail provider is no person: "gmail.com" stays.
-            preg_match_all('~[\pL\pN_]+~u', (string) preg_replace('~@[\w.-]+~', ' ', $value), $words);
-
-            foreach ($words[0] as $word) {
-                // Two letters are a name (Li) or a preposition (di).
-                if (preg_match('~\pL~u', $word) === 1 && (mb_strlen($word) > 2 || preg_match('~^\P{Ll}\pL$~u', $word) === 1)) {
-                    $typed[mb_strtolower($word)] = true;
-                }
-            }
+            $typed += self::words($value);
         });
 
         return $typed;
+    }
+
+    /**
+     * The words a name could be. Two letters are one (Li) or a preposition (di); a mail provider is none.
+     *
+     * @return array<string, true>
+     */
+    public static function words(string $text): array
+    {
+        preg_match_all('~[\pL\pN_]+~u', (string) preg_replace('~@[\w.-]+~', ' ', $text), $words);
+
+        $names = array_filter($words[0], static fn (string $word): bool => preg_match('~\pL~u', $word) === 1
+            && (mb_strlen($word) > 2 || preg_match('~^\P{Ll}\pL$~u', $word) === 1));
+
+        return array_fill_keys(array_map(mb_strtolower(...), $names), true);
     }
 
     /**

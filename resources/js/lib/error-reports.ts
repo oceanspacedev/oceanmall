@@ -13,8 +13,11 @@ type Capture = typeof capture;
 /**
  * Reports errors in the storefront to Sentry. The SDK is a chunk of its own, loaded once the page
  * works: a buyer on a slow phone does not wait for it, and errors before it arrives are kept.
+ *
+ * Call it before Inertia starts, which loads the first page before it makes the app: that page failing
+ * to load is an error too. The answer watches the app's components.
  */
-export function startErrorReports(app: App): void {
+export function startErrorReports(): ((app: App) => void) | undefined {
     const settings = document.querySelector<HTMLMetaElement>(
         'meta[name="error-reports"]',
     )?.content;
@@ -35,12 +38,6 @@ export function startErrorReports(app: App): void {
 
     window.addEventListener('error', onError);
     window.addEventListener('unhandledrejection', onRejection);
-
-    // Vue keeps an error in a component away from the window and only prints it.
-    app.config.errorHandler = (error, component) => {
-        console.error(error);
-        send(error, component?.$options.__name);
-    };
 
     const load = () =>
         import('@/lib/error-reports-client')
@@ -64,4 +61,12 @@ export function startErrorReports(app: App): void {
     } else {
         window.addEventListener('load', () => void load(), { once: true });
     }
+
+    return (app) => {
+        // Vue keeps an error in a component away from the window and only prints it.
+        app.config.errorHandler = (error, component) => {
+            console.error(error);
+            send(error, component?.$options.__name);
+        };
+    };
 }

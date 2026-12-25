@@ -13,7 +13,7 @@ import type {
     EventHint,
     Exception,
 } from '@sentry/browser';
-import { cleanText, cleanUrl } from '@/lib/error-privacy';
+import { browserName, cleanText, cleanUrl } from '@/lib/error-privacy';
 import type { ReportSettings } from '@/lib/error-reports';
 
 export function start({ dsn, environment, release }: ReportSettings): void {
@@ -74,7 +74,7 @@ function clean(event: ErrorEvent, hint: EventHint): ErrorEvent {
         message: event.message && cleanText(event.message),
         request: {
             url: cleanUrl(window.location.href),
-            headers: { 'User-Agent': cleanText(navigator.userAgent) },
+            headers: { 'User-Agent': browserName(navigator.userAgent) },
         },
         breadcrumbs: event.breadcrumbs?.map(cleanBreadcrumb),
     };

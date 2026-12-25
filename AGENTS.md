@@ -547,11 +547,13 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `tests/Fixtures/error-texts.json`: change them together, without a lookbehind in the TypeScript (iOS before 16.4 refuses
   the file). A provider's refusal quotes the buyer, and field names cannot say where (two lists of them leaked): a text
   ends where any sentence of a provider's answer begins (`App\Support\ProviderAnswers`, scoped, fed by Laravel's HTTP
-  client; single words such as INVALID_API_KEY stay) and loses every word the visitor sent, whatever the field. The
-  server's own log keeps the whole text. A name read from the database only is not recognised: **never put a buyer's name
-  or address in an exception message**, nor in a JavaScript error; an order number is fine. Tracing,
-  Sentry logs and log breadcrumbs are off on purpose (their URLs, SQL and context are not cleaned). The browser SDK is a
-  chunk of its own, loaded after the page (`error-reports.ts`), and `/cpanel` pages load none (`ErrorReportTest`,
+  client; codes and references such as INVALID_API_KEY or an order number stay) and loses every word the visitor sent
+  and every word that stood alone in an answer, whatever the field. The server's own log keeps the whole text. A name read
+  from the database only is not recognised: **never put a buyer's name or address in an exception message**, nor in a
+  JavaScript error; an order number is fine. Tracing, Sentry logs and log breadcrumbs are off on purpose (their URLs, SQL
+  and context are not cleaned). The browser SDK is a
+  chunk of its own, loaded after the page; `startErrorReports()` runs before `createInertiaApp()`, which loads the first
+  page before it makes the app, or that page failing to load is never reported. `/cpanel` pages load none (`ErrorReportTest`,
   `tests/js/error-reports.test.mjs`).
 - **Test suite is green as of 2026-12-25 (2822 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight

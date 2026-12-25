@@ -149,10 +149,20 @@ final class ErrorReportTest extends TestCase
             'Pencarian gagal: [disaring]',
         ];
         yield 'not JSON' => ["Budi  Santoso,\tJl. Melati 4\nditolak", 'Ditolak: Budi Santoso, Jl. Melati 4', 'Ditolak: [disaring]'];
-        yield 'a code' => [
-            ['error_code' => 'INVALID_API_KEY', 'status' => 'FAILED'],
-            'Pembayaran FAILED: INVALID_API_KEY',
-            'Pembayaran FAILED: INVALID_API_KEY',
+        yield 'names alone' => [
+            ['status' => false, 'errors' => ['destination_name' => ['Budi', 'Santoso'], 'up' => 'Li']],
+            'Kurir menolak: Budi Santoso, Li',
+            'Kurir menolak: [disaring] [disaring], [disaring]',
+        ];
+        yield 'after one of our keys' => [
+            ['message' => 'kunci-kurir-93 ditolak untuk Jl. Sudirman No. 1'],
+            'Kurir menolak: kunci-kurir-93 ditolak untuk Jl. Sudirman No. 1',
+            'Kurir menolak: [disaring]',
+        ];
+        yield 'codes and references' => [
+            ['error_code' => 'INVALID_API_KEY', 'order_id' => 'ORD-20261225-000113', 'url' => 'https://bayar.test/kurir'],
+            'Kurir menolak ORD-20261225-000113: INVALID_API_KEY',
+            'Kurir menolak ORD-20261225-000113: INVALID_API_KEY',
         ];
     }
 
@@ -161,6 +171,7 @@ final class ErrorReportTest extends TestCase
     {
         // A worker books the parcel: nobody is signed in and no form names the receiver.
         Http::fake(['*' => Http::response($answer, 422)]);
+        config()->set('kurir.api_key', 'kunci-kurir-93');
         Http::post('https://api.kurir.test/kirim', ['cshptoname' => 'Budi Santoso']);
         report(new RuntimeException($message));
 
@@ -332,7 +343,7 @@ final class ErrorReportTest extends TestCase
         Route::post('/gagal/{token}', $action)->middleware('web');
 
         $this->actingAs(User::factory()->create(['email' => 'pembeli@contoh.id', 'first_name' => 'Pembeli Siti']))
-            ->withHeaders(['User-Agent' => 'AplikasiToko/2 (siti.aminah@contoh.id; 081298765432)', 'Authorization' => 'Bearer 12|rahasiatoken', 'Referer' => 'https://toko.test/?q=Siti'])
+            ->withHeaders(['User-Agent' => 'AplikasiToko/2 (Siti Aminah; Jl. Kenanga 9)', 'Authorization' => 'Bearer 12|rahasiatoken', 'Referer' => 'https://toko.test/?q=Siti'])
             ->withCookie('ingat', 'rahasia')
             ->post('/gagal/3f9a1c0b7e2d4f5a6b7c8d9e0f1a2b3c4d5e6f70?email='.self::BUYER['email'].'&signature=abc', self::BUYER);
     }
@@ -358,7 +369,7 @@ final class ErrorReportTest extends TestCase
 
     private function assertNamesNobody(string $sent): void
     {
-        $private = [...self::BUYER, 'pembeli@contoh.id', 'Pembeli Siti', 'rahasiatoken', 'signature', '3f9a1c0b7e2d', '127.0.0.1'];
+        $private = [...self::BUYER, 'pembeli@contoh.id', 'Pembeli Siti', 'AplikasiToko', 'rahasiatoken', 'signature', '3f9a1c0b7e2d', '127.0.0.1'];
 
         foreach ($private as $detail) {
             $this->assertStringNotContainsStringIgnoringCase((string) $detail, $sent);

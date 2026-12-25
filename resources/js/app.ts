@@ -11,6 +11,9 @@ import { initializeFlashToast } from '@/lib/flashToast';
 
 const appName = import.meta.env.VITE_APP_NAME || 'OceanMall';
 
+const watchComponents =
+    typeof window === 'undefined' ? undefined : startErrorReports();
+
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
     registerSW({ immediate: true });
 }
@@ -37,11 +40,7 @@ createInertiaApp({
     progress: {
         color: '#4B5563',
     },
-    withApp: (app, { ssr }) => {
-        if (!ssr) {
-            startErrorReports(app);
-        }
-    },
+    withApp: (app) => watchComponents?.(app),
 });
 
 initializeTheme();

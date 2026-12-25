@@ -21,8 +21,8 @@
     { "said": "Nomor 08123456 ditolak", "sent": "Nomor [disaring] ditolak" },
     { "said": "Nomor 081234567890123 ditolak", "sent": "Nomor [disaring] ditolak" },
     { "said": "Nomor 0812\u00a09876\u00a05432 ditolak", "sent": "Nomor [disaring] ditolak" },
+    { "said": "Nomor 0812\ufeff9876\u00855432 ditolak", "sent": "Nomor [disaring] ditolak" },
     { "said": "Total Rp62.000.000 atau 62000000, 2026-01-02 03:04:05", "sent": "Total Rp62.000.000 atau 62000000, 2026-01-02 03:04:05" },
     { "said": "GET ?search=Jalan%20Anggrek gagal", "sent": "GET  gagal" },
-    { "said": "GET /vendor?flag&name=Rini gagal", "sent": "GET /vendor gagal" },
-    { "said": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Version/18.1 Mobile/15E148 Safari/604.1", "sent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Version/18.1 Mobile/15E148 Safari/604.1" }
+    { "said": "GET /vendor?flag&name=Rini gagal", "sent": "GET /vendor gagal" }
 ]

@@ -947,13 +947,6 @@ export default function OrderScreen() {
               <OrderStepper steps={orderSteps(order)} />
             </View>
           )}
-          {order.shipping_status === 'delivered' && order.status !== 'completed' ? (
-            <View className="mt-4 rounded-md bg-om-surface px-3 py-2">
-              <Text className="text-xs text-muted-foreground">
-                Paket sudah diterima. Menunggu konfirmasi penyelesaian pembayaran oleh toko.
-              </Text>
-            </View>
-          ) : null}
         </Section>
 
         {/* Payment */}

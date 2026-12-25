@@ -506,6 +506,20 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   every other request answers 429.
 - **`public/css/cpanel-addon.css` is linked with its content hash** (`OceanMallStoreAddon`): a changed
   stylesheet reaches browsers without a build step.
+- **The storefront and the app share one look, and a test keeps it.** `npm run test:js` (`tests/js/ui-rules.test.mjs`)
+  refuses text sizes outside `text-2xs/xs/sm/base/xl/2xl`, weights above `font-semibold`, uppercase, italic or tracked
+  text, colours that are not tokens, `transition-all` and hover movement, in `resources/js/**/*.vue`, `mobile/app` and
+  `mobile/components`. The tokens live in `resources/css/app.css`, `mobile/tailwind.config.js` and `mobile/global.css`:
+  change them in all three. What the test cannot see: navy marks links, prices, the selection and the amount to pay
+  only; cards are flat with one hairline and never sit inside a card; the dashed receipt line stands above an amount to
+  pay and nowhere else (`.om-receipt-total` on web, `SummaryRow strong` in the app); web main buttons are `size="xl"`
+  (44 px), actions inside a card the default size (36 px). Copy says "kamu", "kata sandi", "merek" and "verifikasi dua
+  langkah", without exclamation marks, greetings, arrow or tick characters, or claims nobody can check.
+- **One status per order, worded alike.** `resources/js/components/account/order-status-badge.vue` (web) and
+  `orderStage()` in `mobile/lib/order-status.ts` (app) follow the order tabs of the two `OrderController`s: change all of
+  them together. An unpaid cash on delivery order is "Diproses", never "Belum bayar" (lists send `is_cod`), and an order
+  refunded without a cancellation is "Dana dikembalikan", in the "Dibatalkan" tab (`DashboardTest`,
+  `mobile/__tests__/order-helpers.test.ts`).
 - **Tighten a Shopper form through `App\Livewire\Shopper\SchemaFields::named()`, never by calling
   `$schema->getFlatFields()` yourself inside `form()`.** Listing the fields fixes their keys, and Filament
   names the schema (`form`) only after `form()` returned: the page then asks for `data.products` while the

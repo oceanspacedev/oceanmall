@@ -13,12 +13,7 @@ import { api, errorMessage, type OrderSummary } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useNetwork } from '@/lib/network';
 import { formatDate, formatMoney, mediaUrl } from '@/lib/format';
-import {
-  awaitsReceiptConfirmation,
-  ORDER_TABS,
-  orderStage,
-  type OrderTab,
-} from '@/lib/order-status';
+import { ORDER_TABS, orderStage, type OrderTab } from '@/lib/order-status';
 import { appendUnique, hasMorePages, withPage, type PageMeta } from '@/lib/paging';
 import { ripple } from '@/lib/ripple';
 import { useRefresh } from '@/lib/use-refresh';
@@ -364,11 +359,10 @@ function OrderCard({ order, onOpen }: { order: OrderSummary; onOpen: () => void 
     ? 'Lihat detail'
     : stage.key === 'unpaid'
       ? 'Bayar sekarang'
-      : awaitsReceiptConfirmation(order)
-        ? 'Pesanan diterima'
-        : stage.key === 'processing' || stage.key === 'shipped'
-          ? 'Lacak paket'
-          : 'Lihat detail';
+      : order.shipping_status !== 'delivered' &&
+          (stage.key === 'processing' || stage.key === 'shipped')
+        ? 'Lacak paket'
+        : 'Lihat detail';
   const summary = [
     `Pesanan ${order.number}`,
     stage.label,

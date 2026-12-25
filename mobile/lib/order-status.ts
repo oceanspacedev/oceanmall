@@ -63,17 +63,6 @@ export function isPaid(order: Pick<OrderSummary, 'payment_status'>): boolean {
   return order.payment_status === 'paid' || order.payment_status === 'partially_refunded';
 }
 
-/** The package has arrived but the customer has not confirmed it yet. */
-export function awaitsReceiptConfirmation(
-  order: Pick<OrderSummary, 'status' | 'shipping_status' | 'payment_status'> & { is_cod?: boolean }
-): boolean {
-  return (
-    order.shipping_status === 'delivered' &&
-    order.status !== 'completed' &&
-    (isPaid(order) || Boolean(order.is_cod))
-  );
-}
-
 /**
  * Whether the customer may review the items: the backend accepts a review once the order is
  * completed or delivered (its purchaser check), so the button is offered under the same rule.
@@ -130,7 +119,7 @@ export function orderStage(order: StageInput): OrderStage {
         key: 'shipped',
         label: 'Tiba di tujuan',
         tone: 'navy',
-        hint: 'Paket sudah tiba. Konfirmasi jika sudah kamu terima.',
+        hint: 'Paket sudah sampai. Menunggu konfirmasi pembayaran dari toko.',
       };
     }
 

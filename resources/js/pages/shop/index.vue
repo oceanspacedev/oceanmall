@@ -246,7 +246,7 @@ function clearFilters(): void {
             </TabsList>
         </Tabs>
 
-        <div class="mt-4 flex items-center gap-2">
+        <div class="mt-4 flex flex-wrap items-center gap-2 sm:flex-nowrap">
             <label class="sr-only" for="shop-brand">Merek</label>
             <FilterSelect
                 id="shop-brand"
@@ -267,6 +267,10 @@ function clearFilters(): void {
 
             <p
                 class="ml-auto flex shrink-0 items-center gap-3 text-xs text-muted-foreground tabular-nums"
+                :class="
+                    hasActiveFilters &&
+                    'w-full justify-between sm:w-auto sm:justify-start'
+                "
             >
                 {{ products.total }} produk
                 <Button

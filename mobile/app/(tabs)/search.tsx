@@ -3,6 +3,7 @@ import { EmptyState } from '@/components/empty-state';
 import { ErrorBanner } from '@/components/error-banner';
 import { LoadMore } from '@/components/load-more';
 import { ProductList } from '@/components/product-grid';
+import { ProductImage } from '@/components/product-image';
 import { TabHeader } from '@/components/screen';
 import { SortBar, type SortKey } from '@/components/shop';
 import { ProductGridSkeleton } from '@/components/skeletons';
@@ -11,6 +12,7 @@ import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
 import { api, errorMessage, type Category, type Product } from '@/lib/api';
+import { mediaUrl } from '@/lib/format';
 import { useNetwork } from '@/lib/network';
 import { appendUnique, hasMorePages, withPage, type PageMeta } from '@/lib/paging';
 import {
@@ -29,7 +31,7 @@ import {
   useNavigation,
   useScrollToTop,
 } from 'expo-router';
-import { SearchIcon, X } from 'lucide-react-native';
+import { ChevronRight, SearchIcon, X } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
@@ -69,9 +71,50 @@ function CategoryChips({
         <Link key={category.id} href={`/category/${category.slug}`} asChild>
           <Pressable
             accessibilityRole="link"
-            hitSlop={{ top: 5, bottom: 5 }}
-            className="min-h-10 justify-center rounded-md border border-border bg-white px-3.5 py-2 active:opacity-70">
+            hitSlop={{ top: 4, bottom: 4 }}
+            className="min-h-9 justify-center rounded-md border border-border bg-white px-3 active:opacity-70">
             <Text className="text-sm font-medium text-foreground">{category.name}</Text>
+          </Pressable>
+        </Link>
+      ))}
+    </View>
+  );
+}
+
+function Initials({ name }: { name: string }) {
+  return <Text className="text-xs font-medium text-om-navy">{name.slice(0, 2).toUpperCase()}</Text>;
+}
+
+/** The idle screen's category list: one row per category with its picture, like Beranda's grid. */
+function CategoryRows({ categories }: { categories: Category[] }) {
+  return (
+    <View>
+      {categories.map((category, index) => (
+        <Link key={category.id} href={`/category/${category.slug}`} asChild>
+          <Pressable
+            accessibilityRole="link"
+            className={cn(
+              'min-h-14 flex-row items-center gap-3 py-2 active:opacity-70',
+              index < categories.length - 1 && 'border-b border-border'
+            )}>
+            <View className="size-10 items-center justify-center overflow-hidden rounded-md bg-om-navy-soft">
+              {category.thumbnail ? (
+                <ProductImage
+                  uri={mediaUrl(category.thumbnail)}
+                  plain
+                  width={28}
+                  height={28}
+                  contentFit="contain"
+                  fallback={<Initials name={category.name} />}
+                />
+              ) : (
+                <Initials name={category.name} />
+              )}
+            </View>
+            <Text className="flex-1 text-sm text-foreground" numberOfLines={1}>
+              {category.name}
+            </Text>
+            <Icon as={ChevronRight} size={16} className="text-muted-foreground" />
           </Pressable>
         </Link>
       ))}
@@ -305,14 +348,14 @@ export default function SearchScreen() {
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets>
           {tooShort ? (
-            <Text accessibilityLiveRegion="polite" className="mb-4 text-xs text-muted-foreground">
+            <Text accessibilityLiveRegion="polite" className="mb-6 text-xs text-muted-foreground">
               Ketik minimal 2 huruf untuk mencari
             </Text>
           ) : null}
 
           {recent.length > 0 ? (
             <View className="mb-6">
-              <View className="mb-1 flex-row items-center justify-between">
+              <View className="mb-2 flex-row items-center justify-between">
                 <Text role="heading" aria-level={2} className="text-base font-semibold">
                   Pencarian terakhir
                 </Text>
@@ -328,19 +371,19 @@ export default function SearchScreen() {
                   <Text className="text-sm font-medium text-om-navy">Hapus</Text>
                 </Pressable>
               </View>
-              <View className="flex-row flex-wrap gap-2.5">
+              <View className="flex-row flex-wrap gap-2">
                 {recent.map((item) => (
                   <View
                     key={item}
-                    className="max-w-full flex-row items-center rounded-full border border-border bg-white">
+                    className="min-h-9 max-w-full flex-row items-center rounded-full border border-border bg-white">
                     {/* `shrink` lets a long query ellipsize so the X stays inside the pill. */}
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Cari ${item}`}
                       hitSlop={{ top: 8, bottom: 8, left: 4 }}
                       onPress={() => setQ(item)}
-                      className="shrink py-1.5 pl-3 pr-1.5 active:opacity-70">
-                      <Text className="shrink text-xs" numberOfLines={1}>
+                      className="shrink py-2 pl-3 pr-2 active:opacity-70">
+                      <Text className="shrink text-sm" numberOfLines={1}>
                         {item}
                       </Text>
                     </Pressable>
@@ -349,8 +392,8 @@ export default function SearchScreen() {
                       accessibilityLabel={`Hapus ${item} dari pencarian terakhir`}
                       hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
                       onPress={() => forget(item)}
-                      className="py-1.5 pl-1 pr-2.5 active:opacity-70">
-                      <Icon as={X} size={12} color={COLORS.slate} />
+                      className="py-2 pl-1 pr-3 active:opacity-70">
+                      <Icon as={X} size={16} color={COLORS.slate} />
                     </Pressable>
                   </View>
                 ))}
@@ -360,10 +403,10 @@ export default function SearchScreen() {
 
           {categories.length > 0 ? (
             <View>
-              <Text role="heading" aria-level={2} className="mb-3 text-base font-semibold">
+              <Text role="heading" aria-level={2} className="mb-1 text-base font-semibold">
                 Jelajahi kategori
               </Text>
-              <CategoryChips categories={categories} />
+              <CategoryRows categories={categories} />
             </View>
           ) : recent.length === 0 ? (
             <EmptyState
@@ -381,7 +424,7 @@ export default function SearchScreen() {
       return (
         <View accessibilityLiveRegion="polite" className="flex-1 overflow-hidden bg-om-surface">
           <Text className="absolute h-px w-px opacity-0">Mencari…</Text>
-          <View className="px-3 pt-3">
+          <View className="px-4 pt-3">
             <ProductGridSkeleton count={6} />
           </View>
         </View>

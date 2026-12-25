@@ -21,15 +21,11 @@ import { useBottomPad } from '@/components/safe-area-view';
 function CatalogSkeleton() {
   return (
     <View>
-      <View className="h-[84px] border-b border-border bg-white px-4 pt-3">
-        <Skeleton className="h-3 w-20" />
-        <View className="mt-3 flex-row gap-2">
-          <Skeleton className="h-9 w-20 rounded-md" />
-          <Skeleton className="h-9 w-20 rounded-md" />
-          <Skeleton className="h-9 w-20 rounded-md" />
-        </View>
+      <View className="h-16 flex-row items-center justify-between border-b border-border bg-white px-4">
+        <Skeleton className="h-4 w-20" />
+        <Skeleton className="h-10 w-36 rounded-md" />
       </View>
-      <View className="px-3 pt-3">
+      <View className="px-4 pt-3">
         <ProductGridSkeleton count={6} />
       </View>
     </View>

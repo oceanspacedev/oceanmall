@@ -57,7 +57,7 @@ export function HomeHeader({ hints }: { hints?: string[] }) {
   }
 
   return (
-    <View className="h-14 flex-row items-center gap-2 bg-om-navy px-3">
+    <View className="h-14 flex-row items-center gap-2 bg-om-navy px-4">
       <BrandLogo variant="light" size={28} withWordmark={false} />
 
       <Pressable

@@ -18,7 +18,7 @@ const DEFAULT_END = 'Kamu sudah melihat semua produk';
  * - `loading` the next page is on its way: a small spinner and "Memuat…".
  * - `onPress` (legacy lists without infinite scroll) a manual "Muat lebih banyak" button.
  * - end       with `showEnd` and `hasMore === false` (and `count` above 0): a quiet
- *             "Kamu sudah melihat semua produk" between two hairlines.
+ *             "Kamu sudah melihat semua produk".
  *
  * `hasMore` is the current name; `visible` is the old one and is only read when `hasMore` is not
  * given, so lists that have not moved over yet keep working.
@@ -64,7 +64,7 @@ export function LoadMore({
         accessibilityRole="alert"
         accessibilityLiveRegion="polite"
         className="min-h-14 flex-row items-center justify-center gap-2 px-4">
-        <Icon as={CircleAlert} size={14} className="text-om-sale" />
+        <Icon as={CircleAlert} size={16} className="text-om-sale-text" />
         <Text className="shrink text-xs text-muted-foreground">{message}</Text>
         {onRetry ? (
           <Pressable
@@ -73,7 +73,7 @@ export function LoadMore({
             hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
             onPress={onRetry}
             className="active:opacity-60">
-            <Text className="text-xs font-semibold text-om-navy">Coba lagi</Text>
+            <Text className="text-xs font-medium text-om-navy">Coba lagi</Text>
           </Pressable>
         ) : null}
       </View>
@@ -107,10 +107,8 @@ export function LoadMore({
 
   if (hasMore === false && showEnd && (count ?? 1) > 0) {
     return (
-      <View className="h-14 flex-row items-center justify-center gap-3 px-4">
-        <View className="h-px w-10 bg-border" />
-        <Text className="text-xs text-muted-foreground">{endLabel ?? DEFAULT_END}</Text>
-        <View className="h-px w-10 bg-border" />
+      <View className="h-14 items-center justify-center px-4">
+        <Text className="text-center text-xs text-muted-foreground">{endLabel ?? DEFAULT_END}</Text>
       </View>
     );
   }

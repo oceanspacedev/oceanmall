@@ -2,11 +2,11 @@ import { EmptyState } from '@/components/empty-state';
 import { ErrorBanner } from '@/components/error-banner';
 import { ProductGrid } from '@/components/product-grid';
 import { ProductImage } from '@/components/product-image';
+import { SalePrice } from '@/components/sale-price';
 import { CART_HREF, HeaderIconButton, Screen } from '@/components/screen';
-import { QtyStepper, Section, StatusPill, StickyBar } from '@/components/shop';
+import { QtyStepper, Section, StickyBar } from '@/components/shop';
 import { SectionSkeleton } from '@/components/skeletons';
 import { formatRating, Stars } from '@/components/stars';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -25,14 +25,7 @@ import { useCart } from '@/lib/cart';
 import { buyNowBody, buyNowRefusalReloadsCart } from '@/lib/checkout-helpers';
 import { WEB_URL } from '@/lib/config';
 import { confirmAlert } from '@/lib/confirm';
-import {
-  discountPercent,
-  formatCount,
-  formatMoney,
-  formatRelative,
-  mediaUrl,
-  stripHtml,
-} from '@/lib/format';
+import { formatCount, formatMoney, formatRelative, mediaUrl, stripHtml } from '@/lib/format';
 import { COLORS } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -42,8 +35,8 @@ import {
   ChevronUp,
   CircleAlert,
   CreditCard,
-  Flag,
   PackageCheck,
+  Plus,
   Share2,
   Star,
   Truck,
@@ -257,7 +250,7 @@ export default function ProductScreen() {
         toast.show({
           tone: 'success',
           message: `${qty} barang ditambahkan ke keranjang`,
-          action: { label: 'Lihat Keranjang', onPress: () => router.push(CART_HREF) },
+          action: { label: 'Lihat keranjang', onPress: () => router.push(CART_HREF) },
           duration: 4000,
           ...(toastOffset ? { bottomOffset: toastOffset } : {}),
         });
@@ -322,7 +315,6 @@ export default function ProductScreen() {
   const price = selectedVariant?.price ?? product.price;
   const compare = selectedVariant ? selectedVariant.compare_price : product.compare_price;
   const unpriced = price == null || price <= 0;
-  const off = unpriced ? 0 : discountPercent(price, compare);
   const stock = selectedVariant ? (selectedVariant.stock ?? null) : (product.stock ?? null);
   const allowBackorder = Boolean(
     selectedVariant
@@ -455,32 +447,14 @@ export default function ProductScreen() {
           </View>
 
           {/* Price & title */}
-          <View className="bg-white px-4 pb-4 pt-3">
-            {off ? (
-              <View className="-mx-4 -mt-3 mb-3 flex-row items-center justify-between bg-om-sale px-4 py-2">
-                <Text className="text-sm font-semibold text-white">Promo hemat {off}%</Text>
-                <Text className="text-xs text-white/90">
-                  Hemat {formatMoney((compare ?? 0) - (price ?? 0), product.currency)}
-                </Text>
-              </View>
-            ) : null}
-            <Text
-              className={cn(
-                unpriced ? 'text-xl font-medium text-muted-foreground' : 'text-2xl font-semibold',
-                !unpriced && (off ? 'text-om-sale' : 'text-om-navy')
-              )}>
-              {unpriced ? 'Harga belum tersedia' : formatMoney(price, product.currency)}
-            </Text>
-            {off ? (
-              <View className="mt-0.5 flex-row items-center gap-2">
-                <Text className="text-sm text-muted-foreground line-through">
-                  {formatMoney(compare, product.currency)}
-                </Text>
-                <View className="rounded-sm bg-om-sale-soft px-1.5 py-0.5">
-                  <Text className="text-xs font-semibold text-om-sale-text">-{off}%</Text>
-                </View>
-              </View>
-            ) : null}
+          <View className="bg-white p-4">
+            <SalePrice
+              price={price}
+              compare={compare}
+              currency={product.currency}
+              size="detail"
+              showPercent
+            />
             <Text className="mt-2 text-base font-medium">{product.name}</Text>
             <View className="mt-2 flex-row flex-wrap items-center gap-x-3 gap-y-1">
               {reviews && reviews.count > 0 ? (
@@ -488,7 +462,7 @@ export default function ProductScreen() {
                   accessible
                   accessibilityLabel={`Rating ${formatRating(reviews.average)} dari 5, ${reviews.count} ulasan`}
                   className="flex-row items-center gap-1">
-                  <Icon as={Star} size={13} color={COLORS.star} fill={COLORS.star} />
+                  <Icon as={Star} size={12} color={COLORS.star} fill={COLORS.star} />
                   <Text className="text-xs font-medium">{formatRating(reviews.average)}</Text>
                   <Text className="text-xs text-muted-foreground">({reviews.count} ulasan)</Text>
                 </View>
@@ -500,7 +474,7 @@ export default function ProductScreen() {
               ) : null}
               <Text className="text-xs text-muted-foreground">
                 Merek{' '}
-                <Text className="text-xs font-medium text-om-navy">
+                <Text className="text-xs font-medium text-foreground">
                   {product.brand?.name ?? 'OceanMall'}
                 </Text>
               </Text>
@@ -521,7 +495,7 @@ export default function ProductScreen() {
               <View className="gap-3">
                 {product.options.productOptions.map((opt) => (
                   <View key={opt.id}>
-                    <Text className="mb-1.5 text-xs font-medium text-muted-foreground">
+                    <Text className="mb-2 text-xs font-medium text-muted-foreground">
                       {opt.name}
                     </Text>
                     <View className="flex-row flex-wrap gap-2">
@@ -542,7 +516,7 @@ export default function ProductScreen() {
                               pickOptionValue(opt.id, val.id);
                             }}
                             className={cn(
-                              'min-h-10 justify-center rounded-md border px-3 py-2 active:opacity-70',
+                              'min-h-11 justify-center rounded-md border px-3 py-2 active:opacity-70',
                               !avail
                                 ? 'border-dashed border-border bg-white'
                                 : active
@@ -611,7 +585,7 @@ export default function ProductScreen() {
                         }
                       }}
                       className={cn(
-                        'min-h-10 flex-row items-center gap-1.5 rounded-md border px-3 py-2 active:opacity-70',
+                        'min-h-11 flex-row items-center gap-2 rounded-md border px-3 py-2 active:opacity-70',
                         empty
                           ? cn(
                               'border-dashed bg-white',
@@ -642,22 +616,23 @@ export default function ProductScreen() {
 
           {/* Shipping & trust */}
           <Section>
-            <InfoLine
-              icon={Truck}
-              title="Pengiriman ke seluruh Indonesia"
-              text="Ongkir & estimasi tiba dihitung saat checkout."
-            />
-            <InfoLine
-              icon={CreditCard}
-              title="Pembayaran aman"
-              text="Transfer bank, virtual account & QRIS."
-            />
-            <InfoLine
-              icon={PackageCheck}
-              title="Lacak pesanan dari aplikasi"
-              text="Nomor resi dan status pengiriman tampil di halaman pesanan."
-              last
-            />
+            <View className="gap-3">
+              <InfoLine
+                icon={Truck}
+                title="Pengiriman ke seluruh Indonesia"
+                text="Ongkir dan estimasi tiba dihitung saat checkout"
+              />
+              <InfoLine
+                icon={CreditCard}
+                title="Pembayaran aman"
+                text="Transfer bank, virtual account, dan QRIS"
+              />
+              <InfoLine
+                icon={PackageCheck}
+                title="Lacak pesanan dari aplikasi"
+                text="Nomor resi dan status pengiriman tampil di halaman pesanan"
+              />
+            </View>
           </Section>
 
           {/* Description */}
@@ -665,7 +640,7 @@ export default function ProductScreen() {
             <Section title="Deskripsi produk">
               <View>
                 <Text
-                  className="text-sm text-foreground/80"
+                  className="text-sm text-foreground"
                   numberOfLines={expanded ? undefined : DESCRIPTION_PREVIEW_LINES}>
                   {description}
                 </Text>
@@ -699,77 +674,58 @@ export default function ProductScreen() {
           <Section title="Ulasan pembeli">
             {reviews && reviews.count > 0 ? (
               <>
-                <View className="mb-1 flex-row items-center gap-3">
-                  <Text className="text-2xl font-semibold text-om-navy">
+                <View className="mb-3 flex-row items-center gap-2">
+                  <Text className="text-base font-semibold text-foreground">
                     {formatRating(reviews.average)}
                   </Text>
-                  <View>
-                    <Stars value={reviews.average} size={14} />
-                    <Text className="mt-0.5 text-xs text-muted-foreground">
-                      {reviews.count} ulasan
-                    </Text>
-                  </View>
+                  <Stars value={reviews.average} size={16} />
+                  <Text className="text-sm text-muted-foreground">{reviews.count} ulasan</Text>
                 </View>
                 {reviewItems
                   .slice(0, showAllReviews ? reviewItems.length : REVIEW_PREVIEW_COUNT)
                   .map((review) => {
                     const name = review.author_name ?? 'Pembeli';
-                    const initials = name
-                      .trim()
-                      .split(/\s+/)
-                      .slice(0, 2)
-                      .map((part) => part[0])
-                      .join('')
-                      .toUpperCase();
                     return (
-                      <View
-                        key={review.id}
-                        className="flex-row gap-2.5 border-t border-border py-3">
-                        <Avatar alt={name} className="size-8">
-                          <AvatarFallback className="bg-om-navy-soft">
-                            <Text className="text-xs font-semibold text-om-navy">
-                              {initials || 'P'}
-                            </Text>
-                          </AvatarFallback>
-                        </Avatar>
-                        <View className="min-w-0 flex-1">
-                          <View className="flex-row items-center justify-between gap-2">
-                            <Text className="flex-1 text-sm font-medium" numberOfLines={1}>
-                              {name}
-                            </Text>
-                            {review.created_at ? (
-                              <Text className="text-xs text-muted-foreground">
-                                {formatRelative(review.created_at)}
-                              </Text>
-                            ) : null}
-                          </View>
-                          <View className="mt-1 flex-row flex-wrap items-center gap-x-2 gap-y-1">
-                            <Stars value={review.rating} size={11} />
-                            {review.is_recommended ? (
-                              <StatusPill tone="success" label="Merekomendasikan" />
-                            ) : null}
-                          </View>
-                          {review.title ? (
-                            <Text className="mt-1 text-sm font-medium">{review.title}</Text>
-                          ) : null}
-                          {review.content ? (
-                            <Text className="mt-0.5 text-sm text-muted-foreground">
-                              {review.content}
+                      <View key={review.id} className="border-t border-border pt-3">
+                        <View className="flex-row items-center justify-between gap-2">
+                          <Text className="flex-1 text-sm font-medium" numberOfLines={1}>
+                            {name}
+                          </Text>
+                          {review.created_at ? (
+                            <Text className="text-xs text-muted-foreground">
+                              {formatRelative(review.created_at)}
                             </Text>
                           ) : null}
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel={`Laporkan ulasan dari ${name}`}
-                            hitSlop={{ top: 6, bottom: 6, left: 4, right: 8 }}
-                            disabled={reporting === review.id}
-                            onPress={() => askToReport(review)}
-                            className="mt-1 min-h-8 flex-row items-center gap-1 self-start active:opacity-60">
-                            <Icon as={Flag} size={11} className="text-muted-foreground" />
-                            <Text className="text-xs font-medium text-muted-foreground">
-                              {reporting === review.id ? 'Mengirim…' : 'Laporkan'}
-                            </Text>
-                          </Pressable>
                         </View>
+                        <View className="mt-1 flex-row flex-wrap items-center gap-x-2 gap-y-1">
+                          <Stars value={review.rating} size={12} />
+                          {review.is_recommended ? (
+                            <Text className="text-xs text-muted-foreground">Merekomendasikan</Text>
+                          ) : null}
+                        </View>
+                        {review.title ? (
+                          <Text className="mt-2 text-sm font-medium">{review.title}</Text>
+                        ) : null}
+                        {review.content ? (
+                          <Text
+                            className={cn(
+                              'text-sm text-foreground',
+                              review.title ? 'mt-1' : 'mt-2'
+                            )}>
+                            {review.content}
+                          </Text>
+                        ) : null}
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Laporkan ulasan dari ${name}`}
+                          hitSlop={{ top: 6, bottom: 6, left: 4, right: 8 }}
+                          disabled={reporting === review.id}
+                          onPress={() => askToReport(review)}
+                          className="min-h-8 justify-center self-start active:opacity-60">
+                          <Text className="text-xs text-muted-foreground">
+                            {reporting === review.id ? 'Mengirim…' : 'Laporkan'}
+                          </Text>
+                        </Pressable>
                       </View>
                     );
                   })}
@@ -803,21 +759,17 @@ export default function ProductScreen() {
 
           {/* Related */}
           {(product.related_products?.length ?? 0) > 0 ? (
-            <View className="mt-2 px-3 pt-3">
-              <Text
-                role="heading"
-                aria-level={2}
-                className="mb-3 px-1 text-base font-semibold text-om-navy">
-                Produk terkait
-              </Text>
-              <ProductGrid products={product.related_products ?? []} emptyMessage="" />
-            </View>
+            <Section title="Produk terkait" flush className="pb-1">
+              <View className="px-4">
+                <ProductGrid products={product.related_products ?? []} emptyMessage="" />
+              </View>
+            </Section>
           ) : null}
         </ScrollView>
 
         <StickyBar>
           {error ? (
-            <ErrorBanner message={error} className="mx-0 mb-2.5 mt-0" />
+            <ErrorBanner message={error} className="mx-0 mb-2 mt-0" />
           ) : atMaxQty ? (
             <Text className="mb-2 text-xs text-muted-foreground">Maks. {maxQty} per pesanan</Text>
           ) : null}
@@ -839,12 +791,13 @@ export default function ProductScreen() {
                 void addToCart('stay', atMaxQty ? TOAST_OFFSET + HINT_ROW_OFFSET : undefined)
               }
               className="min-h-11 flex-1 rounded-md border-om-navy px-2">
+              <Icon as={Plus} size={16} className="text-om-navy" />
               <Text
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.85}
-                className="text-sm font-semibold text-om-navy">
-                + Keranjang
+                className="text-sm font-medium text-om-navy">
+                Keranjang
               </Text>
             </Button>
             <Button
@@ -856,7 +809,7 @@ export default function ProductScreen() {
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.85}
-                className="text-sm font-semibold">
+                className="text-sm font-medium">
                 {soldOut ? 'Stok habis' : unpriced ? 'Belum tersedia' : 'Beli sekarang'}
               </Text>
             </Button>
@@ -878,12 +831,12 @@ function ProductSkeleton({ width }: { width: number }) {
         <Skeleton className="h-4 w-2/3" />
         <Skeleton className="mt-1 h-3 w-32" />
       </View>
-      <View className="mt-2 gap-3 bg-white px-4 py-3.5">
+      <View className="mt-2 gap-3 bg-white p-4">
         <Skeleton className="h-4 w-28" />
         <View className="flex-row gap-2">
-          <Skeleton className="h-10 w-20 rounded-md" />
-          <Skeleton className="h-10 w-24 rounded-md" />
-          <Skeleton className="h-10 w-16 rounded-md" />
+          <Skeleton className="h-11 w-20 rounded-md" />
+          <Skeleton className="h-11 w-24 rounded-md" />
+          <Skeleton className="h-11 w-16 rounded-md" />
         </View>
       </View>
       <SectionSkeleton />
@@ -891,24 +844,12 @@ function ProductSkeleton({ width }: { width: number }) {
   );
 }
 
-function InfoLine({
-  icon,
-  title,
-  text,
-  last = false,
-}: {
-  icon: typeof Truck;
-  title: string;
-  text: string;
-  last?: boolean;
-}) {
+function InfoLine({ icon, title, text }: { icon: typeof Truck; title: string; text: string }) {
   return (
-    <View className={cn('flex-row gap-3', !last && 'mb-3')}>
-      <View className="size-8 items-center justify-center rounded-full bg-om-navy-soft">
-        <Icon as={icon} size={15} className="text-om-navy" />
-      </View>
+    <View className="flex-row gap-3">
+      <Icon as={icon} size={16} className="mt-0.5 text-muted-foreground" />
       <View className="flex-1">
-        <Text className="text-sm font-medium">{title}</Text>
+        <Text className="text-sm text-foreground">{title}</Text>
         <Text className="text-xs text-muted-foreground">{text}</Text>
       </View>
     </View>

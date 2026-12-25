@@ -7,20 +7,21 @@ import { View } from 'react-native';
  * wrapper (or the caller) provides the one spoken "Memuat…".
  */
 
-/** One grid card. `compact` is the 128px rail card used on Beranda. */
+/** One grid card. `compact` is the 140px rail card used on Beranda. */
 export function ProductCardSkeleton({ compact = false }: { compact?: boolean }) {
   return (
     <View
       className={
         compact
-          ? 'w-[128px] overflow-hidden rounded-lg border border-border bg-white'
-          : 'mb-2.5 w-[48.5%] overflow-hidden rounded-lg border border-border bg-white'
+          ? 'w-[140px] overflow-hidden rounded-lg border border-border bg-white'
+          : 'mb-3 w-[48.5%] overflow-hidden rounded-lg border border-border bg-white'
       }>
       <Skeleton className="aspect-square w-full rounded-none" />
-      <View className="gap-1.5 p-2">
+      <View className="gap-2 p-3">
         <Skeleton className="h-3 w-full" />
         <Skeleton className="h-3 w-2/3" />
         <Skeleton className="h-4 w-1/2" />
+        <Skeleton className="h-3 w-1/3" />
       </View>
     </View>
   );

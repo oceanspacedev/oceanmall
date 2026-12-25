@@ -70,7 +70,7 @@ const trustPoints = [
         <h2 id="footer-heading" class="sr-only">Footer</h2>
         <Container>
             <div
-                class="grid gap-10 py-10 sm:py-12 lg:gap-x-10 lg:gap-y-0 lg:py-14"
+                class="grid gap-8 py-8 sm:py-12 lg:gap-x-8 lg:gap-y-0 lg:py-12"
                 :class="footerGridClass"
             >
                 <!-- Brand -->
@@ -101,15 +101,31 @@ const trustPoints = [
                     <p
                         class="mt-4 max-w-xs text-sm text-muted-foreground"
                     >
-                        Belanja gadget & lifestyle terpercaya. Produk original,
-                        pengiriman ke seluruh Indonesia, pembayaran aman.
+                        Toko online gadget dan aksesori
                     </p>
+                    <ul
+                        role="list"
+                        class="mt-4 space-y-2 text-sm text-muted-foreground"
+                    >
+                        <li
+                            v-for="point in trustPoints"
+                            :key="point.label"
+                            class="flex items-center gap-2"
+                        >
+                            <component
+                                :is="point.icon"
+                                class="size-4 shrink-0"
+                                aria-hidden="true"
+                            />
+                            {{ point.label }}
+                        </li>
+                    </ul>
 
                     <div v-if="hasMobileApps" class="mt-6">
                         <p class="text-xs font-medium text-foreground">
                             Unduh aplikasi
                         </p>
-                        <div class="mt-2.5 flex flex-wrap items-center gap-3">
+                        <div class="mt-3 flex flex-wrap items-center gap-3">
                             <a
                                 v-if="mobileApps?.play_store"
                                 :href="mobileApps.play_store"
@@ -291,12 +307,10 @@ const trustPoints = [
                 </div>
             </div>
 
-            <div
-                class="flex flex-col gap-4 border-t border-border py-6 sm:flex-row sm:items-center sm:justify-between"
-            >
-                <div class="space-y-1 text-sm text-muted-foreground">
+            <div class="border-t border-border py-6">
+                <div class="space-y-1 text-xs text-muted-foreground">
                     <p>© {{ currentYear }} OceanMall. Hak cipta dilindungi.</p>
-                    <address v-if="seller" class="text-xs not-italic">
+                    <address v-if="seller" class="not-italic">
                         Penjual:
                         <span class="font-medium text-foreground">{{
                             seller.legal_name ?? seller.name
@@ -309,22 +323,6 @@ const trustPoints = [
                         >
                     </address>
                 </div>
-                <ul
-                    class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground"
-                >
-                    <li
-                        v-for="point in trustPoints"
-                        :key="point.label"
-                        class="inline-flex items-center gap-1.5"
-                    >
-                        <component
-                            :is="point.icon"
-                            class="size-3.5 shrink-0 text-om-navy"
-                            aria-hidden="true"
-                        />
-                        <span>{{ point.label }}</span>
-                    </li>
-                </ul>
             </div>
         </Container>
     </footer>

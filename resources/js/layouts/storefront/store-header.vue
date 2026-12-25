@@ -49,14 +49,6 @@ const navCategories = computed<NavCategory[]>(
     () => page.props.shop?.nav_categories ?? [],
 );
 
-const searchPlaceholder = computed<string>(() => {
-    const first = navCategories.value[0]?.name;
-
-    return first
-        ? `Cari brand, produk, atau ${first}…`
-        : 'Cari brand, produk, atau kategori…';
-});
-
 const hasQuery = computed(() => searchQuery.value.trim().length > 0);
 
 function submitSearch(): void {
@@ -87,7 +79,7 @@ function clearSearch(): void {
         <!-- Desktop 28px navy utility strip -->
         <div class="hidden bg-om-navy text-white/80 lg:block">
             <div
-                class="mx-auto flex h-7 max-w-7xl items-center justify-between gap-6 px-6 text-2xs font-medium"
+                class="mx-auto flex h-8 max-w-7xl items-center justify-between gap-6 px-6 text-xs"
             >
                 <nav
                     aria-label="Kategori cepat"
@@ -149,7 +141,7 @@ function clearSearch(): void {
                             id="store-search-mobile"
                             v-model="searchQuery"
                             type="search"
-                            :placeholder="searchPlaceholder"
+                            placeholder="Cari produk atau merek"
                             class="h-10 border-0 bg-transparent pr-9 pl-10 text-sm shadow-none placeholder:text-muted-foreground focus-visible:ring-0 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
                         />
                         <Button
@@ -161,7 +153,7 @@ function clearSearch(): void {
                             aria-label="Hapus pencarian"
                             @click="clearSearch"
                         >
-                            <X class="size-3.5" />
+                            <X class="size-4" />
                         </Button>
                     </div>
                 </div>
@@ -224,7 +216,7 @@ function clearSearch(): void {
                         >Cari produk</label
                     >
                     <div
-                        class="group flex h-10 items-center rounded-md border border-border bg-muted transition focus-within:border-om-navy focus-within:bg-white focus-within:ring-2 focus-within:ring-om-navy/20"
+                        class="group flex h-10 items-center rounded-md border border-border bg-muted transition focus-within:border-om-navy focus-within:bg-white "
                     >
                         <Search
                             class="ml-3 size-4 shrink-0 text-muted-foreground transition group-focus-within:text-om-navy"
@@ -235,8 +227,8 @@ function clearSearch(): void {
                                 id="store-search-desktop"
                                 v-model="searchQuery"
                                 type="search"
-                                :placeholder="searchPlaceholder"
-                                class="h-10 border-0 bg-transparent pr-9 pl-2.5 text-sm text-foreground shadow-none placeholder:text-muted-foreground focus-visible:ring-0 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+                                placeholder="Cari produk atau merek"
+                                class="h-10 border-0 bg-transparent pr-9 pl-3 text-sm text-foreground shadow-none placeholder:text-muted-foreground focus-visible:ring-0 [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
                             />
                             <Button
                                 v-if="hasQuery"
@@ -247,7 +239,7 @@ function clearSearch(): void {
                                 aria-label="Hapus pencarian"
                                 @click="clearSearch"
                             >
-                                <X class="size-3.5" />
+                                <X class="size-4" />
                             </Button>
                         </div>
                         <button

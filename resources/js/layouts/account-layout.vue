@@ -241,7 +241,7 @@ function onLogout(): void {
                 >
                     <div class="flex items-start gap-3">
                         <MailWarning
-                            class="mt-0.5 size-5 shrink-0 text-om-warning"
+                            class="size-5 shrink-0 text-om-warning"
                             aria-hidden="true"
                         />
                         <div class="min-w-0">
@@ -254,12 +254,9 @@ function onLogout(): void {
                                 class="mt-1 text-xs text-foreground"
                             >
                                 Verifikasi
-                                <span class="font-medium text-foreground">{{
-                                    user?.email
-                                }}</span>
-                                agar info pesanan dan notifikasi masuk ke alamat
-                                yang valid. Kamu tetap bisa belanja dan checkout
-                                tanpa menunggu verifikasi.
+                                <span class="font-medium">{{ user?.email }}</span>
+                                agar info pesanan sampai ke alamat yang benar.
+                                Kamu tetap bisa berbelanja tanpa verifikasi.
                             </p>
                             <p
                                 v-if="verificationSent"

@@ -39,6 +39,7 @@ function ProductCardImpl({ product, compact = false }: { product: Product; compa
 
   const label = [
     product.name,
+    product.sold_out ? 'stok habis' : null,
     unpriced ? 'Harga belum tersedia' : formatMoney(product.price, product.currency),
     off ? `diskon ${off}% dari ${formatMoney(product.compare_price, product.currency)}` : null,
     rating ? `rating ${rating}` : null,
@@ -65,6 +66,11 @@ function ProductCardImpl({ product, compact = false }: { product: Product; compa
               className="absolute left-0 top-0 rounded-none rounded-br-md px-1.5 py-0.5">
               <Text className="text-[11px] font-extrabold">-{off}%</Text>
             </Badge>
+          ) : null}
+          {product.sold_out ? (
+            <View className="absolute inset-x-0 bottom-0 items-center bg-black/60 py-1">
+              <Text className="text-[11px] font-semibold text-white">Habis</Text>
+            </View>
           ) : null}
         </View>
         {/* grow (not flex-1): stretches to the tallest card in the row, but never collapses when

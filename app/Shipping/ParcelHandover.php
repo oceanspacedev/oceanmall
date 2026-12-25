@@ -62,6 +62,35 @@ final class ParcelHandover
     }
 
     /**
+     * Whether every live parcel still waits for its courier: the order counts
+     * as shipped from the resi on, but nothing has left the store yet.
+     *
+     * @param  Collection<int, OrderShipment>  $shipments
+     */
+    public static function allAwaitPickup(Collection $shipments): bool
+    {
+        $live = self::live($shipments);
+
+        return $live->isNotEmpty() && $live->every(self::awaitsPickup(...));
+    }
+
+    /**
+     * allAwaitPickup() for a page of orders, in one query.
+     *
+     * @param  iterable<Order>  $orders
+     * @return array<int, bool> order id => waits for pickup
+     */
+    public static function awaitingPickupAmong(iterable $orders): array
+    {
+        $ids = collect($orders)->map(static fn (Order $order): int => (int) $order->id)->all();
+        $byOrder = $ids === [] ? collect() : OrderShipment::query()->whereIn('order_id', $ids)->get()->groupBy('order_id');
+
+        return collect($ids)
+            ->mapWithKeys(static fn (int $id): array => [$id => self::allAwaitPickup($byOrder->get($id) ?? new Collection)])
+            ->all();
+    }
+
+    /**
      * Whether a courier is carrying goods of this order to the buyer: a live
      * parcel collected, or handed over under a resi staff typed in, and not
      * yet delivered, failed or sent back; or such a Shopper row no parcel

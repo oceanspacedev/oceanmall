@@ -11,8 +11,10 @@ use Illuminate\Support\Facades\Cache;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\ProductVariant;
 use Shopper\Core\Models\Setting;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -45,6 +47,43 @@ final class ShopperFormFieldKeysTest extends TestCase
         $options = $form->instance()->callSchemaComponentMethod($key, 'getSearchResultsForJs', ['search' => 'Kabel']);
 
         $this->assertSame(['Kabel Data Merah'], array_column($options ?? [], 'label'));
+    }
+
+    /** LIKE alone tells "kabel" from "Kabel" on PostgreSQL, and reads "%" as anything. */
+    public function test_the_discount_form_searches_whatever_the_case_and_takes_the_text_literally(): void
+    {
+        $role = config('shopper.admin.roles.user');
+        Role::query()->firstOrCreate(['name' => $role, 'guard_name' => 'web']);
+        $customer = User::factory()->create(['first_name' => 'Siti', 'last_name' => 'Aminah', 'email' => 'siti@example.com']);
+        $customer->assignRole($role);
+        $form = $this->open('shopper-slide-overs.discount-form')
+            ->assertSee('Nilai potongan')
+            ->set('data.apply_to', 'products')
+            ->set('data.eligibility', 'customers');
+        $found = fn (string $field, string $search): array => array_column(
+            $form->instance()->callSchemaComponentMethod($this->keyOf($form, $field), 'getSearchResultsForJs', ['search' => $search]) ?? [],
+            'label',
+        );
+
+        $this->assertSame(['Kabel Data Merah'], $found('products', 'kABEL data'));
+        $this->assertSame([], $found('products', '%'));
+        $this->assertSame([$customer->full_name], $found('customers', 'AMINAH'));
+        $this->assertSame([$customer->full_name], $found('customers', 'SITI@example'));
+        $this->assertSame([], $found('customers', '_'));
+    }
+
+    public function test_a_new_variant_with_a_price_of_zero_is_refused_in_its_field(): void
+    {
+        $idr = Currency::query()->where('code', 'IDR')->value('id');
+        $form = $this->open('shopper-slide-overs.add-variant', ['product' => $this->product])
+            ->set('data.name', 'Merah')
+            ->set("data.prices.{$idr}.amount", '0')
+            ->call('save')
+            ->assertHasErrors(["data.prices.{$idr}.amount" => 'gt']);
+        $this->assertSame(0, ProductVariant::query()->count());
+
+        $form->set("data.prices.{$idr}.amount", '25.000')->call('save')->assertHasNoErrors();
+        $this->assertSame(25000, ProductVariant::query()->sole()->prices()->sole()->amount);
     }
 
     #[DataProvider('tightenedForms')]

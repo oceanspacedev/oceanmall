@@ -8,6 +8,8 @@ type StatusType = 'order' | 'payment' | 'shipping';
 const props = defineProps<{
     status: string;
     type?: StatusType;
+    /** Shipped on paper only: every parcel still waits for its courier. */
+    awaitingPickup?: boolean;
 }>();
 
 const variantMap: Record<string, BadgeVariants['variant']> = {
@@ -60,7 +62,9 @@ const variant = computed<BadgeVariants['variant']>(
 
 const label = computed<string>(
     () =>
-        labelMap[props.status] ??
+        (props.awaitingPickup && props.status === 'shipped'
+            ? 'Menunggu dijemput kurir'
+            : labelMap[props.status]) ??
         props.status
             .toString()
             .split('_')

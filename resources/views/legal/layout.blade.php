@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title') - {{ config('app.name') }}</title>
+    <meta name="description" content="@yield('description')">
     <style>
         :root { color-scheme: light; --navy: #0a2a6b; --text: #1b1f27; --muted: #5b6472; --line: #e3e6eb; --warn-bg: #fff4e0; --warn: #8a5300; }
         * { box-sizing: border-box; }

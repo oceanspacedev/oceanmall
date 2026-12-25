@@ -93,6 +93,40 @@ final class StorefrontSeo
         ];
     }
 
+    /** @return Seo */
+    public static function home(): array
+    {
+        return self::page(
+            'Belanja online',
+            'Belanja online di '.StoreIdentity::current()['name'].'. Pilih produk, cek ongkir sebelum membayar, dan lacak pesanan sampai tiba.',
+            route('home'),
+        );
+    }
+
+    /** The unfiltered catalogue; a filtered list points to it. @return Seo */
+    public static function catalog(int $page): array
+    {
+        return self::page(
+            'Belanja',
+            'Katalog '.StoreIdentity::current()['name'].'. Cari produk, saring menurut kategori dan merek, lalu bandingkan harganya.',
+            route('shop.index', $page > 1 ? ['page' => $page] : []),
+        );
+    }
+
+    /** @return Seo */
+    private static function page(string $title, string $description, string $canonical): array
+    {
+        return [
+            'title' => $title,
+            'description' => $description,
+            'canonical' => $canonical,
+            'image' => null,
+            'type' => 'website',
+            'price' => null,
+            'json_ld' => null,
+        ];
+    }
+
     private static function title(?string $seoTitle, string $name): string
     {
         return filled($seoTitle) ? trim($seoTitle) : $name;

@@ -5,8 +5,8 @@ export type OrderTab = 'unpaid' | 'processing' | 'shipped' | 'completed' | 'canc
 
 /**
  * The one vocabulary for an order's stage. The tab strip on Pesanan, the pill on each order card
- * and the banner on the detail page all read these five labels (plus "Tiba di tujuan" as the last
- * state of "Dikirim"), so the customer sees the same word everywhere.
+ * and the banner on the detail page all read these five labels (plus "Menunggu kurir" and "Tiba di
+ * tujuan", the first and last state of "Dikirim"), so the customer sees the same word everywhere.
  */
 export const ORDER_TABS: { key: OrderTab | 'all'; label: string }[] = [
   { key: 'all', label: 'Semua' },
@@ -19,7 +19,7 @@ export const ORDER_TABS: { key: OrderTab | 'all'; label: string }[] = [
 
 type StageInput = Pick<
   OrderSummary,
-  'status' | 'payment_status' | 'shipping_status' | 'payment_driver'
+  'status' | 'payment_status' | 'shipping_status' | 'payment_driver' | 'awaiting_pickup'
 > & {
   /** Present on the detail payload; the list payload has none. */
   shipments?: {
@@ -81,6 +81,26 @@ export function canReviewOrder(order: Pick<OrderSummary, 'status' | 'shipping_st
   return order.status === 'completed' || order.shipping_status === 'delivered';
 }
 
+/** The parcels still in the order: not cancelled, not replaced by a reship. */
+function liveShipments(order: StageInput) {
+  return (order.shipments ?? []).filter(
+    (shipment) => (shipment.status ?? '').toLowerCase() !== 'cancelled' && !shipment.is_superseded
+  );
+}
+
+/** Booked with the courier, not collected yet: the server says so, older ones only by status. */
+function waitsForPickup(order: StageInput): boolean {
+  if (order.awaiting_pickup !== undefined) {
+    return order.awaiting_pickup;
+  }
+  const statuses = liveShipments(order).map((shipment) => (shipment.status ?? '').toLowerCase());
+
+  return (
+    statuses.some((status) => status === 'labeled') &&
+    !statuses.some((status) => MOVING_SHIPMENT.test(status))
+  );
+}
+
 /** One customer-facing stage per order, mirroring the API's order tabs. */
 export function orderStage(order: StageInput): OrderStage {
   if (isCancelled(order)) {
@@ -104,23 +124,19 @@ export function orderStage(order: StageInput): OrderStage {
       };
     }
 
-    const activeShipments = (order.shipments ?? []).filter(
-      (shipment) => (shipment.status ?? '').toLowerCase() !== 'cancelled' && !shipment.is_superseded
-    );
-    const statuses = activeShipments.map((shipment) => (shipment.status ?? '').toLowerCase());
-    const waitingForPickup =
-      statuses.length > 0 &&
-      statuses.some((status) => status === 'labeled') &&
-      !statuses.some((status) => MOVING_SHIPMENT.test(status));
-
-    return {
-      key: 'shipped',
-      label: 'Dikirim',
-      tone: 'navy',
-      hint: waitingForPickup
-        ? 'Pesanan sudah terdaftar di kurir, menunggu penjemputan.'
-        : 'Paket sedang dalam perjalanan.',
-    };
+    return waitsForPickup(order)
+      ? {
+          key: 'shipped',
+          label: 'Menunggu kurir',
+          tone: 'navy',
+          hint: 'Pesanan sudah terdaftar di kurir, menunggu penjemputan.',
+        }
+      : {
+          key: 'shipped',
+          label: 'Dikirim',
+          tone: 'navy',
+          hint: 'Paket sedang dalam perjalanan.',
+        };
   }
   if (!isPaid(order)) {
     return {
@@ -160,9 +176,7 @@ export function orderSteps(order: StageInput): OrderStep[] {
     return [{ key: 'cancelled', label: 'Dibatalkan', done: true }];
   }
 
-  const shipments = (order.shipments ?? []).filter(
-    (shipment) => (shipment.status ?? '').toLowerCase() !== 'cancelled' && !shipment.is_superseded
-  );
+  const shipments = liveShipments(order);
   const completed = order.status === 'completed';
   const shippingStatus = order.shipping_status ?? 'unfulfilled';
   const hasAwb = shipments.some((shipment) => Boolean(shipment.awb || shipment.tracking_number));
@@ -171,8 +185,11 @@ export function orderSteps(order: StageInput): OrderStep[] {
     true,
     isPaid(order) || completed,
     shippingStatus !== 'unfulfilled' || hasAwb,
-    shipments.some((shipment) => SHIPPED_SHIPMENT.test((shipment.status ?? '').toLowerCase())) ||
-      ['shipped', 'partially_shipped', 'partially_delivered', 'delivered'].includes(shippingStatus),
+    !waitsForPickup(order) &&
+      (shipments.some((shipment) => SHIPPED_SHIPMENT.test((shipment.status ?? '').toLowerCase())) ||
+        ['shipped', 'partially_shipped', 'partially_delivered', 'delivered'].includes(
+          shippingStatus
+        )),
     shippingStatus === 'delivered' || completed,
     completed,
   ];

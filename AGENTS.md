@@ -422,6 +422,10 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `call` hook on its `authenticate`) answers first for an account `CpanelStaffLoginResponse::refusal()`
   turns away: no `Login` (the cart merge), no recovery code spent. The hook also owns the panel's
   attempt limit (`cpanel-login:{ip}`).
+  Staff suspend a customer on the customer page (`App\Livewire\Shopper\Pages\CustomerShow`, permission
+  `edit_customers`): never an anonymized account and never one with a staff role, suspended or not
+  (`EnsureCpanelIsStaffOnly::hasStaffRole()`; staff are suspended on the team page, by an administrator)
+  (`CustomerSuspensionTest`).
   The customer's track endpoints go through `RefreshShipmentTracking::handleForCustomer()` (15 min
   cooldown per shipment, final statuses never re-asked) plus the `shipment-track` limiter; staff,
   webhooks and the schedule call `handle()`.
@@ -481,6 +485,17 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   different returns or a payment dispute. Cancelling an order whose parcel a courier has
   (`ParcelHandover::onTheRoad()`) needs staff to tick that the parcel is lost or recalled; its goods stay
   out of stock until staff add them back (`PartlyRefundedOrderTest`, `CancelRefundTicketTest`).
+- **The address book and the open checkout change together.** `cart_checkouts` keeps a copy of the address
+  with its `saved_address_id`: edit or delete a saved address only through
+  `App\Actions\Account\ChangeSavedAddress` (users → cart, like every address write), or the next order still
+  ships to the old one (`SavedAddressChangeTest`).
+- **A driver whose provider cannot withdraw a charge says so** with `App\Payment\Contracts\CannotWithdrawCharges`
+  (Komerce: neither API documents a cancel). The VA or QR of a cancelled order then takes money until it
+  expires; the buyer reads that on web, in the app and in the notice (`PaymentActions::openChargeUntil()`),
+  and money that lands is a payment dispute (`CancelledOrderOpenChargeTest`).
+- **"Dikirim" for the buyer starts at the courier's pickup.** The order's `shipping_status` is `shipped` from the
+  booked resi on; what the buyer reads asks `ParcelHandover::allAwaitPickup()` first (`awaiting_pickup`,
+  `ParcelAwaitingPickupTextTest`).
 - **What the cart says before checkout.** `App\Support\CartStock::shortages()` lists the lines that ask for
   more than is in stock (web prop `shortages`, app `stock_left` per line, null when fine); it reads stock on
   copies, so the figure never travels on the product model. A coupon refused says why through
@@ -499,7 +514,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   number cast.** A `->numeric()` field casts first, so its rules see 25 and it is saved as Rp 25 without an
   error. Price fields use `App\Livewire\Shopper\Forms\MoneyInput`; Shopper's plain number fields for coupon
   amounts are read and checked in our `DiscountForm::store()` (`DiscountAmountTest`).
-- **Test suite is green as of 2026-12-25 (2773 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
+- **Test suite is green as of 2026-12-25 (2796 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.
   `tests/Feature/E2E/VendorPackageTier/` runs every vendor module against each Komerce package tier

@@ -88,9 +88,9 @@ final class CourierSimulationFlowTest extends TestCase
 
         // Newest first: the order pages show a history's first row as the current one.
         $this->assertSame(
-            ['[DELIVERED]', '[PICKED_UP]', '[TERDAFTAR]'],
+            ['Paket telah sampai', 'Paket telah diserahkan', 'Nomor resi '.$shipment->awb],
             array_map(
-                static fn (array $event): string => strtok((string) $event['description'], ' '),
+                static fn (array $event): string => implode(' ', array_slice(explode(' ', (string) $event['description']), 0, 3)),
                 (array) data_get($shipment->metadata, 'tracking_history'),
             ),
         );

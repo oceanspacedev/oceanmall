@@ -36,7 +36,7 @@ function brandShopUrl(brand: Brand): string {
 </script>
 
 <template>
-    <Head title="Beranda" />
+    <Head title="Belanja online" />
 
     <div class="pb-6">
         <Container class="pt-3 lg:hidden">

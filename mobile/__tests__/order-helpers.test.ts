@@ -315,6 +315,29 @@ describe('order-helpers: canConfirmOrderReceived & superseded reshipped parcels'
     assert.equal(stage.key, 'shipped');
     assert.match(stage.hint, /menunggu penjemputan/);
   });
+
+  it('calls an order dikirim only once its courier has the parcel', () => {
+    const order = {
+      status: 'processing',
+      payment_status: 'paid',
+      shipping_status: 'shipped',
+      payment_driver: 'komerce',
+    };
+    const waiting = { ...order, awaiting_pickup: true };
+    const collected = {
+      ...order,
+      awaiting_pickup: false,
+      shipments: [{ status: 'labeled', awb: 'TYPED-1' }],
+    };
+
+    assert.equal(orderStage(waiting).label, 'Menunggu kurir');
+    assert.equal(orderSteps(waiting).find((s) => s.key === 'packed')?.done, true);
+    assert.equal(orderSteps(waiting).find((s) => s.key === 'shipped')?.done, false);
+    assert.equal(orderStage(collected).label, 'Dikirim');
+    assert.equal(orderSteps(collected).find((s) => s.key === 'shipped')?.done, true);
+    // A server released before the flag: a list without parcels reads as before.
+    assert.equal(orderStage(order).label, 'Dikirim');
+  });
 });
 
 describe('order-helpers: what a return form offers', () => {

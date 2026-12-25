@@ -50,8 +50,12 @@ final class CustomerCatalogPresenter
     public function products(Collection $products): array
     {
         $currency = current_currency();
+        $soldOut = SoldOut::among($products);
 
-        return $products->map(fn (Product $product): array => $this->product($product, $currency))->values()->all();
+        return $products->map(fn (Product $product): array => [
+            ...$this->product($product, $currency),
+            'sold_out' => $soldOut[(int) $product->id] ?? false,
+        ])->values()->all();
     }
 
     /**

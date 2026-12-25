@@ -928,6 +928,15 @@ export default function OrderScreen() {
 
         {loadError ? <ErrorBanner message={loadError} onRetry={() => void load()} /> : null}
 
+        {order.open_charge_until ? (
+          <View className="mx-4 mt-3 rounded-md bg-om-warning-soft px-3 py-2.5">
+            <Text className="text-[13px] leading-5 text-om-warning">
+              Jangan membayar VA atau QR lama pesanan ini. Kodenya masih bisa menerima uang sampai{' '}
+              {formatDateTime(order.open_charge_until)}.
+            </Text>
+          </View>
+        ) : null}
+
         {justPaid ? (
           <Animated.View
             entering={reduceMotion ? undefined : FadeInDown.duration(250)}

@@ -8,6 +8,7 @@ use App\Actions\Cpanel\VerifyPaymentProof;
 use App\Actions\Orders\ClaimBankTransfer;
 use App\Models\OrderPaymentProof;
 use App\Models\User;
+use App\Payment\PaymentActions;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -91,7 +92,10 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                         OrderPaymentProof::STATUS_APPROVED => 'success',
                         OrderPaymentProof::STATUS_REJECTED => 'danger',
                         default => 'gray',
-                    }),
+                    })
+                    ->description(static fn (OrderPaymentProof $record): ?string => $record->status === OrderPaymentProof::STATUS_PENDING && ! self::awaitsPayment($record)
+                        ? 'Pesanan sudah tidak menunggu pembayaran. Tutup dengan Tolak.'
+                        : null),
                 TextColumn::make('created_at')
                     ->label('Diunggah')
                     ->dateTime('d M Y H:i')
@@ -112,6 +116,7 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(fn (OrderPaymentProof $record): bool => $record->status === OrderPaymentProof::STATUS_PENDING
+                        && self::awaitsPayment($record)
                         && ($this->actor()->isAdmin() || Gate::allows('orders-mark-paid')))
                     ->modalHeading('Setujui Bukti Transfer & Tandai Lunas')
                     ->modalDescription(static fn (OrderPaymentProof $record): string => 'Konfirmasi dana masuk untuk pesanan #'.($record->order?->number ?? '-').'.')
@@ -212,6 +217,12 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
         return view('shopper.livewire.pages.manual-payment-proofs', [
             'tabs' => $tabs,
         ])->title('Verifikasi Transfer Bank Manual');
+    }
+
+    /** A proof of an order paid or cancelled meanwhile can only be closed: approving it is refused. */
+    private static function awaitsPayment(OrderPaymentProof $proof): bool
+    {
+        return $proof->order !== null && resolve(PaymentActions::class)->awaitingPayment($proof->order);
     }
 
     private function actor(): User

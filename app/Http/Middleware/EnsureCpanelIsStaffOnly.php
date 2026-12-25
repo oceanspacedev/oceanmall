@@ -40,10 +40,12 @@ final class EnsureCpanelIsStaffOnly
 
     public static function userIsStaff(mixed $user): bool
     {
-        if (! $user instanceof User || $user->isSuspended()) {
-            return false;
-        }
+        return $user instanceof User && ! $user->isSuspended() && self::hasStaffRole($user);
+    }
 
+    /** Whether the account is a staff account, suspended or not. */
+    public static function hasStaffRole(User $user): bool
+    {
         if ($user->isAdmin() || $user->isManager()) {
             return true;
         }

@@ -122,7 +122,8 @@ final class CatalogPageCacheTest extends TestCase
             $this->assertSame($uncached, $cold, $url);
             $this->assertNotEmpty($this->reads('prices'), $url);
             $detail = str_starts_with($url, '/shop/');
-            $this->assertCount($detail ? 1 : 0, $this->reads('inventory_histories'), $url);
+            // One query for the product shown, and one for all the cards of a list.
+            $this->assertCount($url === '/shop/colour' ? 2 : 1, $this->reads('inventory_histories'), $url);
 
             $warm = $this->visit($url)->inertiaProps();
             $this->assertSame($cold, $warm, $url);

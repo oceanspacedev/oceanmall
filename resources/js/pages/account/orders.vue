@@ -52,6 +52,8 @@ type Order = {
     status: string;
     payment_status: string;
     shipping_status: string;
+    /** Every parcel is booked and waits for its courier. */
+    awaiting_pickup?: boolean;
     payment_method?: { id: number; slug: string } | null;
     shipping_address: Address | null;
     items: OrderItem[];
@@ -126,7 +128,7 @@ function shippingLabel(order: Order): string {
         order.shipping_status === 'shipped' ||
         order.shipping_status === 'partially_shipped'
     ) {
-        return 'Dalam pengiriman';
+        return order.awaiting_pickup ? 'Dikemas' : 'Dalam pengiriman';
     }
 
     if (order.shipping_status === 'returned') {
@@ -241,6 +243,7 @@ function shippingLabel(order: Order): string {
                             />
                             <OrderStatusBadge
                                 :status="order.shipping_status"
+                                :awaiting-pickup="order.awaiting_pickup"
                                 type="shipping"
                             />
                         </template>

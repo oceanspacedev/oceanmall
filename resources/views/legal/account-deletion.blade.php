@@ -1,6 +1,7 @@
 @extends('legal.layout')
 
 @section('title', 'Hapus akun')
+@section('description', 'Cara menghapus akun '.config('app.name').' dari aplikasi atau web, dan data apa saja yang ikut dihapus.')
 
 @section('content')
     <h1>Hapus akun {{ config('app.name') }}</h1>

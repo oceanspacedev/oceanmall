@@ -41,7 +41,7 @@ final class OrderStatusMail extends Notification implements ShouldQueue
     public array $backoff = [60, 300];
 
     /**
-     * @param  array{reason?: string, notes?: string, return_id?: int, amount?: string, method?: string}  $context
+     * @param  array{reason?: string, notes?: string, return_id?: int, amount?: string, method?: string, awaiting_pickup?: bool, arrived?: bool, do_not_pay_until?: string}  $context
      */
     public function __construct(
         private readonly Order $order,
@@ -89,9 +89,9 @@ final class OrderStatusMail extends Notification implements ShouldQueue
         $firstName = trim((string) ($notifiable->first_name ?? ''));
 
         return (new MailMessage)
-            ->subject($this->type->title().' — '.$number)
+            ->subject($this->type->title($this->context).' — '.$number)
             ->markdown('mail.order-status', [
-                'title' => $this->type->title(),
+                'title' => $this->type->title($this->context),
                 'greeting' => $firstName !== '' ? "Halo {$firstName}," : 'Halo,',
                 'body' => $this->type->body($number, $this->context),
                 'payment' => in_array($this->type, [OrderNotificationType::AwaitingPayment, OrderNotificationType::OrderPlaced, OrderNotificationType::ProofRejected], true)

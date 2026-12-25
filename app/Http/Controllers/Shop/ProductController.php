@@ -56,13 +56,14 @@ final class ProductController extends Controller
         );
 
         $page = new CatalogPage($request, choices: $filters);
+        $products = $page->products();
 
         return Inertia::render('shop/index', [
-            'products' => $page->products(),
+            'products' => $products,
             'categories' => $filters['categories'],
             'brands' => $filters['brands'],
             'filters' => $page->filters(),
-        ]);
+        ])->withViewData(['seo' => StorefrontSeo::catalog($products->currentPage())]);
     }
 
     public function show(Product $product): Response

@@ -462,6 +462,8 @@ export type Product = {
   rating_average?: number | null;
   rating_count?: number;
   sold_count?: number;
+  /** On a catalogue card: nothing of it can be ordered now. Absent on servers before it. */
+  sold_out?: boolean;
   reviews?: {
     average: number;
     count: number;
@@ -840,6 +842,8 @@ export type OrderSummary = {
   first_item?: { name: string; quantity: number; thumbnail?: string | null } | null;
   payment_method?: string | null;
   payment_driver?: string | null;
+  /** Every parcel is booked and waits for its courier; absent on servers before it. */
+  awaiting_pickup?: boolean;
 };
 
 export type AppNotification = {
@@ -855,6 +859,8 @@ export type AppNotification = {
 
 export type OrderDetail = OrderSummary & {
   server_time?: string;
+  /** A cancelled order's VA or QR its provider still takes money for, until then. */
+  open_charge_until?: string | null;
   items: {
     id?: number;
     name: string;

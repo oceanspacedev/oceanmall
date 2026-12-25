@@ -65,6 +65,8 @@ export type Product = Omit<
     WithStorefrontMedia & {
         variants?: ProductVariant[];
         related_products?: Product[];
+        /** On a catalogue card: nothing of it can be ordered now. */
+        sold_out?: boolean;
     };
 
 export type CollectionRail = Collection & {

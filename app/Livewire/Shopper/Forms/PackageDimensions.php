@@ -25,6 +25,10 @@ final class PackageDimensions
             foreach (SchemaFields::named($schema, $name) as $field) {
                 if ($field instanceof TextInput) {
                     $field->minValue(0)->maxValue(self::MAX);
+
+                    if ($name === 'weight_value') {
+                        $field->helperText('Kosong atau 0 dihitung 1 kg saat cek ongkir.');
+                    }
                 }
             }
         }

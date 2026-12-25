@@ -8,7 +8,11 @@ use App\Enums\OrderNotificationType;
 use App\Models\User;
 use App\Notifications\OrderStatusMail;
 use App\Notifications\OrderStatusNotification;
+use App\Payment\PaymentActions;
+use App\Shipping\ParcelHandover;
 use Illuminate\Support\Facades\DB;
+use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
 use Throwable;
 
@@ -38,6 +42,7 @@ final class NotifyOrderCustomer
                     return;
                 }
 
+                $context += $this->facts($order, $type);
                 $customer->notify(new OrderStatusNotification($order, $type, $ref, $context));
             } catch (Throwable $e) {
                 report($e);
@@ -53,6 +58,30 @@ final class NotifyOrderCustomer
                 report($e);
             }
         });
+    }
+
+    /**
+     * What the order itself adds to the text, as it is now: a booked parcel
+     * no courier has collected is not on its way, an order that arrived has
+     * nothing to confirm, and a cancelled order's VA or QR may still be open.
+     *
+     * @return array{awaiting_pickup?: bool, arrived?: bool, do_not_pay_until?: string}
+     */
+    private function facts(Order $order, OrderNotificationType $type): array
+    {
+        return match ($type) {
+            OrderNotificationType::Shipped => [
+                'awaiting_pickup' => ParcelHandover::awaitingPickupAmong([$order])[(int) $order->id],
+            ],
+            OrderNotificationType::Delivered => [
+                'arrived' => $order->status === OrderStatus::Completed || $order->shipping_status === ShippingStatus::Delivered,
+            ],
+            OrderNotificationType::Cancelled => array_filter([
+                'do_not_pay_until' => resolve(PaymentActions::class)->openChargeUntil($order)
+                    ?->setTimezone('Asia/Jakarta')->locale('id')->translatedFormat('j F Y, H:i \\W\\I\\B'),
+            ]),
+            default => [],
+        };
     }
 
     /**

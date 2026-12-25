@@ -171,6 +171,20 @@ final class BankMutationReuseTest extends TestCase
         $this->assertStillUnpaid($second);
     }
 
+    /** Approving a proof of an order cancelled or paid meanwhile is refused anyway: the page offers only to close it. */
+    public function test_a_pending_proof_of_a_closed_order_can_only_be_closed(): void
+    {
+        $open = $this->proof($this->order(), UploadedFile::fake()->image('bukti-1.jpg'));
+        $closed = $this->proof($this->order(), UploadedFile::fake()->image('bukti-2.jpg', 20, 20));
+        $closed->order->forceFill(['status' => OrderStatus::Cancelled, 'payment_status' => PaymentStatus::Voided])->save();
+
+        Livewire::actingAs($this->admin())->test(ManualPaymentProofs::class)
+            ->assertTableActionVisible('approveProof', $open)
+            ->assertTableActionHidden('approveProof', $closed)
+            ->assertTableActionVisible('rejectProof', $closed)
+            ->assertSee('Pesanan sudah tidak menunggu pembayaran. Tutup dengan Tolak.');
+    }
+
     public function test_order_page_mark_paid_refuses_a_mutation_that_settled_another_order(): void
     {
         $staff = $this->admin();

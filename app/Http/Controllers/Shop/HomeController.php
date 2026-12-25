@@ -10,6 +10,7 @@ use App\Models\Category;
 use App\Models\Collection;
 use App\Models\Product;
 use App\Support\CatalogCache;
+use App\Support\StorefrontSeo;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -116,6 +117,6 @@ final class HomeController extends Controller
             },
         );
 
-        return Inertia::render('shop/home', $props);
+        return Inertia::render('shop/home', $props)->withViewData(['seo' => StorefrontSeo::home()]);
     }
 }

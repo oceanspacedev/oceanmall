@@ -406,7 +406,7 @@ final class KomerceOrderShipping extends Component
 
         $history = [
             [
-                'description' => "[TERDAFTAR] Nomor resi {$awb} berhasil diterbitkan oleh {$courier}. Paket sedang dikemas oleh penjual.",
+                'description' => "Nomor resi {$awb} berhasil diterbitkan oleh {$courier}. Paket sedang dikemas oleh penjual.",
                 'datetime' => now()->format('Y-m-d H:i:s'),
                 'location' => 'Gudang Penjual ('.($shipment->inventory?->name ?? 'Gudang Utama').')',
             ],
@@ -460,7 +460,7 @@ final class KomerceOrderShipping extends Component
         $courierName = strtoupper((string) ($shipment->carrier_code ?: 'Kurir'));
         // Newest first, as the order pages read a history: their first row is the current one.
         array_unshift($history, [
-            'description' => "[PICKED_UP] Paket telah diserahkan oleh penjual ke kurir {$courierName}. Sedang dalam perjalanan ke alamat tujuan.",
+            'description' => "Paket telah diserahkan oleh penjual ke kurir {$courierName}. Sedang dalam perjalanan ke alamat tujuan.",
             'datetime' => now()->format('Y-m-d H:i:s'),
             'location' => 'Pusat Drop Point '.$courierName,
         ]);
@@ -511,7 +511,7 @@ final class KomerceOrderShipping extends Component
 
         $destCity = $this->order->shippingAddress?->city ?? 'Kota Tujuan';
         array_unshift($history, [
-            'description' => '[DELIVERED] Paket telah sampai di alamat tujuan dan diterima oleh penerima.',
+            'description' => 'Paket telah sampai di alamat tujuan dan diterima oleh penerima.',
             'datetime' => now()->format('Y-m-d H:i:s'),
             'location' => $destCity,
         ]);

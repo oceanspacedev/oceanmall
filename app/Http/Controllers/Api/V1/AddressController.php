@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Account\ChangeSavedAddress;
 use App\Actions\Checkout\PersistUserShippingAddress;
 use App\Actions\GetCountriesByZone;
 use App\Http\Controllers\Controller;
@@ -52,14 +53,15 @@ final class AddressController extends Controller
     {
         $user = $this->customer($request);
         $row = $this->owned($user, $address);
-        $row->update($this->validated($request, $row));
+        resolve(ChangeSavedAddress::class)->update($user, $row, $this->validated($request, $row));
 
         return response()->json(['data' => $this->payload($row->fresh())]);
     }
 
     public function destroy(Request $request, int $address): JsonResponse
     {
-        $this->owned($this->customer($request), $address)->delete();
+        $user = $this->customer($request);
+        resolve(ChangeSavedAddress::class)->delete($user, $this->owned($user, $address));
 
         return response()->json(['message' => 'Alamat dihapus.']);
     }

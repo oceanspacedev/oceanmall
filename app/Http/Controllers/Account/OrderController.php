@@ -98,7 +98,11 @@ final class OrderController extends Controller
             ]);
         }
 
-        $orders->through(static function (Order $order) use ($presenter): Order {
+        $awaitingPickup = ParcelHandover::awaitingPickupAmong($orders->getCollection());
+
+        $orders->through(static function (Order $order) use ($presenter, $awaitingPickup): Order {
+            $order->setAttribute('awaiting_pickup', $awaitingPickup[(int) $order->id]);
+
             foreach ($order->items as $item) {
                 $thumb = $presenter->purchasableThumbnail($item->product);
                 if (! is_string($thumb) || $thumb === '') {
@@ -248,6 +252,8 @@ final class OrderController extends Controller
             'returnRequests' => $returns,
             'refundedTotal' => $refundedTotal,
             'refundDue' => OrderRefunds::owed($order),
+            'awaitingPickup' => ParcelHandover::allAwaitPickup($orderShipments),
+            'openChargeUntil' => $payments->openChargeUntil($order)?->toIso8601String(),
             'summary' => OrderTotals::of($order, $orderShipments),
         ]);
     }

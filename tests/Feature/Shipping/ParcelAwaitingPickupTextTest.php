@@ -1,0 +1,124 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Shipping;
+
+use App\Actions\Notify\NotifyOrderCustomer;
+use App\Actions\Shipping\NormalizeShipmentStatus;
+use App\Enums\OrderNotificationType;
+use App\Models\OrderShipment;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Enum\ShippingStatus;
+use Shopper\Core\Models\Inventory;
+use Shopper\Core\Models\Order;
+use Tests\TestCase;
+
+/**
+ * A provider hands out the resi at booking, and the order counts as shipped
+ * from then on. The buyer read "dikirim" while the parcel was still at the
+ * store: until the courier collects it, it waits for its courier.
+ */
+final class ParcelAwaitingPickupTextTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $buyer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->buyer = User::factory()->create();
+        Sanctum::actingAs($this->buyer);
+    }
+
+    public function test_a_booked_parcel_waits_for_its_courier_and_a_collected_one_is_on_its_way(): void
+    {
+        $order = $this->shipped();
+        $parcel = $this->parcel($order, NormalizeShipmentStatus::LABELED, booked: true);
+
+        $this->assertAwaiting(true, $order);
+        $this->assertSame(['Resi pesanan sudah terbit', "Pesanan {$order->number} sudah dikemas dan menunggu dijemput kurir."], $this->notice($order, OrderNotificationType::Shipped));
+
+        $parcel->update(['status' => NormalizeShipmentStatus::PICKED_UP]);
+        $this->assertAwaiting(false, $order);
+    }
+
+    public function test_one_collected_parcel_or_a_resi_staff_typed_in_is_on_its_way(): void
+    {
+        $split = $this->shipped();
+        $this->parcel($split, NormalizeShipmentStatus::LABELED, booked: true);
+        $this->parcel($split, NormalizeShipmentStatus::IN_TRANSIT, booked: true);
+        $this->assertAwaiting(false, $split);
+
+        $manual = $this->shipped();
+        $this->parcel($manual, NormalizeShipmentStatus::LABELED, booked: false);
+        $this->assertAwaiting(false, $manual);
+        $this->assertSame(['Pesanan dikirim', "Pesanan {$manual->number} sedang dalam pengiriman."], $this->notice($manual, OrderNotificationType::Shipped));
+    }
+
+    public function test_an_order_that_arrived_and_is_completed_asks_for_no_confirmation(): void
+    {
+        $order = $this->shipped();
+        $order->forceFill(['shipping_status' => ShippingStatus::Delivered, 'status' => OrderStatus::Completed])->save();
+        $this->assertSame("Pesanan {$order->number} sudah sampai. Terima kasih sudah berbelanja.", $this->notice($order, OrderNotificationType::Delivered)[1]);
+
+        $partly = $this->shipped();
+        $partly->forceFill(['shipping_status' => ShippingStatus::PartiallyDelivered])->save();
+        $this->assertStringEndsWith('Silakan konfirmasi jika sudah diterima.', $this->notice($partly, OrderNotificationType::Delivered)[1]);
+    }
+
+    private function assertAwaiting(bool $expected, Order $order): void
+    {
+        $this->getJson("/api/v1/orders/{$order->number}")->assertOk()->assertJsonPath('data.awaiting_pickup', $expected);
+        $listed = collect($this->getJson('/api/v1/orders')->assertOk()->json('data'))->firstWhere('id', $order->id);
+        $this->assertSame($expected, $listed['awaiting_pickup']);
+
+        $this->actingAs($this->buyer, 'web');
+        $this->get(route('account.orders.show', $order))->assertInertia(static fn ($page) => $page->where('awaitingPickup', $expected));
+        $web = collect($this->get(route('account.orders'))->assertOk()->inertiaProps('orders.data'))->firstWhere('id', $order->id);
+        $this->assertSame($expected, $web['awaiting_pickup']);
+    }
+
+    /**
+     * @return array{string, string} title and body
+     */
+    private function notice(Order $order, OrderNotificationType $type): array
+    {
+        resolve(NotifyOrderCustomer::class)->handle($order, $type);
+        $data = $this->buyer->notifications()->get()->pluck('data')->firstWhere('order_id', $order->id);
+
+        return [$data['title'], $data['body']];
+    }
+
+    private function shipped(): Order
+    {
+        return Order::factory()->create([
+            'customer_id' => $this->buyer->id,
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'shipping_status' => ShippingStatus::Shipped,
+            'currency_code' => 'IDR',
+        ]);
+    }
+
+    private function parcel(Order $order, string $status, bool $booked): OrderShipment
+    {
+        return OrderShipment::query()->create([
+            'order_id' => $order->id,
+            'inventory_id' => Inventory::factory()->create()->id,
+            'carrier_code' => 'jne',
+            'service_code' => 'REG',
+            'cost' => 18000,
+            'currency_code' => 'IDR',
+            'status' => $status,
+            'awb' => 'JNE'.fake()->unique()->numerify('#####'),
+            'external_reference' => $booked ? 'KOM-'.fake()->unique()->numerify('####') : null,
+        ]);
+    }
+}

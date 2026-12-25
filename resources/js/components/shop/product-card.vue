@@ -62,6 +62,12 @@ const percentage = computed<number | null>(() => {
             >
                 -{{ percentage }}%
             </Badge>
+            <span
+                v-if="product.sold_out"
+                class="absolute inset-x-0 bottom-0 bg-foreground/70 py-1 text-center text-[11px] font-semibold text-background"
+            >
+                Habis
+            </span>
         </div>
 
         <h3

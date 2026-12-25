@@ -26,6 +26,7 @@ import {
     usePaymentStatusPolling,
 } from '@/composables/usePaymentDeadline';
 import { formatMoney } from '@/lib/format';
+import { formatNotificationDateTime } from '@/lib/notifications';
 import {
     expiredPaymentMessage,
     paymentActionDeadline,
@@ -150,6 +151,9 @@ const props = defineProps<{
     returnRequests?: ReturnRequestItem[];
     refundedTotal?: number;
     refundDue?: number;
+    awaitingPickup?: boolean;
+    /** A cancelled order's VA or QR its provider still takes money for, until then. */
+    openChargeUntil?: string | null;
     summary?: {
         subtotal: number;
         discount: number;
@@ -659,6 +663,7 @@ function submitReturn(): void {
                 />
                 <OrderStatusBadge
                     :status="order.shipping_status"
+                    :awaiting-pickup="awaitingPickup"
                     type="shipping"
                 />
             </template>
@@ -678,6 +683,14 @@ function submitReturn(): void {
             Pesanan ini dibatalkan setelah dibayar. Kami akan mengembalikan
             {{ formatMoney(refundDue!, order.currency_code) }} dan memberi tahu
             Anda begitu pengembaliannya kami catat.
+        </AlertDescription>
+    </Alert>
+
+    <Alert v-if="openChargeUntil" variant="destructive" class="mt-5">
+        <AlertDescription>
+            Pesanan ini sudah dibatalkan. Jangan membayar VA atau QR lamanya:
+            kodenya masih bisa menerima uang sampai
+            {{ formatNotificationDateTime(openChargeUntil) }}.
         </AlertDescription>
     </Alert>
 
@@ -1412,7 +1425,9 @@ function submitReturn(): void {
                                 class="mt-0.5 text-xs text-muted-foreground"
                             >
                                 <span v-if="event.datetime">{{
-                                    event.datetime
+                                    formatNotificationDateTime(
+                                        event.datetime,
+                                    ) || event.datetime
                                 }}</span>
                                 <span v-if="event.datetime && event.location">
                                     ·

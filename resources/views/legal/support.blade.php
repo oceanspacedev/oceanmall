@@ -1,6 +1,7 @@
 @extends('legal.layout')
 
 @section('title', 'Bantuan')
+@section('description', 'Hubungi '.config('app.name').' soal pesanan, pembayaran, pengiriman, atau akunmu, dan baca jawaban pertanyaan yang sering diajukan.')
 
 @section('content')
     @if ($draft)

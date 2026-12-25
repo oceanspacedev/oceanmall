@@ -113,6 +113,7 @@ final class LegalPagesTest extends TestCase
 
         $this->get('/bantuan')
             ->assertOk()
+            ->assertSee('<meta name="description" content="Hubungi ', false)
             ->assertSee('halo@oceanmall.test')
             ->assertSee('https://wa.me/6281234567890', false)
             ->assertSee('+6281234567890');

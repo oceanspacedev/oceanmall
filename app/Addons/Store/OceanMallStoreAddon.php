@@ -17,6 +17,7 @@ use App\Livewire\Shopper\OrderAllocationOverride;
 use App\Livewire\Shopper\OrderCustomer;
 use App\Livewire\Shopper\OrderFinanceOpsPanel;
 use App\Livewire\Shopper\OrderFulfillment;
+use App\Livewire\Shopper\OrderItems;
 use App\Livewire\Shopper\OrderNotes;
 use App\Livewire\Shopper\OrderPaymentTransactions;
 use App\Livewire\Shopper\OrderSummary;
@@ -89,6 +90,7 @@ final class OceanMallStoreAddon extends BaseAddon
             'products.form.shipping' => Products\Shipping::class,
             'customers.orders' => CustomerOrders::class,
             'order-summary' => OrderSummary::class,
+            'order-items' => OrderItems::class,
             'order-customer' => OrderCustomer::class,
             'order-fulfillment' => OrderFulfillment::class,
             'slide-overs.create-shipping-label' => CreateShippingLabel::class,

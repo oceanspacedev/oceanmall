@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Account;
 
+use App\Actions\Account\ChangeSavedAddress;
 use App\Actions\GetCountriesByZone;
 use App\Actions\ZoneSessionManager;
 use App\Http\Controllers\Controller;
@@ -79,9 +80,7 @@ final class AddressController extends Controller
     {
         $address = $this->owned($address);
 
-        $data = $this->validateAddress($request, $address);
-
-        $address->update($data);
+        resolve(ChangeSavedAddress::class)->update(auth()->user(), $address, $this->validateAddress($request, $address));
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -93,9 +92,7 @@ final class AddressController extends Controller
 
     public function destroy(int $address): RedirectResponse
     {
-        $address = $this->owned($address);
-
-        $address->delete();
+        resolve(ChangeSavedAddress::class)->delete(auth()->user(), $this->owned($address));
 
         Inertia::flash('toast', [
             'type' => 'success',

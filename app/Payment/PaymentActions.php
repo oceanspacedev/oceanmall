@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Payment;
 
+use App\Payment\Contracts\CannotWithdrawCharges;
 use App\Payment\Contracts\ConfirmsBeforeOrder;
+use App\Payment\Contracts\ExpiresPayments;
 use App\Payment\Contracts\ProvidesPaymentAction;
 use App\Payment\Contracts\ReconcilesPayments;
 use App\Payment\Contracts\RetriesPayments;
 use App\Payment\Contracts\ServicesIssuedPayments;
 use App\Support\OperatorSwitch;
+use App\Support\OrderRefunds;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -367,6 +371,24 @@ final class PaymentActions
         }
 
         return in_array($action['kind'] ?? null, ['instructions', 'qr'], true) ? $data : null;
+    }
+
+    /**
+     * Until when the VA or QR of a cancelled, unpaid order still takes money
+     * at its provider; null when nothing is open or its driver withdrew it.
+     */
+    public function openChargeUntil(Order $order): ?CarbonInterface
+    {
+        if ($order->status !== OrderStatus::Cancelled || OrderRefunds::tookPayment($order)) {
+            return null;
+        }
+
+        $driver = $this->driver($order);
+        $until = $driver instanceof CannotWithdrawCharges && $driver instanceof ExpiresPayments
+            ? $driver->paymentExpiresAt($order)
+            : null;
+
+        return $until?->isFuture() ? $until : null;
     }
 
     public function awaitingPayment(Order $order): bool

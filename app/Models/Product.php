@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Concerns\InteractsWithStorefrontMedia;
 use App\Support\CatalogCache;
+use App\Support\SoldOut;
 use App\Traits\HasProductPricing;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -50,12 +51,17 @@ final class Product extends Model
      * them. Product cards only read `brand.name` and `variants.*.prices`, so
      * skipping those unused accessors eliminates hundreds of lazy `media`
      * queries per catalog page and shrinks Inertia payloads dramatically.
+     * Each card also carries `sold_out`.
      *
      * @param  iterable<self>  $products
      */
     public static function prepareCardsForStorefront(iterable $products): void
     {
+        $soldOut = SoldOut::among($products);
+
         foreach ($products as $product) {
+            $product->setAttribute('sold_out', $soldOut[(int) $product->id] ?? false);
+
             if ($product->relationLoaded('brand') && $product->brand !== null && ! $product->brand->relationLoaded('media')) {
                 $product->brand->setAppends([]);
             }

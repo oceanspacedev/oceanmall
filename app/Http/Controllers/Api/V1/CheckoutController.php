@@ -32,6 +32,7 @@ use App\Shipping\SelectedRate;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
 use App\Shipping\ShippingQuoteFailure;
+use App\Support\AppSalesChannel;
 use App\Support\CartChanged;
 use App\Support\CartOwner;
 use App\Support\CartPricing;
@@ -479,6 +480,7 @@ final class CheckoutController extends Controller
         // with the order number, even if the payment step fails, so the app can
         // open the order and offer "retry payment" instead of a dead end.
         $this->checkoutState->forget($user);
+        AppSalesChannel::mark($order);
 
         try {
             $notificationType = ($selected['driver'] ?? 'manual') === 'manual'

@@ -23,6 +23,9 @@ use Shopper\Core\Models\OrderRefund;
  */
 final class FinanceReportService
 {
+    /** Payment states of an order whose money came in, a later refund included. */
+    private const array PAID = [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded, PaymentStatus::Refunded];
+
     /**
      * @return array{
      *   summary: array{orders: int, gross: int, discount: int, shipping: int, ppn: int, cogs: int, refunds: int, gateway_fee: int, net_revenue: int, item_revenue: int, gross_profit: int, margin_pct: float, unproven_orders: int},
@@ -320,6 +323,13 @@ final class FinanceReportService
         return $cogs;
     }
 
+    /** A cancelled order whose money never came in: the reports leave it out (paidOrdersInRange()). */
+    public static function cancelledUnpaid(Order $order): bool
+    {
+        return $order->status === OrderStatus::Cancelled
+            && ! in_array($order->payment_status, self::PAID, true);
+    }
+
     /**
      * Units each cancelled order in $orders still holds out of stock, per
      * product, in one query for the whole report.
@@ -362,11 +372,7 @@ final class FinanceReportService
         return Order::query()
             ->with(['items', 'customer', 'paymentMethod', 'shippingAddress'])
             ->when($onlyDiscounted, static fn ($q) => $q->whereNotNull('discount_id'))
-            ->whereIn('payment_status', [
-                PaymentStatus::Paid->value,
-                PaymentStatus::PartiallyRefunded->value,
-                PaymentStatus::Refunded->value,
-            ])
+            ->whereIn('payment_status', self::PAID)
             ->where(static function ($query) use ($start, $end): void {
                 $query->whereBetween('paid_at', [$start, $end])
                     ->orWhere(static function ($fallback) use ($start, $end): void {

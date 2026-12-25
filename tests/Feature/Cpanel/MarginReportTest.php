@@ -391,6 +391,30 @@ final class MarginReportTest extends TestCase
         $this->assertStringContainsString('Pesanan Margin Perkiraan', $csv);
     }
 
+    /** @return array<string, array{PaymentStatus, int, int, int}> */
+    public static function cancelledOrders(): array
+    {
+        return [
+            'COD or unpaid transfer' => [PaymentStatus::Voided, 0, 0, 0],
+            'cancelled by an older release' => [PaymentStatus::Pending, 0, 0, 0],
+            'paid, refund still due' => [PaymentStatus::Paid, 126000, 100000, 100000],
+        ];
+    }
+
+    #[DataProvider('cancelledOrders')]
+    public function test_a_cancelled_order_nobody_paid_shows_no_settlement_or_profit(PaymentStatus $payment, int $settlement, int $revenue, int $profit): void
+    {
+        $order = $this->paidOrder(100000, true);
+        $order->update(['status' => OrderStatus::Cancelled, 'payment_status' => $payment]);
+
+        Livewire::actingAs($this->admin())
+            ->test(OrderSummary::class, ['order' => $order->fresh()])
+            ->assertViewHas('total', 126000)
+            ->assertViewHas('netSettlement', $settlement)
+            ->assertViewHas('itemRevenue', $revenue)
+            ->assertViewHas('grossProfit', $profit);
+    }
+
     private function paidOrder(int $unitPrice, bool $parcelRow, int $freight = 15000, bool $taxLine = true, ?bool $checkoutTaxInclusive = null): Order
     {
         $order = Order::factory()->create([

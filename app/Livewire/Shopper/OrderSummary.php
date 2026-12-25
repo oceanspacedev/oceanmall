@@ -56,7 +56,14 @@ class OrderSummary extends BaseOrderSummary
         $netSettlement = $this->order->net_settlement !== null
             ? (int) $this->order->net_settlement
             : max(0, $total - $gatewayFee);
+        $itemRevenue = $split->itemRevenue;
         $cogsTotal = FinanceReportService::costOfGoods($this->order);
+
+        // Nothing was sold: the total was never paid and never will be.
+        if (FinanceReportService::cancelledUnpaid($this->order)) {
+            $netSettlement = 0;
+            $itemRevenue = 0;
+        }
 
         return view('livewire.shopper.order-summary', [
             'subtotal' => $grossItemsSubtotal,
@@ -78,8 +85,8 @@ class OrderSummary extends BaseOrderSummary
             'gatewayFee' => $gatewayFee,
             'netSettlement' => $netSettlement,
             'cogsTotal' => $cogsTotal,
-            'itemRevenue' => $split->itemRevenue,
-            'grossProfit' => $split->itemRevenue - $cogsTotal,
+            'itemRevenue' => $itemRevenue,
+            'grossProfit' => $itemRevenue - $cogsTotal,
             'canViewFinance' => Gate::allows('finance-dashboard'),
         ]);
     }

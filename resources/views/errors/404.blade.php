@@ -95,18 +95,9 @@
                 height: 32px;
                 object-fit: contain;
             }
-            .wordmark {
-                font-size: 20px;
-                line-height: 1;
-                letter-spacing: -0.03em;
-            }
-            .wordmark b {
-                font-weight: 600;
-                color: var(--navy);
-            }
-            .wordmark span {
-                font-weight: 500;
-                color: var(--muted-foreground);
+            .brand .wordmark {
+                width: auto;
+                height: 16px;
             }
             .nav-link {
                 display: inline-flex;
@@ -292,7 +283,7 @@
             <div class="bar-inner">
                 <a href="{{ url('/') }}" class="brand" aria-label="{{ config('app.name', 'OceanMall') }}, ke beranda">
                     <img src="{{ asset('images/logo-icon-transparent.png') }}" alt="" width="32" height="32" />
-                    <span class="wordmark"><b>Ocean</b><span>Mall</span></span>
+                    <img src="{{ asset('images/logo-wordmark.png') }}" alt="" width="138" height="16" class="wordmark" />
                 </a>
                 <a href="{{ url('/shop') }}" class="nav-link">Katalog produk</a>
             </div>

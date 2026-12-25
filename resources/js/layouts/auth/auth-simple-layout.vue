@@ -7,7 +7,7 @@ export type AuthIllustration =
 import { Link, usePage } from '@inertiajs/vue3';
 import { ChevronLeft } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted } from 'vue';
-import BrandIcon from '@/components/shop/brand-icon.vue';
+import BrandLogo from '@/components/shop/brand-logo.vue';
 import { setForceLightMode } from '@/composables/useAppearance';
 import { home } from '@/routes';
 
@@ -93,17 +93,9 @@ onUnmounted(() => {
                 </Link>
                 <Link
                     :href="home.url()"
-                    class="inline-flex items-center justify-center gap-1.5"
+                    class="inline-flex justify-center"
                 >
-                    <BrandIcon class="h-6 w-6" />
-                    <span
-                        class="inline-flex items-baseline text-base leading-none tracking-[-0.03em]"
-                    >
-                        <span class="font-semibold text-om-navy">Ocean</span
-                        ><span class="font-medium text-muted-foreground"
-                            >Mall</span
-                        >
-                    </span>
+                    <BrandLogo class="h-6" />
                 </Link>
                 <span class="block size-11" aria-hidden="true" />
             </div>
@@ -114,17 +106,9 @@ onUnmounted(() => {
             >
                 <Link
                     :href="home.url()"
-                    class="inline-flex shrink-0 items-center gap-2"
+                    class="inline-flex shrink-0"
                 >
-                    <BrandIcon class="h-8 w-8" />
-                    <span
-                        class="inline-flex items-baseline text-xl leading-none tracking-[-0.03em]"
-                    >
-                        <span class="font-semibold text-om-navy">Ocean</span
-                        ><span class="font-medium text-muted-foreground"
-                            >Mall</span
-                        >
-                    </span>
+                    <BrandLogo />
                 </Link>
 
                 <div class="flex items-center gap-4">

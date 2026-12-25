@@ -1,5 +1,6 @@
 // Generates the app icon, Android adaptive icon layers, splash lockup and in-app
-// logos (mark, lockup, wordmark) under assets/images from the web brand files in ../public/images.
+// logos (mark, lockup, wordmark) under assets/images from the web brand files in ../public/images,
+// and the storefront's wordmark (../public/images/logo-wordmark.png).
 // Run from mobile/: node scripts/brand-assets.js [outDir] [previewDir]
 // Uses jimp-compact (a devDependency), no native deps.
 const Jimp = require('jimp-compact');
@@ -98,6 +99,9 @@ function center(canvas, layer, dy = 0) {
   const wordmark = trim(lockupFull.clone().crop(0, 684, lockupFull.bitmap.width, 100));
   await wordmark.writeAsync(`${OUT}/logo-wordmark.png`);
   await tint(wordmark, { r: 255, g: 255, b: 255 }).writeAsync(`${OUT}/logo-wordmark-white.png`);
+  // The storefront shows it 12 to 18 px high (resources/js/components/shop/brand-logo.vue); three
+  // times that stays sharp on any screen.
+  if (!process.argv[2]) await fit(wordmark, 466, 54).writeAsync(`${SRC}/logo-wordmark.png`);
 
   // Preview sheet for eyeballing: icon, adaptive composite, splash on navy.
   const sheet = new Jimp(1024 * 3, 1024, 0xeeeeeeff);

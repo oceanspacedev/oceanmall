@@ -2,7 +2,7 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import { BadgeCheck, Package, ShieldCheck } from 'lucide-vue-next';
 import { computed } from 'vue';
-import BrandIcon from '@/components/shop/brand-icon.vue';
+import BrandLogo from '@/components/shop/brand-logo.vue';
 import Container from '@/components/shop/container.vue';
 import { home } from '@/routes';
 import * as shop from '@/routes/shop';
@@ -75,29 +75,12 @@ const trustPoints = [
             >
                 <!-- Brand -->
                 <div>
-                    <Link
-                        :href="home.url()"
-                        class="inline-flex items-center gap-3"
-                    >
-                        <BrandIcon class="h-9 w-9" />
-                        <div class="flex flex-col">
-                            <span
-                                class="inline-flex items-baseline text-xl leading-none tracking-[-0.03em]"
-                            >
-                                <span
-                                    class="font-semibold text-om-navy"
-                                    >Ocean</span
-                                ><span class="font-medium text-muted-foreground"
-                                    >Mall</span
-                                >
-                            </span>
-                            <span
-                                class="mt-1 text-xs text-muted-foreground"
-                            >
-                                Belanja lebih luas
-                            </span>
-                        </div>
+                    <Link :href="home.url()" class="inline-flex">
+                        <BrandLogo class="h-9" />
                     </Link>
+                    <p class="mt-2 text-xs text-muted-foreground">
+                        Belanja lebih luas
+                    </p>
                     <p
                         class="mt-4 max-w-xs text-sm text-muted-foreground"
                     >

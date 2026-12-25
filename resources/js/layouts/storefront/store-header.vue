@@ -2,7 +2,7 @@
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { Search, ShoppingCart, Bell, X } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
-import BrandIcon from '@/components/shop/brand-icon.vue';
+import BrandLogo from '@/components/shop/brand-logo.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -199,16 +199,9 @@ function clearSearch(): void {
             <div class="mx-auto flex h-16 max-w-7xl items-center gap-6 px-6">
                 <Link
                     :href="home.url()"
-                    class="inline-flex shrink-0 items-center gap-2"
+                    class="inline-flex shrink-0"
                 >
-                    <BrandIcon class="h-8 w-8" />
-                    <span
-                        class="inline-flex items-baseline text-xl leading-none tracking-[-0.03em]"
-                    >
-                        <span class="font-semibold text-om-navy"
-                            >Ocean</span
-                        ><span class="font-medium text-muted-foreground">Mall</span>
-                    </span>
+                    <BrandLogo />
                 </Link>
 
                 <form class="min-w-0 flex-1" @submit.prevent="submitSearch">

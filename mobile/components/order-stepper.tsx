@@ -3,30 +3,21 @@ import { Text } from '@/components/ui/text';
 import type { OrderStep } from '@/lib/order-status';
 import { COLORS } from '@/lib/theme';
 import { cn } from '@/lib/utils';
-import { Check, X } from 'lucide-react-native';
+import { Check } from 'lucide-react-native';
 import { View } from 'react-native';
 
 /**
- * The order's progress as six equal columns: a circle per step (green with a check when done, an
- * outline otherwise), joined by a 2px line that is green between two finished steps. The latest
- * finished step is bold. A cancelled order is a single red "Dibatalkan" step.
+ * The order's progress as six equal columns: a circle per step (navy with a check when done, an
+ * outline otherwise), joined by a 2px line that is navy between two finished steps. The latest
+ * finished step is the one label in ink. A cancelled order has no progress: nothing is drawn, the
+ * screen's status line says it.
  *
  * It reads as one element to screen readers ("Progres pesanan, tahap 3 dari 6: Dikemas"), because
  * the six separate circles would only be noise.
  */
 export function OrderStepper({ steps }: { steps: OrderStep[] }) {
   if (steps.length === 1 && steps[0].key === 'cancelled') {
-    return (
-      <View
-        accessible
-        accessibilityLabel="Pesanan dibatalkan"
-        className="flex-row items-center gap-3">
-        <View className="size-5 items-center justify-center rounded-full bg-om-sale">
-          <Icon as={X} size={12} color={COLORS.white} strokeWidth={3} />
-        </View>
-        <Text className="text-sm font-semibold text-om-sale-text">Dibatalkan</Text>
-      </View>
-    );
+    return null;
   }
 
   let latest = -1;
@@ -56,14 +47,14 @@ export function OrderStepper({ steps }: { steps: OrderStep[] }) {
                   index === 0
                     ? 'bg-transparent'
                     : previousDone && step.done
-                      ? 'bg-om-success'
+                      ? 'bg-om-navy'
                       : 'bg-om-disabled'
                 )}
               />
               <View
                 className={cn(
                   'size-5 items-center justify-center rounded-full',
-                  step.done ? 'bg-om-success' : 'border-2 border-om-disabled bg-white'
+                  step.done ? 'bg-om-navy' : 'border-2 border-om-disabled bg-white'
                 )}>
                 {step.done ? (
                   <Icon as={Check} size={12} color={COLORS.white} strokeWidth={3} />
@@ -75,7 +66,7 @@ export function OrderStepper({ steps }: { steps: OrderStep[] }) {
                   index === steps.length - 1
                     ? 'bg-transparent'
                     : step.done && nextDone
-                      ? 'bg-om-success'
+                      ? 'bg-om-navy'
                       : 'bg-om-disabled'
                 )}
               />
@@ -84,8 +75,8 @@ export function OrderStepper({ steps }: { steps: OrderStep[] }) {
               numberOfLines={1}
               maxFontSizeMultiplier={1.15}
               className={cn(
-                'mt-1.5 text-xs',
-                index === latest ? 'font-semibold text-foreground' : 'text-muted-foreground'
+                'mt-2 text-xs',
+                index === latest ? 'font-medium text-foreground' : 'text-muted-foreground'
               )}>
               {step.label}
             </Text>

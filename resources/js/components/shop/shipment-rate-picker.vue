@@ -193,7 +193,7 @@ function rateCodStatus(option: DeliveryOption): boolean | null {
                     :value="String(option.service_code)"
                     class="items-center"
                 >
-                    <div class="flex items-center gap-3">
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
                         <div
                             class="flex h-10 w-16 shrink-0 items-center justify-center rounded-md border border-border bg-white p-1"
                         >
@@ -206,9 +206,9 @@ function rateCodStatus(option: DeliveryOption): boolean | null {
                             />
                             <Truck v-else class="size-5 text-muted-foreground" />
                         </div>
-                        <div class="flex min-w-0 flex-1 flex-col gap-1">
+                        <div class="flex min-w-0 flex-1 basis-40 flex-col gap-1">
                             <div
-                                class="flex items-baseline justify-between gap-3"
+                                class="flex flex-wrap items-baseline justify-between gap-x-3"
                             >
                                 <span
                                     class="min-w-0 text-sm font-medium break-words text-foreground"
@@ -224,7 +224,7 @@ function rateCodStatus(option: DeliveryOption): boolean | null {
                                 </span>
                             </div>
                             <div
-                                class="flex min-h-5 items-center justify-between gap-3"
+                                class="flex min-h-5 flex-wrap items-center justify-between gap-x-3"
                             >
                                 <span
                                     class="min-w-0 text-xs break-words text-muted-foreground"

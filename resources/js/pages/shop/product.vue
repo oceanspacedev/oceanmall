@@ -960,12 +960,12 @@ return;
             );
         "
     >
-        <div class="mx-auto flex max-w-7xl items-center gap-3">
+        <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
             <QtyStepper v-model="quantity" :min="1" :max="maxQuantity" />
             <Button
                 type="button"
                 size="xl"
-                class="min-w-0 flex-1 px-3"
+                class="min-w-0 flex-1 basis-40 px-3"
                 :disabled="!canAdd"
                 @click="addToCart"
             >

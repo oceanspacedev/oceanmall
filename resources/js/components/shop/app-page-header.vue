@@ -31,7 +31,7 @@ const emit = defineEmits<{
     <header class="sticky top-0 z-30 border-b border-border bg-background">
         <div
             :class="[
-                'mx-auto grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4',
+                'mx-auto grid grid-cols-[minmax(min-content,1fr)_minmax(0,auto)_minmax(min-content,1fr)] items-center gap-2 px-4',
                 maxWidthClass,
             ]"
             :style="{ height: 'var(--om-header-height)' }"

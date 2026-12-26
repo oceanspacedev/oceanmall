@@ -16,11 +16,8 @@ final class SearchController extends Controller
 {
     public function __invoke(Request $request): Response
     {
-        $request->validate([
-            'q' => ['nullable', 'string', 'max:100'],
-        ]);
-
-        $query = trim(RequestText::of($request, 'q'));
+        // A product title pasted from a marketplace is longer than any of ours: its start is what is searched.
+        $query = trim(mb_substr(trim(RequestText::of($request, 'q')), 0, 100));
         $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($query));
         $pattern = "%{$escaped}%";
         $productsTable = shopper_table('products');

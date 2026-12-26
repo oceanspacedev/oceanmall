@@ -69,7 +69,7 @@ watch(sort, (value) => {
             {{ description }}
         </p>
 
-        <div class="mt-4 flex items-center justify-between gap-2">
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
             <label class="sr-only" for="collection-sort">Urutkan</label>
             <FilterSelect
                 id="collection-sort"

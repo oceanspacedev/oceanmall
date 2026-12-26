@@ -179,7 +179,7 @@ function confirmClear(): void {
                             class="flex gap-3 p-4"
                         >
                             <div
-                                class="size-16 shrink-0 overflow-hidden rounded-md bg-muted sm:size-18"
+                                class="size-[min(4rem,20vw)] shrink-0 overflow-hidden rounded-md bg-muted sm:size-18"
                             >
                                 <img
                                     v-if="lineThumbnail(line.purchasable)"
@@ -276,7 +276,7 @@ function confirmClear(): void {
                                 </p>
 
                                 <div
-                                    class="mt-3 flex items-center justify-between gap-3"
+                                    class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2"
                                 >
                                     <QtyStepper
                                         :model-value="line.quantity"
@@ -423,7 +423,7 @@ function confirmClear(): void {
             );
         "
     >
-        <Container class="flex items-center gap-3">
+        <Container class="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div class="min-w-0 flex-1">
                 <p class="text-xs text-muted-foreground">Total {{ taxLabel }}</p>
                 <p class="text-base font-semibold text-foreground tabular-nums">

@@ -109,7 +109,7 @@ function onBlur(event: Event): void {
             :max="max ?? undefined"
             :disabled="disabled"
             aria-label="Jumlah"
-            class="w-12 text-center font-medium text-foreground tabular-nums bg-transparent border-none focus:outline-none"
+            class="w-12 text-center font-medium text-foreground tabular-nums bg-transparent border-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             :class="size === 'sm' ? 'text-xs' : 'text-sm'"
             @input="onInput"
             @blur="onBlur"

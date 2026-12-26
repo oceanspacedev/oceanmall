@@ -43,7 +43,8 @@ onMounted(async () => {
         <CardHeader>
             <CardTitle>Kode pemulihan</CardTitle>
             <CardDescription>
-                Simpan di tempat aman. Dipakai kalau HP autentikator hilang.
+                Simpan di tempat aman. Dipakai kalau HP autentikator hilang. Kode yang
+                sudah dipakai diganti kode baru, jadi simpan ulang daftarnya setelah itu.
             </CardDescription>
         </CardHeader>
 

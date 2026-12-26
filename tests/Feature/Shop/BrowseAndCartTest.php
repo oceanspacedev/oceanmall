@@ -60,6 +60,21 @@ final class BrowseAndCartTest extends TestCase
             ->assertInertia(fn ($page) => $page->component('shop/search'));
     }
 
+    public function test_a_pasted_title_longer_than_the_search_field_is_searched_by_its_start(): void
+    {
+        $name = str_repeat('Kopi Susu Gula Aren ', 5).'Asli';
+        Product::factory()->standard()->create(['name' => $name, 'published_at' => now()->subDay()]);
+        $pasted = $name.' Kemasan Botol 1 Liter Tahan Lama Siap Minum Kirim Hari Ini';
+
+        $this->get(route('shop.search', ['q' => $pasted]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('shop/search')->has('products.data', 1));
+
+        $this->getJson('/api/v1/catalog/search?'.http_build_query(['q' => $pasted]))
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+    }
+
     public function test_add_update_and_remove_cart_line(): void
     {
         $currencyCode = shopper_currency();

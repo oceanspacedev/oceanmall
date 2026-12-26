@@ -13,7 +13,7 @@
         body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: #fff; color: var(--foreground); font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; line-height: 22px; -webkit-font-smoothing: antialiased; }
         header { border-bottom: 1px solid var(--border); }
         .header-inner { max-width: 672px; height: 60px; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; }
-        header a { color: var(--navy); font-weight: 600; font-size: 20px; line-height: 28px; text-decoration: none; }
+        .brand { display: inline-flex; align-items: center; gap: 8px; }
         main { flex: 1; width: 100%; max-width: 672px; margin: 0 auto; padding: 32px 16px 48px; }
         h1 { font-size: 24px; line-height: 32px; font-weight: 600; margin: 0; }
         h1 + .muted { margin-top: 8px; }
@@ -37,7 +37,7 @@
     </style>
 </head>
 <body>
-    <header><div class="header-inner"><a href="{{ url('/') }}">{{ config('app.name') }}</a></div></header>
+    <header><div class="header-inner"><a href="{{ url('/') }}" class="brand" aria-label="OceanMall, ke beranda"><img src="{{ asset('images/logo-icon-transparent.png') }}" alt="" width="32" height="32"><img src="{{ asset('images/logo-wordmark.png') }}" alt="" width="138" height="16"></a></div></header>
     <main>
         @yield('content')
     </main>

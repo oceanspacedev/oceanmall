@@ -69,7 +69,7 @@ function itemClass(key: string): string {
     const on = current.value === key;
 
     return [
-        'flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1',
+        'flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5',
         on ? 'text-om-navy' : 'text-muted-foreground',
     ].join(' ');
 }
@@ -88,7 +88,7 @@ function itemClass(key: string): string {
             <Link :href="home.url()" :class="itemClass('home')">
                 <Home class="size-5" aria-hidden="true" />
                 <span
-                    class="text-2xs font-medium">Beranda</span
+                    class="max-w-full truncate text-2xs font-medium">Beranda</span
                 >
             </Link>
 
@@ -98,7 +98,7 @@ function itemClass(key: string): string {
                     aria-hidden="true"
                 />
                 <span
-                    class="text-2xs font-medium">Kategori</span
+                    class="max-w-full truncate text-2xs font-medium">Kategori</span
                 >
             </Link>
 
@@ -108,7 +108,7 @@ function itemClass(key: string): string {
                     aria-hidden="true"
                 />
                 <span
-                    class="text-2xs font-medium">Belanja</span
+                    class="max-w-full truncate text-2xs font-medium">Belanja</span
                 >
             </Link>
 
@@ -127,7 +127,7 @@ function itemClass(key: string): string {
                     </Badge>
                 </span>
                 <span
-                    class="text-2xs font-medium">Keranjang</span
+                    class="max-w-full truncate text-2xs font-medium">Keranjang</span
                 >
             </Link>
 
@@ -137,7 +137,7 @@ function itemClass(key: string): string {
                     aria-hidden="true"
                 />
                 <span
-                    class="text-2xs font-medium">Akun</span
+                    class="max-w-full truncate text-2xs font-medium">Akun</span
                 >
             </Link>
         </div>

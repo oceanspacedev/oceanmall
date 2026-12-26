@@ -8,6 +8,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import { ChevronLeft } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted } from 'vue';
 import BrandLogo from '@/components/shop/brand-logo.vue';
+import { Toaster } from '@/components/ui/sonner';
 import { setForceLightMode } from '@/composables/useAppearance';
 import { home } from '@/routes';
 
@@ -82,22 +83,22 @@ onUnmounted(() => {
         <header class="sticky top-0 z-30 border-b border-border bg-white">
             <!-- Mobile: back, centred logo, spacer -->
             <div
-                class="grid h-14 grid-cols-[44px_1fr_44px] items-center px-2 lg:hidden"
+                class="flex min-h-14 items-center px-2 lg:hidden"
             >
                 <Link
                     :href="home.url()"
-                    class="flex size-11 items-center justify-center text-om-navy"
+                    class="flex size-11 shrink-0 items-center justify-center text-om-navy"
                     aria-label="Kembali ke beranda"
                 >
                     <ChevronLeft class="size-5" />
                 </Link>
                 <Link
                     :href="home.url()"
-                    class="inline-flex justify-center"
+                    class="flex flex-1 justify-center"
                 >
                     <BrandLogo class="h-6" />
                 </Link>
-                <span class="block size-11" aria-hidden="true" />
+                <span class="block h-11 w-11 min-w-0" aria-hidden="true" />
             </div>
 
             <!-- Desktop: same lockup as the store header -->
@@ -221,5 +222,8 @@ onUnmounted(() => {
                 >
             </div>
         </footer>
+
+        <!-- "Terlalu banyak percobaan" (bootstrap/app.php) reaches these forms as a toast. -->
+        <Toaster position="top-center" />
     </div>
 </template>

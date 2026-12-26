@@ -1009,7 +1009,7 @@ const steps = [
         </h1>
 
         <nav aria-label="Langkah checkout" class="mb-6 lg:mt-6 lg:mb-8">
-            <ol class="flex items-center gap-2">
+            <ol class="flex flex-wrap items-center gap-2">
                 <li
                     v-for="(s, i) in steps"
                     :key="s.n"

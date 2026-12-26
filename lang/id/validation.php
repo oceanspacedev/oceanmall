@@ -153,7 +153,7 @@ return [
     'string' => ':Attribute harus berupa string.',
     'timezone' => ':Attribute harus berisi zona waktu yang valid.',
     'ulid' => ':Attribute harus merupakan ULID yang valid.',
-    'unique' => ':Attribute sudah ada sebelumnya.',
+    'unique' => ':Attribute sudah dipakai.',
     'uploaded' => ':Attribute gagal diunggah.',
     'uppercase' => ':Attribute harus berupa huruf kapital.',
     'url' => 'Format :attribute tidak valid.',
@@ -170,6 +170,9 @@ return [
     | Lowercase on purpose: ":Attribute" capitalises the first letter.
     */
     'attributes' => [
+        'password' => 'kata sandi',
+        'password_confirmation' => 'konfirmasi kata sandi',
+        'current_password' => 'kata sandi saat ini',
         'first_name' => 'nama depan',
         'last_name' => 'nama belakang',
         'street_address' => 'alamat',

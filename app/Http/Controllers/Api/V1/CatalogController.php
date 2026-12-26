@@ -247,12 +247,9 @@ final class CatalogController extends Controller
 
     public function search(Request $request): JsonResponse
     {
-        $request->validate([
-            // Short queries return an empty page below instead of a 422.
-            'q' => ['nullable', 'string', 'max:100'],
-        ]);
-
-        $query = trim(RequestText::of($request, 'q'));
+        // Short queries return an empty page below, and of a pasted product title the start is searched,
+        // as on the web (SearchController).
+        $query = trim(mb_substr(trim(RequestText::of($request, 'q')), 0, 100));
         if (mb_strlen($query) < 2) {
             return response()->json([
                 'data' => [],

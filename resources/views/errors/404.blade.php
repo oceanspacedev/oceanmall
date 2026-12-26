@@ -193,6 +193,7 @@
             }
             .actions {
                 display: flex;
+                flex-wrap: wrap;
                 gap: 12px;
                 margin-top: 16px;
             }

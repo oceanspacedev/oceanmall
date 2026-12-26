@@ -109,6 +109,8 @@ final class ReleaseOrderShipmentStock
      * When every shipment on an order is already cancelled, exclude origins whose
      * same-order replacement exists in $allShipments so stock is released once on
      * the replacement rather than double-released across origin + replacement.
+     * A replacement whose origin was reshipped again holds nothing either: the
+     * later replacement took its units over.
      *
      * @param  Collection<int, OrderShipment>  $allShipments
      */
@@ -120,9 +122,16 @@ final class ReleaseOrderShipmentStock
 
         $replacementId = data_get($shipment->metadata, ShipmentMetadata::RESHIPPED_TO_SHIPMENT_ID);
 
-        return is_numeric($replacementId)
+        if (is_numeric($replacementId)
             && (int) $replacementId !== (int) $shipment->id
-            && $allShipments->contains(static fn (OrderShipment $candidate): bool => (int) $candidate->id === (int) $replacementId);
+            && $allShipments->contains(static fn (OrderShipment $candidate): bool => (int) $candidate->id === (int) $replacementId)) {
+            return true;
+        }
+
+        $origin = $allShipments->firstWhere('id', (int) data_get($shipment->metadata, ShipmentMetadata::RESHIP_OF_SHIPMENT_ID));
+        $originReplacementId = data_get($origin?->metadata, ShipmentMetadata::RESHIPPED_TO_SHIPMENT_ID);
+
+        return is_numeric($originReplacementId) && (int) $originReplacementId !== (int) $shipment->id;
     }
 
     /**

@@ -7,6 +7,7 @@ namespace App\Actions\Orders;
 use App\Actions\Notify\NotifyOrderCustomer;
 use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Actions\Stock\ReleaseOrderShipmentStock;
+use App\Actions\Stock\ReturnWithdrawnParcelStock;
 use App\Enums\OrderNotificationType;
 use App\Models\OrderNote;
 use App\Models\OrderShipment;
@@ -46,7 +47,8 @@ use Shopper\Core\Models\OrderRefund;
  * CancelShipmentsOnOrderCancelled cancels every provider shipment whose
  * driver CancelsShipments (the single place that does it). A booked parcel
  * no courier collected gets its units back once its provider withdrew it
- * (ReturnWithdrawnParcelStock), not here.
+ * (ReturnWithdrawnParcelStock): here for every parcel withdrawn before the
+ * cancel, after it for the rest.
  */
 final readonly class CancelOrderWithProviders
 {
@@ -56,6 +58,7 @@ final readonly class CancelOrderWithProviders
         private NotifyOrderCustomer $notifyOrderCustomer,
         private ShippingCapabilities $shipping,
         private ParcelHandover $handover,
+        private ReturnWithdrawnParcelStock $returnWithdrawn,
     ) {}
 
     /**
@@ -192,6 +195,16 @@ final readonly class CancelOrderWithProviders
                 self::openRefundTicket($order, $reason, $actor);
             }
 
+            OrderNote::query()->create([
+                'order_id' => $order->id,
+                'user_id' => $actor?->id,
+                'type' => OrderNote::TYPE_AUDIT,
+                'body' => 'Pesanan dibatalkan: '.$reason,
+                'metadata' => ['reason' => $reason],
+            ]);
+
+            $this->returnWithdrawn->forCancelledOrder($order);
+
             $shipments = OrderShipment::query()->where('order_id', $order->id)->get();
             $activeShipments = ParcelHandover::live($shipments);
             $staleShipments = ParcelHandover::stale($shipments);
@@ -207,14 +220,6 @@ final readonly class CancelOrderWithProviders
             } elseif ($staleShipments->isNotEmpty() && ! $this->handover->movedShippingExists($order, $staleShipments)) {
                 $this->releaseStock->handle($order->refresh());
             }
-
-            OrderNote::query()->create([
-                'order_id' => $order->id,
-                'user_id' => $actor?->id,
-                'type' => OrderNote::TYPE_AUDIT,
-                'body' => 'Pesanan dibatalkan: '.$reason,
-                'metadata' => ['reason' => $reason],
-            ]);
 
             return $order->refresh();
         });

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Actions\Stock;
 
-use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Models\OrderNote;
 use App\Models\OrderShipment;
 use App\Shipping\ParcelHandover;
@@ -19,8 +18,10 @@ use Shopper\Core\Models\Order;
  * the driver, its queued retry (CancelShipmentBooking), a webhook or the
  * tracking sync then marks the parcel cancelled, and OrderShipmentObserver
  * runs this for every one of them. A parcel withdrawn while its order stays
- * open keeps its units for the order. ReleaseOrderShipmentStock's markers
- * keep the release to once.
+ * open keeps its units for the order until the order is cancelled: the
+ * cancel then gives them back (CancelOrderWithProviders). ReleaseOrderShipmentStock's
+ * markers keep the release to once, and give nothing back for a reship whose
+ * units a later reship of the same parcel took over.
  */
 final readonly class ReturnWithdrawnParcelStock
 {
@@ -41,16 +42,27 @@ final readonly class ReturnWithdrawnParcelStock
                 return;
             }
 
-            $parcels = OrderShipment::query()->with(['lines', 'inventory'])->where('order_id', $order->id)->get();
-            $parcel = $parcels->firstWhere('id', $shipmentId);
+            $this->forCancelledOrder($order);
+        });
+    }
 
-            if (! $parcel instanceof OrderShipment
-                || strtolower(trim((string) $parcel->status)) !== NormalizeShipmentStatus::CANCELLED
-                || ! $this->handover->stayedInStore($order, $parcel, $parcels)
-                || $this->releaseStock->handle($order, [$parcel]) === []) {
-                return;
-            }
+    /**
+     * Every parcel of the cancelled order whose row the caller holds that
+     * was withdrawn before pickup, whatever its other parcels do.
+     */
+    public function forCancelledOrder(Order $order): void
+    {
+        $parcels = OrderShipment::query()->with(['lines', 'inventory'])->where('order_id', $order->id)->get();
+        $withdrawn = $parcels->filter(fn (OrderShipment $parcel): bool => ParcelHandover::withdrawnBeforePickup($parcel)
+            && $this->handover->stayedInStore($order, $parcel, $parcels));
 
+        if ($withdrawn->isEmpty()) {
+            return;
+        }
+
+        $released = $this->releaseStock->handle($order, $withdrawn);
+
+        foreach ($withdrawn->whereIn('id', $released) as $parcel) {
             OrderNote::query()->create([
                 'order_id' => $order->id,
                 'type' => OrderNote::TYPE_AUDIT,
@@ -61,7 +73,7 @@ final readonly class ReturnWithdrawnParcelStock
                 ),
                 'metadata' => ['order_shipment_id' => (int) $parcel->id],
             ]);
-        });
+        }
     }
 
     /** How staff find the parcel: its resi, else the provider's order number. */

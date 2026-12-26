@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Actions\Shipping\NormalizeShipmentStatus;
+use App\Shipping\ParcelHandover;
+use App\Shipping\ShipmentMetadata;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -13,6 +16,35 @@ use Shopper\Core\Models\Order;
 final class OrderShipment extends Model
 {
     protected $guarded = [];
+
+    /**
+     * A save that cancels the parcel records whether it was withdrawn before
+     * a courier collected it, so its order's cancel, then or later, knows its
+     * units are still in the store (ReturnWithdrawnParcelStock).
+     */
+    public function save(array $options = []): bool
+    {
+        if (! $this->exists || ! $this->isDirty('status') || strtolower(trim((string) $this->status)) !== NormalizeShipmentStatus::CANCELLED) {
+            return parent::save($options);
+        }
+
+        $before = (clone $this)->setRawAttributes($this->getRawOriginal());
+        $metadata = (array) ($this->isDirty('metadata') ? $this->metadata : $before->metadata);
+        $withdrawnAt = match (true) {
+            ParcelHandover::withdrawnBeforePickup($before) => $before->metadata[ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT],
+            ParcelHandover::waitsForCourier($before) => now()->toIso8601String(),
+            default => null,
+        };
+
+        if ($withdrawnAt !== null) {
+            $this->metadata = [...$metadata, ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT => $withdrawnAt];
+        } elseif (array_key_exists(ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT, $metadata)) {
+            unset($metadata[ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT]);
+            $this->metadata = $metadata;
+        }
+
+        return parent::save($options);
+    }
 
     /**
      * @return BelongsTo<Order, $this>

@@ -28,7 +28,7 @@ Harm if broken is in brackets.
 | OnePayableCharge | The customer never holds two charges of one order that can both be paid. [paid twice] | `RetryKomercePayment.php` `closePreviousCharges` |
 | StockReleasedOnce | Reserved stock goes back at most once. [phantom stock, oversell] | `ReleaseOrderShipmentStock.php:19` |
 | CancelledGoodsNeverShip | Once a cancel has played out, the courier never collects a cancelled order. [goods leave while stock is back on sale] | `CancelOrderWithProviders.php:37`, `ShipmentFulfillment.php:33` |
-| WithdrawnStockComesBack | Once a cancel has played out, a cancelled order's parcel no courier carries (closed locally or withdrawn by its provider) has its stock back. [units lost from sale, cost of goods charged for nothing] | `ReturnWithdrawnParcelStock`, `CancelOrderWithProviders.php:205` |
+| WithdrawnStockComesBack | Once a cancel has played out, a cancelled order's parcel no courier carries (closed locally or withdrawn by its provider) has its stock back. [units lost from sale, cost of goods charged for nothing] | `ReturnWithdrawnParcelStock`, `CancelOrderWithProviders.php:206`, `:220` |
 | StockBackOnlyWhenCancelled | Reserved stock goes back only for a cancelled order. [a parcel withdrawn while its order stays open puts the order's units on sale] | `ReturnWithdrawnParcelStock` (`OrderRefunds::wasCancelled`) |
 | CouponReleasedOnce | An unpaid cancelled order gives its coupon use back at most once. [coupon limit exceeded] | `ReleaseDiscountOnOrderCancelled.php:22` |
 | PaidOrderKeepsCoupon | A paid order keeps its coupon use, cancelled or not. [same] | `ReleaseDiscountOnOrderCancelled.php:29` |
@@ -79,7 +79,7 @@ Yes if the diff touches a file below. The last column is where the model stands 
 | `app/Integrations/Komerce/Actions/Payment/CreateKomercePayment.php` `handle` | `RetryCreatesCharge`, `RetryPersists`; RetryPersistRechecksOrder |
 | `app/Listeners/ReleaseDiscountOnOrderCancelled.php`, `CancelShipmentsOnOrderCancelled.php` | `OrderCancelledListeners`; CouponReleaseChecksPaid, CouponReleaseOnce |
 | `app/Actions/Stock/ReleaseOrderShipmentStock.php` | `ApplyCancel` (stock part), `WithdrawnParcelReturnsStock`; CancelLocksOrder, CancelReleasesStaleParcels, WithdrawLocksOrder |
-| `app/Actions/Stock/ReturnWithdrawnParcelStock.php`, `app/Observers/OrderShipmentObserver.php` `updated`, `app/Shipping/ParcelHandover.php` `withdrawnBeforePickup` | `Withdrawn`, `WithdrawnParcelReturnsStock`, `ProviderWithdrawsOpenParcel`; WithdrawReturnsStock, WithdrawLocksOrder, WithdrawChecksCancelled |
+| `app/Actions/Stock/ReturnWithdrawnParcelStock.php`, `app/Observers/OrderShipmentObserver.php` `updated`, `app/Models/OrderShipment.php` `save`, `app/Shipping/ParcelHandover.php` `withdrawnBeforePickup`, `waitsForCourier` | `Withdrawn`, `WithdrawnParcelReturnsStock`, `ProviderWithdrawsOpenParcel`; WithdrawReturnsStock, WithdrawLocksOrder, WithdrawChecksCancelled |
 | `app/Shipping/ShipmentFulfillment.php`, `app/Integrations/Komerce/Services/KomerceDeliveryFulfillment.php` `execute`, `app/Actions/Shipping/DispatchShipmentFulfillment.php` | `FulfilStarts` through `FulfilPickupPersists`; FulfilRechecksOrder |
 
 **Sync commit: `c095516d`**, plus the 2026-12-25 fixes to refunds, disputes and the cancel's
@@ -139,6 +139,12 @@ the mutants, and move the sync commit.
   staff or customer cancel, one retry, one fulfilment, up to two staff refunds (partial, then
   full). Both cancellers are on; `Provider` is `payment_api` (VA and Payment API QRIS),
   `qrisly` and `manual` (bank transfer and proof).
+- One parcel. A split order (a parcel withdrawn while the order is open next to a live one, a
+  reship whose units a later reship took over) is not modeled: with one parcel the cancel's
+  release of every parcel withdrawn before it (`ReturnWithdrawnParcelStock::forCancelledOrder`)
+  and its release of an order whose parcels are all cancelled are the same step, so
+  `CancelReleasesStaleParcels` anchors both. The split cases are PHP tests
+  (`WithdrawnParcelStockTest`).
 - The default check uses `StrictTiming = TRUE`: refunds may land during the
   provider round trip as well as before or after it. Mutation controls isolate
   removal of each guard by excluding that already-known failure, except the

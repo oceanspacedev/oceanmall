@@ -60,7 +60,7 @@ final class OrderShipmentObserver
 
     public function updated(OrderShipment $shipment): void
     {
-        if (! ParcelHandover::withdrawnBeforePickup($shipment)) {
+        if (! ParcelHandover::withdrawnBeforePickup($shipment) || ! $shipment->wasChanged('status')) {
             return;
         }
 

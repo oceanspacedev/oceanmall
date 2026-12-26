@@ -62,17 +62,23 @@ final class ParcelHandover
     }
 
     /**
-     * Whether the save that just ran cancelled a parcel no courier had: one
-     * that waited for its courier under a provider booking, or was never
-     * booked. Read in a model "updated" event, which still holds the status
-     * from before the save.
+     * Whether no courier has the parcel: it waits for its courier under a
+     * provider booking, or was never booked.
+     */
+    public static function waitsForCourier(OrderShipment $shipment): bool
+    {
+        return in_array(strtolower(trim((string) $shipment->status)), self::WAITING, true)
+            && (ShipmentMetadata::externalReference($shipment) !== null || trim((string) ($shipment->awb ?: $shipment->tracking_number)) === '');
+    }
+
+    /**
+     * A cancelled parcel that no courier had when it was cancelled: the save
+     * that cancelled it found it waiting (OrderShipment::save()).
      */
     public static function withdrawnBeforePickup(OrderShipment $shipment): bool
     {
-        return $shipment->wasChanged('status')
-            && strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
-            && in_array(strtolower(trim((string) $shipment->getOriginal('status'))), self::WAITING, true)
-            && (ShipmentMetadata::externalReference($shipment) !== null || trim((string) ($shipment->awb ?: $shipment->tracking_number)) === '');
+        return strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
+            && is_string(data_get($shipment->metadata, ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT));
     }
 
     /**

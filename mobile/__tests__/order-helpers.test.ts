@@ -12,7 +12,7 @@ import {
   trackingToastMessage,
   trimmedAwb,
 } from '@/lib/order-helpers';
-import { isPaid, orderStage, orderSteps } from '@/lib/order-status';
+import { isPaid, orderStage, orderSteps, paidAfterRefunds } from '@/lib/order-status';
 
 describe('order-helpers: expired payment messages & renewal boundary', () => {
   it('returns distinct copy when canRetry is true vs false for panel and placed variants', () => {
@@ -383,5 +383,20 @@ describe('order-helpers: what a return form offers', () => {
     assert.equal(returnQuantity(line, 0), 0);
     assert.equal(returnQuantity(line, undefined), 0);
     assert.equal(returnQuantity({ quantity: 2, returnable_quantity: 0 }, 2), 0);
+  });
+});
+
+describe('order-status: what the buyer paid once money came back', () => {
+  it('takes the refund off a paid order refunded in part', () => {
+    assert.equal(paidAfterRefunds({ payment_status: 'partially_refunded' }, 330900, 30900), 300000);
+  });
+
+  it('reads nothing paid after a full refund', () => {
+    assert.equal(paidAfterRefunds({ payment_status: 'refunded' }, 330900, 330900), 0);
+  });
+
+  it('claims no payment for a voided order whose late payment went back in part', () => {
+    // Review 3 finding 5: the screen read "Dibayar setelah dikembalikan Rp230.900".
+    assert.equal(paidAfterRefunds({ payment_status: 'voided' }, 330900, 100000), null);
   });
 });

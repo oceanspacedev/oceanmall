@@ -41,6 +41,10 @@ describe('the order summary puts refunds under the total', () => {
             'Dibayar setelah dikembalikan',
         ]);
         assert.equal(summary.match(/border-t/g)?.length, 1);
+        assert.match(
+            summary,
+            /v-if="paidAfterRefund !== null"[\s\S]*?Dibayar setelah dikembalikan/,
+        );
     });
 
     it('app', () => {
@@ -58,5 +62,9 @@ describe('the order summary puts refunds under the total', () => {
             'label="Akan kami kembalikan"',
         ]);
         assert.equal(summary.match(/\bstrong\b/g)?.length, 1);
+        assert.match(
+            summary,
+            /paidAfterRefund !== null \? \([\s\S]*?label="Dibayar setelah dikembalikan"/,
+        );
     });
 });

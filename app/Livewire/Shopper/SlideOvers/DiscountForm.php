@@ -114,9 +114,7 @@ class DiscountForm extends ShopperDiscountForm
 
         $this->validate(
             $rules,
-            ['regex' => is_no_division_currency($currency)
-                ? 'Tulis nominal dalam angka bulat, misalnya 25.000.'
-                : 'Tulis nominal dengan paling banyak dua desimal, misalnya 25.50.'],
+            ['regex' => MoneyInput::ruleMessage($currency)],
             [
                 'data.value' => __('shopper::pages/discounts.percentage'),
                 'data.min_required_value' => __('shopper::pages/discounts.min_value'),

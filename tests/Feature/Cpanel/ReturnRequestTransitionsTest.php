@@ -153,6 +153,18 @@ final class ReturnRequestTransitionsTest extends TestCase
         [$return] = $this->returnRequest(OrderReturnRequest::STATUS_RESTOCKED);
         $admin = $this->admin();
 
+        // An amount that is no whole rupiah is refused, not cut to another one.
+        foreach (['12.34', '150000,5', '-20.000'] as $typed) {
+            Livewire::actingAs($admin)->test(OrderReturns::class)
+                ->set('statusFilter', 'all')
+                ->callTableAction('refundReturn', $return, data: ['amount' => $typed, 'reference' => 'TRF-RMA-1'])
+                ->assertHasTableActionErrors(['amount']);
+            Livewire::actingAs($admin)->test(OrderFinanceOpsPanel::class, ['order' => $return->order->fresh()])
+                ->set('refundAmount', $typed)->set('refundReference', 'TRF-2')->set('refundReason', 'Ongkir')->call('recordRefund')
+                ->assertHasErrors('refundAmount');
+        }
+        $this->assertSame(0, OrderRefunds::of($return->order));
+
         Livewire::actingAs($admin)->test(OrderReturns::class)
             ->set('statusFilter', 'all')
             ->callTableAction('refundReturn', $return, data: ['amount' => '150.000', 'reference' => 'TRF-RMA-1'])
@@ -164,6 +176,19 @@ final class ReturnRequestTransitionsTest extends TestCase
             ->set('refundReason', 'Ongkir')->call('recordRefund')
             ->assertHasNoErrors();
         $this->assertSame(170000, OrderRefunds::of($return->order));
+    }
+
+    /** The panel shows and reads an amount as every other money field does: 12.50 dollars, not 1250. */
+    public function test_a_refund_in_a_currency_with_cents_is_typed_in_whole_units(): void
+    {
+        [$return] = $this->returnRequest(OrderReturnRequest::STATUS_RESTOCKED);
+        $return->order->forceFill(['currency_code' => 'USD'])->save();
+
+        Livewire::actingAs($this->admin())->test(OrderFinanceOpsPanel::class, ['order' => $return->order->fresh()])
+            ->assertSet('refundAmount', number_format($return->order->price_amount / 100, 2, '.', ''))
+            ->set('refundAmount', '12.5')->set('refundReference', 'TRF-2')->set('refundReason', 'Ongkir')->call('recordRefund')
+            ->assertHasNoErrors();
+        $this->assertSame(1250, OrderRefunds::of($return->order));
     }
 
     public function test_a_refund_already_recorded_on_the_order_settles_its_return_once(): void

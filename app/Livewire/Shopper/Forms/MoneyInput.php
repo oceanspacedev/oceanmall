@@ -26,17 +26,11 @@ class MoneyInput extends ShopperMoneyInput
 
         $this->mutateStateForValidationUsing(fn (mixed $state): mixed => $this->readAmount($state));
 
-        $this->dehydrateStateUsing(function (mixed $state): ?int {
-            $state = $this->readAmount($state);
+        // "12.34" is no rupiah amount: cut to 12 it would be another one.
+        $this->rule(fn (): string => self::amountRule($this->getCurrency()));
+        $this->validationMessages(['regex' => fn (): string => self::ruleMessage($this->getCurrency())]);
 
-            if ($state === null || $state === '') {
-                return null;
-            }
-
-            return is_no_division_currency($this->getCurrency())
-                ? (int) $state
-                : (int) round((float) $state * 100);
-        });
+        $this->dehydrateStateUsing(fn (mixed $state): ?int => self::toMinor($state, $this->getCurrency()));
 
         $this->viewData(fn (): array => self::maskFor($this->getCurrency()));
     }
@@ -82,6 +76,37 @@ class MoneyInput extends ShopperMoneyInput
         }
 
         return $state;
+    }
+
+    /** What an amount in the currency looks like once read. */
+    public static function amountRule(string $currency): string
+    {
+        return is_no_division_currency($currency) ? 'regex:/^\d+$/' : 'regex:/^\d+(\.\d{0,2})?$/';
+    }
+
+    public static function ruleMessage(string $currency): string
+    {
+        return is_no_division_currency($currency)
+            ? 'Tulis nominal dalam angka bulat, misalnya 25.000.'
+            : 'Tulis nominal dengan paling banyak dua desimal, misalnya 25.50.';
+    }
+
+    /** The typed amount in the unit amounts are stored in. */
+    public static function toMinor(mixed $state, string $currency): ?int
+    {
+        $state = self::read($state, $currency);
+
+        if ($state === null || $state === '') {
+            return null;
+        }
+
+        return is_no_division_currency($currency) ? (int) $state : (int) round((float) $state * 100);
+    }
+
+    /** A stored amount as staff type it. */
+    public static function fromMinor(int $amount, string $currency): string
+    {
+        return is_no_division_currency($currency) ? (string) $amount : number_format($amount / 100, 2, '.', '');
     }
 
     private function readAmount(mixed $state): mixed

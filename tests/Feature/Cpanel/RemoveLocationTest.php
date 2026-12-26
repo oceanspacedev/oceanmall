@@ -30,18 +30,22 @@ final class RemoveLocationTest extends TestCase
         $main = Inventory::factory()->create(['is_default' => true]);
         $stocked = Inventory::factory()->create(['is_default' => false]);
         Product::factory()->standard()->create()->mutateStock($stocked->id, 3);
+        // Sold below zero here, what the other product still has must count.
+        $balanced = Inventory::factory()->create(['is_default' => false]);
+        Product::factory()->standard()->create()->mutateStock($balanced->id, 3);
+        Product::factory()->standard()->create(['allow_backorder' => true])->decreaseStock($balanced->id, 3);
         $shipped = Inventory::factory()->create(['is_default' => false]);
         OrderShipment::query()->create(['order_id' => Order::factory()->create()->id, 'inventory_id' => $shipped->id, 'currency_code' => 'IDR', 'status' => 'delivered']);
         $empty = Inventory::factory()->create(['is_default' => false]);
 
         $this->actingAs($admin)->get(route('shopper.settings.locations'))->assertOk()->assertSeeLivewire(Locations::class);
 
-        foreach ([$main, $stocked, $shipped, $empty] as $location) {
+        foreach ([$main, $stocked, $balanced, $shipped, $empty] as $location) {
             Livewire::actingAs($admin)->test(Locations::class)
                 ->callAction('remove', arguments: ['id' => $location->id])
                 ->assertNotified($location->is($empty) ? 'Lokasi dihapus.' : 'Lokasi tidak dihapus.');
         }
 
-        $this->assertEqualsCanonicalizing([$main->id, $stocked->id, $shipped->id], Inventory::query()->pluck('id')->all());
+        $this->assertEqualsCanonicalizing([$main->id, $stocked->id, $balanced->id, $shipped->id], Inventory::query()->pluck('id')->all());
     }
 }

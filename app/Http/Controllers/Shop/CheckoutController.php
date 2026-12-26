@@ -63,6 +63,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
 use Shopper\Cart\CartSessionManager;
+use Shopper\Cart\Exceptions\CartCompletedException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\PaymentStatus;
@@ -885,11 +886,13 @@ final class CheckoutController extends Controller
         } catch (Throwable $e) {
             // The other submit's order was written while this one asked for the
             // rates: Shopper refuses the ordered cart (CartCompletedException).
+            if (! $e instanceof CartCompletedException) {
+                report($e);
+            }
+
             if ($order === null && ($placed = $this->alreadyOrdered($confirmed)) !== null) {
                 return $placed;
             }
-
-            report($e);
 
             if ($order !== null) {
                 return redirect()

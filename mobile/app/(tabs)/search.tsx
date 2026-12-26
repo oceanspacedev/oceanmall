@@ -442,7 +442,7 @@ export default function SearchScreen() {
         <EmptyState
           layout="tab"
           tone="error"
-          title="Yah, ada yang salah"
+          title="Produk belum bisa dimuat"
           message={error}
           actionLabel="Coba lagi"
           onAction={() => setRetryKey((value) => value + 1)}

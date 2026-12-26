@@ -133,7 +133,7 @@ export default function CollectionScreen() {
       {fatal ? (
         <EmptyState
           tone="error"
-          title="Yah, ada yang salah"
+          title="Produk belum bisa dimuat"
           message={error ?? ''}
           actionLabel="Coba lagi"
           onAction={retry}

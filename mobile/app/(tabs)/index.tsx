@@ -456,7 +456,7 @@ export default function HomeScreen() {
           <EmptyState
             layout="content"
             tone="error"
-            title="Yah, ada yang salah"
+            title="Beranda belum bisa dimuat"
             message={error}
             actionLabel="Coba lagi"
             onAction={retry}

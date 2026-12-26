@@ -1221,7 +1221,7 @@ function submitReturn(): void {
                                 class="size-full object-cover object-center"
                             />
                         </div>
-                        <div class="min-w-0 grow basis-28">
+                        <div class="min-w-0 grow basis-24">
                             <Link
                                 v-if="itemProductSlug(item)"
                                 :href="
@@ -1325,7 +1325,7 @@ function submitReturn(): void {
                 </CardHeader>
                 <CardContent>
                     <dl
-                        class="flex flex-col gap-2 text-sm tabular-nums [&_dt]:grow [&_dt]:basis-28"
+                        class="flex flex-col gap-2 text-sm tabular-nums [&_dd]:ml-auto [&_dt]:grow [&_dt]:basis-[min-content]"
                     >
                         <div class="flex flex-wrap justify-between gap-x-3">
                             <dt class="text-muted-foreground">Produk</dt>
@@ -1488,7 +1488,7 @@ function submitReturn(): void {
                         </div>
 
                         <dl
-                            class="flex flex-col gap-2 text-sm [&_dt]:grow [&_dt]:basis-28"
+                            class="flex flex-col gap-2 text-sm [&_dd]:ml-auto [&_dt]:grow [&_dt]:basis-[min-content]"
                         >
                             <div class="flex flex-wrap justify-between gap-x-3">
                                 <dt class="text-muted-foreground">

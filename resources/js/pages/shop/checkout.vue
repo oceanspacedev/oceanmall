@@ -1893,7 +1893,7 @@ const steps = [
                                     />
                                 </div>
                                 <div
-                                    class="flex min-w-0 grow basis-28 flex-col gap-1"
+                                    class="flex min-w-0 grow basis-24 flex-col gap-1"
                                 >
                                     <p
                                         class="text-sm font-medium break-words text-foreground"
@@ -1935,7 +1935,7 @@ const steps = [
                         </div>
 
                         <dl
-                            class="flex flex-col gap-2 text-sm [&_dt]:grow [&_dt]:basis-28"
+                            class="flex flex-col gap-2 text-sm [&_dd]:ml-auto [&_dt]:grow [&_dt]:basis-[min-content]"
                         >
                             <div class="flex flex-wrap justify-between gap-x-4">
                                 <dt class="text-muted-foreground">Pajak</dt>

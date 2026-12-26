@@ -26,6 +26,7 @@ final class ProductSearchTest extends TestCase
         $this->product('Case Hybrid MagSafe iPhone 16', 'HYB-16', 'Zonix', 'Pelindung');
         $this->product('Case Silikon 100% Lembut', 'SIL_1', 'Lunaro', 'Pelindung');
         $this->product('Kabel Data USB-C', 'KBL-1', 'Zonix', 'Aksesori');
+        $this->product('Case Baterai 1000 mAh', 'BAT-1', 'Lunaro', 'Aksesori');
     }
 
     /** @return iterable<string, array{string, list<string>}> */
@@ -33,6 +34,7 @@ final class ProductSearchTest extends TestCase
     {
         yield 'words apart in the name' => ['case magsafe', ['HYB-16']];
         yield 'words in another order' => ['iphone  CASE', ['HYB-16']];
+        yield 'words with a comma' => ['case, magsafe', ['HYB-16']];
         yield 'brand and name' => ['zonix kabel', ['KBL-1']];
         yield 'brand alone' => ['zonix', ['HYB-16', 'KBL-1']];
         yield 'category and name' => ['pelindung silikon', ['SIL_1']];

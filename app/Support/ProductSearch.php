@@ -54,7 +54,7 @@ final class ProductSearch
     /** @return non-empty-list<string> */
     private static function words(string $text): array
     {
-        $words = preg_split('/\s+/u', mb_strtolower(trim($text)), -1, PREG_SPLIT_NO_EMPTY) ?: [mb_strtolower($text)];
+        $words = preg_split('/[\s,;]+/u', mb_strtolower(trim($text)), -1, PREG_SPLIT_NO_EMPTY) ?: [mb_strtolower($text)];
 
         return array_slice(array_values(array_unique($words)), 0, self::MAX_WORDS);
     }

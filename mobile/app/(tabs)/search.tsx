@@ -255,7 +255,7 @@ export default function SearchScreen() {
     loadCategories();
     return runSearch(query, sort, key, true);
   });
-  useReloadOnReconnect(error !== null, () => setRetryKey((value) => value + 1));
+  useReloadOnReconnect(error !== null, () => void runSearch(query, sort, key, true));
 
   // The tab stays mounted, so a failed first fetch (offline, lift) is retried on focus and when
   // the connection comes back, until a list has landed. One request at a time.

@@ -320,7 +320,7 @@ function confirmClear(): void {
                             :discount-total="cartContext?.discountTotal"
                         />
                         <dl
-                            class="flex flex-col gap-2 text-sm [&_dt]:grow [&_dt]:basis-28"
+                            class="flex flex-col gap-2 text-sm [&_dd]:ml-auto [&_dt]:grow [&_dt]:basis-[min-content]"
                         >
                             <div
                                 class="flex flex-wrap justify-between gap-x-4 text-muted-foreground"

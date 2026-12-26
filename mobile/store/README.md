@@ -127,9 +127,9 @@ Sign in with Apple tidak diperlukan (tidak ada login pihak ketiga).
   ([../README.md](../README.md#laporan-error-sentry)). Privacy manifest dan tabel App Privacy / Data safety di
   [review-notes.md](review-notes.md) sudah memuatnya. **Sebelum build toko dengan DSN**, kebijakan privasi di
   `lib/legal-content.json` harus menyebut laporan error dan crash (dikirim ke Sentry sebagai penyedia layanan, tanpa
-  data akun); kalimat itu belum ada. Aturan Advanced Data Scrubbing untuk ID instalasi juga harus sudah terpasang di
-  proyek Sentry ([../README.md](../README.md#laporan-error-sentry)); tanpa itu laporan crash native membawa ID instalasi
-  acak, dan jawaban "Device ID" (Apple) / "Device or other IDs" (Play) perlu ditinjau ulang.
+  data akun); kalimat itu belum ada. ID instalasi acak di laporan crash native dibuang oleh aturan Advanced Data
+  Scrubbing proyek Sentry, terpasang sejak 2026-12-26 ([../README.md](../README.md#laporan-error-sentry)). Kalau aturan
+  itu dilepas, jawaban "Device ID" (Apple) / "Device or other IDs" (Play) perlu ditinjau ulang.
 - **Tablet dan foldable Android**: target SDK 36 mengabaikan `screenOrientation=portrait` dan batasan resize di layar
   lebar (600dp ke atas). Pilih: batasi lebar konten maksimal 600 dan beri pass emulator resizable, atau terima listing
   khusus ponsel.

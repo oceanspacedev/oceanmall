@@ -99,9 +99,11 @@ library untuk simbolisasi, jejak langkah JavaScript yang sudah disaring, dan dat
 memori, penyimpanan, layar, baterai dan jaringan di Android, bahasa, zona waktu di Android, versi dan build OS, root
 atau jailbreak, izin aplikasi di Android). Tanpa nama perangkat, IP, akun, email atau nomor HP. Yang tidak bisa
 dimatikan dari opsi init: ID instalasi acak (`user.id`, di Android juga `contexts.device.id`) dan, di iOS, hash
-perangkat dan aplikasi (`contexts.app.device_app_hash`, dari `identifierForVendor`). Sebelum build ber-DSN dibagikan,
-pasang di Sentry > Project Settings > Security & Privacy > Advanced Data Scrubbing aturan `[Remove] [Anything] from`
-untuk `$user.id`, `contexts.device.id` dan `contexts.app.device_app_hash`. Crash Java/Kotlin dari build rilis
+perangkat dan aplikasi (`contexts.app.device_app_hash`, dari `identifierForVendor`). Sentry membuangnya saat menerima
+laporan, sebelum disimpan: Project Settings > Security & Privacy > Advanced Data Scrubbing proyek `oceanmall-mobile`
+punya aturan `[Remove] [Anything] from` untuk `$user.**`, `contexts.device.id` dan `contexts.app.device_app_hash`, dan
+"Prevent Storing of IP Addresses" menyala (keduanya sejak 2026-12-26, diuji dengan laporan Android dan iOS; aturan baru
+butuh beberapa menit sebelum berlaku). Jangan dimatikan; proyek baru perlu disetel sama. Crash Java/Kotlin dari build rilis
 tampil dengan nama yang diacak R8: file mapping-nya belum diunggah (Sentry Android Gradle Plugin yang menanam ID
 mapping ke aplikasi dan mengunggahnya; belum dipasang). Crash iOS terbaca setelah fase "Upload Debug Symbols to Sentry"
 mengunggah dSYM, hanya bila build punya `SENTRY_AUTH_TOKEN`.

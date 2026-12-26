@@ -121,7 +121,8 @@ Notes for whoever fills the forms:
   (`lib/error-reports.ts`) changes the two report rows, the privacy manifest and the privacy policy together. The privacy
   policy (`lib/legal-content.json`) does not mention the reports yet: add a sentence before a store build with a DSN.
   The native SDKs add a random installation id (`user.id`, on Android also `contexts.device.id`) and, on iOS, a hash of
-  `identifierForVendor` (`contexts.app.device_app_hash`) to a native crash report; the two report rows hold only while
-  the project's Advanced Data Scrubbing rules remove them. Without the rules, declare Device ID (Apple) / Device or other IDs (Play) for them.
+  `identifierForVendor` (`contexts.app.device_app_hash`) to a native crash report; the project's
+  Advanced Data Scrubbing rules (in place since 2026-12-26) remove them before Sentry stores the report. The two report
+  rows hold only while those rules stay: without them, declare Device ID (Apple) / Device or other IDs (Play).
 - Export compliance: the app only uses the operating system's https, so `ITSAppUsesNonExemptEncryption` is `false`
   and App Store Connect will not ask the export question again.

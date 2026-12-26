@@ -8,23 +8,28 @@ use App\Actions\Orders\CancelOrderWithProviders;
 use App\Actions\Shipping\MirrorManualShopperShipping;
 use App\Jobs\CancelShipmentBooking;
 use App\Listeners\CancelShipmentsOnOrderCancelled;
+use App\Livewire\Shopper\OrderNotes;
 use App\Livewire\Shopper\Pages\OrderDetail;
 use App\Models\OrderNote;
 use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Models\User;
 use App\Shipping\Contracts\CancelsShipments;
+use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
 use App\Support\FinanceReportService;
 use App\Support\ProviderBusy;
 use Closure;
 use GuzzleHttp\Psr7\Request as PsrRequest;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -443,6 +448,146 @@ final class WithdrawnParcelStockTest extends TestCase
 
         $this->assertSame('cancelled', OrderShipment::query()->where('order_id', $order->id)->value('status'));
         $this->assertSame(5, $product->stockInventory($bandung->id));
+    }
+
+    /**
+     * Review 6 S1: the courier had the Bandung parcel when its provider
+     * cancelled it, the Cirebon booking was withdrawn, and staff shipped one
+     * unit by hand. Only the Cirebon unit was in the store to ship: both are out.
+     */
+    public function test_a_unit_shipped_by_hand_stands_for_a_unit_that_was_in_the_store(): void
+    {
+        [$order, $product, $cirebon, $bandung] = $this->paidOrderWithBookedParcel(['status' => 'picked_up']);
+        $this->secondParcel($order, $product, $cirebon, ['status' => 'labeled']);
+        $first = $order->items()->sole();
+        $first->update(['quantity' => 1]);
+        $second = $first->replicate();
+        $second->save();
+        foreach (OrderShipment::query()->where('order_id', $order->id)->get() as $parcel) {
+            $parcel->forceFill(['status' => 'cancelled'])->save();
+        }
+        $this->shipByHand($order, 'MAN-1', [$second]);
+
+        resolve(CancelOrderWithProviders::class)->handle($order->refresh());
+
+        $this->assertSame(4, $product->stockInventory($bandung->id), 'With the courier of RESI-1.');
+        $this->assertSame(6, $product->stockInventory($cirebon->id), 'On the road under MAN-1.');
+    }
+
+    /**
+     * Review 6 S2: the provider withdraws the Bandung booking while staff's
+     * cancel gives the unbooked Cirebon parcel back.
+     */
+    #[DataProvider('momentsDuringTheCancel')]
+    public function test_a_booking_withdrawn_while_the_cancel_runs_still_comes_back(string $statement): void
+    {
+        [$order, $product, $cirebon, $bandung] = $this->paidOrderWithBookedParcel();
+        $booked = OrderShipment::query()->where('order_id', $order->id)->sole();
+        $this->secondParcel($order, $product, $cirebon, ['status' => 'pending', 'awb' => null, 'driver' => 'manual', 'external_reference' => null]);
+        $withdrawn = false;
+        DB::listen(static function (QueryExecuted $query) use (&$withdrawn, $booked, $statement): void {
+            if (! $withdrawn && str_contains($query->sql, $statement)) {
+                $withdrawn = true;
+                $booked->fresh()->forceFill(['status' => 'cancelled'])->save();
+            }
+        });
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertTrue($withdrawn);
+        $this->assertSame(5, $product->stockInventory($bandung->id));
+        $this->assertSame(7, $product->stockInventory($cirebon->id));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function momentsDuringTheCancel(): array
+    {
+        return [
+            'before it reads the parcels' => ['from "order_shipment_lines"'],
+            'while it writes the stock back' => ['insert into "sh_inventory_histories"'],
+        ];
+    }
+
+    /**
+     * Review 6 S3: the tracking sync saves the history of a copy it read
+     * before the provider withdrew the booking (KiriminAjaTracker does).
+     */
+    public function test_a_save_of_an_older_copy_keeps_the_withdrawal_on_record(): void
+    {
+        [$order, $product, $cirebon, $bandung] = $this->paidOrderWithBookedParcel();
+        $this->secondParcel($order, $product, $cirebon, ['status' => 'in_transit']);
+        $older = OrderShipment::query()->where('awb', 'RESI-1')->sole();
+        $older->fresh()->forceFill(['status' => 'cancelled'])->save();
+
+        $older->forceFill(['metadata' => [ShipmentMetadata::TRACKING_HISTORY => [['description' => 'Paket dibatalkan']]]])->save();
+
+        $stored = $older->fresh();
+        $this->assertSame('cancelled', $stored->status);
+        $this->assertTrue(ParcelHandover::withdrawnBeforePickup($stored));
+        $this->assertSame([['description' => 'Paket dibatalkan']], $stored->metadata[ShipmentMetadata::TRACKING_HISTORY]);
+
+        resolve(CancelOrderWithProviders::class)->handle($order->refresh());
+
+        $this->assertSame(5, $product->stockInventory($bandung->id));
+        $this->assertSame(6, $product->stockInventory($cirebon->id), 'On the road.');
+    }
+
+    /** Review 6 S4: both bookings were withdrawn and staff packed both units by hand, no resi yet. */
+    public function test_units_packed_by_hand_go_back_to_the_warehouses_they_were_reserved_in(): void
+    {
+        [$order, $product, $cirebon, $bandung] = $this->paidOrderWithBookedParcel();
+        $this->secondParcel($order, $product, $cirebon, ['status' => 'labeled']);
+        foreach (OrderShipment::query()->where('order_id', $order->id)->get() as $parcel) {
+            $parcel->forceFill(['status' => 'cancelled'])->save();
+        }
+        $this->shipByHand($order, null, [$order->items()->sole()]);
+
+        resolve(CancelOrderWithProviders::class)->handle($order->refresh());
+
+        $this->assertSame(5, $product->stockInventory($bandung->id));
+        $this->assertSame(7, $product->stockInventory($cirebon->id));
+    }
+
+    /**
+     * Review 6 S5: the provider took the booking but has not issued its resi,
+     * and refuses the cancel. Its stock waits for the provider, and staff
+     * read why on the order page.
+     */
+    public function test_a_booking_without_a_resi_keeps_its_units_out_until_its_provider_withdraws_it(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel(['awb' => null, 'status' => 'pending']);
+        $this->parcelCo->answer = 'refuse';
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $parcel = OrderShipment::query()->where('order_id', $order->id)->sole();
+        $this->assertSame('pending', $parcel->status);
+        $this->assertSame(4, $product->stockInventory($bandung->id));
+        Livewire::actingAs($this->admin())
+            ->test(OrderNotes::class, ['order' => $order->refresh()])
+            ->assertSee('Stok paket resi PC-1 belum kembali ke Gudang Bandung: penyedia pengiriman belum membatalkan paketnya. Stok kembali sendiri begitu pembatalannya dikonfirmasi.');
+
+        // The tracking sync or a webhook confirms the withdrawal later.
+        $parcel->forceFill(['status' => 'cancelled'])->save();
+
+        $this->assertSame(5, $product->stockInventory($bandung->id));
+    }
+
+    /**
+     * Review 6 S6: a lone parcel an older release cancelled without recording
+     * whether its courier had it. Staff check; nothing comes back by itself.
+     */
+    public function test_a_lone_parcel_whose_pickup_was_not_recorded_stays_out_and_staff_check_it(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel();
+        OrderShipment::query()->where('order_id', $order->id)->update(['status' => 'cancelled']);
+
+        resolve(CancelOrderWithProviders::class)->handle($order->refresh());
+
+        $this->assertSame(4, $product->stockInventory($bandung->id));
+        Livewire::actingAs($this->admin())
+            ->test(OrderNotes::class, ['order' => $order->refresh()])
+            ->assertSee('Stok paket resi RESI-1 belum kembali ke Gudang Bandung: penyedia pengiriman sudah membatalkannya, tetapi tidak tercatat apakah kurir sudah menjemputnya. Tambahkan stoknya bila barangnya ada di toko.');
     }
 
     /**

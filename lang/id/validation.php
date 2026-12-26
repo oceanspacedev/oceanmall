@@ -163,6 +163,13 @@ return [
         'phone_number' => [
             'regex' => 'Isi nomor telepon Indonesia yang aktif, contoh 081234567890.',
         ],
+        // Both take 5120 KB.
+        'proof' => [
+            'max' => 'Ukuran berkas maksimal 5 MB.',
+        ],
+        'evidence.*' => [
+            'max' => 'Ukuran berkas maksimal 5 MB.',
+        ],
     ],
 
     /*

@@ -1272,7 +1272,7 @@ function submitReturn(): void {
             </CardContent>
         </Card>
 
-        <div class="grid gap-6 lg:grid-cols-3 lg:gap-8">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-8">
             <Card v-if="order.shipping_address">
                 <CardHeader>
                     <CardTitle>Alamat pengiriman</CardTitle>

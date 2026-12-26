@@ -10,7 +10,7 @@ use App\Actions\Orders\CancelOrderWithProviders;
 use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Actions\Shipping\ReshipOrderShipment;
 use App\Actions\Shipping\SyncOrderShippingFromShipments;
-use App\Actions\Stock\ReleaseOrderShipmentStock;
+use App\Actions\Stock\ReturnWithdrawnParcelStock;
 use App\Actions\Warehouse\OverrideAllocation;
 use App\Livewire\Shopper\OrderAllocationOverride;
 use App\Livewire\Shopper\OrderSummary;
@@ -399,7 +399,7 @@ final class Iteration12AdversarialRemediationTest extends VendorPackageTierTestC
         $this->assertSame([$s2->id], $metaA['released_shipment_ids'] ?? null);
         $this->assertIsString($metaA['stock_released_at'] ?? null);
 
-        // Part B: ReleaseOrderShipmentStock when all shipments [b1, b2] on a reshipped order are cancelled.
+        // Part B: the release when all shipments [b1, b2] on a reshipped order are cancelled.
         ['order' => $orderB, 'shipment' => $b1] = $this->fixtures->createOrderWithShipment(
             $customer,
             [
@@ -433,7 +433,7 @@ final class Iteration12AdversarialRemediationTest extends VendorPackageTierTestC
         $b1->forceFill(['status' => NormalizeShipmentStatus::CANCELLED])->save();
         $b2->forceFill(['status' => NormalizeShipmentStatus::CANCELLED])->save();
 
-        resolve(ReleaseOrderShipmentStock::class)->handle($orderB->fresh());
+        resolve(ReturnWithdrawnParcelStock::class)->handle((int) $b2->id);
 
         $this->assertSame(12, $product->fresh()->stockInventory($this->fixtures->inventory->id));
         $metaB = json_decode((string) $orderB->fresh()->getAttributes()['metadata'], true);

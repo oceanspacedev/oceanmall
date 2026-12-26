@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Payment\Contracts\ExpiresPayments;
 use App\Payment\Contracts\ReconcilesPayments;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
@@ -192,7 +193,7 @@ final class CpanelCancelReleaseStockTest extends TestCase
     {
         $order = $this->order('manual', PaymentStatus::Pending, OrderStatus::New);
 
-        resolve(ReleaseOrderShipmentStock::class)->handle($order->refresh());
+        resolve(ReleaseOrderShipmentStock::class)->handle($order->refresh(), $this->parcels($order));
 
         $metadata = json_decode((string) $order->refresh()->getAttributes()['metadata'], true);
         $this->assertSame(10, $this->stock());
@@ -206,8 +207,8 @@ final class CpanelCancelReleaseStockTest extends TestCase
     {
         $order = $this->order('manual', PaymentStatus::Pending, OrderStatus::New);
 
-        resolve(ReleaseOrderShipmentStock::class)->handle($order->refresh());
-        resolve(ReleaseOrderShipmentStock::class)->handle($order->refresh());
+        resolve(ReleaseOrderShipmentStock::class)->handle($order->refresh(), $this->parcels($order));
+        resolve(ReleaseOrderShipmentStock::class)->handle($order->refresh(), $this->parcels($order));
 
         $this->assertSame(10, $this->stock());
     }
@@ -218,7 +219,7 @@ final class CpanelCancelReleaseStockTest extends TestCase
             'komerce' => ['stock_released_at' => '2026-11-01T10:00:00+07:00'],
         ]);
 
-        resolve(ReleaseOrderShipmentStock::class)->handle($order->refresh());
+        resolve(ReleaseOrderShipmentStock::class)->handle($order->refresh(), $this->parcels($order));
 
         $this->assertSame(8, $this->stock());
     }
@@ -229,7 +230,7 @@ final class CpanelCancelReleaseStockTest extends TestCase
 
         resolve(CancelOrderWithProviders::class)->handle($order, throughPaymentProvider: false);
         // e.g. a provider expiry path releasing again after the staff cancel.
-        resolve(ReleaseOrderShipmentStock::class)->handle(Order::query()->findOrFail($order->id));
+        resolve(ReleaseOrderShipmentStock::class)->handle(Order::query()->findOrFail($order->id), $this->parcels($order));
 
         $this->assertSame(10, $this->stock());
         $this->assertSame(1, $this->cancelledNotifications($order));
@@ -315,8 +316,8 @@ final class CpanelCancelReleaseStockTest extends TestCase
 
     public function test_staff_cancel_through_an_expiring_payment_driver_closes_manual_shipments(): void
     {
-        // A driver whose own cancel (like Komerce's) voids and releases stock
-        // but leaves the zone-carrier shipment untouched.
+        // A driver whose own cancel voids the payment but leaves the
+        // zone-carrier shipment untouched.
         Payment::extend('expirepay', static fn (): ExpiringPayDriver => new ExpiringPayDriver);
         config()->set('shopper.payment.drivers.expirepay.enabled', true);
         $order = $this->order('expirepay', PaymentStatus::Pending, OrderStatus::New);
@@ -332,6 +333,7 @@ final class CpanelCancelReleaseStockTest extends TestCase
             NormalizeShipmentStatus::CANCELLED,
             OrderShipment::query()->where('order_id', $order->id)->value('status'),
         );
+        $this->assertSame(10, $this->stock(), 'the closed parcel gives its units back');
     }
 
     /**
@@ -411,6 +413,12 @@ final class CpanelCancelReleaseStockTest extends TestCase
         return $order;
     }
 
+    /** @return Collection<int, OrderShipment> */
+    private function parcels(Order $order): Collection
+    {
+        return OrderShipment::query()->where('order_id', $order->id)->get();
+    }
+
     private function stock(): int
     {
         return (int) $this->product->fresh()->stockInventory($this->inventory->id);
@@ -468,8 +476,6 @@ final class ExpiringPayDriver extends Driver implements ExpiresPayments, Reconci
             'status' => OrderStatus::Cancelled,
             'payment_status' => PaymentStatus::Voided,
         ])->save();
-
-        resolve(ReleaseOrderShipmentStock::class)->handle($order->refresh());
 
         return $order->refresh();
     }

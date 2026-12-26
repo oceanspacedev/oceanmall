@@ -6,13 +6,14 @@ namespace Tests\Feature\E2E\VendorPackageTier\Tier5;
 
 use App\Actions\Orders\CancelOrderWithProviders;
 use App\Actions\Shipping\NormalizeShipmentStatus;
-use App\Actions\Stock\ReleaseOrderShipmentStock;
+use App\Actions\Stock\ReturnWithdrawnParcelStock;
 use App\Actions\Warehouse\OverrideAllocation;
 use App\Integrations\Komerce\Actions\Payment\CancelUnpaidKomerceOrder;
 use App\Livewire\Shopper\OrderFulfillment;
 use App\Livewire\Shopper\OrderSummary;
 use App\Livewire\Shopper\Pages\OrderShipments;
 use App\Livewire\Shopper\SlideOvers\CreateShippingLabel;
+use App\Models\OrderNote;
 use App\Models\OrderShipment;
 use App\Shipping\AddressDestination;
 use App\Shipping\ShippingCapabilities;
@@ -88,8 +89,8 @@ final class Iteration3AdversarialRemediationTest extends VendorPackageTierTestCa
         $this->assertSame(8, (int) $product->fresh()->stockInventory($this->fixtures->inventory->id));
         $this->assertSame(NormalizeShipmentStatus::IN_TRANSIT, $inTransit->fresh()->status);
 
-        // Direct full-order release call must also refuse to release cancelled or AWB-bearing in-transit stock.
-        resolve(ReleaseOrderShipmentStock::class)->handle($order->fresh());
+        // A late release pass for the cancelled parcel must not release cancelled or AWB-bearing in-transit stock either.
+        resolve(ReturnWithdrawnParcelStock::class)->handle((int) $cancelled->id);
         $this->assertSame(8, (int) $product->fresh()->stockInventory($this->fixtures->inventory->id));
     }
 
@@ -148,8 +149,8 @@ final class Iteration3AdversarialRemediationTest extends VendorPackageTierTestCa
         $this->assertSame(NormalizeShipmentStatus::CANCELLED, $pending->fresh()->status);
         $this->assertSame(10, (int) $product->fresh()->stockInventory($this->fixtures->inventory->id));
 
-        // Second release call is a no-op and direct full release on a separate cancelled+pending order also restores once.
-        resolve(ReleaseOrderShipmentStock::class)->handle($order->fresh());
+        // A second release pass is a no-op, and cancelling a separate cancelled+pending order also restores once.
+        resolve(ReturnWithdrawnParcelStock::class)->handle((int) $pending->id);
         $this->assertSame(10, (int) $product->fresh()->stockInventory($this->fixtures->inventory->id));
 
         $product2 = $this->fixtures->createStockedProduct(100000, 10, 500, $this->fixtures->inventory);
@@ -187,10 +188,11 @@ final class Iteration3AdversarialRemediationTest extends VendorPackageTierTestCa
             'qty' => 2,
         ]);
 
-        resolve(ReleaseOrderShipmentStock::class)->handle($order2->fresh());
+        $cancel->handle($order2->fresh());
         $this->assertSame(10, (int) $product2->fresh()->stockInventory($this->fixtures->inventory->id));
 
-        // 3. Cancelled-only order whose stock was never released yet restores stock once when order is cancelled.
+        // 3. A cancelled-only order whose parcel was cancelled without a record of
+        // whether a courier had it (an older release) keeps its stock out; staff check it.
         $product3 = $this->fixtures->createStockedProduct(100000, 10, 500, $this->fixtures->inventory);
         ['order' => $order3, 'shipment' => $cancelled3] = $this->fixtures->createOrderWithShipment(
             $customer,
@@ -212,7 +214,11 @@ final class Iteration3AdversarialRemediationTest extends VendorPackageTierTestCa
 
         $this->assertFalse($cancel->hasShipped($order3->fresh()));
         $cancel->handle($order3->fresh());
-        $this->assertSame(10, (int) $product3->fresh()->stockInventory($this->fixtures->inventory->id));
+        $this->assertSame(8, (int) $product3->fresh()->stockInventory($this->fixtures->inventory->id));
+        $this->assertSame(
+            ['Stok paket resi #'.$cancelled3->id.' belum kembali ke '.$this->fixtures->inventory->name.': penyedia pengiriman sudah membatalkannya, tetapi tidak tercatat apakah kurir sudah menjemputnya. Tambahkan stoknya bila barangnya ada di toko.'],
+            OrderNote::query()->where('order_id', $order3->id)->where('body', 'like', 'Stok paket%')->pluck('body')->all(),
+        );
     }
 
     public function test_bug2_cancelled_only_paid_komship_order_falls_back_to_manual_fulfillment_recovery_in_cpanel(): void

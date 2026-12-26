@@ -222,11 +222,14 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                         && ($this->actor()->isAdmin() || Gate::allows('orders-refund')))
                     ->modalHeading('Tolak Permintaan Retur')
                     ->schema([
+                        // The buyer reads it as written: no sentence of ours to type after.
                         Textarea::make('notes')
                             ->label('Alasan Penolakan')
+                            ->helperText('Pembeli membaca alasan ini.')
                             ->rows(2)
                             ->required()
-                            ->default('Ditolak oleh CS.'),
+                            ->maxLength(500)
+                            ->placeholder('Contoh: Masa garansi produk sudah lewat.'),
                     ])
                     ->action(function (OrderReturnRequest $record, array $data): void {
                         $actor = $this->actor();
@@ -236,7 +239,7 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                             resolve(ProcessReturnRequest::class)->reject(
                                 $record,
                                 $actor,
-                                trim((string) ($data['notes'] ?? 'Ditolak oleh CS.')),
+                                trim((string) $data['notes']),
                             );
                         } catch (RuntimeException $e) {
                             self::notifyRefused($e);

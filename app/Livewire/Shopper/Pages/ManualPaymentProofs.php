@@ -155,11 +155,14 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                         && ($this->actor()->isAdmin() || Gate::allows('orders-mark-paid')))
                     ->modalHeading('Tolak Bukti Transfer')
                     ->schema([
+                        // The buyer reads it as written: no sentence of ours to type after.
                         Textarea::make('reason')
                             ->label('Alasan Penolakan')
+                            ->helperText('Pembeli membaca alasan ini.')
                             ->rows(2)
                             ->required()
-                            ->default('Mutasi belum ditemukan / nominal tidak sesuai.'),
+                            ->maxLength(500)
+                            ->placeholder('Contoh: Mutasi belum masuk ke rekening toko.'),
                     ])
                     ->action(function (OrderPaymentProof $record, array $data): void {
                         $actor = $this->actor();
@@ -168,7 +171,7 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                         resolve(VerifyPaymentProof::class)->reject(
                             $record,
                             $actor,
-                            trim((string) ($data['reason'] ?? 'Ditolak saat verifikasi mutasi.')),
+                            trim((string) $data['reason']),
                         );
                         Notification::make()->title('Bukti bayar ditolak.')->warning()->send();
                     }),

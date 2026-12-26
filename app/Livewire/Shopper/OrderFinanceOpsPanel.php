@@ -96,8 +96,15 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         $actor = $this->actor();
         abort_unless($actor->isAdmin() || Gate::allows('orders-mark-paid'), 403);
 
+        // The buyer reads the reason: none is no refusal.
+        if (trim($this->proofRejectReason) === '') {
+            Notification::make()->title('Tulis alasan penolakan.')->body('Pembeli membaca alasan ini.')->danger()->send();
+
+            return;
+        }
+
         $proof = OrderPaymentProof::query()->where('order_id', $this->order->id)->findOrFail($proofId);
-        resolve(VerifyPaymentProof::class)->reject($proof, $actor, $this->proofRejectReason);
+        resolve(VerifyPaymentProof::class)->reject($proof, $actor, mb_substr(trim($this->proofRejectReason), 0, 500));
         $this->proofRejectReason = '';
         $this->dispatch('order.updated');
 

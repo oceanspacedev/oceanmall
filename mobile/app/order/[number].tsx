@@ -38,7 +38,7 @@ import { announce } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
 import { streetLine } from '@/lib/checkout-helpers';
 import { confirmAlert } from '@/lib/confirm';
-import { TimeoutError, useNetwork } from '@/lib/network';
+import { TimeoutError, useReloadOnReconnect } from '@/lib/network';
 import { HAS_SUPPORT_CHANNEL, sendSupportMessage } from '@/lib/support';
 import { usePolling } from '@/lib/countdown';
 import {
@@ -105,7 +105,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Keyboard, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Keyboard, Linking, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 
 /** The status line: one state colour for its icon and its label. */
 const STAGE_STYLE: Record<string, { fg: string; icon: LucideIcon }> = {
@@ -170,6 +170,8 @@ export default function OrderScreen() {
   );
   const wasPaid = useRef<boolean | null>(null);
   const busyRef = useRef(false);
+  const proofNameRef = useRef<TextInput>(null);
+  const proofAmountRef = useRef<TextInput>(null);
   const busy = busyAction !== null;
   const userId = user?.id ?? null;
 
@@ -246,15 +248,7 @@ export default function OrderScreen() {
   }, [load]);
 
   // A load that failed while offline is tried again once the connection is back.
-  const { offline: deviceOffline } = useNetwork();
-  const wasOffline = useRef(deviceOffline);
-  useEffect(() => {
-    const recovered = wasOffline.current && !deviceOffline;
-    wasOffline.current = deviceOffline;
-    if (recovered && loadError) {
-      void load();
-    }
-  }, [deviceOffline, loadError, load]);
+  useReloadOnReconnect(loadError !== null, () => void load());
 
   const { refreshing, onRefresh } = useRefresh(handleRefresh);
 
@@ -857,13 +851,21 @@ export default function OrderScreen() {
                   value={proofBank}
                   onChangeText={setProofBank}
                   placeholder="BCA"
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => proofNameRef.current?.focus()}
                 />
                 <Field
+                  ref={proofNameRef}
                   label="Nama pemilik rekening"
                   value={proofSenderName}
                   onChangeText={setProofSenderName}
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => proofAmountRef.current?.focus()}
                 />
                 <Field
+                  ref={proofAmountRef}
                   label="Nominal transfer"
                   value={proofAmount}
                   onChangeText={setProofAmount}

@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { api, errorMessage, type Collection, type Product } from '@/lib/api';
 import { mediaUrl } from '@/lib/format';
-import { useNetwork } from '@/lib/network';
+import { useNetwork, useReloadOnReconnect } from '@/lib/network';
 import { appendUnique, hasMorePages, withPage, type PageMeta } from '@/lib/paging';
 import { useRefresh } from '@/lib/use-refresh';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -92,6 +92,8 @@ export default function CollectionScreen() {
     setLoading(true);
     void load();
   }, [load]);
+
+  useReloadOnReconnect(error !== null, retry);
 
   async function loadMore(isRetry = false) {
     if (!meta || !hasMorePages(meta) || loadingMore || loading || (loadError && !isRetry)) {

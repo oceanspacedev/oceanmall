@@ -10,6 +10,7 @@ import { Text } from '@/components/ui/text';
 import { api, errorMessage, type AppNotification } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatRelative, parseApiDate } from '@/lib/format';
+import { useReloadOnReconnect } from '@/lib/network';
 import { appendUnique, hasMorePages, withPage, type PageMeta } from '@/lib/paging';
 import { ripple } from '@/lib/ripple';
 import { toast } from '@/lib/toast';
@@ -150,6 +151,7 @@ export default function NotificationsScreen() {
   );
 
   const { refreshing, onRefresh } = useRefresh(() => load());
+  useReloadOnReconnect(error !== null, () => void load(true));
 
   async function loadMore(force = false) {
     if (!meta || !hasMorePages(meta) || loadingMore || (loadError && !force)) {

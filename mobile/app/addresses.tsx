@@ -24,6 +24,7 @@ import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
 import { streetLine } from '@/lib/checkout-helpers';
 import { confirmAlert } from '@/lib/confirm';
+import { useReloadOnReconnect } from '@/lib/network';
 import { ripple } from '@/lib/ripple';
 import { COLORS } from '@/lib/theme';
 import { toast } from '@/lib/toast';
@@ -113,6 +114,7 @@ export default function AddressesScreen() {
   );
 
   const { refreshing, onRefresh } = useRefresh(load);
+  useReloadOnReconnect(loadError !== null, () => void load());
 
   useEffect(() => {
     if (!formOpen || !capabilities.destination_search || destQuery.trim().length < 2) {

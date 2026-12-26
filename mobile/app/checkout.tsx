@@ -59,7 +59,7 @@ import {
   withShownCart,
 } from '@/lib/checkout-helpers';
 import { formatMoney, mediaUrl } from '@/lib/format';
-import { isNetworkFailure, TimeoutError } from '@/lib/network';
+import { isNetworkFailure, TimeoutError, useReloadOnReconnect } from '@/lib/network';
 import { ripple } from '@/lib/ripple';
 import { COLORS } from '@/lib/theme';
 import { toast } from '@/lib/toast';
@@ -285,6 +285,13 @@ export default function CheckoutScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const retryLoad = useCallback(() => {
+    setLoading(true);
+    void load();
+  }, [load]);
+  // Only a page that never loaded: a checkout on screen keeps what the buyer is filling in.
+  useReloadOnReconnect(loadError !== null && !checkout, retryLoad);
 
   // Back (header, Android button) is held while the order is being created: the order may still
   // be placed, and the success screen would then replace whatever page the user moved to.
@@ -821,10 +828,7 @@ export default function CheckoutScreen() {
           title="Checkout belum bisa dimuat"
           message={loadError}
           actionLabel="Coba lagi"
-          onAction={() => {
-            setLoading(true);
-            void load();
-          }}
+          onAction={retryLoad}
         />
       </Screen>
     );

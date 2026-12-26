@@ -202,6 +202,25 @@ export function useNetwork(): { online: boolean; offline: boolean } {
   return useMemo(() => ({ online, offline: !online }), [online]);
 }
 
+/**
+ * Loads a screen again once the connection is back when its load `failed`, so it does not keep
+ * "Kamu sedang offline" over a working network. It runs once per time offline, also when the
+ * request fails only after the connection returned.
+ */
+export function useReloadOnReconnect(failed: boolean, reload: () => void): void {
+  const { offline } = useNetwork();
+  const missed = useRef(offline);
+
+  useEffect(() => {
+    if (offline) {
+      missed.current = true;
+    } else if (missed.current && failed) {
+      missed.current = false;
+      reload();
+    }
+  }, [offline, failed, reload]);
+}
+
 export function NetworkProvider({ children }: { children: ReactNode }) {
   const { offline } = useNetwork();
   const insets = useSafeAreaInsets();

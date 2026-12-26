@@ -8,7 +8,7 @@ import { ProductGridSkeleton } from '@/components/skeletons';
 import { BrandRefreshControl } from '@/components/brand-refresh-control';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage, type Product } from '@/lib/api';
-import { useNetwork } from '@/lib/network';
+import { useNetwork, useReloadOnReconnect } from '@/lib/network';
 import { appendUnique, hasMorePages, withPage, type PageMeta } from '@/lib/paging';
 import { useRefresh } from '@/lib/use-refresh';
 import { cn } from '@/lib/utils';
@@ -108,16 +108,7 @@ export function CatalogList({
     void load();
   }, [load]);
 
-  // A failed first page is retried once the connection is back, so the screen does not keep
-  // showing "offline" over a working network.
-  const wasOffline = useRef(offline);
-  useEffect(() => {
-    const recovered = wasOffline.current && !offline;
-    wasOffline.current = offline;
-    if (recovered && error) {
-      retry();
-    }
-  }, [offline, error, retry]);
+  useReloadOnReconnect(error !== null, retry);
 
   async function loadMore(isRetry = false) {
     if (

@@ -16,6 +16,7 @@ import { cartItemCount, useCart } from '@/lib/cart';
 import { lineShortage, withShownCart } from '@/lib/checkout-helpers';
 import { confirmAlert } from '@/lib/confirm';
 import { formatMoney, mediaUrl } from '@/lib/format';
+import { useReloadOnReconnect } from '@/lib/network';
 import { ripple } from '@/lib/ripple';
 import { toast } from '@/lib/toast';
 import { useRefresh } from '@/lib/use-refresh';
@@ -147,6 +148,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
   }
 
   const { refreshing, onRefresh } = useRefresh(load);
+  useReloadOnReconnect(loadError !== null, () => void load());
 
   async function applyCoupon() {
     const code = coupon.trim();

@@ -26,6 +26,7 @@ import { buyNowBody, buyNowRefusalReloadsCart } from '@/lib/checkout-helpers';
 import { WEB_URL } from '@/lib/config';
 import { confirmAlert } from '@/lib/confirm';
 import { formatCount, formatMoney, formatRelative, mediaUrl, stripHtml } from '@/lib/format';
+import { useReloadOnReconnect } from '@/lib/network';
 import { COLORS } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
@@ -182,6 +183,10 @@ export default function ProductScreen() {
       active = false;
     };
   }, [slug, attempt]);
+
+  useReloadOnReconnect(loadError !== null && !loadError.missing, () =>
+    setAttempt((count) => count + 1)
+  );
 
   const images = useMemo(() => {
     if (!product) {

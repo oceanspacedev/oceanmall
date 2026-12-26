@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { api, errorMessage, type OrderSummary } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { useNetwork } from '@/lib/network';
+import { useReloadOnReconnect } from '@/lib/network';
 import { formatDate, formatMoney, mediaUrl } from '@/lib/format';
 import { ORDER_TABS, orderStage, type OrderTab } from '@/lib/order-status';
 import { appendUnique, hasMorePages, withPage, type PageMeta } from '@/lib/paging';
@@ -114,17 +114,7 @@ export default function OrdersScreen() {
 
   const { refreshing, onRefresh } = useRefresh(() => load());
 
-  // A list that failed while offline loads again once the connection is back, like the other
-  // screens, instead of keeping "Kamu sedang offline" over a working network.
-  const { offline } = useNetwork();
-  const wasOffline = useRef(offline);
-  useEffect(() => {
-    const recovered = wasOffline.current && !offline;
-    wasOffline.current = offline;
-    if (recovered && error) {
-      void load(true);
-    }
-  }, [offline, error, load]);
+  useReloadOnReconnect(error !== null, () => void load(true));
 
   function selectTab(next: TabKey) {
     if (next === tab) {

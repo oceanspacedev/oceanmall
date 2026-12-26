@@ -13,7 +13,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
 import { api, errorMessage, type Category, type Product } from '@/lib/api';
 import { mediaUrl } from '@/lib/format';
-import { useNetwork } from '@/lib/network';
+import { useNetwork, useReloadOnReconnect } from '@/lib/network';
 import { appendUnique, hasMorePages, withPage, type PageMeta } from '@/lib/paging';
 import {
   clearRecentSearches,
@@ -255,6 +255,7 @@ export default function SearchScreen() {
     loadCategories();
     return runSearch(query, sort, key, true);
   });
+  useReloadOnReconnect(error !== null, () => setRetryKey((value) => value + 1));
 
   // The tab stays mounted, so a failed first fetch (offline, lift) is retried on focus and when
   // the connection comes back, until a list has landed. One request at a time.

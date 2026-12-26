@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import OrderStatusBadge from '@/components/account/order-status-badge.vue';
 import PaymentActionPanel from '@/components/shop/payment-action-panel.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -296,25 +296,13 @@ const returnableItems = computed(() =>
     props.order.items.filter((item) => returnableOf(item) > 0),
 );
 
-function returnableSeed(): Record<number, number> {
-    return Object.fromEntries(
-        props.order.items.map((item) => [item.id, returnableOf(item)]),
-    );
-}
+// What the buyer typed, per line. A line they left alone offers all that is left of it, which
+// grows when a parcel arrives while the page is open; a figure they typed stays.
+const typedQuantities = ref<Record<number, number | string>>({});
 
-const returnQuantities = ref<Record<number, number>>(returnableSeed());
-// Nothing could be returned when the page opened on a parcel still under way. Only the lines whose
-// own figure changed: a second parcel arriving keeps what the buyer set for the first.
-watch(
-    () => props.returnableQuantities,
-    (now, before) => {
-        for (const { id } of props.order.items) {
-            if (now?.[id] !== before?.[id]) {
-                returnQuantities.value[id] = now?.[id] ?? 0;
-            }
-        }
-    },
-);
+function returnQuantityOf(item: { id: number }): number | string {
+    return typedQuantities.value[item.id] ?? returnableOf(item);
+}
 
 const flashError = computed(() => {
     const flash = page.props.flash as
@@ -616,7 +604,7 @@ function submitReturn(): void {
     const items = returnableItems.value
         .map((item) => ({
             order_item_id: item.id,
-            qty: Number(returnQuantities.value[item.id] ?? 0),
+            qty: Number(returnQuantityOf(item)),
         }))
         .filter((row) => row.qty > 0);
 
@@ -644,7 +632,7 @@ function submitReturn(): void {
                 returnEvidence.value = [];
                 returnDescription.value = '';
                 // The page now carries what is left after this return.
-                returnQuantities.value = returnableSeed();
+                typedQuantities.value = {};
             },
             onError: (errors) => {
                 returnError.value =
@@ -1161,7 +1149,10 @@ function submitReturn(): void {
                             </span>
                         </span>
                         <Input
-                            v-model.number="returnQuantities[item.id]"
+                            :model-value="returnQuantityOf(item)"
+                            @update:model-value="
+                                typedQuantities[item.id] = $event
+                            "
                             type="number"
                             min="0"
                             :max="returnableOf(item)"

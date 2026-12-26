@@ -827,7 +827,9 @@ export default function OrderScreen() {
                   <Text numberOfLines={1} className="flex-1 font-medium text-sm">
                     {proof.original_name}
                   </Text>
-                  <Text className="text-xs text-muted-foreground">{statusLabel(proof.status)}</Text>
+                  <Text className="text-xs text-muted-foreground">
+                    {proof.status === 'pending' ? 'Menunggu verifikasi' : statusLabel(proof.status)}
+                  </Text>
                 </View>
                 {proof.verification_notes ? (
                   <Text className="mt-1 text-xs text-muted-foreground">

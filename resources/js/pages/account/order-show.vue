@@ -1350,22 +1350,6 @@ function submitReturn(): void {
                             </dd>
                         </div>
                         <div
-                            v-if="(refundedTotal ?? 0) > 0"
-                            class="flex justify-between gap-3"
-                        >
-                            <dt class="text-muted-foreground">
-                                Sudah dikembalikan
-                            </dt>
-                            <dd class="text-foreground">
-                                −{{
-                                    formatMoney(
-                                        refundedTotal!,
-                                        order.currency_code,
-                                    )
-                                }}
-                            </dd>
-                        </div>
-                        <div
                             class="mt-1 flex justify-between gap-3 border-t border-border pt-3"
                         >
                             <dt class="font-medium text-foreground">Total</dt>
@@ -1378,6 +1362,39 @@ function submitReturn(): void {
                                 }}
                             </dd>
                         </div>
+                        <!-- Money sent back comes after what was paid: the lines above add up to the total. -->
+                        <template v-if="(refundedTotal ?? 0) > 0">
+                            <div class="flex justify-between gap-3">
+                                <dt class="text-muted-foreground">
+                                    Sudah dikembalikan
+                                </dt>
+                                <dd class="text-foreground">
+                                    −{{
+                                        formatMoney(
+                                            refundedTotal!,
+                                            order.currency_code,
+                                        )
+                                    }}
+                                </dd>
+                            </div>
+                            <div class="flex justify-between gap-3">
+                                <dt class="text-muted-foreground">
+                                    Dibayar setelah dikembalikan
+                                </dt>
+                                <dd class="text-foreground">
+                                    {{
+                                        formatMoney(
+                                            Math.max(
+                                                0,
+                                                order.price_amount -
+                                                    refundedTotal!,
+                                            ),
+                                            order.currency_code,
+                                        )
+                                    }}
+                                </dd>
+                            </div>
+                        </template>
                     </dl>
                 </CardContent>
             </Card>

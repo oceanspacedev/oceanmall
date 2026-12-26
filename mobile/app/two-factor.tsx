@@ -368,16 +368,11 @@ export default function TwoFactorScreen() {
               <Text className="mt-1 text-sm text-muted-foreground">
                 Masuk di perangkat baru memerlukan kode 6 digit dari aplikasi autentikator
               </Text>
-              <Text
-                style={{ fontVariant: ['tabular-nums'] }}
-                className="mt-2 text-xs text-muted-foreground">
-                {[
-                  status?.confirmed_at ? `Aktif sejak ${formatDate(status.confirmed_at)}` : null,
-                  `${status?.recovery_codes_remaining ?? 0} kode pemulihan tersisa`,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Text>
+              {status?.confirmed_at ? (
+                <Text className="mt-2 text-xs text-muted-foreground">
+                  Aktif sejak {formatDate(status.confirmed_at)}
+                </Text>
+              ) : null}
             </View>
 
             {/* Recovery codes */}
@@ -386,7 +381,8 @@ export default function TwoFactorScreen() {
                 Kode pemulihan
               </Text>
               <Text className="mt-1 text-sm text-muted-foreground">
-                Tiap kode dipakai satu kali jika kamu kehilangan akses ke autentikator
+                Tiap kode dipakai satu kali jika kamu kehilangan akses ke autentikator. Kode yang
+                sudah dipakai diganti kode baru, jadi simpan ulang daftarnya setelah itu.
               </Text>
 
               {recoveryCodes ? (

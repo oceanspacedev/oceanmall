@@ -52,13 +52,16 @@ export default function LoginScreen() {
       // Stay busy: the effect above navigates as soon as the user is set.
     } catch (e) {
       setBusy(false);
-      setError(errorMessage(e, 'Gagal masuk'));
       const body =
         e instanceof ApiError ? (e.body as { two_factor_required?: unknown } | null) : null;
-      if (body?.two_factor_required === true) {
+      if (body?.two_factor_required === true && !needsCode) {
+        // The field that appears asks for the code itself.
         setNeedsCode(true);
         setTimeout(() => codeRef.current?.focus(), 100);
+        return;
       }
+      setError(errorMessage(e, 'Gagal masuk'));
+      // A refused code leaves the keyboard closed: it covered the message and the button.
       Keyboard.dismiss();
       scrollRef.current?.scrollTo({ y: 0, animated: true });
     }

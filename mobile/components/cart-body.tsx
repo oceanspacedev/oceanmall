@@ -427,7 +427,10 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
                 valueClassName="text-om-success"
               />
             ) : null}
-            {tax > 0 ? <SummaryRow label="Pajak" value={formatMoney(tax, cart?.currency)} /> : null}
+            {/* Prices that include the tax show no row: next to the total it reads as an extra charge. */}
+            {tax > 0 && totals?.tax_inclusive === false ? (
+              <SummaryRow label="Pajak" value={formatMoney(tax, cart?.currency)} />
+            ) : null}
             <SummaryRow
               label="Ongkos kirim"
               value="Dihitung saat checkout"

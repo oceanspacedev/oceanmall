@@ -950,6 +950,15 @@ export default function CheckoutScreen() {
                   accessibilityRole="button"
                   onPress={() => {
                     setAddressError(null);
+                    // The form held the address in use; a new one keeps only the receiver.
+                    setStreet('');
+                    setStreetPlus('');
+                    setPinPoint('');
+                    setCity('');
+                    setProvince('');
+                    setPostal('');
+                    setDestination(null);
+                    setDestinationQuery('');
                     setNewAddressOpen(true);
                   }}
                   android_ripple={ripple.row}

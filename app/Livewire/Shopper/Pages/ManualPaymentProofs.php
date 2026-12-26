@@ -6,6 +6,7 @@ namespace App\Livewire\Shopper\Pages;
 
 use App\Actions\Cpanel\VerifyPaymentProof;
 use App\Actions\Orders\ClaimBankTransfer;
+use App\Livewire\Shopper\Forms\MoneyInput;
 use App\Models\OrderPaymentProof;
 use App\Models\User;
 use App\Payment\PaymentActions;
@@ -121,9 +122,9 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                     ->modalHeading('Setujui Bukti Transfer & Tandai Lunas')
                     ->modalDescription(static fn (OrderPaymentProof $record): string => 'Konfirmasi dana masuk untuk pesanan #'.($record->order?->number ?? '-').'.')
                     ->schema([
-                        TextInput::make('verified_amount')
+                        MoneyInput::make('verified_amount')
+                            ->currency(static fn (OrderPaymentProof $record): string => (string) ($record->order->currency_code ?? shopper_currency()))
                             ->label('Nominal Diverifikasi')
-                            ->numeric()
                             ->required()
                             ->default(static fn (OrderPaymentProof $record): int => (int) ($record->transfer_amount ?: ($record->order?->price_amount ?? 0))),
                         TextInput::make('bank_reference')

@@ -147,6 +147,25 @@ final class ReturnRequestTransitionsTest extends TestCase
         Livewire::actingAs($admin)->test(OperationalAlerts::class)->assertDontSee('Dana pelanggan belum dikembalikan');
     }
 
+    /** "150.000" is how staff write it; read as a number it was a refund of Rp 150. */
+    public function test_refund_amounts_typed_with_a_thousands_dot_are_whole_rupiah(): void
+    {
+        [$return] = $this->returnRequest(OrderReturnRequest::STATUS_RESTOCKED);
+        $admin = $this->admin();
+
+        Livewire::actingAs($admin)->test(OrderReturns::class)
+            ->set('statusFilter', 'all')
+            ->callTableAction('refundReturn', $return, data: ['amount' => '150.000', 'reference' => 'TRF-RMA-1'])
+            ->assertHasNoTableActionErrors();
+        $this->assertSame(150000, OrderRefunds::of($return->order));
+
+        Livewire::actingAs($admin)->test(OrderFinanceOpsPanel::class, ['order' => $return->order->fresh()])
+            ->set('refundAmount', '20.000')->set('refundMethod', 'manual_bank_transfer')->set('refundReference', 'TRF-2')
+            ->set('refundReason', 'Ongkir')->call('recordRefund')
+            ->assertHasNoErrors();
+        $this->assertSame(170000, OrderRefunds::of($return->order));
+    }
+
     public function test_a_refund_already_recorded_on_the_order_settles_its_return_once(): void
     {
         [$return] = $this->returnRequest(OrderReturnRequest::STATUS_RESTOCKED);

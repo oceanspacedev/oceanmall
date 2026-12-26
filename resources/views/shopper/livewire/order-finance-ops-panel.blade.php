@@ -45,9 +45,8 @@
                                     <div class="max-w-xs">
                                         <x-filament::input.wrapper :prefix="$order->currency_code" :valid="! $errors->has('disputeRefundAmounts.'.$dispute->id)">
                                             <x-filament::input
-                                                type="number"
-                                                min="1"
-                                                step="1"
+                                                type="text"
+                                                inputmode="numeric"
                                                 wire:model="disputeRefundAmounts.{{ $dispute->id }}"
                                                 placeholder="Nominal refund"
                                                 aria-label="Nominal refund sengketa"

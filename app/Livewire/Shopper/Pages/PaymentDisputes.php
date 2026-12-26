@@ -7,6 +7,7 @@ namespace App\Livewire\Shopper\Pages;
 use App\Actions\Cpanel\DismissPaymentDispute;
 use App\Actions\Cpanel\ResolveDisputeWithRefund;
 use App\Actions\Orders\RecordOrderRefund;
+use App\Livewire\Shopper\Forms\MoneyInput;
 use App\Models\PaymentDispute;
 use App\Models\User;
 use Filament\Actions\Action;
@@ -116,11 +117,11 @@ final class PaymentDisputes extends Component implements HasActions, HasSchemas,
                     ->modalHeading('Selesaikan Sengketa dengan Refund')
                     ->schema(static fn (PaymentDispute $record): array => [
                         ...($record->verifiedAmount() === null ? [
-                            TextInput::make('amount')
+                            MoneyInput::make('amount')
+                                ->currency((string) ($record->order?->currency_code ?: $record->currency_code))
                                 ->label('Nominal Refund')
                                 ->helperText(trim('Provider tidak mengonfirmasi nominal yang dibayar. '.self::expectedAmountLabel($record)))
                                 ->prefix((string) ($record->order?->currency_code ?: $record->currency_code))
-                                ->integer()
                                 ->required()
                                 ->minValue(1)
                                 ->maxValue(RecordOrderRefund::MAX_AMOUNT),

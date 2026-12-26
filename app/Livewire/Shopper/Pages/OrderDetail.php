@@ -10,6 +10,7 @@ use App\Actions\Orders\MarkOrderPaid;
 use App\Actions\Orders\RemitCodOrder;
 use App\Actions\Orders\SyncOrderPayment;
 use App\Actions\Shipping\NormalizeShipmentStatus;
+use App\Livewire\Shopper\Forms\MoneyInput;
 use App\Models\OrderNote;
 use App\Models\OrderShipment;
 use App\Models\User;
@@ -152,9 +153,9 @@ final class OrderDetail extends ShopperOrderDetail
             return $action
                 ->requiresConfirmation()
                 ->schema([
-                    TextInput::make('verified_amount')
+                    MoneyInput::make('verified_amount')
+                        ->currency((string) $this->order->currency_code)
                         ->label('Nominal Diterima')
-                        ->numeric()
                         ->default((int) $this->order->price_amount),
                     TextInput::make('bank_reference')
                         ->label('Nomor Referensi Mutasi')

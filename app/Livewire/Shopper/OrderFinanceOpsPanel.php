@@ -9,6 +9,7 @@ use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Actions\Cpanel\ResolveDisputeWithRefund;
 use App\Actions\Cpanel\VerifyPaymentProof;
 use App\Actions\Orders\RecordOrderRefund;
+use App\Livewire\Shopper\Forms\MoneyInput;
 use App\Models\OrderPaymentProof;
 use App\Models\OrderReturnRequest;
 use App\Models\PaymentDispute;
@@ -39,7 +40,8 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
     #[Locked]
     public Order $order;
 
-    public ?int $refundAmount = null;
+    /** As staff typed it. A type that allows int makes Livewire read "50.000" as 50. */
+    public ?string $refundAmount = null;
 
     public string $refundMethod = 'manual_bank_transfer';
 
@@ -57,14 +59,14 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
     public function mount(Order $order): void
     {
         $this->order = $order;
-        $this->refundAmount = max(0, (int) $order->price_amount - $this->refundedTotal());
+        $this->refundAmount = (string) max(0, (int) $order->price_amount - $this->refundedTotal());
     }
 
     #[On('order.updated')]
     public function refreshPanel(): void
     {
         $this->order->refresh();
-        $this->refundAmount = max(0, (int) $this->order->price_amount - $this->refundedTotal());
+        $this->refundAmount = (string) max(0, (int) $this->order->price_amount - $this->refundedTotal());
     }
 
     public function approveProof(int $proofId): void
@@ -110,9 +112,9 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
             ->components([
                 Grid::make(['default' => 1, 'sm' => 3])
                     ->schema([
-                        TextInput::make('refundAmount')
+                        MoneyInput::make('refundAmount')
+                            ->currency((string) $this->order->currency_code)
                             ->label('Nominal Refund')
-                            ->numeric()
                             ->minValue(1)
                             ->required()
                             ->prefix((string) $this->order->currency_code),
@@ -144,6 +146,7 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         $actor = $this->actor();
         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
+        $this->refundAmount = MoneyInput::read($this->refundAmount, (string) $this->order->currency_code);
         $validated = $this->validate([
             'refundAmount' => ['required', 'integer', 'min:1'],
             'refundMethod' => ['required', 'string', 'in:manual_bank_transfer,gateway'],
@@ -240,6 +243,7 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
 
         if ($dispute->status === PaymentDispute::STATUS_OPEN && $dispute->verifiedAmount() === null) {
             $key = 'disputeRefundAmounts.'.$dispute->id;
+            $this->disputeRefundAmounts[$dispute->id] = MoneyInput::read($this->disputeRefundAmounts[$dispute->id] ?? null, (string) $this->order->currency_code);
             $this->validate(
                 [$key => ['required', 'integer', 'min:1', 'max:'.RecordOrderRefund::MAX_AMOUNT]],
                 attributes: [$key => 'nominal refund'],

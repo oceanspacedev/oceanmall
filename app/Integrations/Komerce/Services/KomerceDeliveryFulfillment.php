@@ -876,7 +876,7 @@ final class KomerceDeliveryFulfillment
             $status = strtolower(trim((string) ($item['status'] ?? '')));
             if ($status !== 'success') {
                 throw new RuntimeException(sprintf(
-                    'Komerce pickup failed for order [%s] with item status [%s].',
+                    'Komerce menolak penjemputan pesanan %s (status: %s). Coba ulang, atau minta penjemputan di dasbor Komerce.',
                     $deliveryOrderNo,
                     $status !== '' ? $status : 'missing',
                 ));

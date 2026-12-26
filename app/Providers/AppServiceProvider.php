@@ -31,6 +31,7 @@ use App\Livewire\Shopper\Pages\OrderIndex as ShopperOrderIndexPage;
 use App\Livewire\Shopper\Pages\OrderShipments;
 use App\Livewire\Shopper\Pages\Settings\Carriers as ShopperCarriersPage;
 use App\Livewire\Shopper\Pages\Settings\General as ShopperGeneralSettingsPage;
+use App\Livewire\Shopper\Pages\Settings\Locations as ShopperLocationsPage;
 use App\Livewire\Shopper\Pages\Settings\PaymentMethods as ShopperPaymentMethodsPage;
 use App\Livewire\Shopper\Pages\Settings\TeamIndex as ShopperTeamIndexPage;
 use App\Livewire\Shopper\Pages\Settings\TeamRoles as ShopperTeamRolesPage;
@@ -194,6 +195,10 @@ class AppServiceProvider extends ServiceProvider
             config()->set(
                 'shopper.components.setting.pages.carriers',
                 ShopperCarriersPage::class,
+            );
+            config()->set(
+                'shopper.components.setting.pages.location-index',
+                ShopperLocationsPage::class,
             );
             config()->set(
                 'shopper.components.setting.pages.general',

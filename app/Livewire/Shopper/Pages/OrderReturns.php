@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper\Pages;
 
 use App\Actions\Cpanel\ProcessReturnRequest;
+use App\Livewire\Shopper\Forms\MoneyInput;
 use App\Models\OrderReturnRequest;
 use App\Models\User;
 use Closure;
@@ -332,10 +333,10 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                 ->placeholder('Belum dicatat, isi di bawah')
                 ->live()
                 ->visible($recorded !== []),
-            TextInput::make('amount')
+            MoneyInput::make('amount')
+                ->currency((string) ($record->order->currency_code ?? shopper_currency()))
                 ->label('Nominal Refund')
-                ->helperText('Harga barang yang diretur. Ongkir tidak termasuk.')
-                ->numeric()
+                ->helperText('Terisi harga barang yang diretur, tanpa ongkir. Naikkan hanya bila toko juga mengganti ongkir.')
                 ->minValue(1)
                 ->required($isNew)
                 ->visible($isNew)

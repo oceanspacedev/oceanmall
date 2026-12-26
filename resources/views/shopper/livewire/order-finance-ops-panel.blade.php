@@ -54,10 +54,10 @@
                                         </x-filament::input.wrapper>
                                     </div>
                                 @endif
-                                <x-filament::button wire:click="resolveDisputeRefund({{ $dispute->id }})" size="xs" color="danger">
+                                <x-filament::button wire:click="resolveDisputeRefund({{ $dispute->id }})" wire:confirm="Catat bahwa dana sengketa ini sudah dikembalikan ke pembeli? Catatan ini tidak bisa dibatalkan." size="xs" color="danger">
                                     Catat Refund Sengketa
                                 </x-filament::button>
-                                <x-filament::button wire:click="dismissDispute({{ $dispute->id }})" size="xs" color="gray">
+                                <x-filament::button wire:click="dismissDispute({{ $dispute->id }})" wire:confirm="Tutup sengketa ini tanpa mencatat refund?" size="xs" color="gray">
                                     Tutup
                                 </x-filament::button>
                             </div>

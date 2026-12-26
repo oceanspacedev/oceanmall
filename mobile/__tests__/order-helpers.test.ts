@@ -381,7 +381,7 @@ describe('order-helpers: what a return form offers', () => {
     assert.equal(returnQuantity(line, 3), 1);
     assert.equal(returnQuantity(line, 1), 1);
     assert.equal(returnQuantity(line, 0), 0);
-    assert.equal(returnQuantity(line, undefined), 0);
+    assert.equal(returnQuantity(line, undefined), 1);
     assert.equal(returnQuantity({ quantity: 2, returnable_quantity: 0 }, 2), 0);
   });
 });

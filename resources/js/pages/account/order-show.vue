@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import OrderStatusBadge from '@/components/account/order-status-badge.vue';
 import PaymentActionPanel from '@/components/shop/payment-action-panel.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -303,6 +303,13 @@ function returnableSeed(): Record<number, number> {
 }
 
 const returnQuantities = ref<Record<number, number>>(returnableSeed());
+// Nothing could be returned when the page opened on a parcel still under way.
+watch(
+    () => JSON.stringify(props.returnableQuantities),
+    () => {
+        returnQuantities.value = returnableSeed();
+    },
+);
 
 const flashError = computed(() => {
     const flash = page.props.flash as

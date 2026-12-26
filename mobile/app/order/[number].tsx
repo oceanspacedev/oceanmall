@@ -199,18 +199,6 @@ export default function OrderScreen() {
     setOrder((current) =>
       current && JSON.stringify(current) === JSON.stringify(next) ? current : next
     );
-    setReturnQuantities((current) => {
-      if (Object.keys(current).length > 0) {
-        return current;
-      }
-      const seeded: Record<number, number> = {};
-      for (const item of received.items) {
-        if (item.id) {
-          seeded[item.id] = returnableQuantity(item);
-        }
-      }
-      return seeded;
-    });
     setProofAmount((current) => (current ? current : String(received.amount ?? '')));
     // Paid and cancelled since the last look: the refund sentence above is the news then.
     if (before === false && nowPaid && orderStage(next).key !== 'cancelled') {

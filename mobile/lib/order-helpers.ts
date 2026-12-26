@@ -100,10 +100,15 @@ export function returnableQuantity(item: {
   return Math.max(0, item.returnable_quantity ?? item.quantity);
 }
 
-/** The quantity a return form sends for a line: what was picked, within what is left. */
+/**
+ * The quantity a return form shows and sends for a line: what was picked, within what is left, and
+ * all that is left before the buyer picked anything.
+ */
 export function returnQuantity(
   item: Parameters<typeof returnableQuantity>[0],
   picked: number | undefined
 ): number {
-  return Math.min(returnableQuantity(item), Math.max(0, picked ?? 0));
+  const left = returnableQuantity(item);
+
+  return Math.min(left, Math.max(0, picked ?? left));
 }

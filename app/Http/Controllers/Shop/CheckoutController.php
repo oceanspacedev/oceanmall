@@ -48,6 +48,7 @@ use App\Support\CheckoutCurrency;
 use App\Support\CustomerCart;
 use App\Support\CustomerGone;
 use App\Support\OrderPaymentType;
+use App\Support\PlacedOrder;
 use App\Support\ShipmentItemValue;
 use App\Support\WebCart;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -754,18 +755,19 @@ final class CheckoutController extends Controller
         // refuses it if another request changed it since. A refused submit
         // changes nothing: no cart is created, no payment remembered.
         $cart = resolve(WebCart::class)->current();
+        $confirmed = (string) ($data['checkout_revision'] ?? '');
 
         if (! $cart instanceof Cart) {
-            return back()->withErrors(['order' => __('Checkout session is incomplete or expired.')]);
+            return $this->alreadyOrdered($confirmed)
+                ?? back()->withErrors(['order' => __('Checkout session is incomplete or expired.')]);
         }
 
         $stored = CartCheckout::of($cart);
-        $confirmed = (string) ($data['checkout_revision'] ?? '');
 
         // A page that showed another checkout changes nothing, not even by
         // merging a guest cart.
         if ($stored->version() !== $confirmed) {
-            return back()->withErrors(['order' => __('Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+            return $this->alreadyOrdered($confirmed) ?? back()->withErrors(['order' => __('Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.')]);
         }
 
         if (($merged = $this->mergeGuestCartIntoAccount($cart, $confirmed)) !== null) {
@@ -854,6 +856,11 @@ final class CheckoutController extends Controller
             // meanwhile, a package without a delivery option): show that
             // message instead of the generic error. Nothing was created.
             if ($order === null) {
+                // Two submits of one page: this one waited for the other's order.
+                if (($placed = $this->alreadyOrdered($confirmed)) !== null) {
+                    return $placed;
+                }
+
                 $message = $e->getMessage() !== '' ? $e->getMessage() : __('An error occurred while placing your order. Please try again.');
                 $stored = $e->getStatusCode() === 422 ? $cart->fresh() : null;
 
@@ -904,6 +911,24 @@ final class CheckoutController extends Controller
         session()->put(self::PAYMENT_ACTION_SESSION, $action);
 
         return redirect()->route('shop.checkout.success', $order);
+    }
+
+    /**
+     * The order the submitted page already became: its answer was lost, or the
+     * buyer went back and pressed the button again. Without it they read an
+     * empty cart, and may buy the goods twice.
+     */
+    private function alreadyOrdered(string $checkoutVersion): ?RedirectResponse
+    {
+        $order = PlacedOrder::fromCheckout($checkoutVersion, (int) Auth::id());
+
+        if (! $order instanceof Order) {
+            return null;
+        }
+
+        Inertia::flash('toast', ['type' => 'info', 'message' => 'Keranjang ini sudah menjadi pesanan '.$order->number.'.']);
+
+        return redirect()->route('account.orders.show', $order);
     }
 
     /**

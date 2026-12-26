@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Support\CartLock;
 use App\Support\CartPricing;
+use App\Support\CouponRefusal;
 use App\Support\CustomerCart;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -157,10 +158,14 @@ final readonly class RefreshCartLines
             ]);
         }
 
+        $discount = $this->discountOf($cart);
         $coupon = $cart->lines->isEmpty() ? null : $this->dropLapsedCoupon($cart);
 
         if ($coupon !== null) {
-            $notices[] = __('Kode promo :code sudah tidak berlaku dan dilepas dari keranjangmu.', ['code' => $coupon]);
+            // A coupon that still runs went because of this cart: say what it asks for.
+            $notices[] = $discount instanceof Discount && CouponRefusal::of($discount, $cart->customer?->email ?? Auth::user()?->email) === null
+                ? __('Kode promo :code dilepas dari keranjangmu.', ['code' => $coupon]).' '.CouponRefusal::forCart($discount, $cart)
+                : __('Kode promo :code sudah tidak berlaku dan dilepas dari keranjangmu.', ['code' => $coupon]);
         }
 
         // New prices (or fewer lines) change what the coupon takes off each line.

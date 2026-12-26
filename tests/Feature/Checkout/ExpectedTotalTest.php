@@ -114,6 +114,40 @@ final class ExpectedTotalTest extends TestCase
         $this->assertSame(165000, (int) Order::query()->sole()->price_amount);
     }
 
+    /**
+     * The answer to the first submit was lost, or the buyer went back: the same
+     * page submitted again opens its order instead of an empty cart.
+     */
+    public function test_web_opens_the_order_a_page_submitted_again_already_became(): void
+    {
+        $product = $this->stockedProduct(100000);
+        $buyer = User::factory()->create();
+        $this->actingAs($buyer)->withSession(['zone_country_code' => 'ID']);
+        $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+        $submit = ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => 115000];
+
+        $this->post(route('shop.checkout.place-order'), $submit)->assertSessionHasNoErrors();
+        $order = Order::query()->sole();
+
+        $this->post(route('shop.checkout.place-order'), $submit)
+            ->assertRedirect(route('account.orders.show', $order))
+            ->assertSessionHasNoErrors();
+
+        // The next cart, already started in another tab, is left alone.
+        $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 2])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.place-order'), $submit)->assertRedirect(route('account.orders.show', $order));
+
+        $this->assertSame(1, Order::query()->count());
+        $this->assertSame(2, (int) Cart::query()->whereNull('completed_at')->sole()->lines()->sole()->quantity);
+
+        // Someone else who names that cart learns nothing about its order.
+        $this->actingAs(User::factory()->create())
+            ->post(route('shop.checkout.place-order'), $submit)
+            ->assertSessionHasErrors('order');
+    }
+
     public function test_web_asks_for_the_courier_again_when_its_quote_changed_since_it_was_picked(): void
     {
         $product = $this->stockedProduct(100000);
@@ -557,6 +591,20 @@ final class ExpectedTotalTest extends TestCase
 
         $this->setPrice($product, 95000);
         $this->getJson('/api/v1/cart')->assertOk()->assertJsonPath('data.notices', ['Harga Kabel Data berubah menjadi Rp95.000.']);
+    }
+
+    public function test_a_running_promo_the_cart_no_longer_reaches_leaves_with_its_reason(): void
+    {
+        $this->coupon('MIN95')->update(['min_required' => DiscountRequirement::Price->value, 'min_required_value' => 95000]);
+        $product = $this->stockedProduct(100000);
+        $this->appCheckout($product, coupon: 'MIN95');
+
+        $this->setPrice($product, 90000);
+
+        $this->getJson('/api/v1/cart')->assertOk()->assertJsonPath('data.notices', [
+            'Harga Kabel Data berubah menjadi Rp90.000.',
+            'Kode promo MIN95 dilepas dari keranjangmu. Kupon ini berlaku untuk belanja minimal Rp95.000.',
+        ]);
     }
 
     private function coupon(string $code, ?CarbonInterface $endsAt = null, int $limit = 10): Discount

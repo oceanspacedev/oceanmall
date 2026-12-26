@@ -33,6 +33,7 @@ use App\Support\CheckoutCurrency;
 use App\Support\CustomerCart;
 use App\Support\CustomerGone;
 use App\Support\OrderTotalSplit;
+use App\Support\PlacedOrder;
 use App\Support\ShipmentItemValue;
 use App\Support\StockLock;
 use Closure;
@@ -293,7 +294,7 @@ final class CreateOrder
                 ]);
                 $this->storeItemTax($order, $pricedLines, $cartContext->taxTotal);
 
-                $this->storeCheckoutTotals($order, $shippingPrice, $cartContext->taxInclusive);
+                $this->storeCheckoutTotals($order, $cart, $shippingPrice, $cartContext->taxInclusive);
                 $this->storeShippingAddressMetadata($order, $checkout);
                 $this->storePaymentMetadata($order, $checkout);
                 $this->storePaymentReference($order, $checkout);
@@ -541,11 +542,13 @@ final class CreateOrder
     /**
      * The freight checkout charged and whether its PPN sat inside the prices:
      * the order's tax lines follow the country's zone, not the province's
-     * checkout used (OrderTotalSplit).
+     * checkout used (OrderTotalSplit). And the cart it was ordered from
+     * (PlacedOrder).
      */
-    private function storeCheckoutTotals(Order $order, int $shipping, bool $taxInclusive): void
+    private function storeCheckoutTotals(Order $order, Cart $cart, int $shipping, bool $taxInclusive): void
     {
         $metadata = $this->decodeMetadata($order->getAttribute('metadata'));
+        $metadata[PlacedOrder::CART_ID] = (int) $cart->id;
         $metadata[OrderTotalSplit::CHECKOUT_TOTALS] = ['shipping' => $shipping, 'tax_inclusive' => $taxInclusive];
 
         $order->forceFill(['metadata' => json_encode($metadata, JSON_THROW_ON_ERROR)])->save();

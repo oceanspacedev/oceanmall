@@ -722,6 +722,42 @@ final class WithdrawnParcelStockTest extends TestCase
         $this->assertSame(4, $product->stockInventory($bandung->id));
     }
 
+    /**
+     * The booking landed after the cancel had closed its parcel and given the
+     * units back, but before the provider was asked: the parcel is open again
+     * until the provider lets go.
+     */
+    #[DataProvider('bookingsThatLandOnAClosedParcel')]
+    public function test_a_booking_that_lands_on_a_closed_parcel_is_withdrawn_or_staff_read_about_it(string $answer, bool $driverOn, string $status, bool $warned): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel(['awb' => null, 'status' => 'pending', 'external_reference' => null]);
+        $this->parcelCo->answer = $answer;
+        Event::fakeFor(static fn (): Order => resolve(CancelOrderWithProviders::class)->handle($order), [OrderCancelled::class]);
+        config()->set('shopper.shipping.drivers.parcelco.enabled', $driverOn);
+
+        $parcel = OrderShipment::query()->where('order_id', $order->id)->sole();
+        $this->assertSame('cancelled', $parcel->status);
+        $parcel->forceFill(['external_reference' => 'PC-2'])->save();
+        $this->assertSame('pending', $parcel->status);
+
+        resolve(CancelShipmentsOnOrderCancelled::class)->handle(new OrderCancelled($order->refresh()));
+
+        $this->assertSame($status, $parcel->refresh()->status);
+        $this->assertSame(5, $product->stockInventory($bandung->id), 'back once');
+        $this->assertSame($warned, in_array('Stok paket resi PC-2 sudah kembali, tetapi bookingnya masih ada di penyedia pengiriman. Pastikan di dasbor penyedia bahwa booking itu batal, dan jangan serahkan paketnya ke kurir.', $this->notes($order), true));
+
+        $parcel->forceFill(['status' => 'cancelled'])->save();
+        $this->assertSame(5, $product->stockInventory($bandung->id), 'still once');
+    }
+
+    /** @return iterable<string, array{string, bool, string, bool}> */
+    public static function bookingsThatLandOnAClosedParcel(): iterable
+    {
+        yield 'its provider withdraws it' => ['confirm', true, 'cancelled', false];
+        yield 'its provider refuses' => ['refuse', true, 'pending', true];
+        yield 'its driver is switched off' => ['confirm', false, 'pending', true];
+    }
+
     public function test_the_units_of_a_product_deleted_meanwhile_go_back_to_its_stock(): void
     {
         [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel();

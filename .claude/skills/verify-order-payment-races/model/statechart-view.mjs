@@ -46,6 +46,9 @@ const labels = {
   CancelFailsTxns: "the cancel marks pending payments failed",
   CancelEnds: "the cancel ends",
   OrderCancelledListeners: "the cancel listeners run",
+  WithdrawalConfirmed: "Komerce confirms the withdrawal",
+  QueuedWithdrawal: "the queue withdraws the booking",
+  StaffRepeatCancel: "staff press cancel again",
   ProviderWithdrawsOpenParcel: "the provider cancels the parcel of an open order",
   WithdrawnParcelReturnsStock: "a withdrawn parcel's stock goes back",
   RetryStarts: "the customer presses pay again",
@@ -62,7 +65,6 @@ const labels = {
   FulfilPickupCheck: "fulfilment checks again",
   FulfilPickup: "the courier pickup is booked",
   FulfilPickupPersists: "the parcel is labelled",
-  FulfilWithdrawsLateBooking: "a booking the cancel missed is withdrawn",
   Finished: null,
 };
 

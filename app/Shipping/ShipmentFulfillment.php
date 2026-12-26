@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace App\Shipping;
 
 use App\Actions\Shipping\NormalizeShipmentStatus;
-use App\Actions\Stock\ReturnWithdrawnParcelStock;
-use App\Jobs\CancelShipmentBooking;
-use App\Models\OrderNote;
 use App\Models\OrderShipment;
 use BackedEnum;
 use Closure;
@@ -114,35 +111,38 @@ final class ShipmentFulfillment
             }
         } finally {
             $lock->release();
-            self::withdrawLateBooking($shipmentId);
         }
     }
 
     /**
-     * The provider took the booking after the cancel of its order had found
-     * none to withdraw (OrderShipment::recordNoBookingToWithdraw()): its stock is
-     * back and nobody asked the provider yet.
+     * Withdraw a shipment's booking, never while it is being booked or
+     * withdrawn: false when another process is at it right now, for the caller
+     * to try again (App\Jobs\CancelShipmentBooking). $ask receives the
+     * shipment as stored, only when a booking or a resi stands for it, so a
+     * driver sees what an earlier request changed. A booking that starts
+     * later finds its order cancelled (run()).
+     *
+     * @param  Closure(OrderShipment): void  $ask
      */
-    private static function withdrawLateBooking(int $shipmentId): void
+    public static function withdraw(int $shipmentId, Closure $ask): bool
     {
-        $shipment = OrderShipment::query()->find($shipmentId);
+        $lock = Cache::lock(self::lockKey($shipmentId), self::LOCK_SECONDS);
 
-        if (! $shipment instanceof OrderShipment
-            || ShipmentMetadata::externalReference($shipment) === null
-            || data_get($shipment->metadata, ShipmentMetadata::CANCEL_FOUND_NO_BOOKING_AT) === null) {
-            return;
+        if (! $lock->get()) {
+            return false;
         }
 
-        OrderNote::query()->firstOrCreate([
-            'order_id' => $shipment->order_id,
-            'type' => OrderNote::TYPE_AUDIT,
-            'body' => sprintf(
-                'Penyedia pengiriman menerima booking paket %s tepat saat pesanan ini dibatalkan. Pastikan di dasbor penyedia bahwa booking itu sudah batal, dan jangan serahkan paketnya ke kurir.',
-                ReturnWithdrawnParcelStock::resi($shipment),
-            ),
-        ], ['metadata' => ['order_shipment_id' => (int) $shipment->id]]);
+        try {
+            $shipment = OrderShipment::query()->find($shipmentId);
 
-        CancelShipmentBooking::dispatch($shipmentId);
+            if ($shipment?->isBooked() === true) {
+                $ask($shipment);
+            }
+
+            return true;
+        } finally {
+            $lock->release();
+        }
     }
 
     public static function lockKey(int $shipmentId): string

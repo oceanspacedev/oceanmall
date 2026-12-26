@@ -39,9 +39,9 @@ CONSTANTS
     WithdrawReturnsStock,     \* OrderShipment::save marks a parcel cancelled before pickup; OrderShipmentObserver hands it to ReturnWithdrawnParcelStock
     WithdrawLocksOrder,       \* ReturnWithdrawnParcelStock reads the release markers under the order row lock
     WithdrawChecksCancelled,  \* ReturnWithdrawnParcelStock releases only for a cancelled order
-    LateBookingIsWithdrawn,   \* ShipmentFulfillment::run withdraws a booking the cancel could not see
-    OnePartyWithdraws,        \* ... only when the cancel recorded that it found none (OrderShipment::recordNoBookingToWithdraw)
+    WithdrawWaitsItsTurn,     \* ShipmentFulfillment: a parcel is booked or withdrawn by one process at a time; a cancel that has to wait is queued
     PickupSaveKeepsCancel,    \* KomerceDeliveryFulfillment saves the pickup answer under the parcel's lock, never over a cancel
+    LandedBookingReopens,     \* OrderShipment::save opens a closed parcel again when a booking lands on it
     StrictTiming              \* FALSE: a staff refund never lands inside pay again's create call (see StaffRefunds)
 
 ASSUME Provider \in {"payment_api", "qrisly", "manual"}
@@ -67,9 +67,11 @@ VARIABLES
     discountHeld,    \* orders.discount_id is still set
     couponUse,       \* this order's share of discounts.total_use
     couponReleases,  \* times ReleaseDiscountOnOrderCancelled decremented total_use
-    parcel,          \* the warehouse shipment: [booking, extRef, awb, cancelled, noBooking, withdrawn, asked]
-                     \*   noBooking: metadata.cancel_found_no_booking_at; withdrawn: metadata.komerce.cancelled_at;
-                     \*   asked: cancel requests Komerce received for it
+    parcel,          \* the warehouse shipment: [booking, extRef, awb, cancelled, withdrawn]
+                     \*   withdrawn: metadata.komerce.cancelled_at
+    ask,             \* the cancel requests to Komerce: [inFlight, queued, sent, repeated]
+                     \*   queued: a CancelShipmentBooking job waits; sent: requests for a booking Komerce had not cancelled itself;
+                     \*   repeated: staff pressed cancel again
     withdrawals,     \* ReturnWithdrawnParcelStock runs scheduled after commit, not yet run
     lockHolder,      \* holder of Cache::lock('komerce:retry:{order}')
     proofTxn,        \* manual: the payment_transactions capture of each proof, if any
@@ -78,7 +80,7 @@ VARIABLES
     ghost            \* history flags the invariants read
 
 vars == <<status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
-          stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals, lockHolder,
+          stockReleases, discountHeld, couponUse, couponReleases, parcel, ask, withdrawals, lockHolder,
           proofTxn, refunds, pcW, pcC, snap, pcR, prevR, pcF, pcP, ghost>>
 
 Closed == status = "cancelled" \/ pay \in {"voided", "refunded"}      \* MarkOrderPaid::isClosed
@@ -103,8 +105,8 @@ Init ==
     /\ disputes = {} /\ acked = {}
     /\ paidEvents = 0 /\ cancelEvents = 0 /\ stockReleases = 0
     /\ discountHeld = TRUE /\ couponUse = 1 /\ couponReleases = 0
-    /\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE,
-                 noBooking |-> FALSE, withdrawn |-> FALSE, asked |-> 0]
+    /\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE, withdrawn |-> FALSE]
+    /\ ask = [inFlight |-> FALSE, queued |-> FALSE, sent |-> 0, repeated |-> FALSE]
     /\ withdrawals = 0
     /\ lockHolder = "none"
     /\ pcW = [d \in Deliveries |-> "idle"]
@@ -127,7 +129,7 @@ CustomerPays(c) ==
     /\ remote[c] = "pending"
     /\ c = 1 \/ ref = 2
     /\ remote' = [remote EXCEPT ![c] = "paid"]
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, pcW, pcC, snap, pcR, prevR, pcF, ghost>>
 
@@ -135,7 +137,7 @@ CustomerPays(c) ==
 ChargeExpires(c) ==
     /\ remote[c] = "pending"
     /\ remote' = [remote EXCEPT ![c] = "expired"]
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, pcW, pcC, snap, pcR, prevR, pcF, ghost>>
 
@@ -188,7 +190,7 @@ WebhookArrives(d) ==
     /\ remote[d[1]] = "paid"
     /\ d[1] \notin acked
     /\ pcW' = [pcW EXCEPT ![d] = "read"]
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, pcC, snap, pcR, prevR, pcF, ghost>>
 
@@ -203,7 +205,7 @@ WebhookRead(d) ==
                /\ pcW' = [pcW EXCEPT ![d] = "done"]
        ELSE /\ pcW' = [pcW EXCEPT ![d] = "retrieve"]
             /\ UNCHANGED <<disputes, acked>>
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, pcC, snap, pcR, prevR, pcF, ghost>>
 
@@ -213,7 +215,7 @@ WebhookRead(d) ==
 WebhookRetrieve(d) ==
     /\ pcW[d] = "retrieve"
     /\ pcW' = [pcW EXCEPT ![d] = IF MarkPaidLocks THEN "lock" ELSE "check"]
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, pcC, snap, pcR, prevR, pcF, ghost>>
 
@@ -227,7 +229,7 @@ WebhookLock(d) ==
     /\ disputes' = DisputesAfter(c, v)
     /\ acked' = acked \cup {c}
     /\ pcW' = [pcW EXCEPT ![d] = "done"]
-    /\ UNCHANGED <<proofTxn, refunds, pcP, ref, remote, cancelEvents, stockReleases, discountHeld, couponUse,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, ref, remote, cancelEvents, stockReleases, discountHeld, couponUse,
                    couponReleases, parcel, withdrawals, lockHolder, pcC, snap, pcR, prevR, pcF>>
 
 \* Broken variant only (MarkPaidLocks = FALSE): the check and the write are
@@ -242,7 +244,7 @@ WebhookCheck(d) ==
           ELSE /\ disputes' = DisputesAfter(c, v)
                /\ acked' = acked \cup {c}
                /\ pcW' = [pcW EXCEPT ![d] = "done"]
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, paidEvents, cancelEvents, stockReleases,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, paidEvents, cancelEvents, stockReleases,
                    discountHeld, couponUse, couponReleases, parcel, withdrawals, lockHolder,
                    pcC, snap, pcR, prevR, pcF, ghost>>
 
@@ -252,7 +254,7 @@ WebhookWrite(d) ==
     /\ ApplyMarkPaid(c)
     /\ acked' = acked \cup {c}
     /\ pcW' = [pcW EXCEPT ![d] = "done"]
-    /\ UNCHANGED <<proofTxn, refunds, pcP, ref, remote, disputes, cancelEvents, stockReleases, discountHeld,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, ref, remote, disputes, cancelEvents, stockReleases, discountHeld,
                    couponUse, couponReleases, parcel, withdrawals, lockHolder, pcC, snap, pcR, prevR, pcF>>
 
 -----------------------------------------------------------------------------
@@ -271,7 +273,7 @@ ExpiryStarts ==
     /\ PastStoredExpiry
     /\ snap' = [snap EXCEPT !["expiry"] = ref]
     /\ pcC' = [pcC EXCEPT !["expiry"] = IF CancelHoldsPaymentLock THEN "lock" ELSE "reconcile"]
-    /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, pcW, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, pcR, prevR, pcF, ghost>>
 
@@ -295,7 +297,7 @@ StaffStarts ==
        ELSE /\ snap' = [snap EXCEPT !["staff"] = ref]
             /\ pcC' = [pcC EXCEPT !["staff"] = IF Komerce THEN "reconcile" ELSE "local"]
             /\ UNCHANGED cancelEvents
-    /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, status, pay, ref, remote, txn, disputes, acked, paidEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, pcW, status, pay, ref, remote, txn, disputes, acked, paidEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, pcR, prevR, pcF, ghost>>
 
@@ -319,7 +321,7 @@ CancelTakesLock(a) ==
                         [] OTHER -> "reconcile"]
           ELSE /\ pcC' = [pcC EXCEPT ![a] = "done"]
                /\ UNCHANGED <<lockHolder, snap>>
-    /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, pcW, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    pcR, prevR, pcF, ghost>>
 
@@ -341,7 +343,7 @@ CancelReconciles(a) ==
                /\ UNCHANGED disputes
        ELSE /\ pcC' = [pcC EXCEPT ![a] = "refresh"]
             /\ UNCHANGED disputes
-    /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, status, pay, ref, remote, txn, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, pcW, status, pay, ref, remote, txn, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, snap, pcR, prevR, pcF, ghost>>
 
@@ -355,7 +357,7 @@ CancelReconcileLock(a) ==
     /\ disputes' = DisputesAfter(c, v)
     \* handled / already_processed stop the cancel (line 55); paid_after_cancel goes on.
     /\ pcC' = [pcC EXCEPT ![a] = IF v = "cancelled_order" THEN "refresh" ELSE "unlock"]
-    /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, ref, remote, acked, cancelEvents, stockReleases, discountHeld, couponUse,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, pcW, ref, remote, acked, cancelEvents, stockReleases, discountHeld, couponUse,
                    couponReleases, parcel, withdrawals, lockHolder, snap, pcR, prevR, pcF>>
 
 \* Komerce publishes no cancel endpoint: the charge stays open there until it
@@ -364,7 +366,7 @@ CancelReconcileLock(a) ==
 CancelRefresh(a) ==
     /\ pcC[a] = "refresh"
     /\ pcC' = [pcC EXCEPT ![a] = IF pay = "paid" \/ status = "cancelled" THEN "unlock" ELSE "local"]
-    /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, pcW, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, snap, pcR, prevR, pcF, ghost>>
 
@@ -417,7 +419,7 @@ CancelLocal(a) ==
                /\ ghost' = [ghost EXCEPT !.autoCancelledPaid = @ \/ (Komerce /\ pay = "paid"),
                                          !.expiryCancelledIneligible = @ \/ (a = "expiry" /\ ~AwaitingPayment)]
                /\ pcC' = [pcC EXCEPT ![a] = "failtxns"]
-    /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, ref, remote, txn, disputes, acked, paidEvents, discountHeld, couponUse,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, pcW, ref, remote, txn, disputes, acked, paidEvents, discountHeld, couponUse,
                    couponReleases, lockHolder, snap, pcR, prevR, pcF>>
 
 \* CancelUnpaidKomerceOrder lines 70-76: every pending Komerce transaction of
@@ -426,7 +428,7 @@ CancelFailsTxns(a) ==
     /\ pcC[a] = "failtxns"
     /\ txn' = [c \in Charges |-> IF txn[c] = "pending" THEN "failed" ELSE txn[c]]
     /\ pcC' = [pcC EXCEPT ![a] = "unlock"]
-    /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, status, pay, ref, remote, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, pcW, status, pay, ref, remote, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, snap, pcR, prevR, pcF, ghost>>
 
@@ -434,7 +436,7 @@ CancelEnds(a) ==
     /\ pcC[a] = "unlock"
     /\ lockHolder' = IF lockHolder = a THEN "none" ELSE lockHolder
     /\ pcC' = [pcC EXCEPT ![a] = "done"]
-    /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, pcW, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    snap, pcR, prevR, pcF, ghost>>
 
@@ -447,21 +449,29 @@ StaffCancelsPaid ==
           THEN UNCHANGED <<status, pay, stockReleases, parcel, withdrawals, cancelEvents>>
           ELSE ApplyCancel(FALSE)
     /\ pcC' = [pcC EXCEPT !["staff"] = "unlock"]
-    /\ UNCHANGED <<proofTxn, refunds, pcP, pcW, ref, remote, txn, disputes, acked, paidEvents, discountHeld, couponUse,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, pcW, ref, remote, txn, disputes, acked, paidEvents, discountHeld, couponUse,
                    couponReleases, lockHolder, snap, pcR, prevR, pcF, ghost>>
 
 -----------------------------------------------------------------------------
 (* The OrderCancelled listeners, one run per fired event:
    ReleaseDiscountOnOrderCancelled (its own locked transaction) and
    CancelShipmentsOnOrderCancelled (the provider cancel). *)
-\* CancelKomerceDelivery::cancelShipment: one cancel request, unless the parcel
-\* says Komerce withdrew the booking already (komerce.cancelled_at).
-AskProvider(p) ==
-    CASE p.withdrawn -> p
-      [] p.booking \in {"stored", "picked"} ->
-            [p EXCEPT !.booking = "cancelled", !.cancelled = TRUE, !.withdrawn = TRUE, !.asked = @ + 1]
-      [] OTHER -> [p EXCEPT !.asked = @ + 1]
+\* ShipmentFulfillment::lockKey: held by run() from the first check of a booking
+\* to its last save, and by withdraw() around one cancel request.
+ParcelLockFree == pcF \in {"idle", "done"} /\ ~ask.inFlight
 
+\* CancelKomerceDelivery::cancelShipment sends the request, unless the parcel
+\* says Komerce withdrew the booking already (komerce.cancelled_at). A request
+\* for a delivery Komerce cancelled on its own is refused and changes nothing.
+Sends(p) == ~p.withdrawn /\ (p.booking \in {"stored", "picked"} \/ ask.inFlight)
+Requested(p) == IF Sends(p) THEN [p EXCEPT !.booking = "cancelled"] ELSE p
+AskAfter(p, queued) ==
+    IF Sends(p) THEN [ask EXCEPT !.inFlight = TRUE, !.sent = @ + 1, !.queued = queued]
+                ELSE [ask EXCEPT !.queued = queued]
+
+\* The listeners: the coupon, then CancelShipmentsOnOrderCancelled, which asks
+\* the provider of a booked parcel, closes one without a booking, and leaves a
+\* parcel another process is booking or withdrawing to the queue.
 OrderCancelledListeners ==
     /\ cancelEvents > 0
     /\ cancelEvents' = cancelEvents - 1
@@ -471,12 +481,43 @@ OrderCancelledListeners ==
                /\ couponReleases' = couponReleases + 1
                /\ discountHeld' = FALSE
           ELSE UNCHANGED <<couponUse, couponReleases, discountHeld>>
-    /\ parcel' = IF parcel.extRef \/ parcel.awb
-                    THEN AskProvider(parcel)
-                    ELSE [parcel EXCEPT !.cancelled = TRUE, !.noBooking = TRUE]
+    /\ LET booked == parcel.extRef \/ parcel.awb
+           closed == IF booked THEN parcel ELSE [parcel EXCEPT !.cancelled = TRUE]
+       IN  IF WithdrawWaitsItsTurn /\ ~ParcelLockFree
+              THEN /\ parcel' = closed
+                   /\ ask' = [ask EXCEPT !.queued = TRUE]
+              ELSE /\ parcel' = IF booked THEN Requested(closed) ELSE closed
+                   /\ ask' = IF booked THEN AskAfter(closed, ask.queued) ELSE ask
     /\ withdrawals' = Withdrawn(parcel')
     /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, stockReleases,
                    lockHolder, pcW, pcC, snap, pcR, prevR, pcF, ghost>>
+
+\* Komerce confirmed: the driver saves the parcel cancelled.
+WithdrawalConfirmed ==
+    /\ ask.inFlight
+    /\ ask' = [ask EXCEPT !.inFlight = FALSE]
+    /\ parcel' = [parcel EXCEPT !.cancelled = TRUE, !.withdrawn = TRUE]
+    /\ withdrawals' = Withdrawn(parcel')
+    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents, stockReleases,
+                   discountHeld, couponUse, couponReleases, lockHolder, pcW, pcC, snap, pcR, prevR, pcF, ghost>>
+
+\* CancelShipmentBooking, once the parcel is free: reads it again, then asks.
+QueuedWithdrawal ==
+    /\ ask.queued /\ ParcelLockFree
+    /\ parcel' = IF parcel.extRef \/ parcel.awb THEN Requested(parcel) ELSE parcel
+    /\ ask' = IF parcel.extRef \/ parcel.awb THEN AskAfter(parcel, FALSE) ELSE [ask EXCEPT !.queued = FALSE]
+    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents, stockReleases,
+                   discountHeld, couponUse, couponReleases, withdrawals, lockHolder, pcW, pcC, snap, pcR, prevR, pcF, ghost>>
+
+\* CancelOrderWithProviders on an order cancelled already fires OrderCancelled
+\* again. Only for an order that was being booked: elsewhere the event finds
+\* nothing left to do.
+StaffRepeatCancel ==
+    /\ status = "cancelled" /\ ~ask.repeated /\ parcel.booking # "none"
+    /\ ask' = [ask EXCEPT !.repeated = TRUE]
+    /\ cancelEvents' = cancelEvents + 1
+    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, stockReleases,
+                   discountHeld, couponUse, couponReleases, parcel, withdrawals, lockHolder, pcW, pcC, snap, pcR, prevR, pcF, ghost>>
 
 -----------------------------------------------------------------------------
 (* Customer "pay again": RetryOrderPayment -> RetryKomercePayment::handle,
@@ -493,7 +534,7 @@ RetryStarts ==
     /\ lockHolder' = IF RetryHoldsPaymentLock THEN "retry" ELSE lockHolder
     /\ prevR' = ref
     /\ pcR' = "retrieveprev"
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    pcW, pcC, snap, pcF, ghost>>
 
@@ -505,7 +546,7 @@ RetryRetrievesPrev ==
     /\ pcR' = CASE remote[prevR] = "paid" -> "reconcilelock"
                 [] remote[prevR] = "pending" /\ RetryRefusesPayableCharge -> "unlock"
                 [] OTHER -> "markfailed"
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, pcW, pcC, snap, prevR, pcF, ghost>>
 
@@ -517,7 +558,7 @@ RetryReconcileLock ==
        ELSE UNCHANGED <<pay, status, txn, paidEvents, ghost>>
     /\ disputes' = DisputesAfter(prevR, v)
     /\ pcR' = "unlock"
-    /\ UNCHANGED <<proofTxn, refunds, pcP, ref, remote, acked, cancelEvents, stockReleases, discountHeld, couponUse,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, ref, remote, acked, cancelEvents, stockReleases, discountHeld, couponUse,
                    couponReleases, parcel, withdrawals, lockHolder, pcW, pcC, snap, prevR, pcF>>
 
 \* markPendingTransactionsFailed (197), then line 65: refresh and refuse an
@@ -526,7 +567,7 @@ RetryMarksFailed ==
     /\ pcR = "markfailed"
     /\ txn' = [c \in Charges |-> IF txn[c] = "pending" THEN "failed" ELSE txn[c]]
     /\ pcR' = IF pay = "paid" \/ (RetryRechecksOrder /\ (HoldsCapture \/ Closed)) THEN "unlock" ELSE "create"
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, pcW, pcC, snap, prevR, pcF, ghost>>
 
@@ -539,7 +580,7 @@ RetryCreatesCharge ==
     /\ remote' = [remote EXCEPT ![2] = "pending"]
     /\ ghost' = [ghost EXCEPT !.chargeForClosed = @ \/ Closed]
     /\ pcR' = "persist"
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, pcW, pcC, snap, prevR, pcF>>
 
@@ -556,7 +597,7 @@ RetryPersists ==
                /\ ref' = 2
                /\ ghost' = [ghost EXCEPT !.chargeForClosed = @ \/ Closed]
     /\ pcR' = "unlock"
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, remote, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, remote, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, pcW, pcC, snap, prevR, pcF>>
 
@@ -564,7 +605,7 @@ RetryEnds ==
     /\ pcR = "unlock"
     /\ lockHolder' = IF lockHolder = "retry" THEN "none" ELSE lockHolder
     /\ pcR' = "done"
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    pcW, pcC, snap, prevR, pcF, ghost>>
 
@@ -582,7 +623,7 @@ StaffRefunds(full) ==
     /\ pay \in {"paid", "partially_refunded"}
     /\ refunds' = refunds + 1
     /\ pay' = IF full THEN "refunded" ELSE "partially_refunded"
-    /\ UNCHANGED <<status, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, status, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals, lockHolder,
                    proofTxn, pcW, pcC, snap, pcR, prevR, pcF, pcP, ghost>>
 
@@ -594,7 +635,7 @@ ProofApprovalStarts(p) ==
     /\ pcP[p] = "idle"
     \* The approval's unlocked pre-check: a cancelled or voided order is refused.
     /\ pcP' = [pcP EXCEPT ![p] = IF status = "cancelled" \/ pay = "voided" THEN "done" ELSE "lock"]
-    /\ UNCHANGED <<status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals, lockHolder,
                    proofTxn, refunds, pcW, pcC, snap, pcR, prevR, pcF, ghost>>
 
@@ -610,7 +651,7 @@ ProofApprovalLock(p) ==
                                          !.repaidAfterRefund = @ \/ pay \in {"partially_refunded", "refunded"}]
           ELSE UNCHANGED <<pay, status, proofTxn, paidEvents, ghost>>
     /\ pcP' = [pcP EXCEPT ![p] = "done"]
-    /\ UNCHANGED <<ref, remote, txn, disputes, acked, cancelEvents, stockReleases, discountHeld,
+    /\ UNCHANGED <<ask, ref, remote, txn, disputes, acked, cancelEvents, stockReleases, discountHeld,
                    couponUse, couponReleases, parcel, withdrawals, lockHolder, refunds, pcW, pcC, snap, pcR, prevR, pcF>>
 
 -----------------------------------------------------------------------------
@@ -619,13 +660,14 @@ ProofApprovalLock(p) ==
 
 \* A provider cancels a booked parcel while its order stays open (Biteship
 \* "rejected" / "courier not found", a cancel in KiriminAja's dashboard): its
-\* webhook or the tracking sync saves the parcel cancelled.
+\* webhook or the tracking sync saves the parcel cancelled. Both find it by its
+\* order number (external_reference), so never before that is saved.
 ProviderWithdrawsOpenParcel ==
-    /\ status # "cancelled"
+    /\ status # "cancelled" /\ parcel.extRef
     /\ parcel.booking \in {"stored", "picked"} /\ ~parcel.cancelled
     /\ parcel' = [parcel EXCEPT !.booking = "cancelled", !.cancelled = TRUE]
     /\ withdrawals' = Withdrawn(parcel')
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases,
                    lockHolder, pcW, pcC, snap, pcR, prevR, pcF, ghost>>
 
@@ -639,7 +681,7 @@ WithdrawnParcelReturnsStock ==
                            /\ parcel.cancelled
                            /\ ~(WithdrawLocksOrder /\ stockReleases > 0)
                            THEN stockReleases + 1 ELSE stockReleases
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    discountHeld, couponUse, couponReleases, parcel,
                    lockHolder, pcW, pcC, snap, pcR, prevR, pcF, ghost>>
 
@@ -658,7 +700,7 @@ FulfilStarts ==
     /\ pcF = "idle"
     /\ paidEvents > 0
     /\ pcF' = IF pay = "paid" /\ Bookable THEN "storecheck" ELSE "done"
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, pcW, pcC, snap, pcR, prevR, ghost>>
 
@@ -666,7 +708,7 @@ FulfilStarts ==
 FulfilStoreCheck ==
     /\ pcF = "storecheck"
     /\ pcF' = IF Bookable \/ ~FulfilRechecksOrder THEN "store" ELSE "done"
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, pcW, pcC, snap, pcR, prevR, ghost>>
 
@@ -675,24 +717,25 @@ FulfilStores ==
     /\ pcF = "store"
     /\ parcel' = [parcel EXCEPT !.booking = "stored"]
     /\ pcF' = "storepersist"
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases,
                    lockHolder, withdrawals, pcW, pcC, snap, pcR, prevR, ghost>>
 
-\* Lines 220-227: order_no saved (the shipment's external reference).
+\* Lines 220-227: order_no saved (the shipment's external reference). On a
+\* parcel the cancel closed meanwhile, OrderShipment::save opens it again.
 FulfilStorePersists ==
     /\ pcF = "storepersist"
-    /\ parcel' = [parcel EXCEPT !.extRef = TRUE]
+    /\ parcel' = [parcel EXCEPT !.extRef = TRUE, !.cancelled = @ /\ ~LandedBookingReopens]
     /\ pcF' = "pickupcheck"
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases,
                    lockHolder, withdrawals, pcW, pcC, snap, pcR, prevR, ghost>>
 
 \* assertEligible before Request Pickup (line 254).
 FulfilPickupCheck ==
     /\ pcF = "pickupcheck"
-    /\ pcF' = IF Bookable \/ ~FulfilRechecksOrder THEN "pickup" ELSE "withdraw"
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ pcF' = IF Bookable \/ ~FulfilRechecksOrder THEN "pickup" ELSE "done"
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, pcW, pcC, snap, pcR, prevR, ghost>>
 
@@ -702,9 +745,9 @@ FulfilPickup ==
     /\ IF parcel.booking = "stored"
           THEN /\ parcel' = [parcel EXCEPT !.booking = "picked"]
                /\ pcF' = "pickuppersist"
-          ELSE /\ pcF' = "withdraw"
+          ELSE /\ pcF' = "done"
                /\ UNCHANGED parcel
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases,
                    lockHolder, withdrawals, pcW, pcC, snap, pcR, prevR, ghost>>
 
@@ -716,24 +759,10 @@ FulfilPickupPersists ==
     /\ parcel' = IF PickupSaveKeepsCancel /\ parcel.cancelled
                     THEN parcel
                     ELSE [parcel EXCEPT !.awb = TRUE, !.cancelled = FALSE, !.withdrawn = FALSE]
-    /\ pcF' = "withdraw"
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+    /\ pcF' = "done"
+    /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases,
                    lockHolder, withdrawals, pcW, pcC, snap, pcR, prevR, ghost>>
-
-\* ShipmentFulfillment::withdrawLateBooking, once the fulfilment lock is free,
-\* and the CancelShipmentBooking job it dispatches: a booking that landed after
-\* the cancel had recorded that there was none is withdrawn here, by nobody else.
-FulfilWithdrawsLateBooking ==
-    /\ pcF = "withdraw"
-    /\ parcel' = IF /\ LateBookingIsWithdrawn /\ parcel.extRef
-                       /\ IF OnePartyWithdraws THEN parcel.noBooking ELSE status = "cancelled"
-                    THEN AskProvider(parcel) ELSE parcel
-    /\ withdrawals' = Withdrawn(parcel')
-    /\ pcF' = "done"
-    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
-                   stockReleases, discountHeld, couponUse, couponReleases,
-                   lockHolder, pcW, pcC, snap, pcR, prevR, ghost>>
 
 -----------------------------------------------------------------------------
 
@@ -745,6 +774,7 @@ Settled ==
     /\ pcF \in {"idle", "done"}
     /\ cancelEvents = 0
     /\ withdrawals = 0
+    /\ ~ask.inFlight /\ ~ask.queued
 
 \* Nothing is running: a valid place to stop, not a deadlock.
 Finished == Settled /\ UNCHANGED vars
@@ -759,12 +789,12 @@ Next ==
           \/ CancelTakesLock(a) \/ CancelReconciles(a) \/ CancelReconcileLock(a)
           \/ CancelRefresh(a) \/ CancelLocal(a)
           \/ CancelFailsTxns(a) \/ CancelEnds(a)
-    \/ OrderCancelledListeners
+    \/ OrderCancelledListeners \/ WithdrawalConfirmed \/ QueuedWithdrawal \/ StaffRepeatCancel
     \/ ProviderWithdrawsOpenParcel \/ WithdrawnParcelReturnsStock
     \/ RetryStarts \/ RetryRetrievesPrev \/ RetryReconcileLock \/ RetryMarksFailed
     \/ RetryCreatesCharge \/ RetryPersists \/ RetryEnds
     \/ FulfilStarts \/ FulfilStoreCheck \/ FulfilStores \/ FulfilStorePersists
-    \/ FulfilPickupCheck \/ FulfilPickup \/ FulfilPickupPersists \/ FulfilWithdrawsLateBooking
+    \/ FulfilPickupCheck \/ FulfilPickup \/ FulfilPickupPersists
     \/ StaffRefunds(FALSE) \/ StaffRefunds(TRUE)
     \/ \E p \in Proofs : ProofApprovalStarts(p) \/ ProofApprovalLock(p)
     \/ Finished
@@ -822,15 +852,17 @@ WithdrawnStockComesBack == (Settled /\ status = "cancelled" /\ parcel.cancelled)
 \* keeps its stock for the order (it may be booked again and ship).
 StockBackOnlyWhenCancelled == stockReleases > 0 => status = "cancelled"
 
-\* CancelShipmentsOnOrderCancelled + ShipmentFulfillment::run: once a cancel has
+\* CancelShipmentsOnOrderCancelled + CancelShipmentBooking: once a cancel has
 \* played out, Komerce holds no live booking of the cancelled order's parcel ...
 NoBookingLeftBehind == (Settled /\ status = "cancelled") => parcel.booking \notin {"stored", "picked"}
 
 \* ... it was asked to withdraw it once (it refuses a second request) ...
-BookingWithdrawnOnce == parcel.asked <= 1
+BookingWithdrawnOnce == ask.sent <= 1
 
-\* ... and the parcel still reads as cancelled.
-WithdrawnParcelStaysCancelled == (Settled /\ parcel.booking = "cancelled") => parcel.cancelled
+\* ... and a parcel reads as cancelled when, and only when, Komerce holds nothing for it.
+ParcelSaysWhoHoldsIt ==
+    /\ (Settled /\ parcel.booking = "cancelled") => parcel.cancelled
+    /\ parcel.cancelled => ~(parcel.extRef /\ parcel.booking \in {"stored", "picked"})
 
 \* ReleaseDiscountOnOrderCancelled.php:15-29: an unpaid cancelled order gives
 \* its coupon use back once; a paid order keeps it.

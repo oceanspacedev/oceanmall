@@ -279,29 +279,29 @@ final class KomerceDeliveryFulfillment
         $labelResponse = $awb !== '' ? $this->printOfficialLabel($delivery, $deliveryOrderNo) : null;
         $status = $awb !== '' ? 'labeled' : 'pending';
 
-        // The order may have been cancelled, and this booking withdrawn, while
-        // Komerce answered: a withdrawn parcel stays withdrawn.
-        $recorded = DB::transaction(function () use ($shipment, $deliveryOrderId, $deliveryOrderNo, $awb, $trackingNumber, $status, $storeResponse, $pickupResponse, $labelResponse): bool {
+        $answer = [
+            'awb' => $trackingNumber,
+            'tracking_number' => $trackingNumber,
+            'status' => $status,
+            'metadata' => $this->metadataAfterPickup(
+                $shipment,
+                $deliveryOrderId,
+                $deliveryOrderNo,
+                $awb,
+                $storeResponse,
+                $pickupResponse,
+                $labelResponse,
+            ),
+        ];
+
+        // Komerce may have cancelled the delivery while it answered (webhook,
+        // its dashboard): a withdrawn parcel stays withdrawn.
+        $recorded = DB::transaction(static function () use ($shipment, $answer): bool {
             $stored = $shipment->holdStored();
 
-            if (! $stored instanceof OrderShipment || strtolower((string) $stored->status) === NormalizeShipmentStatus::CANCELLED) {
-                return false;
-            }
-
-            return $stored->forceFill([
-                'awb' => $trackingNumber,
-                'tracking_number' => $trackingNumber,
-                'status' => $status,
-                'metadata' => $this->metadataAfterPickup(
-                    $stored,
-                    $deliveryOrderId,
-                    $deliveryOrderNo,
-                    $awb,
-                    $storeResponse,
-                    $pickupResponse,
-                    $labelResponse,
-                ),
-            ])->save();
+            return $stored instanceof OrderShipment
+                && strtolower((string) $stored->status) !== NormalizeShipmentStatus::CANCELLED
+                && $shipment->forceFill($answer)->save();
         });
 
         if (! $recorded) {

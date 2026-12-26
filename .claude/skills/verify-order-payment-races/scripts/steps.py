@@ -25,6 +25,9 @@ ACTIONS = {
     "CancelFailsTxns": "{a}: marks the order's pending Komerce transactions failed",
     "CancelEnds": "{a}: done",
     "OrderCancelledListeners": "the OrderCancelled listeners run (coupon release, provider shipment cancel)",
+    "WithdrawalConfirmed": "Komerce confirms the cancel request; the parcel is saved cancelled",
+    "QueuedWithdrawal": "CancelShipmentBooking finds the parcel free, reads it again and asks Komerce (or finds nothing to withdraw)",
+    "StaffRepeatCancel": "staff press cancel again on the cancelled order (OrderCancelled fires again)",
     "ProviderWithdrawsOpenParcel": "the provider cancels the booked parcel while the order is open (webhook / tracking saves it cancelled)",
     "WithdrawnParcelReturnsStock": "ReturnWithdrawnParcelStock locks the order and gives the withdrawn parcel's units back (or finds nothing to do)",
     "RetryStarts": "the customer presses \"pay again\": RetryOrderPayment finds the order open",
@@ -41,11 +44,10 @@ ACTIONS = {
     "FulfilPickupCheck": "fulfilment checks again before the pickup request",
     "FulfilPickup": "Komerce books the courier pickup",
     "FulfilPickupPersists": "fulfilment saves the AWB and labels the parcel, unless it was cancelled meanwhile",
-    "FulfilWithdrawsLateBooking": "fulfilment ends; a booking the cancel had not found is withdrawn (or there is none)",
 }
 
 SHOWN = ["status", "pay", "ref", "remote", "txn", "disputes", "acked", "paidEvents",
-         "stockReleases", "couponReleases", "parcel", "withdrawals"]
+         "stockReleases", "couponReleases", "parcel", "ask", "withdrawals"]
 
 
 def _vars(block: str) -> dict[str, str]:

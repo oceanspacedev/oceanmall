@@ -28,7 +28,7 @@ final class OrderShipment extends Model
      */
     public function save(array $options = []): bool
     {
-        if (! $this->exists || ! $this->isDirty(['status', 'metadata'])) {
+        if (! $this->exists || ! $this->isDirty(['status', 'metadata', 'external_reference'])) {
             return parent::save($options);
         }
 
@@ -43,17 +43,26 @@ final class OrderShipment extends Model
                 ParcelHandover::withCourier($stored) => [ShipmentMetadata::CANCELLED_AFTER_PICKUP_AT => $now],
                 default => [],
             };
-            $metadata = [
-                ...array_diff_key((array) ($this->isDirty('metadata') ? $this->metadata : $stored->metadata), $keys),
-                ...$marks,
-                ...array_intersect_key((array) $stored->metadata, [ShipmentMetadata::CANCEL_FOUND_NO_BOOKING_AT => true]),
-            ];
+            $metadata = [...array_diff_key((array) ($this->isDirty('metadata') ? $this->metadata : $stored->metadata), $keys), ...$marks];
 
             if ($this->isDirty('metadata') || $metadata != (array) $stored->metadata) {
                 $this->metadata = $metadata;
             }
 
-            return parent::save($options);
+            $saved = parent::save($options);
+
+            // Its provider answered a booking after the parcel was closed: a
+            // provider holds it now, so it is open until that provider lets go.
+            if (self::cancelled($stored->status) && ShipmentMetadata::externalReference($stored) === null) {
+                $landed = $this->holdStored();
+
+                if ($landed instanceof self && self::cancelled($landed->status) && ShipmentMetadata::externalReference($landed) !== null) {
+                    $landed->forceFill(['status' => NormalizeShipmentStatus::PENDING])->save();
+                    $this->setRawAttributes($landed->getAttributes(), true);
+                }
+            }
+
+            return $saved;
         });
     }
 
@@ -74,30 +83,6 @@ final class OrderShipment extends Model
             }
 
             $stored->forceFill(['status' => NormalizeShipmentStatus::CANCELLED])->save();
-        });
-    }
-
-    /**
-     * The cancel of its order found no booking to withdraw; false when there
-     * is one. The row's lock settles who withdraws a booking that is on its
-     * way: one that landed before this, the cancel; one that lands later, the
-     * process that asked for it (ShipmentFulfillment::run()). Never both.
-     */
-    public function recordNoBookingToWithdraw(): bool
-    {
-        return $this->getConnection()->transaction(function (): bool {
-            $stored = $this->holdStored();
-
-            if (! $stored instanceof self || $stored->isBooked()) {
-                return false;
-            }
-
-            $stored->forceFill(['metadata' => [
-                ...(array) $stored->metadata,
-                ShipmentMetadata::CANCEL_FOUND_NO_BOOKING_AT => now()->toIso8601String(),
-            ]])->save();
-
-            return true;
         });
     }
 

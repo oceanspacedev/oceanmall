@@ -135,6 +135,13 @@ final class KomerceOrderShipping extends Component
                 }
 
                 $shipment->refresh();
+
+                if ($outcome === ShipmentFulfillment::SKIPPED) {
+                    $lastError = ShipmentFulfillment::blockedReason($shipment->load('order'));
+
+                    continue;
+                }
+
                 if (filled($shipment->awb) || filled($shipment->tracking_number)) {
                     $issuedCount++;
                 } else {

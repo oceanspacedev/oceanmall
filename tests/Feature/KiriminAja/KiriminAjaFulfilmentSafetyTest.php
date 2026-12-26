@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace Tests\Feature\KiriminAja;
 
 use App\Actions\Orders\CancelOrderWithProviders;
+use App\Jobs\CancelShipmentBooking;
 use App\Jobs\FulfillOrderShipment;
 use App\Models\OrderNote;
+use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Shipping\ShippingCapabilities;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
@@ -76,20 +79,11 @@ final class KiriminAjaFulfilmentSafetyTest extends TestCase
     /** KiriminAja books and calls the courier in one request, so its answer may come after the cancel. */
     public function test_a_booking_answered_after_the_order_was_cancelled_is_withdrawn(): void
     {
-        $this->configureKiriminAja();
-        $this->fakeKiriminAja(awb: 'JNE0009', duringPickup: function () use (&$order): void {
-            resolve(CancelOrderWithProviders::class)->handle(Order::query()->findOrFail($order->id));
-        });
-        [$order, $shipment] = $this->paidShipment([], ['shipping_status' => ShippingStatus::Unfulfilled]);
-        $product = Product::query()->findOrFail($shipment->lines->sole()->purchasable_id);
-        $product->mutateStock($shipment->inventory_id, 5);
-        $product->decreaseStock($shipment->inventory_id, 2, 0, 'order_reserved', null, null, $order);
-
-        (new FulfillOrderShipment((int) $shipment->id))->handle(resolve(ShippingCapabilities::class));
+        [$order, $shipment, $product] = $this->cancelledWhileBooking('JNE0009');
 
         $this->assertSame(1, $this->sent('request_pickup'));
         $this->assertSame(1, $this->sent('cancel_shipment'));
-        $this->assertStringContainsString('booking paket JNE0009 tepat saat pesanan ini dibatalkan', OrderNote::query()->where('order_id', $order->id)->pluck('body')->join("\n"));
+        $this->assertStringContainsString('Stok paket resi JNE0009 sudah kembali, tetapi bookingnya masih ada di penyedia pengiriman.', $this->notes($order), 'KiriminAja voids within 48 hours.');
 
         $shipment->refresh()->forceFill(['status' => 'cancelled'])->save();
         $this->assertSame(5, $product->stockInventory($shipment->inventory_id), 'back once');
@@ -98,22 +92,43 @@ final class KiriminAjaFulfilmentSafetyTest extends TestCase
     /** KiriminAja cancels by AWB only: without one, only staff can withdraw the pickup in its dashboard. */
     public function test_a_late_booking_the_app_cannot_withdraw_sends_staff_to_the_dashboard(): void
     {
-        $this->configureKiriminAja();
-        $this->fakeKiriminAja(duringPickup: function () use (&$order): void {
-            resolve(CancelOrderWithProviders::class)->handle(Order::query()->findOrFail($order->id));
-        });
-        [$order, $shipment] = $this->paidShipment([], ['shipping_status' => ShippingStatus::Unfulfilled]);
-
-        (new FulfillOrderShipment((int) $shipment->id))->handle(resolve(ShippingCapabilities::class));
+        [$order, $shipment, $product] = $this->cancelledWhileBooking(null);
 
         $this->assertSame(0, $this->sent('cancel_shipment'));
-        $this->assertContains(
-            'Penyedia pengiriman menerima booking paket '.$shipment->refresh()->external_reference.' tepat saat pesanan ini dibatalkan. Pastikan di dasbor penyedia bahwa booking itu sudah batal, dan jangan serahkan paketnya ke kurir.',
-            OrderNote::query()->where('order_id', $order->id)->pluck('body')->all(),
-        );
+        $this->assertStringContainsString('Stok paket resi '.$shipment->refresh()->external_reference.' sudah kembali, tetapi bookingnya masih ada di penyedia pengiriman. Pastikan di dasbor penyedia bahwa booking itu batal, dan jangan serahkan paketnya ke kurir.', $this->notes($order));
+        $this->assertSame(5, $product->stockInventory($shipment->inventory_id));
     }
 
     // ---- Fixtures --------------------------------------------------------------
+
+    /**
+     * Staff cancel the paid order while KiriminAja answers the pickup request;
+     * the queue withdraws the booking after it.
+     *
+     * @return array{0: Order, 1: OrderShipment, 2: Product}
+     */
+    private function cancelledWhileBooking(?string $awb): array
+    {
+        $this->configureKiriminAja();
+        Queue::fake([CancelShipmentBooking::class]);
+        $this->fakeKiriminAja($awb, static function () use (&$order): void {
+            resolve(CancelOrderWithProviders::class)->handle($order->fresh());
+        });
+        [$order, $shipment] = $this->paidShipment([], ['shipping_status' => ShippingStatus::Unfulfilled]);
+        $product = Product::query()->findOrFail($shipment->lines->sole()->purchasable_id);
+        $product->mutateStock($shipment->inventory_id, 5);
+        $product->decreaseStock($shipment->inventory_id, 2, 0, 'order_reserved', null, null, $order);
+
+        (new FulfillOrderShipment((int) $shipment->id))->handle(resolve(ShippingCapabilities::class));
+        $this->app->call([Queue::pushed(CancelShipmentBooking::class)->sole(), 'handle']);
+
+        return [$order, $shipment, $product];
+    }
+
+    private function notes(Order $order): string
+    {
+        return OrderNote::query()->where('order_id', $order->id)->pluck('body')->join("\n");
+    }
 
     private function fakeKiriminAja(?string $awb = null, ?Closure $duringPickup = null): void
     {

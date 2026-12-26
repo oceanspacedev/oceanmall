@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Tests\Feature\Komerce;
 
 use App\Actions\Orders\CancelOrderWithProviders;
+use App\Integrations\Komerce\Livewire\KomerceOrderShipping;
 use App\Integrations\Komerce\Services\KomerceDeliveryFulfillment;
+use App\Jobs\CancelShipmentBooking;
 use App\Jobs\FulfillOrderShipment;
 use App\Models\OrderNote;
 use App\Models\OrderShipment;
+use App\Models\Product;
+use App\Models\User;
 use App\Shipping\InventoryOrigins;
 use App\Shipping\ShipmentFulfillment;
 use App\Shipping\ShipmentMetadata;
@@ -20,7 +24,10 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event as EventFacade;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Livewire\Livewire;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
@@ -340,52 +347,134 @@ final class KomerceFulfilmentSafetyTest extends TestCase
 
     public function test_order_cancelled_during_the_store_order_round_trip_gets_no_pickup(): void
     {
-        $this->configureKomerce();
-        $this->fakeKomerceDelivery();
-        [$order, $shipment] = $this->komerceShipment();
-        $lockFree = null;
-
-        $this->duringStore = static function () use ($order): void {
-            resolve(CancelOrderWithProviders::class)->handle(Order::query()->findOrFail($order->id));
-        };
-        $this->duringCancel = static function () use ($shipment, &$lockFree): void {
-            $lock = Cache::lock(ShipmentFulfillment::lockKey((int) $shipment->id), 5);
-            $lockFree = $lock->get();
-            $lock->release();
-        };
-
-        (new FulfillOrderShipment((int) $shipment->id))->handle(resolve(ShippingCapabilities::class));
+        [$order, $shipment, $product] = $this->cancelledWhileBooking('duringStore');
 
         $this->assertSame(1, $this->storeCalls);
         $this->assertSame(0, $this->sent('/pickup/request'), 'The pickup is re-checked right before it is requested.');
-        $this->assertSame(1, $this->sent('/orders/cancel'), 'The cancel found no booking to withdraw: it is withdrawn once it landed.');
-        $this->assertTrue($lockFree, 'The booking is over before it is withdrawn.');
-        $this->assertNull($shipment->refresh()->awb);
-        $this->assertSame('cancelled', $shipment->status);
-        $this->assertNotNull(data_get($shipment->metadata, 'komerce.cancelled_at'));
-        $this->assertCount(1, $this->lateBookingNotes($order));
+        $this->assertSame(0, $this->sent('/orders/cancel'), 'A parcel is not withdrawn while it is being booked.');
+        $this->assertSame(['pending', 'RO-1'], [$shipment->refresh()->status, $shipment->external_reference], 'Komerce holds it: it is open again.');
+
+        $this->runQueuedCancels();
+
+        $this->assertSame(1, $this->sent('/orders/cancel'));
+        $this->assertSame('cancelled', $shipment->refresh()->status);
+        $this->assertSame(5, $product->stockInventory($shipment->inventory_id), 'back once');
+        $this->assertStringNotContainsString('dasbor', $this->notes($order));
     }
 
-    /** The cancel found the booking and withdrew it: the pickup answer that comes after it changes nothing. */
-    public function test_order_cancelled_during_the_pickup_request_is_withdrawn_once_and_stays_withdrawn(): void
+    public function test_order_cancelled_during_the_pickup_request_is_withdrawn_once(): void
+    {
+        [$order, $shipment, $product] = $this->cancelledWhileBooking('duringPickup');
+
+        $this->assertSame(0, $this->sent('/orders/cancel'));
+        $this->assertSame(['labeled', 'AWB-RO-1'], [$shipment->refresh()->status, $shipment->awb]);
+        $this->assertSame(3, $product->stockInventory($shipment->inventory_id), 'Komerce still holds the parcel.');
+
+        $this->runQueuedCancels();
+
+        $this->assertSame(1, $this->sent('/orders/cancel'), 'Komerce refuses a second cancel of one delivery.');
+        $this->assertSame('cancelled', $shipment->refresh()->status);
+        $this->assertSame(5, $product->stockInventory($shipment->inventory_id), 'back once');
+        $this->assertStringContainsString('kembali ke', $this->notes($order));
+    }
+
+    /** A booking job retried while Komerce answers the withdrawal starts no other one. */
+    public function test_a_booking_retried_after_the_cancel_asks_for_no_second_withdrawal(): void
+    {
+        [, $shipment] = $this->cancelledWhileBooking('duringStore');
+
+        $this->assertSame(ShipmentFulfillment::SKIPPED, $this->book($shipment));
+        $this->duringCancel = function () use ($shipment): void {
+            $this->duringCancel = null;
+            $this->book($shipment);
+            $this->app->call([Queue::pushed(CancelShipmentBooking::class)->last(), 'handle']);
+        };
+        $this->runQueuedCancels();
+
+        $this->assertSame(1, $this->sent('/orders/cancel'));
+    }
+
+    public function test_staff_repeating_the_cancel_while_komerce_answers_send_no_second_request(): void
+    {
+        [$order] = $this->cancelledWhileBooking('duringStore');
+        $this->duringCancel = function () use ($order): void {
+            $this->duringCancel = null;
+            resolve(CancelOrderWithProviders::class)->handle($order->fresh());
+        };
+
+        $this->runQueuedCancels();
+
+        $this->assertSame(1, $this->sent('/orders/cancel'));
+    }
+
+    public function test_a_late_booking_whose_driver_is_switched_off_sends_staff_to_the_dashboard(): void
+    {
+        [$order, $shipment] = $this->cancelledWhileBooking('duringStore');
+        config()->set('shopper.shipping.drivers.komerce.enabled', false);
+
+        $this->runQueuedCancels();
+
+        $this->assertSame(0, $this->sent('/orders/cancel'));
+        $this->assertSame('pending', $shipment->refresh()->status);
+        $this->assertStringContainsString('Stok paket resi RO-1 sudah kembali, tetapi bookingnya masih ada di penyedia pengiriman.', $this->notes($order));
+    }
+
+    /** Komerce's own cancel (its webhook or dashboard) while it still answers the pickup request. */
+    public function test_a_pickup_answer_does_not_reopen_a_delivery_komerce_cancelled_meanwhile(): void
     {
         $this->configureKomerce();
         $this->fakeKomerceDelivery();
-        [$order, $shipment] = $this->komerceShipment();
+        [, $shipment] = $this->komerceShipment();
+        $this->duringPickup = static fn (): bool => OrderShipment::query()->findOrFail($shipment->id)->forceFill(['status' => 'cancelled'])->save();
 
-        $this->duringPickup = static function () use ($order): void {
-            resolve(CancelOrderWithProviders::class)->handle(Order::query()->findOrFail($order->id));
-        };
+        $this->assertSame(ShipmentFulfillment::SKIPPED, $this->book($shipment));
 
-        (new FulfillOrderShipment((int) $shipment->id))->handle(resolve(ShippingCapabilities::class));
-
-        $this->assertSame(1, $this->sent('/pickup/request'));
-        $this->assertSame(1, $this->sent('/orders/cancel'), 'Komerce refuses a second cancel of one delivery.');
-        $this->assertSame('cancelled', $shipment->refresh()->status);
-        $this->assertNull($shipment->awb);
-        $this->assertNotNull(data_get($shipment->metadata, 'komerce.cancelled_at'));
+        $this->assertSame(['cancelled', null], [$shipment->refresh()->status, $shipment->awb]);
         $this->assertNull(ShipmentMetadata::fulfillmentError($shipment));
-        $this->assertSame([], $this->lateBookingNotes($order));
+    }
+
+    /** The detail Komerce answered without an AWB is older than the one a tracking sync stored meanwhile. */
+    public function test_a_late_answer_without_awb_keeps_the_awb_and_status_stored_meanwhile(): void
+    {
+        $this->configureKomerce();
+        [, $shipment] = $this->komerceShipment();
+        Http::fake(function (Request $request) use ($shipment) {
+            if (str_contains($request->url(), '/orders/store')) {
+                return Http::response($this->storeOk('RO-1'));
+            }
+
+            if (str_contains($request->url(), '/pickup/request')) {
+                return Http::response($this->pickupOk('RO-1', ''));
+            }
+
+            if (! str_contains($request->url(), '/orders/detail')) {
+                return Http::response(null, 404);
+            }
+
+            OrderShipment::query()->findOrFail($shipment->id)->forceFill(['status' => 'in_transit', 'awb' => 'AWB-LIVE', 'tracking_number' => 'AWB-LIVE'])->save();
+
+            return Http::response(['meta' => ['status' => 'success'], 'data' => ['order_no' => 'RO-1', 'order_status' => 'Diajukan', 'awb' => null]]);
+        });
+
+        $this->assertSame(ShipmentFulfillment::BOOKED, $this->book($shipment));
+
+        $this->assertSame(['in_transit', 'AWB-LIVE'], [$shipment->refresh()->status, $shipment->awb]);
+    }
+
+    public function test_staff_read_that_a_parcel_cancelled_meanwhile_was_not_booked(): void
+    {
+        $this->configureKomerce();
+        $this->fakeKomerceDelivery();
+        Queue::fake([CancelShipmentBooking::class]);
+        [$order] = $this->komerceShipment();
+        $this->duringStore = static fn (): Order => resolve(CancelOrderWithProviders::class)->handle($order->fresh());
+        Gate::before(static fn (): bool => true);
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(KomerceOrderShipping::class, ['order' => $order])
+            ->call('processDeliveryOrder')
+            ->assertSet('successMessage', null)
+            ->assertSet('overrideError', 'Gagal pickup/resi Komerce: Pesanan sudah dibatalkan, selesai, atau diarsipkan; pengiriman tidak dipesan ke kurir.');
     }
 
     public function test_store_order_on_a_real_refused_connection_is_retried_and_not_held(): void
@@ -462,10 +551,46 @@ final class KomerceFulfilmentSafetyTest extends TestCase
         });
     }
 
-    /** @return list<string> */
-    private function lateBookingNotes(Order $order): array
+    /**
+     * Staff cancel the paid order while Komerce answers one of the two booking
+     * requests, and the booking runs on.
+     *
+     * @return array{0: Order, 1: OrderShipment, 2: Product}
+     */
+    private function cancelledWhileBooking(string $moment): array
     {
-        return OrderNote::query()->where('order_id', $order->id)->where('body', 'like', '%tepat saat pesanan ini dibatalkan%')->pluck('body')->all();
+        $this->configureKomerce();
+        $this->fakeKomerceDelivery();
+        Queue::fake([CancelShipmentBooking::class]);
+        [$order, $shipment] = $this->komerceShipment();
+        $product = Product::query()->findOrFail($shipment->lines->sole()->purchasable_id);
+        $product->mutateStock($shipment->inventory_id, 5);
+        $product->decreaseStock($shipment->inventory_id, 2, 0, 'order_reserved', null, null, $order);
+        $this->{$moment} = static fn (): Order => resolve(CancelOrderWithProviders::class)->handle($order->fresh());
+
+        $this->book($shipment);
+
+        return [$order, $shipment, $product];
+    }
+
+    private function book(OrderShipment $shipment): string
+    {
+        return (new FulfillOrderShipment((int) $shipment->id))->handle(resolve(ShippingCapabilities::class));
+    }
+
+    /** Every withdrawal queued so far, and those queued while they run. */
+    private function runQueuedCancels(): void
+    {
+        for ($i = 0; $i < Queue::pushed(CancelShipmentBooking::class)->count(); $i++) {
+            $this->app->call([Queue::pushed(CancelShipmentBooking::class)->values()[$i], 'handle']);
+        }
+
+        $this->assertGreaterThan(0, $i);
+    }
+
+    private function notes(Order $order): string
+    {
+        return OrderNote::query()->where('order_id', $order->id)->pluck('body')->join("\n");
     }
 
     /**

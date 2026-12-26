@@ -6,7 +6,6 @@ expiry-skips-eligibility	ExpiryChecksEligibility	payment_api	ExpiryOnlyWhileAwai
 no-row-lock-in-cancel	CancelLocksOrder,CancelHoldsPaymentLock	payment_api	StockReleasedOnce	two cancels both give the stock back
 coupon-release-ignores-paid	CouponReleaseChecksPaid	payment_api	PaidOrderKeepsCoupon	cancelling a paid order gives its coupon use back
 coupon-released-twice	CouponReleaseOnce	payment_api	CouponReleasedOnce	a repeated OrderCancelled gives the coupon use back again
-fulfil-without-recheck	FulfilRechecksOrder,LateBookingIsWithdrawn	payment_api	CancelledGoodsNeverShip	the courier is booked for an order cancelled meanwhile (the late withdrawal behind the re-check is off too: it would undo that booking)
 retry-next-to-payable-charge	RetryRefusesPayableCharge	payment_api	OnePayableCharge	pay again opens a second charge while the first can still be paid
 cancel-without-payment-lock	CancelHoldsPaymentLock	payment_api	NoChargeForClosedOrder	D-L6-01: pay again opens a charge on an order cancelled meanwhile
 retry-without-payment-lock	RetryHoldsPaymentLock	payment_api	NoChargeForClosedOrder	D-L6-01 from the retry side
@@ -22,6 +21,8 @@ withdrawn-parcel-keeps-stock-manual	WithdrawReturnsStock	manual	WithdrawnStockCo
 stale-parcels-not-released	CancelReleasesStaleParcels	payment_api	WithdrawnStockComesBack	a parcel withdrawn while its order was open is never released when the order is cancelled later
 withdrawal-released-twice	WithdrawLocksOrder	payment_api	StockReleasedOnce	the withdrawal of a parcel the cancel already released gives its units back again
 withdrawal-on-open-order	WithdrawChecksCancelled	payment_api	StockBackOnlyWhenCancelled	a parcel withdrawn while its order stays open puts the order's units back on sale
-late-booking-left-behind	LateBookingIsWithdrawn	payment_api	NoBookingLeftBehind	a booking Komerce answers after the cancel looked stays live at Komerce for a cancelled order
-booking-withdrawn-twice	OnePartyWithdraws,PickupSaveKeepsCancel	payment_api	BookingWithdrawnOnce	52ad6352: the cancel withdraws the booking, the pickup answer wipes that, the end of the booking withdraws it again
-pickup-answer-over-cancel	PickupSaveKeepsCancel	payment_api	WithdrawnParcelStaysCancelled	the pickup answer labels a parcel whose booking was withdrawn meanwhile
+fulfil-without-recheck	FulfilRechecksOrder,WithdrawWaitsItsTurn	payment_api	CancelledGoodsNeverShip	the courier is booked for an order cancelled meanwhile (the queued withdrawal behind the re-check is off too: it would undo that booking)
+late-booking-left-behind	WithdrawWaitsItsTurn	payment_api	NoBookingLeftBehind	a booking Komerce answers after the cancel looked stays live at Komerce for a cancelled order
+booking-withdrawn-twice	WithdrawWaitsItsTurn	payment_api	BookingWithdrawnOnce	staff press cancel again while Komerce still answers the first request, and a second one goes out
+pickup-answer-over-cancel	PickupSaveKeepsCancel	payment_api	ParcelSaysWhoHoldsIt	the pickup answer labels a parcel Komerce cancelled meanwhile
+late-booking-on-closed-parcel	LandedBookingReopens	payment_api	ParcelSaysWhoHoldsIt	a booking lands on a parcel the cancel closed, which still reads as cancelled while Komerce holds it

@@ -44,7 +44,9 @@ use Shopper\Core\Models\OrderRefund;
  *
  * Shopper's OrderCancelled is then fired after the transaction; its listener
  * CancelShipmentsOnOrderCancelled cancels every provider shipment whose
- * driver CancelsShipments (the single place that does it).
+ * driver CancelsShipments (the single place that does it). A booked parcel
+ * no courier collected gets its units back once its provider withdrew it
+ * (ReturnWithdrawnParcelStock), not here.
  */
 final readonly class CancelOrderWithProviders
 {

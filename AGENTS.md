@@ -484,7 +484,11 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `cancelled_at` as well. `RecordOrderRefund` takes one transfer reference once per order, except for two
   different returns or a payment dispute. Cancelling an order whose parcel a courier has
   (`ParcelHandover::onTheRoad()`) needs staff to tick that the parcel is lost or recalled; its goods stay
-  out of stock until staff add them back (`PartlyRefundedOrderTest`, `CancelRefundTicketTest`).
+  out of stock until staff add them back (`PartlyRefundedOrderTest`, `CancelRefundTicketTest`). A parcel
+  booked but not collected gets its units back once its provider confirms the cancel, by any driver, retry,
+  webhook or tracking sync (`OrderShipmentObserver::updated` → `ReturnWithdrawnParcelStock`): write a
+  parcel's status with a model save, never a query `update()`, or that confirmation is missed
+  (`WithdrawnParcelStockTest`).
 - **The address book and the open checkout change together.** `cart_checkouts` keeps a copy of the address
   with its `saved_address_id`: edit or delete a saved address only through
   `App\Actions\Account\ChangeSavedAddress` (users → cart, like every address write), or the next order still

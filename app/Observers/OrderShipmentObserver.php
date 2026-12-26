@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Observers;
 
 use App\Actions\Shipping\DispatchShipmentFulfillment;
+use App\Actions\Stock\ReturnWithdrawnParcelStock;
 use App\Models\OrderShipment;
+use App\Shipping\ParcelHandover;
 use App\Support\OrderPaymentType;
 use Illuminate\Support\Facades\DB;
 use Shopper\Core\Enum\PaymentStatus;
@@ -15,6 +17,10 @@ use Shopper\Core\Models\Order;
  * A shipment created for an already-paid order (allocation override, lazy
  * EnsureOrderShipments) is handed to its provider straight away. Not one of a
  * partly refunded order: what was refunded may be in it, so staff book it.
+ *
+ * A parcel cancelled before any courier collected it may give its units back
+ * (ReturnWithdrawnParcelStock): every driver, retry, webhook and tracking sync
+ * that cancels a parcel saves it here.
  */
 final class OrderShipmentObserver
 {
@@ -50,6 +56,19 @@ final class OrderShipmentObserver
                 $dispatcher->dispatchOne($shipmentId);
             }
         });
+    }
+
+    public function updated(OrderShipment $shipment): void
+    {
+        if (! ParcelHandover::withdrawnBeforePickup($shipment)) {
+            return;
+        }
+
+        $shipmentId = (int) $shipment->id;
+
+        // In its own transaction, which takes the order row first, once
+        // whatever saved the parcel has committed.
+        DB::afterCommit(static fn () => resolve(ReturnWithdrawnParcelStock::class)->handle($shipmentId));
     }
 
     private static function booksItself(Order $order): bool

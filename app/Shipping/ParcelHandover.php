@@ -62,6 +62,20 @@ final class ParcelHandover
     }
 
     /**
+     * Whether the save that just ran cancelled a parcel no courier had: one
+     * that waited for its courier under a provider booking, or was never
+     * booked. Read in a model "updated" event, which still holds the status
+     * from before the save.
+     */
+    public static function withdrawnBeforePickup(OrderShipment $shipment): bool
+    {
+        return $shipment->wasChanged('status')
+            && strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
+            && in_array(strtolower(trim((string) $shipment->getOriginal('status'))), self::WAITING, true)
+            && (ShipmentMetadata::externalReference($shipment) !== null || trim((string) ($shipment->awb ?: $shipment->tracking_number)) === '');
+    }
+
+    /**
      * Whether a parcel waits for its courier and none has left the store: the
      * order counts as shipped from the resi on. A parcel of a split order that
      * is not booked yet has not left either.
@@ -155,7 +169,8 @@ final class ParcelHandover
 
     /**
      * For a cancel: the live parcels it may close and release locally. A
-     * booked resi stays with its driver (CancelShipmentsOnOrderCancelled), and
+     * booked resi stays with its driver (CancelShipmentsOnOrderCancelled), whose
+     * withdrawal gives its stock back (ReturnWithdrawnParcelStock), and
      * a booked Shopper row counts as gone with every parcel holding a product
      * it carried, so stock is never released twice.
      *
@@ -165,18 +180,30 @@ final class ParcelHandover
      */
     public function releasable(Order $order, Collection $live, Collection $stale): Collection
     {
-        $items = $this->carried($order, $live->concat($stale), self::booked(...));
+        $products = $this->carriedProducts($order, $live->concat($stale));
 
-        if ($items === null) {
+        if ($products === null) {
             return new Collection;
         }
 
-        $products = $order->items->whereIn('id', $items)->map(static fn ($item): string => $item->product_type.':'.$item->product_id)->all();
-
         return self::notCollected($live)
             ->reject(static fn (OrderShipment $shipment): bool => trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== ''
-                || $shipment->loadMissing('lines')->lines->contains(static fn ($line): bool => in_array($line->purchasable_type.':'.$line->purchasable_id, $products, true)))
+                || self::holdsAny($shipment, $products))
             ->values();
+    }
+
+    /**
+     * For a parcel its provider withdrew before a courier came
+     * (withdrawnBeforePickup()): whether its goods are still in the store,
+     * by the rule releasable() applies to a booked Shopper row.
+     *
+     * @param  Collection<int, OrderShipment>  $parcels  every parcel on record
+     */
+    public function stayedInStore(Order $order, OrderShipment $parcel, Collection $parcels): bool
+    {
+        $products = $this->carriedProducts($order, $parcels);
+
+        return $products !== null && ! self::holdsAny($parcel, $products);
     }
 
     /**
@@ -190,6 +217,28 @@ final class ParcelHandover
         $items = $this->carried($order, $stale, self::booked(...));
 
         return $items === null || $items !== [];
+    }
+
+    /**
+     * The products ("type:id") a booked Shopper row carried beyond the
+     * parcels' resis; null when such a row is linked to no item.
+     *
+     * @param  Collection<int, OrderShipment>  $parcels
+     * @return list<string>|null
+     */
+    private function carriedProducts(Order $order, Collection $parcels): ?array
+    {
+        $items = $this->carried($order, $parcels, self::booked(...));
+
+        return $items === null
+            ? null
+            : $order->items->whereIn('id', $items)->map(static fn ($item): string => $item->product_type.':'.$item->product_id)->values()->all();
+    }
+
+    /** @param  list<string>  $products */
+    private static function holdsAny(OrderShipment $shipment, array $products): bool
+    {
+        return $shipment->loadMissing('lines')->lines->contains(static fn ($line): bool => in_array($line->purchasable_type.':'.$line->purchasable_id, $products, true));
     }
 
     /**

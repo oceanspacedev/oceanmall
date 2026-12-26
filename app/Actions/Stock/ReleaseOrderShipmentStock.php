@@ -17,16 +17,19 @@ final class ReleaseOrderShipmentStock
 {
     /**
      * Gives reserved shipment lines back to their warehouses once (either for the
-     * whole order or for a subset of unshipped shipments in split-warehouse orders).
+     * whole order or for the shipments named, in split-warehouse orders). A
+     * shipment named is released even when cancelled: its provider withdrew it
+     * (ReturnWithdrawnParcelStock).
      *
      * @param  iterable<int, OrderShipment>|null  $onlyShipments
+     * @return list<int> the shipments whose lines went back now
      */
-    public function handle(Order $order, ?iterable $onlyShipments = null): void
+    public function handle(Order $order, ?iterable $onlyShipments = null): array
     {
         $metadata = self::metadata($order);
 
         if (self::releasedWholeOrder($metadata)) {
-            return;
+            return [];
         }
 
         $releasedIds = self::releasedShipmentIds($metadata);
@@ -56,14 +59,14 @@ final class ReleaseOrderShipmentStock
                 : $effectiveAllShipments;
         } else {
             $onlyIds = collect($onlyShipments)->pluck('id')->map(static fn ($id): int => (int) $id)->all();
-            $targets = ($activeShipments->isNotEmpty() ? $activeShipments : $effectiveAllShipments)
-                ->whereIn('id', $onlyIds)
-                ->values();
+            $targets = $effectiveAllShipments->whereIn('id', $onlyIds)->values();
         }
 
         if ($targets->isEmpty() && $activeShipments->isNotEmpty()) {
-            return;
+            return [];
         }
+
+        $releasedNow = [];
 
         foreach ($targets as $shipment) {
             if (in_array((int) $shipment->id, $releasedIds, true)) {
@@ -74,19 +77,32 @@ final class ReleaseOrderShipmentStock
                 $this->releaseLine($shipment, $line, $order);
             }
 
-            $releasedIds[] = (int) $shipment->id;
+            $releasedIds[] = $releasedNow[] = (int) $shipment->id;
         }
 
         // Merge into the existing metadata (address snapshot, payment refs):
         // Shopper's Order does not cast it, so it is stored as JSON text.
         $metadata['released_shipment_ids'] = array_values(array_unique($releasedIds));
 
+        // Whole order only once every parcel that holds stock is back: a
+        // cancelled parcel released before does not stand in for a live one.
         $expectedScope = $activeShipments->isNotEmpty() ? $activeShipments : $effectiveAllShipments;
-        if (($onlyShipments === null && $targets->count() === $expectedScope->count()) || count($metadata['released_shipment_ids']) >= $expectedScope->count()) {
+        if (($onlyShipments === null && $targets->count() === $expectedScope->count())
+            || $expectedScope->every(static fn (OrderShipment $shipment): bool => in_array((int) $shipment->id, $metadata['released_shipment_ids'], true))) {
             $metadata['stock_released_at'] = now()->toIso8601String();
         }
 
         $order->forceFill(['metadata' => json_encode($metadata, JSON_THROW_ON_ERROR)])->save();
+
+        return $releasedNow;
+    }
+
+    /** Whether a parcel's lines already went back to its warehouse. */
+    public static function released(Order $order, OrderShipment $shipment): bool
+    {
+        $metadata = self::metadata($order);
+
+        return self::releasedWholeOrder($metadata) || in_array((int) $shipment->id, self::releasedShipmentIds($metadata), true);
     }
 
     /**

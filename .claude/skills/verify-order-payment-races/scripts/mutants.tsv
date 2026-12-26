@@ -17,3 +17,8 @@ refunded-order-repaid	MarkPaidRefusesClosed	manual	RefundedOrderNeverRepaid	a pr
 retry-ignores-refund	RetryRechecksOrder,RetryRefusesPayableCharge	qrisly	NoChargeForClosedOrder	D-L6-03: pay again opens a QR for an order refunded while it ran
 retry-saves-charge-for-closed	RetryPersistRechecksOrder,RetryRefusesPayableCharge	qrisly	NoChargeForClosedOrder	D-L6-03 follow-up (5a3f206): a QR generated while the order was paid and refunded is saved and shown
 refund-inside-retry-gap	StrictTiming=TRUE,RetryRefusesPayableCharge	qrisly	NoChargeForClosedOrder	D-L6-04 without the refusal that closed it: a refund inside pay again's check-to-create gap still gets a new QR
+withdrawn-parcel-keeps-stock	WithdrawReturnsStock	payment_api	WithdrawnStockComesBack	QA 2026-12-26 ISSUE-4: a booked parcel the provider withdrew for a cancelled paid order never gives its units back
+withdrawn-parcel-keeps-stock-manual	WithdrawReturnsStock	manual	WithdrawnStockComesBack	the same for a manual-transfer order (QA orders 121, 122)
+stale-parcels-not-released	CancelReleasesStaleParcels	payment_api	WithdrawnStockComesBack	a parcel withdrawn while its order was open is never released when the order is cancelled later
+withdrawal-released-twice	WithdrawLocksOrder	payment_api	StockReleasedOnce	the withdrawal of a parcel the cancel already released gives its units back again
+withdrawal-on-open-order	WithdrawChecksCancelled	payment_api	StockBackOnlyWhenCancelled	a parcel withdrawn while its order stays open puts the order's units back on sale

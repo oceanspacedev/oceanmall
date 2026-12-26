@@ -25,6 +25,8 @@ ACTIONS = {
     "CancelFailsTxns": "{a}: marks the order's pending Komerce transactions failed",
     "CancelEnds": "{a}: done",
     "OrderCancelledListeners": "the OrderCancelled listeners run (coupon release, provider shipment cancel)",
+    "ProviderWithdrawsOpenParcel": "the provider cancels the booked parcel while the order is open (webhook / tracking saves it cancelled)",
+    "WithdrawnParcelReturnsStock": "ReturnWithdrawnParcelStock locks the order and gives the withdrawn parcel's units back (or finds nothing to do)",
     "RetryStarts": "the customer presses \"pay again\": RetryOrderPayment finds the order open",
     "RetryRetrievesPrev": "the retry reads charge {prev} back from Komerce",
     "RetryReconcileLock": "the retry's reconcile runs MarkOrderPaid for charge {prev}",
@@ -42,7 +44,7 @@ ACTIONS = {
 }
 
 SHOWN = ["status", "pay", "ref", "remote", "txn", "disputes", "acked", "paidEvents",
-         "stockReleases", "couponReleases", "parcel"]
+         "stockReleases", "couponReleases", "parcel", "withdrawals"]
 
 
 def _vars(block: str) -> dict[str, str]:

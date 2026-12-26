@@ -23,6 +23,7 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
+import { streetLine } from '@/lib/checkout-helpers';
 import { confirmAlert } from '@/lib/confirm';
 import { ripple } from '@/lib/ripple';
 import { COLORS } from '@/lib/theme';
@@ -638,7 +639,7 @@ export default function AddressesScreen() {
                 </Text>
               ) : null}
               <Text className="mt-1 text-sm text-muted-foreground">
-                {address.street_address}
+                {streetLine(address)}
                 {'\n'}
                 {address.destination_label ??
                   address.rajaongkir_destination_label ??

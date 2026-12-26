@@ -1097,8 +1097,10 @@ const steps = [
                                     {{ address.last_name }}
                                 </p>
                                 <p class="mt-1 text-xs text-muted-foreground">
-                                    {{ address.street_address }},
-                                    {{ address.city }}
+                                    {{ address.street_address
+                                    }}<template v-if="address.street_address_plus"
+                                        >, {{ address.street_address_plus }}</template
+                                    >, {{ address.city }}
                                     {{ address.postal_code }}
                                 </p>
                                 <p

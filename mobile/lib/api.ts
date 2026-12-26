@@ -881,6 +881,7 @@ export type OrderDetail = OrderSummary & {
     name: string;
     phone?: string | null;
     street_address: string;
+    street_address_plus?: string | null;
     area?: string | null;
   } | null;
   totals?: { subtotal: number; shipping: number; adjustment: number; total: number };

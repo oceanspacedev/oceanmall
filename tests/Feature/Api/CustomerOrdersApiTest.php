@@ -58,6 +58,7 @@ final class CustomerOrdersApiTest extends TestCase
                 'last_name' => 'Santoso',
                 'phone_number' => '0812',
                 'street_address' => 'Jl. Melawai 1',
+                'street_address_plus' => 'Lantai 3',
                 'rajaongkir_destination_label' => 'MELAWAI, KEBAYORAN BARU',
             ],
         ]);
@@ -85,6 +86,7 @@ final class CustomerOrdersApiTest extends TestCase
         $this->getJson('/api/v1/orders/ORD-DETAIL')
             ->assertOk()
             ->assertJsonPath('data.shipping_address.name', 'Budi Santoso')
+            ->assertJsonPath('data.shipping_address.street_address_plus', 'Lantai 3')
             ->assertJsonPath('data.shipping_address.area', 'MELAWAI, KEBAYORAN BARU')
             ->assertJsonPath('data.totals', ['subtotal' => 400000, 'shipping' => 18000, 'adjustment' => 0, 'total' => 418000])
             ->assertJsonPath('data.items.0.name', 'Realme Buds')

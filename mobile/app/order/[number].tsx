@@ -35,6 +35,7 @@ import {
 } from '@/lib/api';
 import { announce } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
+import { streetLine } from '@/lib/checkout-helpers';
 import { confirmAlert } from '@/lib/confirm';
 import { TimeoutError, useNetwork } from '@/lib/network';
 import { HAS_SUPPORT_CHANNEL, sendSupportMessage } from '@/lib/support';
@@ -1127,7 +1128,7 @@ export default function OrderScreen() {
                   ) : null}
                 </Text>
                 <Text className="mt-1 text-sm text-foreground">
-                  {order.shipping_address.street_address}
+                  {streetLine(order.shipping_address)}
                   {order.shipping_address.area ? `, ${order.shipping_address.area}` : ''}
                 </Text>
               </View>

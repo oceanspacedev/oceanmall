@@ -35,7 +35,8 @@ export function SalePrice({
             detail ? (unpriced ? 'text-base' : 'text-2xl') : unpriced ? 'text-xs' : 'text-sm',
             !unpriced && 'text-om-navy'
           )}
-          numberOfLines={1}>
+          numberOfLines={1}
+          adjustsFontSizeToFit={!unpriced}>
           {unpriced ? 'Harga belum tersedia' : formatMoney(price, currency)}
         </Text>
         {off && showPercent ? (
@@ -48,7 +49,8 @@ export function SalePrice({
         <Text
           accessibilityLabel={`Harga sebelum diskon ${formatMoney(compare, currency)}`}
           className={cn('text-muted-foreground line-through', detail ? 'text-sm' : 'text-xs')}
-          numberOfLines={1}>
+          numberOfLines={1}
+          adjustsFontSizeToFit>
           {formatMoney(compare, currency)}
         </Text>
       ) : null}

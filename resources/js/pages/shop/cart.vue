@@ -424,7 +424,7 @@ function confirmClear(): void {
         "
     >
         <Container class="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <div class="min-w-0 flex-1">
+            <div class="flex-auto">
                 <p class="text-xs text-muted-foreground">Total {{ taxLabel }}</p>
                 <p class="text-base font-semibold text-foreground tabular-nums">
                     {{ formatMoney(totalAmount, currency) }}

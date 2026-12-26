@@ -601,6 +601,7 @@ final class OrderController extends Controller
                 'name' => trim($address->first_name.' '.$address->last_name),
                 'phone' => $address->phone,
                 'street_address' => $address->street_address,
+                'street_address_plus' => $address->street_address_plus,
                 'area' => implode(', ', array_filter([$address->city, $address->state, $address->postal_code])),
             ];
         }
@@ -617,6 +618,7 @@ final class OrderController extends Controller
             'name' => trim(($stored['first_name'] ?? '').' '.($stored['last_name'] ?? '')),
             'phone' => $stored['phone_number'] ?? null,
             'street_address' => $stored['street_address'] ?? '',
+            'street_address_plus' => $stored['street_address_plus'] ?? null,
             'area' => AddressDestination::label($stored)
                 ?? implode(', ', array_filter([$stored['city'] ?? null, $stored['state'] ?? null, $stored['postal_code'] ?? null])),
         ];

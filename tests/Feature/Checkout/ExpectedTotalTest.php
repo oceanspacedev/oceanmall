@@ -8,9 +8,12 @@ use App\Actions\Checkout\AttachCartShippingAddress;
 use App\Models\Product;
 use App\Models\User;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Sanctum\Sanctum;
@@ -146,6 +149,35 @@ final class ExpectedTotalTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->post(route('shop.checkout.place-order'), $submit)
             ->assertSessionHasErrors('order');
+    }
+
+    /** Two tabs: the other one's order is written while this submit asks for the rates. */
+    public function test_web_opens_the_order_another_tab_placed_during_this_submit(): void
+    {
+        $product = $this->stockedProduct(100000);
+        $this->actingAs(User::factory()->create())->withSession(['zone_country_code' => 'ID']);
+        $this->post(route('shop.cart.add'), ['product_id' => $product->id, 'quantity' => 1])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-address'), [...$this->address(), 'cart_id' => $this->shownCartId()])->assertSessionHasNoErrors();
+        $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->option->id])->assertSessionHasNoErrors();
+        $revision = $this->checkoutRevision();
+
+        $done = false;
+        Event::listen(QueryExecuted::class, static function (QueryExecuted $query) use (&$done): void {
+            // Today's prices are read before the order's transaction holds the cart.
+            if ($done || DB::transactionLevel() !== 1 || ! str_starts_with($query->sql, 'select * from "sh_currencies"')) {
+                return;
+            }
+
+            $done = true;
+            $cart = Cart::query()->sole();
+            Order::factory()->create(['customer_id' => $cart->customer_id, 'metadata' => json_encode(['cart_id' => $cart->id])]);
+            $cart->forceFill(['completed_at' => now()])->save();
+        });
+
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $revision, 'payment_method_id' => $this->payment->id, 'expected_total' => 115000])
+            ->assertRedirect(route('account.orders.show', Order::query()->sole()))
+            ->assertSessionHasNoErrors();
+        $this->assertTrue($done);
     }
 
     public function test_web_asks_for_the_courier_again_when_its_quote_changed_since_it_was_picked(): void

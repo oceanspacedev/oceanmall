@@ -55,6 +55,7 @@ import {
   resolveDestinationSearchError,
   resolveEmptyShippingHint,
   shippingOptionBody,
+  streetLine,
   withShownCart,
 } from '@/lib/checkout-helpers';
 import { formatMoney, mediaUrl } from '@/lib/format';
@@ -201,6 +202,8 @@ export default function CheckoutScreen() {
         setPhone((value) => value || user.phone_number || '');
       }
       if (address) {
+        // The form holds the address in use again, not a new one.
+        setNewAddressOpen(false);
         setFirstName(address.first_name ?? '');
         setLastName(address.last_name ?? '');
         setStreet(address.street_address ?? '');
@@ -913,7 +916,7 @@ export default function CheckoutScreen() {
                   {address.phone_number ? ` · ${address.phone_number}` : ''}
                 </Text>
               </Text>
-              <Text className="mt-1 text-sm">{address.street_address}</Text>
+              <Text className="mt-1 text-sm">{streetLine(address)}</Text>
               <Text className="text-xs leading-5 text-muted-foreground">
                 {destinationOf(address).label ?? address.city}
               </Text>
@@ -938,7 +941,7 @@ export default function CheckoutScreen() {
                         loading={busy === 'saved' && busyAddress === row.id}
                         onPress={() => void useSavedAddress(row)}
                         title={`${row.first_name} ${row.last_name}`}
-                        subtitle={`${row.street_address}, ${destinationOf(row).label ?? row.city}`}
+                        subtitle={`${streetLine(row)}, ${destinationOf(row).label ?? row.city}`}
                       />
                     );
                   })}

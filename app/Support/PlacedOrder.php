@@ -14,8 +14,8 @@ final class PlacedOrder
     public const string CART_ID = 'cart_id';
 
     /**
-     * Metadata is TEXT (no JSON path in SQL), so the buyer's latest orders are
-     * read: a page submitted again follows its order closely.
+     * Metadata is TEXT (no JSON path in SQL), so the buyer's orders are read,
+     * newest first: a page submitted again follows its order closely.
      *
      * @param  string  $checkoutVersion  CartCheckout::version() the page showed
      */
@@ -29,9 +29,7 @@ final class PlacedOrder
 
         return Order::query()
             ->where('customer_id', $customerId)
-            ->latest('id')
-            ->limit(20)
-            ->get()
+            ->lazyByIdDesc(50)
             ->first(static function (Order $order) use ($cartId): bool {
                 $metadata = is_string($order->metadata) ? json_decode($order->metadata, true) : $order->metadata;
 

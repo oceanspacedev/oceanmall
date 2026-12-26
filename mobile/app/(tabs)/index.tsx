@@ -261,7 +261,11 @@ function CategoryGrid({ categories }: { categories: Category[] }) {
                 </Text>
               )}
             </View>
-            <Text className="mt-2 text-center text-xs text-foreground" numberOfLines={2}>
+            <Text
+              className="mt-2 text-center text-xs text-foreground"
+              numberOfLines={2}
+              // Four to a row: larger text breaks "Smartwatch" in the middle of the word.
+              maxFontSizeMultiplier={1.2}>
               {category.name}
             </Text>
           </PressableScale>
@@ -273,7 +277,10 @@ function CategoryGrid({ categories }: { categories: Category[] }) {
             <View className="size-12 items-center justify-center rounded-md bg-om-navy-soft">
               <Icon as={Grid3x3} size={20} color={COLORS.navy} />
             </View>
-            <Text className="mt-2 text-center text-xs text-foreground" numberOfLines={2}>
+            <Text
+              className="mt-2 text-center text-xs text-foreground"
+              numberOfLines={2}
+              maxFontSizeMultiplier={1.2}>
               Lainnya
             </Text>
           </PressableScale>

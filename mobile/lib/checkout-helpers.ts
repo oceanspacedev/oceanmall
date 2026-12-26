@@ -367,12 +367,20 @@ export function deliveryReview(
   return {
     receiver: [address.first_name, address.last_name].filter(Boolean).join(' '),
     phone: address.phone_number || null,
-    street: [address.street_address, address.street_address_plus].filter(Boolean).join(', '),
+    street: streetLine(address),
     region: [address.city, [address.state, address.postal_code].filter(Boolean).join(' ')]
       .filter(Boolean)
       .join(', '),
     courier,
   };
+}
+
+/** The street with its detail (floor, block), as the courier gets it. */
+export function streetLine(address: {
+  street_address?: string | null;
+  street_address_plus?: string | null;
+}): string {
+  return [address.street_address, address.street_address_plus].filter(Boolean).join(', ');
 }
 
 /**

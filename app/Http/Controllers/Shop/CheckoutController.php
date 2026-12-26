@@ -883,6 +883,12 @@ final class CheckoutController extends Controller
             // The account was deleted while the order waited for it: signed out.
             throw $e;
         } catch (Throwable $e) {
+            // The other submit's order was written while this one asked for the
+            // rates: Shopper refuses the ordered cart (CartCompletedException).
+            if ($order === null && ($placed = $this->alreadyOrdered($confirmed)) !== null) {
+                return $placed;
+            }
+
             report($e);
 
             if ($order !== null) {

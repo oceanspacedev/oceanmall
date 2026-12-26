@@ -108,7 +108,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               <View
                 className={cn(
                   'mt-4 gap-2',
-                  request.buttons.length === 2 ? 'flex-row justify-end' : 'flex-col'
+                  request.buttons.length === 2 ? 'flex-row flex-wrap justify-end' : 'flex-col'
                 )}>
                 {request.buttons.map((button, index) => {
                   const isDestructive = button.style === 'destructive';

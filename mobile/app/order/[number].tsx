@@ -941,12 +941,15 @@ export default function OrderScreen() {
               </View>
             ) : null}
 
-            {order.unusable_payment ? (
+            {order.unusable_payments?.length ? (
               <View className="mt-4 rounded-md bg-om-warning-soft px-3 py-3">
                 <Text className="text-sm text-om-warning">
-                  Kami menerima {formatMoney(order.unusable_payment, order.currency)} yang tidak
-                  bisa dipakai untuk pesanan ini. Tim kami sedang meninjaunya dan akan menghubungimu
-                  soal pengembalian dananya.
+                  Kami menerima{' '}
+                  {order.unusable_payments
+                    .map((paid) => formatMoney(paid.amount, paid.currency))
+                    .join(' dan ')}{' '}
+                  yang tidak bisa dipakai untuk pesanan ini. Tim kami sedang meninjaunya dan akan
+                  menghubungimu soal pengembalian dananya.
                 </Text>
               </View>
             ) : null}

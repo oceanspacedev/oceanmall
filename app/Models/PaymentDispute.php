@@ -71,6 +71,18 @@ final class PaymentDispute extends Model
         return $this->amount !== null && (int) $this->amount >= 1 ? (int) $this->amount : null;
     }
 
+    /**
+     * What its refund pays back unless staff enter it: the amount the provider
+     * confirmed, when it is in the order's currency. Money paid in another
+     * currency is no amount of the order's: staff enter what they sent back.
+     */
+    public function refundAmount(): ?int
+    {
+        return strtoupper((string) $this->currency_code) === strtoupper((string) $this->order?->currency_code)
+            ? $this->verifiedAmount()
+            : null;
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {

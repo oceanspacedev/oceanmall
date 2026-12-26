@@ -303,6 +303,7 @@ final class OrderController extends Controller
 
         // What a new return could still claim, per line: the form offers only that.
         $returnable = resolve(SubmitReturnRequest::class)->returnable($order);
+        $unusablePayments = OrderRefunds::unusablePayments($order);
 
         return response()->json([
             'data' => [
@@ -310,7 +311,9 @@ final class OrderController extends Controller
                 'awaiting_pickup' => ParcelHandover::allAwaitPickup($orderShipments),
                 // A cancelled order's VA or QR its provider still takes money for.
                 'open_charge_until' => $payments->openChargeUntil($order)?->toIso8601String(),
-                'unusable_payment' => OrderRefunds::unusablePayment($order),
+                // Builds before unusable_payments format this one amount in the order's currency.
+                'unusable_payment' => collect($unusablePayments)->firstWhere('currency', strtoupper((string) $order->currency_code))['amount'] ?? 0,
+                'unusable_payments' => $unusablePayments,
                 'server_time' => now()->toIso8601String(),
                 'items' => $order->items->map(static function ($item) use ($presenter, $reviewedProductIds, $returnable): array {
                     $parentId = $item->product instanceof ProductVariant

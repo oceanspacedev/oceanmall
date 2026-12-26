@@ -148,8 +148,8 @@ const props = defineProps<{
     awaitingPickup?: boolean;
     /** A cancelled order's VA or QR its provider still takes money for, until then. */
     openChargeUntil?: string | null;
-    /** Money that arrived for this order and could not pay it, until staff settle it. */
-    unusablePayment?: number;
+    /** Money that arrived for this order and could not pay it, until staff settle it, per currency. */
+    unusablePayments?: { amount: number; currency: string }[];
     summary?: {
         subtotal: number;
         discount: number;
@@ -688,10 +688,16 @@ function submitReturn(): void {
                 </AlertDescription>
             </Alert>
 
-            <Alert v-if="(unusablePayment ?? 0) > 0">
+            <Alert v-if="unusablePayments?.length">
                 <AlertDescription>
                     Kami menerima
-                    {{ formatMoney(unusablePayment!, order.currency_code) }}
+                    {{
+                        unusablePayments
+                            .map((paid) =>
+                                formatMoney(paid.amount, paid.currency),
+                            )
+                            .join(' dan ')
+                    }}
                     yang tidak bisa dipakai untuk pesanan ini. Tim kami sedang
                     meninjaunya dan akan menghubungimu soal pengembalian
                     dananya.

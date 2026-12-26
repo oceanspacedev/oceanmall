@@ -84,6 +84,7 @@ export default function AddressesScreen() {
   const [destResults, setDestResults] = useState<Destination[]>([]);
   const [destSearching, setDestSearching] = useState(false);
   const [destIssue, setDestIssue] = useState<{ error: boolean; text: string } | null>(null);
+  const [destAttempt, setDestAttempt] = useState(0);
   const [regionEditable, setRegionEditable] = useState(false);
 
   const userId = user?.id ?? null;
@@ -174,7 +175,15 @@ export default function AddressesScreen() {
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [formOpen, destQuery, destinationId, destinationLabel, capabilities.destination_search]);
+  }, [
+    formOpen,
+    destQuery,
+    destinationId,
+    destinationLabel,
+    capabilities.destination_search,
+    destAttempt,
+  ]);
+  useReloadOnReconnect(destIssue?.error === true, () => setDestAttempt((n) => n + 1));
 
   function clearFieldError(field: string) {
     setFieldErrors((current) => {

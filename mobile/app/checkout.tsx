@@ -136,6 +136,7 @@ export default function CheckoutScreen() {
   const lastNameRef = useRef<TextInput>(null);
   const phoneRef = useRef<TextInput>(null);
   const streetRef = useRef<TextInput>(null);
+  const streetPlusRef = useRef<TextInput>(null);
   const pinPointRef = useRef<TextInput>(null);
   const firstNameRef = useRef<TextInput>(null);
   const destinationRef = useRef<TextInput>(null);
@@ -171,6 +172,7 @@ export default function CheckoutScreen() {
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [destination, setDestination] = useState<Destination | null>(null);
   const [destIssue, setDestIssue] = useState<{ error: boolean; text: string } | null>(null);
+  const [destAttempt, setDestAttempt] = useState(0);
   const [destFocused, setDestFocused] = useState(false);
   const [destTouched, setDestTouched] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -312,6 +314,16 @@ export default function CheckoutScreen() {
   /** City, province and postal code come from the picked destination instead of free text. */
   const regionFromDestination = capabilities.requires_destination;
 
+  /** From the last address line to the region: its search, its city field, or nothing left to fill. */
+  function focusRegion() {
+    const field = (searchEnabled ? destinationRef : cityRef).current;
+    if (field) {
+      field.focus();
+    } else {
+      Keyboard.dismiss();
+    }
+  }
+
   const shippingAmount = checkout?.shipping_option?.amount ?? 0;
   const goodsTotal = checkout?.cart.totals.total ?? 0;
   const payable = goodsTotal + shippingAmount;
@@ -393,7 +405,8 @@ export default function CheckoutScreen() {
       stale = true;
       clearTimeout(handle);
     };
-  }, [destinationQuery, searchEnabled]);
+  }, [destinationQuery, searchEnabled, destAttempt]);
+  useReloadOnReconnect(destIssue?.error === true, () => setDestAttempt((n) => n + 1));
 
   // The kecamatan results open below the field. With the keyboard up they would sit under the
   // keyboard and the sticky total bar, so bring the field to the top of the visible area.
@@ -1043,15 +1056,19 @@ export default function CheckoutScreen() {
                     autoCapitalize="words"
                     returnKeyType="next"
                     submitBehavior="submit"
-                    onSubmitEditing={() =>
-                      (searchEnabled ? destinationRef : cityRef).current?.focus()
-                    }
+                    onSubmitEditing={() => streetPlusRef.current?.focus()}
                   />
                   <Field
+                    ref={streetPlusRef}
                     label="Detail alamat (opsional)"
                     value={streetPlus}
                     onChangeText={setStreetPlus}
                     placeholder="Blok, nomor unit, lantai"
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() =>
+                      pinPointRef.current ? pinPointRef.current.focus() : focusRegion()
+                    }
                   />
                   {capabilities.requires_coordinates ? (
                     <Field
@@ -1064,6 +1081,9 @@ export default function CheckoutScreen() {
                       }}
                       error={fieldErrors.pin_point}
                       placeholder="-6.200000,106.816666"
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={focusRegion}
                     />
                   ) : null}
                   {searchEnabled ? (

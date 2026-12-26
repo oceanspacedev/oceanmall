@@ -18,7 +18,7 @@ use Tests\TestCase;
 /**
  * The packing slip printed "(-)" for every receiver: it read phone_number
  * while an order's address keeps the phone in `phone`. The invoice left the
- * phone out the same way.
+ * phone out the same way, and both the floor or room the courier needs.
  */
 final class OrderDocumentReceiverPhoneTest extends TestCase
 {
@@ -44,6 +44,7 @@ final class OrderDocumentReceiverPhoneTest extends TestCase
             'first_name' => 'Adi',
             'last_name' => 'Gudang',
             'street_address' => 'Jl. Sudirman 10',
+            'street_address_plus' => 'Lantai 3',
             'city' => 'Jakarta',
             'postal_code' => '10110',
             'phone' => '081234567890',
@@ -65,6 +66,7 @@ final class OrderDocumentReceiverPhoneTest extends TestCase
             ->getContent();
 
         $this->assertStringContainsString('081234567890', $document);
+        $this->assertStringContainsString('Jl. Sudirman 10, Lantai 3', $document);
         $this->assertStringNotContainsString('10110 (-)', $document);
     }
 

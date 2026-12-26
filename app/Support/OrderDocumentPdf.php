@@ -96,7 +96,7 @@ final class OrderDocumentPdf
         $col2W = $right - $col2X;
 
         $recipientName = (string) ($order->shippingAddress?->full_name ?: $order->customer?->full_name ?: '-');
-        $recipientStreet = (string) ($order->shippingAddress?->street_address ?: '-');
+        $recipientStreet = self::street($order) ?: '-';
         $recipientArea = trim(implode(', ', array_filter([
             $order->shippingAddress?->city,
             $order->shippingAddress?->state,
@@ -394,7 +394,7 @@ final class OrderDocumentPdf
         $receiverLine = sprintf(
             'Penerima: %s - %s, %s %s (%s)',
             $receiverName,
-            (string) ($order->shippingAddress?->street_address ?? ''),
+            self::street($order),
             (string) ($order->shippingAddress?->city ?? ''),
             (string) ($order->shippingAddress?->postal_code ?? ''),
             (string) ($order->shippingAddress?->phone ?: '-'),
@@ -572,5 +572,14 @@ final class OrderDocumentPdf
     private static function money(int $amount, string $currency): string
     {
         return CustomerMoney::format($amount, $currency);
+    }
+
+    /** The street and the detail the courier needs ("Lantai 3, ruang 301"). */
+    private static function street(Order $order): string
+    {
+        return implode(', ', array_filter([
+            $order->shippingAddress?->street_address,
+            $order->shippingAddress?->street_address_plus,
+        ]));
     }
 }

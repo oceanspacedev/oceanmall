@@ -65,7 +65,7 @@
             <div>
                 <div class="muted">Ditagihkan / Dikirim Kepada:</div>
                 <strong>{{ $order->shippingAddress?->full_name ?: $order->customer?->full_name ?: '-' }}</strong>
-                <div class="muted">{{ $order->shippingAddress?->street_address ?: '-' }}</div>
+                <div class="muted">{{ implode(', ', array_filter([$order->shippingAddress?->street_address, $order->shippingAddress?->street_address_plus])) ?: '-' }}</div>
                 <div class="muted">{{ trim(implode(', ', array_filter([$order->shippingAddress?->city, $order->shippingAddress?->state, $order->shippingAddress?->postal_code]))) }}</div>
                 @if ($order->shippingAddress?->phone)
                     <div class="muted">Telp: {{ $order->shippingAddress->phone }}</div>

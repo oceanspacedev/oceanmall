@@ -115,7 +115,7 @@ final class OrderAllocationOverride extends Component implements HasSchemas
                             ->columnSpanFull(),
                         Checkbox::make('not_booked')
                             ->label('Saya sudah cek dasbor penyedia pengiriman: paket ini tidak terdaftar di sana')
-                            ->visible(fn (): bool => collect($this->overridable())->contains('booking_unanswered', true))
+                            ->visible(fn (): bool => collect(resolve(OrderShipmentOpsPresenter::class)->shipments($this->order))->contains('booking_unanswered', true))
                             ->columnSpanFull(),
                     ]),
             ]);
@@ -218,7 +218,13 @@ final class OrderAllocationOverride extends Component implements HasSchemas
      */
     private function lineOptions(): array
     {
-        return collect($this->overridable())->flatMap(
+        $shipments = resolve(OrderShipmentOpsPresenter::class)->shipments($this->order);
+        $overridable = array_values(array_filter(
+            $shipments,
+            static fn (array $shipment): bool => (bool) $shipment['can_override'],
+        ));
+
+        return collect($overridable)->flatMap(
             static fn (array $shipment): array => collect($shipment['lines'])->map(
                 static fn (array $line): array => [
                     'id' => $line['id'],
@@ -227,15 +233,6 @@ final class OrderAllocationOverride extends Component implements HasSchemas
                 ],
             )->all(),
         )->values()->all();
-    }
-
-    /** @return list<array<string, mixed>> */
-    private function overridable(): array
-    {
-        return array_values(array_filter(
-            resolve(OrderShipmentOpsPresenter::class)->shipments($this->order),
-            static fn (array $shipment): bool => (bool) $shipment['can_override'],
-        ));
     }
 
     private function seedOverrideDefaults(): void

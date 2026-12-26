@@ -127,8 +127,9 @@ final readonly class BiteshipFulfillment
         try {
             $response = $this->client->createOrder($payload);
         } catch (BiteshipApiException $e) {
-            // A refusal of this request says nothing about an earlier one.
-            if (! $askedBefore && ! $e->isUnanswered()) {
+            // A refusal of this request says nothing about an earlier one,
+            // and a used reference says that an earlier one was accepted.
+            if (! $askedBefore && $e->biteshipCode !== BiteshipApiException::REFERENCE_ID_USED && ! $e->isUnanswered()) {
                 $this->markUnanswered($shipment, false);
             }
 

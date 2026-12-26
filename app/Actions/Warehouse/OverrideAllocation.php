@@ -21,6 +21,7 @@ use App\Support\ShipmentItemValue;
 use App\Support\StockLock;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -36,7 +37,8 @@ final class OverrideAllocation
     /**
      * @param  list<array<string, mixed>>  $moves
      * @param  bool  $notBooked  staff looked at the provider's dashboard: a parcel whose booking was never
-     *                           answered (ShipmentMetadata::bookingUnanswered()) is not booked there
+     *                           answered (ShipmentMetadata::bookingUnanswered()) is not booked there, so
+     *                           what stays in it may be booked again
      */
     public function handle(Order $order, array $moves, ?User $actor = null, ?string $reason = null, bool $notBooked = false): AllocationPlan
     {
@@ -274,12 +276,18 @@ final class OverrideAllocation
                 ]);
             }
 
+            if (! ShipmentMetadata::bookingUnanswered($shipment)) {
+                continue;
+            }
+
             // Moved, it would be booked again next to a booking that may exist.
-            if (! $notBooked && ShipmentMetadata::bookingUnanswered($shipment)) {
+            if (! $notBooked) {
                 throw ValidationException::withMessages([
                     'shipment' => __('Layanan pengiriman tidak memberi jawaban pasti saat paket ini didaftarkan, jadi paketnya mungkin sudah terdaftar. Cek dasbor penyedia dulu, lalu centang bahwa paketnya tidak ada di sana.'),
                 ]);
             }
+
+            $shipment->forceFill(['metadata' => Arr::except((array) $shipment->metadata, ShipmentMetadata::BOOKING_UNANSWERED_AT)])->save();
         }
     }
 

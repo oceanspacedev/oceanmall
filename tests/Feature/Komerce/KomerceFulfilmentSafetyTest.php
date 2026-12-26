@@ -9,7 +9,6 @@ use App\Actions\Warehouse\OverrideAllocation;
 use App\Integrations\Komerce\Actions\Shipping\ReconcileKomerceShipment;
 use App\Integrations\Komerce\Jobs\CreateRajaOngkirDeliveryForShipment;
 use App\Integrations\Komerce\Livewire\KomerceOrderShipping;
-use App\Integrations\Komerce\Services\KomerceDeliveryFulfillment;
 use App\Jobs\CancelShipmentBooking;
 use App\Jobs\FulfillOrderShipment;
 use App\Models\OrderNote;
@@ -24,6 +23,7 @@ use App\Shipping\ShipmentNotFulfillable;
 use App\Shipping\ShippingCapabilities;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Events\ConnectionFailed;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -101,9 +101,8 @@ final class KomerceFulfilmentSafetyTest extends TestCase
         $this->assertSame(1, $this->sent('/orders/store'), 'A store order that may exist at Komerce must not be POSTed again.');
         $shipment->refresh();
         $this->assertNull($shipment->awb);
-        $this->assertNotNull(data_get($shipment->metadata, 'komerce.'.KomerceDeliveryFulfillment::STORE_ORDER_PENDING));
+        $this->assertNotNull(data_get($shipment->metadata, ShipmentMetadata::BOOKING_UNANSWERED_AT));
         $this->assertStringContainsString('dashboard Komerce', (string) ShipmentMetadata::fulfillmentError($shipment));
-        $this->assertTrue(ShipmentMetadata::bookingUnanswered($shipment));
 
         // Neither the queued retry nor the 5-minute sweep re-POSTs it.
         $this->runJobExpectingFailure($shipment);
@@ -130,6 +129,37 @@ final class KomerceFulfilmentSafetyTest extends TestCase
         $this->assertSame(1, $this->sent('/orders/store'));
     }
 
+    /** The connection broke while Komerce told the order number. */
+    public function test_a_store_order_answer_cut_off_on_the_way_is_held_for_reconciliation(): void
+    {
+        $this->configureKomerce();
+        [, $shipment] = $this->komerceShipment();
+        Http::fake([
+            self::DELIVERY.'/order/api/v1/orders/store' => Http::sequence()
+                ->push('{"meta":{"status":"success","code":201},"data":{"order_no":"RO-1"', 200)
+                ->push($this->storeOk('RO-2')),
+        ]);
+
+        $this->runJobExpectingFailure($shipment);
+        $this->runJobExpectingFailure($shipment);
+
+        $this->assertSame(1, $this->sent('/orders/store'));
+        $this->assertTrue(ShipmentMetadata::bookingUnanswered($shipment->refresh()));
+    }
+
+    public function test_a_store_order_an_older_release_left_unanswered_stays_held(): void
+    {
+        $this->configureKomerce();
+        $this->fakeKomerceDelivery();
+        [, $shipment] = $this->komerceShipment();
+        $shipment->forceFill(['metadata' => [...$shipment->metadata, 'komerce' => ['store_order_pending_at' => '2026-12-25T10:00:00+07:00']]])->save();
+
+        $this->runJobExpectingFailure($shipment);
+
+        $this->assertSame(0, $this->sent('/orders/store'));
+        $this->assertTrue(ShipmentMetadata::bookingUnanswered($shipment->refresh()));
+    }
+
     public function test_store_order_connect_failure_is_retried_because_it_was_never_sent(): void
     {
         $this->configureKomerce();
@@ -148,7 +178,7 @@ final class KomerceFulfilmentSafetyTest extends TestCase
         $this->assertSame(2, $this->sent('/orders/store'));
         $shipment->refresh();
         $this->assertSame('AWB-1', $shipment->awb);
-        $this->assertNull(data_get($shipment->metadata, 'komerce.'.KomerceDeliveryFulfillment::STORE_ORDER_PENDING));
+        $this->assertNull(data_get($shipment->metadata, ShipmentMetadata::BOOKING_UNANSWERED_AT));
     }
 
     public function test_a_definite_store_order_rejection_can_be_retried(): void
@@ -165,8 +195,7 @@ final class KomerceFulfilmentSafetyTest extends TestCase
         ]);
 
         $this->runJobExpectingFailure($shipment);
-        $this->assertNull(data_get($shipment->refresh()->metadata, 'komerce.'.KomerceDeliveryFulfillment::STORE_ORDER_PENDING));
-        $this->assertFalse(ShipmentMetadata::bookingUnanswered($shipment));
+        $this->assertNull(data_get($shipment->refresh()->metadata, ShipmentMetadata::BOOKING_UNANSWERED_AT));
 
         (new FulfillOrderShipment((int) $shipment->id))->handle(resolve(ShippingCapabilities::class));
 
@@ -506,6 +535,26 @@ final class KomerceFulfilmentSafetyTest extends TestCase
         ];
     }
 
+    /** A sync read the parcel before its pickup was answered, and asked Komerce after it. */
+    public function test_a_resi_the_courier_replaced_replaces_the_one_of_the_pickup(): void
+    {
+        $this->configureKomerce();
+        $this->fakeKomerceDelivery();
+        [, $shipment] = $this->komerceShipment();
+        $read = null;
+        $this->duringPickup = static function () use ($shipment, &$read): void {
+            $read = $shipment->fresh();
+        };
+        $this->book($shipment);
+        $this->assertSame('AWB-RO-1', $shipment->refresh()->awb);
+        Http::swap(new Factory);
+        Http::fake(['*' => Http::response(['meta' => ['status' => 'success'], 'data' => ['order_no' => 'RO-1', 'order_status' => 'Dikirim', 'awb' => 'AWB-LIVE']])]);
+
+        resolve(ReconcileKomerceShipment::class)->handle($read);
+
+        $this->assertSame(['in_transit', 'AWB-LIVE', 'AWB-LIVE'], array_values($shipment->refresh()->only(['status', 'awb', 'tracking_number'])));
+    }
+
     /** Komerce was asked for the parcel's detail before the cancel and answered after it. */
     public function test_a_detail_answered_after_the_withdrawal_does_not_bring_the_parcel_back(): void
     {
@@ -607,7 +656,7 @@ final class KomerceFulfilmentSafetyTest extends TestCase
 
         $this->assertGreaterThan(1, $failedAttempts, 'A Store Order that never left the server is retried by the client.');
         $shipment->refresh();
-        $this->assertNull(data_get($shipment->metadata, 'komerce.'.KomerceDeliveryFulfillment::STORE_ORDER_PENDING), 'A refused connection must not hold the shipment for reconciliation.');
+        $this->assertNull(data_get($shipment->metadata, ShipmentMetadata::BOOKING_UNANSWERED_AT), 'A refused connection must not hold the shipment for reconciliation.');
         $this->assertStringNotContainsString('dashboard Komerce', (string) ShipmentMetadata::fulfillmentError($shipment));
     }
 

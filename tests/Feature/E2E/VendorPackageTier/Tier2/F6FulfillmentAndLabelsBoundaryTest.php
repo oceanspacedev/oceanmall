@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\E2E\VendorPackageTier\Tier2;
 
+use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
@@ -84,7 +85,7 @@ final class F6FulfillmentAndLabelsBoundaryTest extends VendorPackageTierTestCase
         }
 
         $shipment->refresh();
-        $this->assertNotNull(data_get($shipment->metadata, $this->storeOrderPendingMetadataKey()));
+        $this->assertTrue(ShipmentMetadata::bookingUnanswered($shipment));
 
         // Second attempt must throw anti-duplicate guard error and send ZERO Store Order POSTs
         Http::swap(new Factory);

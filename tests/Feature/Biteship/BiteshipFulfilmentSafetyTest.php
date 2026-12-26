@@ -138,20 +138,24 @@ final class BiteshipFulfilmentSafetyTest extends TestCase
         $this->assertStringContainsString('kurir sudah membawa paketnya. Kurangi stok di ', $this->notes($order));
     }
 
-    /** @param  list<int>  $answers  what Biteship answers to each attempt; 0 for no answer */
+    /** @param  list<int>  $answers  what Biteship answers to each attempt: 0 for no answer, 409 for a used reference */
     #[TestWith([[0], true], 'no answer')]
     #[TestWith([[502], true], 'a server error')]
     #[TestWith([[400], false], 'a refusal')]
     #[TestWith([[0, 400], true], 'a refusal after no answer')]
+    #[TestWith([[409], true], 'a used reference, whose order cannot be read')]
     public function test_a_parcel_biteship_may_hold_is_remembered(array $answers, bool $unanswered): void
     {
         $this->configureBiteship();
         [, $shipment] = $this->biteshipShipment();
+        Http::fake([self::BITESHIP.'/v1/orders/BS-ORDER-1' => Http::response(['success' => false], 502)]);
         $sequence = Http::fakeSequence(self::BITESHIP.'/v1/orders');
         foreach ($answers as $status) {
-            $status === 0
-                ? $sequence->pushFailedConnection('cURL error 28: Operation timed out after 30001 milliseconds with 0 bytes received')
-                : $sequence->push(['success' => false, 'error' => 'refused'], $status);
+            match ($status) {
+                0 => $sequence->pushFailedConnection('cURL error 28: Operation timed out after 30001 milliseconds with 0 bytes received'),
+                409 => $sequence->push(['success' => false, 'code' => BiteshipApiException::REFERENCE_ID_USED, 'details' => ['order_id' => 'BS-ORDER-1']], 400),
+                default => $sequence->push(['success' => false, 'error' => 'refused'], $status),
+            };
         }
 
         foreach ($answers as $ignored) {

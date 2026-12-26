@@ -508,10 +508,11 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   and a scan that finds the parcel with its courier long after the cancel is told too (`OrderShipmentObserver::updated`).
   A staff move holds the same locks (`ShipmentFulfillment::whileIdle()`), as it may delete the parcel, and is refused while a
   provider never answered for certain whether it booked the parcel (`ShipmentMetadata::BOOKING_UNANSWERED_AT`, written by
-  each driver before it asks and removed by a definite refusal) until staff tick that its dashboard shows none. **Every save of a parcel goes onto the row as
+  each driver before it asks and removed by a definite refusal) until staff tick that its dashboard shows none
+  (which also lets what stays in the parcel be booked again). **Every save of a parcel goes onto the row as
   stored** (`OrderShipment::save()`): only what this copy changed is written, `metadata` key by key; a status never
-  goes back or out of a final one, and a resi another process stored since stays. An answer older than a webhook or a
-  scan therefore takes nothing back; a test that needs an earlier status writes the row with a query. A cancelled order's buyer gets no notice about a parcel (`NotifyOrderCustomer`). A booking's units come back once the provider confirms, by any driver, retry, webhook or tracking sync (`OrderShipmentObserver::updated`):
+  goes back or out of a final one, so an answer older than a webhook or a scan takes nothing back (a pickup's answer also
+  keeps a resi stored since it was asked for); a test that needs an earlier status writes the row with a query. A cancelled order's buyer gets no notice about a parcel (`NotifyOrderCustomer`). A booking's units come back once the provider confirms, by any driver, retry, webhook or tracking sync (`OrderShipmentObserver::updated`):
   write a parcel's status with a model save, never a query `update()`, or that confirmation is missed
   (`WithdrawnParcelStockTest`). **Only `OrderShipment::save()` writes the pickup marks**, from the row as
   stored under its lock (a pickup scan written while a provider's cancel call was in flight counts); every
@@ -605,7 +606,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `EXPO_PUBLIC_SENTRY_DSN` only (`mobile/lib/error-reports.ts`, same allowlist approach; an `ApiError` leaves as status and
   path only): `mobile/lib/error-privacy.ts` is a third copy of the text rules, and `mobile/__tests__/error-reports.test.ts`
   fails when it drifts from the web's (`mobile/README.md`, "Laporan error (Sentry)").
-- **Test suite is green as of 2026-12-26 (3015 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2822 on 2026-12-25, 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
+- **Test suite is green as of 2026-12-26 (3020 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2822 on 2026-12-25, 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.
   `tests/Feature/E2E/VendorPackageTier/` runs every vendor module against each Komerce package tier

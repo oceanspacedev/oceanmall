@@ -163,12 +163,19 @@ class FortifyServiceProvider extends ServiceProvider
 
     /**
      * Throttle the guest registration and password reset endpoints, which
-     * Fortify leaves unthrottled by default.
+     * Fortify leaves unthrottled by default. Fortify names its routes after it
+     * added them, so they are found by name only once the names are read again;
+     * cached routes were written with the throttle on them.
      */
     private function throttleGuestAuthRoutes(): void
     {
         $this->app->booted(function (): void {
+            if ($this->app->routesAreCached()) {
+                return;
+            }
+
             $routes = Route::getRoutes();
+            $routes->refreshNameLookups();
 
             foreach (['register.store', 'password.email', 'password.update'] as $name) {
                 $routes->getByName($name)?->middleware('throttle:auth');

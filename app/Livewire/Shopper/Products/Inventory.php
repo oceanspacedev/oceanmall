@@ -87,7 +87,7 @@ class Inventory extends \Shopper\Livewire\Components\Products\Form\Inventory
                             ->required(),
                         StockQuantity::limit(TextInput::make('quantity')
                             ->label(__('shopper::forms.label.quantity'))
-                            ->placeholder('-10 or -5 or 50, etc')
+                            ->placeholder('Misalnya 50 atau -10')
                             ->required(), signed: true),
                         Textarea::make('reason')
                             ->label('Alasan Penyesuaian Stok')

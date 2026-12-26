@@ -486,20 +486,26 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `cancelled_at` as well. `RecordOrderRefund` takes one transfer reference once per order, except for two
   different returns or a payment dispute. Cancelling an order whose parcel a courier has
   (`ParcelHandover::onTheRoad()`) needs staff to tick that the parcel is lost or recalled; its goods stay
-  out of stock until staff add them back (`PartlyRefundedOrderTest`, `CancelRefundTicketTest`). A parcel
-  booked but not collected gets its units back once its provider confirms the cancel, by any driver, retry,
-  webhook or tracking sync (`OrderShipmentObserver::updated` → `ReturnWithdrawnParcelStock`): write a
-  parcel's status with a model save, never a query `update()`, or that confirmation is missed
-  (`WithdrawnParcelStockTest`). That save marks the parcel `ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT`
-  (`OrderShipment::save()`, judged from the row as stored under its lock: a pickup scan written while a
-  provider's cancel call was in flight counts), so one withdrawn while its order is still open comes back
-  at the order's cancel, whatever its other parcels do; a reship whose parcel was reshipped again gives
-  nothing back. A parcel cancelled while its courier had it (`CANCELLED_AFTER_PICKUP_AT`, same save) gives
-  nothing back, alone or next to others, and gets a note; one with neither mark was cancelled by an older
-  release: its note asks staff to look. **Which parcel stands for which reserved unit is
-  `App\Shipping\ReservedUnits::heldBy()`:** a reship, and the parcel made for a label staff type once every
-  parcel was cancelled (`MirrorManualShopperShipping`), reserve nothing and take the units over, so never
-  release a parcel's lines directly.
+  out of stock until staff add them back (`PartlyRefundedOrderTest`, `CancelRefundTicketTest`). **A cancelled
+  order's units go back one way only: a parcel cancelled before a courier collected it**
+  (`ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT`) gives the units it holds back, once, to the warehouses they
+  were reserved in (`ReturnWithdrawnParcelStock` → `ReleaseOrderShipmentStock::handle($order, $parcels)`,
+  recorded per parcel in `released_shipment_ids`; `stock_released_at` only once every parcel holding units
+  is back). The cancel closes the parcels no courier and no provider has (their save marks them withdrawn)
+  and leaves every provider booking, with or without its resi, to its driver: its units come back once the
+  provider confirms, by any driver, retry, webhook or tracking sync (`OrderShipmentObserver::updated`):
+  write a parcel's status with a model save, never a query `update()`, or that confirmation is missed
+  (`WithdrawnParcelStockTest`). **Only `OrderShipment::save()` writes the pickup marks**, from the row as
+  stored under its lock (a pickup scan written while a provider's cancel call was in flight counts); every
+  other save keeps the stored marks, so a copy read earlier cannot drop them. A parcel withdrawn while its
+  order is still open comes back at the order's cancel, whatever its other parcels do. A parcel cancelled
+  while its courier had it (`CANCELLED_AFTER_PICKUP_AT`) gives nothing back, alone or next to others, and gets
+  a note; one with neither mark (an older release, or a cancel from delivered, failed or returned) never
+  comes back by itself: its note asks staff to look. **Which parcel stands for which reserved unit, and in
+  which warehouse, is `App\Shipping\ReservedUnits::heldBy()`:** a reship takes over every unit of the parcel
+  it replaces; the parcel made for a label staff type once every parcel was cancelled
+  (`MirrorManualShopperShipping`) takes over only units of parcels withdrawn before pickup (the ones in the
+  store); neither reserves any, so never release a parcel's lines or its own warehouse directly.
 - **The address book and the open checkout change together.** `cart_checkouts` keeps a copy of the address
   with its `saved_address_id`: edit or delete a saved address only through
   `App\Actions\Account\ChangeSavedAddress` (users → cart, like every address write), or the next order still

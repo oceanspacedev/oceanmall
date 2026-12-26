@@ -18,38 +18,45 @@ final class OrderShipment extends Model
     protected $guarded = [];
 
     /**
-     * A save that cancels the parcel records whether it was withdrawn before
-     * a courier collected it, so its order's cancel, then or later, knows its
-     * units are still in the store (ReturnWithdrawnParcelStock). It judges the
-     * row as stored, under its lock: the copy being saved may have been read
-     * before a pickup scan that another process wrote while a provider's
-     * cancel call was in flight.
+     * Only this save writes whether a cancelled parcel was withdrawn before a
+     * courier collected it, so its order's cancel, then or later, knows its
+     * units are still in the store (ReturnWithdrawnParcelStock). The save that
+     * cancels the parcel records it; every other save keeps what is stored,
+     * whatever the copy being saved carries. It judges the row as stored,
+     * under its lock: the copy may have been read before a pickup scan, or
+     * before the cancel, that another process wrote meanwhile.
      */
     public function save(array $options = []): bool
     {
-        if (! $this->exists || ! $this->isDirty('status') || strtolower(trim((string) $this->status)) !== NormalizeShipmentStatus::CANCELLED) {
+        if (! $this->exists || ! $this->isDirty(['status', 'metadata'])) {
             return parent::save($options);
         }
 
         return $this->getConnection()->transaction(function () use ($options): bool {
-            $before = self::query()->lockForUpdate()->find($this->getKey())
+            $stored = self::query()->lockForUpdate()->find($this->getKey())
                 ?? (clone $this)->setRawAttributes($this->getRawOriginal());
-            $metadata = (array) ($this->isDirty('metadata') ? $this->metadata : $before->metadata);
             $keys = array_flip([ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT, ShipmentMetadata::CANCELLED_AFTER_PICKUP_AT]);
             $now = now()->toIso8601String();
-            $found = match (true) {
-                strtolower(trim((string) $before->status)) === NormalizeShipmentStatus::CANCELLED => array_intersect_key((array) $before->metadata, $keys),
-                ParcelHandover::waitsForCourier($before) => [ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT => $now],
-                ParcelHandover::withCourier($before) => [ShipmentMetadata::CANCELLED_AFTER_PICKUP_AT => $now],
+            $marks = match (true) {
+                ! self::cancelled($this->isDirty('status') ? $this->status : $stored->status) => [],
+                self::cancelled($stored->status) => array_intersect_key((array) $stored->metadata, $keys),
+                ParcelHandover::waitsForCourier($stored) => [ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT => $now],
+                ParcelHandover::withCourier($stored) => [ShipmentMetadata::CANCELLED_AFTER_PICKUP_AT => $now],
                 default => [],
             };
+            $metadata = [...array_diff_key((array) ($this->isDirty('metadata') ? $this->metadata : $stored->metadata), $keys), ...$marks];
 
-            if ($found !== [] || array_intersect_key($metadata, $keys) !== []) {
-                $this->metadata = [...array_diff_key($metadata, $keys), ...$found];
+            if ($this->isDirty('metadata') || $metadata != (array) $stored->metadata) {
+                $this->metadata = $metadata;
             }
 
             return parent::save($options);
         });
+    }
+
+    private static function cancelled(mixed $status): bool
+    {
+        return strtolower(trim((string) $status)) === NormalizeShipmentStatus::CANCELLED;
     }
 
     /**

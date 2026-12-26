@@ -212,7 +212,8 @@ export default function OrderScreen() {
       return seeded;
     });
     setProofAmount((current) => (current ? current : String(received.amount ?? '')));
-    if (before === false && nowPaid) {
+    // Paid and cancelled since the last look: the refund sentence above is the news then.
+    if (before === false && nowPaid && orderStage(next).key !== 'cancelled') {
       setError(null);
       setJustPaid(true);
       toast.show({ tone: 'success', message: 'Pembayaran diterima' });

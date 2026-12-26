@@ -81,7 +81,7 @@ export default function OrderPlacedScreen() {
     setOrder((current) =>
       current && JSON.stringify(current) === JSON.stringify(next) ? current : next
     );
-    if (before === false && nowPaid) {
+    if (before === false && nowPaid && !isCancelled(next)) {
       toast.show({ tone: 'success', message: 'Pembayaran diterima' });
       announce('Pembayaran diterima');
     }
@@ -131,7 +131,9 @@ export default function OrderPlacedScreen() {
     payment && (payment.virtual_account_number || payment.qris_string || payment.payment_url)
   );
   const countdown = useCountdown(payment?.expiry_date, () => void load());
-  const paid = order ? isPaid(order) : false;
+  const cancelled = order ? isCancelled(order) : false;
+  // Cancelled after it was paid is not "sedang disiapkan".
+  const paid = order ? isPaid(order) && !cancelled : false;
   const expired = countdown?.expired ?? false;
   // A COD order is unpaid too, though its stage already says "Diproses".
   const unpaid = order ? orderStage({ ...order, is_cod: false }).key === 'unpaid' : false;
@@ -165,7 +167,6 @@ export default function OrderPlacedScreen() {
   }, [number, load]);
 
   const showPayment = Boolean(order) && unpaid && hasPaymentDetails && !expired;
-  const cancelled = order ? isCancelled(order) : false;
   // Manual / COD: nothing to pay in the app, so no instructions is expected, not a failure.
   const offline = order !== null && unpaid && isOfflinePayment(order);
   const offlineNote = order ? offlinePaymentNote(order) : null;
@@ -181,7 +182,9 @@ export default function OrderPlacedScreen() {
   const subtitle = paid
     ? 'Pesananmu sedang disiapkan'
     : cancelled
-      ? 'Batas pembayaran sudah lewat dan pesanan dibatalkan'
+      ? order && isPaid(order)
+        ? 'Pesanan dibatalkan setelah dibayar. Lihat pengembalian dananya di pesananmu'
+        : 'Batas pembayaran sudah lewat dan pesanan dibatalkan'
       : missingPayment
         ? null
         : offline

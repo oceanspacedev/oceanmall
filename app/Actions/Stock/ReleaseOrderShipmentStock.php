@@ -8,6 +8,7 @@ use App\Models\OrderShipment;
 use App\Shipping\ReservedUnits;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Shopper\Core\Models\Order;
 
 final class ReleaseOrderShipmentStock
@@ -122,8 +123,8 @@ final class ReleaseOrderShipmentStock
             return;
         }
 
-        /** @var Model|null $purchasable */
-        $purchasable = $class::query()->find((int) $id);
+        /** @var Model|null $purchasable also one deleted meanwhile, which staff may restore */
+        $purchasable = $class::query()->withoutGlobalScope(SoftDeletingScope::class)->find((int) $id);
 
         if ($purchasable === null || ! method_exists($purchasable, 'mutateStock')) {
             return;

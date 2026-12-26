@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Orders;
 
+use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Orders\CancelOrderWithProviders;
 use App\Actions\Shipping\MirrorManualShopperShipping;
+use App\Actions\Warehouse\OverrideAllocation;
 use App\Jobs\CancelShipmentBooking;
 use App\Listeners\CancelShipmentsOnOrderCancelled;
 use App\Livewire\Shopper\OrderNotes;
@@ -282,6 +284,35 @@ final class WithdrawnParcelStockTest extends TestCase
 
         $this->assertSame('cancelled', $second->refresh()->status);
         $this->assertSame(5, $product->stockInventory($bandung->id), 'Back once, through the reship that held the units.');
+    }
+
+    /** Codex re-check: the reship reserves nothing itself, but a unit staff move into it is reserved for it. */
+    public function test_a_unit_staff_moved_into_a_reship_comes_back_with_it(): void
+    {
+        [$order, $product, $cirebon, $bandung] = $this->paidOrderWithBookedParcel(['status' => 'delivery_failed']);
+        $reship = $this->reshipOf(OrderShipment::query()->where('order_id', $order->id)->sole(), $product, 'pending');
+        $this->moveSecondUnitTo($bandung, $order, $product, $cirebon);
+        $this->assertSame([2], $reship->lines()->pluck('qty')->map(static fn ($qty): int => (int) $qty)->all());
+        $this->assertSame([7, 3], [$product->stockInventory($cirebon->id), $product->stockInventory($bandung->id)]);
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertSame([7, 5], [$product->stockInventory($cirebon->id), $product->stockInventory($bandung->id)]);
+    }
+
+    /** The reship was withdrawn with the moved unit in it; the courier has only the failed parcel's unit, in a later reship. */
+    public function test_a_unit_moved_into_a_withdrawn_reship_comes_back_while_a_later_reship_is_out(): void
+    {
+        [$order, $product, $cirebon, $bandung] = $this->paidOrderWithBookedParcel(['status' => 'delivery_failed']);
+        $failed = OrderShipment::query()->where('order_id', $order->id)->sole();
+        $first = $this->reshipOf($failed, $product, 'pending');
+        $this->moveSecondUnitTo($bandung, $order, $product, $cirebon);
+        $first->refresh()->forceFill(['status' => 'cancelled'])->save();
+        $this->reshipOf($failed, $product, 'picked_up', 'RESI-9');
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertSame([7, 4], [$product->stockInventory($cirebon->id), $product->stockInventory($bandung->id)]);
     }
 
     /**
@@ -583,6 +614,58 @@ final class WithdrawnParcelStockTest extends TestCase
      * Review 6 S6: a lone parcel an older release cancelled without recording
      * whether its courier had it. Staff check; nothing comes back by itself.
      */
+    public function test_a_booking_whose_driver_is_switched_off_keeps_its_units_out_until_its_provider_withdraws_it(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel(['awb' => null, 'status' => 'pending']);
+        config()->set('shopper.shipping.drivers.parcelco.enabled', false);
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $parcel = OrderShipment::query()->where('order_id', $order->id)->sole();
+        $this->assertSame(0, $this->parcelCo->asked);
+        $this->assertSame('pending', $parcel->status, 'nobody told the provider: a courier may still come');
+        $this->assertSame(4, $product->stockInventory($bandung->id));
+        $this->assertStringContainsString('belum kembali ke Gudang Bandung', implode("\n", $this->notes($order)));
+        $this->assertStringContainsString('Batalkan paketnya di dasbor penyedia', implode("\n", $this->notes($order)));
+
+        $parcel->forceFill(['status' => 'cancelled'])->save();
+        $this->assertSame(5, $product->stockInventory($bandung->id));
+    }
+
+    /** The provider answered the booking right after the cancel had read the parcel. */
+    public function test_a_booking_that_lands_while_the_cancel_runs_stays_with_its_provider(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel(['awb' => null, 'status' => 'pending', 'external_reference' => null]);
+        $this->parcelCo->answer = 'refuse';
+        $booked = false;
+
+        DB::listen(static function (QueryExecuted $query) use (&$booked, $order): void {
+            if (! $booked && str_contains($query->sql, 'from "order_shipments"')) {
+                $booked = true;
+                OrderShipment::query()->where('order_id', $order->id)->sole()->forceFill(['external_reference' => 'PC-2'])->save();
+            }
+        });
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertTrue($booked);
+        $this->assertSame(1, $this->parcelCo->asked);
+        $this->assertSame('pending', OrderShipment::query()->where('order_id', $order->id)->sole()->status);
+        $this->assertSame(4, $product->stockInventory($bandung->id));
+    }
+
+    public function test_the_units_of_a_product_deleted_meanwhile_go_back_to_its_stock(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel();
+        $product->delete();
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $product->restore();
+        $this->assertSame(1, $product->stockInventory($bandung->id), 'deleting cleared the stock on record, then this unit came back');
+        $this->assertStringContainsString('kembali ke Gudang Bandung', implode("\n", $this->notes($order)));
+    }
+
     public function test_a_lone_parcel_whose_pickup_was_not_recorded_stays_out_and_staff_check_it(): void
     {
         [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel();
@@ -670,6 +753,28 @@ final class WithdrawnParcelStockTest extends TestCase
         $shipment->lines()->create(['purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 1]);
 
         return $shipment;
+    }
+
+    /** Staff move the order's second unit, reserved in Cirebon, to the parcel of another warehouse. */
+    private function moveSecondUnitTo(Inventory $warehouse, Order $order, Product $product, Inventory $cirebon): void
+    {
+        $line = $this->secondParcel($order, $product, $cirebon, ['status' => 'pending', 'awb' => null, 'external_reference' => null])->lines()->sole();
+
+        $this->app->instance(FetchDeliveryRates::class, new class
+        {
+            /** @return list<array<string, mixed>> */
+            public function handle(): array
+            {
+                return [['driver' => 'parcelco', 'carrier_code' => 'jne', 'carrier_name' => 'JNE', 'service_code' => 'REG', 'service_name' => 'Reguler', 'amount' => 9000, 'currency' => 'IDR']];
+            }
+        });
+
+        resolve(OverrideAllocation::class)->handle($order, [[
+            'shipment_line_id' => $line->id,
+            'qty' => 1,
+            'from_inventory_id' => $cirebon->id,
+            'to_inventory_id' => $warehouse->id,
+        ]]);
     }
 
     /** What ReshipOrderShipment writes: a new parcel for the same units, no new reservation. */

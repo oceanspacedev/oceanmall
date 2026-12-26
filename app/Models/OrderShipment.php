@@ -55,6 +55,33 @@ final class OrderShipment extends Model
         });
     }
 
+    /**
+     * Cancels a parcel nobody outside the store has. Its row is read again
+     * under its lock: one that got a provider booking or a resi since this
+     * copy was read stays open, for only its provider can withdraw it.
+     */
+    public function closeUnbooked(): void
+    {
+        $this->getConnection()->transaction(function (): void {
+            $stored = self::query()->lockForUpdate()->find($this->getKey());
+
+            if (! $stored instanceof self
+                || in_array(strtolower(trim((string) $stored->status)), [NormalizeShipmentStatus::CANCELLED, NormalizeShipmentStatus::DELIVERED], true)
+                || $stored->isBooked()) {
+                return;
+            }
+
+            $stored->forceFill(['status' => NormalizeShipmentStatus::CANCELLED])->save();
+        });
+    }
+
+    /** Whether a provider holds a booking of it, or a resi stands for it. */
+    public function isBooked(): bool
+    {
+        return ShipmentMetadata::externalReference($this) !== null
+            || trim((string) ($this->awb ?: $this->tracking_number)) !== '';
+    }
+
     private static function cancelled(mixed $status): bool
     {
         return strtolower(trim((string) $status)) === NormalizeShipmentStatus::CANCELLED;

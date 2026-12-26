@@ -21,14 +21,14 @@ Harm if broken is in brackets.
 | OrderPaidFiresOnce | OrderPaid fires once per order. [double fulfilment, invoice, paid mail] | `app/Actions/Orders/MarkOrderPaid.php:28` |
 | CancelledOrderNeverPaid | A cancelled or voided order is never marked paid. [a cancelled order revived and shipped] | `MarkOrderPaid.php:65`, `MarkOrderPaidFromKomerce.php:133` |
 | RefundedOrderNeverRepaid | A partially or fully refunded order is never marked paid again. [refund erased, OrderPaid twice] | `MarkOrderPaid.php:69`, `:133`, `:137` |
-| ExpiryNeverCancelsPaid | The expiry never cancels an order that was paid meanwhile. [paid order cancelled, stock resold] | `CancelOrderWithProviders.php:153` |
+| ExpiryNeverCancelsPaid | The expiry never cancels an order that was paid meanwhile. [paid order cancelled, stock resold] | `CancelOrderWithProviders.php:173` |
 | ExpiryOnlyWhileAwaitingPayment | Only New + Pending can be cancelled by expiry at its final locked write, including after provider reconciliation. [refunded order cancelled, reservation released] | `ExpireUnpaidOrders`, `KomerceDriver`, `CancelUnpaidKomerceOrder`, `CancelOrderWithProviders::expireLocally` |
 | EveryCaptureAccounted | Every paid charge Komerce got a 200 for is the order's capture or a payment dispute. [money on no record, never refunded] | `MarkOrderPaidFromKomerce.php:75`, `:140`, `:205` |
 | NoChargeForClosedOrder | No replacement charge is opened or persisted for a cancelled, voided or fully refunded order. [an extra payable charge] | `RetryKomercePayment.php:65`, `CreateKomercePayment.php:46-55` |
 | OnePayableCharge | The customer never holds two charges of one order that can both be paid. [paid twice] | `RetryKomercePayment.php` `closePreviousCharges` |
 | StockReleasedOnce | Reserved stock goes back at most once. [phantom stock, oversell] | `ReleaseOrderShipmentStock.php:19` |
 | CancelledGoodsNeverShip | Once a cancel has played out, the courier never collects a cancelled order. [goods leave while stock is back on sale] | `CancelOrderWithProviders.php:37`, `ShipmentFulfillment.php:33` |
-| WithdrawnStockComesBack | Once a cancel has played out, a cancelled order's parcel no courier carries (closed locally or withdrawn by its provider) has its stock back. [units lost from sale, cost of goods charged for nothing] | `ReturnWithdrawnParcelStock`, `CancelOrderWithProviders.php:208` |
+| WithdrawnStockComesBack | Once a cancel has played out, a cancelled order's parcel no courier carries (closed locally or withdrawn by its provider) has its stock back. [units lost from sale, cost of goods charged for nothing] | `ReturnWithdrawnParcelStock`, `CancelOrderWithProviders.php:203` |
 | StockBackOnlyWhenCancelled | Reserved stock goes back only for a cancelled order. [a parcel withdrawn while its order stays open puts the order's units on sale] | `ReturnWithdrawnParcelStock` (`OrderRefunds::wasCancelled`) |
 | CouponReleasedOnce | An unpaid cancelled order gives its coupon use back at most once. [coupon limit exceeded] | `ReleaseDiscountOnOrderCancelled.php:22` |
 | PaidOrderKeepsCoupon | A paid order keeps its coupon use, cancelled or not. [same] | `ReleaseDiscountOnOrderCancelled.php:29` |

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Actions\Orders;
 
 use App\Actions\Notify\NotifyOrderCustomer;
-use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Actions\Stock\ReturnWithdrawnParcelStock;
 use App\Enums\OrderNotificationType;
 use App\Models\OrderNote;
@@ -14,10 +13,7 @@ use App\Models\User;
 use App\Payment\Contracts\ExpiresPayments;
 use App\Payment\OrderPaymentLock;
 use App\Payment\PaymentActions;
-use App\Shipping\Contracts\CancelsShipments;
 use App\Shipping\ParcelHandover;
-use App\Shipping\ShipmentMetadata;
-use App\Shipping\ShippingCapabilities;
 use App\Support\CustomerMoney;
 use App\Support\OrderRefunds;
 use Closure;
@@ -55,7 +51,6 @@ final readonly class CancelOrderWithProviders
     public function __construct(
         private PaymentActions $payments,
         private NotifyOrderCustomer $notifyOrderCustomer,
-        private ShippingCapabilities $shipping,
         private ParcelHandover $handover,
         private ReturnWithdrawnParcelStock $returnWithdrawn,
     ) {}
@@ -289,28 +284,17 @@ final readonly class CancelOrderWithProviders
     }
 
     /**
-     * Shipments no configured driver can cancel (manual / zone-option
-     * carriers) are closed here, so the customer and the warehouse no longer
-     * see a parcel waiting for a label. Provider shipments are left to their
-     * driver (CancelShipmentsOnOrderCancelled).
+     * Parcels nobody outside the store has are closed here, so the customer
+     * and the warehouse no longer see a parcel waiting for a label. A provider
+     * booking is left to its driver (CancelShipmentsOnOrderCancelled), also
+     * when that driver is switched off: only its provider can withdraw it.
      *
      * @param  Collection<int, OrderShipment>  $shipments
      */
     private function cancelUnshippedLocalShipments(Collection $shipments): void
     {
         foreach ($shipments as $shipment) {
-            $status = strtolower(trim((string) $shipment->status));
-
-            if (in_array($status, [NormalizeShipmentStatus::CANCELLED, NormalizeShipmentStatus::DELIVERED], true)) {
-                continue;
-            }
-
-            if ($this->shipping->forShipmentSupporting($shipment, CancelsShipments::class) !== null
-                && ShipmentMetadata::externalReference($shipment) !== null) {
-                continue;
-            }
-
-            $shipment->forceFill(['status' => NormalizeShipmentStatus::CANCELLED])->save();
+            $shipment->closeUnbooked();
         }
     }
 }

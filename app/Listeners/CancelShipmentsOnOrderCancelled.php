@@ -59,15 +59,12 @@ final readonly class CancelShipmentsOnOrderCancelled
                 continue;
             }
 
-            $hasAwb = trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== '';
+            if (! $shipment->isBooked()) {
+                $shipment->closeUnbooked();
+                $shipment->refresh();
+            }
 
-            if (ShipmentMetadata::externalReference($shipment) === null && ! $hasAwb) {
-                $status = strtolower(trim((string) $shipment->status));
-
-                if (! in_array($status, [NormalizeShipmentStatus::CANCELLED, NormalizeShipmentStatus::DELIVERED], true)) {
-                    $shipment->forceFill(['status' => NormalizeShipmentStatus::CANCELLED])->save();
-                }
-
+            if (! $shipment->isBooked()) {
                 continue;
             }
 
@@ -91,10 +88,11 @@ final readonly class CancelShipmentsOnOrderCancelled
     }
 
     /**
-     * The provider refused, was too busy, or has not confirmed yet: the
-     * parcel's units stay out of stock until it does. A parcel cancelled
-     * after its courier collected it, or without a record of whether one
-     * had (an older release), gives nothing back by itself: staff look.
+     * The provider refused, was too busy, could not be asked (its driver is
+     * switched off), or has not confirmed yet: the parcel's units stay out of
+     * stock until it does. A parcel cancelled after its courier collected it,
+     * or without a record of whether one had (an older release), gives
+     * nothing back by itself: staff look.
      *
      * @param  list<int>  $asked  parcels whose driver was asked to cancel
      */
@@ -111,16 +109,17 @@ final readonly class CancelShipmentsOnOrderCancelled
         $held = ReservedUnits::heldBy($parcels);
 
         foreach ($parcels as $parcel) {
-            if (! isset($held[(int) $parcel->id])
-                || (! in_array((int) $parcel->id, $asked, true) && $live->contains('id', $parcel->id))
-                || ReleaseOrderShipmentStock::released($order, $parcel)) {
+            if (! isset($held[(int) $parcel->id]) || ReleaseOrderShipmentStock::released($order, $parcel)) {
                 continue;
             }
 
+            $isLive = $live->contains('id', $parcel->id);
+            $wasAsked = in_array((int) $parcel->id, $asked, true);
+
             $why = match (true) {
-                $live->contains('id', $parcel->id) => NormalizeShipmentStatus::isTerminal((string) $parcel->status)
-                    ? null
-                    : 'penyedia pengiriman belum membatalkan paketnya. Stok kembali sendiri begitu pembatalannya dikonfirmasi. Bila kurir sudah membawa paketnya, tambahkan stoknya setelah paket kembali ke toko.',
+                $isLive && (NormalizeShipmentStatus::isTerminal((string) $parcel->status) || (! $wasAsked && ShipmentMetadata::externalReference($parcel) === null)) => null,
+                $isLive && ! $wasAsked => 'pembatalannya tidak bisa dikirim ke penyedia pengiriman (penyedianya dimatikan atau tidak menerima pembatalan dari sini). Batalkan paketnya di dasbor penyedia. Stok kembali sendiri begitu pembatalannya terbaca.',
+                $isLive => 'penyedia pengiriman belum membatalkan paketnya. Stok kembali sendiri begitu pembatalannya dikonfirmasi. Bila kurir sudah membawa paketnya, tambahkan stoknya setelah paket kembali ke toko.',
                 ParcelHandover::withdrawnBeforePickup($parcel) || ShipmentMetadata::isSupersededByReship($parcel, $parcels) => null,
                 ParcelHandover::cancelledAfterPickup($parcel) => 'kurir sudah menjemput paketnya sebelum penyedia pengiriman membatalkannya. Tambahkan stoknya setelah paket kembali ke toko.',
                 default => 'penyedia pengiriman sudah membatalkannya, tetapi tidak tercatat apakah kurir sudah menjemputnya. Tambahkan stoknya bila barangnya ada di toko.',

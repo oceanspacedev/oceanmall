@@ -14,9 +14,11 @@ use Illuminate\Support\Collection;
  * ship by hand once every parcel was cancelled (MirrorManualShopperShipping),
  * reserve nothing: they take over units of the parcels before them, each in
  * the warehouse it was reserved in, so a unit is counted, and given back,
- * through one parcel only. A reship takes over every unit of the parcel it
- * replaces; a parcel shipped by hand only units still in the store, those of
- * parcels withdrawn before a courier collected them.
+ * through one parcel only. A reship takes over the units of the parcel it
+ * replaces, and holds next to them what staff moved into it since, reserved in
+ * its own warehouse (OverrideAllocation); a parcel shipped by hand takes only
+ * units still in the store, those of parcels withdrawn before a courier
+ * collected them.
  */
 final class ReservedUnits
 {
@@ -29,22 +31,21 @@ final class ReservedUnits
         $held = [];
 
         foreach ($parcels->sortBy('id') as $parcel) {
-            $lines = [];
-
-            foreach ($parcel->lines as $line) {
-                $product = $line->purchasable_type.':'.$line->purchasable_id;
-                $lines[$product] = ($lines[$product] ?? 0) + max(0, (int) $line->qty);
-            }
-
+            $lines = self::lines($parcel);
             $origin = data_get($parcel->metadata, ShipmentMetadata::RESHIP_OF_SHIPMENT_ID);
 
             if (is_numeric($origin)) {
-                // The failed parcel, and any earlier reship of it.
-                $replaced = array_flip($parcels->filter(static fn (OrderShipment $earlier): bool => $earlier->id < $parcel->id
+                // The failed parcel, whose lines it was made with, and any earlier reship of it.
+                $replaced = $parcels->filter(static fn (OrderShipment $earlier): bool => $earlier->id < $parcel->id
                     && ((int) $earlier->id === (int) $origin
-                        || (int) data_get($earlier->metadata, ShipmentMetadata::RESHIP_OF_SHIPMENT_ID) === (int) $origin))->modelKeys());
-                $units = self::sum(array_intersect_key($held, $replaced));
-                $held = array_diff_key($held, $replaced);
+                        || (int) data_get($earlier->metadata, ShipmentMetadata::RESHIP_OF_SHIPMENT_ID) === (int) $origin));
+                $madeWith = self::lines($replaced->firstWhere('id', (int) $origin));
+                [$held, $units] = self::takeOver($held, $madeWith, $replaced->modelKeys());
+
+                foreach ($lines as $product => $quantity) {
+                    $movedIn = max(0, $quantity - ($madeWith[$product] ?? 0));
+                    $units[(int) $parcel->inventory_id][$product] = ($units[(int) $parcel->inventory_id][$product] ?? 0) + $movedIn;
+                }
             } elseif (data_get($parcel->metadata, ShipmentMetadata::RECOVERED_FROM_ORDER_SHIPPING_ID) !== null) {
                 $inStore = $parcels->filter(ParcelHandover::withdrawnBeforePickup(...))->modelKeys();
                 [$held, $units] = self::takeOver($held, $lines, $inStore);
@@ -85,22 +86,16 @@ final class ReservedUnits
         return [$held, $taken];
     }
 
-    /**
-     * @param  array<int, array<int, array<string, int>>>  $held
-     * @return array<int, array<string, int>> warehouse id => "type:id" => units
-     */
-    private static function sum(array $held): array
+    /** @return array<string, int> "type:id" => units */
+    private static function lines(?OrderShipment $parcel): array
     {
-        $sum = [];
+        $lines = [];
 
-        foreach ($held as $warehouses) {
-            foreach ($warehouses as $warehouse => $products) {
-                foreach ($products as $product => $units) {
-                    $sum[$warehouse][$product] = ($sum[$warehouse][$product] ?? 0) + $units;
-                }
-            }
+        foreach ($parcel->lines ?? [] as $line) {
+            $product = $line->purchasable_type.':'.$line->purchasable_id;
+            $lines[$product] = ($lines[$product] ?? 0) + max(0, (int) $line->qty);
         }
 
-        return $sum;
+        return $lines;
     }
 }

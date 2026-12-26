@@ -85,7 +85,7 @@ export default function ProductScreen() {
   const [loadError, setLoadError] = useState<{ message: string; missing: boolean } | null>(null);
   const [busy, setBusy] = useState<'cart' | 'buy' | null>(null);
   const adding = useRef(false);
-  const addedAt = useRef(0);
+  const lastTap = useRef({ button: '', at: 0 });
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   // Measured from an unclamped copy of the description: font scale decides the line count.
@@ -209,12 +209,15 @@ export default function ProductScreen() {
 
   async function addToCart(next: 'stay' | 'checkout', toastOffset?: number) {
     // The second tap of a double tap lands before `busy` renders, or after the server answered
-    // (150 ms on a fast line): it adds nothing. As on the website, 600 ms later is a new tap.
-    if (!product || adding.current || Date.now() - addedAt.current < 600) {
+    // (150 ms on a fast line): it adds nothing. As on the website, 600 ms later is a new tap, and
+    // so is one on the other button or for another variant.
+    const button = `${next}:${variantId}`;
+    const again = lastTap.current.button === button && Date.now() - lastTap.current.at < 600;
+    if (!product || adding.current || again) {
       return;
     }
     adding.current = true;
-    addedAt.current = Date.now();
+    lastTap.current = { button, at: Date.now() };
     setBusy(next === 'checkout' ? 'buy' : 'cart');
     setError(null);
     try {

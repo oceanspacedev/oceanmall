@@ -322,7 +322,7 @@ final class OrderDetail extends ShopperOrderDetail
                     ->validationMessages(['accepted' => 'Paket masih di kurir. Pastikan paketnya hilang atau dikembalikan ke toko sebelum membatalkan.']),
                 TextInput::make('reason')
                     ->label('Alasan Pembatalan')
-                    ->default(self::CANCEL_REASON),
+                    ->placeholder(self::CANCEL_REASON),
             ])
             ->action(function (array $data) use ($withProviders): void {
                 $reason = filled($data['reason'] ?? null)

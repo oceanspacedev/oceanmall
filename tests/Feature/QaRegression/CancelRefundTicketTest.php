@@ -83,6 +83,26 @@ final class CancelRefundTicketTest extends TestCase
         $this->assertStringContainsString('Total Refund Disetujui -Rp88.900', (string) $text);
     }
 
+    public function test_the_cancel_reason_is_what_staff_type_or_the_store_s_own_when_left_empty(): void
+    {
+        Http::preventStrayRequests();
+        $admin = $this->admin();
+        $typed = $this->paidOrder(88900);
+
+        // The field opens empty: text already in it ran into what staff typed ("tokoStok rusak").
+        Livewire::actingAs($admin)
+            ->test(OrderDetail::class, ['order' => $typed])
+            ->mountAction('cancelOrder')
+            ->assertActionDataSet(['reason' => null])
+            ->setActionData(['reason' => 'Stok rusak'])
+            ->callMountedAction();
+        $this->assertSame('Tiket refund otomatis pembatalan: Stok rusak', OrderRefund::query()->where('order_id', $typed->id)->sole()->reason);
+
+        $empty = $this->paidOrder(50000);
+        Livewire::actingAs($admin)->test(OrderDetail::class, ['order' => $empty])->callAction('cancelOrder');
+        $this->assertSame('Tiket refund otomatis pembatalan: Dibatalkan oleh toko', OrderRefund::query()->where('order_id', $empty->id)->sole()->reason);
+    }
+
     public function test_a_cancelled_paid_order_stays_on_the_dashboard_and_tells_the_buyer_until_it_is_refunded(): void
     {
         Http::preventStrayRequests();

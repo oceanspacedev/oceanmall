@@ -81,3 +81,6 @@ function resolveSupportEmail(): string {
 
 /** Support mailbox. Empty when unset. */
 export const SUPPORT_EMAIL: string = resolveSupportEmail();
+
+/** Where errors in a release build are reported (lib/error-reports.ts). Empty: nothing is reported. */
+export const SENTRY_DSN: string = (process.env.EXPO_PUBLIC_SENTRY_DSN ?? '').trim();

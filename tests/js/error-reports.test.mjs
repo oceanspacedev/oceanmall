@@ -120,6 +120,14 @@ it('browser errors leave with their place and without the buyer', async () => {
     });
     assert.deepEqual(report.tags, { component: 'alamat' });
     assert.equal(report.breadcrumbs.at(-1).data.url, '/api/alamat');
+
+    // What could not be filtered stays in the browser: only a count of dropped reports leaves.
+    getCurrentScope().addEventProcessor(() => {
+        throw new RangeError('Siti Aminah');
+    });
+    app.config.errorHandler(new TypeError('Gagal'), { $options: {} });
+    await flush(1000);
+    assert.doesNotMatch(sent.slice(1).join(), /siti|"exception"/i);
 });
 
 /** An envelope of one event: its header, the event's header and the event. */

@@ -1,6 +1,13 @@
 {
   "name": "oceanmall",
   "main": "expo-router/entry",
+  "expo": {
+    "install": {
+      "exclude": [
+        "@sentry/react-native"
+      ]
+    }
+  },
   "version": "1.0.0",
   "scripts": {
     "dev": "expo start -c",
@@ -30,6 +37,7 @@
     "@rn-primitives/tabs": "^1.5.2",
     "@rn-primitives/toggle": "^1.5.2",
     "@rn-primitives/toggle-group": "^1.5.2",
+    "@sentry/react-native": "^8.41.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "expo": "~56.0.23",

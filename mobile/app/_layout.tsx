@@ -1,3 +1,5 @@
+// First, so an app that fails while the modules below load is reported too.
+import '@/lib/error-reports';
 import '@/global.css';
 
 import { AuthGate, AuthProvider } from '@/lib/auth';

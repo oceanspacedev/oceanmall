@@ -32,7 +32,7 @@ import { useRefresh } from '@/lib/use-refresh';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { MapPin, Plus, X } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useBottomPad } from '@/components/safe-area-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -75,6 +75,11 @@ export default function AddressesScreen() {
   const [destinationLabel, setDestinationLabel] = useState<string | null>(null);
   const [destQuery, setDestQuery] = useState('');
   const formScroll = useRef<ScrollView>(null);
+  const lastNameRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  const streetRef = useRef<TextInput>(null);
+  const streetPlusRef = useRef<TextInput>(null);
+  const districtRef = useRef<TextInput>(null);
   const districtTop = useRef(0);
   const [destResults, setDestResults] = useState<Destination[]>([]);
   const [destSearching, setDestSearching] = useState(false);
@@ -442,10 +447,14 @@ export default function AddressesScreen() {
                   clearFieldError('first_name');
                 }}
                 error={fieldErrors.first_name?.[0]}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => lastNameRef.current?.focus()}
               />
             </View>
             <View className="flex-1">
               <Field
+                ref={lastNameRef}
                 label="Nama belakang"
                 value={lastName}
                 onChangeText={(val) => {
@@ -453,10 +462,14 @@ export default function AddressesScreen() {
                   clearFieldError('last_name');
                 }}
                 error={fieldErrors.last_name?.[0]}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => phoneRef.current?.focus()}
               />
             </View>
           </View>
           <Field
+            ref={phoneRef}
             label="Nomor HP"
             value={phone}
             onChangeText={(val) => {
@@ -466,8 +479,12 @@ export default function AddressesScreen() {
             keyboardType="phone-pad"
             placeholder="0812 3456 7890"
             error={fieldErrors.phone_number?.[0]}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => streetRef.current?.focus()}
           />
           <Field
+            ref={streetRef}
             label="Alamat lengkap"
             value={street}
             onChangeText={(val) => {
@@ -475,12 +492,19 @@ export default function AddressesScreen() {
               clearFieldError('street_address');
             }}
             error={fieldErrors.street_address?.[0]}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => streetPlusRef.current?.focus()}
           />
           <Field
+            ref={streetPlusRef}
             label="Detail alamat (opsional)"
             value={streetPlus}
             onChangeText={setStreetPlus}
             placeholder="Blok, patokan, lantai"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => districtRef.current?.focus()}
           />
           {capabilities.destination_search ? (
             <View
@@ -488,6 +512,7 @@ export default function AddressesScreen() {
                 districtTop.current = event.nativeEvent.layout.y;
               }}>
               <Field
+                ref={districtRef}
                 label="Kecamatan atau kode pos"
                 value={destQuery}
                 onChangeText={(val) => {

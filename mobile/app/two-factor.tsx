@@ -483,6 +483,7 @@ export default function TwoFactorScreen() {
               {activeAction === 'disable' ? (
                 <PasswordConfirmInline
                   title="Masukkan kata sandi untuk menonaktifkan"
+                  onFocus={showFormEnd}
                   submitLabel="Nonaktifkan"
                   destructive
                   password={actionPassword}
@@ -535,6 +536,7 @@ export default function TwoFactorScreen() {
 
               <PasswordField
                 label="Kata sandi saat ini"
+                onFocus={showFormEnd}
                 value={enablePassword}
                 onChangeText={(value) => {
                   setEnablePassword(value);
@@ -558,6 +560,7 @@ export default function TwoFactorScreen() {
                 activeAction === 'cancel-pending' ? (
                   <PasswordConfirmInline
                     title="Masukkan kata sandi untuk membatalkan"
+                    onFocus={showFormEnd}
                     submitLabel="Batalkan setup"
                     destructive
                     password={actionPassword}
@@ -598,6 +601,7 @@ function PasswordConfirmInline({
   onChange,
   onSubmit,
   onCancel,
+  onFocus,
 }: {
   title: string;
   submitLabel: string;
@@ -608,6 +612,7 @@ function PasswordConfirmInline({
   onChange: (value: string) => void;
   onSubmit: () => void;
   onCancel: () => void;
+  onFocus?: () => void;
 }) {
   return (
     <View className="mt-4 border-t border-border pt-4">
@@ -617,6 +622,7 @@ function PasswordConfirmInline({
         onChangeText={onChange}
         error={error}
         autoFocus
+        onFocus={onFocus}
         autoComplete="current-password"
         returnKeyType="done"
         onSubmitEditing={onSubmit}

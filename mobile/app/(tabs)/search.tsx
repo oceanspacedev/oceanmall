@@ -13,6 +13,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
 import { api, errorMessage, type Category, type Product } from '@/lib/api';
 import { mediaUrl } from '@/lib/format';
+import { useAuth } from '@/lib/auth';
 import { useNetwork, useReloadOnReconnect } from '@/lib/network';
 import { appendUnique, hasMorePages, withPage, type PageMeta } from '@/lib/paging';
 import {
@@ -128,6 +129,7 @@ export default function SearchScreen() {
   const resultsRef = useRef<FlatList<Product>>(null);
   const navigation = useNavigation();
   const { offline } = useNetwork();
+  const userId = useAuth().user?.id;
   const params = useLocalSearchParams<{ q?: string }>();
   const [q, setQ] = useState(() => (typeof params.q === 'string' ? params.q : ''));
   const [products, setProducts] = useState<Product[]>([]);
@@ -275,11 +277,11 @@ export default function SearchScreen() {
       });
   }, []);
 
-  // Each time the tab opens: signing out on another tab forgets them.
+  // Each time the tab opens, and when the account changes: a session that ends forgets them.
   useFocusEffect(
     useCallback(() => {
       void getRecentSearches().then(setRecent);
-    }, [])
+    }, [userId])
   );
 
   useEffect(() => {

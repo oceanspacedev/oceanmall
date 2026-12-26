@@ -17,9 +17,10 @@ use Shopper\Core\Models\Order;
  * whose charge was issued, re-costs the parcels and keeps the total; a move before any charge
  * moves the total with the freight. Otherwise (orders placed before checkout recorded its totals)
  * it is what the live parcels cost (a cancelled or reshipped parcel no longer counts), else what
- * the parcels were quoted, else the chosen shipping option. Whether the PPN sat inside the prices
- * is what checkout recorded from the tax zone (OrderTotalSplit::recordedTaxInclusive()); only
- * orders placed before it was recorded are read from the sums.
+ * the parcels were quoted, else the chosen shipping option, else what the total charged beyond
+ * the goods (less the PPN checkout recorded as added on top). Whether the PPN sat inside the
+ * prices is what checkout recorded from the tax zone (OrderTotalSplit::recordedTaxInclusive());
+ * only orders placed before it was recorded are read from the sums.
  */
 final class OrderTotals
 {
@@ -39,21 +40,23 @@ final class OrderTotals
             static fn (OrderShipment $shipment): int => ShipmentMetadata::effectiveCost($shipment, $shipments),
         );
         $charged = OrderTotalSplit::of($order, ShipmentMetadata::freight($shipments));
+        $total = (int) $order->price_amount;
+        $tax = (int) ($order->tax_amount ?? 0);
+        $taxInclusive = OrderTotalSplit::recordedTaxInclusive($order);
         $shipping = match (true) {
             $charged->taxInclusive !== null => $charged->shipping,
             $liveShipments->isNotEmpty() && $activeCost > 0 => $activeCost,
             $shipments->isNotEmpty() => (int) $shipments
                 ->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $shipments))
                 ->sum('cost'),
-            default => (int) ($order->shippingOption?->price ?? 0),
+            default => (int) ($order->shippingOption?->price ?? max(0, $total - $subtotal + $discount - ($taxInclusive === false ? $tax : 0))),
         };
-        $total = (int) $order->price_amount;
 
         return [
             'subtotal' => $subtotal,
             'discount' => $discount,
-            'tax' => (int) ($order->tax_amount ?? 0),
-            'tax_inclusive' => OrderTotalSplit::recordedTaxInclusive($order) ?? ($subtotal - $discount + $shipping) === $total,
+            'tax' => $tax,
+            'tax_inclusive' => $taxInclusive ?? ($subtotal - $discount + $shipping) === $total,
             'shipping' => $shipping,
             'total' => $total,
         ];

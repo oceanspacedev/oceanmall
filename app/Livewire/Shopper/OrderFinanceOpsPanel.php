@@ -53,7 +53,7 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
 
     public string $proofRejectReason = '';
 
-    /** @var array<int, int|string|null> staff-entered refund per dispute whose amount the provider did not confirm */
+    /** @var array<int, int|string|null> staff-entered refund per dispute that names no amount in the order's currency */
     public array $disputeRefundAmounts = [];
 
     /** @var array<int, string|null> what staff tell the buyer, per return they refuse */
@@ -263,7 +263,7 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         $dispute = PaymentDispute::query()->where('order_id', $this->order->id)->findOrFail($disputeId);
         $enteredAmount = null;
 
-        if ($dispute->status === PaymentDispute::STATUS_OPEN && $dispute->verifiedAmount() === null) {
+        if ($dispute->status === PaymentDispute::STATUS_OPEN && $dispute->refundAmount() === null) {
             $key = 'disputeRefundAmounts.'.$dispute->id;
             $currency = (string) $this->order->currency_code;
             $this->disputeRefundAmounts[$dispute->id] = MoneyInput::read($this->disputeRefundAmounts[$dispute->id] ?? null, $currency);

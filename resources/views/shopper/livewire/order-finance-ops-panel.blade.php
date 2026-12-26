@@ -41,7 +41,7 @@
 
                         @if ($dispute->status === 'open')
                             <div class="flex flex-wrap items-center gap-2">
-                                @if ($dispute->verifiedAmount() === null)
+                                @if ($dispute->refundAmount() === null)
                                     <div class="max-w-xs">
                                         <x-filament::input.wrapper :prefix="$order->currency_code" :valid="! $errors->has('disputeRefundAmounts.'.$dispute->id)">
                                             <x-filament::input

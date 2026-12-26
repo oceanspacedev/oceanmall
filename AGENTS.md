@@ -306,7 +306,8 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   and `metadata.checkout_totals.tax_inclusive` from the tax zone. `OrderTotals` (order page, API, mails,
   invoice) reads that flag and infers it from the sums only for orders placed before it was recorded; its
   shipping is the freight the total charged (`OrderTotalSplit`), not what the parcels cost now: a staff
-  move of a paid order re-costs the parcels and keeps the total (`MovedOrderTotalsTest`). `CreateOrder` also refuses (422) an order whose items differ from the plan it
+  move of a paid order re-costs the parcels and keeps the total (`MovedOrderTotalsTest`); an older order with neither
+  parcel nor shipping option reads the total less the goods (`LegacyOrderFreightTest`). `CreateOrder` also refuses (422) an order whose items differ from the plan it
   checked: nothing may change the lines once the cart is held. Place order prices the lines at today's
   catalog prices in memory before the lock (for the provider quote) and saves them only in its
   transaction, so a refused order changes nothing.
@@ -483,7 +484,11 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   Money a cancelled order still owes is `OrderRefunds::owed()` / `owing()`: the dashboard lists it and the
   buyer reads it until the refund is recorded. "Cancelled" there is the status OR `cancelled_at`: archiving
   a cancelled order keeps what it owes, so a report or export that leaves cancelled orders out must check
-  `cancelled_at` as well. `RecordOrderRefund` takes one transfer reference once per order, except for two
+  `cancelled_at` as well. Money an order could not take (`OrderRefunds::unusablePayments()`) is listed per
+  currency, never added to the order's; a dispute's refund books the provider's amount only in the order's
+  currency (`PaymentDispute::refundAmount()`), else staff enter what they sent back (`ForeignCurrencyPaymentTest`).
+  The invoice states "Net Dibayar" only when `tookPayment()` (`InvoiceNetPaidTest`).
+  `RecordOrderRefund` takes one transfer reference once per order, except for two
   different returns or a payment dispute. Cancelling an order whose parcel a courier has
   (`ParcelHandover::onTheRoad()`) needs staff to tick that the parcel is lost or recalled; its goods stay
   out of stock until staff add them back (`PartlyRefundedOrderTest`, `CancelRefundTicketTest`). A parcel

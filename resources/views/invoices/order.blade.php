@@ -140,10 +140,12 @@
                     <td class="muted">Total Refund Disetujui</td>
                     <td class="right">-Rp{{ number_format($refundedTotal, 0, ',', '.') }}</td>
                 </tr>
-                <tr>
-                    <td><strong>Net Dibayar</strong></td>
-                    <td class="right"><strong>Rp{{ number_format(max(0, $grandTotal - $refundedTotal), 0, ',', '.') }}</strong></td>
-                </tr>
+                @if ($netPaid !== null)
+                    <tr>
+                        <td><strong>Net Dibayar</strong></td>
+                        <td class="right"><strong>Rp{{ number_format($netPaid, 0, ',', '.') }}</strong></td>
+                    </tr>
+                @endif
             @endif
         </table>
     </div>

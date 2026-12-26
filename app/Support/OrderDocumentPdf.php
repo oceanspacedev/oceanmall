@@ -219,7 +219,9 @@ final class OrderDocumentPdf
         $refunded = (int) ($data['refundedTotal'] ?? 0);
         if ($refunded > 0) {
             $drawTotalRow('Total Refund Disetujui', '-'.self::money($refunded, $currency));
-            $drawTotalRow('Net Dibayar', self::money(max(0, ((int) ($data['grandTotal'] ?? 0)) - $refunded), $currency), true, self::TEXT_PRIMARY);
+            if (($data['netPaid'] ?? null) !== null) {
+                $drawTotalRow('Net Dibayar', self::money((int) $data['netPaid'], $currency), true, self::TEXT_PRIMARY);
+            }
         }
 
         return $pdf->output();

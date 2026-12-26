@@ -97,17 +97,27 @@ final class OrderRefunds
 
     /**
      * What arrived for an order that could not take it (paid after the cancel,
-     * paid twice) until staff settle it. An amount the provider did not name
-     * counts as nothing.
+     * paid twice) until staff settle it, per currency, the order's first: money
+     * paid in another currency is never added to the order's. An amount the
+     * provider did not name counts as nothing.
+     *
+     * @return list<array{amount: int, currency: string}>
      */
-    public static function unusablePayment(Order $order): int
+    public static function unusablePayments(Order $order): array
     {
-        return (int) PaymentDispute::query()
+        $orderCurrency = strtoupper((string) $order->currency_code);
+
+        return PaymentDispute::query()
             ->where('order_id', $order->id)
             ->whereIn('type', [PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, PaymentDispute::TYPE_DOUBLE_PAYMENT])
             ->whereIn('status', [PaymentDispute::STATUS_OPEN, PaymentDispute::STATUS_INVESTIGATING])
             ->where('amount', '>', 0)
-            ->sum('amount');
+            ->get(['amount', 'currency_code'])
+            ->groupBy(static fn (PaymentDispute $dispute): string => strtoupper((string) $dispute->currency_code))
+            ->map(static fn ($disputes, string $currency): array => ['amount' => (int) $disputes->sum('amount'), 'currency' => $currency])
+            ->sortBy(static fn (array $paid): array => [$paid['currency'] !== $orderCurrency, $paid['currency']])
+            ->values()
+            ->all();
     }
 
     /**

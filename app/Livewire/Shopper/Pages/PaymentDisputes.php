@@ -116,11 +116,13 @@ final class PaymentDisputes extends Component implements HasActions, HasSchemas,
                         && ($this->actor()->isAdmin() || Gate::allows('orders-refund')))
                     ->modalHeading('Selesaikan Sengketa dengan Refund')
                     ->schema(static fn (PaymentDispute $record): array => [
-                        ...($record->verifiedAmount() === null ? [
+                        ...($record->refundAmount() === null ? [
                             MoneyInput::make('amount')
                                 ->currency((string) ($record->order?->currency_code ?: $record->currency_code))
                                 ->label('Nominal Refund')
-                                ->helperText(trim('Provider tidak mengonfirmasi nominal yang dibayar. '.self::expectedAmountLabel($record)))
+                                ->helperText($record->verifiedAmount() === null
+                                    ? trim('Provider tidak mengonfirmasi nominal yang dibayar. '.self::expectedAmountLabel($record))
+                                    : 'Dibayar '.shopper_money_format($record->verifiedAmount(), (string) $record->currency_code).'. Isi nominal yang dikembalikan dalam '.$record->order?->currency_code.'.')
                                 ->prefix((string) ($record->order?->currency_code ?: $record->currency_code))
                                 ->required()
                                 ->minValue(1)

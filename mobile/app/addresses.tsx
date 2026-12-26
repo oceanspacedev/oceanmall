@@ -120,7 +120,7 @@ export default function AddressesScreen() {
   );
 
   const { refreshing, onRefresh } = useRefresh(load);
-  useReloadOnReconnect(loadError !== null, () => void load());
+  useReloadOnReconnect(loadError !== null, () => load());
 
   useEffect(() => {
     if (!formOpen || !capabilities.destination_search || destQuery.trim().length < 2) {

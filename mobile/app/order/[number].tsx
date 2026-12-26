@@ -249,7 +249,7 @@ export default function OrderScreen() {
   }, [load]);
 
   // A load that failed while offline is tried again once the connection is back.
-  useReloadOnReconnect(loadError !== null, () => void load());
+  useReloadOnReconnect(loadError !== null, () => load());
 
   const { refreshing, onRefresh } = useRefresh(handleRefresh);
 

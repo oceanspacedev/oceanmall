@@ -114,7 +114,7 @@ export default function OrdersScreen() {
 
   const { refreshing, onRefresh } = useRefresh(() => load());
 
-  useReloadOnReconnect(error !== null, () => void load(true));
+  useReloadOnReconnect(error !== null, () => load(true));
 
   function selectTab(next: TabKey) {
     if (next === tab) {

@@ -205,15 +205,20 @@ export function useNetwork(): { online: boolean; offline: boolean } {
 /** The first request after a reconnect can still fail: a screen gets this many tries, not one. */
 const RELOADS_PER_RECONNECT = 3;
 const RELOAD_PAUSE_MS = 4000;
+const RELOAD_WINDOW_MS = 60_000;
 
 /**
  * Loads a screen again once the connection is back when its load `failed`, so it does not keep
  * "Kamu sedang offline" over a working network, also when the request fails only after the
- * connection returned. A few tries per time offline, then the buyer's "Coba lagi" is left.
+ * connection returned. A few tries in the first minute, then the buyer's "Coba lagi" is left.
+ *
+ * `reload` returns its promise (or clears the error when it starts): a try that began while the
+ * one before it still ran would throw that one's answer away.
  */
-export function useReloadOnReconnect(failed: boolean, reload: () => void): void {
+export function useReloadOnReconnect(failed: boolean, reload: () => void | Promise<unknown>): void {
   const { offline } = useNetwork();
   const [left, setLeft] = useState(offline ? RELOADS_PER_RECONNECT : 0);
+  const [running, setRunning] = useState(false);
   const latest = useRef(reload);
 
   useEffect(() => {
@@ -225,18 +230,24 @@ export function useReloadOnReconnect(failed: boolean, reload: () => void): void 
       setLeft(RELOADS_PER_RECONNECT);
       return;
     }
-    if (!failed || left === 0) {
+    const id = setTimeout(() => setLeft(0), RELOAD_WINDOW_MS);
+    return () => clearTimeout(id);
+  }, [offline]);
+
+  useEffect(() => {
+    if (offline || running || !failed || left === 0) {
       return;
     }
     const id = setTimeout(
       () => {
         setLeft(left - 1);
-        latest.current();
+        setRunning(true);
+        void Promise.resolve(latest.current()).finally(() => setRunning(false));
       },
       left === RELOADS_PER_RECONNECT ? 0 : RELOAD_PAUSE_MS
     );
     return () => clearTimeout(id);
-  }, [offline, failed, left]);
+  }, [offline, running, failed, left]);
 }
 
 export function NetworkProvider({ children }: { children: ReactNode }) {

@@ -151,7 +151,7 @@ export default function NotificationsScreen() {
   );
 
   const { refreshing, onRefresh } = useRefresh(() => load());
-  useReloadOnReconnect(error !== null, () => void load(true));
+  useReloadOnReconnect(error !== null, () => load(true));
 
   async function loadMore(force = false) {
     if (!meta || !hasMorePages(meta) || loadingMore || (loadError && !force)) {

@@ -148,7 +148,7 @@ export function CartBody({ inTabs = false }: { inTabs?: boolean }) {
   }
 
   const { refreshing, onRefresh } = useRefresh(load);
-  useReloadOnReconnect(loadError !== null, () => void load());
+  useReloadOnReconnect(loadError !== null, () => load());
 
   async function applyCoupon() {
     const code = coupon.trim();

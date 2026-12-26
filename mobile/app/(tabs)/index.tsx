@@ -423,7 +423,7 @@ export default function HomeScreen() {
       void load();
     }
   }, [offline, load]);
-  useReloadOnReconnect(error !== null, () => void load());
+  useReloadOnReconnect(error !== null, () => load());
 
   // The search pill rotates through hints taken from the real categories.
   const hints = useMemo(

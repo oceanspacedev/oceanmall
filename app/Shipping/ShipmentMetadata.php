@@ -19,6 +19,10 @@ use Illuminate\Support\Collection;
  *   pickup_requested_at   ISO-8601 time the provider accepted a pickup request
  *   withdrawn_before_pickup_at  ISO-8601 time the parcel was cancelled while it waited for its courier
  *                               (OrderShipment::save(); ParcelHandover::withdrawnBeforePickup())
+ *   cancelled_after_pickup_at   ISO-8601 time the parcel was cancelled while its courier had it
+ *                               (OrderShipment::save(); ParcelHandover::cancelledAfterPickup())
+ *   recovered_from_order_shipping_id  the Shopper row staff shipped by hand with once every parcel was cancelled
+ *                               (MirrorManualShopperShipping; ReservedUnits)
  *
  * The provider order number lives in the order_shipments.external_reference
  * column, never in metadata.
@@ -32,6 +36,10 @@ final class ShipmentMetadata
     public const PICKUP_REQUESTED_AT = 'pickup_requested_at';
 
     public const string WITHDRAWN_BEFORE_PICKUP_AT = 'withdrawn_before_pickup_at';
+
+    public const string CANCELLED_AFTER_PICKUP_AT = 'cancelled_after_pickup_at';
+
+    public const string RECOVERED_FROM_ORDER_SHIPPING_ID = 'recovered_from_order_shipping_id';
 
     public const RESHIPPED_TO_SHIPMENT_ID = 'reshipped_to_shipment_id';
 

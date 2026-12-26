@@ -82,6 +82,22 @@ final class ParcelHandover
     }
 
     /**
+     * A cancelled parcel its courier had when it was cancelled. A parcel
+     * cancelled before this was recorded is neither this nor withdrawn.
+     */
+    public static function cancelledAfterPickup(OrderShipment $shipment): bool
+    {
+        return strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
+            && is_string(data_get($shipment->metadata, ShipmentMetadata::CANCELLED_AFTER_PICKUP_AT));
+    }
+
+    /** Whether the parcel's own status says its courier is carrying it. */
+    public static function withCourier(OrderShipment $shipment): bool
+    {
+        return in_array(strtolower(trim((string) $shipment->status)), [NormalizeShipmentStatus::PICKED_UP, NormalizeShipmentStatus::IN_TRANSIT], true);
+    }
+
+    /**
      * Whether a parcel waits for its courier and none has left the store: the
      * order counts as shipped from the resi on. A parcel of a split order that
      * is not booked yet has not left either.
@@ -105,7 +121,7 @@ final class ParcelHandover
     public static function collectedFromStore(Collection $shipments): bool
     {
         return self::live($shipments)->contains(static fn (OrderShipment $shipment): bool => ShipmentMetadata::externalReference($shipment) !== null
-            && in_array(strtolower(trim((string) $shipment->status)), [NormalizeShipmentStatus::PICKED_UP, NormalizeShipmentStatus::IN_TRANSIT], true));
+            && self::withCourier($shipment));
     }
 
     /** Whether every live parcel reached the buyer. */
@@ -146,7 +162,7 @@ final class ParcelHandover
         return self::live($shipments)->contains(static function (OrderShipment $shipment): bool {
             $status = strtolower(trim((string) $shipment->status));
 
-            return in_array($status, [NormalizeShipmentStatus::PICKED_UP, NormalizeShipmentStatus::IN_TRANSIT], true)
+            return self::withCourier($shipment)
                 || (trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== ''
                     && ShipmentMetadata::externalReference($shipment) === null
                     && in_array($status, self::WAITING, true));

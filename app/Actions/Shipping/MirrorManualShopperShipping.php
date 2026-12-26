@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Shipping;
 
 use App\Models\OrderShipment;
+use App\Shipping\ReservedUnits;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use App\Support\EnabledCarriers;
@@ -371,7 +372,7 @@ final class MirrorManualShopperShipping
             'awb' => $tracking !== '' ? $tracking : null,
             'tracking_number' => $tracking !== '' ? $tracking : null,
             'metadata' => [
-                'recovered_from_order_shipping_id' => (int) $row->id,
+                ShipmentMetadata::RECOVERED_FROM_ORDER_SHIPPING_ID => (int) $row->id,
             ],
         ]);
 
@@ -397,27 +398,18 @@ final class MirrorManualShopperShipping
             return;
         }
 
-        $aggregated = [];
+        $units = [];
 
-        foreach ($cancelledShipments as $cancelled) {
-            foreach ($cancelled->lines as $line) {
-                $key = $line->purchasable_type.'|'.$line->purchasable_id;
-
-                if (! isset($aggregated[$key])) {
-                    $aggregated[$key] = [
-                        'purchasable_type' => (string) $line->purchasable_type,
-                        'purchasable_id' => (int) $line->purchasable_id,
-                        'qty' => 0,
-                    ];
-                }
-
-                $aggregated[$key]['qty'] += max(1, (int) $line->qty);
+        foreach (ReservedUnits::heldBy($cancelledShipments) as $products) {
+            foreach ($products as $product => $qty) {
+                $units[$product] = ($units[$product] ?? 0) + $qty;
             }
         }
 
-        if ($aggregated !== []) {
-            foreach ($aggregated as $lineData) {
-                $shipment->lines()->create($lineData);
+        if ($units !== []) {
+            foreach ($units as $product => $qty) {
+                [$type, $id] = explode(':', $product);
+                $shipment->lines()->create(['purchasable_type' => $type, 'purchasable_id' => (int) $id, 'qty' => $qty]);
             }
 
             return;
@@ -428,7 +420,7 @@ final class MirrorManualShopperShipping
 
     private function syncRecoveredLinesIfBound(OrderShipment $shipment, OrderShipping $row): void
     {
-        if ((int) data_get($shipment->metadata, 'recovered_from_order_shipping_id') !== (int) $row->id) {
+        if ((int) data_get($shipment->metadata, ShipmentMetadata::RECOVERED_FROM_ORDER_SHIPPING_ID) !== (int) $row->id) {
             return;
         }
 

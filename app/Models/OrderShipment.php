@@ -35,17 +35,17 @@ final class OrderShipment extends Model
             $before = self::query()->lockForUpdate()->find($this->getKey())
                 ?? (clone $this)->setRawAttributes($this->getRawOriginal());
             $metadata = (array) ($this->isDirty('metadata') ? $this->metadata : $before->metadata);
-            $withdrawnAt = match (true) {
-                ParcelHandover::withdrawnBeforePickup($before) => $before->metadata[ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT],
-                ParcelHandover::waitsForCourier($before) => now()->toIso8601String(),
-                default => null,
+            $keys = array_flip([ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT, ShipmentMetadata::CANCELLED_AFTER_PICKUP_AT]);
+            $now = now()->toIso8601String();
+            $found = match (true) {
+                strtolower(trim((string) $before->status)) === NormalizeShipmentStatus::CANCELLED => array_intersect_key((array) $before->metadata, $keys),
+                ParcelHandover::waitsForCourier($before) => [ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT => $now],
+                ParcelHandover::withCourier($before) => [ShipmentMetadata::CANCELLED_AFTER_PICKUP_AT => $now],
+                default => [],
             };
 
-            if ($withdrawnAt !== null) {
-                $this->metadata = [...$metadata, ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT => $withdrawnAt];
-            } elseif (array_key_exists(ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT, $metadata)) {
-                unset($metadata[ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT]);
-                $this->metadata = $metadata;
+            if ($found !== [] || array_intersect_key($metadata, $keys) !== []) {
+                $this->metadata = [...array_diff_key($metadata, $keys), ...$found];
             }
 
             return parent::save($options);

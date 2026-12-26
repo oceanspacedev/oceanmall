@@ -6,7 +6,8 @@ namespace App\Actions\Stock;
 
 use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Models\OrderShipment;
-use App\Models\OrderShipmentLine;
+use App\Shipping\ParcelHandover;
+use App\Shipping\ReservedUnits;
 use App\Shipping\ShipmentMetadata;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -19,7 +20,8 @@ final class ReleaseOrderShipmentStock
      * Gives reserved shipment lines back to their warehouses once (either for the
      * whole order or for the shipments named, in split-warehouse orders). A
      * shipment named is released even when cancelled: its provider withdrew it
-     * (ReturnWithdrawnParcelStock).
+     * (ReturnWithdrawnParcelStock). One cancelled while its courier had it
+     * gives nothing back: staff add its units once the parcel is in the store.
      *
      * @param  iterable<int, OrderShipment>|null  $onlyShipments
      * @return list<int> the shipments whose lines went back now
@@ -44,9 +46,12 @@ final class ReleaseOrderShipmentStock
                 || ShipmentMetadata::isSupersededByReship($shipment, $allShipments),
         )->values();
 
+        $held = ReservedUnits::heldBy($allShipments);
         $effectiveAllShipments = $allShipments->reject(
-            static fn (OrderShipment $shipment): bool => self::isSupersededInOrder($shipment, $allShipments),
+            static fn (OrderShipment $shipment): bool => self::isSupersededInOrder($shipment, $allShipments)
+                || ($shipment->lines->isNotEmpty() && ! isset($held[(int) $shipment->id])),
         )->values();
+        $withCourier = $effectiveAllShipments->filter(ParcelHandover::cancelledAfterPickup(...));
 
         if ($onlyShipments === null) {
             // When active shipments exist, cancelled/superseded historical shipments were
@@ -56,13 +61,13 @@ final class ReleaseOrderShipmentStock
                 ? $activeShipments->reject(
                     static fn (OrderShipment $shipment): bool => trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== '',
                 )->values()
-                : $effectiveAllShipments;
+                : $effectiveAllShipments->reject(ParcelHandover::cancelledAfterPickup(...))->values();
         } else {
             $onlyIds = collect($onlyShipments)->pluck('id')->map(static fn ($id): int => (int) $id)->all();
             $targets = $effectiveAllShipments->whereIn('id', $onlyIds)->values();
         }
 
-        if ($targets->isEmpty() && $activeShipments->isNotEmpty()) {
+        if ($targets->isEmpty() && ($activeShipments->isNotEmpty() || $withCourier->isNotEmpty())) {
             return [];
         }
 
@@ -73,8 +78,8 @@ final class ReleaseOrderShipmentStock
                 continue;
             }
 
-            foreach ($shipment->lines as $line) {
-                $this->releaseLine($shipment, $line, $order);
+            foreach ($held[(int) $shipment->id] ?? [] as $product => $units) {
+                $this->release($shipment, $product, $units, $order);
             }
 
             $releasedIds[] = $releasedNow[] = (int) $shipment->id;
@@ -86,7 +91,7 @@ final class ReleaseOrderShipmentStock
 
         // Whole order only once every parcel that holds stock is back: a
         // cancelled parcel released before does not stand in for a live one.
-        $expectedScope = $activeShipments->isNotEmpty() ? $activeShipments : $effectiveAllShipments;
+        $expectedScope = $activeShipments->isNotEmpty() ? $activeShipments->concat($withCourier) : $effectiveAllShipments;
         if (($onlyShipments === null && $targets->count() === $expectedScope->count())
             || $expectedScope->every(static fn (OrderShipment $shipment): bool => in_array((int) $shipment->id, $metadata['released_shipment_ids'], true))) {
             $metadata['stock_released_at'] = now()->toIso8601String();
@@ -169,50 +174,32 @@ final class ReleaseOrderShipmentStock
         return is_array($metadata) ? $metadata : [];
     }
 
-    private function releaseLine(OrderShipment $shipment, OrderShipmentLine $line, Order $order): void
+    /** @param  string  $product  "type:id" */
+    private function release(OrderShipment $shipment, string $product, int $units, Order $order): void
     {
-        $purchasable = $this->resolvePurchasable($line);
+        [$type, $id] = explode(':', $product);
+        $class = Relation::getMorphedModel($type) ?? $type;
+        $inventoryId = (int) $shipment->inventory_id;
+
+        if ($inventoryId <= 0 || ! class_exists($class)) {
+            return;
+        }
+
+        /** @var Model|null $purchasable */
+        $purchasable = $class::query()->find((int) $id);
 
         if ($purchasable === null || ! method_exists($purchasable, 'mutateStock')) {
             return;
         }
 
-        $inventoryId = (int) $shipment->inventory_id;
-        $qty = (int) $line->qty;
-
-        if ($inventoryId <= 0 || $qty <= 0) {
-            return;
-        }
-
         $purchasable->mutateStock(
             $inventoryId,
-            $qty,
+            $units,
             0,
             'payment_expired',
             'Release stock after unpaid order expired or was cancelled',
             null,
             $order,
         );
-    }
-
-    private function resolvePurchasable(OrderShipmentLine $line): ?Model
-    {
-        $type = (string) $line->purchasable_type;
-        $id = (int) $line->purchasable_id;
-
-        if ($type === '' || $id <= 0) {
-            return null;
-        }
-
-        $class = Relation::getMorphedModel($type) ?? $type;
-
-        if (! is_string($class) || ! class_exists($class)) {
-            return null;
-        }
-
-        /** @var Model|null $model */
-        $model = $class::query()->find($id);
-
-        return $model;
     }
 }

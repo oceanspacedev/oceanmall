@@ -107,7 +107,11 @@ final readonly class CancelShipmentsOnOrderCancelled
         $parcels = OrderShipment::query()->with('inventory')->where('order_id', $order->id)->get();
         $live = ParcelHandover::live($parcels);
 
-        foreach ($parcels->whereIn('id', $asked) as $parcel) {
+        foreach ($parcels as $parcel) {
+            if (! in_array((int) $parcel->id, $asked, true) && ! ParcelHandover::cancelledAfterPickup($parcel)) {
+                continue;
+            }
+
             if (ReleaseOrderShipmentStock::released($order, $parcel)) {
                 continue;
             }
@@ -117,7 +121,8 @@ final readonly class CancelShipmentsOnOrderCancelled
                     ? null
                     : 'penyedia pengiriman belum membatalkan paketnya. Stok kembali sendiri begitu pembatalannya dikonfirmasi. Bila kurir sudah membawa paketnya, tambahkan stoknya setelah paket kembali ke toko.',
                 ParcelHandover::withdrawnBeforePickup($parcel) || ShipmentMetadata::isSupersededByReship($parcel, $parcels) => null,
-                default => 'kurir sudah menjemput paketnya sebelum penyedia pengiriman membatalkannya. Tambahkan stoknya setelah paket kembali ke toko.',
+                ParcelHandover::cancelledAfterPickup($parcel) => 'kurir sudah menjemput paketnya sebelum penyedia pengiriman membatalkannya. Tambahkan stoknya setelah paket kembali ke toko.',
+                default => 'penyedia pengiriman sudah membatalkannya, tetapi tidak tercatat apakah kurir sudah menjemputnya. Tambahkan stoknya bila barangnya ada di toko.',
             };
 
             if ($why === null) {

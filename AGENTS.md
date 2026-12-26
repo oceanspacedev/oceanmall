@@ -494,7 +494,12 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   (`OrderShipment::save()`, judged from the row as stored under its lock: a pickup scan written while a
   provider's cancel call was in flight counts), so one withdrawn while its order is still open comes back
   at the order's cancel, whatever its other parcels do; a reship whose parcel was reshipped again gives
-  nothing back. A parcel cancelled after its courier collected it gives nothing back and gets a note.
+  nothing back. A parcel cancelled while its courier had it (`CANCELLED_AFTER_PICKUP_AT`, same save) gives
+  nothing back, alone or next to others, and gets a note; one with neither mark was cancelled by an older
+  release: its note asks staff to look. **Which parcel stands for which reserved unit is
+  `App\Shipping\ReservedUnits::heldBy()`:** a reship, and the parcel made for a label staff type once every
+  parcel was cancelled (`MirrorManualShopperShipping`), reserve nothing and take the units over, so never
+  release a parcel's lines directly.
 - **The address book and the open checkout change together.** `cart_checkouts` keeps a copy of the address
   with its `saved_address_id`: edit or delete a saved address only through
   `App\Actions\Account\ChangeSavedAddress` (users → cart, like every address write), or the next order still

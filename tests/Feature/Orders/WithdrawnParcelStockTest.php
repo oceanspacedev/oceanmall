@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Orders;
 
 use App\Actions\Orders\CancelOrderWithProviders;
+use App\Actions\Shipping\MirrorManualShopperShipping;
 use App\Jobs\CancelShipmentBooking;
 use App\Listeners\CancelShipmentsOnOrderCancelled;
 use App\Livewire\Shopper\Pages\OrderDetail;
@@ -28,9 +29,11 @@ use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Events\Orders\OrderCancelled;
+use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
+use Shopper\Core\Models\OrderShipping;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Shipping\DataTransferObjects\Address;
 use Shopper\Shipping\Drivers\Driver;
@@ -316,6 +319,111 @@ final class WithdrawnParcelStockTest extends TestCase
         );
     }
 
+    public function test_a_lone_parcel_its_provider_cancelled_after_pickup_stays_out_and_staff_read_why(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel(['status' => 'in_transit']);
+        OrderShipment::query()->where('order_id', $order->id)->sole()->forceFill(['status' => 'cancelled'])->save();
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertSame(4, $product->stockInventory($bandung->id));
+        $this->assertContains(
+            'Stok paket resi RESI-1 belum kembali ke Gudang Bandung: kurir sudah menjemput paketnya sebelum penyedia pengiriman membatalkannya. Tambahkan stoknya setelah paket kembali ke toko.',
+            $this->notes($order),
+        );
+    }
+
+    /** A parcel cancelled by a release that did not record whether its courier had it. */
+    public function test_staff_check_a_parcel_whose_pickup_was_not_recorded(): void
+    {
+        [$order, $product, $cirebon, $bandung] = $this->paidOrderWithBookedParcel();
+        OrderShipment::query()->where('order_id', $order->id)->update(['status' => 'cancelled']);
+        $this->secondParcel($order, $product, $cirebon, ['status' => 'labeled']);
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertSame(4, $product->stockInventory($bandung->id));
+        $this->assertSame(7, $product->stockInventory($cirebon->id));
+        $this->assertContains(
+            'Stok paket resi RESI-1 belum kembali ke Gudang Bandung: penyedia pengiriman sudah membatalkannya, tetapi tidak tercatat apakah kurir sudah menjemputnya. Tambahkan stoknya bila barangnya ada di toko.',
+            $this->notes($order),
+        );
+    }
+
+    /**
+     * Review 4 finding 1: the booking was withdrawn, staff shipped the same
+     * unit by hand under their own resi, then cancelled the order.
+     */
+    public function test_a_unit_staff_shipped_by_hand_after_its_booking_was_withdrawn_stays_out(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel();
+        OrderShipment::query()->where('order_id', $order->id)->sole()->forceFill(['status' => 'cancelled'])->save();
+        $this->shipByHand($order, 'MAN-1');
+
+        $this->assertSame([1], $this->unitsUnder('MAN-1'));
+
+        resolve(CancelOrderWithProviders::class)->handle($order->refresh());
+
+        $this->assertSame(4, $product->stockInventory($bandung->id), 'The unit is on the road under MAN-1.');
+    }
+
+    public function test_a_unit_packed_by_hand_but_not_handed_over_comes_back_once(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel();
+        OrderShipment::query()->where('order_id', $order->id)->sole()->forceFill(['status' => 'cancelled'])->save();
+        $this->shipByHand($order, null, [$order->items()->sole()]);
+
+        $this->assertSame(2, OrderShipment::query()->where('order_id', $order->id)->count());
+
+        resolve(CancelOrderWithProviders::class)->handle($order->refresh());
+
+        $this->assertSame(5, $product->stockInventory($bandung->id));
+    }
+
+    public function test_only_what_staff_shipped_by_hand_stays_out(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel();
+        $cable = Product::factory()->standard()->create(['name' => 'Kabel']);
+        $cable->mutateStock($bandung->id, 9);
+        OrderItem::query()->create([
+            'order_id' => $order->id,
+            'name' => 'Kabel',
+            'sku' => 'KBL-1',
+            'product_type' => $cable->getMorphClass(),
+            'product_id' => $cable->id,
+            'quantity' => 2,
+            'unit_price_amount' => 10000,
+        ]);
+        $cable->decreaseStock($bandung->id, 2, 0, 'order_reserved', null, null, $order);
+        $booked = OrderShipment::query()->where('order_id', $order->id)->sole();
+        $booked->lines()->create(['purchasable_type' => $cable->getMorphClass(), 'purchasable_id' => $cable->id, 'qty' => 2]);
+        $booked->forceFill(['status' => 'cancelled'])->save();
+        $this->shipByHand($order, 'MAN-1', [$order->items()->where('sku', 'KBL-1')->sole()]);
+
+        $this->assertSame([2], $this->unitsUnder('MAN-1'));
+
+        resolve(CancelOrderWithProviders::class)->handle($order->refresh());
+
+        $this->assertSame(7, $cable->stockInventory($bandung->id), 'Shipped by hand.');
+        $this->assertSame(5, $product->stockInventory($bandung->id), 'Never left the store.');
+    }
+
+    public function test_a_unit_shipped_by_hand_twice_is_still_one_unit(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel();
+        OrderShipment::query()->where('order_id', $order->id)->sole()->forceFill(['status' => 'cancelled'])->save();
+        $this->shipByHand($order, 'MAN-1');
+        OrderShipment::query()->where('awb', 'MAN-1')->sole()->forceFill(['status' => 'cancelled'])->save();
+        $this->shipByHand($order, 'MAN-2');
+
+        $this->assertSame([1], $this->unitsUnder('MAN-2'));
+
+        OrderShipment::query()->where('awb', 'MAN-2')->sole()->forceFill(['status' => 'cancelled'])->save();
+        resolve(CancelOrderWithProviders::class)->handle($order->refresh());
+
+        $this->assertSame(5, $product->stockInventory($bandung->id));
+    }
+
     public function test_a_komerce_delivery_cancelled_for_a_cancelled_order_puts_the_units_back(): void
     {
         $this->requireModules('Komerce');
@@ -430,6 +538,33 @@ final class WithdrawnParcelStockTest extends TestCase
         $failed->forceFill(['metadata' => [ShipmentMetadata::RESHIPPED_TO_SHIPMENT_ID => $reship->id]])->saveQuietly();
 
         return $reship;
+    }
+
+    /**
+     * Shopper's "Buat Label Pengiriman" with the resi staff typed, if any.
+     *
+     * @param  list<OrderItem>  $items  the items ticked in it
+     */
+    private function shipByHand(Order $order, ?string $resi, array $items = []): void
+    {
+        $row = OrderShipping::query()->create([
+            'order_id' => $order->id,
+            'carrier_id' => Carrier::factory()->create()->id,
+            'shipped_at' => now(),
+            'tracking_number' => $resi,
+        ]);
+
+        foreach ($items as $item) {
+            $item->forceFill(['order_shipping_id' => $row->id])->save();
+        }
+
+        resolve(MirrorManualShopperShipping::class)->handle($row->refresh());
+    }
+
+    /** @return list<int> */
+    private function unitsUnder(string $resi): array
+    {
+        return OrderShipment::query()->where('awb', $resi)->sole()->lines()->pluck('qty')->map(static fn ($qty): int => (int) $qty)->all();
     }
 
     /** @return list<string> */

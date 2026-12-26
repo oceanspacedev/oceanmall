@@ -44,10 +44,6 @@ const STUBS = {
     export const WifiOff = () => null;
     export const RefreshCw = () => null;
   `,
-  '@sentry/react-native': `
-    export function init() {}
-    export function captureException() {}
-  `,
   '@/components/ui/icon': `export function Icon() { return null; }`,
   '@/components/ui/text': `export function Text() { return null; }`,
   '@/components/ui/toast': `export function ToastHost() { return null; }`,

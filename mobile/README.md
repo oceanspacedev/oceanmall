@@ -80,6 +80,7 @@ Isi di EAS (**Project settings > Environment variables**, lingkungan `production
   kosong; nilai dari lingkungan build (variabel EAS, atau shell untuk build lokal) menang atas file itu.
 - Tanpa `SENTRY_AUTH_TOKEN` build tetap jalan dan tidak mengunggah apa pun: laporan tetap masuk, hanya stack trace-nya
   tidak terbaca. Upload yang gagal hanya memberi peringatan, build tidak ikut gagal.
+- Jangan menaruh token di `ios/.xcode.env.local`: skrip build mencetak isi file itu ke log.
 - Pakai token organisasi, bukan token pribadi: bila token datang dari lingkungan, CLI Sentry mengabaikan alamat
   `de.sentry.io` di `sentry.properties`, dan hanya token organisasi yang membawa alamat region-nya sendiri.
 - Lingkungan laporan `staging` kalau host API memuat "staging", selain itu `production`. Release dan dist dari SDK.
@@ -91,6 +92,8 @@ tanpa query, metode, status). Error API hanya sebagai status dan path, mis. `HTT
 atau isi jawabannya; error jaringan dan timeout tidak dilaporkan. Tidak dikirim: akun, email, nomor HP, alamat, nama
 perangkat, IP. Mati dengan sengaja: tracing, profiling, log Sentry, replay, screenshot, view hierarchy, sesi, umpan balik
 pengguna. Error JavaScript yang menutup aplikasi dilaporkan sekali, dari JavaScript; salinan native-nya dibuang SDK.
+Kalau SDK sendiri gagal menyiapkan laporan, yang keluar hanya jenis errornya. **Yang tidak bisa dikenali:** nama atau
+alamat di dalam pesan error. Jangan menulisnya di sana; nomor pesanan boleh.
 
 Crash native (Java/Kotlin, Objective-C/Swift, C++) dan aplikasi yang macet dikirim SDK native tanpa lewat saringan itu.
 Opsi init di file yang sama mematikan screenshot, view hierarchy, memori di sekitar crash (iOS) dan jejak langkah

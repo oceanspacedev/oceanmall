@@ -355,7 +355,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# Native symbols go to Sentry only when the build has SENTRY_AUTH_TOKEN, and a failed upload only warns\n# (mobile/README.md, \"Laporan error (Sentry)\").\nif [[ -z \"$SENTRY_AUTH_TOKEN\" ]]; then\n  export SENTRY_DISABLE_AUTO_UPLOAD=true\nfi\nexport SENTRY_ALLOW_FAILURE=true\nXCODE_ENV_DIR=\"${PODFILE_DIR:-${PODS_ROOT:+$PODS_ROOT/..}}\"\nXCODE_ENV_PATH=\"${XCODE_ENV_DIR:-$SRCROOT}/.xcode.env\"\n[ -f \"$XCODE_ENV_PATH\" ] && . \"$XCODE_ENV_PATH\"\n[ -f \"$XCODE_ENV_PATH.local\" ] && . \"$XCODE_ENV_PATH.local\"\n/bin/sh \"`\"${NODE_BINARY:-node}\" --print \"require('path').dirname(require.resolve('@sentry/react-native/package.json')) + '/scripts/sentry-xcode-debug-files.sh'\"`\"\n";
+			shellScript = "# Native symbols go to Sentry only when the build has SENTRY_AUTH_TOKEN, and a failed upload only warns\n# (mobile/README.md, \"Laporan error (Sentry)\").\nif [[ -z \"$SENTRY_AUTH_TOKEN\" ]]; then\n  export SENTRY_DISABLE_AUTO_UPLOAD=true\nfi\nexport SENTRY_ALLOW_FAILURE=true\nXCODE_ENV_DIR=\"${PODFILE_DIR:-${PODS_ROOT:+$PODS_ROOT/..}}\"\nXCODE_ENV_PATH=\"${XCODE_ENV_DIR:-$SRCROOT}/.xcode.env\"\n[ -f \"$XCODE_ENV_PATH\" ] && . \"$XCODE_ENV_PATH\"\n[ -f \"$XCODE_ENV_PATH.local\" ] && . \"$XCODE_ENV_PATH.local\"\n# Loaded above: the script would load it again and print every value in it, a token included.\nexport WITH_ENVIRONMENT=/dev/null\n/bin/sh \"`\"${NODE_BINARY:-node}\" --print \"require('path').dirname(require.resolve('@sentry/react-native/package.json')) + '/scripts/sentry-xcode-debug-files.sh'\"`\"\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */

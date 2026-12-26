@@ -2,11 +2,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, it } from 'node:test';
+import { createTransport, getCurrentScope, ServerRuntimeClient } from '@sentry/core';
 import type { ErrorEvent } from '@sentry/react-native';
 import * as web from '../../resources/js/lib/error-privacy';
 import { ApiError, api } from '@/lib/api';
 import { cleanText, cleanUrl, RULES } from '@/lib/error-privacy';
-import { cleanBreadcrumb, cleanEvent } from '@/lib/error-reports';
+import { cleanBreadcrumb, cleanEvent, sdkFailures } from '@/lib/error-reports';
 import { NetworkError, TimeoutError } from '@/lib/network';
 
 const texts: { said: string; sent: string }[] = JSON.parse(
@@ -180,6 +181,42 @@ describe('an error report from the app names nobody', () => {
 
     assert.equal(report?.exception?.values?.[0].value, 'HTTP 422 /orders/ORD-1/return');
     assert.doesNotMatch(JSON.stringify(report), BUYER);
+  });
+
+  it("an API error keeps the server's words out of its stack", () => {
+    const error = new ApiError('Ditolak\n    at Budi Santoso (Jl. Kenanga:9:1)', 422, {});
+
+    assert.doesNotMatch(error.stack ?? '', BUYER);
+    assert.match(error.stack ?? '', /error-reports\.test/);
+    assert.match(error.message, /Budi/);
+  });
+
+  it('a failure of the SDK itself leaves as the kind of error only', async () => {
+    const sent: string[] = [];
+    const client = new ServerRuntimeClient({
+      dsn: 'https://kunci@sentry.invalid/1',
+      integrations: [sdkFailures],
+      stackParser: () => [],
+      transport: (options) =>
+        createTransport(options, async ({ body }) => {
+          sent.push(String(body));
+          return {};
+        }),
+      beforeSend: () => {
+        throw new RangeError('Budi Santoso');
+      },
+    });
+    client.init();
+    getCurrentScope().setUser({ username: 'Siti' }).addBreadcrumb({ message: 'Jl. Kenanga 9' });
+    client.captureException(new TypeError('Budi'), undefined, getCurrentScope());
+    await client.flush(1000);
+    getCurrentScope().clear();
+
+    assert.equal(sent.length, 1);
+    assert.doesNotMatch(sent[0], BUYER);
+    assert.deepEqual(JSON.parse(sent[0].split('\n')[2]).exception.values, [
+      { type: 'RangeError', mechanism: { type: 'internal', handled: false } },
+    ]);
   });
 
   it('an API error linked as the cause of another error says nothing', () => {

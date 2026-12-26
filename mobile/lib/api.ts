@@ -94,6 +94,8 @@ export class ApiError extends Error {
   ) {
     super(message);
     this.name = 'ApiError';
+    // The server's words can quote the buyer, and an error report reads the stack line by line.
+    this.stack = this.stack?.replace(message, '');
   }
 }
 

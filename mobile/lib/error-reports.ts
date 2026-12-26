@@ -1,4 +1,3 @@
-import * as Sentry from '@sentry/react-native';
 import type {
   Breadcrumb,
   ErrorEvent,
@@ -10,11 +9,15 @@ import { Platform } from 'react-native';
 import { API_URL, SENTRY_DSN } from '@/lib/config';
 import { cleanText, cleanUrl } from '@/lib/error-privacy';
 
+type SDK = typeof import('@sentry/react-native');
 type EventHint = Parameters<NonNullable<ReactNativeOptions['beforeSend']>>[1];
+type Integration = Parameters<SDK['addIntegration']>[0];
 type DebugImage = NonNullable<NonNullable<ErrorEvent['debug_meta']>['images']>[number];
 
 /** No connection or a slow server (lib/network.tsx): nothing for us to fix. */
 const NOT_REPORTED = ['NetworkError', 'TimeoutError'];
+
+let sdk: SDK | undefined;
 
 /**
  * Reports errors and crashes of a release build to Sentry, project oceanmall-mobile, by the rules of the
@@ -23,7 +26,8 @@ const NOT_REPORTED = ['NetworkError', 'TimeoutError'];
  * the native options below keep it down to the crash and the device (mobile/README.md).
  *
  * It starts when this module loads, first in app/_layout.tsx, so an app that fails while its other
- * modules load is reported too. It imports nothing of the app for the same reason.
+ * modules load is reported too. It imports nothing of the app for the same reason, and loads the SDK only
+ * for a build that reports, inside the try: a failing SDK never keeps the app from opening.
  */
 function start(): void {
   if (__DEV__ || !SENTRY_DSN || (Platform.OS !== 'ios' && Platform.OS !== 'android')) {
@@ -31,6 +35,7 @@ function start(): void {
   }
 
   try {
+    const Sentry: SDK = require('@sentry/react-native');
     Sentry.init({
       dsn: SENTRY_DSN,
       environment: /^https:\/\/[^/]*staging/i.test(API_URL) ? 'staging' : 'production',
@@ -38,6 +43,7 @@ function start(): void {
       // tracing, sessions, replay, screenshots and taps once their options are set.
       defaultIntegrations: false,
       integrations: [
+        sdkFailures,
         Sentry.reactNativeErrorHandlersIntegration(),
         Sentry.nativeLinkedErrorsIntegration(),
         Sentry.inboundFiltersIntegration(),
@@ -75,6 +81,7 @@ function start(): void {
       beforeBreadcrumb: cleanBreadcrumb,
       beforeSend: cleanEvent,
     });
+    sdk = Sentry;
   } catch {
     // The app runs as before, without reports.
   }
@@ -83,11 +90,44 @@ function start(): void {
 /** An error the root error screen shows: React keeps it from the global handler. */
 export function reportError(error: unknown): void {
   try {
-    Sentry.captureException(error, { mechanism: { type: 'generic', handled: false } });
+    sdk?.captureException(error, { mechanism: { type: 'generic', handled: false } });
   } catch {
     // A failed report never takes the screen down with it.
   }
 }
+
+/**
+ * When the SDK fails while it prepares a report, it reports that failure itself: past beforeSend, with
+ * all the scope holds. Only the kind of error leaves then. Nothing here may fail, or the SDK reports
+ * that failure the same way, without end.
+ */
+export const sdkFailures: Integration = {
+  name: 'SdkFailures',
+  setup: (client) => {
+    client.on('beforeSendEvent', (event, hint) => {
+      if (!(hint?.data as { __sentry__?: boolean } | undefined)?.__sentry__) {
+        return;
+      }
+
+      const { event_id, timestamp, platform, environment, release, dist, sdk } = event;
+      const type = event.exception?.values?.[0]?.type;
+      for (const key of Object.keys(event)) {
+        delete event[key as keyof typeof event];
+      }
+      Object.assign(event, {
+        event_id,
+        timestamp,
+        platform,
+        environment,
+        release,
+        dist,
+        sdk,
+        level: 'error',
+        exception: { values: [{ type, mechanism: { type: 'internal', handled: false } }] },
+      });
+    });
+  },
+};
 
 /** Writes the report anew from what is listed here; see App\Support\ErrorReport for the server's. */
 export function cleanEvent(event: ErrorEvent, hint: EventHint): ErrorEvent | null {

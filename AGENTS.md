@@ -554,7 +554,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   and context are not cleaned). The browser SDK is a
   chunk of its own, loaded after the page; `startErrorReports()` runs before `createInertiaApp()`, which loads the first
   page before it makes the app, or that page failing to load is never reported. `/cpanel` pages load none (`ErrorReportTest`,
-  `tests/js/error-reports.test.mjs`).
+  `tests/js/error-reports.test.mjs`). With `SENTRY_AUTH_TOKEN` the build sends source maps to Sentry and leaves none in
+  `public/build`: no other plugin may write its own there (Workbox did), and the browser's `clean()` keeps `debug_meta`, by
+  which Sentry finds them.
 - **Test suite is green as of 2026-12-25 (2822 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.

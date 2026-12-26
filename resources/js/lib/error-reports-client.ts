@@ -16,6 +16,10 @@ import type {
 import { browserName, cleanText, cleanUrl } from '@/lib/error-privacy';
 import type { ReportSettings } from '@/lib/error-reports';
 
+type DebugImage = NonNullable<
+    NonNullable<ErrorEvent['debug_meta']>['images']
+>[number];
+
 export function start({ dsn, environment, release }: ReportSettings): void {
     init({
         dsn,
@@ -71,6 +75,7 @@ function clean(event: ErrorEvent, hint: EventHint): ErrorEvent {
         sdk: event.sdk,
         tags: { component: event.tags?.component },
         exception: { values: event.exception?.values?.map(cleanException) },
+        debug_meta: { images: event.debug_meta?.images?.flatMap(cleanImage) },
         message: event.message && cleanText(event.message),
         request: {
             url: cleanUrl(window.location.href),
@@ -104,6 +109,19 @@ function cleanException({
             })),
         },
     };
+}
+
+/** Which source map belongs to a file: Sentry finds it by the name the frames carry. */
+function cleanImage(image: DebugImage): DebugImage[] {
+    return image.type === 'sourcemap'
+        ? [
+              {
+                  type: image.type,
+                  code_file: cleanUrl(image.code_file),
+                  debug_id: image.debug_id,
+              },
+          ]
+        : [];
 }
 
 function cleanBreadcrumb(crumb: Breadcrumb): Breadcrumb {

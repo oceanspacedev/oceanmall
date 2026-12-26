@@ -81,6 +81,11 @@ it('browser errors leave with their place and without the buyer', async () => {
 
     const error = new TypeError('Gagal untuk siti.aminah@contoh.id');
     error.stack = `TypeError: Gagal\n    at simpan (https://toko.test/build/app.js?nama=Siti:12:7)`;
+    // What the build writes into a chunk once its source map is at Sentry.
+    globalThis._sentryDebugIds = {
+        'Error\n    at https://toko.test/build/app.js?nama=Siti:1:1':
+            '6f1c0c8e-0000-4000-8000-000000000001',
+    };
     app.config.errorHandler(error, { $options: { __name: 'alamat' } });
     await flush(1000);
 
@@ -100,6 +105,13 @@ it('browser errors leave with their place and without the buyer', async () => {
             lineno: 12,
             colno: 7,
             in_app: true,
+        },
+    ]);
+    assert.deepEqual(report.debug_meta.images, [
+        {
+            type: 'sourcemap',
+            code_file: 'https://toko.test/build/app.js',
+            debug_id: '6f1c0c8e-0000-4000-8000-000000000001',
         },
     ]);
     assert.deepEqual(report.request, {

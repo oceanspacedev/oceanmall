@@ -942,6 +942,16 @@ export default function OrderScreen() {
               <ErrorBanner message={loadError} onRetry={() => void load()} className="mx-0 mt-4" />
             ) : null}
 
+            {(order.breakdown?.refund_due ?? 0) > 0 ? (
+              <View className="mt-4 rounded-md bg-om-surface px-3 py-3">
+                <Text className="text-sm">
+                  Pesanan ini dibatalkan setelah dibayar. Kami akan mengembalikan{' '}
+                  {formatMoney(order.breakdown?.refund_due ?? 0, order.currency)} dan mengabarimu
+                  begitu pengembaliannya kami catat.
+                </Text>
+              </View>
+            ) : null}
+
             {order.unusable_payment ? (
               <View className="mt-4 rounded-md bg-om-warning-soft px-3 py-3">
                 <Text className="text-sm text-om-warning">

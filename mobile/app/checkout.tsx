@@ -15,7 +15,7 @@ import {
 import { SectionSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import { PLACEHOLDER_COLOR } from '@/components/ui/input';
+import { IOS_CENTRED_LINE, PLACEHOLDER_COLOR } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
@@ -1124,7 +1124,10 @@ export default function CheckoutScreen() {
                             destinationLabelId,
                             destinationMessage
                           )}
-                          className="ml-2 min-h-11 flex-1 py-1 text-base leading-5 text-foreground"
+                          className={cn(
+                            'ml-2 min-h-11 flex-1 font-normal text-base text-foreground',
+                            IOS_CENTRED_LINE
+                          )}
                         />
                         {searching ? <Spinner size="small" /> : null}
                         {destination && !searching ? (

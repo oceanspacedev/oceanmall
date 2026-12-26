@@ -27,10 +27,11 @@ import { formatDate } from '@/lib/format';
 import { useShowFormEnd } from '@/lib/keyboard';
 import { COLORS } from '@/lib/theme';
 import { toast } from '@/lib/toast';
+import { cn } from '@/lib/utils';
 import * as Clipboard from 'expo-clipboard';
 import { Check, Copy, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Keyboard, Linking, View, type ScrollView } from 'react-native';
+import { Keyboard, Linking, Platform, View, type ScrollView } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
 /** Groups a Base32 setup key into readable 4-character blocks ("ABCD EFGH ..."). */
@@ -334,7 +335,11 @@ export default function TwoFactorScreen() {
                 returnKeyType="done"
                 onSubmitEditing={() => void handleConfirmSetup()}
                 style={{ fontVariant: ['tabular-nums'] }}
-                className="text-center font-mono text-xl"
+                className={cn(
+                  'text-center font-mono text-xl',
+                  // iOS puts extra line height above the digits (IOS_CENTRED_LINE, for this font).
+                  Platform.select({ ios: 'py-1 leading-6' })
+                )}
               />
 
               <Button

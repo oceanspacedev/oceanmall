@@ -7,7 +7,7 @@ import { ProductImage } from '@/components/product-image';
 import { TabHeader } from '@/components/screen';
 import { SortBar, type SortKey } from '@/components/shop';
 import { ProductGridSkeleton } from '@/components/skeletons';
-import { PLACEHOLDER_COLOR } from '@/components/ui/input';
+import { IOS_CENTRED_LINE, PLACEHOLDER_COLOR } from '@/components/ui/input';
 import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
@@ -556,7 +556,10 @@ export default function SearchScreen() {
             autoCorrect={false}
             returnKeyType="search"
             onSubmitEditing={submit}
-            className="ml-2 h-full flex-1 py-0 font-normal text-base text-foreground"
+            className={cn(
+              'ml-2 h-full flex-1 py-0 font-normal text-base text-foreground',
+              IOS_CENTRED_LINE
+            )}
           />
           {q.length > 0 ? (
             <Pressable

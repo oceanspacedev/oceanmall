@@ -24,8 +24,8 @@ final class OrderShipment extends Model
      * Puts what this copy changed onto the row as stored, under its lock. A
      * provider's answer, a webhook, a tracking sync and staff write the same
      * parcel, each from a copy read before a call that takes seconds: what
-     * another of them stored meanwhile stays (merge()), and the parcel never
-     * goes back to an earlier status or out of a final one
+     * another of them stored meanwhile stays (merge()), a resi included, and
+     * the parcel never goes back to an earlier status or out of a final one
      * (NormalizeShipmentStatus::shouldTransition()). This copy then reads as
      * stored.
      *
@@ -83,7 +83,7 @@ final class OrderShipment extends Model
         }
 
         foreach (['awb', 'tracking_number'] as $resi) {
-            if (array_key_exists($resi, $changes) && blank($changes[$resi]) && blank($read[$resi] ?? null)) {
+            if (array_key_exists($resi, $changes) && filled($stored->getAttribute($resi)) && (string) $stored->getAttribute($resi) !== (string) ($read[$resi] ?? '')) {
                 unset($changes[$resi]);
             }
         }

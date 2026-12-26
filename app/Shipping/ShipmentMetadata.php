@@ -17,6 +17,8 @@ use Illuminate\Support\Collection;
  *   tracking_history      list<{description, datetime, location}>, newest first or as the provider orders it
  *   fulfillment_error     last error registering the shipment with the provider (removed on success)
  *   pickup_requested_at   ISO-8601 time the provider accepted a pickup request
+ *   booking_unanswered_at ISO-8601 time a booking was sent that the provider has not answered for certain: it may
+ *                         hold one. Written before the request, removed by a definite refusal (bookingUnanswered())
  *   withdrawn_before_pickup_at  ISO-8601 time the parcel was cancelled while it waited for its courier
  *                               (OrderShipment::save(); ParcelHandover::withdrawnBeforePickup())
  *   cancelled_after_pickup_at   ISO-8601 time the parcel was cancelled while its courier had it
@@ -34,6 +36,8 @@ final class ShipmentMetadata
     public const FULFILLMENT_ERROR = 'fulfillment_error';
 
     public const PICKUP_REQUESTED_AT = 'pickup_requested_at';
+
+    public const string BOOKING_UNANSWERED_AT = 'booking_unanswered_at';
 
     public const string WITHDRAWN_BEFORE_PICKUP_AT = 'withdrawn_before_pickup_at';
 
@@ -186,6 +190,12 @@ final class ShipmentMetadata
     public static function pickupRequested(OrderShipment $shipment): bool
     {
         return filled(data_get($shipment->metadata, self::PICKUP_REQUESTED_AT));
+    }
+
+    /** Whether a provider may hold a booking of the parcel whose number never reached the store. */
+    public static function bookingUnanswered(OrderShipment $shipment): bool
+    {
+        return filled(data_get($shipment->metadata, self::BOOKING_UNANSWERED_AT)) && ! $shipment->isBooked();
     }
 
     /**

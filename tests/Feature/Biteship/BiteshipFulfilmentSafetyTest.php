@@ -13,6 +13,7 @@ use App\Models\OrderNote;
 use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Shipping\InventoryOrigins;
+use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShipmentNotFulfillable;
 use App\Shipping\ShippingCapabilities;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -101,6 +102,63 @@ final class BiteshipFulfilmentSafetyTest extends TestCase
         $this->assertSame($withdraws ? 'cancelled' : 'picked_up', $shipment->refresh()->status);
         $this->assertSame(5, $product->stockInventory($shipment->inventory_id));
         $this->assertStringContainsString('Stok paket resi JNE-WB-001 sudah kembali, tetapi kurir sudah membawa paketnya. Kurangi stok di ', $this->notes($order));
+    }
+
+    /** Biteship refused the cancel for good; the courier's scan comes when nothing is queued any more. */
+    public function test_staff_read_that_a_courier_took_the_parcel_after_the_last_withdrawal(): void
+    {
+        [$order, $shipment] = $this->cancelledWhileBooking('confirmed', false);
+        $this->runQueuedCancel();
+        $this->assertStringNotContainsString('Kurangi stok', $this->notes($order));
+
+        resolve(ReconcileBiteshipShipment::class)->apply($shipment->fresh(), [...$this->biteshipOrder(), 'status' => 'picked']);
+
+        $this->assertStringContainsString('Stok paket resi JNE-WB-001 sudah kembali, tetapi kurir sudah membawa paketnya. Kurangi stok di ', $this->notes($order));
+    }
+
+    /** The parcel was registered by an earlier attempt; its courier has it by the time it is found. */
+    public function test_a_parcel_found_at_biteship_after_the_cancel_stands_where_biteship_says(): void
+    {
+        $this->configureBiteship();
+        Queue::fake([CancelShipmentBooking::class]);
+        [$order, $shipment] = $this->biteshipShipment();
+        Http::fake(function (Request $request) use ($order) {
+            if (str_ends_with($request->url(), '/v1/orders')) {
+                return Http::response(['success' => false, 'error' => 'Reference id already used', 'code' => BiteshipApiException::REFERENCE_ID_USED, 'details' => ['order_id' => 'BS-ORDER-1']], 400);
+            }
+
+            resolve(CancelOrderWithProviders::class)->handle($order->fresh());
+
+            return Http::response([...$this->biteshipOrder(), 'status' => 'picked']);
+        });
+
+        (new FulfillOrderShipment((int) $shipment->id))->handle(resolve(ShippingCapabilities::class));
+
+        $this->assertSame(['picked_up', 'BS-ORDER-1'], [$shipment->refresh()->status, $shipment->external_reference]);
+        $this->assertStringContainsString('kurir sudah membawa paketnya. Kurangi stok di ', $this->notes($order));
+    }
+
+    /** @param  list<int>  $answers  what Biteship answers to each attempt; 0 for no answer */
+    #[TestWith([[0], true], 'no answer')]
+    #[TestWith([[502], true], 'a server error')]
+    #[TestWith([[400], false], 'a refusal')]
+    #[TestWith([[0, 400], true], 'a refusal after no answer')]
+    public function test_a_parcel_biteship_may_hold_is_remembered(array $answers, bool $unanswered): void
+    {
+        $this->configureBiteship();
+        [, $shipment] = $this->biteshipShipment();
+        $sequence = Http::fakeSequence(self::BITESHIP.'/v1/orders');
+        foreach ($answers as $status) {
+            $status === 0
+                ? $sequence->pushFailedConnection('cURL error 28: Operation timed out after 30001 milliseconds with 0 bytes received')
+                : $sequence->push(['success' => false, 'error' => 'refused'], $status);
+        }
+
+        foreach ($answers as $ignored) {
+            $this->runJobExpectingFailure($shipment);
+        }
+
+        $this->assertSame($unanswered, ShipmentMetadata::bookingUnanswered($shipment->refresh()));
     }
 
     public function test_a_booking_biteship_answers_as_cancelled_leaves_the_parcel_closed(): void

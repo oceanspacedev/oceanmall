@@ -9,6 +9,7 @@ use App\Actions\Warehouse\OverrideAllocation;
 use App\Models\AllocationOverrideLog;
 use App\Models\User;
 use App\Support\OrderShipmentOpsPresenter;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -46,6 +47,8 @@ final class OrderAllocationOverride extends Component implements HasSchemas
     public ?int $to_inventory_id = null;
 
     public string $reason = '';
+
+    public bool $not_booked = false;
 
     public ?string $overrideError = null;
 
@@ -110,6 +113,10 @@ final class OrderAllocationOverride extends Component implements HasSchemas
                             ->rows(2)
                             ->placeholder('Contoh: Stok gudang asal menipis / dekat alamat tujuan')
                             ->columnSpanFull(),
+                        Checkbox::make('not_booked')
+                            ->label('Saya sudah cek dasbor penyedia pengiriman: paket ini tidak terdaftar di sana')
+                            ->visible(fn (): bool => collect($this->overridable())->contains('booking_unanswered', true))
+                            ->columnSpanFull(),
                     ]),
             ]);
     }
@@ -146,8 +153,10 @@ final class OrderAllocationOverride extends Component implements HasSchemas
                 ]],
                 $actor,
                 trim($this->reason) !== '' ? trim($this->reason) : null,
+                $this->not_booked,
             );
             $this->reason = '';
+            $this->not_booked = false;
             $couriers = AllocationOverrideLog::query()
                 ->where('order_id', $this->order->id)
                 ->where('user_id', $actor->id)
@@ -209,13 +218,7 @@ final class OrderAllocationOverride extends Component implements HasSchemas
      */
     private function lineOptions(): array
     {
-        $shipments = resolve(OrderShipmentOpsPresenter::class)->shipments($this->order);
-        $overridable = array_values(array_filter(
-            $shipments,
-            static fn (array $shipment): bool => (bool) $shipment['can_override'],
-        ));
-
-        return collect($overridable)->flatMap(
+        return collect($this->overridable())->flatMap(
             static fn (array $shipment): array => collect($shipment['lines'])->map(
                 static fn (array $line): array => [
                     'id' => $line['id'],
@@ -224,6 +227,15 @@ final class OrderAllocationOverride extends Component implements HasSchemas
                 ],
             )->all(),
         )->values()->all();
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function overridable(): array
+    {
+        return array_values(array_filter(
+            resolve(OrderShipmentOpsPresenter::class)->shipments($this->order),
+            static fn (array $shipment): bool => (bool) $shipment['can_override'],
+        ));
     }
 
     private function seedOverrideDefaults(): void

@@ -19,6 +19,12 @@ enum OrderNotificationType: string
     case Refunded = 'refunded';
     case PaymentUnderReview = 'payment_under_review';
 
+    /** Whether it tells the buyer where a parcel is, which nobody reads of a cancelled order. */
+    public function isAboutParcel(): bool
+    {
+        return $this === self::Shipped || $this === self::Delivered;
+    }
+
     /**
      * @param  array{awaiting_pickup?: bool}  $context
      */

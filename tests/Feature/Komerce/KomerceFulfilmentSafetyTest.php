@@ -7,6 +7,7 @@ namespace Tests\Feature\Komerce;
 use App\Actions\Orders\CancelOrderWithProviders;
 use App\Actions\Warehouse\OverrideAllocation;
 use App\Integrations\Komerce\Actions\Shipping\ReconcileKomerceShipment;
+use App\Integrations\Komerce\Jobs\CreateRajaOngkirDeliveryForShipment;
 use App\Integrations\Komerce\Livewire\KomerceOrderShipping;
 use App\Integrations\Komerce\Services\KomerceDeliveryFulfillment;
 use App\Jobs\CancelShipmentBooking;
@@ -102,6 +103,7 @@ final class KomerceFulfilmentSafetyTest extends TestCase
         $this->assertNull($shipment->awb);
         $this->assertNotNull(data_get($shipment->metadata, 'komerce.'.KomerceDeliveryFulfillment::STORE_ORDER_PENDING));
         $this->assertStringContainsString('dashboard Komerce', (string) ShipmentMetadata::fulfillmentError($shipment));
+        $this->assertTrue(ShipmentMetadata::bookingUnanswered($shipment));
 
         // Neither the queued retry nor the 5-minute sweep re-POSTs it.
         $this->runJobExpectingFailure($shipment);
@@ -164,6 +166,7 @@ final class KomerceFulfilmentSafetyTest extends TestCase
 
         $this->runJobExpectingFailure($shipment);
         $this->assertNull(data_get($shipment->refresh()->metadata, 'komerce.'.KomerceDeliveryFulfillment::STORE_ORDER_PENDING));
+        $this->assertFalse(ShipmentMetadata::bookingUnanswered($shipment));
 
         (new FulfillOrderShipment((int) $shipment->id))->handle(resolve(ShippingCapabilities::class));
 
@@ -289,6 +292,24 @@ final class KomerceFulfilmentSafetyTest extends TestCase
     }
 
     // ---- Closed / historic orders are never booked ---------------------------
+
+    /** A job an older release queued. */
+    public function test_an_old_job_leaves_a_shipment_another_process_is_at(): void
+    {
+        $this->configureKomerce();
+        $this->fakeKomerceDelivery();
+        [, $shipment] = $this->komerceShipment();
+
+        ShipmentFulfillment::whileIdle([(int) $shipment->id], static function () use ($shipment): bool {
+            (new CreateRajaOngkirDeliveryForShipment((int) $shipment->id))->handle();
+
+            return true;
+        });
+
+        $this->assertSame(0, $this->sent('/orders/store'));
+        (new CreateRajaOngkirDeliveryForShipment((int) $shipment->id))->handle();
+        $this->assertSame('AWB-RO-1', $shipment->refresh()->awb);
+    }
 
     public function test_completed_delivered_historic_order_is_not_booked_by_the_sweep(): void
     {
@@ -481,6 +502,7 @@ final class KomerceFulfilmentSafetyTest extends TestCase
             'without an AWB' => [[], ''],
             'without an AWB, for a parcel read as ready with empty AWB fields' => [['status' => 'ready', 'awb' => '', 'tracking_number' => ''], ''],
             'with the AWB the sync stored' => [[], 'AWB-LIVE'],
+            'with an AWB the courier replaced since' => [[], 'AWB-OLD'],
         ];
     }
 

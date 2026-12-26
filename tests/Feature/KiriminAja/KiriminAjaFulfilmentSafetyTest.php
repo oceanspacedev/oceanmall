@@ -5,17 +5,20 @@ declare(strict_types=1);
 namespace Tests\Feature\KiriminAja;
 
 use App\Actions\Orders\CancelOrderWithProviders;
+use App\Integrations\KiriminAja\Services\KiriminAjaTracker;
 use App\Jobs\CancelShipmentBooking;
 use App\Jobs\FulfillOrderShipment;
 use App\Models\OrderNote;
 use App\Models\OrderShipment;
 use App\Models\Product;
+use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use PHPUnit\Framework\Attributes\TestWith;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
@@ -33,6 +36,9 @@ final class KiriminAjaFulfilmentSafetyTest extends TestCase
     use FulfilmentSafetyFixtures;
     use InteractsWithKiriminAja;
     use RefreshDatabase;
+
+    /** @var array{0: string|null, 1: int, 2?: bool, 3?: string} */
+    private array $tracked = [null, 101];
 
     protected function setUp(): void
     {
@@ -87,6 +93,37 @@ final class KiriminAjaFulfilmentSafetyTest extends TestCase
 
         $shipment->refresh()->forceFill(['status' => 'cancelled'])->save();
         $this->assertSame(5, $product->stockInventory($shipment->inventory_id), 'back once');
+    }
+
+    public function test_staff_read_that_a_courier_took_the_parcel_after_the_last_withdrawal(): void
+    {
+        [$order, $shipment] = $this->cancelledWhileBooking('JNE0009');
+        $this->tracked = ['JNE0009', 106, false, '2026-11-19 18:34:00'];
+
+        resolve(KiriminAjaTracker::class)->reconcile($shipment->fresh());
+
+        $this->assertStringContainsString('Stok paket resi JNE0009 sudah kembali, tetapi kurir sudah membawa paketnya. Kurangi stok di ', $this->notes($order));
+    }
+
+    /** @param  array<string, mixed>|null  $answer  null for no answer */
+    #[TestWith([null, 0, true], 'no answer')]
+    #[TestWith([[], 502, true], 'a server error')]
+    #[TestWith([['status' => false, 'text' => 'Saldo tidak cukup'], 200, false], 'a refusal')]
+    public function test_a_parcel_kiriminaja_may_hold_is_remembered(?array $answer, int $status, bool $unanswered): void
+    {
+        $this->configureKiriminAja();
+        [, $shipment] = $this->paidShipment([], ['shipping_status' => ShippingStatus::Unfulfilled]);
+        Http::fake([
+            self::BASE_URL.'/api/mitra/v6.1/request_pickup' => $answer === null
+                ? Http::failedConnection('cURL error 28: Operation timed out after 30001 milliseconds with 0 bytes received')
+                : Http::response($answer, $status),
+            self::BASE_URL.'/api/mitra/tracking' => Http::response(['status' => false, 'text' => 'Data tidak ditemukan'], 404),
+        ]);
+        $this->fakeKiriminAja();
+
+        $this->runJobExpectingFailure($shipment);
+
+        $this->assertSame($unanswered, ShipmentMetadata::bookingUnanswered($shipment->refresh()));
     }
 
     /** KiriminAja cancels by AWB only: without one, only staff can withdraw the pickup in its dashboard. */
@@ -158,8 +195,8 @@ final class KiriminAjaFulfilmentSafetyTest extends TestCase
                 ]);
             },
             self::BASE_URL.'/api/mitra/v3/cancel_shipment*' => Http::response(['status' => true, 'method' => 'cancel_shipment', 'text' => 'ok', 'data' => ['success' => 'pending']]),
-            self::BASE_URL.'/api/mitra/tracking' => static fn (Request $request) => Http::response(
-                self::trackingResponse((string) $request->data()['order_id'], null, 101),
+            self::BASE_URL.'/api/mitra/tracking' => fn (Request $request) => Http::response(
+                self::trackingResponse((string) $request->data()['order_id'], ...$this->tracked),
             ),
         ]);
     }

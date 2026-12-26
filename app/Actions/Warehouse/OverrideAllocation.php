@@ -35,14 +35,16 @@ final class OverrideAllocation
 {
     /**
      * @param  list<array<string, mixed>>  $moves
+     * @param  bool  $notBooked  staff looked at the provider's dashboard: a parcel whose booking was never
+     *                           answered (ShipmentMetadata::bookingUnanswered()) is not booked there
      */
-    public function handle(Order $order, array $moves, ?User $actor = null, ?string $reason = null): AllocationPlan
+    public function handle(Order $order, array $moves, ?User $actor = null, ?string $reason = null, bool $notBooked = false): AllocationPlan
     {
         $parcels = OrderShipment::query()->where('order_id', $order->id)->orderBy('id')->pluck('id')->map(intval(...))->all();
 
         // A provider answering a booking has nowhere to record it once the
         // move emptied, and deleted, the parcel it was asked for.
-        return ShipmentFulfillment::whileIdle($parcels, fn (): AllocationPlan => $this->move($order, $moves, $actor, $reason))
+        return ShipmentFulfillment::whileIdle($parcels, fn (): AllocationPlan => $this->move($order, $moves, $actor, $reason, $notBooked))
             ?? throw ValidationException::withMessages([
                 'shipment' => __('Paket pesanan ini sedang didaftarkan ke layanan pengiriman. Coba lagi sebentar lagi.'),
             ]);
@@ -51,9 +53,9 @@ final class OverrideAllocation
     /**
      * @param  list<array<string, mixed>>  $moves
      */
-    private function move(Order $order, array $moves, ?User $actor, ?string $reason): AllocationPlan
+    private function move(Order $order, array $moves, ?User $actor, ?string $reason, bool $notBooked): AllocationPlan
     {
-        return DB::transaction(function () use ($order, $moves, $actor, $reason): AllocationPlan {
+        return DB::transaction(function () use ($order, $moves, $actor, $reason, $notBooked): AllocationPlan {
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
             $this->ensureOrderCanBeOverridden($order);
             $order->loadMissing('shippingAddress');
@@ -62,7 +64,7 @@ final class OverrideAllocation
             $sourceShipmentIds = $this->sourceShipmentIds($normalizedMoves);
             $affectedShipmentIds = $this->affectedShipmentIds($order, $normalizedMoves);
 
-            $this->ensureShipmentsCanBeChanged($affectedShipmentIds, $sourceShipmentIds);
+            $this->ensureShipmentsCanBeChanged($affectedShipmentIds, $sourceShipmentIds, $notBooked);
             // Every moved row at once, in the store's stock lock order, before
             // any stock is read: an order of the same goods waits at the
             // first one holding none (StockLock).
@@ -235,7 +237,7 @@ final class OverrideAllocation
      * @param  list<int>  $shipmentIds
      * @param  list<int>  $sourceShipmentIds
      */
-    private function ensureShipmentsCanBeChanged(array $shipmentIds, array $sourceShipmentIds = []): void
+    private function ensureShipmentsCanBeChanged(array $shipmentIds, array $sourceShipmentIds, bool $notBooked): void
     {
         $shipments = OrderShipment::query()
             ->whereIn('id', $shipmentIds)
@@ -269,6 +271,13 @@ final class OverrideAllocation
             if (ShipmentMetadata::externalReference($shipment) !== null) {
                 throw ValidationException::withMessages([
                     'shipment' => __('Gudang tidak bisa dipindah setelah paket didaftarkan ke layanan pengiriman. Request pickup atau cetak resi dari gudang yang sudah terdaftar.'),
+                ]);
+            }
+
+            // Moved, it would be booked again next to a booking that may exist.
+            if (! $notBooked && ShipmentMetadata::bookingUnanswered($shipment)) {
+                throw ValidationException::withMessages([
+                    'shipment' => __('Layanan pengiriman tidak memberi jawaban pasti saat paket ini didaftarkan, jadi paketnya mungkin sudah terdaftar. Cek dasbor penyedia dulu, lalu centang bahwa paketnya tidak ada di sana.'),
                 ]);
             }
         }

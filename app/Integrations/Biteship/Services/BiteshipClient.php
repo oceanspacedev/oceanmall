@@ -142,7 +142,7 @@ final class BiteshipClient
         try {
             $response = $call($this->request());
         } catch (ConnectionException $e) {
-            throw new BiteshipApiException("Biteship {$operation} failed: {$e->getMessage()}");
+            throw new BiteshipApiException("Biteship {$operation} failed: {$e->getMessage()}", previous: $e);
         }
 
         $body = $response->json();

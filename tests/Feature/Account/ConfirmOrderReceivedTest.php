@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\TestWith;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
@@ -198,6 +199,29 @@ final class ConfirmOrderReceivedTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->assertSame(OrderStatus::Completed, $order->fresh()->status);
+    }
+
+    /** Its courier's scan, or its provider's cancel, is stored while the buyer's request runs. */
+    #[TestWith([NormalizeShipmentStatus::RETURNED])]
+    #[TestWith([NormalizeShipmentStatus::CANCELLED])]
+    public function test_a_parcel_that_went_back_meanwhile_is_not_received(string $scanned): void
+    {
+        [$customer, $order, $shipment] = $this->paidOrderWithLabeledShipment();
+        $stored = false;
+        OrderShipment::retrieved(static function (OrderShipment $read) use (&$stored, $shipment, $scanned): void {
+            if (! $stored && $read->is($shipment)) {
+                $stored = true;
+                OrderShipment::query()->whereKey($shipment->id)->toBase()->update(['status' => $scanned]);
+            }
+        });
+
+        $this->actingAs($customer)
+            ->post(route('account.orders.confirm-received', $order))
+            ->assertSessionHasErrors('received');
+
+        $this->assertTrue($stored);
+        $this->assertNotSame(NormalizeShipmentStatus::DELIVERED, $shipment->fresh()->status);
+        $this->assertSame(OrderStatus::Processing, $order->fresh()->status);
     }
 
     public function test_non_owner_cannot_confirm_received(): void

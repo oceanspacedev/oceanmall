@@ -8,6 +8,7 @@ use App\Enums\OrderNotificationType;
 use App\Models\OrderShipment;
 use App\Payment\PaymentActions;
 use App\Support\CustomerMoney;
+use App\Support\OrderRefunds;
 use App\Support\OrderTotals;
 use App\Support\StoreIdentity;
 use DateTimeInterface;
@@ -71,11 +72,14 @@ final class OrderStatusMail extends Notification implements ShouldQueue
         return $this->type === OrderNotificationType::AwaitingPayment ? ['mail' => now()->addMinute()] : [];
     }
 
-    /** Paid or cancelled within that minute: no "please pay" mail. */
+    /** What happened while the mail waited: paid or cancelled, no "please pay"; cancelled, nothing about a parcel. */
     public function shouldSend(object $notifiable, string $channel): bool
     {
-        return $this->type !== OrderNotificationType::AwaitingPayment
-            || resolve(PaymentActions::class)->awaitingPayment($this->order);
+        return match (true) {
+            $this->type === OrderNotificationType::AwaitingPayment => resolve(PaymentActions::class)->awaitingPayment($this->order),
+            $this->type->isAboutParcel() => ! OrderRefunds::wasCancelled($this->order),
+            default => true,
+        };
     }
 
     public function toMail(object $notifiable): MailMessage

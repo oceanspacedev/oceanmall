@@ -249,6 +249,38 @@ final class OverrideAllocationTest extends TestCase
         $this->assertSame($fixture['fromInventory']->id, (int) $fixture['sourceLine']->fresh()->shipment->inventory_id);
     }
 
+    /** Its booking got no answer: moved, the goods would be booked a second time. */
+    public function test_a_parcel_its_provider_may_hold_moves_once_staff_checked(): void
+    {
+        $fixture = $this->shipmentFixture(['driver' => 'komerce', 'metadata' => ['booking_unanswered_at' => '2026-12-26T10:00:00+07:00']]);
+        $this->app->instance(FetchDeliveryRates::class, $this->fakeRates([
+            $fixture['fromInventory']->id => [$this->rate('jne', 'REG', 11000)],
+            $fixture['toInventory']->id => [$this->rate('jnt', 'EZ', 15000)],
+        ]));
+        $admin = User::factory()->create();
+        Role::query()->firstOrCreate(['name' => config('shopper.admin.roles.admin'), 'guard_name' => 'web']);
+        $admin->assignRole(config('shopper.admin.roles.admin'));
+        $checked = 'Saya sudah cek dasbor penyedia pengiriman: paket ini tidak terdaftar di sana';
+
+        $form = Livewire::actingAs($admin)
+            ->test(OrderAllocationOverride::class, ['order' => $fixture['order']])
+            ->assertSee($checked)
+            ->set('shipment_line_id', $fixture['sourceLine']->id)
+            ->set('qty', 2)
+            ->set('from_inventory_id', $fixture['fromInventory']->id)
+            ->set('to_inventory_id', $fixture['toInventory']->id)
+            ->call('applyOverride')
+            ->assertSet('overrideError', 'Layanan pengiriman tidak memberi jawaban pasti saat paket ini didaftarkan, jadi paketnya mungkin sudah terdaftar. Cek dasbor penyedia dulu, lalu centang bahwa paketnya tidak ada di sana.');
+        $this->assertNotNull($fixture['sourceShipment']->fresh());
+
+        $form->set('not_booked', true)
+            ->call('applyOverride')
+            ->assertSet('overrideError', null)
+            ->assertSet('not_booked', false)
+            ->assertDontSee($checked);
+        $this->assertNull($fixture['sourceShipment']->fresh());
+    }
+
     public function test_rejects_shipments_that_already_have_awb(): void
     {
         $fixture = $this->shipmentFixture(['awb' => 'AWB-123']);

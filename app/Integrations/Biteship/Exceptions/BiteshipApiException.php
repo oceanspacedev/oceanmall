@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Integrations\Biteship\Exceptions;
 
+use App\Shipping\ProviderRequestFailure;
 use RuntimeException;
+use Throwable;
 
 /**
  * A Biteship API call that did not succeed: transport error, HTTP error or a
@@ -26,8 +28,19 @@ final class BiteshipApiException extends RuntimeException
         public readonly ?int $biteshipCode = null,
         public readonly array $details = [],
         public readonly array $body = [],
+        ?Throwable $previous = null,
     ) {
-        parent::__construct($message);
+        parent::__construct($message, previous: $previous);
+    }
+
+    /** Whether Biteship may have carried out the request although it did not say so. */
+    public function isUnanswered(): bool
+    {
+        $transport = $this->getPrevious();
+
+        return $transport !== null
+            ? ! ProviderRequestFailure::notSent($transport)
+            : $this->httpStatus >= 500 || ($this->httpStatus >= 200 && $this->httpStatus < 300 && ($this->body['success'] ?? null) !== false);
     }
 
     /**

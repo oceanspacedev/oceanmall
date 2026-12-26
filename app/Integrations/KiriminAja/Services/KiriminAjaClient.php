@@ -145,9 +145,9 @@ final class KiriminAjaClient
                 ? $request->get($path)
                 : $request->post($path, $payload ?? []);
         } catch (ConnectionException $e) {
-            throw new KiriminAjaException('KiriminAja is unreachable: '.$e->getMessage());
+            throw new KiriminAjaException('KiriminAja is unreachable: '.$e->getMessage(), previous: $e);
         } catch (Throwable $e) {
-            throw new KiriminAjaException('KiriminAja request failed: '.$e->getMessage());
+            throw new KiriminAjaException('KiriminAja request failed: '.$e->getMessage(), previous: $e);
         }
 
         $json = $response->json();

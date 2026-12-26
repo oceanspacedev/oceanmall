@@ -161,6 +161,20 @@ final class OrderStatusMailTest extends TestCase
 
         $this->assertCount(0, app('mailer')->getSymfonyTransport()->messages());
     }
+
+    /** The queue sends it later: the order was cancelled meanwhile. */
+    public function test_a_waiting_mail_about_a_parcel_is_not_sent_for_a_cancelled_order(): void
+    {
+        $order = $this->order(PaymentStatus::Paid);
+        $order->update(['status' => OrderStatus::Cancelled, 'cancelled_at' => now()]);
+
+        $this->customer->notify(new OrderStatusMail($order, OrderNotificationType::Shipped));
+        $this->customer->notify(new OrderStatusMail($order, OrderNotificationType::Delivered));
+        $this->assertCount(0, app('mailer')->getSymfonyTransport()->messages());
+
+        $this->customer->notify(new OrderStatusMail($order, OrderNotificationType::Cancelled));
+        $this->assertCount(1, app('mailer')->getSymfonyTransport()->messages());
+    }
 }
 
 /** A gateway that answers with a virtual account, as the neutral payment action describes it. */

@@ -18,7 +18,10 @@ use App\Shipping\InventoryOrigins;
 use App\Shipping\ShipmentFulfillment;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShipmentNotFulfillable;
+use App\Support\OrderPaymentType;
+use App\Support\ShipmentItemValue;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 use Shopper\Core\Enum\Dimension\Length;
 use Shopper\Core\Enum\Dimension\Weight;
@@ -57,7 +60,7 @@ final readonly class BiteshipFulfillment
 
     public function fulfill(OrderShipment $shipment): void
     {
-        $lock = \Illuminate\Support\Facades\Cache::lock('biteship:fulfill:'.$shipment->id, 120);
+        $lock = Cache::lock('biteship:fulfill:'.$shipment->id, 120);
 
         if (! $lock->get()) {
             return;
@@ -118,10 +121,17 @@ final readonly class BiteshipFulfillment
         // A cancelled / completed order, or a parcel that left meanwhile, is
         // never booked: re-read right before the paid booking call.
         ShipmentFulfillment::assertEligible($shipment);
+        $askedBefore = ShipmentMetadata::bookingUnanswered($shipment);
+        $this->markUnanswered($shipment, true);
 
         try {
             $response = $this->client->createOrder($payload);
         } catch (BiteshipApiException $e) {
+            // A refusal of this request says nothing about an earlier one.
+            if (! $askedBefore && ! $e->isUnanswered()) {
+                $this->markUnanswered($shipment, false);
+            }
+
             $existing = $e->biteshipCode === BiteshipApiException::REFERENCE_ID_USED
                 ? data_get($e->details, 'order_id')
                 : null;
@@ -211,10 +221,10 @@ final readonly class BiteshipFulfillment
             ...$this->delivery(),
         ];
 
-        if (\App\Support\OrderPaymentType::isCod($order)) {
+        if (OrderPaymentType::isCod($order)) {
             $codTotal = OrderShipment::query()->where('order_id', $order->id)->count() === 1
                 ? (int) $order->price_amount
-                : (\App\Support\ShipmentItemValue::forOrder($order, $shipment->lines) + (int) $shipment->cost);
+                : (ShipmentItemValue::forOrder($order, $shipment->lines) + (int) $shipment->cost);
 
             if ($codTotal > 0) {
                 $payload['cash_on_delivery'] = $codTotal;
@@ -445,6 +455,17 @@ final readonly class BiteshipFulfillment
         }
 
         return $fields;
+    }
+
+    private function markUnanswered(OrderShipment $shipment, bool $unanswered): void
+    {
+        $metadata = array_diff_key((array) $shipment->metadata, [ShipmentMetadata::BOOKING_UNANSWERED_AT => true]);
+
+        if ($unanswered) {
+            $metadata[ShipmentMetadata::BOOKING_UNANSWERED_AT] = now()->toIso8601String();
+        }
+
+        $shipment->forceFill(['metadata' => $metadata])->save();
     }
 
     private function markPickupRequested(OrderShipment $shipment): void

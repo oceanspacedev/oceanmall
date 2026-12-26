@@ -48,8 +48,7 @@ final class NotifyOrderCustomer
 
                 // A booking or a scan may land after the order was cancelled:
                 // the buyer was told it is, and reads nothing about a parcel.
-                if (in_array($type, [OrderNotificationType::Shipped, OrderNotificationType::Delivered], true)
-                    && OrderRefunds::wasCancelled($order->fresh() ?? $order)) {
+                if ($type->isAboutParcel() && OrderRefunds::wasCancelled($order->fresh() ?? $order)) {
                     return;
                 }
 

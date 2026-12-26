@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Observers;
 
 use App\Actions\Shipping\DispatchShipmentFulfillment;
+use App\Actions\Stock\NoteStockStillOut;
 use App\Actions\Stock\ReturnWithdrawnParcelStock;
 use App\Models\OrderShipment;
 use App\Shipping\ParcelHandover;
@@ -20,7 +21,9 @@ use Shopper\Core\Models\Order;
  *
  * A parcel cancelled before any courier collected it may give its units back
  * (ReturnWithdrawnParcelStock): every driver, retry, webhook and tracking sync
- * that cancels a parcel saves it here.
+ * that cancels a parcel saves it here. A parcel of a cancelled order that a
+ * courier turns out to have is told to staff (NoteStockStillOut), also when
+ * its scan comes long after the cancel.
  */
 final class OrderShipmentObserver
 {
@@ -60,15 +63,18 @@ final class OrderShipmentObserver
 
     public function updated(OrderShipment $shipment): void
     {
-        if (! ParcelHandover::withdrawnBeforePickup($shipment) || ! $shipment->wasChanged('status')) {
+        if (! $shipment->wasChanged('status') || ParcelHandover::waitsForCourier($shipment)) {
             return;
         }
 
         $shipmentId = (int) $shipment->id;
+        $orderId = (int) $shipment->order_id;
 
         // In its own transaction, which takes the order row first, once
         // whatever saved the parcel has committed.
-        DB::afterCommit(static fn () => resolve(ReturnWithdrawnParcelStock::class)->handle($shipmentId));
+        DB::afterCommit(ParcelHandover::withdrawnBeforePickup($shipment)
+            ? static fn () => resolve(ReturnWithdrawnParcelStock::class)->handle($shipmentId)
+            : static fn () => resolve(NoteStockStillOut::class)->handle($orderId, $shipmentId));
     }
 
     private static function booksItself(Order $order): bool

@@ -105,6 +105,14 @@ final readonly class ConfirmOrderReceived
 
             foreach ($live as $shipment) {
                 $shipment->forceFill(['status' => NormalizeShipmentStatus::DELIVERED])->save();
+
+                // Its courier sent it back, or its provider cancelled it,
+                // since it was read: the save kept that.
+                if ($shipment->status !== NormalizeShipmentStatus::DELIVERED) {
+                    throw ValidationException::withMessages([
+                        'received' => __('Paket yang gagal kirim atau diretur tidak dapat dikonfirmasi diterima.'),
+                    ]);
+                }
             }
 
             // Every live parcel is delivered now: moves shipping_status to delivered,

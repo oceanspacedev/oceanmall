@@ -935,6 +935,7 @@ final class KomerceDeliveryFulfillment
         $komerce = is_array($metadata['komerce'] ?? null) ? $metadata['komerce'] : [];
         $komerce[self::STORE_ORDER_PENDING] = now()->toIso8601String();
         $metadata['komerce'] = $komerce;
+        $metadata[ShipmentMetadata::BOOKING_UNANSWERED_AT] = $komerce[self::STORE_ORDER_PENDING];
 
         $shipment->forceFill(['metadata' => $metadata])->save();
     }
@@ -947,7 +948,7 @@ final class KomerceDeliveryFulfillment
             return;
         }
 
-        unset($metadata['komerce'][self::STORE_ORDER_PENDING]);
+        unset($metadata['komerce'][self::STORE_ORDER_PENDING], $metadata[ShipmentMetadata::BOOKING_UNANSWERED_AT]);
         $shipment->forceFill(['metadata' => $metadata])->save();
     }
 

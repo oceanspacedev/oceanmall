@@ -7,6 +7,7 @@ namespace App\Integrations\Komerce\Jobs;
 use App\Integrations\Komerce\Services\KomerceDeliveryFulfillment;
 use App\Integrations\Komerce\Shipping\KomerceShippingDriver;
 use App\Models\OrderShipment;
+use App\Shipping\ShipmentFulfillment;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -54,7 +55,11 @@ final class CreateRajaOngkirDeliveryForShipment implements ShouldBeUnique, Shoul
             return;
         }
 
-        $driver->fulfillShipment(OrderShipment::query()->findOrFail($this->orderShipmentId));
+        ShipmentFulfillment::run($this->orderShipmentId, static function (OrderShipment $shipment) use ($driver): bool {
+            $driver->fulfillShipment($shipment);
+
+            return true;
+        });
     }
 
     public function failed(?Throwable $exception): void

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Integrations\Biteship\Actions;
 
-use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Actions\Shipping\SyncOrderShippingFromShipments;
 use App\Integrations\Biteship\Services\BiteshipClient;
 use App\Integrations\Biteship\Support\BiteshipShipments;
@@ -113,8 +112,8 @@ final readonly class ReconcileBiteshipShipment
         $shipment->forceFill($attributes)->save();
 
         // The registration landed on a parcel its order's cancel had closed,
-        // which opened it again: by this answer Biteship holds nothing.
-        if ($normalized === NormalizeShipmentStatus::CANCELLED && $shipment->status !== NormalizeShipmentStatus::CANCELLED) {
+        // which opened it again: where it stands is in this answer.
+        if ($normalized !== null && $shipment->status !== $normalized && BiteshipStatus::shouldReplace($shipment->status, $normalized)) {
             $shipment->forceFill(['status' => $normalized])->save();
         }
 

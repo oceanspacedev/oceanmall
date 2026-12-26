@@ -28,7 +28,8 @@ final readonly class NoteStockStillOut
 {
     public function __construct(private ShippingCapabilities $capabilities) {}
 
-    public function handle(int $orderId): void
+    /** @param  int|null  $parcelId  only this parcel; null for every parcel of the order */
+    public function handle(int $orderId, ?int $parcelId = null): void
     {
         $order = Order::query()->find($orderId);
 
@@ -40,7 +41,7 @@ final readonly class NoteStockStillOut
         $live = ParcelHandover::live($parcels);
         $held = ReservedUnits::heldBy($parcels);
 
-        foreach ($parcels as $parcel) {
+        foreach ($parcelId === null ? $parcels : $parcels->whereIn('id', [$parcelId]) as $parcel) {
             $isLive = $live->contains('id', $parcel->id);
             $resi = ReturnWithdrawnParcelStock::resi($parcel);
             $units = $held[(int) $parcel->id] ?? null;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type RefObject } from 'react';
-import { Keyboard, Platform, type ScrollView } from 'react-native';
+import { Keyboard, Platform, TextInput, type ScrollView } from 'react-native';
 
 /**
  * Height of the open software keyboard in dp (0 when closed), Android only (always 0 on iOS).
@@ -31,10 +31,8 @@ export function useKeyboardHeight(): number {
   return height;
 }
 
-/** Long enough for the form to make room for the keyboard that just opened (Android pads it after). */
-const FORM_MAKES_ROOM_MS = 150;
-/** A keyboard that was closing when the next field took the focus is back within this. */
-const KEYBOARD_REOPENS_MS = 1000;
+/** Long enough for the form to make room: Android measures and pads it after the keyboard opened. */
+const FORM_MAKES_ROOM_MS = Platform.OS === 'android' ? 300 : 150;
 
 /**
  * `onFocus` for the last field of a form: brings the message and the button under it above the
@@ -46,16 +44,21 @@ const KEYBOARD_REOPENS_MS = 1000;
  */
 export function useShowFormEnd(scrollRef: RefObject<ScrollView | null>): () => void {
   return useCallback(() => {
+    const field = TextInput.State.currentlyFocusedInput();
     const showEnd = () =>
-      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), FORM_MAKES_ROOM_MS);
+      setTimeout(() => {
+        // The keyboard may have opened for another field: that one stays in sight.
+        if (TextInput.State.currentlyFocusedInput() === field) {
+          scrollRef.current?.scrollToEnd({ animated: true });
+        }
+      }, FORM_MAKES_ROOM_MS);
     const opened = Keyboard.addListener('keyboardDidShow', () => {
       opened.remove();
       showEnd();
     });
     if (Keyboard.isVisible()) {
-      // Open from the field before this one (no event may follow), or still closing (one does).
+      // Open from the field before this one: no event may follow.
       showEnd();
-      setTimeout(() => opened.remove(), KEYBOARD_REOPENS_MS);
     }
   }, [scrollRef]);
 }

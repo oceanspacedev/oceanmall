@@ -33,7 +33,8 @@ final class OrderShipment extends Model
         }
 
         return $this->getConnection()->transaction(function () use ($options): bool {
-            $stored = self::query()->lockForUpdate()->find($this->getKey())
+            // The lock the update itself takes, held from the read on.
+            $stored = self::query()->lock($this->getConnection()->getDriverName() === 'pgsql' ? 'for no key update' : true)->find($this->getKey())
                 ?? (clone $this)->setRawAttributes($this->getRawOriginal());
             $keys = array_flip([ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT, ShipmentMetadata::CANCELLED_AFTER_PICKUP_AT]);
             $now = now()->toIso8601String();

@@ -502,8 +502,9 @@ export default function AddressesScreen() {
             value={streetPlus}
             onChangeText={setStreetPlus}
             placeholder="Blok, patokan, lantai"
-            returnKeyType="next"
-            submitBehavior="submit"
+            // A store without a district search has no field to go to: the key closes the keyboard.
+            returnKeyType={capabilities.destination_search ? 'next' : 'done'}
+            submitBehavior={capabilities.destination_search ? 'submit' : 'blurAndSubmit'}
             onSubmitEditing={() => districtRef.current?.focus()}
           />
           {capabilities.destination_search ? (

@@ -4,7 +4,7 @@ import { Text } from '@/components/ui/text';
 import { KeyboardAvoider } from '@/components/keyboard-avoider';
 import { cn } from '@/lib/utils';
 import { CircleAlert } from 'lucide-react-native';
-import { useId, type ReactNode } from 'react';
+import { useId, type ReactNode, type Ref } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 
 /**
@@ -108,12 +108,15 @@ export function Field({
 export function FormScroll({
   children,
   contentContainerClassName = 'pb-8',
+  ref,
 }: {
   children: ReactNode;
   contentContainerClassName?: string;
+  ref?: Ref<ScrollView>;
 }) {
   const scroll = (
     <ScrollView
+      ref={ref}
       className="flex-1"
       contentContainerClassName={contentContainerClassName}
       keyboardShouldPersistTaps="handled"

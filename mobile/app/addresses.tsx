@@ -1,8 +1,7 @@
 import { BrandRefreshControl } from '@/components/brand-refresh-control';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorBanner } from '@/components/error-banner';
-import { Field } from '@/components/field';
-import { KeyboardAvoider } from '@/components/keyboard-avoider';
+import { Field, FormScroll } from '@/components/field';
 import { LoginPrompt } from '@/components/login-prompt';
 import { Screen } from '@/components/screen';
 import { StatusPill, StickyBar } from '@/components/shop';
@@ -31,7 +30,7 @@ import { toast } from '@/lib/toast';
 import { useRefresh } from '@/lib/use-refresh';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { MapPin, Plus, X } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useBottomPad } from '@/components/safe-area-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -73,6 +72,8 @@ export default function AddressesScreen() {
   const [destinationId, setDestinationId] = useState<string | null>(null);
   const [destinationLabel, setDestinationLabel] = useState<string | null>(null);
   const [destQuery, setDestQuery] = useState('');
+  const formScroll = useRef<ScrollView>(null);
+  const districtTop = useRef(0);
   const [destResults, setDestResults] = useState<Destination[]>([]);
   const [destSearching, setDestSearching] = useState(false);
   const [destIssue, setDestIssue] = useState<{ error: boolean; text: string } | null>(null);
@@ -421,162 +422,163 @@ export default function AddressesScreen() {
             <Icon as={X} size={20} className="text-foreground" />
           </Pressable>
         </View>
-        <KeyboardAvoider>
-          <ScrollView
-            className="flex-1"
-            contentContainerClassName="gap-4 p-4"
-            // A district is picked from the results while the keyboard is still up: the tap
-            // must pick it, not only close the keyboard.
-            keyboardShouldPersistTaps="handled">
-            {formError ? <ErrorBanner message={formError} className="mx-0 mt-0" /> : null}
-            <View className="flex-row gap-3">
-              <View className="flex-1">
-                <Field
-                  label="Nama depan"
-                  value={firstName}
-                  onChangeText={(val) => {
-                    setFirstName(val);
-                    clearFieldError('first_name');
-                  }}
-                  error={fieldErrors.first_name?.[0]}
-                />
-              </View>
-              <View className="flex-1">
-                <Field
-                  label="Nama belakang"
-                  value={lastName}
-                  onChangeText={(val) => {
-                    setLastName(val);
-                    clearFieldError('last_name');
-                  }}
-                  error={fieldErrors.last_name?.[0]}
-                />
-              </View>
-            </View>
-            <Field
-              label="Nomor HP"
-              value={phone}
-              onChangeText={(val) => {
-                setPhone(val);
-                clearFieldError('phone_number');
-              }}
-              keyboardType="phone-pad"
-              placeholder="0812 3456 7890"
-              error={fieldErrors.phone_number?.[0]}
-            />
-            <Field
-              label="Alamat lengkap"
-              value={street}
-              onChangeText={(val) => {
-                setStreet(val);
-                clearFieldError('street_address');
-              }}
-              error={fieldErrors.street_address?.[0]}
-            />
-            <Field
-              label="Detail alamat (opsional)"
-              value={streetPlus}
-              onChangeText={setStreetPlus}
-              placeholder="Blok, patokan, lantai"
-            />
-            {capabilities.destination_search ? (
-              <View>
-                <Field
-                  label="Kecamatan atau kode pos"
-                  value={destQuery}
-                  onChangeText={(val) => {
-                    setDestQuery(val);
-                    if (val !== (destinationLabel ?? '')) {
-                      setDestinationId(null);
-                      setDestinationLabel(null);
-                    }
-                    clearFieldError('destination_id');
-                    clearFieldError('rajaongkir_destination_id');
-                  }}
-                  placeholder="Kesambi atau 45134"
-                  hint={
-                    destSearching
-                      ? 'Mencari kecamatan…'
-                      : destIssue && !destIssue.error
-                        ? destIssue.text
-                        : undefined
-                  }
-                  error={
-                    fieldErrors.destination_id?.[0] ??
-                    fieldErrors.rajaongkir_destination_id?.[0] ??
-                    (destIssue?.error ? destIssue.text : undefined)
-                  }
-                />
-                {destResults.length > 0 ? (
-                  <View className="mt-2 overflow-hidden rounded-md border border-border bg-white">
-                    {destResults.map((row) => (
-                      <Pressable
-                        key={row.id}
-                        accessibilityRole="button"
-                        onPress={() => pickDestination(row)}
-                        className="min-h-11 justify-center border-b border-border px-3 py-3 last:border-b-0 active:bg-om-surface">
-                        <Text className="text-sm">{row.label}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                ) : null}
-              </View>
-            ) : null}
-            <View className="flex-row gap-3">
-              <View className="flex-1">
-                <Field
-                  label="Kota atau kabupaten"
-                  value={city}
-                  editable={!capabilities.requires_destination || regionEditable}
-                  onChangeText={(val) => {
-                    setCity(val);
-                    clearFieldError('city');
-                  }}
-                  error={fieldErrors.city?.[0]}
-                />
-              </View>
-              <View className="w-28">
-                <Field
-                  label="Kode pos"
-                  value={postalCode}
-                  editable={!capabilities.requires_destination || regionEditable}
-                  onChangeText={(val) => {
-                    setPostalCode(val.replace(/\D/g, '').slice(0, 5));
-                    clearFieldError('postal_code');
-                  }}
-                  keyboardType="number-pad"
-                  error={fieldErrors.postal_code?.[0]}
-                />
-              </View>
-            </View>
-            <Field
-              label="Provinsi"
-              value={stateName}
-              editable={!capabilities.requires_destination || regionEditable}
-              onChangeText={(val) => {
-                setStateName(val);
-                clearFieldError('state');
-              }}
-              error={fieldErrors.state?.[0]}
-            />
-            {capabilities.requires_coordinates ? (
+        <FormScroll ref={formScroll} contentContainerClassName="gap-4 p-4">
+          {formError ? <ErrorBanner message={formError} className="mx-0 mt-0" /> : null}
+          <View className="flex-row gap-3">
+            <View className="flex-1">
               <Field
-                label="Titik lokasi (opsional)"
-                value={pinPoint}
+                label="Nama depan"
+                value={firstName}
                 onChangeText={(val) => {
-                  setPinPoint(val);
-                  clearFieldError('pin_point');
-                  clearFieldError('rajaongkir_pin_point');
+                  setFirstName(val);
+                  clearFieldError('first_name');
                 }}
-                placeholder="-6.200000,106.816666"
-                error={fieldErrors.pin_point?.[0] ?? fieldErrors.rajaongkir_pin_point?.[0]}
+                error={fieldErrors.first_name?.[0]}
               />
-            ) : null}
-            <Button loading={saving} onPress={() => void submitAddress()} className="mt-2">
-              <Text>Simpan alamat</Text>
-            </Button>
-          </ScrollView>
-        </KeyboardAvoider>
+            </View>
+            <View className="flex-1">
+              <Field
+                label="Nama belakang"
+                value={lastName}
+                onChangeText={(val) => {
+                  setLastName(val);
+                  clearFieldError('last_name');
+                }}
+                error={fieldErrors.last_name?.[0]}
+              />
+            </View>
+          </View>
+          <Field
+            label="Nomor HP"
+            value={phone}
+            onChangeText={(val) => {
+              setPhone(val);
+              clearFieldError('phone_number');
+            }}
+            keyboardType="phone-pad"
+            placeholder="0812 3456 7890"
+            error={fieldErrors.phone_number?.[0]}
+          />
+          <Field
+            label="Alamat lengkap"
+            value={street}
+            onChangeText={(val) => {
+              setStreet(val);
+              clearFieldError('street_address');
+            }}
+            error={fieldErrors.street_address?.[0]}
+          />
+          <Field
+            label="Detail alamat (opsional)"
+            value={streetPlus}
+            onChangeText={setStreetPlus}
+            placeholder="Blok, patokan, lantai"
+          />
+          {capabilities.destination_search ? (
+            <View
+              onLayout={(event) => {
+                districtTop.current = event.nativeEvent.layout.y;
+              }}>
+              <Field
+                label="Kecamatan atau kode pos"
+                value={destQuery}
+                onChangeText={(val) => {
+                  setDestQuery(val);
+                  if (val !== (destinationLabel ?? '')) {
+                    setDestinationId(null);
+                    setDestinationLabel(null);
+                  }
+                  clearFieldError('destination_id');
+                  clearFieldError('rajaongkir_destination_id');
+                }}
+                placeholder="Kesambi atau 45134"
+                hint={
+                  destSearching
+                    ? 'Mencari kecamatan…'
+                    : destIssue && !destIssue.error
+                      ? destIssue.text
+                      : undefined
+                }
+                error={
+                  fieldErrors.destination_id?.[0] ??
+                  fieldErrors.rajaongkir_destination_id?.[0] ??
+                  (destIssue?.error ? destIssue.text : undefined)
+                }
+              />
+              {destResults.length > 0 ? (
+                <View
+                  // The results open below the field, where the keyboard is: bring the field up.
+                  onLayout={() =>
+                    formScroll.current?.scrollTo({ y: districtTop.current - 8, animated: true })
+                  }
+                  className="mt-2 overflow-hidden rounded-md border border-border bg-white">
+                  {destResults.map((row) => (
+                    <Pressable
+                      key={row.id}
+                      accessibilityRole="button"
+                      onPress={() => pickDestination(row)}
+                      className="min-h-11 justify-center border-b border-border px-3 py-3 last:border-b-0 active:bg-om-surface">
+                      <Text className="text-sm">{row.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+          <View className="flex-row gap-3">
+            <View className="flex-1">
+              <Field
+                label="Kota atau kabupaten"
+                value={city}
+                editable={!capabilities.requires_destination || regionEditable}
+                onChangeText={(val) => {
+                  setCity(val);
+                  clearFieldError('city');
+                }}
+                error={fieldErrors.city?.[0]}
+              />
+            </View>
+            <View className="w-28">
+              <Field
+                label="Kode pos"
+                value={postalCode}
+                editable={!capabilities.requires_destination || regionEditable}
+                onChangeText={(val) => {
+                  setPostalCode(val.replace(/\D/g, '').slice(0, 5));
+                  clearFieldError('postal_code');
+                }}
+                keyboardType="number-pad"
+                error={fieldErrors.postal_code?.[0]}
+              />
+            </View>
+          </View>
+          <Field
+            label="Provinsi"
+            value={stateName}
+            editable={!capabilities.requires_destination || regionEditable}
+            onChangeText={(val) => {
+              setStateName(val);
+              clearFieldError('state');
+            }}
+            error={fieldErrors.state?.[0]}
+          />
+          {capabilities.requires_coordinates ? (
+            <Field
+              label="Titik lokasi (opsional)"
+              value={pinPoint}
+              onChangeText={(val) => {
+                setPinPoint(val);
+                clearFieldError('pin_point');
+                clearFieldError('rajaongkir_pin_point');
+              }}
+              placeholder="-6.200000,106.816666"
+              error={fieldErrors.pin_point?.[0] ?? fieldErrors.rajaongkir_pin_point?.[0]}
+            />
+          ) : null}
+          <Button loading={saving} onPress={() => void submitAddress()} className="mt-2">
+            <Text>Simpan alamat</Text>
+          </Button>
+        </FormScroll>
       </View>
     </Modal>
   );

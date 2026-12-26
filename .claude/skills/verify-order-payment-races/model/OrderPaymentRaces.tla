@@ -40,7 +40,7 @@ CONSTANTS
     WithdrawLocksOrder,       \* ReturnWithdrawnParcelStock reads the release markers under the order row lock
     WithdrawChecksCancelled,  \* ReturnWithdrawnParcelStock releases only for a cancelled order
     WithdrawWaitsItsTurn,     \* ShipmentFulfillment: a parcel is booked or withdrawn by one process at a time; a cancel that has to wait is queued
-    PickupSaveKeepsCancel,    \* KomerceDeliveryFulfillment saves the pickup answer under the parcel's lock, never over a cancel
+    ParcelNeverGoesBack,      \* OrderShipment::save puts an answer onto the row as stored, never out of cancelled
     LandedBookingReopens,     \* OrderShipment::save opens a closed parcel again when a booking lands on it
     StrictTiming              \* FALSE: a staff refund never lands inside pay again's create call (see StaffRefunds)
 
@@ -106,7 +106,7 @@ Init ==
     /\ paidEvents = 0 /\ cancelEvents = 0 /\ stockReleases = 0
     /\ discountHeld = TRUE /\ couponUse = 1 /\ couponReleases = 0
     /\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE, withdrawn |-> FALSE]
-    /\ ask = [inFlight |-> FALSE, queued |-> FALSE, sent |-> 0, repeated |-> FALSE]
+    /\ ask = [inFlight |-> FALSE, queued |-> FALSE, sent |-> 0, repeated |-> FALSE, scan |-> "none"]
     /\ withdrawals = 0
     /\ lockHolder = "none"
     /\ pcW = [d \in Deliveries |-> "idle"]
@@ -458,6 +458,10 @@ StaffCancelsPaid ==
    CancelShipmentsOnOrderCancelled (the provider cancel). *)
 \* ShipmentFulfillment::lockKey: held by run() from the first check of a booking
 \* to its last save, and by withdraw() around one cancel request.
+\* An answer "labeled" with its AWB, saved: a cancelled parcel keeps its status
+\* and the mark that it was withdrawn, whatever the copy being saved was read as.
+Labeled(p) == [p EXCEPT !.awb = TRUE, !.cancelled = @ /\ ParcelNeverGoesBack, !.withdrawn = @ /\ ParcelNeverGoesBack]
+
 ParcelLockFree == pcF \in {"idle", "done"} /\ ~ask.inFlight
 
 \* CancelKomerceDelivery::cancelShipment sends the request, unless the parcel
@@ -518,6 +522,22 @@ StaffRepeatCancel ==
     /\ cancelEvents' = cancelEvents + 1
     /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, stockReleases,
                    discountHeld, couponUse, couponReleases, parcel, withdrawals, lockHolder, pcW, pcC, snap, pcR, prevR, pcF, ghost>>
+
+\* A tracking sync asks Komerce for the parcel's detail and gets "labeled"
+\* (ReconcileKomerceShipment; the webhook asks the same) ...
+TrackingAnswers ==
+    /\ ask.scan = "none" /\ parcel.extRef /\ parcel.booking = "picked"
+    /\ ask' = [ask EXCEPT !.scan = "answered"]
+    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents, stockReleases,
+                   discountHeld, couponUse, couponReleases, parcel, withdrawals, lockHolder, pcW, pcC, snap, pcR, prevR, pcF, ghost>>
+
+\* ... and saves it onto the parcel as it stands by then.
+TrackingPersists ==
+    /\ ask.scan = "answered"
+    /\ ask' = [ask EXCEPT !.scan = "done"]
+    /\ parcel' = Labeled(parcel)
+    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents, stockReleases,
+                   discountHeld, couponUse, couponReleases, withdrawals, lockHolder, pcW, pcC, snap, pcR, prevR, pcF, ghost>>
 
 -----------------------------------------------------------------------------
 (* Customer "pay again": RetryOrderPayment -> RetryKomercePayment::handle,
@@ -751,14 +771,10 @@ FulfilPickup ==
                    stockReleases, discountHeld, couponUse, couponReleases,
                    lockHolder, withdrawals, pcW, pcC, snap, pcR, prevR, ghost>>
 
-\* AWB and status "labeled" saved under the parcel's row lock, unless the parcel
-\* was cancelled meanwhile. Without that check the copy read before the pickup
-\* request also takes komerce.cancelled_at off the row.
+\* AWB and status "labeled" saved, from the copy read before the pickup request.
 FulfilPickupPersists ==
     /\ pcF = "pickuppersist"
-    /\ parcel' = IF PickupSaveKeepsCancel /\ parcel.cancelled
-                    THEN parcel
-                    ELSE [parcel EXCEPT !.awb = TRUE, !.cancelled = FALSE, !.withdrawn = FALSE]
+    /\ parcel' = Labeled(parcel)
     /\ pcF' = "done"
     /\ UNCHANGED <<ask, proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases,
@@ -774,7 +790,7 @@ Settled ==
     /\ pcF \in {"idle", "done"}
     /\ cancelEvents = 0
     /\ withdrawals = 0
-    /\ ~ask.inFlight /\ ~ask.queued
+    /\ ~ask.inFlight /\ ~ask.queued /\ ask.scan # "answered"
 
 \* Nothing is running: a valid place to stop, not a deadlock.
 Finished == Settled /\ UNCHANGED vars
@@ -790,6 +806,7 @@ Next ==
           \/ CancelRefresh(a) \/ CancelLocal(a)
           \/ CancelFailsTxns(a) \/ CancelEnds(a)
     \/ OrderCancelledListeners \/ WithdrawalConfirmed \/ QueuedWithdrawal \/ StaffRepeatCancel
+    \/ TrackingAnswers \/ TrackingPersists
     \/ ProviderWithdrawsOpenParcel \/ WithdrawnParcelReturnsStock
     \/ RetryStarts \/ RetryRetrievesPrev \/ RetryReconcileLock \/ RetryMarksFailed
     \/ RetryCreatesCharge \/ RetryPersists \/ RetryEnds

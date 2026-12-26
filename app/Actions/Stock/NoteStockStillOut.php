@@ -20,8 +20,9 @@ use Shopper\Core\Models\Order;
  * provider disagree about, from the parcels as they stand: units still out
  * (the provider refused, was too busy, could not be asked, or has not
  * confirmed yet; the courier has the parcel; or nothing says whether it had),
- * and a booking the provider still holds for units already back in stock (it
- * landed while the order was being cancelled). Each is noted once.
+ * and units back in stock whose parcel is not in the store or may still leave
+ * it, because its booking landed while the order was being cancelled. Each is
+ * noted once.
  */
 final readonly class NoteStockStillOut
 {
@@ -41,19 +42,35 @@ final readonly class NoteStockStillOut
 
         foreach ($parcels as $parcel) {
             $isLive = $live->contains('id', $parcel->id);
-            $released = ReleaseOrderShipmentStock::released($order, $parcel);
             $resi = ReturnWithdrawnParcelStock::resi($parcel);
+            $units = $held[(int) $parcel->id] ?? null;
 
-            if ($released && $isLive && ParcelHandover::awaitsPickup($parcel)) {
-                $this->note($order, $parcel, sprintf('Stok paket resi %s sudah kembali, tetapi bookingnya masih ada di penyedia pengiriman. Pastikan di dasbor penyedia bahwa booking itu batal, dan jangan serahkan paketnya ke kurir.', $resi));
+            if (ReleaseOrderShipmentStock::released($order, $parcel)) {
+                $why = $this->whyBackTooSoon($parcel, $isLive, $units);
+                $text = $why === null ? null : sprintf('Stok paket resi %s sudah kembali, tetapi %s', $resi, $why);
+            } else {
+                $why = $units === null ? null : $this->whyStillOut($parcel, $isLive, ShipmentMetadata::isSupersededByReship($parcel, $parcels));
+                $text = $why === null ? null : sprintf('Stok paket resi %s belum kembali ke %s: %s', $resi, ReservedUnits::warehouses($units), $why);
             }
 
-            $why = $released || ! isset($held[(int) $parcel->id]) ? null : $this->whyStillOut($parcel, $isLive, ShipmentMetadata::isSupersededByReship($parcel, $parcels));
-
-            if ($why !== null) {
-                $this->note($order, $parcel, sprintf('Stok paket resi %s belum kembali ke %s: %s', $resi, ReservedUnits::warehouses($held[(int) $parcel->id]), $why));
+            if ($text !== null) {
+                $this->note($order, $parcel, $text);
             }
         }
+    }
+
+    /** @param  array<int, array<string, int>>|null  $units  the units it holds, per warehouse; null when none */
+    private function whyBackTooSoon(OrderShipment $parcel, bool $isLive, ?array $units): ?string
+    {
+        $status = strtolower(trim((string) $parcel->status));
+
+        return match (true) {
+            $isLive && ParcelHandover::awaitsPickup($parcel) => 'bookingnya masih ada di penyedia pengiriman. Pastikan di dasbor penyedia bahwa booking itu batal, dan jangan serahkan paketnya ke kurir.',
+            $units === null => null,
+            $isLive && in_array($status, [NormalizeShipmentStatus::PICKED_UP, NormalizeShipmentStatus::IN_TRANSIT, NormalizeShipmentStatus::DELIVERY_FAILED, NormalizeShipmentStatus::DELIVERED], true),
+            ParcelHandover::cancelledAfterPickup($parcel) => sprintf('kurir sudah membawa paketnya. Kurangi stok di %s sampai paketnya kembali ke toko.', ReservedUnits::warehouses($units)),
+            default => null,
+        };
     }
 
     private function whyStillOut(OrderShipment $parcel, bool $isLive, bool $replaced): ?string

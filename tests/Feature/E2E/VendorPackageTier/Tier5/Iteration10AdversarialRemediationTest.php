@@ -11,6 +11,7 @@ use App\Actions\Shipping\PrintShipmentLabels;
 use App\Actions\Shipping\ReshipOrderShipment;
 use App\Actions\Shipping\SyncOrderShippingFromShipments;
 use App\Integrations\Komerce\Services\KomerceDeliveryFulfillment;
+use App\Models\OrderShipment;
 use App\Shipping\ShipmentFulfillment;
 use App\Shipping\ShipmentMetadata;
 use App\Support\OrderShipmentOpsPresenter;
@@ -382,7 +383,7 @@ final class Iteration10AdversarialRemediationTest extends VendorPackageTierTestC
         ])->save();
 
         // Mark s1 as delivery_failed (non-terminal) while superseded to prove batch tracking & cron exclude superseded regardless of status.
-        $s1->forceFill(['status' => NormalizeShipmentStatus::DELIVERY_FAILED])->save();
+        OrderShipment::query()->whereKey($s1->id)->update(['status' => NormalizeShipmentStatus::DELIVERY_FAILED]);
         resolve(SyncOrderShippingFromShipments::class)->handle($order->fresh());
 
         KomerceHttpFakeBuilder::forTier('komship')

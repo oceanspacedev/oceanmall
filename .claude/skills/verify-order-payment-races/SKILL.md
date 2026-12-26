@@ -32,7 +32,7 @@ Harm if broken is in brackets.
 | StockBackOnlyWhenCancelled | Reserved stock goes back only for a cancelled order. [a parcel withdrawn while its order stays open puts the order's units on sale] | `ReturnWithdrawnParcelStock` (`OrderRefunds::wasCancelled`) |
 | NoBookingLeftBehind | Once a cancel has played out, Komerce holds no live booking of the cancelled order's parcel. [a courier comes for goods that are back on sale] | `CancelShipmentsOnOrderCancelled`, `CancelShipmentBooking` |
 | BookingWithdrawnOnce | Komerce is asked to withdraw one booking at most once. [it refuses the second request, and staff read that the booking stands] | `ShipmentFulfillment::withdraw` |
-| ParcelSaysWhoHoldsIt | A parcel reads as cancelled when its booking was withdrawn, never while Komerce holds one. [staff hand over goods that are back on sale, or nobody looks for the booking] | `OrderShipment::save`, `KomerceDeliveryFulfillment::execute` (pickup answer) |
+| ParcelSaysWhoHoldsIt | A parcel reads as cancelled when its booking was withdrawn, never while Komerce holds one. [staff hand over goods that are back on sale, or nobody looks for the booking] | `OrderShipment::save` |
 | CouponReleasedOnce | An unpaid cancelled order gives its coupon use back at most once. [coupon limit exceeded] | `ReleaseDiscountOnOrderCancelled.php:22` |
 | PaidOrderKeepsCoupon | A paid order keeps its coupon use, cancelled or not. [same] | `ReleaseDiscountOnOrderCancelled.php:29` |
 
@@ -48,12 +48,12 @@ Needs Java 11 or later and Python 3.8 or later. The first run downloads TLC 1.7.
 jar never goes into git. Exit 0 means every rule holds (with `--mutants`, every broken variant was
 caught). Exit 1 means a rule broke, an anchor is missing, or a mutant was missed. Exit 2 means TLC
 or Java could not run. `--out DIR` keeps the generated specs, configs and TLC output.
-Both runs start three TLC processes at once, each with up to 2 GB of memory, and take a minute or two; with a guard missing the check also searches a counterexample per
+Both runs start three TLC processes at once, each with up to 2 GB of memory, and take under a minute; with a guard missing the check also searches a counterexample per
 provider, which took four minutes.
 
 Last run, 2026-12-26, TLC 1.7.4 (pinned jar), no database: every anchor found, the default
-check exits 0. Payment API and QRISLY hold all 17 rules (710,554 distinct states each), manual
-holds all 17 (17,634). `--mutants` exits 0 with 27 of 27 caught.
+check exits 0. Payment API and QRISLY hold all 17 rules (1,141,024 distinct states each), manual
+holds all 17 (28,254). `--mutants` exits 0 with 27 of 27 caught.
 
 How it stays tied to the code: `scripts/anchors.tsv` lists, for each guard the model assumes
 (the row lock in MarkOrderPaid, the payment lock, the coupon checks, and so on), the code that
@@ -84,8 +84,9 @@ Yes if the diff touches a file below. The last column is where the model stands 
 | `app/Listeners/ReleaseDiscountOnOrderCancelled.php`, `CancelShipmentsOnOrderCancelled.php` | `OrderCancelledListeners`; CouponReleaseChecksPaid, CouponReleaseOnce |
 | `app/Actions/Stock/ReleaseOrderShipmentStock.php` | `ApplyCancel` (stock part), `WithdrawnParcelReturnsStock`; CancelLocksOrder, CancelReleasesStaleParcels, WithdrawLocksOrder |
 | `app/Actions/Stock/ReturnWithdrawnParcelStock.php`, `app/Observers/OrderShipmentObserver.php` `updated`, `app/Models/OrderShipment.php` `save`, `app/Shipping/ParcelHandover.php` `withdrawnBeforePickup`, `waitsForCourier` | `Withdrawn`, `WithdrawnParcelReturnsStock`, `ProviderWithdrawsOpenParcel`; WithdrawReturnsStock, WithdrawLocksOrder, WithdrawChecksCancelled |
-| `app/Shipping/ShipmentFulfillment.php`, `app/Integrations/Komerce/Services/KomerceDeliveryFulfillment.php` `execute`, `app/Actions/Shipping/DispatchShipmentFulfillment.php` | `FulfilStarts` through `FulfilPickupPersists`; FulfilRechecksOrder, PickupSaveKeepsCancel |
+| `app/Shipping/ShipmentFulfillment.php`, `app/Integrations/Komerce/Services/KomerceDeliveryFulfillment.php` `execute`, `app/Actions/Shipping/DispatchShipmentFulfillment.php` | `FulfilStarts` through `FulfilPickupPersists`; FulfilRechecksOrder |
 | `app/Shipping/ShipmentFulfillment.php` `withdraw`, `app/Listeners/CancelShipmentsOnOrderCancelled.php` `handle`, `app/Jobs/CancelShipmentBooking.php`, `app/Integrations/Komerce/Actions/Shipping/CancelKomerceDelivery.php` `cancelShipment`, `app/Models/OrderShipment.php` `save` | `OrderCancelledListeners`, `QueuedWithdrawal`, `WithdrawalConfirmed`, `StaffRepeatCancel`, `FulfilStorePersists`; WithdrawWaitsItsTurn, LandedBookingReopens |
+| `app/Models/OrderShipment.php` `save`, `onto`, `app/Actions/Shipping/NormalizeShipmentStatus.php` `shouldTransition`, `app/Integrations/Komerce/Actions/Shipping/ReconcileKomerceShipment.php` | `FulfilPickupPersists`, `TrackingAnswers`, `TrackingPersists`; ParcelNeverGoesBack |
 
 **Sync commit: `c095516d`**, plus the 2026-12-25 fixes to refunds, disputes and the cancel's
 refund ticket (one transaction each, no new step in the model), plus the 2026-12-26 commit
@@ -169,7 +170,8 @@ the mutants, and move the sync commit.
 - Komerce accepts every cancel request for a live booking, and the driver is on. A refused or
   unsendable request is not modeled: staff read an order note (`NoteStockStillOut`,
   `KomerceFulfilmentSafetyTest`, `KiriminAjaFulfilmentSafetyTest`, `WithdrawnParcelStockTest`).
-  A pickup answer without an AWB, next to a tracking sync that stored one, is a PHP test too.
+  An answer older than a scan (a pickup answer after a tracking sync stored "in transit") and a
+  staff move of a parcel being booked are PHP tests too.
 - Cache locks never expire under a live holder (`OrderPaymentLock` lasts 120 s, the Komerce retry
   lock 15 s, the fulfilment lock 600 s).
 - PostgreSQL READ COMMITTED with row locks; SQLite (tests) serialises writers and shows none of

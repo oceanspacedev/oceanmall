@@ -24,5 +24,5 @@ withdrawal-on-open-order	WithdrawChecksCancelled	payment_api	StockBackOnlyWhenCa
 fulfil-without-recheck	FulfilRechecksOrder,WithdrawWaitsItsTurn	payment_api	CancelledGoodsNeverShip	the courier is booked for an order cancelled meanwhile (the queued withdrawal behind the re-check is off too: it would undo that booking)
 late-booking-left-behind	WithdrawWaitsItsTurn	payment_api	NoBookingLeftBehind	a booking Komerce answers after the cancel looked stays live at Komerce for a cancelled order
 booking-withdrawn-twice	WithdrawWaitsItsTurn	payment_api	BookingWithdrawnOnce	staff press cancel again while Komerce still answers the first request, and a second one goes out
-pickup-answer-over-cancel	PickupSaveKeepsCancel	payment_api	ParcelSaysWhoHoldsIt	the pickup answer labels a parcel Komerce cancelled meanwhile
+late-answer-over-cancel	ParcelNeverGoesBack	payment_api	ParcelSaysWhoHoldsIt	a pickup or tracking answer labels a parcel Komerce cancelled meanwhile
 late-booking-on-closed-parcel	LandedBookingReopens	payment_api	ParcelSaysWhoHoldsIt	a booking lands on a parcel the cancel closed, which still reads as cancelled while Komerce holds it

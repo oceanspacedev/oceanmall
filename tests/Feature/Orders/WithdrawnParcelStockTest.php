@@ -121,8 +121,8 @@ final class WithdrawnParcelStockTest extends TestCase
 
         // A second confirmation (a webhook after the retry) returns nothing more.
         $shipment = OrderShipment::query()->where('order_id', $order->id)->sole();
-        $shipment->forceFill(['status' => 'labeled'])->saveQuietly();
-        $shipment->forceFill(['status' => 'cancelled'])->save();
+        OrderShipment::query()->whereKey($shipment->id)->update(['status' => 'labeled']);
+        $shipment->refresh()->forceFill(['status' => 'cancelled'])->save();
         $this->assertSame(5, $product->stockInventory($bandung->id));
     }
 
@@ -234,8 +234,8 @@ final class WithdrawnParcelStockTest extends TestCase
 
         // A late webhook for either parcel and a second cancel give nothing more.
         foreach (OrderShipment::query()->where('order_id', $order->id)->get() as $parcel) {
-            $parcel->forceFill(['status' => 'labeled'])->saveQuietly();
-            $parcel->forceFill(['status' => 'cancelled'])->save();
+            OrderShipment::query()->whereKey($parcel->id)->update(['status' => 'labeled']);
+            $parcel->refresh()->forceFill(['status' => 'cancelled'])->save();
         }
         resolve(CancelOrderWithProviders::class)->handle($order->refresh());
 

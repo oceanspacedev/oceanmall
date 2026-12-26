@@ -111,7 +111,7 @@ final class ConfirmOrderReceivedTest extends TestCase
     {
         $this->withoutVite();
         [$customer, $order, $shipment] = $this->paidOrderWithLabeledShipment();
-        $shipment->forceFill(['status' => NormalizeShipmentStatus::LABELED, 'external_reference' => 'BOOKING-1'])->save();
+        OrderShipment::query()->whereKey($shipment->id)->update(['status' => NormalizeShipmentStatus::LABELED, 'external_reference' => 'BOOKING-1']);
         Sanctum::actingAs($customer);
 
         $this->actingAs($customer)
@@ -172,7 +172,7 @@ final class ConfirmOrderReceivedTest extends TestCase
     public function test_an_order_that_reads_delivered_still_waits_for_a_booked_parcel(): void
     {
         [$customer, $order, $shipment] = $this->paidOrderWithLabeledShipment();
-        $shipment->forceFill(['status' => NormalizeShipmentStatus::LABELED, 'external_reference' => 'BOOKING-3'])->save();
+        OrderShipment::query()->whereKey($shipment->id)->update(['status' => NormalizeShipmentStatus::LABELED, 'external_reference' => 'BOOKING-3']);
         $order->forceFill(['shipping_status' => ShippingStatus::Delivered])->save();
 
         $this->actingAs($customer)
@@ -188,7 +188,7 @@ final class ConfirmOrderReceivedTest extends TestCase
     {
         $this->withoutVite();
         [$customer, $order, $shipment] = $this->paidOrderWithLabeledShipment();
-        $shipment->forceFill(['status' => NormalizeShipmentStatus::LABELED, 'driver' => 'manual'])->save();
+        OrderShipment::query()->whereKey($shipment->id)->update(['status' => NormalizeShipmentStatus::LABELED, 'driver' => 'manual']);
 
         $this->actingAs($customer)
             ->get(route('account.orders.show', $order))

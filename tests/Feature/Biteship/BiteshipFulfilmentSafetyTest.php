@@ -5,13 +5,21 @@ declare(strict_types=1);
 namespace Tests\Feature\Biteship;
 
 use App\Actions\Orders\CancelOrderWithProviders;
+use App\Integrations\Biteship\Actions\ReconcileBiteshipShipment;
+use App\Integrations\Biteship\Exceptions\BiteshipApiException;
+use App\Jobs\CancelShipmentBooking;
 use App\Jobs\FulfillOrderShipment;
+use App\Models\OrderNote;
 use App\Models\OrderShipment;
+use App\Models\Product;
 use App\Shipping\InventoryOrigins;
 use App\Shipping\ShipmentNotFulfillable;
 use App\Shipping\ShippingCapabilities;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use PHPUnit\Framework\Attributes\TestWith;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
@@ -78,6 +86,76 @@ final class BiteshipFulfilmentSafetyTest extends TestCase
 
         $this->assertSame(1, $this->sent(self::BITESHIP.'/v1/orders'));
         $this->assertSame('JNE-WB-001', $shipment->refresh()->awb);
+    }
+
+    /** Its stock went back when the cancel found the parcel unbooked; then the courier came for it. */
+    #[TestWith([true], 'Biteship withdraws it')]
+    #[TestWith([false], 'Biteship refuses')]
+    public function test_staff_read_that_a_courier_took_a_parcel_whose_stock_is_back(bool $withdraws): void
+    {
+        [$order, $shipment, $product] = $this->cancelledWhileBooking('confirmed', $withdraws);
+        resolve(ReconcileBiteshipShipment::class)->apply($shipment->fresh(), [...$this->biteshipOrder(), 'status' => 'picked']);
+
+        $this->runQueuedCancel();
+
+        $this->assertSame($withdraws ? 'cancelled' : 'picked_up', $shipment->refresh()->status);
+        $this->assertSame(5, $product->stockInventory($shipment->inventory_id));
+        $this->assertStringContainsString('Stok paket resi JNE-WB-001 sudah kembali, tetapi kurir sudah membawa paketnya. Kurangi stok di ', $this->notes($order));
+    }
+
+    public function test_a_booking_biteship_answers_as_cancelled_leaves_the_parcel_closed(): void
+    {
+        [$order, $shipment, $product] = $this->cancelledWhileBooking('cancelled', false);
+
+        $this->runQueuedCancel();
+
+        $this->assertSame(['cancelled', 'BS-ORDER-1'], [$shipment->refresh()->status, $shipment->external_reference]);
+        $this->assertSame(5, $product->stockInventory($shipment->inventory_id));
+        $this->assertStringNotContainsString('Stok paket', $this->notes($order));
+    }
+
+    /**
+     * Staff cancel the paid order while Biteship registers its parcel.
+     *
+     * @return array{0: Order, 1: OrderShipment, 2: Product}
+     */
+    private function cancelledWhileBooking(string $answered, bool $withdraws): array
+    {
+        $this->configureBiteship();
+        Queue::fake([CancelShipmentBooking::class]);
+        [$order, $shipment] = $this->biteshipShipment();
+        $product = Product::query()->findOrFail($shipment->lines->sole()->purchasable_id);
+        $product->mutateStock($shipment->inventory_id, 5);
+        $product->decreaseStock($shipment->inventory_id, 2, 0, 'order_reserved', null, null, $order);
+        Http::fake(function (Request $request) use ($order, $answered, $withdraws) {
+            if (str_ends_with($request->url(), '/v1/orders')) {
+                resolve(CancelOrderWithProviders::class)->handle($order->fresh());
+
+                return Http::response([...$this->biteshipOrder(), 'status' => $answered]);
+            }
+
+            return $withdraws
+                ? Http::response(['success' => true, 'status' => 'cancelled'])
+                : Http::response(['success' => false, 'error' => 'cannot cancel'], 400);
+        });
+
+        (new FulfillOrderShipment((int) $shipment->id))->handle(resolve(ShippingCapabilities::class));
+
+        return [$order, $shipment, $product];
+    }
+
+    private function runQueuedCancel(): void
+    {
+        try {
+            $this->app->call([Queue::pushed(CancelShipmentBooking::class)->sole(), 'handle']);
+        } catch (BiteshipApiException) {
+            // Refused: the queue tries it again.
+        }
+    }
+
+    private function notes(Order $order): string
+    {
+        return OrderNote::query()->where('order_id', $order->id)->pluck('body')->join("\n");
     }
 
     // ---- Fixtures --------------------------------------------------------------

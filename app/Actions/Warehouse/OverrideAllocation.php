@@ -14,6 +14,7 @@ use App\Models\OrderShipmentLine;
 use App\Models\User;
 use App\Shipping\AddressDestination;
 use App\Shipping\SelectedRate;
+use App\Shipping\ShipmentFulfillment;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use App\Support\ShipmentItemValue;
@@ -36,6 +37,21 @@ final class OverrideAllocation
      * @param  list<array<string, mixed>>  $moves
      */
     public function handle(Order $order, array $moves, ?User $actor = null, ?string $reason = null): AllocationPlan
+    {
+        $parcels = OrderShipment::query()->where('order_id', $order->id)->orderBy('id')->pluck('id')->map(intval(...))->all();
+
+        // A provider answering a booking has nowhere to record it once the
+        // move emptied, and deleted, the parcel it was asked for.
+        return ShipmentFulfillment::whileIdle($parcels, fn (): AllocationPlan => $this->move($order, $moves, $actor, $reason))
+            ?? throw ValidationException::withMessages([
+                'shipment' => __('Paket pesanan ini sedang didaftarkan ke layanan pengiriman. Coba lagi sebentar lagi.'),
+            ]);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $moves
+     */
+    private function move(Order $order, array $moves, ?User $actor, ?string $reason): AllocationPlan
     {
         return DB::transaction(function () use ($order, $moves, $actor, $reason): AllocationPlan {
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);

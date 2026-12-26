@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Komerce;
 
 use App\Actions\Orders\CancelOrderWithProviders;
+use App\Actions\Warehouse\OverrideAllocation;
+use App\Integrations\Komerce\Actions\Shipping\ReconcileKomerceShipment;
 use App\Integrations\Komerce\Livewire\KomerceOrderShipping;
 use App\Integrations\Komerce\Services\KomerceDeliveryFulfillment;
 use App\Jobs\CancelShipmentBooking;
@@ -14,6 +16,7 @@ use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Models\User;
 use App\Shipping\InventoryOrigins;
+use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentFulfillment;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShipmentNotFulfillable;
@@ -27,9 +30,12 @@ use Illuminate\Support\Facades\Event as EventFacade;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\ShippingStatus;
+use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Shipping\Facades\Shipping;
 use Tests\Support\FulfilmentSafetyFixtures;
@@ -429,36 +435,120 @@ final class KomerceFulfilmentSafetyTest extends TestCase
 
         $this->assertSame(ShipmentFulfillment::SKIPPED, $this->book($shipment));
 
-        $this->assertSame(['cancelled', null], [$shipment->refresh()->status, $shipment->awb]);
+        $this->assertSame('cancelled', $shipment->refresh()->status);
         $this->assertNull(ShipmentMetadata::fulfillmentError($shipment));
     }
 
-    /** The detail Komerce answered without an AWB is older than the one a tracking sync stored meanwhile. */
-    public function test_a_late_answer_without_awb_keeps_the_awb_and_status_stored_meanwhile(): void
+    /**
+     * What Komerce answered to the pickup request is older than what a
+     * tracking sync stored while it answered.
+     *
+     * @param  array<string, mixed>  $parcel
+     */
+    #[DataProvider('olderPickupAnswers')]
+    public function test_a_late_pickup_answer_takes_nothing_back(array $parcel, string $answeredAwb): void
     {
         $this->configureKomerce();
         [, $shipment] = $this->komerceShipment();
-        Http::fake(function (Request $request) use ($shipment) {
+        OrderShipment::query()->whereKey($shipment->id)->update($parcel);
+        $scans = [['description' => 'Dikirim ke Jakarta', 'datetime' => '2026-12-26 10:00:00', 'location' => 'Cirebon']];
+        Http::fake(function (Request $request) use ($shipment, $answeredAwb, $scans) {
             if (str_contains($request->url(), '/orders/store')) {
                 return Http::response($this->storeOk('RO-1'));
             }
 
-            if (str_contains($request->url(), '/pickup/request')) {
-                return Http::response($this->pickupOk('RO-1', ''));
+            if (! str_contains($request->url(), '/pickup/request')) {
+                return Http::response(['meta' => ['status' => 'success'], 'data' => ['order_no' => 'RO-1', 'order_status' => 'Diajukan', 'awb' => null]]);
             }
 
-            if (! str_contains($request->url(), '/orders/detail')) {
-                return Http::response(null, 404);
-            }
+            $synced = OrderShipment::query()->findOrFail($shipment->id);
+            $synced->forceFill(['status' => 'in_transit', 'awb' => 'AWB-LIVE', 'tracking_number' => 'AWB-LIVE', 'metadata' => [...$synced->metadata, 'tracking_history' => $scans]])->save();
 
-            OrderShipment::query()->findOrFail($shipment->id)->forceFill(['status' => 'in_transit', 'awb' => 'AWB-LIVE', 'tracking_number' => 'AWB-LIVE'])->save();
-
-            return Http::response(['meta' => ['status' => 'success'], 'data' => ['order_no' => 'RO-1', 'order_status' => 'Diajukan', 'awb' => null]]);
+            return Http::response($this->pickupOk('RO-1', $answeredAwb));
         });
 
         $this->assertSame(ShipmentFulfillment::BOOKED, $this->book($shipment));
 
-        $this->assertSame(['in_transit', 'AWB-LIVE'], [$shipment->refresh()->status, $shipment->awb]);
+        $this->assertSame(['in_transit', 'AWB-LIVE', 'AWB-LIVE', 'RO-1'], array_values($shipment->refresh()->only(['status', 'awb', 'tracking_number', 'external_reference'])));
+        $this->assertSame($scans, $shipment->metadata['tracking_history']);
+        $this->assertNotNull(data_get($shipment->metadata, 'komerce.pickup_response'), 'What the answer adds is stored.');
+    }
+
+    /** @return array<string, array{0: array<string, mixed>, 1: string}> */
+    public static function olderPickupAnswers(): array
+    {
+        return [
+            'without an AWB' => [[], ''],
+            'without an AWB, for a parcel read as ready with empty AWB fields' => [['status' => 'ready', 'awb' => '', 'tracking_number' => ''], ''],
+            'with the AWB the sync stored' => [[], 'AWB-LIVE'],
+        ];
+    }
+
+    /** Komerce was asked for the parcel's detail before the cancel and answered after it. */
+    public function test_a_detail_answered_after_the_withdrawal_does_not_bring_the_parcel_back(): void
+    {
+        $this->configureKomerce();
+        [$order, $shipment] = $this->komerceShipment();
+        $shipment->forceFill(['status' => 'labeled', 'awb' => 'AWB-RO-1', 'tracking_number' => 'AWB-RO-1', 'metadata' => [...$shipment->metadata, 'komerce' => ['order_id' => 1, 'order_no' => 'RO-1']]])->save();
+        Http::fake(function (Request $request) use ($order) {
+            if (str_contains($request->url(), '/orders/cancel')) {
+                return Http::response(['meta' => ['code' => 200, 'status' => 'success'], 'data' => null]);
+            }
+
+            if (str_contains($request->url(), '/orders/detail')) {
+                resolve(CancelOrderWithProviders::class)->handle($order->fresh());
+            }
+
+            return Http::response(['meta' => ['status' => 'success'], 'data' => ['order_no' => 'RO-1', 'order_status' => 'Dikirim', 'awb' => 'AWB-RO-1']]);
+        });
+
+        resolve(ReconcileKomerceShipment::class)->handle($shipment);
+        resolve(CancelOrderWithProviders::class)->handle($order->fresh());
+
+        $this->assertSame('cancelled', $shipment->refresh()->status);
+        $this->assertTrue(ParcelHandover::withdrawnBeforePickup($shipment));
+        $this->assertSame(1, $this->sent('/orders/cancel'));
+        $this->assertSame(ShippingStatus::Unfulfilled, $order->refresh()->shipping_status);
+    }
+
+    public function test_the_buyer_of_an_order_cancelled_during_the_booking_reads_nothing_about_a_resi(): void
+    {
+        $this->configureKomerce();
+        $this->fakeKomerceDelivery();
+        Queue::fake([CancelShipmentBooking::class]);
+        $buyer = User::factory()->create();
+        [$order, $shipment] = $this->komerceShipment(['customer_id' => $buyer->id]);
+        $this->duringPickup = static fn (): Order => resolve(CancelOrderWithProviders::class)->handle($order->fresh());
+
+        $this->book($shipment);
+        $this->runQueuedCancels();
+
+        $this->assertSame(['cancelled'], $buyer->notifications->pluck('data.type')->all());
+    }
+
+    /** The move would delete the parcel Komerce is about to answer a booking for. */
+    public function test_staff_cannot_move_a_parcel_while_it_is_being_booked(): void
+    {
+        $this->configureKomerce();
+        $this->fakeKomerceDelivery();
+        [$order, $shipment] = $this->komerceShipment();
+        $line = $shipment->lines->sole();
+        $other = Inventory::factory()->create();
+        Product::query()->findOrFail($line->purchasable_id)->mutateStock($other->id, 5);
+        $refused = null;
+        $this->duringStore = function () use ($order, $shipment, $line, $other, &$refused): void {
+            try {
+                resolve(OverrideAllocation::class)->handle($order, [['shipment_line_id' => $line->id, 'qty' => $line->qty, 'from_inventory_id' => $shipment->inventory_id, 'to_inventory_id' => $other->id]]);
+            } catch (ValidationException $e) {
+                $refused = $e->errors();
+            }
+        };
+
+        $this->book($shipment);
+
+        $this->assertSame(['shipment' => ['Paket pesanan ini sedang didaftarkan ke layanan pengiriman. Coba lagi sebentar lagi.']], $refused);
+        $this->assertSame('RO-1', $shipment->refresh()->external_reference);
+        $this->assertSame((int) $line->qty, (int) $shipment->lines()->sole()->qty);
     }
 
     public function test_staff_read_that_a_parcel_cancelled_meanwhile_was_not_booked(): void

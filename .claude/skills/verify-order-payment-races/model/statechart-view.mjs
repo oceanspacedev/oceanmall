@@ -48,6 +48,8 @@ const labels = {
   OrderCancelledListeners: "the cancel listeners run",
   WithdrawalConfirmed: "Komerce confirms the withdrawal",
   QueuedWithdrawal: "the queue withdraws the booking",
+  TrackingAnswers: "Komerce answers a tracking sync",
+  TrackingPersists: "the sync saves that answer",
   StaffRepeatCancel: "staff press cancel again",
   ProviderWithdrawsOpenParcel: "the provider cancels the parcel of an open order",
   WithdrawnParcelReturnsStock: "a withdrawn parcel's stock goes back",

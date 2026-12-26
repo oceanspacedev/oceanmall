@@ -27,6 +27,8 @@ ACTIONS = {
     "OrderCancelledListeners": "the OrderCancelled listeners run (coupon release, provider shipment cancel)",
     "WithdrawalConfirmed": "Komerce confirms the cancel request; the parcel is saved cancelled",
     "QueuedWithdrawal": "CancelShipmentBooking finds the parcel free, reads it again and asks Komerce (or finds nothing to withdraw)",
+    "TrackingAnswers": "Komerce answers a tracking sync: labeled",
+    "TrackingPersists": "the tracking sync saves that answer on the parcel",
     "StaffRepeatCancel": "staff press cancel again on the cancelled order (OrderCancelled fires again)",
     "ProviderWithdrawsOpenParcel": "the provider cancels the booked parcel while the order is open (webhook / tracking saves it cancelled)",
     "WithdrawnParcelReturnsStock": "ReturnWithdrawnParcelStock locks the order and gives the withdrawn parcel's units back (or finds nothing to do)",

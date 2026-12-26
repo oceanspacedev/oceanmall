@@ -28,7 +28,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Shopper\Core\Enum\Dimension\Length;
@@ -279,7 +278,7 @@ final class KomerceDeliveryFulfillment
         $labelResponse = $awb !== '' ? $this->printOfficialLabel($delivery, $deliveryOrderNo) : null;
         $status = $awb !== '' ? 'labeled' : 'pending';
 
-        $answer = [
+        $shipment->forceFill([
             'awb' => $trackingNumber,
             'tracking_number' => $trackingNumber,
             'status' => $status,
@@ -292,19 +291,11 @@ final class KomerceDeliveryFulfillment
                 $pickupResponse,
                 $labelResponse,
             ),
-        ];
+        ])->save();
 
         // Komerce may have cancelled the delivery while it answered (webhook,
         // its dashboard): a withdrawn parcel stays withdrawn.
-        $recorded = DB::transaction(static function () use ($shipment, $answer): bool {
-            $stored = $shipment->holdStored();
-
-            return $stored instanceof OrderShipment
-                && strtolower((string) $stored->status) !== NormalizeShipmentStatus::CANCELLED
-                && $shipment->forceFill($answer)->save();
-        });
-
-        if (! $recorded) {
+        if (strtolower((string) $shipment->status) === NormalizeShipmentStatus::CANCELLED) {
             throw new ShipmentNotFulfillable(sprintf('Komerce delivery [%s] was cancelled while its pickup was being requested.', $deliveryOrderNo));
         }
 

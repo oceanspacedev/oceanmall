@@ -430,7 +430,7 @@ final class Iteration12AdversarialRemediationTest extends VendorPackageTierTestC
         $orderB->forceFill(['status' => OrderStatus::Processing])->save();
         $b2 = resolve(ReshipOrderShipment::class)->handle($b1->fresh(), $admin);
         $orderB->forceFill(['status' => OrderStatus::Cancelled])->save();
-        $b1->forceFill(['status' => NormalizeShipmentStatus::CANCELLED])->save();
+        OrderShipment::query()->whereKey($b1->id)->update(['status' => NormalizeShipmentStatus::CANCELLED]);
         $b2->forceFill(['status' => NormalizeShipmentStatus::CANCELLED])->save();
 
         resolve(ReturnWithdrawnParcelStock::class)->handle((int) $b2->id);

@@ -128,7 +128,7 @@ final class ParcelAwaitingPickupTextTest extends TestCase
         $parcel = $this->parcel($order, NormalizeShipmentStatus::IN_TRANSIT, booked: true);
         $this->notice($order, OrderNotificationType::Shipped);
 
-        $parcel->update(['status' => NormalizeShipmentStatus::LABELED]);
+        OrderShipment::query()->whereKey($parcel->id)->update(['status' => NormalizeShipmentStatus::LABELED]);
         $this->notice($order, OrderNotificationType::Shipped);
 
         $this->assertSame(['Pesanan dikirim'], $this->buyer->notifications()->get()->pluck('data.title')->all());

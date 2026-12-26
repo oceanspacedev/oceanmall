@@ -10,6 +10,7 @@ use App\Notifications\OrderStatusMail;
 use App\Notifications\OrderStatusNotification;
 use App\Payment\PaymentActions;
 use App\Shipping\ParcelHandover;
+use App\Support\OrderRefunds;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Shopper\Core\Enum\OrderStatus;
@@ -42,6 +43,13 @@ final class NotifyOrderCustomer
                 $customer = $order->customer;
 
                 if (! $customer instanceof User) {
+                    return;
+                }
+
+                // A booking or a scan may land after the order was cancelled:
+                // the buyer was told it is, and reads nothing about a parcel.
+                if (in_array($type, [OrderNotificationType::Shipped, OrderNotificationType::Delivered], true)
+                    && OrderRefunds::wasCancelled($order->fresh() ?? $order)) {
                     return;
                 }
 

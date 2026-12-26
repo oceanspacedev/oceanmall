@@ -59,6 +59,7 @@ export default function AddressesScreen() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<SavedAddress | null>(null);
   const [saving, setSaving] = useState(false);
+  const submitting = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [firstName, setFirstName] = useState('');
@@ -255,7 +256,10 @@ export default function AddressesScreen() {
   }
 
   async function submitAddress() {
-    if (saving) return;
+    // The ref stops the second tap of a double tap, which lands before `saving` renders.
+    if (submitting.current) {
+      return;
+    }
     const validation = validateSavedAddressForm(
       {
         firstName,
@@ -286,6 +290,7 @@ export default function AddressesScreen() {
       setFormError('Wilayah pengiriman belum tersedia.');
       return;
     }
+    submitting.current = true;
     setSaving(true);
     setFormError(null);
     setFieldErrors({});
@@ -322,6 +327,7 @@ export default function AddressesScreen() {
       setFieldErrors(apiFieldErrors(e));
       setFormError(errorMessage(e, 'Gagal menyimpan alamat'));
     } finally {
+      submitting.current = false;
       setSaving(false);
     }
   }

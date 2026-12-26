@@ -165,7 +165,8 @@ export default function RegisterScreen() {
   }
 
   async function submit() {
-    if (busy) {
+    // The ref stops the second tap of a double tap, which lands before `busy` renders.
+    if (busy || justRegistered.current) {
       return;
     }
     if (!valid) {

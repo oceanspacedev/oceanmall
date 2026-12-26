@@ -84,6 +84,7 @@ export default function ProductScreen() {
   const [attempt, setAttempt] = useState(0);
   const [loadError, setLoadError] = useState<{ message: string; missing: boolean } | null>(null);
   const [busy, setBusy] = useState<'cart' | 'buy' | null>(null);
+  const adding = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   // Measured from an unclamped copy of the description: font scale decides the line count.
@@ -206,9 +207,11 @@ export default function ProductScreen() {
   }, [product, variantId]);
 
   async function addToCart(next: 'stay' | 'checkout', toastOffset?: number) {
-    if (!product || busy !== null) {
+    // The ref stops the second tap of a double tap, which lands before `busy` renders.
+    if (!product || adding.current) {
       return;
     }
+    adding.current = true;
     setBusy(next === 'checkout' ? 'buy' : 'cart');
     setError(null);
     try {
@@ -257,6 +260,7 @@ export default function ProductScreen() {
         refreshShown().catch(() => undefined);
       }
     } finally {
+      adding.current = false;
       setBusy(null);
     }
   }

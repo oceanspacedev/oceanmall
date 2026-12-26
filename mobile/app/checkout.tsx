@@ -725,7 +725,8 @@ export default function CheckoutScreen() {
   }
 
   async function placeOrder() {
-    if (busy !== null) {
+    // The ref stops the second tap of a double tap, which lands before `busy` renders.
+    if (busy !== null || placingRef.current) {
       return;
     }
     if (!selectedPayment) {

@@ -31,16 +31,31 @@ export function useKeyboardHeight(): number {
   return height;
 }
 
-/** Long enough for the keyboard to open and the form to make room for it. */
-const KEYBOARD_OPENS_MS = 350;
+/** Long enough for the form to make room for the keyboard that just opened (Android pads it after). */
+const FORM_MAKES_ROOM_MS = 150;
+/** A keyboard that was closing when the next field took the focus is back within this. */
+const KEYBOARD_REOPENS_MS = 1000;
 
 /**
  * `onFocus` for the last field of a form: brings the message and the button under it above the
  * keyboard. The scroll view itself only keeps the field in sight, and the bar over the iOS number
  * pads lets a button shine through that it does not let anyone press.
+ *
+ * It waits for the keyboard itself, not for a fixed time after the tap: the form has no room to
+ * scroll into before the keyboard is there, and a keyboard that came late left the button behind it.
  */
 export function useShowFormEnd(scrollRef: RefObject<ScrollView | null>): () => void {
   return useCallback(() => {
-    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), KEYBOARD_OPENS_MS);
+    const showEnd = () =>
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), FORM_MAKES_ROOM_MS);
+    const opened = Keyboard.addListener('keyboardDidShow', () => {
+      opened.remove();
+      showEnd();
+    });
+    if (Keyboard.isVisible()) {
+      // Open from the field before this one (no event may follow), or still closing (one does).
+      showEnd();
+      setTimeout(() => opened.remove(), KEYBOARD_REOPENS_MS);
+    }
   }, [scrollRef]);
 }

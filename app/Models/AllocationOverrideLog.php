@@ -41,6 +41,19 @@ final class AllocationOverrideLog extends Model
         return $this->belongsTo(Inventory::class, 'to_inventory_id');
     }
 
+    /**
+     * Parcels whose courier the move replaced, because the warehouse that
+     * ships them does not offer the one they had (OverrideAllocation).
+     *
+     * @return list<string>
+     */
+    public function courierChanges(): array
+    {
+        $couriers = data_get($this->payload, 'couriers');
+
+        return is_array($couriers) ? array_values(array_filter($couriers, is_string(...))) : [];
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {

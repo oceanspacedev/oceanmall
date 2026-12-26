@@ -52,6 +52,9 @@
                                         @if ($log->actor)
                                             oleh {{ $log->actor->full_name }}
                                         @endif
+                                        @foreach ($log->courierChanges() as $courier)
+                                            <span class="block">{{ $courier }}</span>
+                                        @endforeach
                                     </li>
                                 @endforeach
                             </ul>

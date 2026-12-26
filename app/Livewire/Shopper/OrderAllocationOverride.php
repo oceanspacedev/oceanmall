@@ -148,7 +148,14 @@ final class OrderAllocationOverride extends Component implements HasSchemas
                 trim($this->reason) !== '' ? trim($this->reason) : null,
             );
             $this->reason = '';
-            $this->successMessage = 'Stok berhasil dipindahkan ke gudang tujuan.';
+            $couriers = AllocationOverrideLog::query()
+                ->where('order_id', $this->order->id)
+                ->where('user_id', $actor->id)
+                ->latest('id')
+                ->first()
+                ?->courierChanges() ?? [];
+            $this->successMessage = 'Stok berhasil dipindahkan ke gudang tujuan.'
+                .($couriers === [] ? '' : ' '.implode('. ', $couriers).': layanan itu tidak tersedia dari gudangnya.');
         } catch (ValidationException $e) {
             $this->overrideError = collect($e->errors())->flatten()->first() ?? 'Could not move stock.';
 

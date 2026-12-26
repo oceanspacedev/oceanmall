@@ -6,6 +6,8 @@ namespace Tests\Feature\Cpanel;
 
 use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Warehouse\OverrideAllocation;
+use App\Livewire\Shopper\OrderAllocationOverride;
+use App\Livewire\Shopper\Pages\AllocationOverrideLogs;
 use App\Models\AllocationOverrideLog;
 use App\Models\OrderShipment;
 use App\Models\OrderShipmentLine;
@@ -15,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Inventory;
@@ -81,6 +84,72 @@ final class OverrideAllocationTest extends TestCase
         // Source restored +1 (3), destination debited -1 (4 if started at 5)
         $this->assertSame(4, $fixture['product']->fresh()->stockInventory($fixture['fromInventory']->id));
         $this->assertSame(4, $fixture['product']->fresh()->stockInventory($fixture['toInventory']->id));
+    }
+
+    public function test_a_new_parcel_keeps_the_courier_the_buyer_picked_when_the_new_warehouse_offers_it(): void
+    {
+        $fixture = $this->shipmentFixture();
+        $fixture['targetShipment']->lines()->delete();
+        $fixture['targetShipment']->delete();
+        $this->app->instance(FetchDeliveryRates::class, $this->fakeRates([
+            $fixture['fromInventory']->id => [$this->rate('jne', 'REG', 12000)],
+            $fixture['toInventory']->id => [
+                $this->rate('sicepat', 'BEST', 9000),
+                $this->rate('jne', 'REG', 15000),
+            ],
+        ]));
+        $fixture['product']->decreaseStock($fixture['fromInventory']->id, 2);
+
+        resolve(OverrideAllocation::class)->handle($fixture['order'], [[
+            'shipment_line_id' => $fixture['sourceLine']->id,
+            'qty' => 1,
+            'from_inventory_id' => $fixture['fromInventory']->id,
+            'to_inventory_id' => $fixture['toInventory']->id,
+        ]], $fixture['actor']);
+
+        $parcel = OrderShipment::query()->where('order_id', $fixture['order']->id)->where('inventory_id', $fixture['toInventory']->id)->sole();
+        $this->assertSame(['jne', 'REG', 15000], [$parcel->carrier_code, $parcel->service_code, $parcel->cost]);
+        $this->assertSame([], AllocationOverrideLog::query()->where('order_id', $fixture['order']->id)->sole()->courierChanges());
+    }
+
+    public function test_staff_read_which_courier_replaced_the_buyers_when_the_new_warehouse_does_not_offer_it(): void
+    {
+        $fixture = $this->shipmentFixture();
+        $fixture['targetShipment']->lines()->delete();
+        $fixture['targetShipment']->delete();
+        $fixture['toInventory']->update(['name' => 'Gudang Bandung']);
+        $this->app->instance(FetchDeliveryRates::class, $this->fakeRates([
+            $fixture['fromInventory']->id => [$this->rate('jne', 'REG', 12000)],
+            $fixture['toInventory']->id => [
+                [...$this->rate('sicepat', 'BEST', 9000), 'carrier_name' => 'SiCepat', 'service_name' => 'BEST'],
+                $this->rate('jnt', 'EZ', 15000),
+            ],
+        ]));
+        $fixture['product']->decreaseStock($fixture['fromInventory']->id, 2);
+        $admin = User::factory()->create();
+        Role::query()->firstOrCreate(['name' => config('shopper.admin.roles.admin'), 'guard_name' => 'web']);
+        $admin->assignRole(config('shopper.admin.roles.admin'));
+
+        Livewire::actingAs($admin)
+            ->test(OrderAllocationOverride::class, ['order' => $fixture['order']])
+            ->set('shipment_line_id', $fixture['sourceLine']->id)
+            ->set('qty', 1)
+            ->set('from_inventory_id', $fixture['fromInventory']->id)
+            ->set('to_inventory_id', $fixture['toInventory']->id)
+            ->call('applyOverride')
+            ->assertSet('overrideError', null)
+            ->assertSet('successMessage', 'Stok berhasil dipindahkan ke gudang tujuan. Paket Gudang Bandung dikirim dengan SiCepat BEST, bukan JNE Reguler: layanan itu tidak tersedia dari gudangnya.')
+            ->assertSee('Paket Gudang Bandung dikirim dengan SiCepat BEST, bukan JNE Reguler');
+
+        $parcel = OrderShipment::query()->where('order_id', $fixture['order']->id)->where('inventory_id', $fixture['toInventory']->id)->sole();
+        $this->assertSame(['sicepat', 'BEST', 9000], [$parcel->carrier_code, $parcel->service_code, $parcel->cost]);
+        $this->assertSame(
+            ['Paket Gudang Bandung dikirim dengan SiCepat BEST, bukan JNE Reguler'],
+            AllocationOverrideLog::query()->where('order_id', $fixture['order']->id)->sole()->courierChanges(),
+        );
+        Livewire::actingAs($admin)
+            ->test(AllocationOverrideLogs::class)
+            ->assertSee('Paket Gudang Bandung dikirim dengan SiCepat BEST, bukan JNE Reguler');
     }
 
     public function test_recalculation_never_moves_a_shipment_to_another_provider_module(): void

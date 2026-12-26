@@ -236,7 +236,7 @@ final class PlaceOrderOrdersTheConfirmedCheckoutTest extends VendorPackageTierTe
     {
         return [
             'a total the cart no longer has' => ['total', 'Harga di keranjangmu berubah. Total pesananmu sekarang'],
-            'a checkout revision moved on from' => ['revision', 'Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.'],
+            'a checkout revision moved on from' => ['revision', 'Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.'],
             'COD for a courier without COD' => ['cod', 'Kurir yang dipilih tidak mendukung Cash on Delivery (COD). Pilih kurir atau metode pembayaran lain.'],
         ];
     }
@@ -378,7 +378,7 @@ final class PlaceOrderOrdersTheConfirmedCheckoutTest extends VendorPackageTierTe
 
     private function assertRefused(TestResponse $response, string $channel): void
     {
-        $message = 'Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.';
+        $message = 'Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.';
 
         $channel === 'web'
             ? $response->assertSessionHasErrors(['order' => $message])

@@ -15,6 +15,6 @@ final class CheckoutChanged extends HttpException
 {
     public function __construct()
     {
-        parent::__construct(422, __('Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.'));
+        parent::__construct(422, __('Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.'));
     }
 }

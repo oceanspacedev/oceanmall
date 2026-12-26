@@ -146,7 +146,7 @@ final class CreateOrder
                         || ($confirmedVersion !== null && $locked->version() !== $confirmedVersion)
                         || CheckoutPurchase::delivery($stored) !== $quotedFor,
                         422,
-                        __('Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.'),
+                        __('Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.'),
                     );
 
                     $this->priceLinesNow($cart);

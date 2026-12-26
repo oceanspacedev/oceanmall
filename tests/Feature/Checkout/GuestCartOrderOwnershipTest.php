@@ -150,7 +150,7 @@ final class GuestCartOrderOwnershipTest extends TestCase
             'payment_method_id' => $this->payment->id,
             'expected_total' => 65000,
             'checkout_revision' => $stale,
-        ])->assertSessionHasErrors(['order' => __('Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+        ])->assertSessionHasErrors(['order' => __('Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.')]);
 
         $this->assertSame(0, Order::query()->count());
         $this->assertSame(1, (int) $guest->refresh()->lines()->sum('quantity'), 'The guest cart is left as it was.');
@@ -177,7 +177,7 @@ final class GuestCartOrderOwnershipTest extends TestCase
             'payment_method_id' => $this->payment->id,
             'expected_total' => 65000,
             'checkout_revision' => CartCheckout::of($guest)->version(),
-        ])->assertSessionHasErrors(['order' => __('Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+        ])->assertSessionHasErrors(['order' => __('Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.')]);
 
         $this->assertFalse($armed, 'The delivery changed while the merge waited.');
         $this->assertSame(0, Order::query()->count());

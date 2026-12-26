@@ -233,7 +233,7 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
             'pin_point' => '-6.1862,106.8341',
         ]);
 
-        $this->assertRefused($this->placeOrder($channel, $buyer), $channel, 'Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.');
+        $this->assertRefused($this->placeOrder($channel, $buyer), $channel, 'Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.');
 
         // What the other request saved stays the checkout: the new street,
         // and no courier until one is picked for it.
@@ -293,7 +293,7 @@ final class PlaceOrderRequotesShippingTest extends VendorPackageTierTestCase
             }
         };
 
-        $this->assertRefused($this->placeOrder('web', $buyer), 'web', $anotherSubmit ? 'Checkout sedang diproses.' : 'Data checkout berubah. Periksa lagi alamat dan opsi pengiriman.');
+        $this->assertRefused($this->placeOrder('web', $buyer), 'web', $anotherSubmit ? 'Checkout sedang diproses.' : 'Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.');
         $this->otherSubmit?->release();
 
         // The browser's checkout still holds the new street, with no courier.

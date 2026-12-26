@@ -46,6 +46,8 @@ const labels = {
   CancelFailsTxns: "the cancel marks pending payments failed",
   CancelEnds: "the cancel ends",
   OrderCancelledListeners: "the cancel listeners run",
+  ProviderWithdrawsOpenParcel: "the provider cancels the parcel of an open order",
+  WithdrawnParcelReturnsStock: "a withdrawn parcel's stock goes back",
   RetryStarts: "the customer presses pay again",
   RetryRetrievesPrev: "pay again reads the old charge",
   RetryReconcileLock: "pay again finds the payment and settles the order",

@@ -303,8 +303,10 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   written from (matched by purchasable, quantity and unit price: two lines of one product keep their own
   tax), and refuses (422) an order whose stored item tax or tax lines do not add up to its tax (Shopper's
   `CreateOrderTaxLinesAction` re-taxes items by the country zone before the coupon; its rows are replaced),
-  and `metadata.checkout_totals.tax_inclusive` from the tax zone. `OrderTotals` (order page, API, mails)
-  reads that flag and infers it from the sums only for orders placed before it was recorded. `CreateOrder` also refuses (422) an order whose items differ from the plan it
+  and `metadata.checkout_totals.tax_inclusive` from the tax zone. `OrderTotals` (order page, API, mails,
+  invoice) reads that flag and infers it from the sums only for orders placed before it was recorded; its
+  shipping is the freight the total charged (`OrderTotalSplit`), not what the parcels cost now: a staff
+  move of a paid order re-costs the parcels and keeps the total (`MovedOrderTotalsTest`). `CreateOrder` also refuses (422) an order whose items differ from the plan it
   checked: nothing may change the lines once the cart is held. Place order prices the lines at today's
   catalog prices in memory before the lock (for the provider quote) and saves them only in its
   transaction, so a refused order changes nothing.
@@ -484,7 +486,11 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `cancelled_at` as well. `RecordOrderRefund` takes one transfer reference once per order, except for two
   different returns or a payment dispute. Cancelling an order whose parcel a courier has
   (`ParcelHandover::onTheRoad()`) needs staff to tick that the parcel is lost or recalled; its goods stay
-  out of stock until staff add them back (`PartlyRefundedOrderTest`, `CancelRefundTicketTest`).
+  out of stock until staff add them back (`PartlyRefundedOrderTest`, `CancelRefundTicketTest`). A parcel
+  booked but not collected gets its units back once its provider confirms the cancel, by any driver, retry,
+  webhook or tracking sync (`OrderShipmentObserver::updated` → `ReturnWithdrawnParcelStock`): write a
+  parcel's status with a model save, never a query `update()`, or that confirmation is missed
+  (`WithdrawnParcelStockTest`).
 - **The address book and the open checkout change together.** `cart_checkouts` keeps a copy of the address
   with its `saved_address_id`: edit or delete a saved address only through
   `App\Actions\Account\ChangeSavedAddress` (users → cart, like every address write), or the next order still

@@ -52,6 +52,8 @@ RULES = [
     "OnePayableCharge",
     "StockReleasedOnce",
     "CancelledGoodsNeverShip",
+    "WithdrawnStockComesBack",
+    "StockBackOnlyWhenCancelled",
     "CouponReleasedOnce",
     "PaidOrderKeepsCoupon",
 ]
@@ -66,6 +68,8 @@ SENTENCES = {
     "OnePayableCharge": "The customer never holds two charges of one order that can both be paid.",
     "StockReleasedOnce": "Reserved stock goes back to the warehouse at most once.",
     "CancelledGoodsNeverShip": "Once a cancel has played out, the courier never collects a cancelled order.",
+    "WithdrawnStockComesBack": "Once a cancel has played out, a cancelled order's parcel no courier carries has its stock back.",
+    "StockBackOnlyWhenCancelled": "Reserved stock goes back only for a cancelled order, never while it stays open.",
     "CouponReleasedOnce": "An unpaid cancelled order gives its coupon use back at most once.",
     "PaidOrderKeepsCoupon": "A paid order keeps its coupon use, cancelled or not.",
 }

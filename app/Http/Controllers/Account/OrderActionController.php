@@ -70,7 +70,7 @@ final class OrderActionController extends Controller
             'proof' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
             'sender_name' => ['nullable', 'string', 'max:120'],
             'sender_bank' => ['nullable', 'string', 'max:80'],
-            'transfer_amount' => ['nullable', 'integer', 'min:1'],
+            'transfer_amount' => ['nullable', 'integer', 'min:1', 'max:'.UploadPaymentProof::MAX_TRANSFER_AMOUNT],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 

@@ -1240,18 +1240,6 @@ export default function OrderScreen() {
                   value={formatMoney(order.breakdown.tax, order.currency)}
                 />
               ) : null}
-              {order.breakdown.refunded > 0 ? (
-                <SummaryRow
-                  label="Direfund"
-                  value={`−${formatMoney(order.breakdown.refunded, order.currency)}`}
-                />
-              ) : null}
-              {(order.breakdown.refund_due ?? 0) > 0 ? (
-                <SummaryRow
-                  label="Akan kami kembalikan"
-                  value={formatMoney(order.breakdown.refund_due ?? 0, order.currency)}
-                />
-              ) : null}
             </>
           ) : (
             <>
@@ -1275,6 +1263,28 @@ export default function OrderScreen() {
             value={formatMoney(order.amount, order.currency)}
             strong
           />
+          {/* Money sent back comes after what was paid: the lines above add up to the total. */}
+          {(order.breakdown?.refunded ?? 0) > 0 ? (
+            <>
+              <SummaryRow
+                label="Sudah dikembalikan"
+                value={`−${formatMoney(order.breakdown?.refunded ?? 0, order.currency)}`}
+              />
+              <SummaryRow
+                label="Dibayar setelah dikembalikan"
+                value={formatMoney(
+                  Math.max(0, order.amount - (order.breakdown?.refunded ?? 0)),
+                  order.currency
+                )}
+              />
+            </>
+          ) : null}
+          {(order.breakdown?.refund_due ?? 0) > 0 ? (
+            <SummaryRow
+              label="Akan kami kembalikan"
+              value={formatMoney(order.breakdown?.refund_due ?? 0, order.currency)}
+            />
+          ) : null}
         </Section>
 
         {unpaid ? null : proofSection}

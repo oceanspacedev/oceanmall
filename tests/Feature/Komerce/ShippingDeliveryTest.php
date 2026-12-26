@@ -385,7 +385,7 @@ final class ShippingDeliveryTest extends TestCase
 
             $this->fail('Expected the failed pickup item to reject the delivery workflow.');
         } catch (\RuntimeException $exception) {
-            $this->assertStringContainsString('pickup failed', strtolower($exception->getMessage()));
+            $this->assertStringContainsString('menolak penjemputan', $exception->getMessage());
         }
 
         $shipment->refresh();

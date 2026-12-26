@@ -531,7 +531,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
         $shipment->refresh();
         $this->assertSame(NormalizeShipmentStatus::PENDING, $shipment->status);
         $this->assertSame(ShippingStatus::Unfulfilled, $order->refresh()->shipping_status);
-        $this->assertStringContainsString('item status [failed]', (string) data_get($shipment->metadata, 'komerce.fulfillment_error'));
+        $this->assertStringContainsString('(status: failed)', (string) data_get($shipment->metadata, 'komerce.fulfillment_error'));
     }
 
     public function test_stale_fulfillment_error_is_suppressed_on_revocation_and_cleared_on_manual_awb(): void

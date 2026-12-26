@@ -820,8 +820,9 @@ final class CreateOrder
                 'driver' => $this->rateString($rate, 'driver'),
                 'carrier_id' => $this->carrierId($rate),
                 'carrier_code' => $carrierCode,
-                'carrier_name' => $this->rateString($rate, 'shipping_name')
-                    ?? $this->rateString($rate, 'carrier_name')
+                // As the checkout named it; the provider's own name ("JNT") stays in metadata.rate.
+                'carrier_name' => $this->rateString($rate, 'carrier_name')
+                    ?? $this->rateString($rate, 'shipping_name')
                     ?? $this->rateString($rate, 'name')
                     ?? ($carrierCode !== null ? strtoupper($carrierCode) : null),
                 'service_code' => $serviceCode,

@@ -129,8 +129,10 @@ final class SplitShipmentOrderTest extends TestCase
         // The quoting driver is recorded on the shipment.
         $this->assertSame('rajaongkir', $shipments[0]->driver);
         $this->assertSame('rajaongkir', $shipments[1]->driver);
+        // The buyer reads the courier as at checkout, not the provider's "JNT".
+        $this->assertSame('J&T Express', $shipments[1]->carrier_name);
         $this->assertSame('jne', $shipments[0]->carrier_code);
-        $this->assertSame('JNE', $shipments[0]->carrier_name);
+        $this->assertSame('JNE Express', $shipments[0]->carrier_name);
         $this->assertSame('jne:REG', $shipments[0]->service_code);
         $this->assertSame('REG', $shipments[0]->service_name);
         $this->assertSame(12000, $shipments[0]->cost);

@@ -20,6 +20,17 @@ final class OrderPaymentProof extends Model
 
     protected $table = 'order_payment_proofs';
 
+    /** What staff read on the order page. */
+    public function statusLabel(): string
+    {
+        return match ($this->status) {
+            self::STATUS_PENDING => 'Menunggu verifikasi',
+            self::STATUS_APPROVED => 'Disetujui',
+            self::STATUS_REJECTED => 'Ditolak',
+            default => (string) $this->status,
+        };
+    }
+
     /** @return BelongsTo<Order, $this> */
     public function order(): BelongsTo
     {

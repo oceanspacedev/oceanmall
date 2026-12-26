@@ -44,6 +44,20 @@ final class OrderReturnRequest extends Model
         return in_array($status, self::TRANSITIONS[$this->status] ?? [], true);
     }
 
+    /** What staff read on the order page and in the list of returns. */
+    public function statusLabel(): string
+    {
+        return match ($this->status) {
+            self::STATUS_REQUESTED => 'Baru',
+            self::STATUS_APPROVED => 'Disetujui',
+            self::STATUS_REJECTED => 'Ditolak',
+            self::STATUS_RECEIVED => 'Diterima toko',
+            self::STATUS_RESTOCKED => 'Sudah Restock',
+            self::STATUS_REFUNDED => 'Selesai Refund',
+            default => (string) $this->status,
+        };
+    }
+
     /**
      * Storage disk holding this return's evidence files (defaults to 'local'
      * for legacy records created before configurable private/S3 storage).

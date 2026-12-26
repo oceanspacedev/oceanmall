@@ -82,12 +82,7 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->formatStateUsing(static fn (string $state): string => match ($state) {
-                        OrderPaymentProof::STATUS_PENDING => 'Menunggu',
-                        OrderPaymentProof::STATUS_APPROVED => 'Disetujui',
-                        OrderPaymentProof::STATUS_REJECTED => 'Ditolak',
-                        default => strtoupper($state),
-                    })
+                    ->formatStateUsing(static fn (OrderPaymentProof $record): string => $record->statusLabel())
                     ->color(static fn (string $state): string => match ($state) {
                         OrderPaymentProof::STATUS_PENDING => 'warning',
                         OrderPaymentProof::STATUS_APPROVED => 'success',

@@ -31,7 +31,7 @@
                                     <span>Nominal: <strong>{{ shopper_money_format($dispute->verifiedAmount(), (string) $dispute->currency_code) }}</strong></span>
                                 @endif
                                 <x-filament::badge size="sm" :color="$dispute->status === 'open' ? 'danger' : 'gray'">
-                                    {{ $dispute->status }}
+                                    {{ $dispute->statusLabel() }}
                                 </x-filament::badge>
                                 @if ($dispute->reason)
                                     <span>· {{ $dispute->reason }}</span>
@@ -94,7 +94,7 @@
                                         size="sm"
                                         :color="match ($proof->status) { 'approved' => 'success', 'rejected' => 'danger', default => 'warning' }"
                                     >
-                                        {{ $proof->status }}
+                                        {{ $proof->statusLabel() }}
                                     </x-filament::badge>
                                 </div>
                                 <p class="text-gray-500 dark:text-gray-400">
@@ -163,7 +163,7 @@
                                         size="sm"
                                         :color="match ($ret->status) { 'approved' => 'info', 'restocked', 'refunded' => 'success', 'rejected' => 'danger', default => 'warning' }"
                                     >
-                                        {{ $ret->status }}
+                                        {{ $ret->statusLabel() }}
                                     </x-filament::badge>
                                 </div>
                                 @if ($ret->description)

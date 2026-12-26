@@ -96,6 +96,21 @@ final class RefusalReasonTest extends TestCase
         $this->assertSame('Segel produk sudah dibuka.', $return->fresh()->resolution_notes);
     }
 
+    public function test_the_order_page_names_the_status_in_words(): void
+    {
+        $admin = $this->admin();
+        $proof = $this->proof();
+        Livewire::actingAs($admin)->test(OrderFinanceOpsPanel::class, ['order' => $proof->order])
+            ->assertSee('Menunggu verifikasi')
+            ->assertDontSeeText('pending');
+
+        $return = $this->returnRequest();
+        $return->update(['status' => OrderReturnRequest::STATUS_REJECTED]);
+        Livewire::actingAs($admin)->test(OrderFinanceOpsPanel::class, ['order' => $return->order])
+            ->assertSee('Ditolak')
+            ->assertDontSeeText('rejected');
+    }
+
     private function proof(): OrderPaymentProof
     {
         Storage::fake('local');

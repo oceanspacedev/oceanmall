@@ -103,14 +103,7 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->formatStateUsing(static fn (string $state): string => match ($state) {
-                        OrderReturnRequest::STATUS_REQUESTED => 'Baru',
-                        OrderReturnRequest::STATUS_APPROVED => 'Disetujui',
-                        OrderReturnRequest::STATUS_RESTOCKED => 'Sudah Restock',
-                        OrderReturnRequest::STATUS_REFUNDED => 'Selesai Refund',
-                        OrderReturnRequest::STATUS_REJECTED => 'Ditolak',
-                        default => strtoupper($state),
-                    })
+                    ->formatStateUsing(static fn (OrderReturnRequest $record): string => $record->statusLabel())
                     ->color(static fn (string $state): string => match ($state) {
                         OrderReturnRequest::STATUS_REQUESTED => 'warning',
                         OrderReturnRequest::STATUS_APPROVED => 'info',

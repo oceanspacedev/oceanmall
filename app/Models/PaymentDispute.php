@@ -31,6 +31,19 @@ final class PaymentDispute extends Model
 
     protected $table = 'payment_disputes';
 
+    /** What staff read on the order page. */
+    public function statusLabel(): string
+    {
+        return match ($this->status) {
+            self::STATUS_OPEN => 'Terbuka',
+            self::STATUS_INVESTIGATING => 'Sedang diperiksa',
+            self::STATUS_RESOLVED_REFUNDED => 'Selesai, dana dikembalikan',
+            self::STATUS_RESOLVED_APPLIED => 'Selesai, diterapkan ke pesanan',
+            self::STATUS_DISMISSED => 'Ditutup',
+            default => (string) $this->status,
+        };
+    }
+
     /** @return BelongsTo<Order, $this> */
     public function order(): BelongsTo
     {

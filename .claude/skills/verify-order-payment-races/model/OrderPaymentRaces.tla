@@ -35,7 +35,7 @@ CONSTANTS
     RetryPersistRechecksOrder, \* CreateKomercePayment saves the new charge only for an order still open under its row lock
     CancelHoldsPaymentLock,   \* staff / customer cancel and orders:expire-unpaid hold OrderPaymentLock and re-read the order
     LateCaptureIsDisputed,    \* MarkOrderPaidFromKomerce records a paid charge that is not the order's capture as a dispute
-    CancelReleasesStaleParcels, \* CancelOrderWithProviders gives back parcels withdrawn before it and an order whose parcels are all cancelled
+    CancelReleasesStaleParcels, \* CancelOrderWithProviders gives back, inside its transaction, every parcel withdrawn before pickup so far
     WithdrawReturnsStock,     \* OrderShipment::save marks a parcel cancelled before pickup; OrderShipmentObserver hands it to ReturnWithdrawnParcelStock
     WithdrawLocksOrder,       \* ReturnWithdrawnParcelStock reads the release markers under the order row lock
     WithdrawChecksCancelled,  \* ReturnWithdrawnParcelStock releases only for a cancelled order
@@ -362,13 +362,13 @@ CancelRefresh(a) ==
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, snap, pcR, prevR, pcF, ghost>>
 
-\* Goods may have left the warehouse: the live parcel has an AWB
-\* (hasShipped / ParcelHandover::releasable). A cancelled parcel is stale: the
-\* cancel gives back every parcel withdrawn before it
-\* (ReturnWithdrawnParcelStock::forCancelledOrder) and releases an order whose
-\* parcels are all cancelled whole. With one parcel the two coincide, so the
-\* guard needs both; a split order is WithdrawnParcelStockTest's.
-Shipped == parcel.awb /\ ~(CancelReleasesStaleParcels /\ parcel.cancelled)
+\* CancelOrderWithProviders::closeUnshippedLocalShipments: the cancel closes a
+\* parcel no provider holds and no resi stands for. OrderShipment::save marks
+\* it as withdrawn before pickup, like one its provider withdrew. A provider
+\* booking, with or without its resi, stays live until the provider cancels it.
+AfterLocalClose ==
+    IF ~parcel.cancelled /\ ~parcel.awb /\ ~parcel.extRef
+       THEN [parcel EXCEPT !.cancelled = TRUE] ELSE parcel
 
 \* OrderShipmentObserver::updated: saving a parcel cancelled before pickup
 \* (OrderShipment::save marks it so) schedules ReturnWithdrawnParcelStock
@@ -378,17 +378,21 @@ Withdrawn(newParcel) ==
     IF WithdrawReturnsStock /\ ~parcel.cancelled /\ newParcel.cancelled
        THEN withdrawals + 1 ELSE withdrawals
 
-\* The writes of CancelOrderWithProviders' transaction (lines 101-153): void
-\* an unpaid payment, give the reserved stock back once unless the parcel
-\* shipped, close a parcel no provider holds, fire OrderCancelled after commit.
+\* The writes of CancelOrderWithProviders' transaction: void an unpaid
+\* payment, close a parcel no provider holds, give the units of every parcel
+\* withdrawn before pickup back once (ReturnWithdrawnParcelStock::
+\* forCancelledOrder), fire OrderCancelled after commit. A split order is
+\* WithdrawnParcelStockTest's.
 ApplyCancel(voidPayment) ==
     /\ status' = "cancelled"
     /\ pay' = IF voidPayment /\ ~MoneyTaken THEN "voided" ELSE pay
-    \* stock_released_at is read and written inside the locked transaction;
-    \* without the lock two cancels both read it unset.
-    /\ stockReleases' = IF Shipped \/ (CancelLocksOrder /\ stockReleases > 0)
-                           THEN stockReleases ELSE stockReleases + 1
-    /\ parcel' = IF ~Shipped /\ ~parcel.extRef THEN [parcel EXCEPT !.cancelled = TRUE] ELSE parcel
+    /\ parcel' = AfterLocalClose
+    \* The release markers are read and written inside the locked transaction;
+    \* without the lock two cancels both read them unset.
+    /\ stockReleases' = IF /\ CancelReleasesStaleParcels /\ WithdrawReturnsStock
+                           /\ parcel'.cancelled
+                           /\ ~(CancelLocksOrder /\ stockReleases > 0)
+                           THEN stockReleases + 1 ELSE stockReleases
     /\ withdrawals' = Withdrawn(parcel')
     /\ cancelEvents' = cancelEvents + 1
 
@@ -779,7 +783,7 @@ StockReleasedOnce == stockReleases <= 1
 \* order, so released stock never also ships.
 CancelledGoodsNeverShip == Settled => (parcel.booking = "picked" => status # "cancelled")
 
-\* ReturnWithdrawnParcelStock + CancelOrderWithProviders.php:197-207: once a
+\* ReturnWithdrawnParcelStock + CancelOrderWithProviders::cancel: once a
 \* cancel has played out, a cancelled order whose parcel no courier carries
 \* (cancelled locally or withdrawn by its provider) has its stock back.
 WithdrawnStockComesBack == (Settled /\ status = "cancelled" /\ parcel.cancelled) => stockReleases = 1

@@ -33,7 +33,7 @@ RetryPersistRechecksOrder	app/Integrations/Komerce/Actions/Payment/CreateKomerce
 CancelReleasesStaleParcels	app/Actions/Orders/CancelOrderWithProviders.php	\} elseif \(\$staleShipments->isNotEmpty\(\) && ! \$this->handover->movedShippingExists\(\$order, \$staleShipments\)\) \{\s*\$this->releaseStock->handle\(\$order->refresh\(\)\);
 CancelReleasesStaleParcels	app/Actions/Orders/CancelOrderWithProviders.php	\$this->returnWithdrawn->forCancelledOrder\(\$order\);\s*\$shipments = OrderShipment::query\(\)
 WithdrawReturnsStock	app/Observers/OrderShipmentObserver.php	public function updated\(OrderShipment \$shipment\): void\s*\{\s*if \(! ParcelHandover::withdrawnBeforePickup\(\$shipment\) \|\| ! \$shipment->wasChanged\('status'\)\) \{\s*return;\s*\}.*?DB::afterCommit\(static fn \(\) => resolve\(ReturnWithdrawnParcelStock::class\)->handle\(\$shipmentId\)\);
-WithdrawReturnsStock	app/Models/OrderShipment.php	ParcelHandover::waitsForCourier\(\$before\) => now\(\)->toIso8601String\(\),
+WithdrawReturnsStock	app/Models/OrderShipment.php	ParcelHandover::waitsForCourier\(\$before\) => \[ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT => \$now\],
 WithdrawReturnsStock	app/Providers/AppServiceProvider.php	OrderShipment::observe\(OrderShipmentObserver::class\);
 WithdrawReturnsStock	app/Actions/Stock/ReturnWithdrawnParcelStock.php	\$withdrawn = \$parcels->filter\(fn \(OrderShipment \$parcel\): bool => ParcelHandover::withdrawnBeforePickup\(\$parcel\).*?\$released = \$this->releaseStock->handle\(\$order, \$withdrawn\);
 WithdrawReturnsStock	app/Actions/Stock/ReleaseOrderShipmentStock.php	\$targets = \$effectiveAllShipments->whereIn\('id', \$onlyIds\)->values\(\);

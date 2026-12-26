@@ -115,6 +115,12 @@
                 <td class="muted">Ongkos Kirim</td>
                 <td class="right">Rp{{ number_format($shippingAmount, 0, ',', '.') }}</td>
             </tr>
+            @if (($taxOnTop ?? 0) > 0)
+                <tr>
+                    <td class="muted">PPN</td>
+                    <td class="right">Rp{{ number_format($taxOnTop, 0, ',', '.') }}</td>
+                </tr>
+            @endif
             @if ($isPkp)
                 <tr>
                     <td class="muted">DPP (Dasar Pengenaan Pajak)</td>

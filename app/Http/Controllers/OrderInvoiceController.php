@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Actions\Orders\GenerateInvoiceNumber;
-use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Http\Middleware\EnsureCpanelIsStaffOnly;
 use App\Models\OrderShipment;
 use App\Models\User;
-use App\Shipping\ShipmentMetadata;
 use App\Support\OrderDocumentPdf;
 use App\Support\OrderRefunds;
+use App\Support\OrderTotals;
 use App\Support\StoreSettings;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -120,26 +119,8 @@ final class OrderInvoiceController extends Controller
             $order->refresh();
         }
 
-        $itemsSubtotal = (int) $order->items->sum(static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity);
-        $discountAmount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
-        $orderShipments = OrderShipment::query()
-            ->where('order_id', $order->id)
-            ->get(['id', 'status', 'cost', 'metadata']);
-        $liveShipments = $orderShipments->reject(
-            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
-                || ShipmentMetadata::isSupersededByReship($shipment, $orderShipments),
-        );
-        $activeCost = (int) $liveShipments->sum(
-            static fn (OrderShipment $shipment): int => ShipmentMetadata::effectiveCost($shipment, $orderShipments),
-        );
-        $shipmentsCost = ($liveShipments->isNotEmpty() && $activeCost > 0)
-            ? $activeCost
-            : ($orderShipments->isNotEmpty()
-                ? (int) $orderShipments
-                    ->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $orderShipments))
-                    ->sum('cost')
-                : 0);
-        $shippingAmount = (int) ($order->shippingOption?->price ?? ($shipmentsCost > 0 ? $shipmentsCost : max(0, (int) $order->price_amount - $itemsSubtotal + $discountAmount)));
+        // The same lines the buyer reads on the order page, in the app and in the mails.
+        $totals = OrderTotals::of($order, OrderShipment::query()->where('order_id', $order->id)->get(['id', 'status', 'cost', 'metadata']));
         $refundedTotal = OrderRefunds::shownTo($order);
 
         $settings = resolve(StoreSettings::class)->many([
@@ -177,9 +158,12 @@ final class OrderInvoiceController extends Controller
             ])))),
             'isPkp' => $isPkp,
             'companyNpwp' => (string) (($settings['company_npwp'] ?? null) ?: ''),
-            'itemsSubtotal' => $itemsSubtotal,
-            'discountAmount' => $discountAmount,
-            'shippingAmount' => $shippingAmount,
+            'itemsSubtotal' => $totals['subtotal'],
+            'discountAmount' => $totals['discount'],
+            'shippingAmount' => $totals['shipping'],
+            // PPN checkout added on top of the prices: a row of its own, or the lines do not add up
+            // to the total. A PKP invoice reads its PPN out of the total (DPP / PPN rows).
+            'taxOnTop' => ! $isPkp && ! $totals['tax_inclusive'] ? $totals['tax'] : 0,
             'refundedTotal' => $refundedTotal,
             'grandTotal' => $grandTotal,
             'dpp' => $dpp,

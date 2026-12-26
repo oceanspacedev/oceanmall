@@ -204,6 +204,9 @@ final class OrderDocumentPdf
             $drawTotalRow('Diskon Promo', '-'.self::money((int) $data['discountAmount'], $currency));
         }
         $drawTotalRow('Ongkos Kirim', self::money((int) ($data['shippingAmount'] ?? 0), $currency));
+        if ((int) ($data['taxOnTop'] ?? 0) > 0) {
+            $drawTotalRow('PPN', self::money((int) $data['taxOnTop'], $currency));
+        }
         if ($isPkp) {
             $drawTotalRow('DPP (Dasar Pengenaan Pajak)', self::money((int) ($data['dpp'] ?? 0), $currency));
             $drawTotalRow('PPN 11% (Inklusif)', self::money((int) ($data['ppn'] ?? 0), $currency));

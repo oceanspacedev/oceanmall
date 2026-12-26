@@ -470,7 +470,7 @@ final class KomerceFulfilmentSafetyTest extends TestCase
         $this->assertSame(ShipmentFulfillment::BOOKED, $this->book($shipment));
 
         $this->assertSame(['in_transit', 'AWB-LIVE', 'AWB-LIVE', 'RO-1'], array_values($shipment->refresh()->only(['status', 'awb', 'tracking_number', 'external_reference'])));
-        $this->assertSame($scans, $shipment->metadata['tracking_history']);
+        $this->assertSameJson($scans, $shipment->metadata['tracking_history']);
         $this->assertNotNull(data_get($shipment->metadata, 'komerce.pickup_response'), 'What the answer adds is stored.');
     }
 

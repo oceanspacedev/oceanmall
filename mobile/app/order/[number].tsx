@@ -464,7 +464,10 @@ export default function OrderScreen() {
     const orderNumber = order.number;
     confirmAlert(
       'Batalkan pesanan?',
-      'Pesanan ini tidak bisa dilanjutkan lagi. Kupon yang dipakai bisa kamu pakai lagi.',
+      'Pesanan ini tidak bisa dilanjutkan lagi. Kupon yang dipakai bisa kamu pakai lagi.' +
+        (order.payment_action?.kind === 'instructions' || order.payment_action?.kind === 'qr'
+          ? ' Setelah dibatalkan, jangan bayar lagi VA atau QR pesanan ini.'
+          : ''),
       [
         { text: 'Kembali', style: 'cancel' },
         {

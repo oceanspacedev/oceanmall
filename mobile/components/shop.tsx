@@ -4,6 +4,7 @@ import { Text } from '@/components/ui/text';
 import { useKeyboardCoversBottom } from '@/components/keyboard-avoider';
 import { announce } from '@/lib/a11y';
 import { textOf } from '@/lib/a11y-helpers';
+import { confirmAlert } from '@/lib/confirm';
 import { ripple } from '@/lib/ripple';
 import { COLORS, SHADOW } from '@/lib/theme';
 import { setBottomBarTop } from '@/lib/toast';
@@ -24,7 +25,6 @@ import {
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   ActionSheetIOS,
-  Alert,
   Platform,
   Pressable,
   View,
@@ -480,11 +480,13 @@ export function SortBar({
       return;
     }
 
-    Alert.alert('Urutkan produk', `Urutan saat ini: ${selectedLabel}`, [
+    confirmAlert('Urutkan produk', undefined, [
       ...SORTS.map(([key, label]) => ({
         text: label,
+        selected: key === value,
         onPress: () => onChange(key),
       })),
+      { text: 'Batal', style: 'cancel' },
     ]);
   }
 

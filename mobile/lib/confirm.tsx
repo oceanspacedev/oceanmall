@@ -7,6 +7,8 @@ import { Alert, Modal, Platform, Pressable, View, type AlertOptions } from 'reac
 export type ConfirmButton = {
   text?: string;
   style?: 'default' | 'cancel' | 'destructive';
+  /** The choice in use, in a list of choices. */
+  selected?: boolean;
   onPress?: () => void;
 };
 
@@ -26,8 +28,9 @@ function emit(req: DialogRequest | null) {
 }
 
 /**
- * Cross-platform alert/confirmation dialog. Uses native `Alert.alert` on iOS/Android
- * and renders an accessible React Native Modal on Expo Web (where `Alert.alert` is a no-op).
+ * Alert, confirmation or list of choices. iOS shows its own `Alert.alert`. Android and Expo Web get
+ * the Modal below: Android's dialog writes its buttons in teal capitals and drops a fourth one, and
+ * on web `Alert.alert` does nothing.
  */
 export function confirmAlert(
   title: string,
@@ -35,7 +38,7 @@ export function confirmAlert(
   buttons: ConfirmButton[] = [{ text: 'OK' }],
   options?: AlertOptions
 ): void {
-  if (Platform.OS !== 'web') {
+  if (Platform.OS === 'ios') {
     Alert.alert(title, message, buttons, options);
     return;
   }
@@ -72,6 +75,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       <Modal
         visible={Boolean(request)}
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={() => {
           if (request?.cancelable) {
@@ -106,13 +111,17 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                   request.buttons.length === 2 ? 'flex-row justify-end' : 'flex-col'
                 )}>
                 {request.buttons.map((button, index) => {
-                  const isCancel = button.style === 'cancel';
                   const isDestructive = button.style === 'destructive';
+                  // One filled button: the action to confirm, or the choice in use.
+                  const isPlain =
+                    button.style === 'cancel' ||
+                    (request.buttons.length > 2 && !isDestructive && !button.selected);
                   return (
                     <Button
                       key={`${button.text ?? 'btn'}-${index}`}
-                      variant={isCancel ? 'outline' : isDestructive ? 'destructive' : 'default'}
+                      variant={isPlain ? 'outline' : isDestructive ? 'destructive' : 'default'}
                       size="sm"
+                      accessibilityState={button.selected ? { selected: true } : undefined}
                       onPress={() => handlePress(button)}
                       className={cn(
                         'min-h-10 rounded-sm px-4',
@@ -121,7 +130,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                       <Text
                         className={cn(
                           'font-medium text-sm',
-                          isCancel ? 'text-foreground' : 'text-white'
+                          isPlain ? 'text-foreground' : 'text-white'
                         )}>
                         {button.text ?? 'OK'}
                       </Text>

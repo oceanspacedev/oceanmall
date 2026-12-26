@@ -330,7 +330,7 @@ export default function TwoFactorScreen() {
                 returnKeyType="done"
                 onSubmitEditing={() => void handleConfirmSetup()}
                 style={{ fontVariant: ['tabular-nums'] }}
-                className="text-center font-mono text-xl tracking-[4px]"
+                className="text-center font-mono text-xl"
               />
 
               <Button

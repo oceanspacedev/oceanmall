@@ -120,29 +120,10 @@ export default function ProductScreen() {
         .finally(() => setReporting(null));
     };
     const reasons = REPORT_REASONS.map((reason) => ({ text: reason, onPress: () => send(reason) }));
-    const title = 'Laporkan ulasan ini?';
-    const message = 'Ulasan disembunyikan sampai tim OceanMall meninjaunya.';
-    if (Platform.OS === 'ios' || Platform.OS === 'web') {
-      confirmAlert(title, message, [...reasons, { text: 'Batal', style: 'cancel' }]);
-      return;
-    }
-    // Android shows at most 3 buttons (a 4th "Batal" would be dropped) and its dialog ignores
-    // Back unless cancelable, so it confirms first and then asks for the reason.
-    confirmAlert(
-      title,
-      message,
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Laporkan',
-          onPress: () =>
-            confirmAlert('Pilih alasan', 'Tekan Kembali untuk batal.', reasons, {
-              cancelable: true,
-            }),
-        },
-      ],
-      { cancelable: true }
-    );
+    confirmAlert('Laporkan ulasan ini?', 'Ulasan disembunyikan sampai tim OceanMall meninjaunya.', [
+      ...reasons,
+      { text: 'Batal', style: 'cancel' },
+    ]);
   }
 
   useEffect(() => {

@@ -846,6 +846,16 @@ function submitReturn(): void {
                     <p class="text-sm font-medium text-foreground">
                         Batalkan pesanan ini?
                     </p>
+                    <p
+                        v-if="
+                            paymentAction?.kind === 'instructions' ||
+                            paymentAction?.kind === 'qr'
+                        "
+                        class="text-sm text-muted-foreground"
+                    >
+                        Setelah dibatalkan, jangan bayar lagi VA atau QR
+                        pesanan ini.
+                    </p>
                     <div class="flex flex-col gap-2">
                         <Label for="cancel_reason">Alasan (opsional)</Label>
                         <Input

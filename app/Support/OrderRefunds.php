@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Models\PaymentDispute;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Shopper\Core\Enum\OrderRefundStatus;
@@ -92,6 +93,21 @@ final class OrderRefunds
         return self::wasCancelled($order) && self::holdsMoney($order)
             ? max(0, (int) $order->price_amount - self::of($order))
             : 0;
+    }
+
+    /**
+     * What arrived for an order that could not take it (paid after the cancel,
+     * paid twice) until staff settle it. An amount the provider did not name
+     * counts as nothing.
+     */
+    public static function unusablePayment(Order $order): int
+    {
+        return (int) PaymentDispute::query()
+            ->where('order_id', $order->id)
+            ->whereIn('type', [PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, PaymentDispute::TYPE_DOUBLE_PAYMENT])
+            ->whereIn('status', [PaymentDispute::STATUS_OPEN, PaymentDispute::STATUS_INVESTIGATING])
+            ->where('amount', '>', 0)
+            ->sum('amount');
     }
 
     /**

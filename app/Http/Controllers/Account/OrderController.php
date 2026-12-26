@@ -252,6 +252,7 @@ final class OrderController extends Controller
             'returnRequests' => $returns,
             'refundedTotal' => $refundedTotal,
             'refundDue' => OrderRefunds::owed($order),
+            'unusablePayment' => OrderRefunds::unusablePayment($order),
             'awaitingPickup' => ParcelHandover::allAwaitPickup($orderShipments),
             'openChargeUntil' => $payments->openChargeUntil($order)?->toIso8601String(),
             'summary' => OrderTotals::of($order, $orderShipments),

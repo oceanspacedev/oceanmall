@@ -922,6 +922,16 @@ export default function OrderScreen() {
             <ErrorBanner message={loadError} onRetry={() => void load()} className="mx-0 mt-4" />
           ) : null}
 
+          {order.unusable_payment ? (
+            <View className="mt-4 rounded-md bg-om-warning-soft px-3 py-3">
+              <Text className="text-sm text-om-warning">
+                Kami menerima {formatMoney(order.unusable_payment, order.currency)} yang tidak bisa
+                dipakai untuk pesanan ini. Tim kami sedang meninjaunya dan akan menghubungimu soal
+                pengembalian dananya.
+              </Text>
+            </View>
+          ) : null}
+
           {order.open_charge_until ? (
             <View className="mt-4 rounded-md bg-om-warning-soft px-3 py-3">
               <Text className="text-sm text-om-warning">

@@ -146,6 +146,8 @@ const props = defineProps<{
     awaitingPickup?: boolean;
     /** A cancelled order's VA or QR its provider still takes money for, until then. */
     openChargeUntil?: string | null;
+    /** Money that arrived for this order and could not pay it, until staff settle it. */
+    unusablePayment?: number;
     summary?: {
         subtotal: number;
         discount: number;
@@ -650,6 +652,16 @@ function submitReturn(): void {
                 </AlertDescription>
             </Alert>
 
+            <Alert v-if="(unusablePayment ?? 0) > 0">
+                <AlertDescription>
+                    Kami menerima
+                    {{ formatMoney(unusablePayment!, order.currency_code) }}
+                    yang tidak bisa dipakai untuk pesanan ini. Tim kami sedang
+                    meninjaunya dan akan menghubungimu soal pengembalian
+                    dananya.
+                </AlertDescription>
+            </Alert>
+
             <Alert v-if="openChargeUntil" variant="destructive">
                 <AlertDescription>
                     Pesanan ini sudah dibatalkan. Jangan membayar VA atau QR
@@ -853,8 +865,8 @@ function submitReturn(): void {
                         "
                         class="text-sm text-muted-foreground"
                     >
-                        Setelah dibatalkan, jangan bayar lagi VA atau QR
-                        pesanan ini.
+                        Setelah dibatalkan, jangan bayar lagi VA atau QR pesanan
+                        ini.
                     </p>
                     <div class="flex flex-col gap-2">
                         <Label for="cancel_reason">Alasan (opsional)</Label>

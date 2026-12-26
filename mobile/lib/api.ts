@@ -865,6 +865,8 @@ export type OrderDetail = OrderSummary & {
   server_time?: string;
   /** A cancelled order's VA or QR its provider still takes money for, until then. */
   open_charge_until?: string | null;
+  /** Money that arrived for this order and could not pay it, until staff settle it. */
+  unusable_payment?: number;
   items: {
     id?: number;
     name: string;

@@ -18,6 +18,7 @@ use Illuminate\Notifications\SendQueuedNotifications;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Laravel\Sanctum\Sanctum;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -239,6 +240,13 @@ final class StaffDecisionNotificationTest extends TestCase
         $short = $record(PaymentDispute::TYPE_AMOUNT_MISMATCH, 'SHORT-1');
         $this->assertTrue($short->is($record(PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, 'SHORT-1')));
         $this->assertCount(2, $this->notices('payment_under_review'));
+
+        // Both order pages name the money until staff settle it.
+        $this->actingAs($this->customer)->get(route('account.orders.show', $order))
+            ->assertInertia(static fn ($page) => $page->where('unusablePayment', 300_000));
+        PaymentDispute::query()->where('reference', 'TWICE-1')->update(['status' => PaymentDispute::STATUS_RESOLVED_REFUNDED]);
+        Sanctum::actingAs($this->customer);
+        $this->getJson('/api/v1/orders/ORD-NTF-1')->assertOk()->assertJsonPath('data.unusable_payment', 150_000);
     }
 
     private function manualTransferOrder(PaymentStatus $paymentStatus = PaymentStatus::Pending): Order

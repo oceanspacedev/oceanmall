@@ -35,8 +35,8 @@ CONSTANTS
     RetryPersistRechecksOrder, \* CreateKomercePayment saves the new charge only for an order still open under its row lock
     CancelHoldsPaymentLock,   \* staff / customer cancel and orders:expire-unpaid hold OrderPaymentLock and re-read the order
     LateCaptureIsDisputed,    \* MarkOrderPaidFromKomerce records a paid charge that is not the order's capture as a dispute
-    CancelReleasesStaleParcels, \* CancelOrderWithProviders releases an order whose parcels are all cancelled (stale path)
-    WithdrawReturnsStock,     \* OrderShipmentObserver hands a parcel cancelled before pickup to ReturnWithdrawnParcelStock
+    CancelReleasesStaleParcels, \* CancelOrderWithProviders gives back parcels withdrawn before it and an order whose parcels are all cancelled
+    WithdrawReturnsStock,     \* OrderShipment::save marks a parcel cancelled before pickup; OrderShipmentObserver hands it to ReturnWithdrawnParcelStock
     WithdrawLocksOrder,       \* ReturnWithdrawnParcelStock reads the release markers under the order row lock
     WithdrawChecksCancelled,  \* ReturnWithdrawnParcelStock releases only for a cancelled order
     StrictTiming              \* FALSE: a staff refund never lands inside pay again's create call (see StaffRefunds)
@@ -363,13 +363,17 @@ CancelRefresh(a) ==
                    lockHolder, snap, pcR, prevR, pcF, ghost>>
 
 \* Goods may have left the warehouse: the live parcel has an AWB
-\* (hasShipped / ParcelHandover::releasable). A cancelled parcel is stale: an
-\* order whose parcels are all cancelled is released whole (lines 205-207).
+\* (hasShipped / ParcelHandover::releasable). A cancelled parcel is stale: the
+\* cancel gives back every parcel withdrawn before it
+\* (ReturnWithdrawnParcelStock::forCancelledOrder) and releases an order whose
+\* parcels are all cancelled whole. With one parcel the two coincide, so the
+\* guard needs both; a split order is WithdrawnParcelStockTest's.
 Shipped == parcel.awb /\ ~(CancelReleasesStaleParcels /\ parcel.cancelled)
 
 \* OrderShipmentObserver::updated: saving a parcel cancelled before pickup
-\* schedules ReturnWithdrawnParcelStock after commit (the model has no
-\* courier scan, so every cancel is before pickup).
+\* (OrderShipment::save marks it so) schedules ReturnWithdrawnParcelStock
+\* after commit (the model has no courier scan, so every cancel is before
+\* pickup).
 Withdrawn(newParcel) ==
     IF WithdrawReturnsStock /\ ~parcel.cancelled /\ newParcel.cancelled
        THEN withdrawals + 1 ELSE withdrawals
@@ -609,9 +613,9 @@ ProviderWithdrawsOpenParcel ==
                    stockReleases, discountHeld, couponUse, couponReleases,
                    lockHolder, pcW, pcC, snap, pcR, prevR, pcF, ghost>>
 
-\* ReturnWithdrawnParcelStock::handle: under the order row lock, a cancelled
-\* order's parcel still cancelled gives its units back unless the release
-\* markers (ReleaseOrderShipmentStock) say they went back already.
+\* ReturnWithdrawnParcelStock::handle: under the order row lock, every parcel
+\* of a cancelled order withdrawn before pickup gives its units back unless
+\* the release markers (ReleaseOrderShipmentStock) say they went back already.
 WithdrawnParcelReturnsStock ==
     /\ withdrawals > 0
     /\ withdrawals' = withdrawals - 1

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Models\AllocationOverrideLog;
 use Shopper\Core\Models\Order;
 
 /**
@@ -13,7 +14,9 @@ use Shopper\Core\Models\Order;
  *
  * Checkout stores price_amount = items - discounts + freight, plus the PPN
  * when it was added on top (Shopper's Calculate pipeline), and records the
- * freight it charged and the PPN mode (CHECKOUT_TOTALS). Older orders do not,
+ * freight it charged and the PPN mode (CHECKOUT_TOTALS). A staff move before
+ * any charge moves the total with the freight and logs by how much
+ * (price_delta in allocation_override_logs). Older orders record neither,
  * and Shopper wrote their tax lines and tax amount from the country's tax
  * zone while checkout may have taxed by the province's. The parcels'
  * recorded freight proves their split only when it leaves the stored PPN on
@@ -89,9 +92,11 @@ final readonly class OrderTotalSplit
 
     /**
      * Whether the PPN sat inside the prices, as checkout recorded it when
-     * the freight it charged leaves the stored PPN on top (added) or nothing
-     * (inside). An older order proves only PPN added on top of its parcels'
-     * recorded freight.
+     * the freight the total charges leaves the stored PPN on top (added) or
+     * nothing (inside): checkout's freight, plus what staff moves before any
+     * charge added to it (read only when checkout's freight alone does not
+     * explain the total). An older order proves only PPN added on top of its
+     * parcels' recorded freight.
      *
      * @param  int  $beyondGoods  the total minus the goods: freight, plus the PPN when added on top
      */
@@ -104,8 +109,18 @@ final readonly class OrderTotalSplit
         }
 
         $inside = $checkout['tax_inclusive'];
+        $freight = $beyondGoods - ($inside ? 0 : $ppn);
 
-        return $beyondGoods - $checkout['shipping'] === ($inside ? 0 : $ppn) ? $inside : null;
+        return $freight === $checkout['shipping'] || $freight === $checkout['shipping'] + self::repricedFreight($order) ? $inside : null;
+    }
+
+    /** What staff moves before any charge added to the order's freight (OverrideAllocation). */
+    private static function repricedFreight(Order $order): int
+    {
+        return (int) AllocationOverrideLog::query()
+            ->where('order_id', $order->getKey())
+            ->get(['payload'])
+            ->sum(static fn (AllocationOverrideLog $log): int => (int) data_get($log->payload, 'price_delta', 0));
     }
 
     /**

@@ -78,6 +78,22 @@ export function isPaid(order: Pick<OrderSummary, 'payment_status'>): boolean {
 }
 
 /**
+ * What the buyer paid for the order once the money sent back is taken off, or null when the
+ * order's total was never paid: a voided order's refund came out of a payment that landed after it
+ * was cancelled, so the total less that refund is no payment of anyone's. The web's twin is
+ * `paidAfterRefunds()` in resources/js/lib/refunds.ts.
+ */
+export function paidAfterRefunds(
+  order: Pick<OrderSummary, 'payment_status'>,
+  total: number,
+  refunded: number
+): number | null {
+  return isPaid(order) || order.payment_status === 'refunded'
+    ? Math.max(0, total - refunded)
+    : null;
+}
+
+/**
  * Whether the customer may review the items: the backend accepts a review once the order is
  * completed or delivered (its purchaser check), so the button is offered under the same rule.
  */

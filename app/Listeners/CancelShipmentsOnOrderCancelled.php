@@ -28,8 +28,8 @@ use Throwable;
  * The order's shipping status is then derived again from its shipments, so a
  * booked parcel that is cancelled no longer reads as shipped. A withdrawn
  * parcel's units go back when it is saved cancelled (OrderShipmentObserver);
- * one the provider has not withdrawn gets an order note saying its stock is
- * still out.
+ * one the provider has not withdrawn, or cancelled after its courier
+ * collected it, gets an order note saying its stock is still out.
  */
 final readonly class CancelShipmentsOnOrderCancelled
 {
@@ -91,7 +91,8 @@ final readonly class CancelShipmentsOnOrderCancelled
 
     /**
      * The provider refused, was too busy, or has not confirmed yet: the
-     * parcel's units stay out of stock until it does.
+     * parcel's units stay out of stock until it does. A parcel the provider
+     * cancelled after its courier collected it gives nothing back at all.
      *
      * @param  list<int>  $asked  parcels whose driver was asked to cancel
      */
@@ -103,10 +104,23 @@ final readonly class CancelShipmentsOnOrderCancelled
             return;
         }
 
-        $parcels = ParcelHandover::live(OrderShipment::query()->with('inventory')->where('order_id', $order->id)->get());
+        $parcels = OrderShipment::query()->with('inventory')->where('order_id', $order->id)->get();
+        $live = ParcelHandover::live($parcels);
 
         foreach ($parcels->whereIn('id', $asked) as $parcel) {
-            if (NormalizeShipmentStatus::isTerminal((string) $parcel->status) || ReleaseOrderShipmentStock::released($order, $parcel)) {
+            if (ReleaseOrderShipmentStock::released($order, $parcel)) {
+                continue;
+            }
+
+            $why = match (true) {
+                $live->contains('id', $parcel->id) => NormalizeShipmentStatus::isTerminal((string) $parcel->status)
+                    ? null
+                    : 'penyedia pengiriman belum membatalkan paketnya. Stok kembali sendiri begitu pembatalannya dikonfirmasi. Bila kurir sudah membawa paketnya, tambahkan stoknya setelah paket kembali ke toko.',
+                ParcelHandover::withdrawnBeforePickup($parcel) || ShipmentMetadata::isSupersededByReship($parcel, $parcels) => null,
+                default => 'kurir sudah menjemput paketnya sebelum penyedia pengiriman membatalkannya. Tambahkan stoknya setelah paket kembali ke toko.',
+            };
+
+            if ($why === null) {
                 continue;
             }
 
@@ -114,9 +128,10 @@ final readonly class CancelShipmentsOnOrderCancelled
                 'order_id' => $order->id,
                 'type' => OrderNote::TYPE_AUDIT,
                 'body' => sprintf(
-                    'Stok paket resi %s belum kembali ke %s: penyedia pengiriman belum membatalkan paketnya. Stok kembali sendiri begitu pembatalannya dikonfirmasi. Bila kurir sudah membawa paketnya, tambahkan stoknya setelah paket kembali ke toko.',
+                    'Stok paket resi %s belum kembali ke %s: %s',
                     ReturnWithdrawnParcelStock::resi($parcel),
                     $parcel->inventory?->name ?? 'gudangnya',
+                    $why,
                 ),
             ], ['metadata' => ['order_shipment_id' => (int) $parcel->id]]);
         }

@@ -6,23 +6,28 @@ namespace Tests\Feature\Orders;
 
 use App\Actions\Orders\CancelOrderWithProviders;
 use App\Jobs\CancelShipmentBooking;
+use App\Listeners\CancelShipmentsOnOrderCancelled;
 use App\Livewire\Shopper\Pages\OrderDetail;
 use App\Models\OrderNote;
 use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Models\User;
 use App\Shipping\Contracts\CancelsShipments;
+use App\Shipping\ShipmentMetadata;
 use App\Support\FinanceReportService;
 use App\Support\ProviderBusy;
+use Closure;
 use GuzzleHttp\Psr7\Request as PsrRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Events\Orders\OrderCancelled;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
@@ -198,6 +203,119 @@ final class WithdrawnParcelStockTest extends TestCase
         $this->assertSame(7, $product->stockInventory($cirebon->id));
     }
 
+    /**
+     * Review 3 finding 1: the provider dropped the Bandung parcel while the
+     * order was open (its units stayed with the order), then staff cancelled
+     * the order and the provider withdrew the Cirebon parcel.
+     */
+    public function test_a_parcel_withdrawn_while_the_order_was_open_comes_back_at_the_cancel_next_to_a_booked_one(): void
+    {
+        [$order, $product, $cirebon, $bandung] = $this->paidOrderWithBookedParcel();
+        $this->secondParcel($order, $product, $cirebon, ['status' => 'labeled']);
+        OrderShipment::query()->where('awb', 'RESI-1')->sole()->forceFill(['status' => 'cancelled'])->save();
+        $this->assertSame(4, $product->stockInventory($bandung->id), 'Still the open order\'s unit.');
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertSame(5, $product->stockInventory($bandung->id));
+        $this->assertSame(7, $product->stockInventory($cirebon->id));
+        $this->assertContains('Stok paket resi RESI-1 kembali ke Gudang Bandung: penyedia pengiriman membatalkan paketnya.', $this->notes($order));
+        $this->assertContains('Stok paket resi RESI-2 kembali ke OceanMall Cirebon: penyedia pengiriman membatalkan paketnya.', $this->notes($order));
+
+        // A late webhook for either parcel and a second cancel give nothing more.
+        foreach (OrderShipment::query()->where('order_id', $order->id)->get() as $parcel) {
+            $parcel->forceFill(['status' => 'labeled'])->saveQuietly();
+            $parcel->forceFill(['status' => 'cancelled'])->save();
+        }
+        resolve(CancelOrderWithProviders::class)->handle($order->refresh());
+
+        $this->assertSame(5, $product->stockInventory($bandung->id));
+        $this->assertSame(7, $product->stockInventory($cirebon->id));
+    }
+
+    public function test_a_parcel_withdrawn_while_the_order_was_open_comes_back_at_the_cancel_next_to_one_not_booked(): void
+    {
+        [$order, $product, $cirebon, $bandung] = $this->paidOrderWithBookedParcel();
+        $this->secondParcel($order, $product, $cirebon, ['status' => 'pending', 'awb' => null, 'external_reference' => null]);
+        OrderShipment::query()->where('awb', 'RESI-1')->sole()->forceFill(['status' => 'cancelled'])->save();
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertSame(5, $product->stockInventory($bandung->id));
+        $this->assertSame(7, $product->stockInventory($cirebon->id));
+    }
+
+    public function test_a_parcel_its_provider_cancelled_after_the_courier_collected_it_stays_out_at_the_cancel(): void
+    {
+        [$order, $product, $cirebon, $bandung] = $this->paidOrderWithBookedParcel(['status' => 'picked_up']);
+        $this->secondParcel($order, $product, $cirebon, ['status' => 'pending', 'awb' => null, 'external_reference' => null]);
+        OrderShipment::query()->where('awb', 'RESI-1')->sole()->forceFill(['status' => 'cancelled'])->save();
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertSame(4, $product->stockInventory($bandung->id), 'The courier had it: staff add it back once it is in the store.');
+        $this->assertSame(7, $product->stockInventory($cirebon->id));
+    }
+
+    /**
+     * The Bandung parcel failed, its reship was withdrawn while the order
+     * was open, and staff reshipped the failed parcel again: the second
+     * reship holds those units now.
+     */
+    public function test_a_withdrawn_reship_whose_units_a_later_reship_took_over_gives_nothing_back(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel(['status' => 'delivery_failed']);
+        $failed = OrderShipment::query()->where('order_id', $order->id)->sole();
+        $first = $this->reshipOf($failed, $product, 'labeled', 'RESI-9');
+        $first->forceFill(['status' => 'cancelled'])->save();
+        $second = $this->reshipOf($failed, $product, 'pending');
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertSame('cancelled', $second->refresh()->status);
+        $this->assertSame(5, $product->stockInventory($bandung->id), 'Back once, through the reship that held the units.');
+    }
+
+    /**
+     * Review 3 finding 2: the tracking sync records the courier's pickup scan
+     * while the cancel call is in flight; the driver then saves the copy it
+     * read before the scan.
+     */
+    public function test_a_pickup_scan_recorded_while_the_cancel_call_is_in_flight_keeps_the_units_out(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel();
+        $this->parcelCo->duringCall = static function (OrderShipment $held): void {
+            OrderShipment::query()->whereKey($held->id)->sole()->forceFill(['status' => 'picked_up'])->save();
+        };
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertSame('cancelled', OrderShipment::query()->where('order_id', $order->id)->value('status'));
+        $this->assertSame(4, $product->stockInventory($bandung->id));
+        $this->assertContains(
+            'Stok paket resi RESI-1 belum kembali ke Gudang Bandung: kurir sudah menjemput paketnya sebelum penyedia pengiriman membatalkannya. Tambahkan stoknya setelah paket kembali ke toko.',
+            $this->notes($order),
+        );
+    }
+
+    public function test_staff_read_that_the_units_are_out_when_the_courier_collected_the_parcel_before_its_cancel(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel();
+        Event::fake([OrderCancelled::class]);
+        $cancelled = resolve(CancelOrderWithProviders::class)->handle($order);
+
+        // The scan lands after the cancel committed, before its listener runs.
+        OrderShipment::query()->where('order_id', $order->id)->sole()->forceFill(['status' => 'picked_up'])->save();
+        resolve(CancelShipmentsOnOrderCancelled::class)->handle(new OrderCancelled($cancelled));
+
+        $this->assertSame('cancelled', OrderShipment::query()->where('order_id', $order->id)->value('status'));
+        $this->assertSame(4, $product->stockInventory($bandung->id));
+        $this->assertContains(
+            'Stok paket resi RESI-1 belum kembali ke Gudang Bandung: kurir sudah menjemput paketnya sebelum penyedia pengiriman membatalkannya. Tambahkan stoknya setelah paket kembali ke toko.',
+            $this->notes($order),
+        );
+    }
+
     public function test_a_komerce_delivery_cancelled_for_a_cancelled_order_puts_the_units_back(): void
     {
         $this->requireModules('Komerce');
@@ -272,6 +390,48 @@ final class WithdrawnParcelStockTest extends TestCase
         return [$order, $product, $cirebon, $bandung];
     }
 
+    /**
+     * A second unit of the order, reserved in Cirebon and packed there.
+     *
+     * @param  array<string, mixed>  $parcel
+     */
+    private function secondParcel(Order $order, Product $product, Inventory $cirebon, array $parcel): OrderShipment
+    {
+        $order->items()->sole()->update(['quantity' => 2]);
+        $product->decreaseStock($cirebon->id, 1, 0, 'order_reserved', null, null, $order);
+        $shipment = OrderShipment::query()->create([
+            'order_id' => $order->id,
+            'inventory_id' => $cirebon->id,
+            'driver' => 'parcelco',
+            'external_reference' => 'PC-2',
+            'awb' => 'RESI-2',
+            'cost' => 9000,
+            ...$parcel,
+        ]);
+        $shipment->lines()->create(['purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 1]);
+
+        return $shipment;
+    }
+
+    /** What ReshipOrderShipment writes: a new parcel for the same units, no new reservation. */
+    private function reshipOf(OrderShipment $failed, Product $product, string $status, ?string $resi = null): OrderShipment
+    {
+        $reship = OrderShipment::query()->create([
+            'order_id' => $failed->order_id,
+            'inventory_id' => $failed->inventory_id,
+            'driver' => 'parcelco',
+            'external_reference' => $resi === null ? null : 'PC-'.$resi,
+            'awb' => $resi,
+            'status' => $status,
+            'cost' => 0,
+            'metadata' => [ShipmentMetadata::RESHIP_OF_SHIPMENT_ID => $failed->id],
+        ]);
+        $reship->lines()->create(['purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 1]);
+        $failed->forceFill(['metadata' => [ShipmentMetadata::RESHIPPED_TO_SHIPMENT_ID => $reship->id]])->saveQuietly();
+
+        return $reship;
+    }
+
     /** @return list<string> */
     private function notes(Order $order): array
     {
@@ -303,6 +463,9 @@ final class ParcelCoDriver extends Driver implements CancelsShipments
 
     public int $asked = 0;
 
+    /** @var (Closure(OrderShipment): void)|null what another process writes while the call is in flight */
+    public ?Closure $duringCall = null;
+
     public function code(): string
     {
         return 'parcelco';
@@ -326,6 +489,10 @@ final class ParcelCoDriver extends Driver implements CancelsShipments
     public function cancelShipment(OrderShipment $shipment): void
     {
         $this->asked++;
+
+        if ($this->duringCall !== null) {
+            ($this->duringCall)($shipment);
+        }
 
         if (in_array($shipment->awb, $this->refuse, true) || $this->answer === 'refuse') {
             throw new RuntimeException('Paket sudah dijemput kurir.');

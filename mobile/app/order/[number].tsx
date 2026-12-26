@@ -59,7 +59,14 @@ import {
   trackingToastMessage,
   trimmedAwb,
 } from '@/lib/order-helpers';
-import { canReviewOrder, isCancelled, isPaid, orderStage, orderSteps } from '@/lib/order-status';
+import {
+  canReviewOrder,
+  isCancelled,
+  isPaid,
+  orderStage,
+  orderSteps,
+  paidAfterRefunds,
+} from '@/lib/order-status';
 import {
   addEvidencePhotos,
   evidenceSkippedMessage,
@@ -317,6 +324,9 @@ export default function OrderScreen() {
     ? !isCancelled(order) && order.status !== 'completed' && !isPaid(order)
     : false;
   const offline = order ? isOfflinePayment(order) : false;
+  const paidAfterRefund = order
+    ? paidAfterRefunds(order, order.amount, order.breakdown?.refunded ?? 0)
+    : null;
   const offlineNote = order ? offlinePaymentNote(order) : null;
   const needsOnlinePayment = unpaid && !offline;
   const paymentExpiry = parseApiDate(order?.payment?.expiry_date)?.getTime();
@@ -1275,13 +1285,12 @@ export default function OrderScreen() {
                   label="Sudah dikembalikan"
                   value={`−${formatMoney(order.breakdown?.refunded ?? 0, order.currency)}`}
                 />
-                <SummaryRow
-                  label="Dibayar setelah dikembalikan"
-                  value={formatMoney(
-                    Math.max(0, order.amount - (order.breakdown?.refunded ?? 0)),
-                    order.currency
-                  )}
-                />
+                {paidAfterRefund !== null ? (
+                  <SummaryRow
+                    label="Dibayar setelah dikembalikan"
+                    value={formatMoney(paidAfterRefund, order.currency)}
+                  />
+                ) : null}
               </>
             ) : null}
             {(order.breakdown?.refund_due ?? 0) > 0 ? (

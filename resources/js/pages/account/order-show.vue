@@ -24,6 +24,7 @@ import {
     expiredPaymentMessage,
     paymentActionDeadline,
 } from '@/lib/payment-deadline';
+import { paidAfterRefunds } from '@/lib/refunds';
 import { cn } from '@/lib/utils';
 import * as shop from '@/routes/shop';
 import type { PaymentAction } from '@/types/shop';
@@ -251,6 +252,13 @@ const itemsTotal = computed(
         props.order.price_amount -
             (props.order.tax_amount ?? 0) -
             shippingPrice.value,
+);
+const paidAfterRefund = computed(() =>
+    paidAfterRefunds(
+        props.order.payment_status,
+        props.order.price_amount,
+        props.refundedTotal ?? 0,
+    ),
 );
 const cancellingOrder = ref(false);
 const cancelReason = ref('');
@@ -1399,18 +1407,17 @@ function submitReturn(): void {
                                     }}
                                 </dd>
                             </div>
-                            <div class="flex justify-between gap-3">
+                            <div
+                                v-if="paidAfterRefund !== null"
+                                class="flex justify-between gap-3"
+                            >
                                 <dt class="text-muted-foreground">
                                     Dibayar setelah dikembalikan
                                 </dt>
                                 <dd class="text-foreground">
                                     {{
                                         formatMoney(
-                                            Math.max(
-                                                0,
-                                                order.price_amount -
-                                                    refundedTotal!,
-                                            ),
+                                            paidAfterRefund,
                                             order.currency_code,
                                         )
                                     }}

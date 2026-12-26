@@ -56,6 +56,9 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
     /** @var array<int, int|string|null> staff-entered refund per dispute whose amount the provider did not confirm */
     public array $disputeRefundAmounts = [];
 
+    /** @var array<int, string|null> what staff tell the buyer, per return they refuse */
+    public array $returnRejectReasons = [];
+
     public function mount(Order $order): void
     {
         $this->order = $order;
@@ -227,15 +230,26 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         $actor = $this->actor();
         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
+        // The buyer reads the reason: none is no refusal.
+        $reason = trim((string) ($this->returnRejectReasons[$returnId] ?? ''));
+
+        if ($reason === '') {
+            Notification::make()->title('Tulis alasan penolakan.')->body('Pembeli membaca alasan ini.')->danger()->send();
+
+            return;
+        }
+
         $returnRequest = OrderReturnRequest::query()->where('order_id', $this->order->id)->findOrFail($returnId);
 
         try {
-            resolve(ProcessReturnRequest::class)->reject($returnRequest, $actor, 'Ditolak oleh tim CS.');
+            resolve(ProcessReturnRequest::class)->reject($returnRequest, $actor, mb_substr($reason, 0, 500));
         } catch (RuntimeException $e) {
             $this->returnRefused($e);
 
             return;
         }
+
+        unset($this->returnRejectReasons[$returnId]);
 
         $this->dispatch('order.updated');
         Notification::make()->title('Pengajuan retur ditolak.')->warning()->send();

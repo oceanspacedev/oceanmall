@@ -81,6 +81,21 @@ final class RefusalReasonTest extends TestCase
         $this->assertSame('Masa garansi sudah lewat.', $return->fresh()->resolution_notes);
     }
 
+    /** Review 3 finding 4: the order page sent the buyer "Ditolak oleh tim CS." */
+    public function test_the_order_page_refuses_a_return_only_with_the_reason_staff_write(): void
+    {
+        $return = $this->returnRequest();
+        $panel = Livewire::actingAs($this->admin())->test(OrderFinanceOpsPanel::class, ['order' => $return->order]);
+
+        $panel->call('rejectReturn', $return->id)->assertNotified('Tulis alasan penolakan.');
+        $panel->set("returnRejectReasons.{$return->id}", '   ')->call('rejectReturn', $return->id)->assertNotified('Tulis alasan penolakan.');
+        $this->assertSame(OrderReturnRequest::STATUS_REQUESTED, $return->fresh()->status);
+
+        $panel->set("returnRejectReasons.{$return->id}", ' Segel produk sudah dibuka. ')->call('rejectReturn', $return->id);
+        $this->assertSame(OrderReturnRequest::STATUS_REJECTED, $return->fresh()->status);
+        $this->assertSame('Segel produk sudah dibuka.', $return->fresh()->resolution_notes);
+    }
+
     private function proof(): OrderPaymentProof
     {
         Storage::fake('local');

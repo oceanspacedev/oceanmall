@@ -84,7 +84,9 @@ final class ReturnRequestTransitionsTest extends TestCase
         $panel = Livewire::actingAs($admin)->test(OrderFinanceOpsPanel::class, ['order' => $return->order]);
         resolve(ProcessReturnRequest::class)->restock($return, $admin, $inventory->id);
 
-        $panel->call('rejectReturn', $return->id)->assertNotified('Gagal memproses retur.');
+        $panel->set("returnRejectReasons.{$return->id}", 'Segel produk sudah dibuka.')
+            ->call('rejectReturn', $return->id)
+            ->assertNotified('Gagal memproses retur.');
 
         $fresh = $return->fresh();
         $this->assertSame(OrderReturnRequest::STATUS_RESTOCKED, $fresh->status);

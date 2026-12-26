@@ -176,6 +176,9 @@
                                     <x-filament::button wire:click="approveReturn({{ $ret->id }})" size="xs" color="primary">
                                         Setujui
                                     </x-filament::button>
+                                    <x-filament::input.wrapper>
+                                        <x-filament::input type="text" wire:model="returnRejectReasons.{{ $ret->id }}" maxlength="500" placeholder="Alasan penolakan" />
+                                    </x-filament::input.wrapper>
                                     <x-filament::button wire:click="rejectReturn({{ $ret->id }})" size="xs" color="danger">
                                         Tolak
                                     </x-filament::button>

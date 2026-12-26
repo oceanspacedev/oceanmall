@@ -18,6 +18,7 @@ import {
     usePaymentCountdown,
     usePaymentStatusPolling,
 } from '@/composables/usePaymentDeadline';
+import { courierTitle } from '@/lib/courier';
 import { formatMoney } from '@/lib/format';
 import { formatNotificationDateTime } from '@/lib/notifications';
 import {
@@ -394,10 +395,12 @@ function formatShipmentStatus(value: string): string {
     );
 }
 
-function shipmentCarrierService(shipment: Shipment): string | null {
-    return (
-        [shipment.carrier, shipment.service].filter(Boolean).join(' / ') || null
-    );
+/** Named as at checkout. */
+function shipmentCourier(shipment: Shipment): string {
+    return courierTitle({
+        carrier_name: shipment.carrier,
+        service_name: shipment.service,
+    });
 }
 
 const trackingShipmentId = ref<number | null>(null);
@@ -1468,7 +1471,7 @@ function submitReturn(): void {
                                     />
                                     <p class="text-sm text-muted-foreground">
                                         {{
-                                            shipmentCarrierService(shipment) ??
+                                            shipmentCourier(shipment) ||
                                             'Kurir menunggu'
                                         }}
                                     </p>

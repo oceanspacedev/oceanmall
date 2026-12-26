@@ -36,7 +36,7 @@ import {
 } from '@/lib/api';
 import { announce } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
-import { streetLine } from '@/lib/checkout-helpers';
+import { courierLabel, streetLine } from '@/lib/checkout-helpers';
 import { confirmAlert } from '@/lib/confirm';
 import { TimeoutError, useReloadOnReconnect } from '@/lib/network';
 import { HAS_SUPPORT_CHANNEL, sendSupportMessage } from '@/lib/support';
@@ -1053,7 +1053,10 @@ export default function OrderScreen() {
                       </View>
                       <View className="flex-1">
                         <Text className="font-medium text-sm">
-                          {shipment.carrier ?? 'Kurir'} {shipment.service ?? ''}
+                          {courierLabel({
+                            carrier_name: shipment.carrier,
+                            service_name: shipment.service,
+                          }) ?? 'Kurir'}
                         </Text>
                         <Text className="text-xs text-muted-foreground">
                           {statusLabel(shipment.status)}

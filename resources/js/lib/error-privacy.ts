@@ -1,12 +1,13 @@
 /**
  * What an error report from the browser may say, the same rules as App\Support\ErrorReport on the
  * server: the first line, up to 500 characters, without query strings, emails, phone numbers or
- * tokens. No lookbehind: iOS before 16.4 refuses the whole file for one.
+ * tokens. No lookbehind: iOS before 16.4 refuses the whole file for one. mobile/lib/error-privacy.ts
+ * repeats it for the app: change both.
  */
 const HIDDEN = '[disaring]';
 const LONGEST = 500;
 
-const RULES: [RegExp, string][] = [
+export const RULES: [RegExp, string][] = [
     [/(:\/\/)[^/\s@]+@/g, `$1${HIDDEN}@`],
     [/(\w:\/\/[^\s?#"'`<>]*)[?#][^\s"'`<>]*/g, '$1'],
     [/\?[\w.[\]%-]+[=&][^\s"'`<>]*/g, ''],

@@ -81,6 +81,11 @@ def enableMinifyInReleaseBuilds = (findProperty('android.enableMinifyInReleaseBu
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+apply from: new File(["node", "--print", "require('path').dirname(require.resolve('@sentry/react-native/package.json'))"].execute(null, rootDir).text.trim(), "sentry.gradle.kts")
+// A release build sends its source map to Sentry only when it has SENTRY_AUTH_TOKEN, and a failed upload only
+// warns (cli.executable in ../sentry.properties). mobile/README.md, "Laporan error (Sentry)".
+project.ext.shouldSentryAutoUploadGeneral = { -> System.getenv("SENTRY_AUTH_TOKEN") != null }
+
 android {
     ndkVersion rootProject.ext.ndkVersion
 

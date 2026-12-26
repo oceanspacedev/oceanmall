@@ -88,9 +88,12 @@ export class ApiError extends Error {
     public status: number,
     public body: unknown,
     /** Seconds to wait, from the Retry-After header (429 and 503 responses). */
-    public retryAfter?: number
+    public retryAfter?: number,
+    /** The request, e.g. `/orders/ORD-1?page=2`: an error report names it without its query. */
+    public path?: string
   ) {
     super(message);
+    this.name = 'ApiError';
   }
 }
 
@@ -309,13 +312,20 @@ export async function api<T>(path: string, { timeoutMs, ...init }: ApiInit = {})
   if (!response.ok) {
     if (response.status === 401 && headers.has('Authorization')) {
       unauthorizedHandler?.();
-      throw new ApiError(SESSION_EXPIRED_MESSAGE, 401, { message: SESSION_EXPIRED_MESSAGE });
+      throw new ApiError(
+        SESSION_EXPIRED_MESSAGE,
+        401,
+        { message: SESSION_EXPIRED_MESSAGE },
+        undefined,
+        path
+      );
     }
     throw new ApiError(
       json.message ?? '',
       response.status,
       json,
-      parseRetryAfter(response.headers.get('Retry-After'))
+      parseRetryAfter(response.headers.get('Retry-After')),
+      path
     );
   }
 

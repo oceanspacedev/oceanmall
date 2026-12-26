@@ -40,6 +40,7 @@ Semua dibaca `lib/config.ts` dan ikut terbundel ke aplikasi, jadi jangan pernah 
 | `EXPO_PUBLIC_WEB_URL` | Origin storefront untuk link bagikan produk (`<origin>/shop/<slug>`) | opsional | opsional, default: API URL tanpa `/api/v1` |
 | `EXPO_PUBLIC_SUPPORT_WHATSAPP` | Kontak bantuan, angka format internasional tanpa `+` (mis. `62812...`) | opsional | **wajib salah satu dari dua kontak ini**, build gagal tanpanya |
 | `EXPO_PUBLIC_SUPPORT_EMAIL` | Kontak bantuan | opsional | (lihat baris di atas) |
+| `EXPO_PUBLIC_SENTRY_DSN` | Tujuan laporan error ([Laporan error (Sentry)](#laporan-error-sentry)) | tidak dipakai | opsional, kosong di file; isi dari lingkungan build |
 
 - Build rilis (`eas build`, Xcode Release, `gradlew bundleRelease`, `expo export`) membaca **`.env.production`**, bukan `.env`.
   File itu di-commit (host produksi bukan rahasia). `.gitignore` root mengabaikan `.env.production`, jadi
@@ -61,6 +62,49 @@ Semua dibaca `lib/config.ts` dan ikut terbundel ke aplikasi, jadi jangan pernah 
 - `.env*.local` (`.env.local`, `.env.development.local`, `.env.production.local`, dst.) digitignore dan **menimpa** file di
   atas, termasuk `.env.production` pada build rilis. Jangan ada di mesin yang membuat build rilis. `.env.production`
   sengaja mendaftar setiap kunci (kosong pun terhitung terdefinisi), supaya nilai dari `.env` tidak ikut masuk ke build rilis.
+
+## Laporan error (Sentry)
+
+Build rilis iOS dan Android melaporkan error dan crash ke proyek Sentry `oceanmall-mobile` (org `developer-hof`, region
+EU `de.sentry.io`), dengan aturan saring yang sama seperti toko web. Tanpa DSN aplikasi berjalan persis seperti
+sebelumnya dan tidak mengirim apa pun. `expo start` dan build Debug tidak pernah melapor.
+
+Isi di EAS (**Project settings > Environment variables**, lingkungan `production` dan `preview`):
+
+| Variabel | Visibilitas | Isi |
+| --- | --- | --- |
+| `EXPO_PUBLIC_SENTRY_DSN` | Plain text atau Sensitive (bukan Secret: nilainya ikut terbundel) | DSN dari Sentry > Project Settings > Client Keys |
+| `SENTRY_AUTH_TOKEN` | Secret | token organisasi (Sentry > Settings > Organization Tokens), untuk mengunggah source map dan simbol iOS |
+
+- Jangan menulis keduanya ke file di repo: repositori ini publik. `.env.production` mendaftar `EXPO_PUBLIC_SENTRY_DSN`
+  kosong; nilai dari lingkungan build (variabel EAS, atau shell untuk build lokal) menang atas file itu.
+- Tanpa `SENTRY_AUTH_TOKEN` build tetap jalan dan tidak mengunggah apa pun: laporan tetap masuk, hanya stack trace-nya
+  tidak terbaca. Upload yang gagal hanya memberi peringatan, build tidak ikut gagal.
+- Pakai token organisasi, bukan token pribadi: bila token datang dari lingkungan, CLI Sentry mengabaikan alamat
+  `de.sentry.io` di `sentry.properties`, dan hanya token organisasi yang membawa alamat region-nya sendiri.
+- Lingkungan laporan `staging` kalau host API memuat "staging", selain itu `production`. Release dan dist dari SDK.
+
+Yang dikirim dari JavaScript (`lib/error-reports.ts` menulis ulang setiap laporan dari daftar yang boleh keluar): jenis
+error, pesan yang sudah disaring (`lib/error-privacy.ts`, salinan aturan web; tes `__tests__/error-reports.test.ts`
+gagal kalau keduanya berbeda), stack trace, model perangkat, nama dan versi OS, versi aplikasi, dan jejak langkah (URL
+tanpa query, metode, status). Error API hanya sebagai status dan path, mis. `HTTP 422 /orders/ORD-1/return`, tanpa pesan
+atau isi jawabannya; error jaringan dan timeout tidak dilaporkan. Tidak dikirim: akun, email, nomor HP, alamat, nama
+perangkat, IP. Mati dengan sengaja: tracing, profiling, log Sentry, replay, screenshot, view hierarchy, sesi, umpan balik
+pengguna. Error JavaScript yang menutup aplikasi dilaporkan sekali, dari JavaScript; salinan native-nya dibuang SDK.
+
+Crash native (Java/Kotlin, Objective-C/Swift, C++) dan aplikasi yang macet dikirim SDK native tanpa lewat saringan itu.
+Opsi init di file yang sama mematikan screenshot, view hierarchy, memori di sekitar crash (iOS) dan jejak langkah
+otomatis native, jadi isinya (diperiksa di Android 16 dan iOS 26.5): jenis dan pesan crash, stack trace, daftar
+library untuk simbolisasi, jejak langkah JavaScript yang sudah disaring, dan data perangkat (model, merek, arsitektur,
+memori, penyimpanan, layar, baterai dan jaringan di Android, bahasa, zona waktu di Android, versi dan build OS, root
+atau jailbreak, izin aplikasi di Android). Tanpa nama perangkat, IP, akun, email atau nomor HP. Yang tidak bisa
+dimatikan dari opsi init: ID instalasi acak (`user.id`, di Android juga `contexts.device.id`) dan, di iOS, hash
+perangkat dan aplikasi (`contexts.app.device_app_hash`, dari `identifierForVendor`). Sebelum build ber-DSN dibagikan,
+pasang di Sentry > Project Settings > Security & Privacy > Advanced Data Scrubbing aturan `[Remove] [Anything] from`
+untuk `$user.id`, `contexts.device.id` dan `contexts.app.device_app_hash`. Crash Java/Kotlin dari build rilis
+tampil dengan nama yang diacak R8: file mapping-nya belum diunggah (Sentry Android Gradle Plugin yang menanam ID
+mapping ke aplikasi dan mengunggahnya; belum dipasang). Crash iOS terbaca setelah fase "Upload Debug Symbols to Sentry"
+mengunggah dSYM, hanya bila build punya `SENTRY_AUTH_TOKEN`.
 
 ## Skrip npm
 
@@ -153,6 +197,7 @@ memakai `ios/` dan `android/` yang ada apa adanya, jadi config plugin di `app.js
    | `android.blockedPermissions`, `allowBackup` | - | `AndroidManifest.xml` (`tools:node="remove"`, `allowBackup`) |
    | `ios.buildNumber`, `android.versionCode`, `version` | `Info.plist` | `app/build.gradle` |
    | `expo-splash-screen` (`android.image`) | `Images.xcassets` | `res/drawable-*/splashscreen_logo.png` |
+   | `@sentry/react-native/expo` (url, org, project) | `sentry.properties`; `project.pbxproj` fase "Bundle React Native code and images" (`sentry-xcode.sh`) dan "Upload Debug Symbols to Sentry" | `sentry.properties`; `app/build.gradle` (`sentry.gradle.kts`) |
 
    Naikkan `version` (mis. 1.0.1) di **tiga** tempat sekaligus: `app.json`, `ios/OceanMall/Info.plist`
    (`CFBundleShortVersionString`), dan `android/app/build.gradle` (`versionName`), plus `version` di `package.json`.
@@ -178,15 +223,21 @@ memakai `ios/` dan `android/` yang ada apa adanya, jadi config plugin di `app.js
      `app.json` untuk itu); integrasi Pods, `PrivacyInfo.xcprivacy` di Resources, dan `Podfile` hasil tuning juga hanya
      ada di repo.
    - Android `build.gradle`: komentar tentang penandatanganan di blok `release`.
+   - Sentry: plugin menulis fase dan task upload yang menggagalkan build tanpa token. Hanya di repo: syarat
+     `SENTRY_AUTH_TOKEN`, `SENTRY_ALLOW_FAILURE`, `showEnvVarsInLog = 0` (log build tidak mencetak token) dan cek
+     `main.jsbundle` di dua fase Xcode;
+     `shouldSentryAutoUploadGeneral` di `app/build.gradle`, `cli.executable` di `android/sentry.properties` dan
+     `android/sentry-cli.sh`; komentar di kedua `sentry.properties`.
 4. **Setelah menambah atau menaikkan dependensi native**: `cd ios && export LANG=en_US.UTF-8 && pod install`, commit
    `Podfile.lock`, lalu Gradle sync di Android Studio dan bangun ulang development build. Sekarang termasuk
    `expo-web-browser` (sheet pembayaran dalam aplikasi), `expo-file-system` (penanda pengenalan), `expo-sharing`
-   (Simpan QRIS lewat sheet bagikan) dan `expo-image-picker` (foto bukti retur).
+   (Simpan QRIS lewat sheet bagikan), `expo-image-picker` (foto bukti retur) dan `@sentry/react-native` (laporan error).
 5. **Gerbang sebelum rilis**: `npm run check` (typecheck, format, warna), `npx expo-doctor`, dan
    [checklist QA rilis](store/README.md#checklist-qa-rilis). Catatan `expo-doctor` yang sudah diketahui dan bukan dari
    kode aplikasi: dua versi `react-native-screens` (satu bersarang di `expo-router`), regresi memori Hermes V1 pada
    SDK 56 (diselesaikan SDK 57), dan peringatan bahwa properti `app.json` tidak disinkronkan EAS karena `ios/` dan
-   `android/` di-commit (itu sebabnya langkah 2 mencerminkannya dengan tangan).
+   `android/` di-commit (itu sebabnya langkah 2 mencerminkannya dengan tangan). `@sentry/react-native` 8.x sengaja lebih
+   baru dari yang diharapkan SDK 56 (`~7.11.0`), jadi dikecualikan di `package.json` `expo.install.exclude`.
 6. **Isi nilai produksi**: `.env.production` (host https dan kontak dukungan), `lib/legal-content.json` (isi `[TODO ...]`, lalu `"draft": false`), `eas.json` `submit.production.ios` (`ascAppId`, `appleTeamId`).
    Sekali saja: `npx eas-cli init` menulis `expo.extra.eas.projectId` (dan `owner`) ke `app.json`; commit hasilnya.
 7. **Build**: `npx eas-cli build -p all --profile production`. Profil `preview` membuat APK internal dan build simulator iOS.

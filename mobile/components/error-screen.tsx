@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { reportError } from '@/lib/error-reports';
 import type { ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -20,6 +21,8 @@ export function ErrorScreen({ error, retry }: ErrorBoundaryProps) {
       // Already hidden.
     });
   }, []);
+
+  useEffect(() => reportError(error), [error]);
 
   return (
     <SafeAreaView className="flex-1 bg-white">

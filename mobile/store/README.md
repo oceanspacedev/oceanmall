@@ -123,9 +123,13 @@ Sign in with Apple tidak diperlukan (tidak ada login pihak ketiga).
 
 ### Keputusan yang masih terbuka
 
-- **Crash reporting**: v1.0 tanpa SDK crash reporting berarti rilis pertama buta terhadap crash. Kalau ditambahkan
-  (Sentry atau Crashlytics), ubah `app.json` `ios.privacyManifests`, jawaban App Privacy, Data safety, dan kalimat "tanpa
-  SDK analytics" di `review-notes.md` dalam perubahan yang sama.
+- **Laporan error (Sentry)**: terpasang, dan hanya melapor dari build rilis yang punya `EXPO_PUBLIC_SENTRY_DSN`
+  ([../README.md](../README.md#laporan-error-sentry)). Privacy manifest dan tabel App Privacy / Data safety di
+  [review-notes.md](review-notes.md) sudah memuatnya. **Sebelum build toko dengan DSN**, kebijakan privasi di
+  `lib/legal-content.json` harus menyebut laporan error dan crash (dikirim ke Sentry sebagai penyedia layanan, tanpa
+  data akun); kalimat itu belum ada. Aturan Advanced Data Scrubbing untuk ID instalasi juga harus sudah terpasang di
+  proyek Sentry ([../README.md](../README.md#laporan-error-sentry)); tanpa itu laporan crash native membawa ID instalasi
+  acak, dan jawaban "Device ID" (Apple) / "Device or other IDs" (Play) perlu ditinjau ulang.
 - **Tablet dan foldable Android**: target SDK 36 mengabaikan `screenOrientation=portrait` dan batasan resize di layar
   lebar (600dp ke atas). Pilih: batasi lebar konten maksimal 600 dan beri pass emulator resizable, atau terima listing
   khusus ponsel.
@@ -150,9 +154,10 @@ Jalankan di build **Release** (bukan Metro dev) di perangkat fisik, iOS dan Andr
       memasang `EAS_BUILD_PROFILE`, jadi diperiksa seperti build toko.
 - [ ] Dengan host https sungguhan app jalan dan katalog termuat. Build Debug tetap jalan ke localhost.
 - [ ] iOS: Info.plist hasil archive berisi `UIUserInterfaceStyle=Light`, `ITSAppUsesNonExemptEncryption=false`,
-      hanya perangkat iPhone, dan `PrivacyInfo.xcprivacy` ikut terbundel dengan delapan tipe data (termasuk
-      `NSPrivacyCollectedDataTypeOtherUserContent` untuk ulasan dan `NSPrivacyCollectedDataTypePhotosorVideos` untuk
-      foto retur). Info.plist memuat teks izin kamera dan foto (retur) serta simpan ke Foto (Simpan QRIS).
+      hanya perangkat iPhone, dan `PrivacyInfo.xcprivacy` ikut terbundel dengan sepuluh tipe data (termasuk
+      `NSPrivacyCollectedDataTypeOtherUserContent` untuk ulasan, `NSPrivacyCollectedDataTypePhotosorVideos` untuk
+      foto retur, serta `NSPrivacyCollectedDataTypeCrashData` dan `NSPrivacyCollectedDataTypeOtherDiagnosticData`,
+      tidak terhubung ke pengguna, untuk laporan error). Info.plist memuat teks izin kamera dan foto (retur) serta simpan ke Foto (Simpan QRIS).
 - [ ] Android (APK atau AAB rilis): `aapt dump permissions app-release.apk` tidak memuat `SYSTEM_ALERT_WINDOW`,
       `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `RECORD_AUDIO`; `CAMERA` ada (foto retur); manifest
       `allowBackup=false`.

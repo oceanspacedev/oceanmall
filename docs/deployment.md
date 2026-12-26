@@ -334,7 +334,7 @@ php artisan sentry:test     # harus muncul di Sentry dalam satu menit; ini hanya
 - **Yang tidak bisa dikenali:** nama atau alamat yang hanya dibaca dari database, dan nama di dalam error JavaScript. Jangan menulisnya di pesan exception.
 - **Alamat IP dan kota:** laporan dari browser dikirim langsung ke Sentry, jadi server Sentry melihat IP dan jenis browser pengunjung saat menerimanya. Laporannya meminta IP tidak disimpan. Dua setelan project (Settings > Projects > oceanmall-web > Security & Privacy) sudah menyala sejak 2026-12-26, jangan dimatikan: "Prevent Storing of IP Addresses", dan aturan Advanced Data Scrubbing `[Remove] [Anything] from [$user.geo.**]`. Tanpa aturan kedua Sentry tetap menyimpan perkiraan kota pengunjung dari IP-nya. Project baru perlu disetel sama.
 - **Kode asli di error browser:** dengan `SENTRY_AUTH_TOKEN` di `.env`, `npm run build` mengirim source map ke Sentry, sehingga error menunjuk ke berkas `.vue` dan barisnya. Tanpa token, error tetap masuk tetapi hanya menunjuk ke berkas hasil build. Source map tidak pernah ditulis ke `public/build`. Bila Sentry tidak bisa dihubungi, build tetap selesai dengan peringatan `Source maps did not reach Sentry`.
-- **Yang belum dikirim:** jejak kecepatan (tracing) dan log. Error di aplikasi HP belum dilaporkan; yang tercatat hanya error API di server.
+- **Yang belum dikirim:** jejak kecepatan (tracing) dan log. Error di aplikasi HP dilaporkan ke project terpisah, `oceanmall-mobile`, hanya dari build rilis yang diberi `EXPO_PUBLIC_SENTRY_DSN` (`mobile/README.md`, "Laporan error (Sentry)").
 
 ---
 

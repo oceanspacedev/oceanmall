@@ -202,23 +202,41 @@ export function useNetwork(): { online: boolean; offline: boolean } {
   return useMemo(() => ({ online, offline: !online }), [online]);
 }
 
+/** The first request after a reconnect can still fail: a screen gets this many tries, not one. */
+const RELOADS_PER_RECONNECT = 3;
+const RELOAD_PAUSE_MS = 4000;
+
 /**
  * Loads a screen again once the connection is back when its load `failed`, so it does not keep
- * "Kamu sedang offline" over a working network. It runs once per time offline, also when the
- * request fails only after the connection returned.
+ * "Kamu sedang offline" over a working network, also when the request fails only after the
+ * connection returned. A few tries per time offline, then the buyer's "Coba lagi" is left.
  */
 export function useReloadOnReconnect(failed: boolean, reload: () => void): void {
   const { offline } = useNetwork();
-  const missed = useRef(offline);
+  const [left, setLeft] = useState(offline ? RELOADS_PER_RECONNECT : 0);
+  const latest = useRef(reload);
+
+  useEffect(() => {
+    latest.current = reload;
+  });
 
   useEffect(() => {
     if (offline) {
-      missed.current = true;
-    } else if (missed.current && failed) {
-      missed.current = false;
-      reload();
+      setLeft(RELOADS_PER_RECONNECT);
+      return;
     }
-  }, [offline, failed, reload]);
+    if (!failed || left === 0) {
+      return;
+    }
+    const id = setTimeout(
+      () => {
+        setLeft(left - 1);
+        latest.current();
+      },
+      left === RELOADS_PER_RECONNECT ? 0 : RELOAD_PAUSE_MS
+    );
+    return () => clearTimeout(id);
+  }, [offline, failed, left]);
 }
 
 export function NetworkProvider({ children }: { children: ReactNode }) {

@@ -20,7 +20,7 @@ import {
   type Product,
 } from '@/lib/api';
 import { mediaUrl } from '@/lib/format';
-import { useNetwork } from '@/lib/network';
+import { useNetwork, useReloadOnReconnect } from '@/lib/network';
 import { COLORS } from '@/lib/theme';
 import { useRefresh } from '@/lib/use-refresh';
 import { cn } from '@/lib/utils';
@@ -423,6 +423,7 @@ export default function HomeScreen() {
       void load();
     }
   }, [offline, load]);
+  useReloadOnReconnect(error !== null, () => void load());
 
   // The search pill rotates through hints taken from the real categories.
   const hints = useMemo(

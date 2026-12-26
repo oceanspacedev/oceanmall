@@ -165,6 +165,9 @@ final class OrderInvoiceController extends Controller
             // to the total. A PKP invoice reads its PPN out of the total (DPP / PPN rows).
             'taxOnTop' => ! $isPkp && ! $totals['tax_inclusive'] ? $totals['tax'] : 0,
             'refundedTotal' => $refundedTotal,
+            // What the buyer paid for the order once money went back; null for an order that never
+            // took its payment (a voided order's refund came out of a payment that landed late).
+            'netPaid' => OrderRefunds::tookPayment($order) ? max(0, $grandTotal - $refundedTotal) : null,
             'grandTotal' => $grandTotal,
             'dpp' => $dpp,
             'ppn' => $ppn,

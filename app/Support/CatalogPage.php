@@ -102,10 +102,7 @@ final readonly class CatalogPage
             ->withCurrentPrices();
 
         if ($this->search !== '') {
-            // Explicit ESCAPE (SQLite has no default one) and lower() on both
-            // sides (LIKE is case-sensitive on PostgreSQL).
-            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($this->search));
-            $query->whereRaw("lower(name) like ? escape '!'", ["%{$escaped}%"]);
+            ProductSearch::apply($query, $this->search);
         }
 
         if ($this->categoryId) {

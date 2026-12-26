@@ -16,6 +16,7 @@ use App\Models\ProductVariant;
 use App\Support\CatalogCache;
 use App\Support\CatalogFilter;
 use App\Support\CustomerCatalogPresenter;
+use App\Support\ProductSearch;
 use App\Support\RequestText;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -150,10 +151,7 @@ final class CatalogController extends Controller
 
         $search = mb_substr(trim(RequestText::of($request, 'search')), 0, 100);
         if ($search !== '') {
-            // Explicit ESCAPE: SQLite has no default LIKE escape character.
-            // lower() on both sides: LIKE is case-sensitive on PostgreSQL.
-            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search));
-            $query->whereRaw("lower(name) like ? escape '!'", ["%{$escaped}%"]);
+            ProductSearch::apply($query, $search);
         }
 
         if ($categoryId !== 0) {

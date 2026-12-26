@@ -103,10 +103,47 @@ final class MovedOrderTotalsTest extends TestCase
     }
 
     /**
+     * Review 3 finding 3: the first move repriced the unpaid order to
+     * Rp220.450 (freight Rp20.450), the buyer paid that, and staff then moved
+     * the other unit: one Bandung parcel of Rp9.450, the total kept.
+     */
+    public function test_a_move_before_any_charge_then_paid_then_moved_again_shows_the_freight_the_buyer_paid(): void
+    {
+        ['order' => $order, 'customer' => $customer, 'product' => $product, 'cirebon' => $cirebon, 'bandung' => $bandung]
+            = $this->movedOrder(PaymentStatus::Pending, false, true, 19820, 211000);
+        $order->forceFill(['payment_status' => PaymentStatus::Paid, 'paid_at' => now()])->save();
+        $line = OrderShipment::query()->where('order_id', $order->id)->where('inventory_id', $cirebon->id)->sole()->lines()->sole();
+
+        resolve(OverrideAllocation::class)->handle($order, [[
+            'shipment_line_id' => $line->id,
+            'purchasable_type' => $product->getMorphClass(),
+            'purchasable_id' => $product->id,
+            'qty' => 1,
+            'from_inventory_id' => $cirebon->id,
+            'to_inventory_id' => $bandung->id,
+        ]], User::factory()->create());
+
+        $this->assertSame(220450, (int) $order->refresh()->price_amount);
+        $this->assertSame(9450, (int) OrderShipment::query()->where('order_id', $order->id)->sum('cost'));
+        $this->actingAs($customer)->get(route('account.orders.show', $order))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('summary.subtotal', 200000)
+                ->where('summary.shipping', 20450)
+                ->where('summary.tax_inclusive', true)
+                ->where('summary.total', 220450));
+        Sanctum::actingAs($customer);
+        $this->getJson("/api/v1/orders/{$order->number}")
+            ->assertOk()
+            ->assertJsonPath('data.breakdown.shipping', 20450)
+            ->assertJsonPath('data.breakdown.total', 220450);
+    }
+
+    /**
      * Two units bought from Cirebon at Rp100.000, freight Rp11.000; staff
      * move one unit to Bandung, whose parcel costs Rp9.450.
      *
-     * @return array{order: Order, customer: User}
+     * @return array{order: Order, customer: User, product: Product, cirebon: Inventory, bandung: Inventory}
      */
     private function movedOrder(PaymentStatus $payment, bool $charge, bool $inside, int $tax, int $total): array
     {
@@ -192,6 +229,6 @@ final class MovedOrderTotalsTest extends TestCase
             'to_inventory_id' => $bandung->id,
         ]], User::factory()->create());
 
-        return ['order' => $order->fresh(), 'customer' => $customer];
+        return ['order' => $order->fresh(), 'customer' => $customer, 'product' => $product, 'cirebon' => $cirebon, 'bandung' => $bandung];
     }
 }

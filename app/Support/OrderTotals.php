@@ -14,12 +14,12 @@ use Shopper\Core\Models\Order;
  * The order total as the buyer sees it on the account page, in the app, in the order e-mails and
  * on the invoice: goods - discount + shipping (+ PPN added on top) = total. Shipping is the freight
  * the total charged whenever OrderTotalSplit proves it: a staff move of a paid order, or of one
- * whose charge was issued, re-costs the parcels and keeps the total. Otherwise (orders placed
- * before checkout recorded its totals, a move that repriced an unpaid order) it is what the live
- * parcels cost (a cancelled or reshipped parcel no longer counts), else what the parcels were
- * quoted, else the chosen shipping option. Whether the PPN sat inside the prices is what checkout
- * recorded from the tax zone (OrderTotalSplit::recordedTaxInclusive()); only orders placed before
- * it was recorded are read from the sums.
+ * whose charge was issued, re-costs the parcels and keeps the total; a move before any charge
+ * moves the total with the freight. Otherwise (orders placed before checkout recorded its totals)
+ * it is what the live parcels cost (a cancelled or reshipped parcel no longer counts), else what
+ * the parcels were quoted, else the chosen shipping option. Whether the PPN sat inside the prices
+ * is what checkout recorded from the tax zone (OrderTotalSplit::recordedTaxInclusive()); only
+ * orders placed before it was recorded are read from the sums.
  */
 final class OrderTotals
 {

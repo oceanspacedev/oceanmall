@@ -519,6 +519,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `App\Support\CouponRefusal` on web and app alike, in the order of Shopper's `DiscountValidator`.
   An Inertia form over a rate limit goes back with a toast and a `throttle` error (`bootstrap/app.php`),
   every other request answers 429.
+- **Every product search goes through `App\Support\ProductSearch`** (search page, `/shop?search=`, the app's API): each
+  word must be found in the name, SKU, brand or a category, in any order. Change it there, never per page, or web and app
+  find different products again (`ProductSearchTest`).
 - **`public/css/cpanel-addon.css` is linked with its content hash** (`OceanMallStoreAddon`): a changed
   stylesheet reaches browsers without a build step.
 - **The storefront and the app share one look, and a test keeps it.** `npm run test:js` (`tests/js/ui-rules.test.mjs`)

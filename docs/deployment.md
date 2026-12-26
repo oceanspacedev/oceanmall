@@ -292,6 +292,8 @@ Jalankan `--rotate` langsung di terminal server, jangan dari skrip deploy: kata 
 | Queue worker (Supervisor / systemd) | `php artisan queue:work --tries=3 --timeout=90` |
 | Scheduler (Cron tiap menit) | `* * * * * cd /path/to/oceanmall && php artisan schedule:run >> /dev/null 2>&1` |
 
+`--timeout` harus lebih kecil dari `retry_after` antrean (`DB_QUEUE_RETRY_AFTER` / `REDIS_QUEUE_RETRY_AFTER`, bawaan 150 detik). Bila sama atau lebih besar, atau `--timeout=0`, worker kedua mengambil pekerjaan yang masih dikerjakan worker pertama: satu email atau satu booking kurir bisa diproses dua kali.
+
 ### Jadwal & Perintah Operasional
 
 Semua jadwal terdaftar di [`routes/console.php`](../routes/console.php) (dan service provider masing-masing modul). Perintah yang bergantung pada provider eksternal **otomatis tidak dijalankan** bila tidak ada provider terkonfigurasi.

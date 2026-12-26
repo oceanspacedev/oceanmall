@@ -33,9 +33,7 @@ final class OrderShipment extends Model
         }
 
         return $this->getConnection()->transaction(function () use ($options): bool {
-            // The lock the update itself takes, held from the read on.
-            $stored = self::query()->lock($this->getConnection()->getDriverName() === 'pgsql' ? 'for no key update' : true)->find($this->getKey())
-                ?? (clone $this)->setRawAttributes($this->getRawOriginal());
+            $stored = $this->holdStored() ?? (clone $this)->setRawAttributes($this->getRawOriginal());
             $keys = array_flip([ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT, ShipmentMetadata::CANCELLED_AFTER_PICKUP_AT]);
             $now = now()->toIso8601String();
             $marks = match (true) {
@@ -63,7 +61,7 @@ final class OrderShipment extends Model
     public function closeUnbooked(): void
     {
         $this->getConnection()->transaction(function (): void {
-            $stored = self::query()->lockForUpdate()->find($this->getKey());
+            $stored = $this->holdStored();
 
             if (! $stored instanceof self
                 || in_array(strtolower(trim((string) $stored->status)), [NormalizeShipmentStatus::CANCELLED, NormalizeShipmentStatus::DELIVERED], true)
@@ -73,6 +71,12 @@ final class OrderShipment extends Model
 
             $stored->forceFill(['status' => NormalizeShipmentStatus::CANCELLED])->save();
         });
+    }
+
+    /** Its row as stored, under the lock an update of it takes. */
+    private function holdStored(): ?self
+    {
+        return self::query()->lock($this->getConnection()->getDriverName() === 'pgsql' ? 'for no key update' : true)->find($this->getKey());
     }
 
     /** Whether a provider holds a booking of it, or a resi stands for it. */

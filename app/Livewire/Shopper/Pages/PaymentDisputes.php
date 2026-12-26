@@ -125,8 +125,8 @@ final class PaymentDisputes extends Component implements HasActions, HasSchemas,
                                     : 'Dibayar '.shopper_money_format($record->verifiedAmount(), (string) $record->currency_code).'. Isi nominal yang dikembalikan dalam '.$record->order?->currency_code.'.')
                                 ->prefix((string) ($record->order?->currency_code ?: $record->currency_code))
                                 ->required()
-                                ->minValue(1)
-                                ->maxValue(RecordOrderRefund::MAX_AMOUNT),
+                                ->minValue(static fn (MoneyInput $component): string => MoneyInput::fromMinor(1, $component->getCurrency()))
+                                ->maxValue(static fn (MoneyInput $component): string => MoneyInput::fromMinor(RecordOrderRefund::MAX_AMOUNT, $component->getCurrency())),
                         ] : []),
                         TextInput::make('reference')
                             ->label('Referensi Transfer Refund')

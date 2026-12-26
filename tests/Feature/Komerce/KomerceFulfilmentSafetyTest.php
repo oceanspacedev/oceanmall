@@ -344,7 +344,10 @@ final class KomerceFulfilmentSafetyTest extends TestCase
 
         $this->assertSame(1, $this->storeCalls);
         $this->assertSame(0, $this->sent('/pickup/request'), 'The pickup is re-checked right before it is requested.');
+        $this->assertSame(1, $this->sent('/orders/cancel'), 'The cancel found no booking to withdraw: it is withdrawn once it landed.');
         $this->assertNull($shipment->refresh()->awb);
+        $this->assertSame('cancelled', $shipment->status);
+        $this->assertNotNull(data_get($shipment->metadata, 'komerce.cancelled_at'));
     }
 
     public function test_store_order_on_a_real_refused_connection_is_retried_and_not_held(): void
@@ -403,6 +406,10 @@ final class KomerceFulfilmentSafetyTest extends TestCase
 
             if (str_contains($url, '/order/api/v1/orders/print-label')) {
                 return Http::response($this->labelOk());
+            }
+
+            if (str_contains($url, '/order/api/v1/orders/cancel')) {
+                return Http::response(['meta' => ['code' => 200, 'status' => 'success', 'message' => 'Success cancel order'], 'data' => null]);
             }
 
             return Http::response(['meta' => ['code' => 404, 'status' => 'error', 'message' => 'unexpected '.$url]], 404);

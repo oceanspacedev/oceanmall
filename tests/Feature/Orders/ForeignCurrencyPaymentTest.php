@@ -112,6 +112,25 @@ final class ForeignCurrencyPaymentTest extends TestCase
         $this->assertBookedInRupiah($order, 160000);
     }
 
+    public function test_the_dispute_queue_takes_an_amount_below_one_in_a_currency_with_cents(): void
+    {
+        $order = $this->voidedOrder();
+        $order->forceFill(['currency_code' => 'USD', 'price_amount' => 1000])->save();
+        $dispute = $this->dispute($order, 'LATE-IDR', 8000, 'IDR');
+
+        Livewire::actingAs($this->admin())
+            ->test(PaymentDisputes::class)
+            ->callTableAction('resolveRefundAction', $dispute, data: ['amount' => '0.50', 'reference' => 'TRF-1', 'notes' => 'Cek mutasi'])
+            ->assertHasNoTableActionErrors();
+
+        $refund = OrderRefund::query()->where('order_id', $order->id)->sole();
+        $this->assertSame([50, 'USD'], [(int) $refund->amount, $refund->currency]);
+        $this->actingAs($this->customer)->get(route('account.orders.invoice', $order))
+            ->assertOk()
+            ->assertDontSee('Rp')
+            ->assertSeeInOrder(['Total Tagihan', 'US$10,00', 'Total Refund Disetujui', '-US$0,50']);
+    }
+
     private function assertBookedInRupiah(Order $order, int $amount): void
     {
         $refund = OrderRefund::query()->where('order_id', $order->id)->sole();

@@ -147,5 +147,9 @@ final class MidtransConfigurationTest extends TestCase
         $this->assertSame(150000, MidtransTransactionStatus::amount('150000'));
         $this->assertSame(-1, MidtransTransactionStatus::amount('150000.50'));
         $this->assertNull(MidtransTransactionStatus::amount('abc'));
+        $this->assertSame([1200, 1234, 1250, 1200, -1], array_map(
+            static fn (mixed $amount): ?int => MidtransTransactionStatus::amount($amount, 'USD'),
+            ['12.00', '12.34', '12.5', 12, '12.345'],
+        ), 'cents');
     }
 }

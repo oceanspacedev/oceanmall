@@ -6,6 +6,7 @@ namespace App\Shipping;
 
 use App\Models\OrderShipment;
 use Illuminate\Support\Collection;
+use Shopper\Core\Models\Inventory;
 
 /**
  * Which parcel stands for which of an order's reserved units, and in which
@@ -35,11 +36,13 @@ final class ReservedUnits
             $origin = data_get($parcel->metadata, ShipmentMetadata::RESHIP_OF_SHIPMENT_ID);
 
             if (is_numeric($origin)) {
-                // The failed parcel, whose lines it was made with, and any earlier reship of it.
+                // The failed parcel, whose lines it was made with, and any earlier reship of it
+                // whose units are in the store: a courier may still have those of another.
                 $replaced = $parcels->filter(static fn (OrderShipment $earlier): bool => $earlier->id < $parcel->id
                     && ((int) $earlier->id === (int) $origin
-                        || (int) data_get($earlier->metadata, ShipmentMetadata::RESHIP_OF_SHIPMENT_ID) === (int) $origin));
-                $madeWith = self::lines($replaced->firstWhere('id', (int) $origin));
+                        || ((int) data_get($earlier->metadata, ShipmentMetadata::RESHIP_OF_SHIPMENT_ID) === (int) $origin
+                            && ParcelHandover::withdrawnBeforePickup($earlier))));
+                $madeWith = self::lines($parcels->firstWhere('id', (int) $origin));
                 [$held, $units] = self::takeOver($held, $madeWith, $replaced->modelKeys());
 
                 foreach ($lines as $product => $quantity) {
@@ -84,6 +87,16 @@ final class ReservedUnits
         }
 
         return [$held, $taken];
+    }
+
+    /**
+     * The warehouses heldBy() names for a parcel, as staff read them.
+     *
+     * @param  array<int, array<string, int>>  $units
+     */
+    public static function warehouses(array $units): string
+    {
+        return Inventory::query()->whereKey(array_keys($units))->orderBy('id')->pluck('name')->join(', ', ' dan ') ?: 'gudangnya';
     }
 
     /** @return array<string, int> "type:id" => units */

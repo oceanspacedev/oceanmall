@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace App\Shipping;
 
 use App\Actions\Shipping\NormalizeShipmentStatus;
+use App\Actions\Stock\ReturnWithdrawnParcelStock;
+use App\Jobs\CancelShipmentBooking;
+use App\Models\OrderNote;
 use App\Models\OrderShipment;
+use App\Support\OrderRefunds;
 use BackedEnum;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -108,10 +112,39 @@ final class ShipmentFulfillment
                 return $book($shipment) ? self::BOOKED : self::NO_DRIVER;
             } catch (ShipmentNotFulfillable) {
                 return self::SKIPPED;
+            } finally {
+                self::withdrawLateBooking($shipmentId);
             }
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * The provider took the booking while the order was being cancelled: the
+     * cancel found no booking to withdraw, closed the parcel and gave its
+     * stock back, so the booking is withdrawn now.
+     */
+    private static function withdrawLateBooking(int $shipmentId): void
+    {
+        $shipment = OrderShipment::query()->with('order')->find($shipmentId);
+
+        if (! $shipment?->order instanceof Order
+            || ShipmentMetadata::externalReference($shipment) === null
+            || ! OrderRefunds::wasCancelled($shipment->order)) {
+            return;
+        }
+
+        OrderNote::query()->firstOrCreate([
+            'order_id' => $shipment->order_id,
+            'type' => OrderNote::TYPE_AUDIT,
+            'body' => sprintf(
+                'Penyedia pengiriman menerima booking paket %s tepat saat pesanan ini dibatalkan. Pembatalannya sedang dikirim. Jangan serahkan paketnya ke kurir, dan periksa di dasbor penyedia bila kurir tetap datang.',
+                ReturnWithdrawnParcelStock::resi($shipment),
+            ),
+        ], ['metadata' => ['order_shipment_id' => (int) $shipment->id]]);
+
+        CancelShipmentBooking::dispatch($shipmentId);
     }
 
     public static function lockKey(int $shipmentId): string

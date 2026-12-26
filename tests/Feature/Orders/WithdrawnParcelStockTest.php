@@ -286,6 +286,69 @@ final class WithdrawnParcelStockTest extends TestCase
         $this->assertSame(5, $product->stockInventory($bandung->id), 'Back once, through the reship that held the units.');
     }
 
+    /** The courier still has the first reship's unit: the second one, never collected, has none to give back. */
+    public function test_a_reship_collected_and_then_cancelled_keeps_its_unit_out_after_the_next_reship(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel(['status' => 'returned']);
+        $failed = OrderShipment::query()->where('order_id', $order->id)->sole();
+        $first = $this->reshipOf($failed, $product, 'picked_up', 'RESI-9');
+        $first->forceFill(['status' => 'cancelled'])->save();
+        $second = $this->reshipOf($failed, $product, 'pending');
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertSame('cancelled', $second->refresh()->status);
+        $this->assertSame(4, $product->stockInventory($bandung->id));
+        $this->assertContains(
+            'Stok paket resi RESI-9 belum kembali ke Gudang Bandung: kurir sudah menjemput paketnya sebelum penyedia pengiriman membatalkannya. Tambahkan stoknya setelah paket kembali ke toko.',
+            $this->notes($order),
+        );
+    }
+
+    /** What staff read about a live parcel whose units stay out, whoever has it. */
+    #[DataProvider('liveParcelsWhoseStockStaysOut')]
+    public function test_staff_read_why_a_live_parcel_keeps_its_units_out(array $parcel, bool $driverOn, string $why): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel($parcel);
+        config()->set('shopper.shipping.drivers.parcelco.enabled', $driverOn);
+        $this->parcelCo->answer = 'refuse';
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertSame(4, $product->stockInventory($bandung->id));
+        $this->assertSame([$why], array_values(array_filter(
+            array_map(static fn (string $note): string => explode('belum kembali ke Gudang Bandung: ', $note)[1] ?? '', $this->notes($order)),
+        )));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, bool, string}> */
+    public static function liveParcelsWhoseStockStaysOut(): iterable
+    {
+        $collected = 'kurir sudah membawa paketnya. Tambahkan stoknya setelah paket kembali ke toko.';
+
+        yield 'collected, its driver switched off' => [['status' => 'picked_up'], false, $collected];
+        yield 'collected, its provider refuses' => [['status' => 'in_transit'], true, $collected];
+        yield 'sent back to the store' => [['status' => 'returned'], true, 'paketnya sudah dikirim balik ke toko. Tambahkan stoknya bila barangnya sudah diterima dan masih layak dijual.'];
+        yield 'a resi staff typed in' => [['driver' => null, 'external_reference' => null, 'awb' => 'MAN-1'], true, 'resinya diketik staf, jadi paketnya dianggap sudah diserahkan ke kurir. Tambahkan stoknya bila paketnya kembali ke toko.'];
+    }
+
+    /** Bandung's unit is with its courier; the one staff shipped by hand was Cirebon's. */
+    public function test_the_note_names_the_warehouse_the_units_were_reserved_in(): void
+    {
+        [$order, $product, $cirebon] = $this->paidOrderWithBookedParcel(['status' => 'picked_up']);
+        OrderShipment::query()->where('order_id', $order->id)->sole()->forceFill(['status' => 'cancelled'])->save();
+        $this->secondParcel($order, $product, $cirebon, ['status' => 'labeled'])->forceFill(['status' => 'cancelled'])->save();
+        $this->shipByHand($order, 'MAN-1');
+        OrderShipment::query()->where('awb', 'MAN-1')->sole()->forceFill(['status' => 'picked_up'])->save();
+        OrderShipment::query()->where('awb', 'MAN-1')->sole()->forceFill(['status' => 'cancelled'])->save();
+
+        resolve(CancelOrderWithProviders::class)->handle($order->refresh());
+
+        $out = implode("\n", $this->notes($order));
+        $this->assertStringContainsString('Stok paket resi RESI-1 belum kembali ke Gudang Bandung:', $out);
+        $this->assertStringContainsString('Stok paket resi MAN-1 belum kembali ke OceanMall Cirebon:', $out);
+    }
+
     /** Codex re-check: the reship reserves nothing itself, but a unit staff move into it is reserved for it. */
     public function test_a_unit_staff_moved_into_a_reship_comes_back_with_it(): void
     {

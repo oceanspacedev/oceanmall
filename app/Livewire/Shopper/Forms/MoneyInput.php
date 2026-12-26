@@ -33,6 +33,18 @@ class MoneyInput extends ShopperMoneyInput
         $this->dehydrateStateUsing(fn (mixed $state): ?int => self::toMinor($state, $this->getCurrency()));
 
         $this->viewData(fn (): array => self::maskFor($this->getCurrency()));
+
+        // A pasted "150000.00" (a bank statement, a spreadsheet) has a decimal dot, which the
+        // mask takes for one between thousands: 15.000.000. Pasted as a comma, it is refused.
+        $this->extraAlpineAttributes(fn (): array => is_no_division_currency($this->getCurrency()) ? [
+            'x-on:paste' => <<<'JS'
+                const pasted = $event.clipboardData.getData('text').trim();
+                if (/^\d+\.\d{1,2}$/.test(pasted)) {
+                    $event.preventDefault();
+                    document.execCommand('insertText', false, pasted.replace('.', ','));
+                }
+                JS,
+        ] : []);
     }
 
     /**

@@ -499,8 +499,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   is back). The cancel closes the parcels no courier and no provider has (their save marks them withdrawn),
   each read again under its lock (`OrderShipment::closeUnbooked()`: a booking may land meanwhile), and leaves
   every provider booking, with or without its resi, to its driver, also while that driver is switched off (a
-  note then sends staff to the provider's dashboard): its units come back once the
-  provider confirms, by any driver, retry, webhook or tracking sync (`OrderShipmentObserver::updated`):
+  note then sends staff to the provider's dashboard); a booking its provider takes only after the cancel is
+  withdrawn once it landed (`ShipmentFulfillment::withdrawLateBooking()`, so book through
+  `ShipmentFulfillment::run()`). A booking's units come back once the provider confirms, by any driver, retry, webhook or tracking sync (`OrderShipmentObserver::updated`):
   write a parcel's status with a model save, never a query `update()`, or that confirmation is missed
   (`WithdrawnParcelStockTest`). **Only `OrderShipment::save()` writes the pickup marks**, from the row as
   stored under its lock (a pickup scan written while a provider's cancel call was in flight counts); every
@@ -510,8 +511,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   a note; one with neither mark (an older release, or a cancel from delivered, failed or returned) never
   comes back by itself: its note asks staff to look. **Which parcel stands for which reserved unit, and in
   which warehouse, is `App\Shipping\ReservedUnits::heldBy()`:** a reship takes over the units of the parcel
-  it replaces and holds next to them what staff moved into it since, in its own warehouse; the parcel made for a label staff type once every parcel was cancelled
-  (`MirrorManualShopperShipping`) takes over only units of parcels withdrawn before pickup (the ones in the
+  it replaces (those of an earlier reship only when it was withdrawn before pickup) and holds next to them what
+  staff moved into it since, in its own warehouse; the parcel made for a label staff type once every parcel was
+  cancelled (`MirrorManualShopperShipping`) takes over only units of parcels withdrawn before pickup (the ones in the
   store); making either reserves nothing, so never release a parcel's lines or its own warehouse directly.
 - **The address book and the open checkout change together.** `cart_checkouts` keeps a copy of the address
   with its `saved_address_id`: edit or delete a saved address only through
@@ -568,7 +570,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
 - **A rupiah amount typed as "25.000" is 25000: read it with `MoneyInput::read()` and check it BEFORE Filament's
   number cast.** A `->numeric()` field casts first, so its rules see 25 and it is saved as Rp 25 without an
   error. Price fields use `App\Livewire\Shopper\Forms\MoneyInput`; Shopper's plain number fields for coupon
-  amounts are read and checked in our `DiscountForm::store()` (`DiscountAmountTest`).
+  amounts are read and checked in our `DiscountForm::store()` (`DiscountAmountTest`). The browser's mask drops dots
+  before the server sees them, so `MoneyInput` pastes "150000.00" as "150000,00", which is refused (it became
+  15.000.000).
 - **Errors go to Sentry without the buyer** (`config/sentry.php`, project `oceanmall-web` in `developer-hof`; no
   `SENTRY_LARAVEL_DSN`, nothing is sent, and tests never send). What Laravel reports goes there, so `ProviderBusy` and
   other `dontReport` exceptions do not. `App\Support\ErrorReport::clean()` writes a new event from a
@@ -591,7 +595,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `EXPO_PUBLIC_SENTRY_DSN` only (`mobile/lib/error-reports.ts`, same allowlist approach; an `ApiError` leaves as status and
   path only): `mobile/lib/error-privacy.ts` is a third copy of the text rules, and `mobile/__tests__/error-reports.test.ts`
   fails when it drifts from the web's (`mobile/README.md`, "Laporan error (Sentry)").
-- **Test suite is green as of 2026-12-26 (2969 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2822 on 2026-12-25, 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
+- **Test suite is green as of 2026-12-26 (2977 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2822 on 2026-12-25, 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.
   `tests/Feature/E2E/VendorPackageTier/` runs every vendor module against each Komerce package tier

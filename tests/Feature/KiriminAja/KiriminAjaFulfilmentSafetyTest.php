@@ -6,7 +6,10 @@ namespace Tests\Feature\KiriminAja;
 
 use App\Actions\Orders\CancelOrderWithProviders;
 use App\Jobs\FulfillOrderShipment;
+use App\Models\OrderNote;
+use App\Models\Product;
 use App\Shipping\ShippingCapabilities;
+use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -70,9 +73,31 @@ final class KiriminAjaFulfilmentSafetyTest extends TestCase
         $this->assertNotNull($shipment->refresh()->external_reference);
     }
 
+    /** KiriminAja books and calls the courier in one request, so its answer may come after the cancel. */
+    public function test_a_booking_answered_after_the_order_was_cancelled_is_withdrawn(): void
+    {
+        $this->configureKiriminAja();
+        $this->fakeKiriminAja(awb: 'JNE0009', duringPickup: function () use (&$order): void {
+            resolve(CancelOrderWithProviders::class)->handle(Order::query()->findOrFail($order->id));
+        });
+        [$order, $shipment] = $this->paidShipment([], ['shipping_status' => ShippingStatus::Unfulfilled]);
+        $product = Product::query()->findOrFail($shipment->lines->sole()->purchasable_id);
+        $product->mutateStock($shipment->inventory_id, 5);
+        $product->decreaseStock($shipment->inventory_id, 2, 0, 'order_reserved', null, null, $order);
+
+        (new FulfillOrderShipment((int) $shipment->id))->handle(resolve(ShippingCapabilities::class));
+
+        $this->assertSame(1, $this->sent('request_pickup'));
+        $this->assertSame(1, $this->sent('cancel_shipment'));
+        $this->assertStringContainsString('booking paket JNE0009 tepat saat pesanan ini dibatalkan', OrderNote::query()->where('order_id', $order->id)->pluck('body')->join("\n"));
+
+        $shipment->refresh()->forceFill(['status' => 'cancelled'])->save();
+        $this->assertSame(5, $product->stockInventory($shipment->inventory_id), 'back once');
+    }
+
     // ---- Fixtures --------------------------------------------------------------
 
-    private function fakeKiriminAja(): void
+    private function fakeKiriminAja(?string $awb = null, ?Closure $duringPickup = null): void
     {
         Http::fake([
             self::BASE_URL.'/api/mitra/v2/schedules' => Http::response([
@@ -83,7 +108,11 @@ final class KiriminAjaFulfilmentSafetyTest extends TestCase
                     ['clock' => '2026-11-19 14:00:00', 'until' => '16:00', 'expired' => now()->addHours(4)->getTimestamp(), 'libur' => false],
                 ],
             ]),
-            self::BASE_URL.'/api/mitra/v6.1/request_pickup' => static function (Request $request) {
+            self::BASE_URL.'/api/mitra/v6.1/request_pickup' => static function (Request $request) use ($awb, $duringPickup) {
+                if ($duringPickup !== null) {
+                    $duringPickup();
+                }
+
                 $orderId = (string) $request->data()['packages'][0]['order_id'];
 
                 return Http::response([
@@ -91,10 +120,11 @@ final class KiriminAjaFulfilmentSafetyTest extends TestCase
                     'text' => 'Request pickup berhasil',
                     'method' => 'request_pickup',
                     'payment_status' => 'paid',
-                    'details' => [['order_id' => $orderId, 'kj_order_id' => $orderId, 'awb' => null, 'service' => 'JNE', 'service_type' => 'REG23']],
+                    'details' => [['order_id' => $orderId, 'kj_order_id' => $orderId, 'awb' => $awb, 'service' => 'JNE', 'service_type' => 'REG23']],
                     'pickup_number' => 'EPR-1',
                 ]);
             },
+            self::BASE_URL.'/api/mitra/v3/cancel_shipment*' => Http::response(['status' => true, 'method' => 'cancel_shipment', 'text' => 'ok', 'data' => ['success' => 'pending']]),
             self::BASE_URL.'/api/mitra/tracking' => static fn (Request $request) => Http::response(
                 self::trackingResponse((string) $request->data()['order_id'], null, 101),
             ),

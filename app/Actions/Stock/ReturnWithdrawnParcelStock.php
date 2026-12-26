@@ -11,7 +11,6 @@ use App\Shipping\ReservedUnits;
 use App\Shipping\ShipmentMetadata;
 use App\Support\OrderRefunds;
 use Illuminate\Support\Facades\DB;
-use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 
 /**
@@ -80,7 +79,7 @@ final readonly class ReturnWithdrawnParcelStock
                 'body' => sprintf(
                     'Stok paket resi %s kembali ke %s: penyedia pengiriman membatalkan paketnya.',
                     self::resi($parcel),
-                    Inventory::query()->whereKey(array_keys($held[(int) $parcel->id] ?? []))->orderBy('id')->pluck('name')->join(', ', ' dan ') ?: 'gudangnya',
+                    ReservedUnits::warehouses($held[(int) $parcel->id] ?? []),
                 ),
                 'metadata' => ['order_shipment_id' => (int) $parcel->id],
             ]);

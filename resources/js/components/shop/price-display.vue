@@ -45,18 +45,20 @@ const percentage = computed<number | null>(() => {
 <template>
     <div :class="textSize">
         <template v-if="price && price.amount !== null">
-            <p class="flex items-baseline gap-2">
+            <p class="flex flex-wrap items-baseline gap-x-2">
                 <span class="font-semibold text-om-navy tabular-nums">{{
                     formatMoney(price.amount, currency)
                 }}</span>
-                <span v-if="taxLabel && size !== 'sm'" class="text-xs text-muted-foreground">{{
-                    taxLabel
-                }}</span>
+                <span
+                    v-if="taxLabel && size !== 'sm'"
+                    class="text-xs text-muted-foreground"
+                    >{{ taxLabel }}</span
+                >
             </p>
 
             <p
                 v-if="percentage"
-                class="text-xs text-muted-foreground line-through tabular-nums"
+                class="text-xs text-muted-foreground tabular-nums line-through"
             >
                 <span class="sr-only">Harga asli:</span>
                 {{ formatMoney(price.compare_amount ?? 0, currency) }}

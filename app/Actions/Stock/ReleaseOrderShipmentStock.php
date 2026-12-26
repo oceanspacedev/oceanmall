@@ -17,7 +17,8 @@ use Shopper\Core\Models\Order;
 final class ReleaseOrderShipmentStock
 {
     /**
-     * Gives reserved shipment lines back to their warehouses once (either for the
+     * Gives reserved units back to the warehouses they were reserved in
+     * (ReservedUnits::heldBy()), once (either for the
      * whole order or for the shipments named, in split-warehouse orders). A
      * shipment named is released even when cancelled: its provider withdrew it
      * (ReturnWithdrawnParcelStock). One cancelled while its courier had it
@@ -78,8 +79,10 @@ final class ReleaseOrderShipmentStock
                 continue;
             }
 
-            foreach ($held[(int) $shipment->id] ?? [] as $product => $units) {
-                $this->release($shipment, $product, $units, $order);
+            foreach ($held[(int) $shipment->id] ?? [] as $inventoryId => $products) {
+                foreach ($products as $product => $units) {
+                    $this->release($inventoryId, $product, $units, $order);
+                }
             }
 
             $releasedIds[] = $releasedNow[] = (int) $shipment->id;
@@ -175,11 +178,10 @@ final class ReleaseOrderShipmentStock
     }
 
     /** @param  string  $product  "type:id" */
-    private function release(OrderShipment $shipment, string $product, int $units, Order $order): void
+    private function release(int $inventoryId, string $product, int $units, Order $order): void
     {
         [$type, $id] = explode(':', $product);
         $class = Relation::getMorphedModel($type) ?? $type;
-        $inventoryId = (int) $shipment->inventory_id;
 
         if ($inventoryId <= 0 || ! class_exists($class)) {
             return;

@@ -400,9 +400,11 @@ final class MirrorManualShopperShipping
 
         $units = [];
 
-        foreach (ReservedUnits::heldBy($cancelledShipments) as $products) {
-            foreach ($products as $product => $qty) {
-                $units[$product] = ($units[$product] ?? 0) + $qty;
+        foreach (ReservedUnits::heldBy($cancelledShipments) as $warehouses) {
+            foreach ($warehouses as $products) {
+                foreach ($products as $product => $qty) {
+                    $units[$product] = ($units[$product] ?? 0) + $qty;
+                }
             }
         }
 

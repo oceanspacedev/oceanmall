@@ -7,8 +7,10 @@ namespace App\Actions\Stock;
 use App\Models\OrderNote;
 use App\Models\OrderShipment;
 use App\Shipping\ParcelHandover;
+use App\Shipping\ReservedUnits;
 use App\Support\OrderRefunds;
 use Illuminate\Support\Facades\DB;
+use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 
 /**
@@ -52,7 +54,7 @@ final readonly class ReturnWithdrawnParcelStock
      */
     public function forCancelledOrder(Order $order): void
     {
-        $parcels = OrderShipment::query()->with(['lines', 'inventory'])->where('order_id', $order->id)->get();
+        $parcels = OrderShipment::query()->with('lines')->where('order_id', $order->id)->get();
         $withdrawn = $parcels->filter(fn (OrderShipment $parcel): bool => ParcelHandover::withdrawnBeforePickup($parcel)
             && $this->handover->stayedInStore($order, $parcel, $parcels));
 
@@ -60,6 +62,7 @@ final readonly class ReturnWithdrawnParcelStock
             return;
         }
 
+        $held = ReservedUnits::heldBy($parcels);
         $released = $this->releaseStock->handle($order, $withdrawn);
 
         foreach ($withdrawn->whereIn('id', $released) as $parcel) {
@@ -69,7 +72,7 @@ final readonly class ReturnWithdrawnParcelStock
                 'body' => sprintf(
                     'Stok paket resi %s kembali ke %s: penyedia pengiriman membatalkan paketnya.',
                     self::resi($parcel),
-                    $parcel->inventory?->name ?? 'gudangnya',
+                    Inventory::query()->whereKey(array_keys($held[(int) $parcel->id] ?? []))->orderBy('id')->pluck('name')->join(', ', ' dan ') ?: 'gudangnya',
                 ),
                 'metadata' => ['order_shipment_id' => (int) $parcel->id],
             ]);

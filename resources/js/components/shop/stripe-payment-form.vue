@@ -37,7 +37,9 @@ async function pay(): Promise<void> {
         <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
 
         <div class="om-receipt-total flex flex-col gap-3">
-            <div class="flex items-center justify-between gap-4">
+            <div
+                class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3"
+            >
                 <div v-if="total !== undefined" class="flex flex-col">
                     <span class="text-xs text-muted-foreground"
                         >Total {{ totalTaxLabel }}</span

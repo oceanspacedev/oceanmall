@@ -6,6 +6,7 @@ namespace Tests\Feature\Orders;
 
 use App\Actions\Orders\CancelOrderWithProviders;
 use App\Jobs\CancelShipmentBooking;
+use App\Listeners\CancelShipmentsOnOrderCancelled;
 use App\Livewire\Shopper\Pages\OrderDetail;
 use App\Models\OrderNote;
 use App\Models\OrderShipment;
@@ -15,15 +16,18 @@ use App\Shipping\Contracts\CancelsShipments;
 use App\Shipping\ShipmentMetadata;
 use App\Support\FinanceReportService;
 use App\Support\ProviderBusy;
+use Closure;
 use GuzzleHttp\Psr7\Request as PsrRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Events\Orders\OrderCancelled;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
@@ -272,6 +276,46 @@ final class WithdrawnParcelStockTest extends TestCase
         $this->assertSame(5, $product->stockInventory($bandung->id), 'Back once, through the reship that held the units.');
     }
 
+    /**
+     * Review 3 finding 2: the tracking sync records the courier's pickup scan
+     * while the cancel call is in flight; the driver then saves the copy it
+     * read before the scan.
+     */
+    public function test_a_pickup_scan_recorded_while_the_cancel_call_is_in_flight_keeps_the_units_out(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel();
+        $this->parcelCo->duringCall = static function (OrderShipment $held): void {
+            OrderShipment::query()->whereKey($held->id)->sole()->forceFill(['status' => 'picked_up'])->save();
+        };
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertSame('cancelled', OrderShipment::query()->where('order_id', $order->id)->value('status'));
+        $this->assertSame(4, $product->stockInventory($bandung->id));
+        $this->assertContains(
+            'Stok paket resi RESI-1 belum kembali ke Gudang Bandung: kurir sudah menjemput paketnya sebelum penyedia pengiriman membatalkannya. Tambahkan stoknya setelah paket kembali ke toko.',
+            $this->notes($order),
+        );
+    }
+
+    public function test_staff_read_that_the_units_are_out_when_the_courier_collected_the_parcel_before_its_cancel(): void
+    {
+        [$order, $product, , $bandung] = $this->paidOrderWithBookedParcel();
+        Event::fake([OrderCancelled::class]);
+        $cancelled = resolve(CancelOrderWithProviders::class)->handle($order);
+
+        // The scan lands after the cancel committed, before its listener runs.
+        OrderShipment::query()->where('order_id', $order->id)->sole()->forceFill(['status' => 'picked_up'])->save();
+        resolve(CancelShipmentsOnOrderCancelled::class)->handle(new OrderCancelled($cancelled));
+
+        $this->assertSame('cancelled', OrderShipment::query()->where('order_id', $order->id)->value('status'));
+        $this->assertSame(4, $product->stockInventory($bandung->id));
+        $this->assertContains(
+            'Stok paket resi RESI-1 belum kembali ke Gudang Bandung: kurir sudah menjemput paketnya sebelum penyedia pengiriman membatalkannya. Tambahkan stoknya setelah paket kembali ke toko.',
+            $this->notes($order),
+        );
+    }
+
     public function test_a_komerce_delivery_cancelled_for_a_cancelled_order_puts_the_units_back(): void
     {
         $this->requireModules('Komerce');
@@ -419,6 +463,9 @@ final class ParcelCoDriver extends Driver implements CancelsShipments
 
     public int $asked = 0;
 
+    /** @var (Closure(OrderShipment): void)|null what another process writes while the call is in flight */
+    public ?Closure $duringCall = null;
+
     public function code(): string
     {
         return 'parcelco';
@@ -442,6 +489,10 @@ final class ParcelCoDriver extends Driver implements CancelsShipments
     public function cancelShipment(OrderShipment $shipment): void
     {
         $this->asked++;
+
+        if ($this->duringCall !== null) {
+            ($this->duringCall)($shipment);
+        }
 
         if (in_array($shipment->awb, $this->refuse, true) || $this->answer === 'refuse') {
             throw new RuntimeException('Paket sudah dijemput kurir.');

@@ -86,7 +86,9 @@ Yes if the diff touches a file below. The last column is where the model stands 
 refund ticket (one transaction each, no new step in the model), plus the 2026-12-26 commit
 "fix(orders): a cancelled order gets back the stock of a parcel its courier withdrew" (QA ISSUE-4:
 the withdrawal step, the open-order withdrawal, and `Shipped` reading a cancelled parcel as
-stale, as `CancelOrderWithProviders` does). `c095516d` removed the remote
+stale, as `CancelOrderWithProviders` does), plus the review-3 fixes of the same day (the cancel
+gives back every parcel withdrawn before it; the save that cancels a parcel judges "before pickup"
+from the stored row). `c095516d` removed the remote
 cancel (Komerce publishes no cancel endpoint: a charge paid after the cancel becomes a dispute)
 and made pay again refuse while an earlier charge can still be paid (`RetryRefusesPayableCharge`).
 The model starts with a configured provider and an issued charge (or a manual
@@ -158,8 +160,9 @@ the mutants, and move the sync commit.
   are fresh. Real cached, stale and failed responses are outside this proof.
 - A customer pays only a charge the app showed them. A VA cannot be paid after its expiry.
 - No courier scan: a parcel the model books is never collected, so every withdrawal is before
-  pickup (`ParcelHandover::withdrawnBeforePickup`); the collected case is a PHP test
-  (`WithdrawnParcelStockTest`). A fulfilment that saves its AWB over a withdrawal
+  pickup (`ParcelHandover::withdrawnBeforePickup`, which `OrderShipment::save` records from the
+  row as stored, under its lock). The collected case, and a scan recorded while a provider's
+  cancel call is in flight, are PHP tests (`WithdrawnParcelStockTest`). A fulfilment that saves its AWB over a withdrawal
   (`FulfilPickupPersists`) leaves the parcel live and its stock out, as the code does.
 - Cache locks never expire under a live holder (`OrderPaymentLock` lasts 120 s, the Komerce retry
   lock 15 s, the fulfilment lock 600 s).

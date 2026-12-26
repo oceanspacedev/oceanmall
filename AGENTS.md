@@ -491,8 +491,10 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   webhook or tracking sync (`OrderShipmentObserver::updated` → `ReturnWithdrawnParcelStock`): write a
   parcel's status with a model save, never a query `update()`, or that confirmation is missed
   (`WithdrawnParcelStockTest`). That save marks the parcel `ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT`
-  (`OrderShipment::save()`), so one withdrawn while its order is still open comes back at the order's
-  cancel, whatever its other parcels do; a reship whose parcel was reshipped again gives nothing back.
+  (`OrderShipment::save()`, judged from the row as stored under its lock: a pickup scan written while a
+  provider's cancel call was in flight counts), so one withdrawn while its order is still open comes back
+  at the order's cancel, whatever its other parcels do; a reship whose parcel was reshipped again gives
+  nothing back. A parcel cancelled after its courier collected it gives nothing back and gets a note.
 - **The address book and the open checkout change together.** `cart_checkouts` keeps a copy of the address
   with its `saved_address_id`: edit or delete a saved address only through
   `App\Actions\Account\ChangeSavedAddress` (users → cart, like every address write), or the next order still

@@ -106,27 +106,18 @@ final class OrderRefunds
     public static function unusablePayments(Order $order): array
     {
         $orderCurrency = strtoupper((string) $order->currency_code);
-        $byCurrency = [];
 
-        $disputes = PaymentDispute::query()
+        return PaymentDispute::query()
             ->where('order_id', $order->id)
             ->whereIn('type', [PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, PaymentDispute::TYPE_DOUBLE_PAYMENT])
             ->whereIn('status', [PaymentDispute::STATUS_OPEN, PaymentDispute::STATUS_INVESTIGATING])
             ->where('amount', '>', 0)
-            ->get(['amount', 'currency_code']);
-
-        foreach ($disputes as $dispute) {
-            $currency = strtoupper((string) $dispute->currency_code);
-            $byCurrency[$currency] = ($byCurrency[$currency] ?? 0) + (int) $dispute->amount;
-        }
-
-        uksort($byCurrency, static fn (string $a, string $b): int => [$a !== $orderCurrency, $a] <=> [$b !== $orderCurrency, $b]);
-
-        return array_map(
-            static fn (string $currency, int $amount): array => ['amount' => $amount, 'currency' => $currency],
-            array_keys($byCurrency),
-            array_values($byCurrency),
-        );
+            ->get(['amount', 'currency_code'])
+            ->groupBy(static fn (PaymentDispute $dispute): string => strtoupper((string) $dispute->currency_code))
+            ->map(static fn ($disputes, string $currency): array => ['amount' => (int) $disputes->sum('amount'), 'currency' => $currency])
+            ->sortBy(static fn (array $paid): array => [$paid['currency'] !== $orderCurrency, $paid['currency']])
+            ->values()
+            ->all();
     }
 
     /**

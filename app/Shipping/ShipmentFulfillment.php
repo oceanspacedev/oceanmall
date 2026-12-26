@@ -9,7 +9,6 @@ use App\Actions\Stock\ReturnWithdrawnParcelStock;
 use App\Jobs\CancelShipmentBooking;
 use App\Models\OrderNote;
 use App\Models\OrderShipment;
-use App\Support\OrderRefunds;
 use BackedEnum;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -112,26 +111,25 @@ final class ShipmentFulfillment
                 return $book($shipment) ? self::BOOKED : self::NO_DRIVER;
             } catch (ShipmentNotFulfillable) {
                 return self::SKIPPED;
-            } finally {
-                self::withdrawLateBooking($shipmentId);
             }
         } finally {
             $lock->release();
+            self::withdrawLateBooking($shipmentId);
         }
     }
 
     /**
-     * The provider took the booking while the order was being cancelled: the
-     * cancel found no booking to withdraw, closed the parcel and gave its
-     * stock back, so the booking is withdrawn now.
+     * The provider took the booking after the cancel of its order had found
+     * none to withdraw (OrderShipment::recordNoBookingToWithdraw()): its stock is
+     * back and nobody asked the provider yet.
      */
     private static function withdrawLateBooking(int $shipmentId): void
     {
-        $shipment = OrderShipment::query()->with('order')->find($shipmentId);
+        $shipment = OrderShipment::query()->find($shipmentId);
 
-        if (! $shipment?->order instanceof Order
+        if (! $shipment instanceof OrderShipment
             || ShipmentMetadata::externalReference($shipment) === null
-            || ! OrderRefunds::wasCancelled($shipment->order)) {
+            || data_get($shipment->metadata, ShipmentMetadata::CANCEL_FOUND_NO_BOOKING_AT) === null) {
             return;
         }
 
@@ -139,7 +137,7 @@ final class ShipmentFulfillment
             'order_id' => $shipment->order_id,
             'type' => OrderNote::TYPE_AUDIT,
             'body' => sprintf(
-                'Penyedia pengiriman menerima booking paket %s tepat saat pesanan ini dibatalkan. Pembatalannya sedang dikirim. Jangan serahkan paketnya ke kurir, dan periksa di dasbor penyedia bila kurir tetap datang.',
+                'Penyedia pengiriman menerima booking paket %s tepat saat pesanan ini dibatalkan. Pastikan di dasbor penyedia bahwa booking itu sudah batal, dan jangan serahkan paketnya ke kurir.',
                 ReturnWithdrawnParcelStock::resi($shipment),
             ),
         ], ['metadata' => ['order_shipment_id' => (int) $shipment->id]]);

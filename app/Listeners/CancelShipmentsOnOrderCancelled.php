@@ -55,19 +55,15 @@ final readonly class CancelShipmentsOnOrderCancelled
         foreach ($shipments as $shipment) {
             $driver = $this->capabilities->forShipmentSupporting($shipment, CancelsShipments::class);
 
-            if ($driver === null) {
-                continue;
-            }
-
-            if (! $shipment->isBooked()) {
+            if ($driver !== null) {
                 $shipment->closeUnbooked();
-                $shipment->refresh();
             }
 
-            if (! $shipment->isBooked()) {
+            if ($shipment->recordNoBookingToWithdraw() || $driver === null) {
                 continue;
             }
 
+            $shipment->refresh();
             $asked[] = (int) $shipment->id;
 
             try {
@@ -118,9 +114,9 @@ final readonly class CancelShipmentsOnOrderCancelled
             $why = match (true) {
                 $isLive && strtolower(trim((string) $parcel->status)) === NormalizeShipmentStatus::RETURNED => 'paketnya sudah dikirim balik ke toko. Tambahkan stoknya bila barangnya sudah diterima dan masih layak dijual.',
                 $isLive && NormalizeShipmentStatus::isTerminal((string) $parcel->status) => null,
-                $isLive && ParcelHandover::withCourier($parcel) => 'kurir sudah membawa paketnya. Tambahkan stoknya setelah paket kembali ke toko.',
-                $isLive && in_array((int) $parcel->id, $asked, true) => 'penyedia pengiriman belum membatalkan paketnya. Stok kembali sendiri begitu pembatalannya dikonfirmasi. Bila kurir sudah membawa paketnya, tambahkan stoknya setelah paket kembali ke toko.',
-                $isLive && ShipmentMetadata::externalReference($parcel) !== null => 'pembatalannya tidak bisa dikirim ke penyedia pengiriman (penyedianya dimatikan atau tidak menerima pembatalan dari sini). Batalkan paketnya di dasbor penyedia. Stok kembali sendiri begitu pembatalannya terbaca.',
+                $isLive && ParcelHandover::awaitsPickup($parcel) && in_array((int) $parcel->id, $asked, true) => 'penyedia pengiriman belum membatalkan paketnya. Stok kembali sendiri begitu pembatalannya dikonfirmasi. Bila kurir sudah membawa paketnya, tambahkan stoknya setelah paket kembali ke toko.',
+                $isLive && ParcelHandover::awaitsPickup($parcel) => 'pembatalannya tidak bisa dikirim ke penyedia pengiriman (penyedianya dimatikan atau tidak menerima pembatalan dari sini). Batalkan paketnya di dasbor penyedia. Stok kembali sendiri begitu pembatalannya terbaca.',
+                $isLive && (ParcelHandover::withCourier($parcel) || ShipmentMetadata::externalReference($parcel) !== null) => 'kurir sudah membawa paketnya. Tambahkan stoknya setelah paket kembali ke toko.',
                 $isLive && $parcel->isBooked() => 'resinya diketik staf, jadi paketnya dianggap sudah diserahkan ke kurir. Tambahkan stoknya bila paketnya kembali ke toko.',
                 $isLive => null,
                 ParcelHandover::withdrawnBeforePickup($parcel) || ShipmentMetadata::isSupersededByReship($parcel, $parcels) => null,

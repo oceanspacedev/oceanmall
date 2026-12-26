@@ -328,8 +328,13 @@ final class WithdrawnParcelStockTest extends TestCase
 
         yield 'collected, its driver switched off' => [['status' => 'picked_up'], false, $collected];
         yield 'collected, its provider refuses' => [['status' => 'in_transit'], true, $collected];
+        yield 'not delivered, its driver switched off' => [['status' => 'delivery_failed'], false, $collected];
+        yield 'not delivered, its provider refuses' => [['status' => 'delivery_failed'], true, $collected];
         yield 'sent back to the store' => [['status' => 'returned'], true, 'paketnya sudah dikirim balik ke toko. Tambahkan stoknya bila barangnya sudah diterima dan masih layak dijual.'];
-        yield 'a resi staff typed in' => [['driver' => null, 'external_reference' => null, 'awb' => 'MAN-1'], true, 'resinya diketik staf, jadi paketnya dianggap sudah diserahkan ke kurir. Tambahkan stoknya bila paketnya kembali ke toko.'];
+        $typed = 'resinya diketik staf, jadi paketnya dianggap sudah diserahkan ke kurir. Tambahkan stoknya bila paketnya kembali ke toko.';
+
+        yield 'a resi staff typed in' => [['driver' => null, 'external_reference' => null, 'awb' => 'MAN-1'], true, $typed];
+        yield 'a resi staff typed in for a provider parcel' => [['external_reference' => null, 'awb' => 'MAN-1'], true, $typed];
     }
 
     /** Bandung's unit is with its courier; the one staff shipped by hand was Cirebon's. */

@@ -95,6 +95,24 @@ final class KiriminAjaFulfilmentSafetyTest extends TestCase
         $this->assertSame(5, $product->stockInventory($shipment->inventory_id), 'back once');
     }
 
+    /** KiriminAja cancels by AWB only: without one, only staff can withdraw the pickup in its dashboard. */
+    public function test_a_late_booking_the_app_cannot_withdraw_sends_staff_to_the_dashboard(): void
+    {
+        $this->configureKiriminAja();
+        $this->fakeKiriminAja(duringPickup: function () use (&$order): void {
+            resolve(CancelOrderWithProviders::class)->handle(Order::query()->findOrFail($order->id));
+        });
+        [$order, $shipment] = $this->paidShipment([], ['shipping_status' => ShippingStatus::Unfulfilled]);
+
+        (new FulfillOrderShipment((int) $shipment->id))->handle(resolve(ShippingCapabilities::class));
+
+        $this->assertSame(0, $this->sent('cancel_shipment'));
+        $this->assertContains(
+            'Penyedia pengiriman menerima booking paket '.$shipment->refresh()->external_reference.' tepat saat pesanan ini dibatalkan. Pastikan di dasbor penyedia bahwa booking itu sudah batal, dan jangan serahkan paketnya ke kurir.',
+            OrderNote::query()->where('order_id', $order->id)->pluck('body')->all(),
+        );
+    }
+
     // ---- Fixtures --------------------------------------------------------------
 
     private function fakeKiriminAja(?string $awb = null, ?Closure $duringPickup = null): void

@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Shopper\Core\Enum\Dimension\Length;
@@ -278,20 +279,34 @@ final class KomerceDeliveryFulfillment
         $labelResponse = $awb !== '' ? $this->printOfficialLabel($delivery, $deliveryOrderNo) : null;
         $status = $awb !== '' ? 'labeled' : 'pending';
 
-        $shipment->forceFill([
-            'awb' => $awb !== '' ? $awb : null,
-            'tracking_number' => $trackingNumber,
-            'status' => $status,
-            'metadata' => $this->metadataAfterPickup(
-                $shipment,
-                $deliveryOrderId,
-                $deliveryOrderNo,
-                $awb,
-                $storeResponse,
-                $pickupResponse,
-                $labelResponse,
-            ),
-        ])->save();
+        // The order may have been cancelled, and this booking withdrawn, while
+        // Komerce answered: a withdrawn parcel stays withdrawn.
+        $recorded = DB::transaction(function () use ($shipment, $deliveryOrderId, $deliveryOrderNo, $awb, $trackingNumber, $status, $storeResponse, $pickupResponse, $labelResponse): bool {
+            $stored = $shipment->holdStored();
+
+            if (! $stored instanceof OrderShipment || strtolower((string) $stored->status) === NormalizeShipmentStatus::CANCELLED) {
+                return false;
+            }
+
+            return $stored->forceFill([
+                'awb' => $trackingNumber,
+                'tracking_number' => $trackingNumber,
+                'status' => $status,
+                'metadata' => $this->metadataAfterPickup(
+                    $stored,
+                    $deliveryOrderId,
+                    $deliveryOrderNo,
+                    $awb,
+                    $storeResponse,
+                    $pickupResponse,
+                    $labelResponse,
+                ),
+            ])->save();
+        });
+
+        if (! $recorded) {
+            throw new ShipmentNotFulfillable(sprintf('Komerce delivery [%s] was cancelled while its pickup was being requested.', $deliveryOrderNo));
+        }
 
         // Keep order-level shipping badges/notifications in sync as soon as
         // the warehouse delivery order is labeled (don't wait for webhook).

@@ -43,7 +43,11 @@ final class OrderShipment extends Model
                 ParcelHandover::withCourier($stored) => [ShipmentMetadata::CANCELLED_AFTER_PICKUP_AT => $now],
                 default => [],
             };
-            $metadata = [...array_diff_key((array) ($this->isDirty('metadata') ? $this->metadata : $stored->metadata), $keys), ...$marks];
+            $metadata = [
+                ...array_diff_key((array) ($this->isDirty('metadata') ? $this->metadata : $stored->metadata), $keys),
+                ...$marks,
+                ...array_intersect_key((array) $stored->metadata, [ShipmentMetadata::CANCEL_FOUND_NO_BOOKING_AT => true]),
+            ];
 
             if ($this->isDirty('metadata') || $metadata != (array) $stored->metadata) {
                 $this->metadata = $metadata;
@@ -73,8 +77,32 @@ final class OrderShipment extends Model
         });
     }
 
-    /** Its row as stored, under the lock an update of it takes. */
-    private function holdStored(): ?self
+    /**
+     * The cancel of its order found no booking to withdraw; false when there
+     * is one. The row's lock settles who withdraws a booking that is on its
+     * way: one that landed before this, the cancel; one that lands later, the
+     * process that asked for it (ShipmentFulfillment::run()). Never both.
+     */
+    public function recordNoBookingToWithdraw(): bool
+    {
+        return $this->getConnection()->transaction(function (): bool {
+            $stored = $this->holdStored();
+
+            if (! $stored instanceof self || $stored->isBooked()) {
+                return false;
+            }
+
+            $stored->forceFill(['metadata' => [
+                ...(array) $stored->metadata,
+                ShipmentMetadata::CANCEL_FOUND_NO_BOOKING_AT => now()->toIso8601String(),
+            ]])->save();
+
+            return true;
+        });
+    }
+
+    /** Its row as stored, under the lock an update of it takes; call it in a transaction. */
+    public function holdStored(): ?self
     {
         return self::query()->lock($this->getConnection()->getDriverName() === 'pgsql' ? 'for no key update' : true)->find($this->getKey());
     }

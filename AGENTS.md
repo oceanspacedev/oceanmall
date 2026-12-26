@@ -499,9 +499,11 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   is back). The cancel closes the parcels no courier and no provider has (their save marks them withdrawn),
   each read again under its lock (`OrderShipment::closeUnbooked()`: a booking may land meanwhile), and leaves
   every provider booking, with or without its resi, to its driver, also while that driver is switched off (a
-  note then sends staff to the provider's dashboard); a booking its provider takes only after the cancel is
-  withdrawn once it landed (`ShipmentFulfillment::withdrawLateBooking()`, so book through
-  `ShipmentFulfillment::run()`). A booking's units come back once the provider confirms, by any driver, retry, webhook or tracking sync (`OrderShipmentObserver::updated`):
+  note then sends staff to the provider's dashboard); a booking its provider takes only after the cancel
+  looked is withdrawn by the process that asked for it (`ShipmentFulfillment::run()`, so book through it), never by
+  both: under the parcel's lock the cancel records that it found none (`OrderShipment::recordNoBookingToWithdraw()`).
+  An answer that comes after a slow provider call is saved on `OrderShipment::holdStored()`, never over a parcel
+  cancelled meanwhile. A booking's units come back once the provider confirms, by any driver, retry, webhook or tracking sync (`OrderShipmentObserver::updated`):
   write a parcel's status with a model save, never a query `update()`, or that confirmation is missed
   (`WithdrawnParcelStockTest`). **Only `OrderShipment::save()` writes the pickup marks**, from the row as
   stored under its lock (a pickup scan written while a provider's cancel call was in flight counts); every
@@ -595,7 +597,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `EXPO_PUBLIC_SENTRY_DSN` only (`mobile/lib/error-reports.ts`, same allowlist approach; an `ApiError` leaves as status and
   path only): `mobile/lib/error-privacy.ts` is a third copy of the text rules, and `mobile/__tests__/error-reports.test.ts`
   fails when it drifts from the web's (`mobile/README.md`, "Laporan error (Sentry)").
-- **Test suite is green as of 2026-12-26 (2977 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2822 on 2026-12-25, 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
+- **Test suite is green as of 2026-12-26 (2982 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2822 on 2026-12-25, 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.
   `tests/Feature/E2E/VendorPackageTier/` runs every vendor module against each Komerce package tier

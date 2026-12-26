@@ -10,7 +10,7 @@ once: a Komerce paid callback, a staff approval of a manual-transfer proof, the 
 `orders:expire-unpaid` job, a staff or customer cancel, a staff refund, the customer's "pay
 again", and the listeners and fulfilment that follow. This skill checks every order of their
 steps in a small model of one order, for the Komerce Payment API, QRISLY and manual transfer,
-against fourteen rules the code promises.
+against seventeen rules the code promises.
 
 ## The rules
 
@@ -30,6 +30,9 @@ Harm if broken is in brackets.
 | CancelledGoodsNeverShip | Once a cancel has played out, the courier never collects a cancelled order. [goods leave while stock is back on sale] | `CancelOrderWithProviders.php:37`, `ShipmentFulfillment.php:33` |
 | WithdrawnStockComesBack | Once a cancel has played out, a cancelled order's parcel no courier carries (closed locally or withdrawn by its provider) has its stock back. [units lost from sale, cost of goods charged for nothing] | `ReturnWithdrawnParcelStock`, `CancelOrderWithProviders.php:203` |
 | StockBackOnlyWhenCancelled | Reserved stock goes back only for a cancelled order. [a parcel withdrawn while its order stays open puts the order's units on sale] | `ReturnWithdrawnParcelStock` (`OrderRefunds::wasCancelled`) |
+| NoBookingLeftBehind | Once a cancel has played out, Komerce holds no live booking of the cancelled order's parcel. [a courier comes for goods that are back on sale] | `CancelShipmentsOnOrderCancelled`, `ShipmentFulfillment::run` (`withdrawLateBooking`) |
+| BookingWithdrawnOnce | Komerce is asked to withdraw one booking at most once. [it refuses the second request, and the job that sent it fails] | `OrderShipment::recordNoBookingToWithdraw` |
+| WithdrawnParcelStaysCancelled | A parcel whose booking was withdrawn still reads as cancelled. [staff hand over goods that are back on sale] | `KomerceDeliveryFulfillment::execute` (pickup answer) |
 | CouponReleasedOnce | An unpaid cancelled order gives its coupon use back at most once. [coupon limit exceeded] | `ReleaseDiscountOnOrderCancelled.php:22` |
 | PaidOrderKeepsCoupon | A paid order keeps its coupon use, cancelled or not. [same] | `ReleaseDiscountOnOrderCancelled.php:29` |
 
@@ -49,8 +52,8 @@ Both runs take under a minute; with a guard missing the check also searches a co
 provider, which took four minutes.
 
 Last run, 2026-12-26, TLC 1.7.4 (pinned jar), no database: every anchor found, the default
-check exits 0. Payment API and QRISLY hold all 14 rules (513,431 distinct states each), manual
-holds all 14 (9,204). `--mutants` exits 0 with 23 of 23 caught.
+check exits 0. Payment API and QRISLY hold all 17 rules (623,267 distinct states each), manual
+holds all 17 (11,772). `--mutants` exits 0 with 26 of 26 caught.
 
 How it stays tied to the code: `scripts/anchors.tsv` lists, for each guard the model assumes
 (the row lock in MarkOrderPaid, the payment lock, the coupon checks, and so on), the code that
@@ -81,7 +84,8 @@ Yes if the diff touches a file below. The last column is where the model stands 
 | `app/Listeners/ReleaseDiscountOnOrderCancelled.php`, `CancelShipmentsOnOrderCancelled.php` | `OrderCancelledListeners`; CouponReleaseChecksPaid, CouponReleaseOnce |
 | `app/Actions/Stock/ReleaseOrderShipmentStock.php` | `ApplyCancel` (stock part), `WithdrawnParcelReturnsStock`; CancelLocksOrder, CancelReleasesStaleParcels, WithdrawLocksOrder |
 | `app/Actions/Stock/ReturnWithdrawnParcelStock.php`, `app/Observers/OrderShipmentObserver.php` `updated`, `app/Models/OrderShipment.php` `save`, `app/Shipping/ParcelHandover.php` `withdrawnBeforePickup`, `waitsForCourier` | `Withdrawn`, `WithdrawnParcelReturnsStock`, `ProviderWithdrawsOpenParcel`; WithdrawReturnsStock, WithdrawLocksOrder, WithdrawChecksCancelled |
-| `app/Shipping/ShipmentFulfillment.php`, `app/Integrations/Komerce/Services/KomerceDeliveryFulfillment.php` `execute`, `app/Actions/Shipping/DispatchShipmentFulfillment.php` | `FulfilStarts` through `FulfilPickupPersists`; FulfilRechecksOrder |
+| `app/Shipping/ShipmentFulfillment.php`, `app/Integrations/Komerce/Services/KomerceDeliveryFulfillment.php` `execute`, `app/Actions/Shipping/DispatchShipmentFulfillment.php` | `FulfilStarts` through `FulfilWithdrawsLateBooking`; FulfilRechecksOrder, PickupSaveKeepsCancel, LateBookingIsWithdrawn |
+| `app/Models/OrderShipment.php` `recordNoBookingToWithdraw`, `app/Listeners/CancelShipmentsOnOrderCancelled.php` `handle`, `app/Jobs/CancelShipmentBooking.php`, `app/Integrations/Komerce/Actions/Shipping/CancelKomerceDelivery.php` `cancelShipment` | `OrderCancelledListeners`, `FulfilWithdrawsLateBooking`, `AskProvider`; OnePartyWithdraws |
 
 **Sync commit: `c095516d`**, plus the 2026-12-25 fixes to refunds, disputes and the cancel's
 refund ticket (one transaction each, no new step in the model), plus the 2026-12-26 commit
@@ -161,8 +165,10 @@ the mutants, and move the sync commit.
 - No courier scan: a parcel the model books is never collected, so every withdrawal is before
   pickup (`ParcelHandover::withdrawnBeforePickup`, which `OrderShipment::save` records from the
   row as stored, under its lock). The collected case, and a scan recorded while a provider's
-  cancel call is in flight, are PHP tests (`WithdrawnParcelStockTest`). A fulfilment that saves its AWB over a withdrawal
-  (`FulfilPickupPersists`) leaves the parcel live and its stock out, as the code does.
+  cancel call is in flight, are PHP tests (`WithdrawnParcelStockTest`).
+- Komerce accepts every cancel request for a live booking, and the withdrawal of a late booking is one
+  step with the job that sends it. A refused or unsendable request is not modeled: staff read an
+  order note (`KiriminAjaFulfilmentSafetyTest`, `WithdrawnParcelStockTest`).
 - Cache locks never expire under a live holder (`OrderPaymentLock` lasts 120 s, the Komerce retry
   lock 15 s, the fulfilment lock 600 s).
 - PostgreSQL READ COMMITTED with row locks; SQLite (tests) serialises writers and shows none of

@@ -40,7 +40,8 @@ ACTIONS = {
     "FulfilStorePersists": "fulfilment saves the delivery order number",
     "FulfilPickupCheck": "fulfilment checks again before the pickup request",
     "FulfilPickup": "Komerce books the courier pickup",
-    "FulfilPickupPersists": "fulfilment saves the AWB and labels the parcel",
+    "FulfilPickupPersists": "fulfilment saves the AWB and labels the parcel, unless it was cancelled meanwhile",
+    "FulfilWithdrawsLateBooking": "fulfilment ends; a booking the cancel had not found is withdrawn (or there is none)",
 }
 
 SHOWN = ["status", "pay", "ref", "remote", "txn", "disputes", "acked", "paidEvents",

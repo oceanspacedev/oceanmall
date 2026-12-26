@@ -39,6 +39,9 @@ CONSTANTS
     WithdrawReturnsStock,     \* OrderShipment::save marks a parcel cancelled before pickup; OrderShipmentObserver hands it to ReturnWithdrawnParcelStock
     WithdrawLocksOrder,       \* ReturnWithdrawnParcelStock reads the release markers under the order row lock
     WithdrawChecksCancelled,  \* ReturnWithdrawnParcelStock releases only for a cancelled order
+    LateBookingIsWithdrawn,   \* ShipmentFulfillment::run withdraws a booking the cancel could not see
+    OnePartyWithdraws,        \* ... only when the cancel recorded that it found none (OrderShipment::recordNoBookingToWithdraw)
+    PickupSaveKeepsCancel,    \* KomerceDeliveryFulfillment saves the pickup answer under the parcel's lock, never over a cancel
     StrictTiming              \* FALSE: a staff refund never lands inside pay again's create call (see StaffRefunds)
 
 ASSUME Provider \in {"payment_api", "qrisly", "manual"}
@@ -64,7 +67,9 @@ VARIABLES
     discountHeld,    \* orders.discount_id is still set
     couponUse,       \* this order's share of discounts.total_use
     couponReleases,  \* times ReleaseDiscountOnOrderCancelled decremented total_use
-    parcel,          \* the warehouse shipment: [booking, extRef, awb, cancelled]
+    parcel,          \* the warehouse shipment: [booking, extRef, awb, cancelled, noBooking, withdrawn, asked]
+                     \*   noBooking: metadata.cancel_found_no_booking_at; withdrawn: metadata.komerce.cancelled_at;
+                     \*   asked: cancel requests Komerce received for it
     withdrawals,     \* ReturnWithdrawnParcelStock runs scheduled after commit, not yet run
     lockHolder,      \* holder of Cache::lock('komerce:retry:{order}')
     proofTxn,        \* manual: the payment_transactions capture of each proof, if any
@@ -98,7 +103,8 @@ Init ==
     /\ disputes = {} /\ acked = {}
     /\ paidEvents = 0 /\ cancelEvents = 0 /\ stockReleases = 0
     /\ discountHeld = TRUE /\ couponUse = 1 /\ couponReleases = 0
-    /\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE]
+    /\ parcel = [booking |-> "none", extRef |-> FALSE, awb |-> FALSE, cancelled |-> FALSE,
+                 noBooking |-> FALSE, withdrawn |-> FALSE, asked |-> 0]
     /\ withdrawals = 0
     /\ lockHolder = "none"
     /\ pcW = [d \in Deliveries |-> "idle"]
@@ -448,6 +454,14 @@ StaffCancelsPaid ==
 (* The OrderCancelled listeners, one run per fired event:
    ReleaseDiscountOnOrderCancelled (its own locked transaction) and
    CancelShipmentsOnOrderCancelled (the provider cancel). *)
+\* CancelKomerceDelivery::cancelShipment: one cancel request, unless the parcel
+\* says Komerce withdrew the booking already (komerce.cancelled_at).
+AskProvider(p) ==
+    CASE p.withdrawn -> p
+      [] p.booking \in {"stored", "picked"} ->
+            [p EXCEPT !.booking = "cancelled", !.cancelled = TRUE, !.withdrawn = TRUE, !.asked = @ + 1]
+      [] OTHER -> [p EXCEPT !.asked = @ + 1]
+
 OrderCancelledListeners ==
     /\ cancelEvents > 0
     /\ cancelEvents' = cancelEvents - 1
@@ -458,10 +472,8 @@ OrderCancelledListeners ==
                /\ discountHeld' = FALSE
           ELSE UNCHANGED <<couponUse, couponReleases, discountHeld>>
     /\ parcel' = IF parcel.extRef \/ parcel.awb
-                    THEN IF parcel.booking \in {"stored", "picked"}
-                            THEN [parcel EXCEPT !.booking = "cancelled", !.cancelled = TRUE]
-                            ELSE parcel
-                    ELSE [parcel EXCEPT !.cancelled = TRUE]
+                    THEN AskProvider(parcel)
+                    ELSE [parcel EXCEPT !.cancelled = TRUE, !.noBooking = TRUE]
     /\ withdrawals' = Withdrawn(parcel')
     /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, stockReleases,
                    lockHolder, pcW, pcC, snap, pcR, prevR, pcF, ghost>>
@@ -679,7 +691,7 @@ FulfilStorePersists ==
 \* assertEligible before Request Pickup (line 254).
 FulfilPickupCheck ==
     /\ pcF = "pickupcheck"
-    /\ pcF' = IF Bookable \/ ~FulfilRechecksOrder THEN "pickup" ELSE "done"
+    /\ pcF' = IF Bookable \/ ~FulfilRechecksOrder THEN "pickup" ELSE "withdraw"
     /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases, parcel, withdrawals,
                    lockHolder, pcW, pcC, snap, pcR, prevR, ghost>>
@@ -690,20 +702,38 @@ FulfilPickup ==
     /\ IF parcel.booking = "stored"
           THEN /\ parcel' = [parcel EXCEPT !.booking = "picked"]
                /\ pcF' = "pickuppersist"
-          ELSE /\ pcF' = "done"
+          ELSE /\ pcF' = "withdraw"
                /\ UNCHANGED parcel
     /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases,
                    lockHolder, withdrawals, pcW, pcC, snap, pcR, prevR, ghost>>
 
-\* Lines 281-294: AWB saved and status "labeled" written over whatever it was.
+\* AWB and status "labeled" saved under the parcel's row lock, unless the parcel
+\* was cancelled meanwhile. Without that check the copy read before the pickup
+\* request also takes komerce.cancelled_at off the row.
 FulfilPickupPersists ==
     /\ pcF = "pickuppersist"
-    /\ parcel' = [parcel EXCEPT !.awb = TRUE, !.cancelled = FALSE]
-    /\ pcF' = "done"
+    /\ parcel' = IF PickupSaveKeepsCancel /\ parcel.cancelled
+                    THEN parcel
+                    ELSE [parcel EXCEPT !.awb = TRUE, !.cancelled = FALSE, !.withdrawn = FALSE]
+    /\ pcF' = "withdraw"
     /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
                    stockReleases, discountHeld, couponUse, couponReleases,
                    lockHolder, withdrawals, pcW, pcC, snap, pcR, prevR, ghost>>
+
+\* ShipmentFulfillment::withdrawLateBooking, once the fulfilment lock is free,
+\* and the CancelShipmentBooking job it dispatches: a booking that landed after
+\* the cancel had recorded that there was none is withdrawn here, by nobody else.
+FulfilWithdrawsLateBooking ==
+    /\ pcF = "withdraw"
+    /\ parcel' = IF /\ LateBookingIsWithdrawn /\ parcel.extRef
+                       /\ IF OnePartyWithdraws THEN parcel.noBooking ELSE status = "cancelled"
+                    THEN AskProvider(parcel) ELSE parcel
+    /\ withdrawals' = Withdrawn(parcel')
+    /\ pcF' = "done"
+    /\ UNCHANGED <<proofTxn, refunds, pcP, status, pay, ref, remote, txn, disputes, acked, paidEvents, cancelEvents,
+                   stockReleases, discountHeld, couponUse, couponReleases,
+                   lockHolder, pcW, pcC, snap, pcR, prevR, ghost>>
 
 -----------------------------------------------------------------------------
 
@@ -734,7 +764,7 @@ Next ==
     \/ RetryStarts \/ RetryRetrievesPrev \/ RetryReconcileLock \/ RetryMarksFailed
     \/ RetryCreatesCharge \/ RetryPersists \/ RetryEnds
     \/ FulfilStarts \/ FulfilStoreCheck \/ FulfilStores \/ FulfilStorePersists
-    \/ FulfilPickupCheck \/ FulfilPickup \/ FulfilPickupPersists
+    \/ FulfilPickupCheck \/ FulfilPickup \/ FulfilPickupPersists \/ FulfilWithdrawsLateBooking
     \/ StaffRefunds(FALSE) \/ StaffRefunds(TRUE)
     \/ \E p \in Proofs : ProofApprovalStarts(p) \/ ProofApprovalLock(p)
     \/ Finished
@@ -791,6 +821,16 @@ WithdrawnStockComesBack == (Settled /\ status = "cancelled" /\ parcel.cancelled)
 \* ReturnWithdrawnParcelStock: a parcel withdrawn while its order stays open
 \* keeps its stock for the order (it may be booked again and ship).
 StockBackOnlyWhenCancelled == stockReleases > 0 => status = "cancelled"
+
+\* CancelShipmentsOnOrderCancelled + ShipmentFulfillment::run: once a cancel has
+\* played out, Komerce holds no live booking of the cancelled order's parcel ...
+NoBookingLeftBehind == (Settled /\ status = "cancelled") => parcel.booking \notin {"stored", "picked"}
+
+\* ... it was asked to withdraw it once (it refuses a second request) ...
+BookingWithdrawnOnce == parcel.asked <= 1
+
+\* ... and the parcel still reads as cancelled.
+WithdrawnParcelStaysCancelled == (Settled /\ parcel.booking = "cancelled") => parcel.cancelled
 
 \* ReleaseDiscountOnOrderCancelled.php:15-29: an unpaid cancelled order gives
 \* its coupon use back once; a paid order keeps it.

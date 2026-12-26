@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Komerce;
 
+use App\Actions\Orders\CancelOrderWithProviders;
 use App\Integrations\Komerce\Services\KomerceDeliveryFulfillment;
 use App\Jobs\FulfillOrderShipment;
+use App\Models\OrderNote;
 use App\Models\OrderShipment;
 use App\Shipping\InventoryOrigins;
 use App\Shipping\ShipmentFulfillment;
@@ -44,6 +46,12 @@ final class KomerceFulfilmentSafetyTest extends TestCase
 
     /** @var (callable(int): void)|null */
     private $duringStore = null;
+
+    /** @var (callable(): void)|null */
+    private $duringPickup = null;
+
+    /** @var (callable(): void)|null */
+    private $duringCancel = null;
 
     protected function setUp(): void
     {
@@ -335,9 +343,15 @@ final class KomerceFulfilmentSafetyTest extends TestCase
         $this->configureKomerce();
         $this->fakeKomerceDelivery();
         [$order, $shipment] = $this->komerceShipment();
+        $lockFree = null;
 
         $this->duringStore = static function () use ($order): void {
-            Order::query()->whereKey($order->id)->update(['status' => OrderStatus::Cancelled]);
+            resolve(CancelOrderWithProviders::class)->handle(Order::query()->findOrFail($order->id));
+        };
+        $this->duringCancel = static function () use ($shipment, &$lockFree): void {
+            $lock = Cache::lock(ShipmentFulfillment::lockKey((int) $shipment->id), 5);
+            $lockFree = $lock->get();
+            $lock->release();
         };
 
         (new FulfillOrderShipment((int) $shipment->id))->handle(resolve(ShippingCapabilities::class));
@@ -345,9 +359,33 @@ final class KomerceFulfilmentSafetyTest extends TestCase
         $this->assertSame(1, $this->storeCalls);
         $this->assertSame(0, $this->sent('/pickup/request'), 'The pickup is re-checked right before it is requested.');
         $this->assertSame(1, $this->sent('/orders/cancel'), 'The cancel found no booking to withdraw: it is withdrawn once it landed.');
+        $this->assertTrue($lockFree, 'The booking is over before it is withdrawn.');
         $this->assertNull($shipment->refresh()->awb);
         $this->assertSame('cancelled', $shipment->status);
         $this->assertNotNull(data_get($shipment->metadata, 'komerce.cancelled_at'));
+        $this->assertCount(1, $this->lateBookingNotes($order));
+    }
+
+    /** The cancel found the booking and withdrew it: the pickup answer that comes after it changes nothing. */
+    public function test_order_cancelled_during_the_pickup_request_is_withdrawn_once_and_stays_withdrawn(): void
+    {
+        $this->configureKomerce();
+        $this->fakeKomerceDelivery();
+        [$order, $shipment] = $this->komerceShipment();
+
+        $this->duringPickup = static function () use ($order): void {
+            resolve(CancelOrderWithProviders::class)->handle(Order::query()->findOrFail($order->id));
+        };
+
+        (new FulfillOrderShipment((int) $shipment->id))->handle(resolve(ShippingCapabilities::class));
+
+        $this->assertSame(1, $this->sent('/pickup/request'));
+        $this->assertSame(1, $this->sent('/orders/cancel'), 'Komerce refuses a second cancel of one delivery.');
+        $this->assertSame('cancelled', $shipment->refresh()->status);
+        $this->assertNull($shipment->awb);
+        $this->assertNotNull(data_get($shipment->metadata, 'komerce.cancelled_at'));
+        $this->assertNull(ShipmentMetadata::fulfillmentError($shipment));
+        $this->assertSame([], $this->lateBookingNotes($order));
     }
 
     public function test_store_order_on_a_real_refused_connection_is_retried_and_not_held(): void
@@ -401,6 +439,10 @@ final class KomerceFulfilmentSafetyTest extends TestCase
             if (str_contains($url, '/order/api/v1/pickup/request')) {
                 $orderNo = (string) data_get($request->data(), 'orders.0.order_no');
 
+                if ($this->duringPickup !== null) {
+                    ($this->duringPickup)();
+                }
+
                 return Http::response($this->pickupOk($orderNo, 'AWB-'.$orderNo));
             }
 
@@ -409,11 +451,21 @@ final class KomerceFulfilmentSafetyTest extends TestCase
             }
 
             if (str_contains($url, '/order/api/v1/orders/cancel')) {
+                if ($this->duringCancel !== null) {
+                    ($this->duringCancel)();
+                }
+
                 return Http::response(['meta' => ['code' => 200, 'status' => 'success', 'message' => 'Success cancel order'], 'data' => null]);
             }
 
             return Http::response(['meta' => ['code' => 404, 'status' => 'error', 'message' => 'unexpected '.$url]], 404);
         });
+    }
+
+    /** @return list<string> */
+    private function lateBookingNotes(Order $order): array
+    {
+        return OrderNote::query()->where('order_id', $order->id)->where('body', 'like', '%tepat saat pesanan ini dibatalkan%')->pluck('body')->all();
     }
 
     /**

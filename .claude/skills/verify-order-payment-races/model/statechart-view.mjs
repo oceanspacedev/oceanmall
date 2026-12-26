@@ -62,6 +62,7 @@ const labels = {
   FulfilPickupCheck: "fulfilment checks again",
   FulfilPickup: "the courier pickup is booked",
   FulfilPickupPersists: "the parcel is labelled",
+  FulfilWithdrawsLateBooking: "a booking the cancel missed is withdrawn",
   Finished: null,
 };
 

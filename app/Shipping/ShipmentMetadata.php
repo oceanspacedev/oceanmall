@@ -39,6 +39,9 @@ final class ShipmentMetadata
 
     public const string CANCELLED_AFTER_PICKUP_AT = 'cancelled_after_pickup_at';
 
+    /** The cancel of its order asked no provider: whoever is booking it withdraws what lands later. */
+    public const string CANCEL_FOUND_NO_BOOKING_AT = 'cancel_found_no_booking_at';
+
     public const string RECOVERED_FROM_ORDER_SHIPPING_ID = 'recovered_from_order_shipping_id';
 
     public const RESHIPPED_TO_SHIPMENT_ID = 'reshipped_to_shipment_id';

@@ -190,11 +190,12 @@ final class ParcelHandover
     }
 
     /**
-     * For a cancel: the live parcels it may close and release locally. A
-     * booked resi stays with its driver (CancelShipmentsOnOrderCancelled), whose
-     * withdrawal gives its stock back (ReturnWithdrawnParcelStock), and
-     * a booked Shopper row counts as gone with every parcel holding a product
-     * it carried, so stock is never released twice.
+     * For a cancel: the live parcels no courier collected and no resi stands
+     * for. The cancel closes those no provider holds; a provider booking, with
+     * or without its resi, stays with its driver (CancelShipmentsOnOrderCancelled)
+     * until the provider withdraws it (ReturnWithdrawnParcelStock). A booked
+     * Shopper row counts as gone with every parcel holding a product it
+     * carried, so stock is never released twice.
      *
      * @param  Collection<int, OrderShipment>  $live
      * @param  Collection<int, OrderShipment>  $stale

@@ -426,7 +426,13 @@ final class WithdrawnParcelStockTest extends TestCase
         OrderShipment::query()->where('awb', 'MAN-2')->sole()->forceFill(['status' => 'cancelled'])->save();
         resolve(CancelOrderWithProviders::class)->handle($order->refresh());
 
-        $this->assertSame(5, $product->stockInventory($bandung->id));
+        // MAN-1 left under the resi staff typed and was cancelled with no
+        // record of whether its courier had it: its unit waits for staff.
+        $this->assertSame(4, $product->stockInventory($bandung->id));
+        $this->assertSame(
+            ['Stok paket resi MAN-1 belum kembali ke Gudang Bandung: penyedia pengiriman sudah membatalkannya, tetapi tidak tercatat apakah kurir sudah menjemputnya. Tambahkan stoknya bila barangnya ada di toko.'],
+            array_values(array_filter($this->notes($order), static fn (string $note): bool => str_contains($note, 'belum kembali'))),
+        );
     }
 
     public function test_a_komerce_delivery_cancelled_for_a_cancelled_order_puts_the_units_back(): void

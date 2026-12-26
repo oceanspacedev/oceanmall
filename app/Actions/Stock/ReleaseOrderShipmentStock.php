@@ -4,30 +4,27 @@ declare(strict_types=1);
 
 namespace App\Actions\Stock;
 
-use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Models\OrderShipment;
-use App\Shipping\ParcelHandover;
 use App\Shipping\ReservedUnits;
-use App\Shipping\ShipmentMetadata;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
-use Illuminate\Support\Collection;
 use Shopper\Core\Models\Order;
 
 final class ReleaseOrderShipmentStock
 {
     /**
-     * Gives reserved units back to the warehouses they were reserved in
-     * (ReservedUnits::heldBy()), once (either for the
-     * whole order or for the shipments named, in split-warehouse orders). A
-     * shipment named is released even when cancelled: its provider withdrew it
-     * (ReturnWithdrawnParcelStock). One cancelled while its courier had it
-     * gives nothing back: staff add its units once the parcel is in the store.
+     * Gives the units the parcels named hold back to the warehouses they were
+     * reserved in (ReservedUnits::heldBy()), once per parcel. Callers name
+     * only parcels whose goods are in the store: withdrawn before a courier
+     * collected them (ReturnWithdrawnParcelStock). The order records each
+     * parcel whose units went back, and once every parcel holding units is
+     * back, the order as a whole (stock_released_at; older releases wrote
+     * only that).
      *
-     * @param  iterable<int, OrderShipment>|null  $onlyShipments
-     * @return list<int> the shipments whose lines went back now
+     * @param  iterable<int, OrderShipment>  $parcels
+     * @return list<int> the parcels whose units went back now
      */
-    public function handle(Order $order, ?iterable $onlyShipments = null): array
+    public function handle(Order $order, iterable $parcels): array
     {
         $metadata = self::metadata($order);
 
@@ -36,67 +33,34 @@ final class ReleaseOrderShipmentStock
         }
 
         $releasedIds = self::releasedShipmentIds($metadata);
-
-        $allShipments = OrderShipment::query()
-            ->where('order_id', $order->id)
-            ->with('lines')
-            ->get();
-
-        $activeShipments = $allShipments->reject(
-            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
-                || ShipmentMetadata::isSupersededByReship($shipment, $allShipments),
-        )->values();
-
-        $held = ReservedUnits::heldBy($allShipments);
-        $effectiveAllShipments = $allShipments->reject(
-            static fn (OrderShipment $shipment): bool => self::isSupersededInOrder($shipment, $allShipments)
-                || ($shipment->lines->isNotEmpty() && ! isset($held[(int) $shipment->id])),
-        )->values();
-        $withCourier = $effectiveAllShipments->filter(ParcelHandover::cancelledAfterPickup(...));
-
-        if ($onlyShipments === null) {
-            // When active shipments exist, cancelled/superseded historical shipments were
-            // superseded and must never double-release or release stock held
-            // by an already-shipped (AWB-bearing) active shipment.
-            $targets = $activeShipments->isNotEmpty()
-                ? $activeShipments->reject(
-                    static fn (OrderShipment $shipment): bool => trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== '',
-                )->values()
-                : $effectiveAllShipments->reject(ParcelHandover::cancelledAfterPickup(...))->values();
-        } else {
-            $onlyIds = collect($onlyShipments)->pluck('id')->map(static fn ($id): int => (int) $id)->all();
-            $targets = $effectiveAllShipments->whereIn('id', $onlyIds)->values();
-        }
-
-        if ($targets->isEmpty() && ($activeShipments->isNotEmpty() || $withCourier->isNotEmpty())) {
-            return [];
-        }
-
+        $held = ReservedUnits::heldBy(OrderShipment::query()->where('order_id', $order->id)->with('lines')->get());
         $releasedNow = [];
 
-        foreach ($targets as $shipment) {
-            if (in_array((int) $shipment->id, $releasedIds, true)) {
+        foreach ($parcels as $parcel) {
+            $id = (int) $parcel->id;
+
+            if (! isset($held[$id]) || in_array($id, $releasedIds, true)) {
                 continue;
             }
 
-            foreach ($held[(int) $shipment->id] ?? [] as $inventoryId => $products) {
+            foreach ($held[$id] as $inventoryId => $products) {
                 foreach ($products as $product => $units) {
                     $this->release($inventoryId, $product, $units, $order);
                 }
             }
 
-            $releasedIds[] = $releasedNow[] = (int) $shipment->id;
+            $releasedIds[] = $releasedNow[] = $id;
+        }
+
+        if ($releasedNow === []) {
+            return [];
         }
 
         // Merge into the existing metadata (address snapshot, payment refs):
         // Shopper's Order does not cast it, so it is stored as JSON text.
-        $metadata['released_shipment_ids'] = array_values(array_unique($releasedIds));
+        $metadata['released_shipment_ids'] = $releasedIds;
 
-        // Whole order only once every parcel that holds stock is back: a
-        // cancelled parcel released before does not stand in for a live one.
-        $expectedScope = $activeShipments->isNotEmpty() ? $activeShipments->concat($withCourier) : $effectiveAllShipments;
-        if (($onlyShipments === null && $targets->count() === $expectedScope->count())
-            || $expectedScope->every(static fn (OrderShipment $shipment): bool => in_array((int) $shipment->id, $metadata['released_shipment_ids'], true))) {
+        if (array_diff(array_keys($held), $releasedIds) === []) {
             $metadata['stock_released_at'] = now()->toIso8601String();
         }
 
@@ -111,35 +75,6 @@ final class ReleaseOrderShipmentStock
         $metadata = self::metadata($order);
 
         return self::releasedWholeOrder($metadata) || in_array((int) $shipment->id, self::releasedShipmentIds($metadata), true);
-    }
-
-    /**
-     * When every shipment on an order is already cancelled, exclude origins whose
-     * same-order replacement exists in $allShipments so stock is released once on
-     * the replacement rather than double-released across origin + replacement.
-     * A replacement whose origin was reshipped again holds nothing either: the
-     * later replacement took its units over.
-     *
-     * @param  Collection<int, OrderShipment>  $allShipments
-     */
-    private static function isSupersededInOrder(OrderShipment $shipment, Collection $allShipments): bool
-    {
-        if (ShipmentMetadata::isSupersededByReship($shipment, $allShipments)) {
-            return true;
-        }
-
-        $replacementId = data_get($shipment->metadata, ShipmentMetadata::RESHIPPED_TO_SHIPMENT_ID);
-
-        if (is_numeric($replacementId)
-            && (int) $replacementId !== (int) $shipment->id
-            && $allShipments->contains(static fn (OrderShipment $candidate): bool => (int) $candidate->id === (int) $replacementId)) {
-            return true;
-        }
-
-        $origin = $allShipments->firstWhere('id', (int) data_get($shipment->metadata, ShipmentMetadata::RESHIP_OF_SHIPMENT_ID));
-        $originReplacementId = data_get($origin?->metadata, ShipmentMetadata::RESHIPPED_TO_SHIPMENT_ID);
-
-        return is_numeric($originReplacementId) && (int) $originReplacementId !== (int) $shipment->id;
     }
 
     /**

@@ -6,7 +6,6 @@ namespace App\Actions\Orders;
 
 use App\Actions\Notify\NotifyOrderCustomer;
 use App\Actions\Shipping\NormalizeShipmentStatus;
-use App\Actions\Stock\ReleaseOrderShipmentStock;
 use App\Actions\Stock\ReturnWithdrawnParcelStock;
 use App\Enums\OrderNotificationType;
 use App\Models\OrderNote;
@@ -38,23 +37,23 @@ use Shopper\Core\Models\OrderRefund;
  *
  * - unpaid with a payment driver that ExpiresPayments: the driver cancels the
  *   remote payment first (and refuses when the provider reports it paid);
- * - otherwise the order is cancelled here: an unpaid payment is voided and,
- *   unless goods already left the warehouse (hasShipped()), the reserved
- *   stock is released (once) and shipments no provider handles are marked
- *   cancelled. A paid order opens a refund ticket for the money it holds.
+ * - otherwise the order is cancelled here: an unpaid payment is voided, the
+ *   parcels no courier collected and no provider holds are closed, and every
+ *   parcel withdrawn before pickup gives its reserved units back, once
+ *   (ReturnWithdrawnParcelStock). A paid order opens a refund ticket for the
+ *   money it holds.
  *
  * Shopper's OrderCancelled is then fired after the transaction; its listener
  * CancelShipmentsOnOrderCancelled cancels every provider shipment whose
- * driver CancelsShipments (the single place that does it). A booked parcel
- * no courier collected gets its units back once its provider withdrew it
- * (ReturnWithdrawnParcelStock): here for every parcel withdrawn before the
- * cancel, after it for the rest.
+ * driver CancelsShipments (the single place that does it). A booking its
+ * provider holds, with or without its resi, gets its units back once the
+ * provider withdrew it, by whichever driver, retry, webhook or tracking sync
+ * saves it cancelled (OrderShipmentObserver).
  */
 final readonly class CancelOrderWithProviders
 {
     public function __construct(
         private PaymentActions $payments,
-        private ReleaseOrderShipmentStock $releaseStock,
         private NotifyOrderCustomer $notifyOrderCustomer,
         private ShippingCapabilities $shipping,
         private ParcelHandover $handover,
@@ -203,23 +202,11 @@ final readonly class CancelOrderWithProviders
                 'metadata' => ['reason' => $reason],
             ]);
 
+            // A parcel closed here is saved as withdrawn before pickup, like
+            // one its provider withdrew: both give their units back now, a
+            // booking its provider still holds once the provider withdraws it.
+            $this->closeUnshippedLocalShipments($order);
             $this->returnWithdrawn->forCancelledOrder($order);
-
-            $shipments = OrderShipment::query()->where('order_id', $order->id)->get();
-            $activeShipments = ParcelHandover::live($shipments);
-            $staleShipments = ParcelHandover::stale($shipments);
-
-            if ($activeShipments->isNotEmpty()) {
-                $unshipped = $this->handover->releasable($order, $activeShipments, $staleShipments);
-
-                if ($unshipped->isNotEmpty()) {
-                    $releaseScope = $unshipped->count() === $activeShipments->count() ? null : $unshipped;
-                    $this->releaseStock->handle($order->refresh(), $releaseScope);
-                    $this->cancelUnshippedLocalShipments($unshipped);
-                }
-            } elseif ($staleShipments->isNotEmpty() && ! $this->handover->movedShippingExists($order, $staleShipments)) {
-                $this->releaseStock->handle($order->refresh());
-            }
 
             return $order->refresh();
         });

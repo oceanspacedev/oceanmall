@@ -13,6 +13,7 @@ use App\Models\OrderNote;
 use App\Models\OrderShipment;
 use App\Shipping\Contracts\CancelsShipments;
 use App\Shipping\ParcelHandover;
+use App\Shipping\ReservedUnits;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use App\Support\OrderRefunds;
@@ -91,8 +92,9 @@ final readonly class CancelShipmentsOnOrderCancelled
 
     /**
      * The provider refused, was too busy, or has not confirmed yet: the
-     * parcel's units stay out of stock until it does. A parcel the provider
-     * cancelled after its courier collected it gives nothing back at all.
+     * parcel's units stay out of stock until it does. A parcel cancelled
+     * after its courier collected it, or without a record of whether one
+     * had (an older release), gives nothing back by itself: staff look.
      *
      * @param  list<int>  $asked  parcels whose driver was asked to cancel
      */
@@ -104,15 +106,14 @@ final readonly class CancelShipmentsOnOrderCancelled
             return;
         }
 
-        $parcels = OrderShipment::query()->with('inventory')->where('order_id', $order->id)->get();
+        $parcels = OrderShipment::query()->with(['inventory', 'lines'])->where('order_id', $order->id)->get();
         $live = ParcelHandover::live($parcels);
+        $held = ReservedUnits::heldBy($parcels);
 
         foreach ($parcels as $parcel) {
-            if (! in_array((int) $parcel->id, $asked, true) && ! ParcelHandover::cancelledAfterPickup($parcel)) {
-                continue;
-            }
-
-            if (ReleaseOrderShipmentStock::released($order, $parcel)) {
+            if (! isset($held[(int) $parcel->id])
+                || (! in_array((int) $parcel->id, $asked, true) && $live->contains('id', $parcel->id))
+                || ReleaseOrderShipmentStock::released($order, $parcel)) {
                 continue;
             }
 

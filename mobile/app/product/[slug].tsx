@@ -85,6 +85,7 @@ export default function ProductScreen() {
   const [loadError, setLoadError] = useState<{ message: string; missing: boolean } | null>(null);
   const [busy, setBusy] = useState<'cart' | 'buy' | null>(null);
   const adding = useRef(false);
+  const addedAt = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   // Measured from an unclamped copy of the description: font scale decides the line count.
@@ -207,11 +208,13 @@ export default function ProductScreen() {
   }, [product, variantId]);
 
   async function addToCart(next: 'stay' | 'checkout', toastOffset?: number) {
-    // The ref stops the second tap of a double tap, which lands before `busy` renders.
-    if (!product || adding.current) {
+    // The second tap of a double tap lands before `busy` renders, or after the server answered
+    // (150 ms on a fast line): it adds nothing. As on the website, 600 ms later is a new tap.
+    if (!product || adding.current || Date.now() - addedAt.current < 600) {
       return;
     }
     adding.current = true;
+    addedAt.current = Date.now();
     setBusy(next === 'checkout' ? 'buy' : 'cart');
     setError(null);
     try {

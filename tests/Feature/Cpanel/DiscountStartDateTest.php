@@ -7,6 +7,8 @@ namespace Tests\Feature\Cpanel;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Livewire\Component;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Shopper\Core\Enum\DiscountApplyTo;
 use Shopper\Core\Enum\DiscountEligibility;
@@ -15,7 +17,7 @@ use Shopper\Core\Enum\DiscountType;
 use Shopper\Core\Models\Discount;
 use Tests\TestCase;
 
-/** Staff can edit or switch off a running discount; a new one still cannot start in the past. */
+/** Staff can edit or switch off a running discount; a new one starts today at the earliest. */
 final class DiscountStartDateTest extends TestCase
 {
     use RefreshDatabase;
@@ -63,9 +65,25 @@ final class DiscountStartDateTest extends TestCase
         $this->assertSame('2026-12-01 09:00:00', $discount->refresh()->start_at->format('Y-m-d H:i:s'));
     }
 
-    public function test_a_new_discount_still_cannot_start_in_the_past(): void
+    public function test_a_new_discount_cannot_start_before_today(): void
     {
-        Livewire::actingAs($this->admin())
+        $this->newDiscount('2026-12-24 09:00:00')->call('store')->assertHasErrors(['data.start_at']);
+
+        $this->assertDatabaseMissing(Discount::class, ['code' => 'BARU10']);
+    }
+
+    /** The calendar fills in 00:00 for a day picked, which is past by the time staff pick today. */
+    public function test_a_new_discount_can_start_today(): void
+    {
+        $this->newDiscount('2026-12-25 00:00:00')->call('store')->assertHasNoErrors();
+
+        $this->assertDatabaseHas(Discount::class, ['code' => 'BARU10', 'start_at' => '2026-12-25 00:00:00']);
+    }
+
+    /** @return Testable<Component> */
+    private function newDiscount(string $startAt): Testable
+    {
+        return Livewire::actingAs($this->admin())
             ->test('shopper-slide-overs.discount-form')
             ->set('data.code', 'BARU10')
             ->set('data.type', DiscountType::Percentage->value)
@@ -73,11 +91,7 @@ final class DiscountStartDateTest extends TestCase
             ->set('data.apply_to', DiscountApplyTo::Order->value)
             ->set('data.eligibility', DiscountEligibility::Everyone->value)
             ->set('data.min_required', DiscountRequirement::None->value)
-            ->set('data.start_at', '2026-12-24 09:00:00')
-            ->call('store')
-            ->assertHasErrors(['data.start_at']);
-
-        $this->assertDatabaseMissing(Discount::class, ['code' => 'BARU10']);
+            ->set('data.start_at', $startAt);
     }
 
     private function runningDiscount(): Discount

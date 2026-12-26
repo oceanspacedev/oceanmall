@@ -169,3 +169,28 @@
     background-color: #f9fafb;
     border-color: rgba(255, 255, 255, 0.18);
 }
+
+/* Filament puts the days in week rows; Shopper's stylesheet still lays out the calendar of the release before that. */
+.fi-fo-date-time-picker .fi-fo-date-time-picker-calendar {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.fi-fo-date-time-picker .fi-fo-date-time-picker-calendar-week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(1.75rem, 1fr));
+    gap: 0.25rem;
+}
+
+.fi-fo-date-time-picker .fi-fo-date-time-picker-calendar-header {
+    margin-bottom: 0.25rem;
+}
+
+.fi-fo-date-time-picker .fi-fo-date-time-picker-calendar-description {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

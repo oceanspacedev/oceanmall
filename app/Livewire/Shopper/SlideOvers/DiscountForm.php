@@ -153,11 +153,12 @@ class DiscountForm extends ShopperDiscountForm
         return $zone->currency_code ?? shopper_currency();
     }
 
+    /** Today counts from midnight: that is the time the picker fills in when staff pick today. */
     private function earliestStart(): string
     {
-        $now = now();
+        $today = today();
         $saved = $this->discount->exists ? $this->discount->start_at : null;
 
-        return ($saved !== null && $saved->lessThan($now) ? $saved : $now)->format('Y-m-d H:i:s');
+        return ($saved !== null && $saved->lessThan($today) ? $saved : $today)->format('Y-m-d H:i:s');
     }
 }

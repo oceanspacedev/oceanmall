@@ -163,6 +163,11 @@ return [
         'phone_number' => [
             'regex' => 'Isi nomor telepon Indonesia yang aktif, contoh 081234567890.',
         ],
+        'transfer_amount' => [
+            'integer' => 'Isi nominal transfer dengan angka saja, tanpa titik atau koma.',
+            'min' => 'Isi nominal transfer yang kamu kirim.',
+            'max' => 'Nominal transfer terlalu besar. Periksa lagi jumlah yang kamu transfer.',
+        ],
     ],
 
     /*
@@ -191,5 +196,6 @@ return [
         'evidence' => 'bukti retur',
         'evidence.*' => 'bukti retur',
         'proof' => 'bukti transfer',
+        'transfer_amount' => 'nominal transfer',
     ],
 ];

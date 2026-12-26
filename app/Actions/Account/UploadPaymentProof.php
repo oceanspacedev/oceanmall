@@ -22,6 +22,13 @@ final class UploadPaymentProof
 {
     public const int MAX_PENDING_PER_ORDER = 5;
 
+    /**
+     * The most order_payment_proofs.transfer_amount holds on every database
+     * (a signed integer on PostgreSQL): more is a typo, never a transfer,
+     * and the insert would fail. A larger overpayment is no case to serve.
+     */
+    public const int MAX_TRANSFER_AMOUNT = 2_147_483_647;
+
     public function canUpload(Order $order): bool
     {
         if (! OrderPaymentType::isManualBankTransfer($order)) {

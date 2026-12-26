@@ -261,6 +261,7 @@ const proofSenderBank = ref('');
 const proofAmount = ref<number | ''>(props.order.price_amount);
 const uploadingProof = ref(false);
 const proofError = ref<string | null>(null);
+const proofAmountError = ref<string | null>(null);
 
 const showReturnForm = ref(false);
 const returnReason = ref('Barang rusak / cacat');
@@ -549,6 +550,7 @@ function submitPaymentProof(): void {
 
     uploadingProof.value = true;
     proofError.value = null;
+    proofAmountError.value = null;
     router.post(
         `/account/orders/${props.order.public_id}/payment-proof`,
         {
@@ -564,8 +566,12 @@ function submitPaymentProof(): void {
                 proofFile.value = null;
             },
             onError: (errors) => {
+                proofAmountError.value = errors.transfer_amount ?? null;
                 proofError.value =
-                    errors.proof ?? 'Gagal mengunggah bukti transfer.';
+                    errors.proof ??
+                    (errors.transfer_amount
+                        ? null
+                        : 'Gagal mengunggah bukti transfer.');
             },
             onFinish: () => {
                 uploadingProof.value = false;
@@ -961,7 +967,14 @@ function submitReturn(): void {
                             v-model.number="proofAmount"
                             type="number"
                             class="h-11 tabular-nums"
+                            :aria-invalid="proofAmountError ? true : undefined"
                         />
+                        <p
+                            v-if="proofAmountError"
+                            class="text-sm text-destructive"
+                        >
+                            {{ proofAmountError }}
+                        </p>
                     </div>
                     <div class="flex min-w-0 flex-col gap-2">
                         <Label for="proof_file">File bukti transfer</Label>

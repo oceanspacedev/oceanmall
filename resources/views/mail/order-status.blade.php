@@ -56,7 +56,7 @@ Bayar sebelum **{{ $payment['deadline'] }}**. Lewat dari itu, pesanan dibatalkan
 @endif
 @if ($address)
 **Alamat pengiriman**<br>
-{!! implode('<br>', array_map('e', $address)) !!}
+{!! implode("<br>\n", array_map('e', $address)) !!}
 
 @endif
 <x-mail::button :url="$url">

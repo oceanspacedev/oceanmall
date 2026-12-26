@@ -1208,7 +1208,7 @@ function submitReturn(): void {
                     <li
                         v-for="item in order.items"
                         :key="item.id"
-                        class="flex gap-3 py-3 first:pt-0 last:pb-0"
+                        class="flex flex-wrap gap-3 py-3 first:pt-0 last:pb-0"
                     >
                         <div
                             class="size-16 shrink-0 overflow-hidden rounded-md bg-muted"
@@ -1221,7 +1221,7 @@ function submitReturn(): void {
                                 class="size-full object-cover object-center"
                             />
                         </div>
-                        <div class="min-w-0 flex-1">
+                        <div class="min-w-0 grow basis-28">
                             <Link
                                 v-if="itemProductSlug(item)"
                                 :href="
@@ -1324,8 +1324,10 @@ function submitReturn(): void {
                     </a>
                 </CardHeader>
                 <CardContent>
-                    <dl class="flex flex-col gap-2 text-sm tabular-nums">
-                        <div class="flex justify-between gap-3">
+                    <dl
+                        class="flex flex-col gap-2 text-sm tabular-nums [&_dt]:grow [&_dt]:basis-28"
+                    >
+                        <div class="flex flex-wrap justify-between gap-x-3">
                             <dt class="text-muted-foreground">Produk</dt>
                             <dd class="text-foreground">
                                 {{
@@ -1333,7 +1335,7 @@ function submitReturn(): void {
                                 }}
                             </dd>
                         </div>
-                        <div class="flex justify-between gap-3">
+                        <div class="flex flex-wrap justify-between gap-x-3">
                             <dt class="text-muted-foreground">
                                 Ongkir
                                 <span
@@ -1356,7 +1358,7 @@ function submitReturn(): void {
                         </div>
                         <div
                             v-if="(summary?.discount ?? 0) > 0"
-                            class="flex justify-between gap-3"
+                            class="flex flex-wrap justify-between gap-x-3"
                         >
                             <dt class="text-muted-foreground">Diskon kupon</dt>
                             <dd class="text-om-sale-text">
@@ -1370,7 +1372,7 @@ function submitReturn(): void {
                         </div>
                         <div
                             v-if="(order.tax_amount ?? 0) > 0"
-                            class="flex justify-between gap-3"
+                            class="flex flex-wrap justify-between gap-x-3"
                         >
                             <dt class="text-muted-foreground">
                                 {{
@@ -1389,7 +1391,7 @@ function submitReturn(): void {
                             </dd>
                         </div>
                         <div
-                            class="mt-1 flex justify-between gap-3 border-t border-border pt-3"
+                            class="mt-1 flex flex-wrap justify-between gap-x-3 border-t border-border pt-3"
                         >
                             <dt class="font-medium text-foreground">Total</dt>
                             <dd class="font-semibold text-foreground">
@@ -1403,7 +1405,7 @@ function submitReturn(): void {
                         </div>
                         <!-- Money sent back comes after what was paid: the lines above add up to the total. -->
                         <template v-if="(refundedTotal ?? 0) > 0">
-                            <div class="flex justify-between gap-3">
+                            <div class="flex flex-wrap justify-between gap-x-3">
                                 <dt class="text-muted-foreground">
                                     Sudah dikembalikan
                                 </dt>
@@ -1418,7 +1420,7 @@ function submitReturn(): void {
                             </div>
                             <div
                                 v-if="paidAfterRefund !== null"
-                                class="flex justify-between gap-3"
+                                class="flex flex-wrap justify-between gap-x-3"
                             >
                                 <dt class="text-muted-foreground">
                                     Dibayar setelah dikembalikan
@@ -1485,8 +1487,10 @@ function submitReturn(): void {
                             </p>
                         </div>
 
-                        <dl class="flex flex-col gap-2 text-sm">
-                            <div class="flex justify-between gap-3">
+                        <dl
+                            class="flex flex-col gap-2 text-sm [&_dt]:grow [&_dt]:basis-28"
+                        >
+                            <div class="flex flex-wrap justify-between gap-x-3">
                                 <dt class="text-muted-foreground">
                                     Nomor resi
                                 </dt>
@@ -1506,7 +1510,7 @@ function submitReturn(): void {
                                     shipment.tracking_number &&
                                     shipment.awb !== shipment.tracking_number
                                 "
-                                class="flex justify-between gap-3"
+                                class="flex flex-wrap justify-between gap-x-3"
                             >
                                 <dt class="text-muted-foreground">AWB</dt>
                                 <dd
@@ -1517,7 +1521,7 @@ function submitReturn(): void {
                             </div>
                             <div
                                 v-if="parcelsAddUp"
-                                class="flex justify-between gap-3"
+                                class="flex flex-wrap justify-between gap-x-3"
                             >
                                 <dt class="text-muted-foreground">
                                     Biaya ongkir

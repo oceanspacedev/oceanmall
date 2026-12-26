@@ -307,9 +307,7 @@ function confirmClear(): void {
             </Card>
 
             <aside class="mt-6 lg:col-span-5 lg:mt-0">
-                <Card
-                    class="gap-4 p-4 shadow-none sm:p-5 lg:sticky lg:top-6"
-                >
+                <Card class="gap-4 p-4 shadow-none sm:p-5 lg:sticky lg:top-6">
                     <CardHeader class="p-0">
                         <CardTitle class="text-base font-semibold"
                             >Ringkasan</CardTitle
@@ -321,9 +319,11 @@ function confirmClear(): void {
                             :coupon-code="couponCode"
                             :discount-total="cartContext?.discountTotal"
                         />
-                        <dl class="flex flex-col gap-2 text-sm">
+                        <dl
+                            class="flex flex-col gap-2 text-sm [&_dt]:grow [&_dt]:basis-28"
+                        >
                             <div
-                                class="flex justify-between gap-4 text-muted-foreground"
+                                class="flex flex-wrap justify-between gap-x-4 text-muted-foreground"
                             >
                                 <dt>Subtotal {{ taxLabel }}</dt>
                                 <dd class="text-foreground tabular-nums">
@@ -339,7 +339,7 @@ function confirmClear(): void {
                                 v-if="
                                     cartContext && cartContext.discountTotal > 0
                                 "
-                                class="flex justify-between gap-4 text-muted-foreground"
+                                class="flex flex-wrap justify-between gap-x-4 text-muted-foreground"
                             >
                                 <dt>Diskon</dt>
                                 <dd class="text-om-success tabular-nums">
@@ -352,7 +352,7 @@ function confirmClear(): void {
                                 </dd>
                             </div>
                             <div
-                                class="flex justify-between gap-4 text-muted-foreground"
+                                class="flex flex-wrap justify-between gap-x-4 text-muted-foreground"
                             >
                                 <dt>Ongkir</dt>
                                 <dd>Di checkout</dd>
@@ -425,7 +425,9 @@ function confirmClear(): void {
     >
         <Container class="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div class="flex-auto">
-                <p class="text-xs text-muted-foreground">Total {{ taxLabel }}</p>
+                <p class="text-xs text-muted-foreground">
+                    Total {{ taxLabel }}
+                </p>
                 <p class="text-base font-semibold text-foreground tabular-nums">
                     {{ formatMoney(totalAmount, currency) }}
                 </p>

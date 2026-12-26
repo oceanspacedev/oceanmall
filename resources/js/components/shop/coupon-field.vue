@@ -96,14 +96,17 @@ function removeCoupon(): void {
         </Alert>
 
         <template v-else>
-            <form class="flex items-center gap-2" @submit.prevent="applyCoupon">
+            <form
+                class="flex flex-wrap items-center gap-2"
+                @submit.prevent="applyCoupon"
+            >
                 <Input
                     id="coupon-code"
                     v-model="form.code"
                     type="text"
                     name="code"
                     autocomplete="off"
-                    class="h-11 min-w-0 flex-1"
+                    class="h-11 min-w-0 grow basis-28"
                     :aria-invalid="Boolean(codeError) || undefined"
                 />
                 <Button

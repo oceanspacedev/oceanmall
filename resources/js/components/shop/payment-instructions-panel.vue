@@ -422,7 +422,10 @@ const copyButtonClass = 'w-28 max-w-full';
                                 class="w-5 shrink-0 text-muted-foreground tabular-nums"
                                 >{{ index + 1 }}.</span
                             >
-                            <span class="text-foreground">{{ step }}</span>
+                            <span
+                                class="min-w-0 wrap-anywhere text-foreground"
+                                >{{ step }}</span
+                            >
                         </li>
                     </ol>
                 </li>

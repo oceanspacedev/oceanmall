@@ -1596,7 +1596,9 @@ const steps = [
                                     "
                                     class="items-center"
                                 >
-                                    <div class="flex items-center gap-3">
+                                    <div
+                                        class="flex flex-wrap items-center gap-3"
+                                    >
                                         <div
                                             class="flex h-10 w-16 shrink-0 items-center justify-center rounded-md border border-border bg-white p-1"
                                         >
@@ -1617,7 +1619,7 @@ const steps = [
                                                 aria-hidden="true"
                                             />
                                         </div>
-                                        <div class="min-w-0 flex-1">
+                                        <div class="min-w-0 grow basis-28">
                                             <span
                                                 class="block text-sm font-medium text-foreground"
                                                 >{{ method.title }}</span
@@ -1662,7 +1664,7 @@ const steps = [
                             >
                                 <div class="flex flex-col gap-1">
                                     <div
-                                        class="flex items-center justify-between gap-4"
+                                        class="flex flex-wrap items-center justify-between gap-x-4"
                                     >
                                         <h3
                                             class="text-sm font-medium text-foreground"
@@ -1714,7 +1716,7 @@ const steps = [
 
                                 <div class="flex flex-col gap-1">
                                     <div
-                                        class="flex items-center justify-between gap-4"
+                                        class="flex flex-wrap items-center justify-between gap-x-4"
                                     >
                                         <h3
                                             class="text-sm font-medium text-foreground"
@@ -1736,9 +1738,11 @@ const steps = [
                                             rate, index
                                         ) in confirmation.shipping"
                                         :key="index"
-                                        class="flex items-center justify-between gap-4"
+                                        class="flex flex-wrap items-center justify-between gap-x-4"
                                     >
-                                        <span class="min-w-0 text-foreground">
+                                        <span
+                                            class="min-w-0 grow basis-28 text-foreground"
+                                        >
                                             <span
                                                 ><template
                                                     v-if="
@@ -1876,7 +1880,7 @@ const steps = [
                             <li
                                 v-for="line in cart.lines"
                                 :key="line.id"
-                                class="flex gap-3 py-3 first:pt-0"
+                                class="flex flex-wrap gap-3 py-3 first:pt-0"
                             >
                                 <div
                                     class="size-12 shrink-0 overflow-hidden rounded-md bg-muted"
@@ -1888,7 +1892,9 @@ const steps = [
                                         class="size-full object-cover"
                                     />
                                 </div>
-                                <div class="flex min-w-0 flex-1 flex-col gap-1">
+                                <div
+                                    class="flex min-w-0 grow basis-28 flex-col gap-1"
+                                >
                                     <p
                                         class="text-sm font-medium break-words text-foreground"
                                     >
@@ -1928,8 +1934,10 @@ const steps = [
                             />
                         </div>
 
-                        <dl class="flex flex-col gap-2 text-sm">
-                            <div class="flex justify-between gap-4">
+                        <dl
+                            class="flex flex-col gap-2 text-sm [&_dt]:grow [&_dt]:basis-28"
+                        >
+                            <div class="flex flex-wrap justify-between gap-x-4">
                                 <dt class="text-muted-foreground">Pajak</dt>
                                 <dd class="text-foreground tabular-nums">
                                     {{
@@ -1941,7 +1949,7 @@ const steps = [
                                 </dd>
                             </div>
 
-                            <div class="flex justify-between gap-4">
+                            <div class="flex flex-wrap justify-between gap-x-4">
                                 <dt class="text-muted-foreground">Ongkir</dt>
                                 <dd
                                     class="text-right text-foreground tabular-nums"
@@ -1978,7 +1986,7 @@ const steps = [
                                 v-if="
                                     cartContext && cartContext.discountTotal > 0
                                 "
-                                class="flex justify-between gap-4"
+                                class="flex flex-wrap justify-between gap-x-4"
                             >
                                 <dt class="text-muted-foreground">Diskon</dt>
                                 <dd class="text-om-success tabular-nums">

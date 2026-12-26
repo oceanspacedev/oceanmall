@@ -385,7 +385,11 @@ function OrderCard({ order, onOpen }: { order: OrderSummary; onOpen: () => void 
       className="mt-2 bg-white p-4 active:bg-accent">
       <View className="flex-row items-start gap-3">
         <View className="min-w-0 flex-1">
-          <Text numberOfLines={2} className="font-medium text-sm">
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.5}
+            className="font-medium text-sm">
             {order.number}
           </Text>
           <Text className="mt-1 text-xs text-muted-foreground">{formatDate(order.created_at)}</Text>

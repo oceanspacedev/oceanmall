@@ -299,14 +299,9 @@ export default function RegisterScreen() {
           keyboardType="phone-pad"
           autoComplete="tel"
           placeholder="0812 3456 7890"
-          // The iOS phone pad has no return key, so only Android chains onward from here.
-          {...(Platform.OS === 'android'
-            ? {
-                returnKeyType: 'next' as const,
-                submitBehavior: 'submit' as const,
-                onSubmitEditing: () => refs.password.current?.focus(),
-              }
-            : null)}
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => refs.password.current?.focus()}
         />
         <View className="gap-2">
           <PasswordField

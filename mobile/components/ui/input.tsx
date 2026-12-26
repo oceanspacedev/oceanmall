@@ -24,6 +24,8 @@ function Input({ className, invalid = false, onFocus, onBlur, ...props }: InputP
       cursorColor={COLORS.navy}
       // TextInput does not go through <Text>, so cap the system font scale here.
       maxFontSizeMultiplier={1.3}
+      // The iOS number pads have no return key: this label puts one in a bar above the pad.
+      inputAccessoryViewButtonLabel={props.returnKeyType === 'next' ? 'Berikutnya' : 'Selesai'}
       aria-invalid={invalid || undefined}
       onFocus={(event) => {
         setFocused(true);

@@ -264,7 +264,7 @@ export const STATUS_LABELS: Record<string, string> = {
   cancelled: 'Dibatalkan',
   canceled: 'Dibatalkan',
   failed: 'Gagal',
-  refunded: 'Dikembalikan',
+  refunded: 'Dana dikembalikan',
   partially_paid: 'Sebagian dibayar',
   voided: 'Dibatalkan',
   returned: 'Dikembalikan',

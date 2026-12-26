@@ -476,7 +476,8 @@ export default function OrderScreen() {
     const orderNumber = order.number;
     confirmAlert(
       'Batalkan pesanan?',
-      'Pesanan ini tidak bisa dilanjutkan lagi. Kupon yang dipakai bisa kamu pakai lagi.' +
+      'Pesanan ini tidak bisa dilanjutkan lagi.' +
+        ((order.breakdown?.discount ?? 0) > 0 ? ' Kupon yang dipakai bisa kamu pakai lagi.' : '') +
         (order.payment_action?.kind === 'instructions' || order.payment_action?.kind === 'qr'
           ? ' Setelah dibatalkan, jangan bayar lagi VA atau QR pesanan ini.'
           : ''),
@@ -1251,7 +1252,7 @@ export default function OrderScreen() {
                 ) : null}
                 {order.breakdown.tax > 0 ? (
                   <SummaryRow
-                    label={order.breakdown.tax_inclusive ? 'PPN (termasuk)' : 'Pajak'}
+                    label={order.breakdown.tax_inclusive ? 'Pajak (termasuk PPN)' : 'Pajak'}
                     value={formatMoney(order.breakdown.tax, order.currency)}
                   />
                 ) : null}

@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import {
   PIN_POINT_REGEX,
   cartNotice,
+  courierLabel,
   courierSelection,
   deliveryReview,
   destinationResultScrollTarget,
@@ -739,5 +740,20 @@ describe('checkout-helpers: delivery review next to the order button', () => {
 
   it('shows nothing before an address is stored', () => {
     assert.equal(deliveryReview({ shipping_address: null, shipping_option: null }), null);
+  });
+});
+
+describe('courierLabel', () => {
+  it('names the courier as the web checkout does', () => {
+    assert.equal(
+      courierLabel({ carrier_name: 'J&T Express', service_name: 'EZ' }),
+      'J&T Express - EZ'
+    );
+    assert.equal(courierLabel({ carrier_name: 'SPX', service_name: 'SPXSTD' }), 'SPX - SPXSTD');
+    assert.equal(
+      courierLabel({ carrier_name: 'SiCepat', service_name: 'SiCepat REG' }),
+      'SiCepat REG'
+    );
+    assert.equal(courierLabel(null), null);
   });
 });

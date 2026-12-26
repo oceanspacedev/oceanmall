@@ -274,9 +274,12 @@ export default function SearchScreen() {
       });
   }, []);
 
-  useEffect(() => {
-    void getRecentSearches().then(setRecent);
-  }, []);
+  // Each time the tab opens: signing out on another tab forgets them.
+  useFocusEffect(
+    useCallback(() => {
+      void getRecentSearches().then(setRecent);
+    }, [])
+  );
 
   useEffect(() => {
     if (!offline) {

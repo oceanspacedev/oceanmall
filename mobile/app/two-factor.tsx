@@ -24,12 +24,13 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDate } from '@/lib/format';
+import { useShowFormEnd } from '@/lib/keyboard';
 import { COLORS } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import * as Clipboard from 'expo-clipboard';
 import { Check, Copy, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
-import { Keyboard, Linking, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Keyboard, Linking, View, type ScrollView } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
 /** Groups a Base32 setup key into readable 4-character blocks ("ABCD EFGH ..."). */
@@ -44,6 +45,8 @@ type PasswordAction = 'view-codes' | 'regen-codes' | 'disable' | 'cancel-pending
 
 export default function TwoFactorScreen() {
   const { user, refresh: refreshAuth } = useAuth();
+  const scrollRef = useRef<ScrollView>(null);
+  const showFormEnd = useShowFormEnd(scrollRef);
   const [status, setStatus] = useState<TwoFactorStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -262,7 +265,7 @@ export default function TwoFactorScreen() {
 
   return (
     <Screen title="Verifikasi dua langkah" surface>
-      <FormScroll>
+      <FormScroll ref={scrollRef}>
         {error ? <ErrorBanner message={error} className="mx-3 mb-0 mt-3" /> : null}
 
         {/* Setup flow: QR + manual key + 6-digit confirmation */}
@@ -327,6 +330,7 @@ export default function TwoFactorScreen() {
                 autoComplete="one-time-code"
                 textContentType="oneTimeCode"
                 placeholder="000000"
+                onFocus={showFormEnd}
                 returnKeyType="done"
                 onSubmitEditing={() => void handleConfirmSetup()}
                 style={{ fontVariant: ['tabular-nums'] }}

@@ -55,7 +55,7 @@ describe('the order summary puts refunds under the total', () => {
         );
 
         inOrder(summary, [
-            "'PPN (termasuk)'",
+            "'Pajak (termasuk PPN)'",
             'label="Total belanja"',
             'label="Sudah dikembalikan"',
             'label="Dibayar setelah dikembalikan"',

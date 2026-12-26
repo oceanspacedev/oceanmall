@@ -17,6 +17,7 @@ import {
   setPostOnboardingRoute,
 } from '@/lib/first-run';
 import { fetchWithTimeout, useNetwork } from '@/lib/network';
+import { clearRecentSearches } from '@/lib/recent-searches';
 import { deleteSecureItem, getSecureItem, setSecureItem } from '@/lib/storage';
 import * as SplashScreen from 'expo-splash-screen';
 import {
@@ -331,6 +332,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // The in-memory token is already cleared.
         }
         setUser(null);
+        void clearRecentSearches();
         if (token) {
           fetchWithTimeout(
             `${API_URL}/auth/logout`,
@@ -348,6 +350,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await api('/auth/me', { method: 'DELETE', body: JSON.stringify({ password }) });
         await applyToken(null);
         setUser(null);
+        void clearRecentSearches();
       },
       async refresh() {
         // Explicit refreshes (after a profile edit) always fetch fresh data.

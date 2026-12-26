@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Keyboard, Platform } from 'react-native';
+import { useCallback, useEffect, useState, type RefObject } from 'react';
+import { Keyboard, Platform, type ScrollView } from 'react-native';
 
 /**
  * Height of the open software keyboard in dp (0 when closed), Android only (always 0 on iOS).
@@ -29,4 +29,18 @@ export function useKeyboardHeight(): number {
   }, []);
 
   return height;
+}
+
+/** Long enough for the keyboard to open and the form to make room for it. */
+const KEYBOARD_OPENS_MS = 350;
+
+/**
+ * `onFocus` for the last field of a form: brings the message and the button under it above the
+ * keyboard. The scroll view itself only keeps the field in sight, and the bar over the iOS number
+ * pads lets a button shine through that it does not let anyone press.
+ */
+export function useShowFormEnd(scrollRef: RefObject<ScrollView | null>): () => void {
+  return useCallback(() => {
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), KEYBOARD_OPENS_MS);
+  }, [scrollRef]);
 }

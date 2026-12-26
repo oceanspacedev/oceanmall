@@ -314,7 +314,14 @@ export function paymentSelectionAfter(
   return kept != null && next.payment_methods.some((method) => method.id === kept) ? kept : null;
 }
 
-function courierLabel(
+const words = (text: string): string =>
+  ` ${text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `;
+
+/** "J&T Express - EZ", as `courierTitle()` in resources/js/lib/courier.ts writes it on web. */
+export function courierLabel(
   rate:
     | { carrier_name?: string | null; carrier_code?: string | null; service_name?: string | null }
     | null
@@ -322,7 +329,7 @@ function courierLabel(
 ): string | null {
   const carrier = rate?.carrier_name || rate?.carrier_code?.toUpperCase() || '';
   const service = rate?.service_name ?? '';
-  if (!carrier || service.toLowerCase().includes(carrier.toLowerCase())) {
+  if (!carrier || words(service).includes(words(carrier))) {
     return service || carrier || null;
   }
 

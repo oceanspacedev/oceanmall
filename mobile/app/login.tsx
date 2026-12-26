@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { ApiError, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useShowFormEnd } from '@/lib/keyboard';
 import { DEFAULT_AUTH_REDIRECT, authContext, leaveAuth, safeInternalPath } from '@/lib/redirect';
 import { Link, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -28,6 +29,7 @@ export default function LoginScreen() {
   const [needsCode, setNeedsCode] = useState(false);
   const [code, setCode] = useState('');
   const codeRef = useRef<TextInput>(null);
+  const showFormEnd = useShowFormEnd(scrollRef);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,6 +120,7 @@ export default function LoginScreen() {
             autoComplete="one-time-code"
             textContentType="oneTimeCode"
             hint="Kode dari aplikasi autentikator atau kode pemulihan"
+            onFocus={showFormEnd}
             returnKeyType="go"
             onSubmitEditing={() => void submit()}
           />

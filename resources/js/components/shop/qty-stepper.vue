@@ -27,20 +27,20 @@ const emit = defineEmits<{
 
 function dec(): void {
     if (props.disabled || props.modelValue <= props.min) {
-return;
-}
+        return;
+    }
 
     emit('update:modelValue', props.modelValue - 1);
 }
 
 function inc(): void {
     if (props.disabled) {
-return;
-}
+        return;
+    }
 
     if (props.max !== null && props.modelValue >= props.max) {
-return;
-}
+        return;
+    }
 
     emit('update:modelValue', props.modelValue + 1);
 }
@@ -83,7 +83,7 @@ function onBlur(event: Event): void {
     <div
         :class="
             cn(
-                'inline-flex items-center rounded-md border border-input bg-background',
+                'inline-flex max-w-full items-center rounded-md border border-input bg-background',
                 size === 'sm' ? 'h-8' : 'h-11',
                 $props.class,
             )
@@ -95,7 +95,7 @@ function onBlur(event: Event): void {
             type="button"
             variant="ghost"
             :size="size === 'sm' ? 'icon-sm' : 'icon'"
-            class="rounded-none"
+            class="min-w-0 shrink rounded-none"
             :disabled="disabled || modelValue <= min"
             aria-label="Kurangi"
             @click="dec"
@@ -109,7 +109,7 @@ function onBlur(event: Event): void {
             :max="max ?? undefined"
             :disabled="disabled"
             aria-label="Jumlah"
-            class="w-12 text-center font-medium text-foreground tabular-nums bg-transparent border-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            class="w-12 min-w-0 border-none bg-transparent text-center font-medium text-foreground tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             :class="size === 'sm' ? 'text-xs' : 'text-sm'"
             @input="onInput"
             @blur="onBlur"
@@ -118,7 +118,7 @@ function onBlur(event: Event): void {
             type="button"
             variant="ghost"
             :size="size === 'sm' ? 'icon-sm' : 'icon'"
-            class="rounded-none"
+            class="min-w-0 shrink rounded-none"
             :disabled="disabled || (max !== null && modelValue >= max)"
             aria-label="Tambah"
             @click="inc"

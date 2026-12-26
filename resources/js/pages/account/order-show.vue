@@ -246,6 +246,13 @@ const shippingPrice = computed(
             ? props.shipments.reduce((sum, s) => sum + s.cost, 0)
             : (props.order.shipping_option?.price ?? 0)),
 );
+// After staff split a parcel over two warehouses, what each now costs the store is not what the
+// buyer paid: two lines of Rp11.000 stood under one "Ongkir Rp11.000".
+const parcelsAddUp = computed(
+    () =>
+        props.shipments.reduce((sum, s) => sum + s.cost, 0) ===
+        shippingPrice.value,
+);
 const itemsTotal = computed(
     () =>
         props.summary?.subtotal ??
@@ -1304,7 +1311,9 @@ function submitReturn(): void {
             </Card>
 
             <Card class="lg:col-span-2">
-                <CardHeader class="flex items-center justify-between gap-3">
+                <CardHeader
+                    class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+                >
                     <CardTitle>Ringkasan pesanan</CardTitle>
                     <a
                         :href="`/account/orders/${order.public_id}/invoice?download=1`"
@@ -1506,7 +1515,10 @@ function submitReturn(): void {
                                     {{ shipment.awb }}
                                 </dd>
                             </div>
-                            <div class="flex justify-between gap-3">
+                            <div
+                                v-if="parcelsAddUp"
+                                class="flex justify-between gap-3"
+                            >
                                 <dt class="text-muted-foreground">
                                     Biaya ongkir
                                 </dt>

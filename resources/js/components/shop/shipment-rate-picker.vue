@@ -5,6 +5,7 @@ import SelectableCard from '@/components/shop/selectable-card.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { RadioGroup } from '@/components/ui/radio-group';
+import { courierDetail, courierTitle } from '@/lib/courier';
 import { formatMoney } from '@/lib/format';
 import type { DeliveryOption } from '@/types/shop';
 
@@ -37,8 +38,8 @@ const selected = computed<Record<number | string, string>>(
 
 function selectRate(inventoryId: number, serviceCode: unknown): void {
     if (typeof serviceCode !== 'string' || serviceCode === '') {
-return;
-}
+        return;
+    }
 
     emit('update:modelValue', {
         ...selected.value,
@@ -61,16 +62,16 @@ const totalShipping = computed<number>(() => {
         const code = selected.value[pkg.inventory_id];
 
         if (!code) {
-continue;
-}
+            continue;
+        }
 
         const opt = optionsFor(pkg.inventory_id).find(
             (o) => String(o.service_code) === String(code),
         );
 
         if (opt) {
-sum += opt.amount;
-}
+            sum += opt.amount;
+        }
     }
 
     return sum;
@@ -81,16 +82,16 @@ const totalCurrency = computed<string>(() => {
         const code = selected.value[pkg.inventory_id];
 
         if (!code) {
-continue;
-}
+            continue;
+        }
 
         const opt = optionsFor(pkg.inventory_id).find(
             (o) => String(o.service_code) === String(code),
         );
 
         if (opt?.currency) {
-return opt.currency;
-}
+            return opt.currency;
+        }
     }
 
     return 'IDR';
@@ -99,39 +100,6 @@ return opt.currency;
 const allSelected = computed<boolean>(() =>
     props.packages.every((pkg) => Boolean(selected.value[pkg.inventory_id])),
 );
-
-function formatCourierTitle(option: DeliveryOption): string {
-    const carrier =
-        option.carrier_name ||
-        (option.carrier_code ? option.carrier_code.toUpperCase() : '');
-
-    if (!carrier) {
-return option.service_name;
-}
-
-    if (option.service_name.toLowerCase().includes(carrier.toLowerCase())) {
-        return option.service_name;
-    }
-
-    return `${carrier} - ${option.service_name}`;
-}
-
-// The line under the courier's name: what the service is and how long it takes,
-// without a description that only repeats the service name ("Layanan SPXSTD").
-function courierDetail(option: DeliveryOption): string {
-    const description = (option.description ?? '').trim();
-    const named = description.replace(/^layanan\s+/i, '').toLowerCase();
-    const repeats =
-        named === option.service_name.toLowerCase() ||
-        formatCourierTitle(option).toLowerCase().includes(named);
-
-    return [
-        option.estimated_days ? `Estimasi ${option.estimated_days} hari` : '',
-        repeats ? '' : description,
-    ]
-        .filter(Boolean)
-        .join(' · ');
-}
 
 function rateCodStatus(option: DeliveryOption): boolean | null {
     if (!props.codOffered) {
@@ -169,7 +137,10 @@ function rateCodStatus(option: DeliveryOption): boolean | null {
                 Paket {{ pkgIndex + 1 }} · {{ pkg.inventory_name }}
             </h3>
 
-            <Alert v-if="!optionsFor(pkg.inventory_id).length" variant="warning">
+            <Alert
+                v-if="!optionsFor(pkg.inventory_id).length"
+                variant="warning"
+            >
                 <AlertDescription class="text-sm text-current">
                     {{
                         emptyHint ||
@@ -204,22 +175,30 @@ function rateCodStatus(option: DeliveryOption): boolean | null {
                                 class="max-h-full max-w-full object-contain"
                                 loading="lazy"
                             />
-                            <Truck v-else class="size-5 text-muted-foreground" />
+                            <Truck
+                                v-else
+                                class="size-5 text-muted-foreground"
+                            />
                         </div>
-                        <div class="flex min-w-0 flex-1 basis-40 flex-col gap-1">
+                        <div
+                            class="flex min-w-0 flex-1 basis-40 flex-col gap-1"
+                        >
                             <div
                                 class="flex flex-wrap items-baseline justify-between gap-x-3"
                             >
                                 <span
                                     class="min-w-0 text-sm font-medium break-words text-foreground"
                                 >
-                                    {{ formatCourierTitle(option) }}
+                                    {{ courierTitle(option) }}
                                 </span>
                                 <span
                                     class="shrink-0 text-sm font-semibold text-foreground tabular-nums"
                                 >
                                     {{
-                                        formatMoney(option.amount, option.currency)
+                                        formatMoney(
+                                            option.amount,
+                                            option.currency,
+                                        )
                                     }}
                                 </span>
                             </div>

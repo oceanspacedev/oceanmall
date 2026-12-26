@@ -163,7 +163,7 @@ watch(
 );
 
 // One size for every copy button, so the VA number and the amount line up.
-const copyButtonClass = 'w-28 shrink-0';
+const copyButtonClass = 'w-28 max-w-full';
 </script>
 
 <template>
@@ -191,7 +191,9 @@ const copyButtonClass = 'w-28 shrink-0';
 
         <template v-else-if="isVa && payment.virtual_account_number">
             <div class="flex flex-col gap-1">
-                <div class="flex items-center justify-between gap-3">
+                <div
+                    class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+                >
                     <p class="text-xs text-muted-foreground">
                         Nomor Virtual Account
                     </p>
@@ -339,7 +341,9 @@ const copyButtonClass = 'w-28 shrink-0';
         </Alert>
 
         <div class="om-receipt-total flex flex-col gap-1">
-            <div class="flex min-h-9 items-center justify-between gap-3">
+            <div
+                class="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1"
+            >
                 <p class="text-xs text-muted-foreground">Total pembayaran</p>
                 <Button
                     v-if="isVa && !expired"

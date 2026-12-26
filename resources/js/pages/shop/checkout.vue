@@ -29,6 +29,7 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { Separator } from '@/components/ui/separator';
 import { useShop } from '@/composables/useShop';
+import { courierDetail, courierTitle } from '@/lib/courier';
 import { formatMoney } from '@/lib/format';
 import { cart as cartRoute } from '@/routes/shop';
 import * as checkout from '@/routes/shop/checkout';
@@ -374,23 +375,6 @@ function rateSupportsCod(option: DeliveryOption | null | undefined): boolean {
 // step never offered.
 const storeOffersCod = computed(() => props.paymentOptions.some(isCodMethod));
 
-// The line under the courier's name: what the service is and how long it takes,
-// without a description that only repeats the service name ("Layanan SPXSTD").
-function courierDetail(option: DeliveryOption): string {
-    const description = (option.description ?? '').trim();
-    const named = description.replace(/^layanan\s+/i, '').toLowerCase();
-    const repeats =
-        named === option.service_name.toLowerCase() ||
-        formatCourierTitle(option).toLowerCase().includes(named);
-
-    return [
-        option.estimated_days ? `Estimasi ${option.estimated_days} hari` : '',
-        repeats ? '' : description,
-    ]
-        .filter(Boolean)
-        .join(' · ');
-}
-
 function rateCodStatus(option: DeliveryOption): boolean | null {
     if (!storeOffersCod.value) {
         return null;
@@ -413,22 +397,6 @@ function rateCodStatus(option: DeliveryOption): boolean | null {
     }
 
     return null;
-}
-
-function formatCourierTitle(option: DeliveryOption): string {
-    const carrier =
-        option.carrier_name ||
-        (option.carrier_code ? option.carrier_code.toUpperCase() : '');
-
-    if (!carrier) {
-        return option.service_name;
-    }
-
-    if (option.service_name.toLowerCase().includes(carrier.toLowerCase())) {
-        return option.service_name;
-    }
-
-    return `${carrier} - ${option.service_name}`;
 }
 
 function selectDestination(result: DestinationResult): void {
@@ -929,19 +897,6 @@ const confirmationRegion = computed<string>(() => {
         .join(', ');
 });
 
-function confirmationCourier(
-    rate: CheckoutConfirmation['shipping'][number],
-): string {
-    const carrier = rate.carrier_name ?? '';
-    const service = rate.service_name ?? '';
-
-    if (!carrier || service.toLowerCase().includes(carrier.toLowerCase())) {
-        return service || carrier;
-    }
-
-    return service ? `${carrier} - ${service}` : carrier;
-}
-
 function placeOrder(): void {
     // The server refuses the order when it would charge another total, or
     // ship to a checkout another tab or the app changed since this page.
@@ -951,7 +906,7 @@ function placeOrder(): void {
             expected_total: total.value,
             checkout_revision: props.checkoutRevision,
         }))
-        .post(checkout.placeOrder.url(), { preserveScroll: true });
+        .post(checkout.placeOrder.url(), { preserveScroll: 'errors' });
 }
 
 function lineImage(line: Cart['lines'][number]): string | null {
@@ -1098,8 +1053,12 @@ const steps = [
                                 </p>
                                 <p class="mt-1 text-xs text-muted-foreground">
                                     {{ address.street_address
-                                    }}<template v-if="address.street_address_plus"
-                                        >, {{ address.street_address_plus }}</template
+                                    }}<template
+                                        v-if="address.street_address_plus"
+                                        >,
+                                        {{
+                                            address.street_address_plus
+                                        }}</template
                                     >, {{ address.city }}
                                     {{ address.postal_code }}
                                 </p>
@@ -1349,6 +1308,7 @@ const steps = [
                                 <Button
                                     type="button"
                                     variant="outline"
+                                    class="h-auto min-h-9 max-w-full whitespace-normal"
                                     :disabled="locating"
                                     @click="useCurrentLocation"
                                 >
@@ -1532,12 +1492,12 @@ const steps = [
                                         class="flex min-w-0 flex-1 flex-col gap-1"
                                     >
                                         <div
-                                            class="flex items-baseline justify-between gap-3"
+                                            class="flex flex-wrap items-baseline justify-between gap-x-3"
                                         >
                                             <span
                                                 class="min-w-0 text-sm font-medium break-words text-foreground"
                                                 >{{
-                                                    formatCourierTitle(option)
+                                                    courierTitle(option)
                                                 }}</span
                                             >
                                             <span
@@ -1787,9 +1747,7 @@ const steps = [
                                                     "
                                                     >Paket
                                                     {{ index + 1 }}: </template
-                                                >{{
-                                                    confirmationCourier(rate)
-                                                }}</span
+                                                >{{ courierTitle(rate) }}</span
                                             >
                                         </span>
                                         <span
@@ -2034,7 +1992,7 @@ const steps = [
                             </div>
 
                             <div
-                                class="om-receipt-total mt-2 flex items-baseline justify-between gap-4"
+                                class="om-receipt-total mt-2 flex flex-wrap items-baseline justify-between gap-x-4"
                             >
                                 <dt class="font-medium text-foreground">
                                     Total {{ totalTaxLabel }}

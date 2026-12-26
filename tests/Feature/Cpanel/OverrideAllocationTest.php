@@ -18,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\TestWith;
 use Shopper\Core\Enum\OrderStatus;
@@ -259,7 +260,56 @@ final class OverrideAllocationTest extends TestCase
         $fixture = $this->shipmentFixture(['driver' => 'komerce']);
         // A reship takes goods in and gives none away.
         $fixture['targetShipment']->forceFill(['metadata' => ['reship_of_shipment_id' => 1]])->save();
-        $fixture[$unanswered]->forceFill(['metadata' => [...(array) $fixture[$unanswered]->metadata, 'booking_unanswered_at' => '2026-12-26T10:00:00+07:00']])->save();
+        $this->bookingUnanswered($fixture[$unanswered], '10:00');
+        $checked = 'Saya sudah cek dasbor penyedia pengiriman. Paket ini tidak terdaftar di sana:';
+
+        $form = $this->moveForm($fixture)
+            ->assertSee($checked)
+            ->assertSee($fixture[$unanswered]->inventory->name.', ')
+            ->assertSee(', dicoba 26 Des 2026 10:00')
+            ->call('applyOverride')
+            ->assertSet('overrideError', 'Layanan pengiriman tidak memberi jawaban pasti saat paket ini didaftarkan, jadi paketnya mungkin sudah terdaftar. Cek dasbor penyedia dulu, lalu centang bahwa paketnya tidak ada di sana.');
+        $this->assertSame(2, $fixture['sourceLine']->fresh()->qty);
+
+        $form->set('not_booked', [$fixture[$unanswered]->id.'@2026-12-26T10:00:00+07:00'])
+            ->call('applyOverride')
+            ->assertSet('overrideError', null)
+            ->assertSet('not_booked', [])
+            ->assertDontSee($checked);
+        $this->assertSame(1, $fixture['sourceLine']->fresh()->qty);
+        $this->assertFalse(ShipmentMetadata::bookingUnanswered($fixture[$unanswered]->fresh()), 'What stays in it may be booked again.');
+    }
+
+    /** Staff ticked what they had looked up, and a booking got no answer after that. */
+    #[TestWith(['targetShipment'])]
+    #[TestWith(['sourceShipment'])]
+    public function test_a_check_says_nothing_about_a_booking_tried_after_it(string $triedAfter): void
+    {
+        $fixture = $this->shipmentFixture(['driver' => 'komerce']);
+        $this->bookingUnanswered($fixture['sourceShipment'], '10:00');
+        $form = $this->moveForm($fixture)->set('not_booked', [$fixture['sourceShipment']->id.'@2026-12-26T10:00:00+07:00']);
+        $this->bookingUnanswered($fixture[$triedAfter], '10:05');
+
+        $form->call('applyOverride')->assertSee('mungkin sudah terdaftar')->assertSee(', dicoba 26 Des 2026 10:05');
+
+        $this->assertSame(2, $fixture['sourceLine']->fresh()->qty);
+        $this->assertTrue(ShipmentMetadata::bookingUnanswered($fixture['sourceShipment']->fresh()));
+        $this->assertTrue(ShipmentMetadata::bookingUnanswered($fixture[$triedAfter]->fresh()));
+    }
+
+    private function bookingUnanswered(OrderShipment $shipment, string $time): void
+    {
+        $shipment->forceFill(['metadata' => [...(array) $shipment->metadata, 'booking_unanswered_at' => "2026-12-26T{$time}:00+07:00"]])->save();
+    }
+
+    /**
+     * The move of one unit out of the source parcel, filled in and not sent.
+     *
+     * @param  array<string, mixed>  $fixture
+     * @return Testable<OrderAllocationOverride>
+     */
+    private function moveForm(array $fixture): Testable
+    {
         $this->app->instance(FetchDeliveryRates::class, $this->fakeRates([
             $fixture['fromInventory']->id => [$this->rate('jne', 'REG', 11000)],
             $fixture['toInventory']->id => [$this->rate('jnt', 'EZ', 15000)],
@@ -267,26 +317,13 @@ final class OverrideAllocationTest extends TestCase
         $admin = User::factory()->create();
         Role::query()->firstOrCreate(['name' => config('shopper.admin.roles.admin'), 'guard_name' => 'web']);
         $admin->assignRole(config('shopper.admin.roles.admin'));
-        $checked = 'Saya sudah cek dasbor penyedia pengiriman: paket ini tidak terdaftar di sana';
 
-        $form = Livewire::actingAs($admin)
+        return Livewire::actingAs($admin)
             ->test(OrderAllocationOverride::class, ['order' => $fixture['order']])
-            ->assertSee($checked)
             ->set('shipment_line_id', $fixture['sourceLine']->id)
             ->set('qty', 1)
             ->set('from_inventory_id', $fixture['fromInventory']->id)
-            ->set('to_inventory_id', $fixture['toInventory']->id)
-            ->call('applyOverride')
-            ->assertSet('overrideError', 'Layanan pengiriman tidak memberi jawaban pasti saat paket ini didaftarkan, jadi paketnya mungkin sudah terdaftar. Cek dasbor penyedia dulu, lalu centang bahwa paketnya tidak ada di sana.');
-        $this->assertSame(2, $fixture['sourceLine']->fresh()->qty);
-
-        $form->set('not_booked', true)
-            ->call('applyOverride')
-            ->assertSet('overrideError', null)
-            ->assertSet('not_booked', false)
-            ->assertDontSee($checked);
-        $this->assertSame(1, $fixture['sourceLine']->fresh()->qty);
-        $this->assertFalse(ShipmentMetadata::bookingUnanswered($fixture[$unanswered]->fresh()), 'What stays in it may be booked again.');
+            ->set('to_inventory_id', $fixture['toInventory']->id);
     }
 
     public function test_rejects_shipments_that_already_have_awb(): void
@@ -423,6 +460,22 @@ final class OverrideAllocationTest extends TestCase
                 ]],
             ])
             ->assertNoContent();
+    }
+
+    public function test_the_override_route_takes_the_bookings_staff_checked(): void
+    {
+        $this->configureShopperCpanel();
+        $fixture = $this->shipmentFixture(['driver' => 'komerce']);
+        $this->bookingUnanswered($fixture['sourceShipment'], '10:00');
+        $this->moveForm($fixture);
+        $route = route('shopper.orders.fulfillment.override-allocation', $fixture['order']);
+        $moves = [['shipment_line_id' => $fixture['sourceLine']->id, 'qty' => 1, 'from_inventory_id' => $fixture['fromInventory']->id, 'to_inventory_id' => $fixture['toInventory']->id]];
+
+        $this->postJson($route, ['moves' => $moves])->assertJsonValidationErrors('shipment');
+        $this->postJson($route, ['moves' => $moves, 'not_booked' => [$fixture['sourceShipment']->id.'@2026-12-26T09:55:00+07:00']])->assertJsonValidationErrors('shipment');
+        $this->postJson($route, ['moves' => $moves, 'not_booked' => [$fixture['sourceShipment']->id.'@2026-12-26T10:00:00+07:00']])->assertNoContent();
+
+        $this->assertSame(1, $fixture['sourceLine']->fresh()->qty);
     }
 
     public function test_override_route_records_the_reason_in_the_audit_row(): void

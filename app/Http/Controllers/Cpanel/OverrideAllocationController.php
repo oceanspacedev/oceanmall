@@ -28,7 +28,8 @@ final class OverrideAllocationController extends Controller
             'moves.*.from_inventory_id' => ['required', 'integer', 'exists:'.shopper_table('inventories').',id'],
             'moves.*.to_inventory_id' => ['required', 'integer', 'different:moves.*.from_inventory_id', 'exists:'.shopper_table('inventories').',id'],
             'reason' => ['nullable', 'string', 'max:255'],
-            'not_booked' => ['nullable', 'boolean'],
+            'not_booked' => ['nullable', 'array'],
+            'not_booked.*' => ['string'],
         ]);
 
         $actor = auth()->user();
@@ -37,7 +38,7 @@ final class OverrideAllocationController extends Controller
             throw ValidationException::withMessages(['user' => __('Authenticated admin user is required.')]);
         }
 
-        $overrideAllocation->handle($order, $payload['moves'], $actor, $payload['reason'] ?? null, (bool) ($payload['not_booked'] ?? false));
+        $overrideAllocation->handle($order, $payload['moves'], $actor, $payload['reason'] ?? null, array_values($payload['not_booked'] ?? []));
 
         if (request()->expectsJson() && ! request()->header('X-Inertia')) {
             return response()->noContent();

@@ -36,11 +36,11 @@ final class OverrideAllocation
 {
     /**
      * @param  list<array<string, mixed>>  $moves
-     * @param  bool  $notBooked  staff looked at the provider's dashboard: a parcel whose booking was never
-     *                           answered (ShipmentMetadata::bookingUnanswered()) is not booked there, so
-     *                           what stays in it may be booked again
+     * @param  list<string>  $notBooked  the unanswered bookings (ShipmentMetadata::unansweredBooking()) staff did
+     *                                   not find on the provider's dashboard: what stays in those parcels may be
+     *                                   booked again
      */
-    public function handle(Order $order, array $moves, ?User $actor = null, ?string $reason = null, bool $notBooked = false): AllocationPlan
+    public function handle(Order $order, array $moves, ?User $actor = null, ?string $reason = null, array $notBooked = []): AllocationPlan
     {
         $parcels = OrderShipment::query()->where('order_id', $order->id)->orderBy('id')->pluck('id')->map(intval(...))->all();
 
@@ -54,8 +54,9 @@ final class OverrideAllocation
 
     /**
      * @param  list<array<string, mixed>>  $moves
+     * @param  list<string>  $notBooked
      */
-    private function move(Order $order, array $moves, ?User $actor, ?string $reason, bool $notBooked): AllocationPlan
+    private function move(Order $order, array $moves, ?User $actor, ?string $reason, array $notBooked): AllocationPlan
     {
         return DB::transaction(function () use ($order, $moves, $actor, $reason, $notBooked): AllocationPlan {
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
@@ -238,8 +239,9 @@ final class OverrideAllocation
     /**
      * @param  list<int>  $shipmentIds
      * @param  list<int>  $sourceShipmentIds
+     * @param  list<string>  $notBooked
      */
-    private function ensureShipmentsCanBeChanged(array $shipmentIds, array $sourceShipmentIds, bool $notBooked): void
+    private function ensureShipmentsCanBeChanged(array $shipmentIds, array $sourceShipmentIds, array $notBooked): void
     {
         $shipments = OrderShipment::query()
             ->whereIn('id', $shipmentIds)
@@ -276,12 +278,14 @@ final class OverrideAllocation
                 ]);
             }
 
-            if (! ShipmentMetadata::bookingUnanswered($shipment)) {
+            $unanswered = ShipmentMetadata::unansweredBooking($shipment);
+
+            if ($unanswered === null) {
                 continue;
             }
 
             // Moved, it would be booked again next to a booking that may exist.
-            if (! $notBooked) {
+            if (! in_array($unanswered, $notBooked, true)) {
                 throw ValidationException::withMessages([
                     'shipment' => __('Layanan pengiriman tidak memberi jawaban pasti saat paket ini didaftarkan, jadi paketnya mungkin sudah terdaftar. Cek dasbor penyedia dulu, lalu centang bahwa paketnya tidak ada di sana.'),
                 ]);

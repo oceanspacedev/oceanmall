@@ -165,7 +165,7 @@ final class OrderShipmentOpsPresenter
                     'needs_pickup' => $needsPickup,
                     'print_hint' => $this->printHint($canPrint, $hasPickup, $needsPickup, $providerFulfilled),
                     'can_override' => $canOverride,
-                    'booking_unanswered' => ! $isCancelled && ! $isSuperseded && ShipmentMetadata::bookingUnanswered($shipment),
+                    'unanswered_booking' => $isCancelled || $isSuperseded ? null : ShipmentMetadata::unansweredBooking($shipment),
                     'cod_amount' => $codAmount,
                     'shipper_name' => $inventory?->name ?? (shopper_setting('name') ?: config('app.name', 'OceanMall')),
                     'shipper_address' => $shipperAddress ?: '-',

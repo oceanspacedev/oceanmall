@@ -535,6 +535,30 @@ final class KomerceFulfilmentSafetyTest extends TestCase
         ];
     }
 
+    /** The pickup named none, so Komerce is asked for it after a sync stored one. */
+    public function test_a_resi_asked_for_after_the_pickup_replaces_the_one_stored_before_it(): void
+    {
+        $this->configureKomerce();
+        [, $shipment] = $this->komerceShipment();
+        Http::fake(function (Request $request) use ($shipment) {
+            if (str_contains($request->url(), '/orders/store')) {
+                return Http::response($this->storeOk('RO-1'));
+            }
+
+            if (! str_contains($request->url(), '/pickup/request')) {
+                return Http::response(['meta' => ['status' => 'success'], 'data' => ['order_no' => 'RO-1', 'order_status' => 'Diajukan', 'awb' => 'AWB-NEW']]);
+            }
+
+            OrderShipment::query()->findOrFail($shipment->id)->forceFill(['awb' => 'AWB-OLD', 'tracking_number' => 'AWB-OLD'])->save();
+
+            return Http::response($this->pickupOk('RO-1', ''));
+        });
+
+        $this->assertSame(ShipmentFulfillment::BOOKED, $this->book($shipment));
+
+        $this->assertSame(['labeled', 'AWB-NEW', 'AWB-NEW'], array_values($shipment->refresh()->only(['status', 'awb', 'tracking_number'])));
+    }
+
     /** A sync read the parcel before its pickup was answered, and asked Komerce after it. */
     public function test_a_resi_the_courier_replaced_replaces_the_one_of_the_pickup(): void
     {

@@ -269,18 +269,21 @@ final class KomerceDeliveryFulfillment
 
         $pickupItem = $this->successfulPickupItem($pickupResponse, $deliveryOrderNo);
         $awb = trim((string) ($pickupItem['awb'] ?? ''));
+        // There was no resi when the pickup was asked for.
+        $knownBefore = '';
         if ($awb === '') {
+            $knownBefore = self::storedResi($shipment->fresh());
             $detail = $delivery->detailOrder($deliveryOrderNo);
             $awb = trim((string) (data_get($detail, 'data.awb') ?? ''));
         }
 
         $labelResponse = $awb !== '' ? $this->printOfficialLabel($delivery, $deliveryOrderNo) : null;
 
-        $shipment->getConnection()->transaction(function () use ($shipment, $deliveryOrderId, $deliveryOrderNo, $awb, $storeResponse, $pickupResponse, $labelResponse): void {
-            // There was no resi when the pickup was asked for: one stored
-            // since comes from a later answer (webhook, tracking sync).
-            $stored = $shipment->holdStored();
-            $resi = trim((string) ($stored?->awb ?: $stored?->tracking_number)) ?: $awb;
+        $shipment->getConnection()->transaction(function () use ($shipment, $deliveryOrderId, $deliveryOrderNo, $awb, $knownBefore, $storeResponse, $pickupResponse, $labelResponse): void {
+            // A resi stored since this one was asked for comes from a later
+            // answer (webhook, tracking sync).
+            $stored = self::storedResi($shipment->holdStored());
+            $resi = $stored !== $knownBefore ? $stored : ($awb ?: $stored);
 
             $shipment->forceFill([
                 'awb' => $resi ?: null,
@@ -947,6 +950,11 @@ final class KomerceDeliveryFulfillment
         $metadata = $this->decodeMetadata($shipment->metadata);
         unset($metadata[ShipmentMetadata::BOOKING_UNANSWERED_AT]);
         $shipment->forceFill(['metadata' => $metadata])->save();
+    }
+
+    private static function storedResi(?OrderShipment $shipment): string
+    {
+        return trim((string) ($shipment?->awb ?: $shipment?->tracking_number));
     }
 
     /**

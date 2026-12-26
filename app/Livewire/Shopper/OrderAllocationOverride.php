@@ -9,7 +9,7 @@ use App\Actions\Warehouse\OverrideAllocation;
 use App\Models\AllocationOverrideLog;
 use App\Models\User;
 use App\Support\OrderShipmentOpsPresenter;
-use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -18,7 +18,9 @@ use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -48,7 +50,8 @@ final class OrderAllocationOverride extends Component implements HasSchemas
 
     public string $reason = '';
 
-    public bool $not_booked = false;
+    /** @var list<string> the unanswered bookings (ShipmentMetadata::unansweredBooking()) staff did not find at the provider */
+    public array $not_booked = [];
 
     public ?string $overrideError = null;
 
@@ -113,9 +116,10 @@ final class OrderAllocationOverride extends Component implements HasSchemas
                             ->rows(2)
                             ->placeholder('Contoh: Stok gudang asal menipis / dekat alamat tujuan')
                             ->columnSpanFull(),
-                        Checkbox::make('not_booked')
-                            ->label('Saya sudah cek dasbor penyedia pengiriman: paket ini tidak terdaftar di sana')
-                            ->visible(fn (): bool => collect(resolve(OrderShipmentOpsPresenter::class)->shipments($this->order))->contains('booking_unanswered', true))
+                        CheckboxList::make('not_booked')
+                            ->label('Saya sudah cek dasbor penyedia pengiriman. Paket ini tidak terdaftar di sana:')
+                            ->options($this->unansweredBookings(...))
+                            ->visible(fn (): bool => $this->unansweredBookings() !== [])
                             ->columnSpanFull(),
                     ]),
             ]);
@@ -156,7 +160,7 @@ final class OrderAllocationOverride extends Component implements HasSchemas
                 $this->not_booked,
             );
             $this->reason = '';
-            $this->not_booked = false;
+            $this->not_booked = [];
             $couriers = AllocationOverrideLog::query()
                 ->where('order_id', $this->order->id)
                 ->where('user_id', $actor->id)
@@ -211,6 +215,22 @@ final class OrderAllocationOverride extends Component implements HasSchemas
     private function inventories(): array
     {
         return resolve(OrderShipmentOpsPresenter::class)->inventories();
+    }
+
+    /** @return array<string, string> */
+    private function unansweredBookings(): array
+    {
+        return collect(resolve(OrderShipmentOpsPresenter::class)->shipments($this->order))
+            ->whereNotNull('unanswered_booking')
+            ->mapWithKeys(static fn (array $shipment): array => [
+                $shipment['unanswered_booking'] => sprintf(
+                    '%s, %s, dicoba %s',
+                    $shipment['inventory_name'] ?? 'Gudang',
+                    $shipment['carrier_name_display'],
+                    Carbon::parse(Str::after($shipment['unanswered_booking'], '@'))->translatedFormat('d M Y H:i'),
+                ),
+            ])
+            ->all();
     }
 
     /**

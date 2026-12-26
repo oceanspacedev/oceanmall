@@ -199,6 +199,18 @@ final class ShipmentMetadata
     }
 
     /**
+     * Names the unanswered booking of the parcel, null when it has none. A
+     * later try has another name: what staff found at the provider before it
+     * says nothing about it.
+     */
+    public static function unansweredBooking(OrderShipment $shipment): ?string
+    {
+        return self::bookingUnanswered($shipment)
+            ? $shipment->id.'@'.data_get($shipment->metadata, self::BOOKING_UNANSWERED_AT)
+            : null;
+    }
+
+    /**
      * Provider order number (order_shipments.external_reference), whatever the driver.
      */
     public static function externalReference(OrderShipment $shipment): ?string

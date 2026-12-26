@@ -303,11 +303,16 @@ function returnableSeed(): Record<number, number> {
 }
 
 const returnQuantities = ref<Record<number, number>>(returnableSeed());
-// Nothing could be returned when the page opened on a parcel still under way.
+// Nothing could be returned when the page opened on a parcel still under way. Only the lines whose
+// own figure changed: a second parcel arriving keeps what the buyer set for the first.
 watch(
-    () => JSON.stringify(props.returnableQuantities),
-    () => {
-        returnQuantities.value = returnableSeed();
+    () => props.returnableQuantities,
+    (now, before) => {
+        for (const { id } of props.order.items) {
+            if (now?.[id] !== before?.[id]) {
+                returnQuantities.value[id] = now?.[id] ?? 0;
+            }
+        }
     },
 );
 

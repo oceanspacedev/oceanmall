@@ -16,7 +16,7 @@ use Shopper\Components\Form\MoneyInput as ShopperMoneyInput;
  * currency, which an empty rupiah field never did: "149.000", the way Indonesians
  * write a hundred and forty-nine thousand, became 149.00 and was refused. Currencies
  * without minor units (IDR after patches/shopper-core-idr-zero-decimal.patch) are
- * masked and read with a dot between thousands and no decimals; others keep two.
+ * masked and read with a dot between thousands; others keep two decimals.
  */
 class MoneyInput extends ShopperMoneyInput
 {
@@ -55,12 +55,15 @@ class MoneyInput extends ShopperMoneyInput
     }
 
     /**
+     * The mask keeps a typed comma in every currency: without decimals it dropped the
+     * comma alone and "150.000,00" became 15.000.000. The rule below refuses the comma.
+     *
      * @return array{thousandSeparator: string, decimalSeparator: string, precision: int}
      */
     public static function maskFor(string $currency): array
     {
         return is_no_division_currency($currency)
-            ? ['thousandSeparator' => '.', 'decimalSeparator' => ',', 'precision' => 0]
+            ? ['thousandSeparator' => '.', 'decimalSeparator' => ',', 'precision' => 2]
             : ['thousandSeparator' => ',', 'decimalSeparator' => '.', 'precision' => 2];
     }
 

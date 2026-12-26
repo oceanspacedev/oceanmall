@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\TestWith;
 use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Price;
 use Shopper\Core\Models\Setting;
@@ -53,10 +54,26 @@ final class ProductPricingFormTest extends TestCase
         $this->assertSame(149000, $this->priceIn($this->idr)?->amount);
     }
 
-    public function test_a_rupiah_field_is_masked_with_thousand_dots_and_no_decimals_while_dollars_keep_two(): void
+    public function test_a_rupiah_field_is_masked_with_thousand_dots_and_keeps_a_typed_comma(): void
     {
-        $this->pricing($this->idr)->assertSeeHtml("\$money(\$input, ',', '.', 0)");
+        $this->pricing($this->idr)->assertSeeHtml("\$money(\$input, ',', '.', 2)");
         $this->pricing($this->usd)->assertSeeHtml("\$money(\$input, '.', ',', 2)");
+    }
+
+    /** The field sends "150.000,00" as 150000.00: no dots between thousands, a dot for the comma. */
+    #[TestWith(['150000.00'])]
+    #[TestWith(['12.34'])]
+    #[TestWith(['150.000,00'])]
+    public function test_a_rupiah_amount_with_a_comma_is_refused_and_the_old_price_stays(string $typed): void
+    {
+        $this->priced($this->idr, 90000);
+
+        $this->pricing($this->idr)
+            ->set("data.{$this->idr->id}.amount", $typed)
+            ->call('save')
+            ->assertHasErrors(["data.{$this->idr->id}.amount"]);
+
+        $this->assertSame(90000, $this->priceIn($this->idr)?->amount);
     }
 
     public function test_dollars_keep_two_decimals(): void

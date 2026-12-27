@@ -7,6 +7,7 @@ namespace App\Livewire\Shopper\Forms;
 use App\Livewire\Shopper\SchemaFields;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
+use Shopper\Core\Enum\Dimension\Weight;
 
 /**
  * Weight and dimensions are stored in unsigned decimal(10, 2) columns (Shopper's
@@ -34,5 +35,26 @@ final class PackageDimensions
         }
 
         return $schema;
+    }
+
+    /**
+     * "1.500" gram is one and a half kilogram to an Indonesian. The number field read
+     * 1.5 gram, and the courier quoted its smallest weight. Kilograms keep their decimals.
+     *
+     * @param  array<string, mixed>|null  $data
+     * @return array<string, mixed>|null
+     */
+    public static function readWeight(?array $data): ?array
+    {
+        $typed = $data['weight_value'] ?? null;
+        $unit = $data['weight_unit'] ?? null;
+
+        if (is_string($typed)
+            && ($unit === Weight::G || $unit === Weight::G->value)
+            && preg_match('/^[1-9]\d{0,2}(\.\d{3})+$/', trim($typed)) === 1) {
+            $data['weight_value'] = str_replace('.', '', trim($typed));
+        }
+
+        return $data;
     }
 }

@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Cache;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Shopper\Core\Enum\CollectionType;
+use Shopper\Core\Models\Collection;
 use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\ProductVariant;
 use Shopper\Core\Models\Setting;
@@ -92,6 +94,7 @@ final class ShopperFormFieldKeysTest extends TestCase
         $form = $this->open($component, match ($needs) {
             'product' => ['product' => $this->product],
             'variant' => ['product' => $this->product, 'variant' => ProductVariant::factory()->create(['product_id' => $this->product->id])],
+            'collection' => ['collection' => Collection::factory()->create(['type' => CollectionType::Auto])],
             'model' => ['modelId' => $this->product->id, 'modelType' => Product::class],
             default => [],
         });
@@ -110,6 +113,7 @@ final class ShopperFormFieldKeysTest extends TestCase
     {
         return [
             'discount' => ['shopper-slide-overs.discount-form', ''],
+            'collection conditions' => ['shopper-slide-overs.collection-rules', 'collection'],
             'team member' => ['shopper-slide-overs.create-team-member', ''],
             'new product' => ['shopper-slide-overs.add-product', ''],
             'new variant' => ['shopper-slide-overs.add-variant', 'product'],

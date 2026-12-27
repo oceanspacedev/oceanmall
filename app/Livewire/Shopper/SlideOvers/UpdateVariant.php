@@ -14,4 +14,11 @@ class UpdateVariant extends ShopperUpdateVariant
     {
         return PackageDimensions::limit(parent::form($schema));
     }
+
+    public function save(): void
+    {
+        $this->data = PackageDimensions::readWeight($this->data);
+
+        parent::save();
+    }
 }

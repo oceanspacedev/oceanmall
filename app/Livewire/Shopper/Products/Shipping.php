@@ -14,4 +14,11 @@ class Shipping extends ShopperShipping
     {
         return PackageDimensions::limit(parent::form($schema));
     }
+
+    public function store(): void
+    {
+        $this->data = PackageDimensions::readWeight($this->data);
+
+        parent::store();
+    }
 }

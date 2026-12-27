@@ -31,6 +31,7 @@ use App\Livewire\Shopper\Settings\TeamPermissions;
 use App\Livewire\Shopper\Settings\UsersRole;
 use App\Livewire\Shopper\SlideOvers\AddProduct;
 use App\Livewire\Shopper\SlideOvers\AddVariant;
+use App\Livewire\Shopper\SlideOvers\CollectionRules;
 use App\Livewire\Shopper\SlideOvers\CreateShippingLabel;
 use App\Livewire\Shopper\SlideOvers\CreateTeamMember;
 use App\Livewire\Shopper\SlideOvers\DiscountForm;
@@ -96,6 +97,7 @@ final class OceanMallStoreAddon extends BaseAddon
             'slide-overs.create-shipping-label' => CreateShippingLabel::class,
             'slide-overs.review-detail' => ReviewDetail::class,
             'slide-overs.discount-form' => DiscountForm::class,
+            'slide-overs.collection-rules' => CollectionRules::class,
             'slide-overs.add-product' => AddProduct::class,
             'slide-overs.manage-pricing' => ManagePricing::class,
             'slide-overs.add-variant' => AddVariant::class,

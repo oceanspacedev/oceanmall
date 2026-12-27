@@ -582,7 +582,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
 - **A rupiah amount typed as "25.000" is 25000: read it with `MoneyInput::read()` and check it BEFORE Filament's
   number cast.** A `->numeric()` field casts first, so its rules see 25 and it is saved as Rp 25 without an
   error. Price fields use `App\Livewire\Shopper\Forms\MoneyInput`; Shopper's plain number fields for coupon
-  amounts are read and checked in our `DiscountForm::store()` (`DiscountAmountTest`). The browser's mask drops dots
+  amounts are read and checked in our `DiscountForm::store()` (`DiscountAmountTest`), those of a collection's
+  conditions in `CollectionRules::store()`, and a weight in grams ("1.500" was 1.5 gram, so freight was too low) in
+  `PackageDimensions::readWeight()` (`ThousandsDotTest`). The browser's mask drops dots
   before the server sees them, so `MoneyInput` pastes "150000.00" as "150000,00", which is refused (it became
   15.000.000).
 - **Errors go to Sentry without the buyer** (`config/sentry.php`, project `oceanmall-web` in `developer-hof`; no
@@ -607,7 +609,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `EXPO_PUBLIC_SENTRY_DSN` only (`mobile/lib/error-reports.ts`, same allowlist approach; an `ApiError` leaves as status and
   path only): `mobile/lib/error-privacy.ts` is a third copy of the text rules, and `mobile/__tests__/error-reports.test.ts`
   fails when it drifts from the web's (`mobile/README.md`, "Laporan error (Sentry)").
-- **Test suite is green as of 2026-12-26 (3024 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 2822 on 2026-12-25, 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
+- **Test suite is green as of 2026-12-27 (3042 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 3024 on 2026-12-26, 2822 on 2026-12-25, 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.
   `tests/Feature/E2E/VendorPackageTier/` runs every vendor module against each Komerce package tier

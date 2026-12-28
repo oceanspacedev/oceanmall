@@ -82,17 +82,17 @@ return [
     ],
 
     'notifications' => [
-        'archived' => 'Pesanan telah berhasil diarsipkan!',
-        'cancelled' => 'Pesanan telah berhasil dibatalkan!',
+        'archived' => 'Pesanan diarsipkan',
+        'cancelled' => 'Pesanan dibatalkan',
         'note_added' => 'Catatan Anda telah ditambahkan ke pesanan ini.',
-        'processing' => 'Pesanan sekarang sedang diproses!',
-        'paid' => 'Pesanan ditandai sebagai telah dibayar!',
-        'captured' => 'Pembayaran telah berhasil ditarik!',
+        'processing' => 'Pesanan sekarang sedang diproses',
+        'paid' => 'Pesanan ditandai lunas',
+        'captured' => 'Pembayaran dicatat diterima',
         'capture_failed' => 'Gagal menarik pembayaran.',
         'capture_no_reference' => 'Tidak ada referensi pembayaran ditemukan untuk pesanan ini.',
-        'completed' => 'Pesanan ditandai sebagai selesai!',
-        'shipment_created' => 'Pengiriman telah berhasil dibuat!',
-        'shipment_delivered' => 'Pengiriman telah ditandai sebagai terkirim!',
+        'completed' => 'Pesanan ditandai sebagai selesai',
+        'shipment_created' => 'Pengiriman dibuat',
+        'shipment_delivered' => 'Pengiriman ditandai sudah sampai',
     ],
 
 ];

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Packing Slip - {{ $order->number }}</title>
+    <title>Slip Pengemasan - {{ $order->number }}</title>
     <style>
         body { font-family: Arial, sans-serif; margin: 20px; color: #111827; font-size: 13px; }
         .header { display: flex; justify-content: space-between; border-bottom: 2px solid #111827; padding-bottom: 10px; margin-bottom: 14px; }
@@ -16,15 +16,15 @@
 <body>
 <div class="no-print" style="margin-bottom: 12px;">
     <a href="{{ request()->fullUrlWithQuery(['download' => '1']) }}" download style="display:inline-block; padding: 8px 14px; background:#1d4ed8; color:#fff; border-radius:4px; text-decoration:none; margin-right:6px;">Unduh PDF</a>
-    <button onclick="window.print()" style="padding: 8px 14px; background:#111827; color:#fff; border:none; border-radius:4px; cursor:pointer;">Cetak Packing Slip</button>
+    <button onclick="window.print()" style="padding: 8px 14px; background:#111827; color:#fff; border:none; border-radius:4px; cursor:pointer;">Cetak Slip</button>
 </div>
 <div class="header">
     <div>
         <h2 style="margin:0;">{{ shopper_setting('name') ?: config('app.name', 'OceanMall') }}</h2>
-        <div>PACKING SLIP PENGEMASAN</div>
+        <div>SLIP PENGEMASAN</div>
     </div>
     <div style="text-align:right;">
-        <div><strong>Order:</strong> #{{ $order->number }}</div>
+        <div><strong>Pesanan:</strong> #{{ $order->number }}</div>
         <div><strong>Tanggal:</strong> {{ $order->created_at?->translatedFormat('d M Y H:i') }}</div>
     </div>
 </div>
@@ -32,10 +32,10 @@
 <table>
     <thead>
         <tr>
-            <th>Item</th>
+            <th>Barang</th>
             <th>SKU</th>
-            <th style="text-align:center;">Qty</th>
-            <th>Check</th>
+            <th style="text-align:center;">Jumlah</th>
+            <th>Cek</th>
         </tr>
     </thead>
     <tbody>

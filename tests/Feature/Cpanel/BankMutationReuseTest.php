@@ -166,7 +166,7 @@ final class BankMutationReuseTest extends TestCase
 
         Livewire::actingAs($staff)->test(ManualPaymentProofs::class)
             ->callTableAction('approveProof', $second, data: ['verified_amount' => 150000, 'bank_reference' => 'MUTASI-BCA-777'])
-            ->assertNotified('Gagal menyetujui bukti bayar.');
+            ->assertNotified('Bukti transfer belum disetujui.');
 
         $this->assertStillUnpaid($second);
     }
@@ -338,7 +338,7 @@ final class BankMutationReuseTest extends TestCase
             ->assertHasTableActionErrors(['bank_reference' => 'required']);
         Livewire::actingAs($staff)->test(OrderFinanceOpsPanel::class, ['order' => $onOrderPage->order])
             ->call('approveProof', $onOrderPage->id)
-            ->assertNotified('Gagal menyetujui bukti bayar.');
+            ->assertNotified('Bukti transfer belum disetujui.');
         Livewire::actingAs($staff)->test(OrderDetail::class, ['order' => $unpaid])
             ->callAction('markPaid', data: ['verified_amount' => 150000, 'bank_reference' => ''])
             ->assertHasActionErrors(['bank_reference' => 'required']);
@@ -634,7 +634,7 @@ final class BankMutationReuseTest extends TestCase
         Livewire::actingAs($staff)->test(OrderFinanceOpsPanel::class, ['order' => $onOrderPage->order])
             ->set('proofBankRef', $tooLong)
             ->call('approveProof', $onOrderPage->id)
-            ->assertNotified('Gagal menyetujui bukti bayar.');
+            ->assertNotified('Bukti transfer belum disetujui.');
 
         $this->assertStillUnpaid($queued);
         $this->assertStillUnpaid($onOrderPage);

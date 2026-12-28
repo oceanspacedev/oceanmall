@@ -11,6 +11,7 @@ use App\Integrations\Csa\Actions\SyncReturnToCsa;
 use App\Integrations\Csa\Csa;
 use App\Integrations\Csa\Models\CsaSyncRecord;
 use App\Integrations\Csa\Support\CsaSettings;
+use App\Livewire\Shopper\NoMatch;
 use App\Models\OrderReturnRequest;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
@@ -192,9 +193,9 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
                 Action::make('reconcileManual')
                     ->label('Rekonsiliasi')
                     ->icon('heroicon-o-link')
-                    ->color('warning')
+                    ->color('gray')
                     ->modalHeading('Rekonsiliasi Manual Dokumen CSA')
-                    ->modalDescription(static fn (CsaSyncRecord $record): string => "Gunakan bila transaksi #{$record->pos_reference} sebenarnya sudah tercatat di CSA (mis. setelah timeout jaringan sehingga retry ditolak duplikat). Masukkan ccusid & nomor dokumen dari CSA agar status tersinkron dan dapat dibatalkan di kemudian hari.")
+                    ->modalDescription(static fn (CsaSyncRecord $record): string => "Gunakan bila transaksi #{$record->pos_reference} sebenarnya sudah tercatat di CSA (misalnya setelah jaringan terputus, lalu kiriman ulangnya ditolak karena dobel). Masukkan ccusid & nomor dokumen dari CSA agar status tersinkron dan dapat dibatalkan di kemudian hari.")
                     ->schema([
                         TextInput::make('csa_customer_id')
                             ->label('Kode Customer CSA (ccusid)')
@@ -292,8 +293,8 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
                         HTML);
                     }),
             ])
-            ->emptyStateHeading('Belum ada riwayat sinkronisasi CSA')
-            ->emptyStateDescription('Transaksi yang dikirim ke CSA (bjual_x / bso_x) akan muncul secara otomatis di sini beserta nomor dokumen dan statusnya.');
+            ->emptyStateHeading(NoMatch::heading('Belum ada riwayat sinkronisasi CSA'))
+            ->emptyStateDescription(NoMatch::description('Transaksi yang dikirim ke CSA (bjual_x / bso_x) akan muncul secara otomatis di sini beserta nomor dokumen dan statusnya.'));
     }
 
     public function form(Schema $schema): Schema
@@ -378,7 +379,7 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
                             ->helperText('Matikan sementara tanpa menghapus kredensial .env.')
                             ->columnSpanFull(),
                         Toggle::make('auto_cancel')
-                            ->label('Auto-Cancel di CSA saat Order Dibatalkan')
+                            ->label('Batalkan di CSA saat pesanan dibatalkan')
                             ->helperText('Otomatis kirim action:cancel dengan (ccusid, pos_reference, cconum/csonum) bila order batal.')
                             ->columnSpanFull(),
                         Toggle::make('include_shipping')
@@ -398,7 +399,7 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
                             ->native(false)
                             ->required(),
                         Select::make('trigger')
-                            ->label('Trigger Otomatis')
+                            ->label('Kirim otomatis saat')
                             ->options([
                                 'on_created' => 'Saat Order Dibuat (khusus bso_x / COD)',
                                 'on_paid' => 'Saat Order Lunas (OrderPaid)',
@@ -426,7 +427,7 @@ final class CsaIntegrationPage extends Component implements HasActions, HasSchem
                             ->placeholder('Kosong atau mis. OM?')
                             ->maxLength(30),
                         TextInput::make('ppn_percent')
-                            ->label('Prosen PPN (npctppn)')
+                            ->label('Persen PPN (npctppn)')
                             ->placeholder('Kosong = ikut Parameter Khusus CSA')
                             ->numeric()
                             ->minValue(0)

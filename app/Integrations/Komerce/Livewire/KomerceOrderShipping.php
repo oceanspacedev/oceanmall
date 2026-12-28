@@ -14,7 +14,10 @@ use App\Integrations\Komerce\Actions\Shipping\ReconcileKomerceShipment;
 use App\Integrations\Komerce\Komerce;
 use App\Integrations\Komerce\Shipping\KomerceShippingDriver;
 use App\Integrations\Komerce\Shipping\RajaOngkirDriver;
+use App\Integrations\Komerce\Support\KomercePaymentProvider;
 use App\Models\OrderShipment;
+use App\Models\PaymentDispute;
+use App\Payment\Contracts\ReconcilesPayments;
 use App\Payment\PaymentActions;
 use App\Shipping\ShipmentFulfillment;
 use App\Shipping\ShipmentMetadata;
@@ -165,7 +168,7 @@ final class KomerceOrderShipping extends Component
         } elseif ($pickupPendingCount > 0) {
             $this->successMessage = 'Pickup Komerce diminta. Nomor resi muncul setelah kurir memproses paket.';
         } elseif ($lastError !== null) {
-            $this->overrideError = 'Gagal pickup/resi Komerce: '.$lastError;
+            $this->overrideError = 'Gagal menjadwalkan jemput di Komerce: '.$lastError;
         } elseif ($skippedNoFulfiller) {
             $this->overrideError = 'Layanan pickup otomatis Komerce Delivery tidak aktif atau tidak mencakup paket ini. Gunakan input resi manual di kartu Fulfillment.';
         } elseif ($skippedAlreadyLabeled) {
@@ -258,7 +261,7 @@ final class KomerceOrderShipping extends Component
             } elseif ($awaitingAwbCount > 0) {
                 $this->successMessage = 'Data Komerce disinkronkan. Paket masih dalam proses packing dan nomor resi belum diterbitkan oleh kurir.';
             } else {
-                $this->overrideError = 'Belum ada nomor resi AWB. Request pickup dulu, atau tunggu Komerce menerbitkan resi.';
+                $this->overrideError = 'Belum ada nomor resi. Jadwalkan jemput dulu, atau tunggu Komerce menerbitkan resi.';
             }
 
             $this->order->refresh();
@@ -330,13 +333,21 @@ final class KomerceOrderShipping extends Component
         $this->overrideError = null;
         $this->successMessage = null;
 
+        $this->order->refresh();
+
+        if (OrderRefunds::wasCancelled($this->order)) {
+            $this->lookForLatePayment();
+
+            return;
+        }
+
         $result = resolve(SyncOrderPayment::class)->handle($this->order);
         $this->order->refresh();
 
         if ($this->order->payment_status !== PaymentStatus::Paid) {
             $this->overrideError = match ($result) {
                 'no_payment' => 'Tidak ada referensi pembayaran Komerce. Jangan tandai lunas manual.',
-                default => 'Komerce belum menandai pembayaran lunas. Status toko tidak diubah.',
+                default => 'Pembayaran lunas belum terbaca di Komerce. Status toko tidak diubah.',
             };
 
             return;
@@ -370,6 +381,35 @@ final class KomerceOrderShipping extends Component
 
         $this->dispatch('order.updated');
         $this->successMessage = "Pembayaran selaras dengan Komerce untuk #{$this->order->number}.";
+    }
+
+    /** Money for a cancelled order never makes it paid: it is a dispute staff settle with a refund. */
+    private function lookForLatePayment(): void
+    {
+        $verdict = resolve(PaymentActions::class)->reconciler($this->order)?->reconcilePayment($this->order);
+        $this->order->refresh();
+        $this->dispatch('order.updated');
+
+        $cameIn = PaymentDispute::query()
+            ->where('order_id', $this->order->id)
+            ->where('type', PaymentDispute::TYPE_PAID_AFTER_CANCELLATION)
+            ->whereIn('status', [PaymentDispute::STATUS_OPEN, PaymentDispute::STATUS_INVESTIGATING])
+            ->exists();
+        // The check skips a charge whose Komerce product has no key or is not on the plan.
+        $unread = array_any(
+            KomercePaymentProvider::attemptsToVerify($this->order),
+            static fn (array $charge): bool => ! KomercePaymentProvider::statusReady($charge['provider']),
+        );
+
+        if ($cameIn) {
+            $this->overrideError = 'Ada uang masuk setelah pesanan dibatalkan. Kembalikan ke pembeli, lalu catat di Antrean Sengketa Pembayaran.';
+        } elseif ($verdict === null || $verdict === ReconcilesPayments::LOOKUP_FAILED) {
+            $this->overrideError = 'Status pembayaran belum bisa dibaca dari Komerce. Coba lagi beberapa menit lagi.';
+        } elseif ($unread) {
+            $this->overrideError = 'Sebagian tagihan pesanan ini tidak bisa dibaca dari sini. Cek di dasbor Komerce apakah ada uang masuk.';
+        } else {
+            $this->successMessage = 'Belum ada pembayaran yang terbaca di Komerce untuk pesanan yang dibatalkan ini.';
+        }
     }
 
     public function simulateGenerateAwb(int $shipmentId): void
@@ -490,7 +530,7 @@ final class KomerceOrderShipping extends Component
         $this->order->refresh();
 
         $this->dispatch('order.updated');
-        $this->successMessage = 'Kurir berhasil men-scan jemput paket! Status pengiriman kini DIANTAR (Shipped).';
+        $this->successMessage = 'Paket tercatat dijemput kurir. Status pengirimannya sekarang dikirim.';
     }
 
     public function simulateScanDelivered(int $shipmentId): void
@@ -541,7 +581,7 @@ final class KomerceOrderShipping extends Component
         $this->order->refresh();
 
         $this->dispatch('order.updated');
-        $this->successMessage = 'Kurir berhasil men-scan paket diterima! Karena pembayaran lunas & barang terkirim, status pesanan otomatis menjadi COMPLETED.';
+        $this->successMessage = 'Paket tercatat diterima. Pesanannya otomatis selesai karena sudah lunas dan terkirim.';
     }
 
     private function ensureCourierSimulationAllowed(): void
@@ -639,6 +679,8 @@ final class KomerceOrderShipping extends Component
             'overridableShipments' => $overridable,
             // Only an order paid through a provider that reconciles can be
             // "synced"; manual / COD orders use Shopper's own mark-paid.
+            'orderIsCancelled' => OrderRefunds::wasCancelled($this->order),
+            // Of a cancelled order too: its VA or QR may have taken money since.
             'canSyncPayment' => ! OrderRefunds::tookPayment($this->order)
                 && $payments->reconciler($this->order) !== null,
         ]);

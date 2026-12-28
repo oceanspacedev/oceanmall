@@ -21,7 +21,12 @@ use App\Listeners\FulfillShipmentsOnOrderPaid;
 use App\Listeners\RecordOrderPaidFinancials;
 use App\Listeners\ReleaseDiscountOnOrderCancelled;
 use App\Listeners\SendOrderPaidNotification;
+use App\Livewire\Shopper\Forms\ExampleTextInput;
 use App\Livewire\Shopper\Forms\MoneyInput;
+use App\Livewire\Shopper\Pages\AbandonedCarts;
+use App\Livewire\Shopper\Pages\CollectionEdit;
+use App\Livewire\Shopper\Pages\CollectionIndex;
+use App\Livewire\Shopper\Pages\CustomerCreate;
 use App\Livewire\Shopper\Pages\CustomerIndex as ShopperCustomerIndexPage;
 use App\Livewire\Shopper\Pages\CustomerShow as ShopperCustomerShowPage;
 use App\Livewire\Shopper\Pages\Dashboard as ShopperDashboardPage;
@@ -29,10 +34,13 @@ use App\Livewire\Shopper\Pages\DiscountIndex as ShopperDiscountIndexPage;
 use App\Livewire\Shopper\Pages\OrderDetail;
 use App\Livewire\Shopper\Pages\OrderIndex as ShopperOrderIndexPage;
 use App\Livewire\Shopper\Pages\OrderShipments;
+use App\Livewire\Shopper\Pages\ProductIndex;
+use App\Livewire\Shopper\Pages\ReviewIndex;
 use App\Livewire\Shopper\Pages\Settings\Carriers as ShopperCarriersPage;
 use App\Livewire\Shopper\Pages\Settings\General as ShopperGeneralSettingsPage;
 use App\Livewire\Shopper\Pages\Settings\Locations as ShopperLocationsPage;
 use App\Livewire\Shopper\Pages\Settings\PaymentMethods as ShopperPaymentMethodsPage;
+use App\Livewire\Shopper\Pages\Settings\Taxes;
 use App\Livewire\Shopper\Pages\Settings\TeamIndex as ShopperTeamIndexPage;
 use App\Livewire\Shopper\Pages\Settings\TeamRoles as ShopperTeamRolesPage;
 use App\Livewire\Shopper\RefusePanelLoginEarly;
@@ -76,6 +84,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
+use Filament\Forms\Components\TextInput;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -162,6 +171,7 @@ class AppServiceProvider extends ServiceProvider
         // Filament builds fields through the container: every price field of the
         // panel reads and masks rupiah without decimals (App\Livewire\Shopper\Forms\MoneyInput).
         $this->app->bind(ShopperMoneyInput::class, MoneyInput::class);
+        $this->app->bind(TextInput::class, ExampleTextInput::class);
 
         // Order *pages* are routed straight from config('shopper.components.order.pages.*')
         // and Shopper loads its routes before addons boot, so these overrides cannot live
@@ -224,8 +234,41 @@ class AppServiceProvider extends ServiceProvider
                 ShopperCustomerIndexPage::class,
             );
             config()->set(
+                'shopper.components.customer.pages.customer-create',
+                CustomerCreate::class,
+            );
+            config()->set(
                 'shopper.components.customer.pages.customer-show',
                 ShopperCustomerShowPage::class,
+            );
+            config()->set(
+                'shopper.components.order.pages.order-abandoned-carts',
+                AbandonedCarts::class,
+            );
+            config()->set(
+                'shopper.components.product.pages.product-index',
+                ProductIndex::class,
+            );
+            config()->set(
+                'shopper.components.review.pages.review-index',
+                ReviewIndex::class,
+            );
+            config()->set(
+                'shopper.components.collection.pages.collection-index',
+                CollectionIndex::class,
+            );
+            config()->set(
+                'shopper.components.collection.pages.collection-edit',
+                CollectionEdit::class,
+            );
+            config()->set(
+                'shopper.components.setting.pages.taxes',
+                Taxes::class,
+            );
+            // Shopper registers /cpanel/setting/analytics without a page: the address answered 500.
+            config()->set(
+                'shopper.components.setting.pages.analytics',
+                config('shopper.components.setting.pages.setting-index'),
             );
         });
     }

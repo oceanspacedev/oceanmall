@@ -35,6 +35,8 @@ use Throwable;
  */
 final class OrderShipments extends ShopperShipments
 {
+    use PrintsWarehouseDocuments;
+
     /** @var array<int, ShippingDriver|null> */
     private array $fulfillers = [];
 
@@ -82,6 +84,9 @@ final class OrderShipments extends ShopperShipments
     {
         $table = parent::table($table);
 
+        // The stepper repeats the status next to it: it shows where the table has the room.
+        $table->getColumn('shipment_event')?->visibleFrom('2xl');
+
         $status = $table->getColumn('status');
 
         if ($status instanceof TextColumn) {
@@ -97,7 +102,7 @@ final class OrderShipments extends ShopperShipments
             }
 
             return match ($action->getName()) {
-                'markDelivered' => $action->visible(
+                'markDelivered' => $action->color('primary')->visible(
                     fn (OrderShipping $record): bool => $record->canBeDelivered()
                         && ! $this->isCancelledRecord($record)
                         && $this->fulfillerFor($record) === null,
@@ -144,7 +149,9 @@ final class OrderShipments extends ShopperShipments
                 }, shouldOpenInNewTab: false),
             Action::make('refreshProviderTracking')
                 ->label('Perbarui pelacakan kurir')
+                ->tooltip('Perbarui pelacakan kurir')
                 ->icon(Untitledui::RefreshCcw02)
+                ->iconButton()
                 ->color('gray')
                 ->authorize('manage-order-fulfillment')
                 ->visible(function (OrderShipping $record): bool {
@@ -243,25 +250,13 @@ final class OrderShipments extends ShopperShipments
             ...$shopperActions,
         ])->toolbarActions([
             BulkAction::make('bulkPrintLabels')
-                ->label('Cetak Label Terpilih')
+                ->label('Cetak stiker resi')
                 ->icon(Untitledui::Printer)
-                ->action(function (Collection $records): void {
-                    $orderIds = $records->pluck('order_id')->filter()->unique()->implode(',');
-
-                    if ($orderIds !== '') {
-                        $this->redirect(route('shopper.orders.warehouse.bulk-labels', ['orders' => $orderIds, 'download' => 1]));
-                    }
-                }),
+                ->action(fn (Collection $records) => $this->printBulkLabels($records->pluck('order_id'))),
             BulkAction::make('bulkPickList')
-                ->label('Cetak Pick List')
+                ->label('Cetak daftar ambil barang')
                 ->icon(Untitledui::ClipboardCheck)
-                ->action(function (Collection $records): void {
-                    $orderIds = $records->pluck('order_id')->filter()->unique()->implode(',');
-
-                    if ($orderIds !== '') {
-                        $this->redirect(route('shopper.orders.warehouse.pick-list', ['orders' => $orderIds, 'download' => 1]));
-                    }
-                }),
+                ->action(fn (Collection $records) => $this->printPickList($records->pluck('order_id'))),
         ]);
     }
 

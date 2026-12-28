@@ -93,8 +93,7 @@ final class LocaleTranslationParityTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $array
-     * @param string $prefix
+     * @param  array<string, mixed>  $array
      * @return array<string, mixed>
      */
     private function arrayDotKeys(array $array, string $prefix = ''): array
@@ -113,8 +112,7 @@ final class LocaleTranslationParityTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $array
-     * @param string $prefix
+     * @param  array<string, mixed>  $array
      * @return array<string, list<string>>
      */
     private function extractPlaceholders(array $array, string $prefix = ''): array
@@ -126,7 +124,8 @@ final class LocaleTranslationParityTest extends TestCase
                 $placeholders = array_merge($placeholders, $this->extractPlaceholders($value, $fullKey));
             } elseif (is_string($value)) {
                 preg_match_all('/:([a-zA-Z_]+)/', $value, $matches);
-                $tokens = $matches[1] ?? [];
+                // ":Label" is ":label" with a capital first letter (Laravel), as a sentence starts here.
+                $tokens = array_map(lcfirst(...), $matches[1] ?? []);
                 sort($tokens);
                 $placeholders[$fullKey] = array_values(array_unique($tokens));
             }

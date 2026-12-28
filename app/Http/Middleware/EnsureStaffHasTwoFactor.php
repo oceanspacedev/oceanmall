@@ -52,6 +52,13 @@ final class EnsureStaffHasTwoFactor
         'sidebar',
     ];
 
+    /**
+     * What a session that has just saved a secret, and not yet entered a code
+     * from it, may update: the toast that says so. Refused, Livewire covers the
+     * QR code and the recovery codes with the refusal.
+     */
+    private const ENROLLING_COMPONENTS = ['notifications'];
+
     /** Fortify's factor management routes (not its sign-in challenge). */
     private const FACTOR_ROUTES = [
         'two-factor.enable',
@@ -93,6 +100,12 @@ final class EnsureStaffHasTwoFactor
 
         if (StaffTwoFactor::holds($user)) {
             if (StaffTwoFactor::passed($user) || $request->routeIs('cpanel.two-factor.*', 'shopper.logout')) {
+                return $next($request);
+            }
+
+            // Livewire's repeat of this check, with the page's route in place of
+            // the update's: what decides is the update the browser sent.
+            if ($request !== request() && $this->isLivewireUpdate(request()) && $this->updatesOnlyTheEnrolmentToast(request(), $user)) {
                 return $next($request);
             }
 
@@ -151,10 +164,19 @@ final class EnsureStaffHasTwoFactor
         }
 
         if (StaffTwoFactor::holds($user)) {
-            return StaffTwoFactor::passed($user);
+            return StaffTwoFactor::passed($user) || $this->updatesOnlyTheEnrolmentToast($request, $user);
         }
 
         return ! StaffTwoFactor::mustEnrol($user) || array_diff($components, self::SETUP_COMPONENTS) === [];
+    }
+
+    private function updatesOnlyTheEnrolmentToast(Request $update, User $user): bool
+    {
+        $components = $this->cpanelComponentNames($update);
+
+        return $components !== []
+            && array_diff($components, self::ENROLLING_COMPONENTS) === []
+            && StaffTwoFactor::enrolling($user);
     }
 
     /**

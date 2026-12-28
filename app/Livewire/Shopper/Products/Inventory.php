@@ -49,13 +49,11 @@ class Inventory extends \Shopper\Livewire\Components\Products\Form\Inventory
                     ->sortable(),
                 TextColumn::make('event')
                     ->label(__('shopper::words.event'))
-                    ->state(static fn (InventoryHistory $record): string => StockHistory::event($record)),
+                    ->state(static fn (InventoryHistory $record): string => StockHistory::event($record))
+                    ->description(static fn (InventoryHistory $record): ?string => ($staff = StockHistory::staff($record)) === null ? null : "Oleh {$staff}")
+                    ->wrap(),
                 TextColumn::make('inventory.name')
                     ->label(__('shopper::pages/settings/menu.location')),
-                TextColumn::make('staff')
-                    ->label('Oleh Staf')
-                    ->state(static fn (InventoryHistory $record): ?string => StockHistory::staff($record))
-                    ->placeholder('-'),
                 TextColumn::make('description')
                     ->label('Alasan / Catatan')
                     ->state(static fn (InventoryHistory $record): ?string => StockHistory::note($record))

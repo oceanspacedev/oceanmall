@@ -7,6 +7,7 @@ namespace App\Livewire\Shopper\Pages;
 use App\Actions\Cpanel\VerifyPaymentProof;
 use App\Actions\Orders\ClaimBankTransfer;
 use App\Livewire\Shopper\Forms\MoneyInput;
+use App\Livewire\Shopper\NoMatch;
 use App\Models\OrderPaymentProof;
 use App\Models\User;
 use App\Payment\PaymentActions;
@@ -74,7 +75,8 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                     ->alignRight(),
                 TextColumn::make('original_name')
                     ->label('Berkas Bukti')
-                    ->limit(28)
+                    ->limit(20)
+                    ->tooltip(static fn (OrderPaymentProof $record): ?string => $record->original_name)
                     ->color('primary')
                     ->url(static fn (OrderPaymentProof $record): ?string => $record->order
                         ? route('shopper.orders.payment-proofs.show', ['order' => $record->order->id, 'proof' => $record->id])
@@ -91,7 +93,8 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                     })
                     ->description(static fn (OrderPaymentProof $record): ?string => $record->status === OrderPaymentProof::STATUS_PENDING && ! self::awaitsPayment($record)
                         ? 'Pesanan sudah tidak menunggu pembayaran. Tutup dengan Tolak.'
-                        : null),
+                        : null)
+                    ->wrap(),
                 TextColumn::make('created_at')
                     ->label('Diunggah')
                     ->dateTime('d M Y H:i')
@@ -101,6 +104,8 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                 Action::make('viewFile')
                     ->label('Lihat Bukti')
                     ->icon('heroicon-o-eye')
+                    ->iconButton()
+                    ->tooltip('Lihat Bukti')
                     ->color('gray')
                     ->visible(static fn (OrderPaymentProof $record): bool => $record->order !== null)
                     ->url(static fn (OrderPaymentProof $record): string => route('shopper.orders.payment-proofs.show', [
@@ -110,7 +115,7 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                 Action::make('approveProof')
                     ->label('Setujui')
                     ->icon('heroicon-o-check-circle')
-                    ->color('success')
+                    ->color('primary')
                     ->visible(fn (OrderPaymentProof $record): bool => $record->status === OrderPaymentProof::STATUS_PENDING
                         && self::awaitsPayment($record)
                         && ($this->actor()->isAdmin() || Gate::allows('orders-mark-paid')))
@@ -138,9 +143,9 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                                 verifiedAmount: isset($data['verified_amount']) ? (int) $data['verified_amount'] : null,
                                 bankReference: (string) $data['bank_reference'],
                             );
-                            Notification::make()->title('Bukti bayar disetujui & order lunas.')->success()->send();
+                            Notification::make()->title('Bukti transfer disetujui, pesanan lunas.')->success()->send();
                         } catch (Throwable $e) {
-                            Notification::make()->title('Gagal menyetujui bukti bayar.')->body($e->getMessage())->danger()->send();
+                            Notification::make()->title('Bukti transfer belum disetujui.')->body($e->getMessage())->danger()->send();
                         }
                     }),
                 Action::make('rejectProof')
@@ -169,11 +174,11 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                             $actor,
                             trim((string) $data['reason']),
                         );
-                        Notification::make()->title('Bukti bayar ditolak.')->warning()->send();
+                        Notification::make()->title('Bukti transfer ditolak.')->success()->send();
                     }),
             ])
-            ->emptyStateHeading('Belum ada bukti transfer manual')
-            ->emptyStateDescription('Bukti transfer yang diunggah pelanggan pada metode transfer manual akan muncul di sini.');
+            ->emptyStateHeading(NoMatch::heading('Belum ada bukti transfer manual'))
+            ->emptyStateDescription(NoMatch::description('Bukti transfer yang diunggah pelanggan pada metode transfer manual akan muncul di sini.'));
     }
 
     public function render(): View

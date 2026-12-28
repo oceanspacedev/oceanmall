@@ -27,7 +27,7 @@ return [
         'paid' => 'Dibayar',
         'partially_refunded' => 'Dikembalikan sebagian',
         'refunded' => 'Dikembalikan',
-        'voided' => 'Dibatalkan',
+        'voided' => 'Tagihan batal',
     ],
 
     'shipping' => [

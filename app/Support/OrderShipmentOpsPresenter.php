@@ -154,7 +154,7 @@ final class OrderShipmentOpsPresenter
                         && ! $isSuperseded
                         && ! $hasAwb
                         && $fulfiller !== null)
-                        ? ShipmentMetadata::fulfillmentError($shipment)
+                        ? $this->fulfillmentError($shipment)
                         : null,
                     'can_track' => ! $isCancelled
                         && ! $isSuperseded
@@ -516,5 +516,12 @@ final class OrderShipmentOpsPresenter
     private function filled(mixed $value): bool
     {
         return is_scalar($value) && trim((string) $value) !== '';
+    }
+
+    private function fulfillmentError(OrderShipment $shipment): ?string
+    {
+        $error = ShipmentMetadata::fulfillmentError($shipment);
+
+        return $error === null ? null : StaffErrorText::provider($error);
     }
 }

@@ -12,6 +12,7 @@ use Shopper\Livewire\Components\Orders\OrderItems as ShopperOrderItems;
 /**
  * Shopper keeps an item's fulfilment badge ("Menunggu") when the order is
  * cancelled, as if its goods were still to be packed: it is left out there.
+ * Our view writes product names out instead of cutting them on a phone.
  */
 final class OrderItems extends ShopperOrderItems
 {
@@ -24,6 +25,6 @@ final class OrderItems extends ShopperOrderItems
                 ->each(static fn (OrderItem $item) => $item->setAttribute('fulfillment_status', null));
         }
 
-        return $view;
+        return view('livewire.shopper.order-items', $view->getData());
     }
 }

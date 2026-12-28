@@ -31,6 +31,17 @@ final class PaymentDispute extends Model
 
     protected $table = 'payment_disputes';
 
+    /** What staff read on the order page and in the list of disputes. */
+    public function typeLabel(): string
+    {
+        return match ($this->type) {
+            self::TYPE_PAID_AFTER_CANCELLATION => 'Bayar Setelah Batal',
+            self::TYPE_AMOUNT_MISMATCH => 'Selisih Nominal',
+            self::TYPE_DOUBLE_PAYMENT => 'Pembayaran Ganda',
+            default => ucfirst(str_replace('_', ' ', (string) $this->type)),
+        };
+    }
+
     /** What staff read on the order page. */
     public function statusLabel(): string
     {

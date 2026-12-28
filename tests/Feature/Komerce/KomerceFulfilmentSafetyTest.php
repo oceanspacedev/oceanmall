@@ -659,7 +659,7 @@ final class KomerceFulfilmentSafetyTest extends TestCase
             ->test(KomerceOrderShipping::class, ['order' => $order])
             ->call('processDeliveryOrder')
             ->assertSet('successMessage', null)
-            ->assertSet('overrideError', 'Gagal pickup/resi Komerce: Pesanan sudah dibatalkan, selesai, atau diarsipkan; pengiriman tidak dipesan ke kurir.');
+            ->assertSet('overrideError', 'Gagal menjadwalkan jemput di Komerce: Pesanan sudah dibatalkan, selesai, atau diarsipkan; pengiriman tidak dipesan ke kurir.');
     }
 
     public function test_store_order_on_a_real_refused_connection_is_retried_and_not_held(): void

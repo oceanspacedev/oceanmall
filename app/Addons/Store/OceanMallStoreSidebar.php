@@ -54,7 +54,7 @@ final class OceanMallStoreSidebar extends AbstractAdminSidebar
             $group->weight(15);
             $group->setAuthorized($canViewFinance);
             $group->collapsible();
-            $group->item('Keuangan, Pajak & Settlement', function (Item $item) use ($canViewFinance): void {
+            $group->item('Keuangan & Pajak', function (Item $item) use ($canViewFinance): void {
                 $item->weight(1);
                 $item->setAuthorized($canViewFinance);
                 $item->useSpa();

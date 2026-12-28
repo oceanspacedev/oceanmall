@@ -174,6 +174,20 @@ final class ShopperShippingLabelRajaOngkirTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_a_cancelled_order_neither_waits_for_payment_nor_offers_a_label(): void
+    {
+        $this->fakeDelivery();
+        $admin = $this->admin();
+        [$order] = $this->paidOrderWithShipment();
+        $order->update(['status' => OrderStatus::Cancelled, 'cancelled_at' => now(), 'payment_status' => PaymentStatus::Voided]);
+
+        Livewire::actingAs($admin)
+            ->test(OrderFulfillment::class, ['order' => $order])
+            ->assertSee('Pesanan ini sudah dibatalkan', false)
+            ->assertDontSee('Menunggu pelunasan', false)
+            ->assertDontSee('Terbitkan Resi', false);
+    }
+
     public function test_shopper_shipments_page_does_not_offer_manual_tracking_crud_when_delivery_is_on(): void
     {
         $this->fakeDelivery();
@@ -214,7 +228,7 @@ final class ShopperShippingLabelRajaOngkirTest extends TestCase
 
         Livewire::actingAs($admin)
             ->test(OrderFulfillment::class, ['order' => $order])
-            ->assertSee('Sedang Dipacking', false)
+            ->assertSee('Penjemputan kurir sudah dijadwalkan', false)
             ->assertSee('Cek / Perbarui Resi Kurir', false)
             ->call('openShippingLabel')
             ->assertNoRedirect();

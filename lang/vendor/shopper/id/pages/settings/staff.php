@@ -14,7 +14,7 @@ return [
     'add_admin' => 'Tambah administrator',
     'users_role' => 'Pengguna & peran',
     'login_information' => 'Informasi masuk',
-    'login_information_summary' => 'Informasi ini akan berguna bagi administrator untuk terhubung ke administrasi Shopper.',
+    'login_information_summary' => 'Email dan kata sandi yang dipakai anggota ini untuk masuk ke panel admin.',
     'send_invite' => 'Kirim Undangan',
     'send_invite_summary' => 'Kirim undangan ke administrator ini melalui email dengan informasi masuknya.',
     'personal_information' => 'Informasi Pribadi',

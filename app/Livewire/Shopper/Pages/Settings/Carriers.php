@@ -7,6 +7,7 @@ namespace App\Livewire\Shopper\Pages\Settings;
 use App\Shipping\ShippingCapabilities;
 use App\Support\ActiveProvider;
 use App\Support\OperatorSwitch;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -137,6 +138,17 @@ class Carriers extends \Shopper\Livewire\Pages\Settings\Carriers
                             $data['metadata'] = [];
                         }
 
+                        // Settings a provider keeps in a list or a group of their own have no text field.
+                        $data['metadata'] = array_filter($data['metadata'], self::isPlainSetting(...));
+
+                        return $data;
+                    })
+                    ->mutateDataUsing(static function (array $data, Carrier $record): array {
+                        $data['metadata'] = [
+                            ...($data['metadata'] ?? []),
+                            ...self::nestedSettings($record),
+                        ];
+
                         return $data;
                     }),
                 DeleteAction::make('delete')
@@ -148,6 +160,21 @@ class Carriers extends \Shopper\Livewire\Pages\Settings\Carriers
             ->emptyStateIcon(Untitledui::Truck);
     }
 
+    /** @return array<string, mixed> */
+    private static function nestedSettings(?Carrier $carrier): array
+    {
+        $stored = $carrier?->metadata;
+
+        return is_array($stored)
+            ? array_filter($stored, static fn (mixed $value): bool => ! self::isPlainSetting($value))
+            : [];
+    }
+
+    private static function isPlainSetting(mixed $value): bool
+    {
+        return $value === null || is_scalar($value);
+    }
+
     protected function getCarrierFormSchema(): array
     {
         return array_merge(parent::getCarrierFormSchema(), [
@@ -155,6 +182,13 @@ class Carriers extends \Shopper\Livewire\Pages\Settings\Carriers
                 ->label('Metadata Kurir')
                 ->keyLabel('Kunci (mis. courier_code)')
                 ->valueLabel('Nilai')
+                ->rule(static fn (?Carrier $record): Closure => static function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                    $taken = array_intersect(array_column((array) $value, 'key'), array_keys(self::nestedSettings($record)));
+
+                    if ($taken !== []) {
+                        $fail('Kunci "'.implode('", "', $taken).'" sudah dipakai pengaturan penyedia. Pakai nama lain.');
+                    }
+                })
                 ->default([]),
         ]);
     }

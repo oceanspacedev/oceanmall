@@ -44,7 +44,7 @@
                 <span class="flex items-center gap-2">
                     {{ $shippingPrice === $chargedShipping ? __('shopper::words.shipping').($ppnProven ? '' : ' (perkiraan)') : 'Biaya kirim paket' }}
                     @if ($carrierLogoUrl)
-                        <img src="{{ $carrierLogoUrl }}" alt="" class="h-4 w-auto object-contain" />
+                        <img src="{{ $carrierLogoUrl }}" alt="" class="h-4 w-auto object-contain dark:h-5 dark:rounded dark:bg-white dark:p-0.5" />
                     @endif
                 </span>
                 <span class="font-medium text-gray-900 dark:text-white om-tabular">
@@ -75,9 +75,9 @@
             @if ($order->paymentMethod)
                 <div class="flex items-center justify-between text-gray-500 dark:text-gray-400">
                     <span class="flex items-center gap-2">
-                        {{ __('shopper::forms.label.payment_method') }}
+                        {{ __('shopper::words.payment_method') }}
                         @if ($paymentLogoUrl)
-                            <img src="{{ $paymentLogoUrl }}" alt="" class="h-4 w-auto object-contain" />
+                            <img src="{{ $paymentLogoUrl }}" alt="" class="h-4 w-auto object-contain dark:h-5 dark:rounded dark:bg-white dark:p-0.5" />
                         @endif
                     </span>
                     <span class="font-medium text-gray-900 dark:text-white">{{ $order->paymentMethod->title }}</span>
@@ -93,7 +93,7 @@
 
             @if ($refundedTotal > 0)
                 <div class="flex items-center justify-between text-xs text-danger-600 dark:text-danger-400">
-                    <span>Total Refund</span>
+                    <span>Sudah dikembalikan</span>
                     <span class="font-medium om-tabular">-{{ shopper_money_format($refundedTotal, $order->currency_code) }}</span>
                 </div>
             @endif
@@ -102,12 +102,12 @@
                 <div class="space-y-2 border-t border-gray-200 pt-3 text-xs dark:border-white/10">
                     @if ($gatewayFee > 0)
                         <div class="flex justify-between text-gray-500 dark:text-gray-400">
-                            <span>Biaya Gateway</span>
+                            <span>Biaya penyedia pembayaran</span>
                             <span class="om-tabular">{{ shopper_money_format($gatewayFee, $order->currency_code) }}</span>
                         </div>
                     @endif
                     <div class="flex justify-between text-gray-600 dark:text-gray-300">
-                        <span>Net Settlement</span>
+                        <span>Diterima bersih</span>
                         <span class="font-medium om-tabular">{{ shopper_money_format($netSettlement, $order->currency_code) }}</span>
                     </div>
                     <div class="flex justify-between text-gray-600 dark:text-gray-300">
@@ -115,10 +115,14 @@
                         <span class="font-medium om-tabular">{{ shopper_money_format($itemRevenue, $order->currency_code) }}</span>
                     </div>
                     <div class="flex justify-between text-gray-600 dark:text-gray-300">
-                        <span>HPP (COGS Snapshot)</span>
+                        <span>HPP (modal barang)</span>
                         <span class="font-medium om-tabular">{{ shopper_money_format($cogsTotal, $order->currency_code) }}</span>
                     </div>
-                    <div class="flex justify-between border-t border-gray-200 pt-2 font-semibold text-success-600 dark:border-white/10 dark:text-success-400">
+                    <div @class([
+                        'flex justify-between border-t border-gray-200 pt-2 font-semibold dark:border-white/10',
+                        'text-success-600 dark:text-success-400' => $grossProfit >= 0,
+                        'text-danger-600 dark:text-danger-400' => $grossProfit < 0,
+                    ])>
                         <span>Estimasi Laba Kotor</span>
                         <span class="om-tabular">{{ shopper_money_format($grossProfit, $order->currency_code) }}</span>
                     </div>
@@ -135,7 +139,7 @@
             <div class="flex items-center gap-2">
                 <span class="text-gray-500 dark:text-gray-400">Invoice:</span>
                 <x-filament::badge size="sm" :color="$order->invoice_number ? 'primary' : 'gray'">
-                    {{ $order->invoice_number ?: 'Draft' }}
+                    {{ $order->invoice_number ?: 'Belum terbit' }}
                 </x-filament::badge>
             </div>
             <x-filament::button

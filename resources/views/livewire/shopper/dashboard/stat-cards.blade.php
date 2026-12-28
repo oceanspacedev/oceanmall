@@ -5,7 +5,7 @@
                 Ringkasan Kinerja Keuangan (Lunas)
             </h2>
             <p class="text-xs text-gray-500 dark:text-gray-400">
-                Omzet bersih dikurangi refund, estimasi laba kotor, jumlah pesanan dibayar, dan AOV.
+                Omzet bersih dikurangi refund, estimasi laba kotor, jumlah pesanan dibayar, dan rata-rata per pesanan.
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
@@ -33,7 +33,7 @@
             <p class="font-heading text-2xl font-bold text-gray-900 dark:text-white om-tabular">
                 Rp {{ number_format($summary['net_revenue'], 0, ',', '.') }}
             </p>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Net Revenue periode terpilih</p>
+            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Setelah refund, pada periode terpilih</p>
         </x-shopper::card>
 
         <x-shopper::card>
@@ -49,7 +49,7 @@
             </p>
             <div class="mt-1.5 flex items-center gap-2">
                 <x-filament::badge size="sm" color="success">
-                    Margin {{ $summary['margin_pct'] }}%
+                    Margin {{ number_format($summary['margin_pct'], 1, ',', '.') }}%
                 </x-filament::badge>
             </div>
         </x-shopper::card>
@@ -63,15 +63,15 @@
             </x-slot:title>
 
             <p class="font-heading text-2xl font-bold text-gray-900 dark:text-white om-tabular">
-                {{ number_format($summary['orders']) }}
+                {{ number_format($summary['orders'], 0, ',', '.') }}
             </p>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Order terverifikasi lunas</p>
+            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Sudah lunas</p>
         </x-shopper::card>
 
         <x-shopper::card>
             <x-slot:title>
                 <div class="flex items-center justify-between">
-                    <span class="text-sm font-medium text-gray-700 dark:text-gray-200">Rata-rata Order (AOV)</span>
+                    <span class="text-sm font-medium text-gray-700 dark:text-gray-200">Rata-rata per Pesanan</span>
                     <x-heroicon-o-calculator class="size-5 text-gray-500 dark:text-gray-400" />
                 </div>
             </x-slot:title>
@@ -79,7 +79,7 @@
             <p class="font-heading text-2xl font-bold text-gray-900 dark:text-white om-tabular">
                 Rp {{ number_format($aov, 0, ',', '.') }}
             </p>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Per transaksi dibayar</p>
+            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Per pesanan dibayar</p>
         </x-shopper::card>
     </div>
 </div>

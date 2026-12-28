@@ -115,7 +115,7 @@ final class CpanelOrderDetailTest extends TestCase
             ->assertOk()
             ->assertDontSee('Pengiriman RajaOngkir / Komerce', false)
             ->assertDontSee('Integrasi Komerce belum aktif', false)
-            ->assertDontSee('Sinkronkan Bayar', false)
+            ->assertDontSee('Cek pembayaran', false)
             ->assertSeeLivewire(OrderFulfillment::class)
             ->assertSeeLivewire(OrderSummary::class)
             ->assertSeeLivewire(OrderCustomer::class);

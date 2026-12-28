@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\OrderShipment;
 use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
+use App\Support\BulkShipmentLabels;
 use App\Support\OrderDocumentPdf;
 use App\Support\OrderPaymentType;
 use App\Support\OrderShipmentOpsPresenter;
@@ -26,6 +27,9 @@ use Shopper\Core\Models\Order;
  */
 final class WarehouseDocsController extends Controller
 {
+    /** One document holds at most this many orders; the lists refuse to print more at once. */
+    public const int MAX_ORDERS = 100;
+
     public function __construct(private readonly ParcelHandover $handover) {}
 
     public function pickList(Request $request): View|Response
@@ -87,7 +91,7 @@ final class WarehouseDocsController extends Controller
         ]);
     }
 
-    public function bulkLabels(Request $request, OrderShipmentOpsPresenter $presenter): View|Response
+    public function bulkLabels(Request $request, BulkShipmentLabels $bulkLabels): View|Response
     {
         Gate::authorize('print-shipment-label');
 
@@ -98,49 +102,14 @@ final class WarehouseDocsController extends Controller
             ->orderBy('id')
             ->get();
 
-        $labels = [];
-        $hasCancelledShipments = false;
-        $hasActiveShipments = false;
+        ['labels' => $labels, 'refusal' => $refusal] = $bulkLabels->handle($orders);
 
-        foreach ($orders as $order) {
-            foreach ($presenter->shipments($order) as $shipment) {
-                if (strtolower((string) ($shipment['status'] ?? '')) === 'cancelled') {
-                    $hasCancelledShipments = true;
-
-                    continue;
-                }
-
-                if ((bool) ($shipment['is_superseded'] ?? false)) {
-                    continue;
-                }
-
-                $hasActiveShipments = true;
-
-                if (($shipment['can_print_label'] ?? false) !== true) {
-                    continue;
-                }
-
-                $awb = trim((string) ($shipment['awb'] ?: $shipment['tracking_number'] ?: ''));
-                if ($awb === '') {
-                    continue;
-                }
-
-                $labels[] = [
-                    'order' => $order,
-                    'shipment' => $shipment,
-                ];
-            }
-        }
-
-        if ($labels === []) {
+        if ($refusal !== null) {
             $primaryOrder = $orders->count() === 1 ? $orders->first() : null;
-            $message = (! $hasActiveShipments && $hasCancelledShipments)
-                ? 'Stiker resi tidak tersedia untuk pengiriman yang sudah dibatalkan.'
-                : 'Belum ada paket dengan nomor resi (AWB) valid yang siap dicetak.';
 
             return response()->view('shopper.shipping.label-error', [
                 'order' => $primaryOrder,
-                'message' => $message,
+                'message' => $refusal,
                 'orderUrl' => $primaryOrder !== null
                     ? route('shopper.orders.detail', $primaryOrder)
                     : route('shopper.orders.index'),
@@ -276,10 +245,10 @@ final class WarehouseDocsController extends Controller
         $raw = $request->input('orders', '');
         $parts = is_array($raw) ? $raw : explode(',', (string) $raw);
 
-        return array_slice(
-            array_values(array_unique(array_filter(array_map('intval', $parts), static fn (int $id): bool => $id > 0))),
-            0,
-            100,
-        );
+        $ids = array_values(array_unique(array_filter(array_map('intval', $parts), static fn (int $id): bool => $id > 0)));
+
+        abort_if(count($ids) > self::MAX_ORDERS, 422, 'Paling banyak '.self::MAX_ORDERS.' pesanan sekali cetak.');
+
+        return $ids;
     }
 }

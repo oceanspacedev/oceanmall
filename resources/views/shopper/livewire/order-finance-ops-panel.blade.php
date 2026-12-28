@@ -18,8 +18,8 @@
                     <div class="flex flex-wrap items-center justify-between gap-3 {{ $loop->first ? '' : 'pt-3' }} {{ $loop->last ? '' : 'pb-3' }} text-xs">
                         <div class="space-y-1">
                             <p class="font-semibold text-gray-900 dark:text-white">
-                                {{ strtoupper(str_replace('_', ' ', $dispute->type)) }} · {{ $dispute->driver }}
-                                <span class="om-mono text-gray-500">({{ $dispute->reference }})</span>
+                                {{ $dispute->typeLabel() }} · {{ \App\Support\ProviderNames::payment($dispute->driver) }}
+                                <span class="om-mono break-all text-gray-500">({{ $dispute->reference }})</span>
                             </p>
                             <div class="flex flex-wrap items-center gap-2 text-gray-600 dark:text-gray-300">
                                 @if ($dispute->verifiedAmount() === null)
@@ -122,7 +122,7 @@
                                             <x-filament::input type="text" wire:model="proofBankRef" placeholder="Ref mutasi bank (wajib)" />
                                         </x-filament::input.wrapper>
                                     </div>
-                                    <x-filament::button wire:click="approveProof({{ $proof->id }})" size="xs" color="success">
+                                    <x-filament::button wire:click="approveProof({{ $proof->id }})" size="xs" color="primary">
                                         Setujui &amp; Lunas
                                     </x-filament::button>
                                 </div>
@@ -183,7 +183,7 @@
                                         Tolak
                                     </x-filament::button>
                                 @elseif ($ret->status === 'approved' && ! $ret->restocked_at)
-                                    <x-filament::button wire:click="restockReturn({{ $ret->id }})" size="xs" color="success">
+                                    <x-filament::button wire:click="restockReturn({{ $ret->id }})" size="xs" color="primary">
                                         Barang Diterima &amp; Restock
                                     </x-filament::button>
                                 @endif
@@ -230,7 +230,7 @@
                             Buku Besar Refund
                         </x-filament::section.heading>
                         <x-filament::badge size="sm" :color="$refundedTotal > 0 ? 'warning' : 'gray'">
-                            Total Refund: {{ shopper_money_format($refundedTotal, (string) $order->currency_code) }}
+                            Sudah dikembalikan: {{ shopper_money_format($refundedTotal, (string) $order->currency_code) }}
                         </x-filament::badge>
                     </div>
                     @if ($refundedTotal < (int) $order->price_amount && in_array($order->payment_status?->value, ['paid', 'partially_refunded'], true))
@@ -258,7 +258,7 @@
                                 <div>
                                     <p class="font-semibold text-gray-900 dark:text-white om-tabular">
                                         {{ shopper_money_format((int) $refund->amount, (string) $refund->currency) }}
-                                        <span class="font-normal text-gray-500">· {{ in_array($refund->method, [null, '', 'manual_bank_transfer'], true) ? 'Transfer Bank Manual' : $refund->method }} ({{ $refund->reference ?: '-' }})</span>
+                                        <span class="font-normal text-gray-500">· {{ in_array($refund->method, [null, '', 'manual_bank_transfer'], true) ? 'Transfer Bank Manual' : ($refund->method === 'gateway' ? 'Lewat penyedia pembayaran' : $refund->method) }} (<span class="break-all">{{ $refund->reference ?: '-' }}</span>)</span>
                                     </p>
                                     <p class="mt-0.5 text-gray-600 dark:text-gray-300">{{ $refund->reason }}</p>
                                 </div>
@@ -288,7 +288,7 @@
                         {{ $this->refundForm }}
 
                         <div class="flex justify-end">
-                            <x-filament::button type="submit" size="sm" color="warning" icon="phosphor-arrow-u-up-left">
+                            <x-filament::button type="submit" size="sm" color="primary" icon="phosphor-arrow-u-up-left">
                                 Catat Refund
                             </x-filament::button>
                         </div>

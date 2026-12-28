@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper\Pages;
 
 use Filament\Actions\BulkAction;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\TextInput;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Table;
@@ -15,6 +17,8 @@ use Shopper\Livewire\Pages\Order\Index;
 
 class OrderIndex extends Index
 {
+    use PrintsWarehouseDocuments;
+
     /**
      * What the buyer was charged, freight included (`price_amount`), as every
      * cpanel order table shows it; an order without one falls back to its items.
@@ -62,36 +66,60 @@ class OrderIndex extends Index
                 ->extraCellAttributes(['class' => 'whitespace-nowrap']);
         }
 
+        // On a phone the row keeps what staff look for first: number, status, total.
+        foreach (['created_at', 'id', 'customer.first_name'] as $name) {
+            $configured->getColumn($name)?->visibleFrom('md');
+        }
+
+        $this->writeFiltersForOceanMall($configured);
+
         return $configured
             ->pushColumns([
                 TextColumn::make('invoice_number')
                     ->label('No. Invoice')
                     ->placeholder('-')
                     ->searchable()
+                    ->visibleFrom('md')
                     ->toggleable(),
                 TextColumn::make('paid_at')
                     ->label('Dibayar')
                     ->dateTime('d M Y H:i')
                     ->placeholder('-')
                     ->sortable()
+                    ->visibleFrom('md')
                     ->toggleable()
                     ->toggledHiddenByDefault(),
             ])
             ->toolbarActions([
                 BulkAction::make('print_pick_list')
-                    ->label('Cetak Pick List')
+                    ->label('Cetak daftar ambil barang')
                     ->authorize('print-shipment-label')
-                    ->action(function (Collection $records): void {
-                        $ids = $records->pluck('id')->implode(',');
-                        $this->redirect(route('shopper.orders.warehouse.pick-list', ['orders' => $ids, 'download' => 1]));
-                    }),
+                    ->action(fn (Collection $records) => $this->printPickList($records->pluck('id'))),
                 BulkAction::make('print_bulk_labels')
-                    ->label('Cetak Label Massal')
+                    ->label('Cetak stiker resi')
                     ->authorize('print-shipment-label')
-                    ->action(function (Collection $records): void {
-                        $ids = $records->pluck('id')->implode(',');
-                        $this->redirect(route('shopper.orders.warehouse.bulk-labels', ['orders' => $ids, 'download' => 1]));
-                    }),
+                    ->action(fn (Collection $records) => $this->printBulkLabels($records->pluck('id'))),
             ]);
+    }
+
+    /** Shopper's example number is of its own demo store, and its "to" of a date range reads as "to a place". */
+    private function writeFiltersForOceanMall(Table $table): void
+    {
+        $number = $table->getFilter('number');
+        $number?->schema([
+            TextInput::make('number')
+                ->label(__('shopper::words.number'))
+                ->placeholder('ORD-…'),
+        ]);
+
+        $date = $table->getFilter('created_at');
+        $date?->schema([
+            DatePicker::make('created_from')
+                ->label(__('shopper::words.from'))
+                ->native(false),
+            DatePicker::make('created_until')
+                ->label('Sampai')
+                ->native(false),
+        ]);
     }
 }

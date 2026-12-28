@@ -12,10 +12,12 @@ use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Table;
+use Livewire\Attributes\On;
 use Mckenziearts\Icons\Untitledui\Enums\Untitledui;
+use Shopper\Livewire\Pages\Settings\Team\Index;
 use Shopper\Models\Contracts\ShopperUser;
 
-class TeamIndex extends \Shopper\Livewire\Pages\Settings\Team\Index
+class TeamIndex extends Index
 {
     public function createRoleAction(): Action
     {
@@ -23,6 +25,14 @@ class TeamIndex extends \Shopper\Livewire\Pages\Settings\Team\Index
             ->authorize(static fn (): bool => (bool) shopper()->auth()->user()?->isAdmin())
             ->visible(static fn (): bool => (bool) shopper()->auth()->user()?->isAdmin());
     }
+
+    /** A member added in the slide-over is listed at once. */
+    #[On('teamUpdate')]
+    public function showAddedMember(): void
+    {
+        $this->flushCachedTableRecords();
+    }
+
     public function table(Table $table): Table
     {
         $userModel = config('auth.providers.users.model');
@@ -49,7 +59,7 @@ class TeamIndex extends \Shopper\Livewire\Pages\Settings\Team\Index
                     ->label(__('shopper::forms.label.role'))
                     ->state(static function (ShopperUser $record): string {
                         if (! $record instanceof User) {
-                            return 'N/A';
+                            return '-';
                         }
 
                         $labels = $record->roles
@@ -57,7 +67,7 @@ class TeamIndex extends \Shopper\Livewire\Pages\Settings\Team\Index
                             ->filter(static fn (string $label): bool => $label !== '')
                             ->all();
 
-                        return $labels !== [] ? implode(', ', $labels) : 'N/A';
+                        return $labels !== [] ? implode(', ', $labels) : '-';
                     }),
                 TextColumn::make('two_factor_state')
                     ->label('2FA')

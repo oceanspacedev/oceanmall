@@ -6,11 +6,10 @@ namespace App\Livewire\Shopper\Account;
 
 use App\Models\User;
 use App\Support\StaffTwoFactor;
-use Filament\Notifications\Notification;
+use Illuminate\Contracts\View\View;
 use Livewire\Attributes\On;
 use Shopper\Actions\Auth\DisableTwoFactorAuthentication;
 use Shopper\Actions\Auth\EnableTwoFactorAuthentication;
-use Shopper\Actions\Auth\GenerateNewRecoveryCodes;
 
 class TwoFactor extends \Shopper\Livewire\Components\Account\TwoFactor
 {
@@ -24,11 +23,7 @@ class TwoFactor extends \Shopper\Livewire\Components\Account\TwoFactor
         if ($this->user instanceof User) {
             StaffTwoFactor::markEnrolment($this->user);
         }
-
-        Notification::make()
-            ->title('Autentikasi dua faktor (2FA) telah diaktifkan. Simpan kode pemulihan dengan aman.')
-            ->success()
-            ->send();
+        $this->tellSetupNotice();
     }
 
     #[On('disableTwoFactorAuthentication')]
@@ -36,21 +31,18 @@ class TwoFactor extends \Shopper\Livewire\Components\Account\TwoFactor
     {
         parent::disableTwoFactorAuthentication($disable);
         StaffTwoFactor::clear();
-
-        Notification::make()
-            ->title('Autentikasi dua faktor (2FA) telah dinonaktifkan.')
-            ->warning()
-            ->send();
+        $this->tellSetupNotice();
     }
 
-    #[On('regenerateRecoveryCodes')]
-    public function regenerateRecoveryCodes(GenerateNewRecoveryCodes $generate): void
+    private function tellSetupNotice(): void
     {
-        parent::regenerateRecoveryCodes($generate);
+        $this->dispatch('two-factor-required', required: $this->user instanceof User && StaffTwoFactor::mustEnrol($this->user));
+    }
 
-        Notification::make()
-            ->title('Kode pemulihan 2FA baru telah dibuat.')
-            ->success()
-            ->send();
+    public function render(): View
+    {
+        return view('livewire.shopper.account.two-factor', [
+            'enrolling' => $this->user instanceof User && StaffTwoFactor::enrolling($this->user),
+        ]);
     }
 }

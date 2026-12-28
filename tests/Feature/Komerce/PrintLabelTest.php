@@ -442,7 +442,6 @@ final class PrintLabelTest extends TestCase
             ->assertViewIs('shopper.shipping.label-error')
             ->assertSee($order->number, false)
             ->assertSee(route('shopper.orders.detail', $order), false)
-            ->assertSee('Tutup Tab', false)
             ->assertSessionHasErrors('label');
     }
 

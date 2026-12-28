@@ -92,7 +92,7 @@
             @endif
 
             @if ($record)
-                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div class="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
                     <x-shopper::description-list.item icon="phosphor-receipt" heading="Nomor Dokumen CSA">
                         <span class="om-mono font-semibold text-gray-900 dark:text-white">
                             {{ $record->csa_document_number ?: '-' }}

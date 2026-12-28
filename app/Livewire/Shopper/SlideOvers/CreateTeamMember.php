@@ -90,6 +90,12 @@ class CreateTeamMember extends \Shopper\Livewire\SlideOvers\CreateTeamMember
     {
         $schema = parent::form($schema);
 
+        foreach (SchemaFields::named($schema, 'password') as $field) {
+            foreach ($field->getHintActions() as $generate) {
+                $generate->color('primary');
+            }
+        }
+
         $roleField = SchemaFields::named($schema, 'role_id')[0] ?? null;
 
         if ($roleField instanceof Radio) {

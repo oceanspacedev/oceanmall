@@ -32,7 +32,7 @@
                     @elseif ($anyHasAwb ?? false)
                         <x-filament::badge color="info" size="sm">Sebagian Resi Manual</x-filament::badge>
                     @elseif ($shippingCostEnabled ?? false)
-                        <x-filament::badge color="warning" size="sm">Mode Starter · Menunggu Resi Manual</x-filament::badge>
+                        <x-filament::badge color="warning" size="sm">Menunggu Resi Manual</x-filament::badge>
                     @else
                         <x-filament::badge color="gray" size="sm">Menunggu Resi Manual</x-filament::badge>
                     @endif
@@ -50,11 +50,11 @@
                             type="button"
                             wire:click="markPaidAndProcessDelivery"
                             wire:loading.attr="disabled"
-                            color="success"
+                            color="primary"
                             size="xs"
                         >
-                            <span wire:loading.remove wire:target="markPaidAndProcessDelivery">{{ $komerceEnabled ? 'Sinkronkan Bayar & Pickup' : 'Sinkronkan Bayar' }}</span>
-                            <span wire:loading wire:target="markPaidAndProcessDelivery">Menyelaraskan…</span>
+                            <span wire:loading.remove wire:target="markPaidAndProcessDelivery">{{ $komerceEnabled && ! $orderIsCancelled ? 'Cek pembayaran & jadwalkan jemput' : 'Cek pembayaran' }}</span>
+                            <span wire:loading wire:target="markPaidAndProcessDelivery">Memeriksa…</span>
                         </x-filament::button>
                     @endif
 
@@ -67,7 +67,7 @@
                             size="xs"
                         >
                             <span wire:loading.remove wire:target="processAllDeliveryOrders">
-                                {{ ($needsPickup ?? false) ? 'Request Pickup Komerce' : 'Daftarkan & Pickup Komerce' }}
+                                {{ ($needsPickup ?? false) ? 'Jadwalkan jemput' : 'Daftarkan & jadwalkan jemput' }}
                             </span>
                             <span wire:loading wire:target="processAllDeliveryOrders">Memproses…</span>
                         </x-filament::button>
@@ -127,7 +127,7 @@
                             default => 'warning',
                         };
                         $awbNumber = $shipment['awb'] ?: $shipment['tracking_number'];
-                        $awbLabel = $awbNumber ?: (($shipment['needs_pickup'] ?? false) ? 'Menunggu pickup' : 'Belum terbit');
+                        $awbLabel = $awbNumber ?: (($shipment['needs_pickup'] ?? false) ? 'Menunggu jemput kurir' : 'Belum terbit');
                     @endphp
 
                     <dl class="divide-y divide-gray-100 dark:divide-white/5">
@@ -185,7 +185,7 @@
                                             wire:click="reshipShipment({{ $shipment['id'] }})"
                                             wire:loading.attr="disabled"
                                             size="xs"
-                                            color="warning"
+                                            color="primary"
                                         >
                                             Kirim Ulang
                                         </x-filament::button>
@@ -199,7 +199,7 @@
                                             size="xs"
                                             color="primary"
                                         >
-                                            Request Pickup Kurir
+                                            Jadwalkan jemput
                                         </x-filament::button>
                                     @elseif ($status !== 'cancelled' && ! ($shipment['is_superseded'] ?? false) && $komerceEnabled && ($shipment['driver'] ?? null) !== 'manual' && ($orderIsPaid ?? false) && ! $shipment['can_print_label'] && ! $awbNumber)
                                         <x-filament::button
@@ -209,7 +209,7 @@
                                             size="xs"
                                             color="primary"
                                         >
-                                            Daftarkan & Pickup Komerce
+                                            Daftarkan & jadwalkan jemput
                                         </x-filament::button>
                                     @endif
                                 </div>
@@ -221,7 +221,7 @@
                                 Nomor Resi (AWB)
                             </dt>
                             <dd class="flex flex-wrap items-center gap-2 text-sm leading-5 text-gray-900 sm:col-span-2 dark:text-white" x-data="{ copied: false }">
-                                <span class="om-mono font-medium">{{ $awbLabel }}</span>
+                                <span class="om-mono font-medium break-all">{{ $awbLabel }}</span>
                                 @if ($awbNumber)
                                     <button
                                         type="button"
@@ -241,7 +241,7 @@
                                     ID Order Komerce
                                 </dt>
                                 <dd class="flex flex-wrap items-center gap-2 text-sm leading-5 text-gray-900 sm:col-span-2 dark:text-white">
-                                    <span class="om-mono">{{ $shipment['delivery_order_no'] ?? 'Belum terdaftar' }}</span>
+                                    <span class="om-mono break-all">{{ $shipment['delivery_order_no'] ?? 'Belum terdaftar' }}</span>
                                     @if ($shipment['delivery_order_no'])
                                         <x-filament::badge color="success" size="sm">Terdaftar</x-filament::badge>
                                     @endif
@@ -250,14 +250,14 @@
                         @else
                             <div class="space-y-1 p-4 sm:grid sm:grid-cols-3 sm:gap-4 sm:space-y-0">
                                 <dt class="text-sm leading-5 font-medium text-gray-500 dark:text-gray-400">
-                                    Mode Fulfillment
+                                    Cara kirim
                                 </dt>
                                 <dd class="flex flex-wrap items-center gap-2 text-sm leading-5 text-gray-900 sm:col-span-2 dark:text-white">
-                                    <span>{{ ($shippingCostEnabled ?? false) ? 'Starter (Resi Manual)' : 'Pengiriman Manual' }}</span>
+                                    <span>{{ ($shippingCostEnabled ?? false) ? 'Resi diketik staf' : 'Pengiriman manual' }}</span>
                                     @if ($awbNumber)
                                         <x-filament::badge color="success" size="sm">Resi Manual</x-filament::badge>
                                     @else
-                                        <x-filament::badge color="gray" size="sm">Input via Kartu Fulfillment</x-filament::badge>
+                                        <x-filament::badge color="gray" size="sm">Ketik lewat Buat Label Pengiriman</x-filament::badge>
                                     @endif
                                 </dd>
                             </div>
@@ -306,7 +306,7 @@
                                     @foreach ($shipment['lines'] as $line)
                                         <li>
                                             <span>{{ $line['name'] }}</span>
-                                            <span class="text-gray-500 dark:text-gray-400">&times; {{ $line['qty'] }}</span>
+                                            <span class="whitespace-nowrap text-gray-500 dark:text-gray-400">&times; {{ $line['qty'] }}</span>
                                         </li>
                                     @endforeach
                                 </ul>
@@ -318,7 +318,7 @@
                                 <x-shopper::alert
                                     color="danger"
                                     icon="heroicon-o-exclamation-triangle"
-                                    title="Kendala Fulfillment"
+                                    title="Kendala Pengiriman"
                                     :message="$shipment['fulfillment_error']"
                                 />
                             </div>
@@ -327,7 +327,7 @@
                         @if (($canSimulateCourier ?? false) && ($orderIsPaid ?? false) && $status !== 'cancelled' && ! ($shipment['is_superseded'] ?? false))
                             <div class="space-y-2 p-4 sm:grid sm:grid-cols-3 sm:items-center sm:gap-4 sm:space-y-0">
                                 <dt class="text-sm leading-5 font-medium text-gray-500 dark:text-gray-400">
-                                    Simulasi Kurir Lapangan (Testing)
+                                    Simulasi kurir (hanya saat uji coba)
                                 </dt>
                                 <dd class="flex flex-wrap items-center gap-2 sm:col-span-2">
                                     @if (! $awbNumber)
@@ -335,7 +335,7 @@
                                             type="button"
                                             wire:click="simulateGenerateAwb({{ $shipment['id'] }})"
                                             wire:loading.attr="disabled"
-                                            color="info"
+                                            color="gray"
                                             size="xs"
                                         >
                                             Terbitkan Resi Simulasi
@@ -346,10 +346,10 @@
                                                 type="button"
                                                 wire:click="simulateScanPickup({{ $shipment['id'] }})"
                                                 wire:loading.attr="disabled"
-                                                color="warning"
+                                                color="gray"
                                                 size="xs"
                                             >
-                                                1. Kurir Scan Jemput (Shipped)
+                                                1. Kurir menjemput paket
                                             </x-filament::button>
                                         @endif
 
@@ -358,16 +358,16 @@
                                                 type="button"
                                                 wire:click="simulateScanDelivered({{ $shipment['id'] }})"
                                                 wire:loading.attr="disabled"
-                                                color="success"
+                                                color="gray"
                                                 size="xs"
                                             >
-                                                2. Kurir Scan Selesai Antar (Delivered)
+                                                2. Paket diterima
                                             </x-filament::button>
                                         @endif
 
                                         @if ($shipment['status'] === 'delivered')
                                             <x-filament::badge color="success" size="sm">
-                                                Paket Selesai Diantar (Delivered)
+                                                Paket sudah diterima
                                             </x-filament::badge>
                                         @endif
                                     @endif
@@ -385,7 +385,7 @@
             />
         @endif
 
-        @if (count($shipments) > 0 && count($overridableShipments) === 0)
+        @if (count($shipments) > 0 && count($overridableShipments) === 0 && ! $allCancelled && ! $orderIsCancelled)
             <div class="border-t border-gray-200 p-4 text-xs text-gray-500 dark:border-white/10 dark:text-gray-400">
                 Gudang pengirim terkunci karena paket telah terdaftar atau nomor resi telah diterbitkan.
             </div>

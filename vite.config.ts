@@ -11,7 +11,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig(({ mode }) => ({
   plugins: [
     laravel({
-      input: ['resources/css/app.css', 'resources/js/app.ts'],
+      input: ['resources/css/app.css', 'resources/css/cpanel.css', 'resources/js/app.ts'],
       refresh: true,
       fonts: [
         bunny('Plus Jakarta Sans', {
@@ -71,6 +71,8 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         navigateFallback: '/',
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        // The admin panel's stylesheet: no shopper needs it.
+        globIgnores: ['**/cpanel-*.css'],
         // Would follow sourceMapsForSentry() and leave its own maps in public/build.
         sourcemap: false
       }

@@ -92,7 +92,7 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
 
             Notification::make()->title('Bukti transfer disetujui & order ditandai lunas.')->success()->send();
         } catch (Throwable $e) {
-            Notification::make()->title('Gagal menyetujui bukti bayar.')->body($e->getMessage())->danger()->send();
+            Notification::make()->title('Bukti transfer belum disetujui.')->body($e->getMessage())->danger()->send();
         }
     }
 
@@ -132,14 +132,14 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
                             ->label('Metode Refund')
                             ->options([
                                 'manual_bank_transfer' => 'Transfer Bank Manual',
-                                'gateway' => 'API Gateway (jika didukung)',
+                                'gateway' => 'Lewat penyedia pembayaran (jika didukung)',
                             ])
                             ->native(false)
                             ->selectablePlaceholder(false)
                             ->required(),
                         TextInput::make('refundReference')
                             ->label('Referensi Transfer')
-                            ->placeholder('Ref transfer / gateway')
+                            ->placeholder('Nomor referensi transfer')
                             ->maxLength(120),
                     ]),
                 TextInput::make('refundReason')

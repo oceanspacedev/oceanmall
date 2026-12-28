@@ -26,6 +26,7 @@ use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\On;
@@ -305,7 +306,6 @@ final class OrderDetail extends ShopperOrderDetail
      */
     public function cancelOrderAction(): Action
     {
-        $withProviders = $this->cancelsWithProviders();
         $onTheRoad = resolve(ParcelHandover::class)->onTheRoad($this->order);
 
         return parent::cancelOrderAction()
@@ -324,7 +324,7 @@ final class OrderDetail extends ShopperOrderDetail
                     ->label('Alasan Pembatalan')
                     ->placeholder(self::CANCEL_REASON),
             ])
-            ->action(function (array $data) use ($withProviders): void {
+            ->action(function (array $data): void {
                 $reason = filled($data['reason'] ?? null)
                     ? trim((string) $data['reason'])
                     : self::CANCEL_REASON;
@@ -351,18 +351,41 @@ final class OrderDetail extends ShopperOrderDetail
 
                 $this->order->refresh();
                 $this->dispatch('order.updated');
-                $owed = OrderRefunds::owed($this->order);
+                $leftToDo = $this->leftToDoAfterCancel();
 
                 Notification::make()
-                    ->title($withProviders
-                        ? 'Pesanan dibatalkan di toko dan di penyedia pembayaran/pengiriman.'
-                        : __('shopper::pages/orders.notifications.cancelled'))
-                    ->body($owed > 0
-                        ? 'Kembalikan '.shopper_money_format($owed, (string) $this->order->currency_code).' ke pelanggan, lalu catat di Buku Besar Refund.'
-                        : null)
+                    ->title(__('shopper::pages/orders.notifications.cancelled'))
+                    ->body($leftToDo === [] ? null : implode(' ', $leftToDo))
                     ->success()
                     ->send();
             });
+    }
+
+    /**
+     * What the cancel did not settle yet: money to pay back, a parcel its
+     * provider still holds, a VA or QR that still takes money.
+     *
+     * @return list<string>
+     */
+    private function leftToDoAfterCancel(): array
+    {
+        $owed = OrderRefunds::owed($this->order);
+        $chargeUntil = resolve(PaymentActions::class)->openChargeUntil($this->order);
+        $parcelStillBooked = ParcelHandover::live(
+            OrderShipment::query()->where('order_id', $this->order->id)->get(),
+        )->contains(static fn (OrderShipment $parcel): bool => $parcel->isBooked());
+
+        return array_values(array_filter([
+            $parcelStillBooked
+                ? 'Paketnya belum batal di kurir atau penyedia pengiriman. Cek catatan pesanan sebelum barangnya masuk stok lagi.'
+                : null,
+            $chargeUntil !== null
+                ? 'Kode bayarnya masih bisa menerima uang sampai '.$chargeUntil->translatedFormat('j M Y H:i').'.'
+                : null,
+            $owed > 0
+                ? 'Kembalikan '.shopper_money_format($owed, (string) $this->order->currency_code).' ke pelanggan, lalu catat di Buku Besar Refund.'
+                : null,
+        ]));
     }
 
     public function capturePaymentAction(): Action
@@ -422,6 +445,23 @@ final class OrderDetail extends ShopperOrderDetail
                     ->danger()
                     ->send();
             });
+    }
+
+    /** The page's own copy of Shopper's: only actions that apply are drawn, on a phone too. */
+    public function render(): View
+    {
+        $page = parent::render();
+        $moreActions = [
+            $this->startProcessingAction,
+            $this->markPaidAction,
+            $this->markCompleteAction,
+            $this->cancelOrderAction,
+        ];
+
+        return view('livewire.shopper.pages.order-detail', [
+            ...$page->getData(),
+            'moreActions' => array_values(array_filter($moreActions, static fn (Action $action): bool => $action->isVisible())),
+        ])->title(__('shopper::pages/orders.show_title', ['number' => $this->order->number]));
     }
 
     private function paymentProviderName(): string

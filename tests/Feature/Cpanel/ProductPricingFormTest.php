@@ -49,7 +49,7 @@ final class ProductPricingFormTest extends TestCase
             ->set("data.{$this->idr->id}.amount", '149.000')
             ->call('save')
             ->assertHasNoErrors()
-            ->assertNotified('Harga produk Anda telah diperbarui!');
+            ->assertNotified('Harga produk diperbarui');
 
         $this->assertSame(149000, $this->priceIn($this->idr)?->amount);
     }
@@ -94,7 +94,7 @@ final class ProductPricingFormTest extends TestCase
             ->set("data.{$this->idr->id}.amount", '0')
             ->call('save')
             ->assertHasErrors(["data.{$this->idr->id}.amount" => 'gt'])
-            ->assertNotNotified('Harga produk Anda telah diperbarui!');
+            ->assertNotNotified('Harga produk diperbarui');
 
         $this->assertSame(150000, $this->priceIn($this->idr)?->amount);
     }
@@ -107,7 +107,7 @@ final class ProductPricingFormTest extends TestCase
             ->set("data.{$this->idr->id}.amount", '')
             ->call('save')
             ->assertHasErrors(["data.{$this->idr->id}.amount" => 'required'])
-            ->assertNotNotified('Harga produk Anda telah diperbarui!');
+            ->assertNotNotified('Harga produk diperbarui');
 
         $this->assertSame(150000, $this->priceIn($this->idr)?->amount);
     }
@@ -120,7 +120,7 @@ final class ProductPricingFormTest extends TestCase
             ->set("data.{$this->idr->id}.amount", 'abc')
             ->call('save')
             ->assertHasErrors(["data.{$this->idr->id}.amount" => 'numeric'])
-            ->assertNotNotified('Harga produk Anda telah diperbarui!');
+            ->assertNotNotified('Harga produk diperbarui');
 
         $this->assertSame(150000, $this->priceIn($this->idr)?->amount);
     }
@@ -141,7 +141,7 @@ final class ProductPricingFormTest extends TestCase
         $this->pricing()
             ->call('save')
             ->assertHasErrors(["data.{$this->idr->id}.amount"])
-            ->assertNotNotified('Harga produk Anda telah diperbarui!');
+            ->assertNotNotified('Harga produk diperbarui');
 
         $this->assertSame(0, Price::query()->count());
     }

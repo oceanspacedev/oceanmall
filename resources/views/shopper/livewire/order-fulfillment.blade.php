@@ -16,14 +16,16 @@
                     <span class="font-medium text-gray-900 dark:text-white om-mono">{{ implode(', ', $providerAwbs) }}</span>
                 </span>
                 <span class="block text-xs text-gray-400 dark:text-gray-500">
-                    Shopper hanya mencatat AWB resmi. Nomor resi tidak diketik manual.
+                    Resi ini terbit dari penyedia pengiriman, tidak perlu diketik.
                 </span>
             @elseif ($allShipmentsCancelled ?? false)
                 <span>Semua pengiriman pada pesanan ini sudah dibatalkan.</span>
-            @elseif ($hasPickupRequested)
-                <span>Pickup kurir sudah dijadwalkan (<x-filament::badge size="sm" color="warning">Sedang Dipacking</x-filament::badge>). Menunggu nomor resi diterbitkan kurir.</span>
+            @elseif ($hasPickupRequested && ! $orderIsCancelled)
+                <span>Penjemputan kurir sudah dijadwalkan. Menunggu nomor resi diterbitkan kurir.</span>
             @elseif ($orderIsPaid)
-                <span>{{ ($isCodOrder ?? false) ? 'Pesanan COD siap diproses.' : 'Pembayaran lunas.' }} Terbitkan AWB dan stiker dari {{ $providerName }} — bukan form resi Shopper.</span>
+                <span>{{ ($isCodOrder ?? false) ? 'Pesanan COD siap diproses.' : 'Pembayaran lunas.' }} Terbitkan resi dan stikernya dari {{ $providerName }}.</span>
+            @elseif ($orderIsCancelled)
+                <span>Pesanan ini sudah dibatalkan, jadi tidak ada resi yang diterbitkan.</span>
             @elseif ($orderIsRefunded)
                 <span>Dana pesanan ini sudah dikembalikan. Batalkan pesanan agar pengirimannya ditutup.</span>
             @else
@@ -47,6 +49,8 @@
 
             @if ($allShipmentsCancelled ?? false)
                 {{-- Cancelled shipments cannot issue a new AWB; reship from shipment list if needed. --}}
+            @elseif ($orderIsCancelled)
+                {{-- A cancelled order gets no new resi. --}}
             @elseif ($hasPickupRequested)
                 <x-filament::button
                     wire:click="issueProviderFulfillment"
@@ -78,7 +82,7 @@
             <x-shopper::alert
                 color="danger"
                 icon="heroicon-o-exclamation-triangle"
-                :title="'Kendala Fulfillment ' . $providerName"
+                :title="'Kendala Pengiriman ' . $providerName"
                 :message="implode(' | ', $fulfillmentErrors)"
             />
             @if ($orderIsPaid)
@@ -109,7 +113,7 @@
                             </x-filament::button>
                         @endif
                         @if ($card['can_reship'] ?? false)
-                            <x-filament::button wire:click="reshipShipment({{ $card['id'] }})" size="xs" color="warning">
+                            <x-filament::button wire:click="reshipShipment({{ $card['id'] }})" size="xs" color="primary">
                                 Kirim Ulang
                             </x-filament::button>
                         @endif

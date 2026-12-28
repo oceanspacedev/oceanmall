@@ -39,6 +39,9 @@ class DiscountIndex extends Index
             }
         }
 
+        // On a phone the amount stands next to the code: "10%" or "Rp 15.000" says which type it is.
+        $configured->getColumn('type')?->visibleFrom('md');
+
         return $configured;
     }
 }

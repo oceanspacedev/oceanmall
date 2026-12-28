@@ -1,0 +1,158 @@
+/*
+ * The admin panel's stylesheet (/cpanel). Shopper ships one built against the Filament release of its own
+ * lock file; this one is built from the same sources against the release installed here, so every Filament
+ * component has its styles, and from our own panel views, so every utility class in them exists.
+ */
+@import '../../vendor/shopper/framework/resources/css/theme.css';
+@import '../../vendor/filament/infolists/resources/css/index.css';
+
+@source '../../vendor/shopper/sidebar/resources/views';
+@source '../views/livewire/shopper';
+@source '../views/shopper';
+@source '../views/vendor/shopper';
+@source '../views/cpanel';
+@source '../../app/Livewire/Shopper';
+@source '../../app/Addons';
+@source '../../app/Integrations';
+
+/* An icon next to a long text keeps its size instead of being squeezed to a sliver. */
+@layer base {
+    .sh-body :is(.flex, .inline-flex) > svg {
+        flex-shrink: 0;
+    }
+
+    /* A wide table scrolls and a long name wraps inside its own column; neither widens the page. */
+    .sh-body .grid > *,
+    .sh-body div:has(> h2.font-heading) {
+        min-width: 0;
+    }
+
+    .sh-body .fi-sc-wizard-header-step {
+        flex-shrink: 0;
+    }
+
+    /* A courier's logo is wide: shown whole, not cut to a circle. */
+    .sh-body img[src*='/images/couriers/'] {
+        border-radius: 0;
+        object-fit: contain;
+    }
+}
+
+/* The settings tabs: the arrow at either edge stands on the page's colour, not on the name of the next tab. */
+.sh-body div:has(> #setting-tabs) > .absolute {
+    --tw-gradient-from-position: 40%;
+    --tw-gradient-to-position: 55%;
+}
+
+/* The steps of the store's first setup stay on one line, their numbers in a round circle. */
+.fi-sc-wizard-onboarding > ol {
+    white-space: nowrap;
+
+    & button > span:first-child {
+        flex-shrink: 0;
+    }
+
+    @media (width < 40rem) {
+        column-gap: 0.5rem;
+
+        & > li {
+            margin-inline: 0;
+        }
+
+        & > li > div {
+            margin-inline-start: 0.5rem;
+        }
+    }
+}
+
+/* Shopper's sticky page headers stop under its laptop header (3rem); on a phone that header is 4rem high. */
+@media (width < 64rem) {
+    .sh-body .sticky.top-12 {
+        top: 4rem;
+    }
+}
+
+/* Choices shown as buttons go on to the next line on a phone. */
+.sh-body .fi-fo-toggle-buttons.fi-btn-group {
+    flex-wrap: wrap;
+}
+
+/* The products of an abandoned cart: a long name goes on to the next line, so quantity and price stay in sight. */
+.fi-ta-table > tbody.whitespace-nowrap .truncate {
+    white-space: normal;
+}
+
+@media (width < 40rem) {
+    /* The five steps of a parcel fit next to each other. */
+    div:has(> div > div > .size-9.rounded-full) {
+        padding-inline: 0.5rem;
+
+        .w-8 {
+            width: 0.5rem;
+        }
+
+        span {
+            text-align: center;
+        }
+    }
+
+    /* A line of facts goes on to the next line between two facts, not inside them. */
+    p.flex.gap-1:has(> span > a) {
+        flex-wrap: wrap;
+    }
+
+    /* Cancel and save stand on one line. */
+    form > .flex.shrink-0.justify-end > .mt-3 {
+        margin-top: 0;
+    }
+}
+
+/* A long name goes on to the next line instead of pushing the buttons of its row off the screen. */
+.sh-body .fi-ta-cell-name .fi-ta-text {
+    min-width: 11rem;
+    white-space: normal;
+}
+
+/* clip, unlike hidden, leaves the scrolling to the element around the table: the rule below needs that. */
+.sh-body :is(.fi-ta-table, .fi-ta-records) {
+    overflow: clip;
+}
+
+/*
+ * The buttons of a row stay in sight while a wide table scrolls under them. On a phone only where they are
+ * icons: buttons with words would cover the row.
+ */
+
+.sh-body .fi-ta-cell:has(> .fi-ta-actions) {
+    position: sticky;
+    inset-inline-end: 0;
+    z-index: 1;
+    --row: var(--color-white);
+    background-color: var(--row);
+
+    @variant dark {
+        --row: var(--gray-900);
+    }
+
+    /* What scrolls under the column fades out: cut off at its edge, half a word would look like a fault. */
+    &::before {
+        content: '';
+        position: absolute;
+        inset-block: 0;
+        inset-inline-end: 100%;
+        width: 0.75rem;
+        background-image: linear-gradient(to left, var(--row), transparent);
+        pointer-events: none;
+    }
+
+    /* Its open menu lies over the rows below. */
+    &:has(.fi-dropdown-panel[style*='block']) {
+        z-index: 2;
+    }
+}
+
+@media (width < 64rem) {
+    .sh-body .fi-ta-cell:has(> .fi-ta-actions :is(.fi-link, .fi-btn)) {
+        position: static;
+    }
+}

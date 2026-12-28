@@ -34,7 +34,7 @@ return [
 
     'showing' => 'Menampilkan',
     'from' => 'Dari',
-    'to' => 'ke',
+    'to' => 'Sampai',
     'of' => 'dari',
     'number' => 'Nomor',
     'results' => 'hasil',
@@ -150,7 +150,7 @@ return [
         'title' => 'Optimasi Mesin Pencari (SEO)',
         'slug' => 'SEO',
         'description' => 'Tingkatkan peringkat Anda dan bagaimana halaman :name Anda akan muncul di hasil mesin pencari.',
-        'sub_description' => 'Berikut adalah pratinjau apa yang dapat ditampilkan oleh mesin pencari, coba sesuaikan!',
+        'sub_description' => 'Pratinjau hasil yang bisa tampil di mesin pencari.',
         'characters' => '160 karakter',
     ],
 

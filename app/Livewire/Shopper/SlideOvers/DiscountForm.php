@@ -43,6 +43,12 @@ class DiscountForm extends ShopperDiscountForm
             }
         }
 
+        foreach (SchemaFields::named($schema, 'code') as $field) {
+            foreach ($field->getHintActions() as $generate) {
+                $generate->color('primary');
+            }
+        }
+
         foreach (SchemaFields::named($schema, 'products') as $field) {
             if ($field instanceof Select) {
                 $field->getSearchResultsUsing(static fn (string $search): array => self::matching(

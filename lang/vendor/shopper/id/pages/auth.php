@@ -6,7 +6,7 @@ return [
 
     'login' => [
         'title' => 'Masuk dengan email',
-        'subtitle' => 'Masuk ke Panel Admin Shopper Anda',
+        'subtitle' => 'Masuk ke panel admin OceanMall',
         'or' => 'Atau',
         'return_landing' => 'Kembali ke halaman utama',
         'forgot_password' => 'Lupa kata sandi Anda?',
@@ -58,7 +58,7 @@ return [
         'empty_device' => 'Jika perlu, Anda dapat keluar dari semua sesi peramban lainnya di semua perangkat Anda.',
         'current_device' => 'Perangkat ini',
         'device_last_activity' => 'Aktif terakhir',
-        'device_location' => 'Tidak dapat memulihkan lokasi ini.',
+        'device_location' => 'Lokasi tidak diketahui',
         'device_enabled_feature' => 'Driver sesi database diperlukan untuk mengaktifkan fitur ini.',
 
         'password_title' => 'Perbarui Kata Sandi',

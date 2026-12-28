@@ -25,7 +25,9 @@ return [
         Items\LocationSetting::class => true,
         Items\PaymentSetting::class => true,
         Items\CarrierSetting::class => true,
-        Items\LegalSetting::class => true,
+        // Shoppers read the policies from mobile/lib/legal-content.json (App\Support\LegalContent): what staff
+        // wrote on this page was shown nowhere.
+        Items\LegalSetting::class => false,
         Items\ZoneSetting::class => true,
         Items\TaxSetting::class => true,
         Items\CurrencySetting::class => true,

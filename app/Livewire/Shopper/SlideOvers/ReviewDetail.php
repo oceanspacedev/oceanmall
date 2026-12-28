@@ -5,13 +5,44 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper\SlideOvers;
 
 use Carbon\Carbon;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Locked;
 use Shopper\Livewire\SlideOvers\ReviewDetail as ShopperReviewDetail;
 
 final class ReviewDetail extends ShopperReviewDetail
 {
+    /** What the button does is what it said when the panel opened, whatever a colleague decided since. */
+    #[Locked]
+    public bool $approve = true;
+
+    public function mount(): void
+    {
+        parent::mount();
+
+        $this->approve = ! $this->review->approved;
+    }
+
+    public function approvedAction(): Action
+    {
+
+        return parent::approvedAction()
+            ->label($this->approve ? 'Setujui dan tampilkan' : 'Sembunyikan dari toko')
+            ->color($this->approve ? 'primary' : 'gray')
+            ->action(function (): void {
+                $this->review->updatedApproved($this->approve);
+
+                Notification::make()
+                    ->title($this->approve ? 'Ulasan tampil di toko' : 'Ulasan disembunyikan dari toko')
+                    ->success()
+                    ->send();
+
+                $this->redirectRoute(name: 'shopper.reviews.index', navigate: true);
+            });
+    }
+
     public function dismissReports(): void
     {
         $this->authorize('edit_reviews');

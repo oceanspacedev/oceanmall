@@ -8,7 +8,7 @@
                     color="primary"
                     icon="heroicon-o-chart-bar-square"
                 >
-                    Laporan Keuangan & PPN
+                    Laporan Keuangan & Pajak
                 </x-filament::button>
             </x-slot:action>
         @endif

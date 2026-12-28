@@ -13,7 +13,9 @@ use App\Shipping\Contracts\ReconcilesShipments;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use App\Support\OrderPaymentType;
+use App\Support\OrderRefunds;
 use App\Support\OrderShipmentOpsPresenter;
+use App\Support\StaffErrorText;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
@@ -91,7 +93,7 @@ final class OrderFulfillment extends ShopperFulfillment
         try {
             $result = resolve(IssueOrderFulfillment::class)->handle($this->order);
         } catch (RuntimeException $e) {
-            $notification = Notification::make()->body($e->getMessage());
+            $notification = Notification::make()->body(StaffErrorText::provider($e->getMessage()));
 
             if (str_contains($e->getMessage(), 'Pickup sudah diajukan') || $this->hasRegisteredShipment()) {
                 $notification->title('Paket sedang dipacking kurir.')->warning();
@@ -107,7 +109,7 @@ final class OrderFulfillment extends ShopperFulfillment
 
             Notification::make()
                 ->title("Gagal menerbitkan resi {$provider}.")
-                ->body($e->getMessage())
+                ->body(StaffErrorText::provider($e->getMessage()))
                 ->danger()
                 ->send();
 
@@ -277,6 +279,7 @@ final class OrderFulfillment extends ShopperFulfillment
                 ->filter(static fn (OrderShipment $s): bool => trim((string) ($s->awb ?: $s->tracking_number)) === '')
                 ->map(static fn (OrderShipment $s): ?string => ShipmentMetadata::fulfillmentError($s))
                 ->filter()
+                ->map(StaffErrorText::provider(...))
                 ->values()
                 ->all()
             : [];
@@ -285,6 +288,7 @@ final class OrderFulfillment extends ShopperFulfillment
             ...$view->getData(),
             'providerName' => $fulfiller?->name(),
             'orderIsPaid' => OrderPaymentType::canFulfill($this->order),
+            'orderIsCancelled' => OrderRefunds::wasCancelled($this->order),
             'orderIsRefunded' => $this->order->payment_status === PaymentStatus::Refunded,
             'isCodOrder' => OrderPaymentType::isCod($this->order),
             'providerAwbs' => $providerAwbs,

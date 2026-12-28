@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 return [
 
-    'save' => ':item berhasil disimpan',
-    'create' => ':item berhasil dibuat',
-    'update' => ':item berhasil diperbarui',
-    'delete' => ':item berhasil dihapus',
-    'enabled' => ':item telah berhasil diaktifkan',
-    'disabled' => ':item telah berhasil dinonaktifkan',
-    'verified' => ':item telah berhasil diverifikasi',
-    'approved' => ':item telah berhasil disetujui',
-    'disapproved' => ':item telah berhasil ditolak',
-    'visibility' => ':item telah berhasil diperbarui visibilitasnya',
+    'save' => ':Item berhasil disimpan',
+    'create' => ':Item berhasil dibuat',
+    'update' => ':Item berhasil diperbarui',
+    'delete' => ':Item berhasil dihapus',
+    'enabled' => ':Item telah berhasil diaktifkan',
+    'disabled' => ':Item telah berhasil dinonaktifkan',
+    'verified' => ':Item telah berhasil diverifikasi',
+    'approved' => ':Item telah berhasil disetujui',
+    'disapproved' => ':Item telah berhasil ditolak',
+    'visibility' => ':Item telah berhasil diperbarui visibilitasnya',
     'saved' => 'Disimpan',
 
     'attributes' => [
@@ -31,26 +31,27 @@ return [
     'store_info' => 'Informasi toko telah berhasil diperbarui',
 
     'inventory' => [
-        'removed' => 'Inventaris Berhasil dihapus.',
+        'removed' => 'Lokasi berhasil dihapus',
     ],
 
-    'initialize' => 'Toko berhasil dikonfigurasi, Anda sekarang dapat mengelola semuanya.',
+    'initialize' => 'Data toko tersimpan. Lanjutkan dengan zona, kurir, dan metode pembayaran di Pengaturan.',
 
     'legal' => 'Kebijakan hukum Anda telah berhasil diperbarui',
 
     'users_roles' => [
         'role_added' => 'Peran telah berhasil dibuat',
         'role_deleted' => 'Peran berhasil dihapus.',
+        'admin_added' => 'Anggota tim berhasil ditambahkan',
         'admin_deleted' => 'Admin berhasil dihapus',
         'permission_add' => 'Izin baru telah dibuat dan ditambahkan ke peran ini',
         'permission_revoke' => 'Izin :permission telah dicabut dari peran ini',
         'permission_allow' => 'Izin :permission telah diberikan ke peran ini',
         'password_changed' => 'Anda telah berhasil memperbarui kata sandi Anda',
-        'current_password' => 'Itu bukan kata sandi Anda saat ini.',
+        'current_password' => 'Kata sandi saat ini salah.',
         'profile_update' => 'Profil Anda telah berhasil diperbarui',
-        'two_factor_enabled' => 'Anda telah berhasil mengaktifkan otentikasi dua faktor',
-        'two_factor_disabled' => 'Anda telah berhasil me-nonaktifkan otentikasi dua faktor',
-        'two_factor_generate' => 'Anda telah berhasil memperbarui kode pemulihan otentikasi dua faktor Anda.',
+        'two_factor_enabled' => 'Tinggal satu langkah: simpan kode pemulihan, lalu masukkan kode 6 digit dari aplikasi autentikator',
+        'two_factor_disabled' => 'Autentikasi dua faktor dinonaktifkan',
+        'two_factor_generate' => 'Kode pemulihan baru sudah dibuat. Kode yang lama tidak berlaku lagi',
     ],
 
     'orders' => [
@@ -58,17 +59,17 @@ return [
     ],
 
     'payment' => [
-        'add' => 'Metode pembayaran telah berhasil disimpan!',
+        'add' => 'Metode pembayaran telah berhasil disimpan',
         'update' => 'Metode pembayaran Anda telah berhasil diperbarui',
     ],
 
     'carrier' => [
-        'add' => 'Kurir telah berhasil ditambahkan!',
+        'add' => 'Kurir telah berhasil ditambahkan',
         'update' => 'Kurir telah berhasil diperbarui.',
     ],
 
     'products' => [
-        'remove' => ':item telah berhasil dihapus.',
+        'remove' => ':Item telah berhasil dihapus.',
     ],
 
     'unauthorized' => [

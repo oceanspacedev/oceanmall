@@ -6,6 +6,7 @@ namespace App\Livewire\Shopper\Pages;
 
 use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Livewire\Shopper\Forms\MoneyInput;
+use App\Livewire\Shopper\NoMatch;
 use App\Models\OrderReturnRequest;
 use App\Models\User;
 use Closure;
@@ -76,10 +77,12 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                     ->description(static fn (OrderReturnRequest $record): string => (string) ($record->customer?->email ?? '')),
                 TextColumn::make('reason')
                     ->label('Alasan Retur')
+                    ->extraCellAttributes(['style' => 'min-width: 10rem;'])
                     ->description(static fn (OrderReturnRequest $record): string => (string) ($record->description ?? ''))
                     ->wrap(),
                 TextColumn::make('items')
                     ->label('Barang Diretur')
+                    ->extraCellAttributes(['style' => 'min-width: 10rem;'])
                     ->state(static fn (OrderReturnRequest $record): string => collect((array) $record->items)
                         ->map(static fn (array $item): string => ($item['name'] ?? 'Item').' × '.($item['qty'] ?? 1))
                         ->implode(', '))
@@ -148,9 +151,9 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                         Notification::make()->title('Retur disetujui.')->success()->send();
                     }),
                 Action::make('restockReturn')
-                    ->label('Terima & Restock')
+                    ->label('Terima & Kembalikan Stok')
                     ->icon('heroicon-o-archive-box-arrow-down')
-                    ->color('success')
+                    ->color('primary')
                     ->visible(fn (OrderReturnRequest $record): bool => $record->status === OrderReturnRequest::STATUS_APPROVED
                         && ! $record->restocked_at
                         && ($this->actor()->isAdmin() || Gate::allows('manage-order-fulfillment')))
@@ -184,7 +187,7 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                 Action::make('refundReturn')
                     ->label('Catat Refund')
                     ->icon('heroicon-o-banknotes')
-                    ->color('warning')
+                    ->color('primary')
                     ->visible(fn (OrderReturnRequest $record): bool => $record->canMoveTo(OrderReturnRequest::STATUS_REFUNDED)
                         && ($this->actor()->isAdmin() || Gate::allows('orders-refund')))
                     ->modalHeading('Catat Pengembalian Dana Retur')
@@ -241,11 +244,11 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                             return;
                         }
 
-                        Notification::make()->title('Retur ditolak.')->warning()->send();
+                        Notification::make()->title('Retur ditolak.')->success()->send();
                     }),
             ])
-            ->emptyStateHeading('Belum ada pengajuan retur (RMA)')
-            ->emptyStateDescription('Pengajuan retur barang dari pelanggan akan muncul di sini untuk ditinjau CS & gudang.');
+            ->emptyStateHeading(NoMatch::heading('Belum ada pengajuan retur (RMA)'))
+            ->emptyStateDescription(NoMatch::description('Pengajuan retur barang dari pelanggan akan muncul di sini untuk ditinjau CS & gudang.'));
     }
 
     public function render(): View

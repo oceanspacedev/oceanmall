@@ -21,7 +21,9 @@
                         <h3 class="font-heading text-2xl leading-6 font-bold text-gray-900 sm:truncate dark:text-white">
                             {{ $customer->full_name }}
                         </h3>
-                        @if ($customer->isSuspended())
+                        @if ($customer->isAnonymized())
+                            <x-filament::badge color="gray" class="mt-2 w-fit">Dianonimkan</x-filament::badge>
+                        @elseif ($customer->isSuspended())
                             <x-filament::badge color="danger" class="mt-2 w-fit">Ditangguhkan</x-filament::badge>
                         @endif
                         <div class="mt-2 flex items-center sm:space-x-2">
@@ -53,10 +55,13 @@
                     </div>
                 </div>
             </div>
-            <div class="mt-4 flex flex-wrap gap-3 lg:mt-0 lg:ml-4">
-                {{ $customer->isSuspended() ? $this->reactivateAction : $this->suspendAction }}
-                {{ $this->anonymizeAction }}
-            </div>
+            {{-- An anonymized account belongs to no one any more. --}}
+            @unless ($customer->isAnonymized())
+                <div class="mt-4 flex flex-wrap gap-3 lg:mt-0 lg:ml-4">
+                    {{ $customer->isSuspended() ? $this->reactivateAction : $this->suspendAction }}
+                    {{ $this->anonymizeAction }}
+                </div>
+            @endunless
         </div>
     </x-shopper::container>
 

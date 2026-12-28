@@ -8,8 +8,10 @@ use App\Actions\Cpanel\DismissPaymentDispute;
 use App\Actions\Cpanel\ResolveDisputeWithRefund;
 use App\Actions\Orders\RecordOrderRefund;
 use App\Livewire\Shopper\Forms\MoneyInput;
+use App\Livewire\Shopper\NoMatch;
 use App\Models\PaymentDispute;
 use App\Models\User;
+use App\Support\ProviderNames;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -64,20 +66,16 @@ final class PaymentDisputes extends Component implements HasActions, HasSchemas,
                 TextColumn::make('type')
                     ->label('Jenis Sengketa')
                     ->badge()
-                    ->formatStateUsing(static fn (string $state): string => match ($state) {
-                        PaymentDispute::TYPE_PAID_AFTER_CANCELLATION => 'Bayar Setelah Batal',
-                        PaymentDispute::TYPE_AMOUNT_MISMATCH => 'Selisih Nominal',
-                        PaymentDispute::TYPE_DOUBLE_PAYMENT => 'Pembayaran Ganda',
-                        default => strtoupper(str_replace('_', ' ', $state)),
-                    })
+                    ->formatStateUsing(static fn (PaymentDispute $record): string => $record->typeLabel())
                     ->color(static fn (string $state): string => match ($state) {
                         PaymentDispute::TYPE_PAID_AFTER_CANCELLATION => 'danger',
                         default => 'warning',
                     }),
                 TextColumn::make('reference')
-                    ->label('Driver / Referensi')
-                    ->state(static fn (PaymentDispute $record): string => $record->driver.' / '.$record->reference)
+                    ->label('Penyedia / Referensi')
+                    ->state(static fn (PaymentDispute $record): string => ProviderNames::payment($record->driver).' / '.$record->reference)
                     ->description(static fn (PaymentDispute $record): string => (string) ($record->reason ?? ''))
+                    ->wrap()
                     ->searchable(['driver', 'reference']),
                 TextColumn::make('amount')
                     ->label('Nominal')
@@ -103,7 +101,8 @@ final class PaymentDisputes extends Component implements HasActions, HasSchemas,
                     }),
                 TextColumn::make('created_at')
                     ->label('Terdeteksi')
-                    ->dateTime('d M Y H:i')
+                    ->dateTime('d M Y')
+                    ->description(static fn (PaymentDispute $record): string => $record->created_at?->format('H:i') ?? '')
                     ->sortable(),
             ])
             ->recordActions([
@@ -190,8 +189,8 @@ final class PaymentDisputes extends Component implements HasActions, HasSchemas,
                         Notification::make()->title('Sengketa ditutup.')->success()->send();
                     }),
             ])
-            ->emptyStateHeading('Tidak ada sengketa pembayaran')
-            ->emptyStateDescription('Sengketa selisih nominal, pembayaran ganda, atau pembayaran setelah batal akan tampil di sini.');
+            ->emptyStateHeading(NoMatch::heading('Tidak ada sengketa pembayaran'))
+            ->emptyStateDescription(NoMatch::description('Sengketa selisih nominal, pembayaran ganda, atau pembayaran setelah batal akan tampil di sini.'));
     }
 
     public function render(): View

@@ -21,8 +21,8 @@
                         <th class="fi-ta-header-cell px-3 py-2 sm:first-of-type:ps-6">
                             <span class="fi-ta-header-cell-label text-xs font-semibold text-gray-950 dark:text-white">Produk</span>
                         </th>
-                        <th class="fi-ta-header-cell w-16 px-3 py-2 text-right">
-                            <span class="fi-ta-header-cell-label text-xs font-semibold text-gray-950 dark:text-white">Qty</span>
+                        <th class="fi-ta-header-cell w-20 px-3 py-2 text-right">
+                            <span class="fi-ta-header-cell-label text-xs font-semibold text-gray-950 dark:text-white">Terjual</span>
                         </th>
                         <th class="fi-ta-header-cell w-28 px-3 py-2 text-right sm:last-of-type:pe-6">
                             <span class="fi-ta-header-cell-label text-xs font-semibold text-gray-950 dark:text-white">Omzet</span>
@@ -33,11 +33,11 @@
                     @foreach ($items as $item)
                         <tr>
                             <td class="fi-ta-cell overflow-hidden px-3 py-2.5 sm:first-of-type:ps-6">
-                                <p class="truncate text-sm font-medium text-gray-950 dark:text-white">{{ $item->name }}</p>
+                                <p class="line-clamp-2 text-sm font-medium whitespace-normal text-gray-950 dark:text-white" title="{{ $item->name }}">{{ $item->name }}</p>
                                 <p class="truncate text-xs text-gray-500 dark:text-gray-400">SKU: {{ $item->sku ?: '-' }}</p>
                             </td>
                             <td class="fi-ta-cell px-3 py-2.5 text-right text-sm text-gray-700 dark:text-gray-300 om-tabular">
-                                {{ (int) $item->total_qty }}
+                                {{ number_format((int) $item->total_qty, 0, ',', '.') }}
                             </td>
                             <td class="fi-ta-cell px-3 py-2.5 text-right text-sm font-medium text-gray-900 dark:text-white sm:last-of-type:pe-6 om-tabular">
                                 Rp {{ number_format((int) $item->total_sales, 0, ',', '.') }}

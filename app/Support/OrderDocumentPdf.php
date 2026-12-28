@@ -383,9 +383,9 @@ final class OrderDocumentPdf
 
         $storeName = (string) (shopper_setting('name') ?: config('app.name', 'OceanMall'));
         $pdf->text($left, $y, $storeName, 16, true, self::TEXT_PRIMARY);
-        $pdf->text($left, $y + 21.0, 'PACKING SLIP PENGEMASAN', 10.0, true, self::TEXT_MUTED);
+        $pdf->text($left, $y + 21.0, 'SLIP PENGEMASAN', 10.0, true, self::TEXT_MUTED);
 
-        $pdf->text($right - 200.0, $y, 'Order: #'.$order->number, 10.5, true, self::TEXT_PRIMARY, 'right', 200.0);
+        $pdf->text($right - 200.0, $y, 'Pesanan: #'.$order->number, 10.5, true, self::TEXT_PRIMARY, 'right', 200.0);
         $pdf->text($right - 200.0, $y + 15.0, 'Tanggal: '.($order->created_at?->translatedFormat('d M Y H:i') ?? '-'), 9.0, false, self::TEXT_MUTED, 'right', 200.0);
 
         $y += 42.0;
@@ -418,7 +418,7 @@ final class OrderDocumentPdf
             $x += $colSku;
             $pdf->text($x, $top + 5.5, 'Qty', 9.0, true, self::TEXT_PRIMARY, 'center', $colQty - 6.0);
             $x += $colQty;
-            $pdf->text($x, $top + 5.5, 'Check', 9.0, true);
+            $pdf->text($x, $top + 5.5, 'Cek', 9.0, true);
 
             return $top + 20.0;
         };

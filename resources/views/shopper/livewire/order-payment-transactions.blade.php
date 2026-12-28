@@ -2,7 +2,7 @@
     <div class="flex items-center justify-between gap-2">
         <x-shopper::section-heading
             title="Riwayat Transaksi Pembayaran"
-            description="Log otorisasi, capture, refund, dan percobaan pembayaran."
+            description="Tagihan, dana masuk, pengembalian dana, dan percobaan yang gagal."
         />
         <x-filament::badge size="sm" color="gray">
             {{ $transactionsCount }} catatan

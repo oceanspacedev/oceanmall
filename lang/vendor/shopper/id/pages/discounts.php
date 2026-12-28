@@ -16,7 +16,7 @@ return [
     'percentage_description' => 'Diskon diterapkan dalam %',
     'fixed_amount' => 'Jumlah tetap',
     'fixed_amount_description' => 'Diskon dalam angka bulat',
-    'configuration_description' => 'Kode diskon berlaku sejak Anda menekan tombol terbitkan, dan tetap aktif jika tidak diubah.',
+    'configuration_description' => 'Kode diskon berlaku sejak tanggal mulai, dan tetap aktif bila tanggal berakhir dikosongkan.',
     'condition_description' => 'Kode diskon berlaku untuk semua produk jika tidak diubah.',
     'applies_to' => 'Berlaku Untuk',
     'entire_order' => 'Seluruh pesanan',
@@ -60,7 +60,7 @@ return [
         'remove' => [
             'title' => 'Hapus kode ini',
             'description' => 'Apakah Anda yakin ingin menghapus kode ini? Semua data ini akan dihapus. Tindakan ini tidak dapat dibatalkan.',
-            'success_message' => 'Kode diskon berhasil dihapus!',
+            'success_message' => 'Kode diskon berhasil dihapus',
         ],
     ],
 
@@ -71,7 +71,7 @@ return [
     'active_from_to' => 'Aktif dari :start hingga :end',
     'one_per_customer' => 'satu per pelanggan',
 
-    'save' => 'Kode diskon :code berhasil disimpan!',
+    'save' => 'Kode diskon :code berhasil disimpan',
     'total_use' => 'Penukaran',
 
 ];

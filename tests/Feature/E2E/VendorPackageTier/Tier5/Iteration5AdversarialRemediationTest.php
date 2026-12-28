@@ -387,7 +387,7 @@ final class Iteration5AdversarialRemediationTest extends VendorPackageTierTestCa
             ->assertViewHas('hasUnprocessedShipment', false)
             ->assertDontSee('processAllDeliveryOrders', false)
             ->assertDontSee('processDeliveryOrder(', false)
-            ->assertDontSee('Daftarkan & Pickup Komerce', false)
-            ->assertSee('Input via Kartu Fulfillment', false);
+            ->assertDontSee('Daftarkan & jadwalkan jemput', false)
+            ->assertSee('Ketik lewat Buat Label Pengiriman', false);
     }
 }

@@ -126,7 +126,7 @@
             </p>
 
             <div class="mt-2 flex items-center justify-between">
-                <span class="text-xs text-gray-500 dark:text-gray-400">Antrean sengketa open</span>
+                <span class="text-xs text-gray-500 dark:text-gray-400">Sengketa yang belum selesai</span>
                 <x-shopper::link
                     :href="route('shopper.orders.disputes')"
                     wire:navigate

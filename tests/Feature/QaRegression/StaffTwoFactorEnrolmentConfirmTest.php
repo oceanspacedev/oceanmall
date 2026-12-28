@@ -6,6 +6,7 @@ namespace Tests\Feature\QaRegression;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 use PragmaRX\Google2FA\Google2FA;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -35,7 +36,17 @@ final class StaffTwoFactorEnrolmentConfirmTest extends TestCase
     }
 
     /** Click "enable" on /cpanel/profile through the real kernel. */
-    private function enable(): void
+    private function enable(): TestResponse
+    {
+        $response = $this->update($this->snapshots()['shopper-account.two-factor'], 'enableTwoFactorAuthentication')->assertOk();
+
+        $this->assertNotNull($this->admin->refresh()->store_two_factor_secret);
+
+        return $response;
+    }
+
+    /** @return array<string, string> the profile page's component snapshots by name */
+    private function snapshots(): array
     {
         $html = (string) $this->withSession(['auth.password_confirmed_at' => time()])
             ->actingAs($this->admin)
@@ -44,23 +55,39 @@ final class StaffTwoFactorEnrolmentConfirmTest extends TestCase
             ->getContent();
 
         preg_match_all('/wire:snapshot="([^"]+)"/', $html, $matches);
-        $snapshot = collect($matches[1])
-            ->map(static fn (string $encoded): string => html_entity_decode($encoded, ENT_QUOTES))
-            ->first(static fn (string $json): bool => data_get(json_decode($json, true), 'memo.name') === 'shopper-account.two-factor');
-        $this->assertIsString($snapshot);
 
-        $this->withHeader('X-Livewire', 'true')
+        return collect($matches[1])
+            ->map(static fn (string $encoded): string => html_entity_decode($encoded, ENT_QUOTES))
+            ->keyBy(static fn (string $json): string => (string) data_get(json_decode($json, true), 'memo.name'))
+            ->all();
+    }
+
+    /**
+     * @param  string|list<string>  $snapshots
+     * @param  list<mixed>  $params
+     */
+    private function update(string|array $snapshots, ?string $method = null, array $params = []): TestResponse
+    {
+        $response = $this->withHeader('X-Livewire', 'true')
             ->postJson('/livewire/update', [
-                'components' => [[
+                'components' => array_map(static fn (string $snapshot): array => [
                     'snapshot' => $snapshot,
                     'updates' => new \stdClass,
-                    'calls' => [['path' => '', 'method' => 'enableTwoFactorAuthentication', 'params' => []]],
-                ]],
-            ])
-            ->assertOk();
+                    'calls' => $method === null ? [] : [['path' => '', 'method' => $method, 'params' => $params]],
+                ], (array) $snapshots),
+            ]);
         $this->flushHeaders();
 
-        $this->assertNotNull($this->admin->refresh()->store_two_factor_secret);
+        return $response;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function setupNoticeEvents(TestResponse $response): array
+    {
+        return collect($response->json('components.0.effects.dispatches'))
+            ->where('name', 'two-factor-required')
+            ->values()
+            ->all();
     }
 
     private function code(): string
@@ -134,5 +161,66 @@ final class StaffTwoFactorEnrolmentConfirmTest extends TestCase
         $this->post(route('cpanel.two-factor.store'), ['code' => $recovery])
             ->assertRedirect(route('shopper.dashboard'));
         $this->get(route('shopper.dashboard'))->assertOk();
+    }
+
+    /** Every menu item leads back to the profile page until then: the page has to say so. */
+    public function test_the_profile_page_says_why_the_menu_leads_back_to_it(): void
+    {
+        $notice = 'Menu lain terbuka setelah Autentikasi Dua Faktor aktif';
+
+        $this->actingAs($this->admin)->followingRedirects()
+            ->get(route('shopper.orders.index'))
+            ->assertOk()
+            ->assertSee($notice)
+            ->assertSee('{ open: true }', false);
+
+        // Enabling and disabling update only the component that owns the button.
+        $enabled = $this->enable();
+        $this->assertSame([['name' => 'two-factor-required', 'params' => ['required' => false]]], $this->setupNoticeEvents($enabled));
+
+        $this->post(route('cpanel.two-factor.store'), ['code' => $this->code()]);
+        $snapshots = $this->snapshots();
+        $this->get(route('shopper.profile'))->assertOk()->assertSee('{ open: false }', false);
+        $disabled = $this->update($snapshots['shopper-account.two-factor'], 'disableTwoFactorAuthentication')->assertOk();
+        $this->assertSame([['name' => 'two-factor-required', 'params' => ['required' => true]]], $this->setupNoticeEvents($disabled));
+
+        config()->set('shopper.auth.require_two_factor', false);
+        $this->get(route('shopper.profile'))->assertOk()->assertDontSee($notice);
+    }
+
+    public function test_enabling_shows_the_qr_code_the_recovery_codes_and_the_way_to_the_code_screen(): void
+    {
+        $html = (string) $this->enable()->json('components.0.effects.html');
+
+        $this->assertStringContainsString('<svg', $html);
+        $this->assertStringContainsString($this->admin->getStoreAuthenticationRecoveryCodes()[0], $html);
+        $this->assertStringContainsString(route('cpanel.two-factor.show'), $html);
+        // Refused until a code is entered, so not offered.
+        $this->assertStringNotContainsString('disableTwoFactorAuthentication', $html);
+        $this->assertStringNotContainsString('regenerateRecoveryCodes', $html);
+    }
+
+    /** The refusal of the toast's own update covered the QR code with its raw text. */
+    public function test_only_the_toast_may_update_between_enabling_and_the_code(): void
+    {
+        $snapshots = $this->snapshots();
+        // As the browser does: enabling names the batch, the toast component asks for it.
+        $batch = (string) $this->enable()->headers->get('X-Filament-Notifications');
+
+        $toast = $this->update($snapshots['notifications'], 'pullNotifications', [[$batch]])->assertOk();
+        $this->assertStringContainsString('masukkan kode 6 digit', (string) $toast->getContent());
+        foreach (['shopper-account.profile', 'shopper-account.password', 'shopper-account.two-factor', 'shopper-account.devices'] as $name) {
+            $this->update($snapshots[$name])->assertForbidden();
+            $this->update([$snapshots['notifications'], $snapshots[$name]])->assertForbidden();
+        }
+
+        // A page request is no update, whatever header it sends.
+        $this->withHeader('X-Livewire', 'true')->get(route('shopper.dashboard'))->assertRedirect(route('shopper.forbidden'));
+        $this->flushHeaders();
+
+        // Another session of the account has set nothing up: not even the toast.
+        $this->flushSession();
+        $this->actingAs($this->admin);
+        $this->update($snapshots['notifications'])->assertForbidden();
     }
 }

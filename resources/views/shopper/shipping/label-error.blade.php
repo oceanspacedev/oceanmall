@@ -83,14 +83,6 @@
         .btn-primary:hover {
             background: #1e293b;
         }
-        .btn-secondary {
-            background: #ffffff;
-            color: #334155;
-            border-color: #cbd5e1;
-        }
-        .btn-secondary:hover {
-            background: #f1f5f9;
-        }
     </style>
 </head>
 <body>
@@ -107,7 +99,6 @@
 
         <div class="actions">
             <a href="{{ $orderUrl }}" class="btn btn-primary">{{ $order ? 'Kembali ke Detail Pesanan' : 'Kembali ke Daftar Pesanan' }}</a>
-            <button type="button" class="btn btn-secondary" onclick="window.close()">Tutup Tab</button>
         </div>
     </main>
 </body>

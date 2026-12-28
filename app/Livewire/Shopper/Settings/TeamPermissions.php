@@ -5,10 +5,29 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper\Settings;
 
 use Filament\Notifications\Notification;
+use Shopper\Livewire\Components\Settings\Team\Permissions;
 use Shopper\Models\Permission;
 
-class TeamPermissions extends \Shopper\Livewire\Components\Settings\Team\Permissions
+class TeamPermissions extends Permissions
 {
+    private const array GROUPS = [
+        'orders' => 'Pesanan',
+        'finance' => 'Keuangan',
+        'system' => 'Sistem',
+        'brands' => 'Merek',
+        'categories' => 'Kategori',
+        'collections' => 'Koleksi',
+        'customers' => 'Pelanggan',
+        'discounts' => 'Diskon',
+        'products' => 'Produk',
+    ];
+
+    /** The heading of a group: ours for the groups Shopper seeds, else the name staff gave it. */
+    public static function groupName(string $group): string
+    {
+        return self::GROUPS[$group] ?? ($group !== '' ? $group : (string) __('shopper::pages/settings/staff.custom_permission'));
+    }
+
     public function togglePermission(int $id): void
     {
         $this->authorize('access_setting');

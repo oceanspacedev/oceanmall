@@ -273,26 +273,37 @@
             }
         </style>
     </head>
+    {{-- Staff who followed an old link go back to the panel, not to the shop. --}}
+    @php($panel = request()->is('cpanel', 'cpanel/*'))
     <body>
+        @unless ($panel)
         <div class="utility">
             <div class="utility-inner">
                 <a href="{{ url('/shop') }}">Semua produk</a>
                 <span>Pengiriman seluruh Indonesia</span>
             </div>
         </div>
+        @endunless
         <header class="bar">
             <div class="bar-inner">
                 <a href="{{ url('/') }}" class="brand" aria-label="{{ config('app.name', 'OceanMall') }}, ke beranda">
                     <img src="{{ asset('images/logo-icon-transparent.png') }}" alt="" width="32" height="32" />
                     <img src="{{ asset('images/logo-wordmark.png') }}" alt="" width="138" height="16" class="wordmark" />
                 </a>
-                <a href="{{ url('/shop') }}" class="nav-link">Katalog produk</a>
+                <a href="{{ url($panel ? '/cpanel' : '/shop') }}" class="nav-link">{{ $panel ? 'Panel admin' : 'Katalog produk' }}</a>
             </div>
         </header>
 
         <main>
             <section aria-labelledby="not-found-title">
                 <img src="{{ asset('images/illustrations/load-error.svg') }}" alt="" width="160" height="120" class="illustration" aria-hidden="true" />
+                @if ($panel)
+                    <h1 id="not-found-title">Halaman tidak ditemukan</h1>
+                    <p class="lead">Data yang kamu buka mungkin sudah dihapus, atau alamat halamannya keliru.</p>
+                    <div class="actions">
+                        <a href="{{ url('/cpanel/dashboard') }}" class="btn btn-primary">Kembali ke dasbor</a>
+                    </div>
+                @else
                 <h1 id="not-found-title">Halaman atau produk tidak ditemukan</h1>
                 <p class="lead">Tautan yang kamu buka mungkin sudah dipindahkan, produk sedang tidak tersedia, atau alamat halaman keliru.</p>
 
@@ -309,16 +320,19 @@
                     <a href="{{ url('/') }}" class="btn btn-primary">Kembali ke beranda</a>
                     <a href="{{ url('/shop') }}" class="btn btn-secondary">Lihat semua produk</a>
                 </div>
+                @endif
             </section>
         </main>
 
         <footer>
             <div class="footer-inner">
                 <span>© {{ date('Y') }} {{ config('app.name', 'OceanMall') }}</span>
+                @unless ($panel)
                 <nav aria-label="Tautan cepat">
                     <a href="{{ url('/') }}">Beranda</a>
                     <a href="{{ url('/shop') }}">Semua produk</a>
                 </nav>
+                @endunless
             </div>
         </footer>
     </body>

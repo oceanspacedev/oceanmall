@@ -17,7 +17,7 @@
                     <dl class="divide-y divide-gray-200 dark:divide-white/10">
                         <div class="space-y-1 py-4 sm:grid sm:grid-cols-3 sm:gap-4 sm:py-5">
                             <dt class="text-sm font-medium text-gray-500 dark:text-gray-400">
-                                {{ __('shopper::pages/products.single') }}
+                                {{ __('shopper::words.product') }}
                             </dt>
                             <dd class="flex flex-col text-sm text-gray-900 sm:col-span-2 sm:mt-0 dark:text-white">
                                 <span class="grow">
@@ -42,7 +42,7 @@
                                                 @class([
                                                     'size-4 shrink-0',
                                                     'text-yellow-400' => $review->rating >= $star,
-                                                    'text-gray-300' => $review->rating < $star,
+                                                    'text-gray-300 dark:text-gray-600' => $review->rating < $star,
                                                 ])
                                                 aria-hidden="true"
                                             />

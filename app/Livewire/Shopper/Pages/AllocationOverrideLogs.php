@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Shopper\Pages;
 
+use App\Livewire\Shopper\NoMatch;
 use App\Models\AllocationOverrideLog;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -61,14 +62,15 @@ class AllocationOverrideLogs extends Component implements HasActions, HasSchemas
                     ->badge()
                     ->color('primary'),
                 TextColumn::make('qty')
-                    ->label('Qty')
+                    ->label('Jumlah')
                     ->state(static fn (AllocationOverrideLog $record): int => (int) data_get($record->payload, 'move.qty', 0))
                     ->numeric()
                     ->alignRight(),
                 TextColumn::make('reason')
                     ->label('Alasan')
                     ->state(static fn (AllocationOverrideLog $record): string => (string) (data_get($record->payload, 'reason') ?: '-'))
-                    ->limit(60),
+                    ->wrap()
+                    ->extraCellAttributes(['style' => 'min-width: 12rem;']),
                 TextColumn::make('couriers')
                     ->label('Kurir Diganti')
                     ->state(static fn (AllocationOverrideLog $record): string => implode('; ', $record->courierChanges()) ?: '-')
@@ -77,8 +79,8 @@ class AllocationOverrideLogs extends Component implements HasActions, HasSchemas
                     ->label('Oleh Staf')
                     ->placeholder('-'),
             ])
-            ->emptyStateHeading('Belum ada riwayat override alokasi gudang')
-            ->emptyStateDescription('Pemindahan alokasi stok gudang oleh staf akan tercatat secara kronologis di sini.');
+            ->emptyStateHeading(NoMatch::heading('Belum ada riwayat override alokasi gudang'))
+            ->emptyStateDescription(NoMatch::description('Pemindahan alokasi stok gudang oleh staf akan tercatat secara kronologis di sini.'));
     }
 
     public function render(): View

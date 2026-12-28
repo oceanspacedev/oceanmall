@@ -6,6 +6,7 @@ namespace App\Livewire\Shopper\SlideOvers;
 
 use App\Livewire\Shopper\Forms\MoneyInput;
 use App\Livewire\Shopper\SchemaFields;
+use Filament\Forms\Components\Field;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
 use Shopper\Components\Form\CurrenciesField;
@@ -24,12 +25,31 @@ class CollectionRules extends ShopperCollectionRules
         $schema = parent::form($schema);
 
         foreach (SchemaFields::named($schema, 'rules') as $conditions) {
+            $conditions->columns(['default' => 1, 'sm' => 4]);
+
             foreach ((array) $conditions->getDefaultChildComponents() as $field) {
+                if (! $field instanceof Field) {
+                    continue;
+                }
+
+                if ($field->getName() === 'rule') {
+                    // "Tanggal produk dibuat" was cut off in a third of the row.
+                    $field->columnSpan(['sm' => 2]);
+                }
+
+                if (in_array($field->getName(), ['value', 'date_value', 'boolean_value'], true)) {
+                    // Without a value Shopper refuses the save under a key no field has: nothing happened.
+                    $field->required();
+                }
+
                 if ($field instanceof TextInput) {
                     // A browser's number field drops "1.500.000".
                     $field->type('text');
                 }
             }
+
+            // Looking for the field made a copy of its own for every condition already on the page.
+            $conditions->clearCachedDefaultChildSchemas();
         }
 
         return $schema;

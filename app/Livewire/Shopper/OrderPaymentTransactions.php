@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Shopper;
 
+use App\Support\ProviderNames;
 use BackedEnum;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -53,19 +54,25 @@ final class OrderPaymentTransactions extends Component implements HasActions, Ha
                     ->description(static fn (PaymentTransaction $record): string => $record->created_at?->format('H:i') ?? ''),
                 TextColumn::make('type')
                     ->label('Transaksi')
-                    ->formatStateUsing(static fn (mixed $state): string => strtoupper(
-                        $state instanceof BackedEnum ? (string) $state->value : (string) $state
-                    ))
-                    ->description(static fn (PaymentTransaction $record): ?string => filled($record->driver) ? (string) $record->driver : null),
+                    ->formatStateUsing(static fn (mixed $state): string => match (self::code($state)) {
+                        'initiate' => 'Tagihan dibuat',
+                        'authorize' => 'Dana ditahan',
+                        'capture' => 'Dana diterima',
+                        'refund' => 'Dana dikembalikan',
+                        'cancel' => 'Tagihan dibatalkan',
+                        default => ucfirst(self::code($state)),
+                    })
+                    ->description(static fn (PaymentTransaction $record): ?string => filled($record->driver) ? ProviderNames::payment((string) $record->driver) : null),
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->formatStateUsing(static fn (mixed $state): string => $state instanceof BackedEnum
-                        ? (string) $state->value
-                        : (string) $state)
-                    ->color(static fn (mixed $state): string => match (
-                        $state instanceof BackedEnum ? (string) $state->value : (string) $state
-                    ) {
+                    ->formatStateUsing(static fn (mixed $state): string => match (self::code($state)) {
+                        'success' => 'Berhasil',
+                        'pending' => 'Menunggu',
+                        'failed' => 'Gagal',
+                        default => ucfirst(self::code($state)),
+                    })
+                    ->color(static fn (mixed $state): string => match (self::code($state)) {
                         'success' => 'success',
                         'pending' => 'warning',
                         'failed' => 'danger',
@@ -84,12 +91,18 @@ final class OrderPaymentTransactions extends Component implements HasActions, Ha
                     ->placeholder('-')
                     ->fontFamily(FontFamily::Mono)
                     ->wrap()
+                    ->extraAttributes(['class' => 'break-all'])
                     ->description(static fn (PaymentTransaction $record): ?string => filled($record->notes) ? (string) $record->notes : null)
                     ->copyable(),
             ])
             ->paginated(false)
             ->emptyStateHeading('Belum ada transaksi pembayaran')
             ->emptyStateDescription('Belum ada transaksi pembayaran tercatat untuk pesanan ini.');
+    }
+
+    private static function code(mixed $state): string
+    {
+        return $state instanceof BackedEnum ? (string) $state->value : (string) $state;
     }
 
     public function render(): View

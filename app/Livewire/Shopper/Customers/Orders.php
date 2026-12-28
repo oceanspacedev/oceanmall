@@ -6,6 +6,7 @@ namespace App\Livewire\Shopper\Customers;
 
 use App\Livewire\Shopper\Pages\OrderIndex;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Table;
 use Shopper\Core\Models\Contracts\Order;
 use Shopper\Livewire\Components\Customers\Orders as ShopperOrders;
@@ -25,7 +26,19 @@ class Orders extends ShopperOrders
             $total->state(static fn (Order $record): string => shopper_money_format(
                 amount: OrderIndex::amountOf($record),
                 currency: $record->currency_code,
-            ));
+            ))->extraCellAttributes(['class' => 'whitespace-nowrap']);
+        }
+
+        $status = $configured->getColumn('status');
+        if ($status instanceof ViewColumn) {
+            $status
+                ->view('shopper.livewire.tables.cells.orders.status')
+                ->extraCellAttributes(['class' => 'whitespace-nowrap', 'style' => 'min-width: 12rem;']);
+        }
+
+        // On a phone the row keeps what staff look for first: number, status, total.
+        foreach (['created_at', 'id'] as $name) {
+            $configured->getColumn($name)?->visibleFrom('md');
         }
 
         return $configured;

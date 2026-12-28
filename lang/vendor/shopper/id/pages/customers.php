@@ -10,7 +10,7 @@ return [
     'content' => 'Di sini Anda dapat mengelola informasi pelanggan Anda dan melihat riwayat pembelian mereka.',
 
     'overview' => 'Ikhtisar profil',
-    'overview_description' => 'Gunakan alamat tetap tempat pelanggan dapat menerima surat.',
+    'overview_description' => 'Nama dan kontak pelanggan.',
     'security_title' => 'Keamanan',
     'security_description' => 'Masukkan kata sandi acak yang akan digunakan pengguna ini untuk masuk ke akunnya.',
     'address_title' => 'Alamat',
@@ -67,8 +67,8 @@ return [
         'description' => 'Tindakan ini akan menganonimkan semua data pribadi untuk pelanggan ini secara permanen (nama, email, telepon, alamat). Riwayat pesanan akan dipertahankan untuk keperluan akuntansi. Tindakan ini tidak dapat dibatalkan.',
         'confirm' => 'Ya, anonimkan',
         'success' => 'Pelanggan telah berhasil dianonimkan.',
-        'first_name' => 'Dihapus',
-        'last_name' => 'Pelanggan',
+        'first_name' => 'Pelanggan',
+        'last_name' => 'Dihapus',
     ],
 
 ];

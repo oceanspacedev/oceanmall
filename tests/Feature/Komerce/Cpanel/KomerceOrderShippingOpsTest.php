@@ -13,6 +13,7 @@ use App\Livewire\Shopper\OrderFulfillment;
 use App\Livewire\Shopper\Pages\OrderShipments;
 use App\Livewire\Shopper\SlideOvers\CreateShippingLabel;
 use App\Models\OrderShipment;
+use App\Models\PaymentDispute;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
@@ -119,7 +120,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
 
         Livewire::actingAs($admin)
             ->test(KomerceOrderShipping::class, ['order' => $order])
-            ->assertSee('Request Pickup', false)
+            ->assertSee('Jadwalkan jemput', false)
             ->assertDontSee('Cetak Stiker Resi', false)
             ->assertSee('Gudang pengirim terkunci', false);
     }
@@ -206,10 +207,10 @@ final class KomerceOrderShippingOpsTest extends TestCase
         // Pre-AWB Starter state
         Livewire::actingAs($admin)
             ->test(KomerceOrderShipping::class, ['order' => $order])
-            ->assertSee('Mode Starter · Menunggu Resi Manual', false)
-            ->assertSee('Mode Fulfillment', false)
-            ->assertSee('Starter (Resi Manual)', false)
-            ->assertSee('Input via Kartu Fulfillment', false)
+            ->assertSee('Menunggu Resi Manual', false)
+            ->assertSee('Cara kirim', false)
+            ->assertSee('Resi diketik staf', false)
+            ->assertSee('Ketik lewat Buat Label Pengiriman', false)
             ->assertDontSee('Belum Terdaftar', false)
             ->assertDontSee('Sebagian Terdaftar', false)
             ->assertDontSee('ID Order Komerce', false)
@@ -640,13 +641,13 @@ final class KomerceOrderShippingOpsTest extends TestCase
         // Because Delivery is now unentitled, KomerceOrderShipping suppresses the stale error banner
         Livewire::actingAs($admin)
             ->test(KomerceOrderShipping::class, ['order' => $order])
-            ->assertDontSee('Kendala Fulfillment', false);
+            ->assertDontSee('Kendala Pengiriman', false);
 
-        // When Delivery IS re-enabled and shipment still has no AWB, Kendala Fulfillment IS displayed
+        // When Delivery IS re-enabled and shipment still has no AWB, Kendala Pengiriman IS displayed
         resolve(KomerceCapabilities::class)->forget();
         Livewire::actingAs($admin)
             ->test(KomerceOrderShipping::class, ['order' => $order])
-            ->assertSee('Kendala Fulfillment', false);
+            ->assertSee('Kendala Pengiriman', false);
 
         // Revoke Delivery again -> enter manual AWB via CreateShippingLabel -> clears BOTH error keys
         config()->set('komerce.shipping_delivery_api_key', '');
@@ -668,11 +669,11 @@ final class KomerceOrderShippingOpsTest extends TestCase
         $this->fakeDelivery();
         Livewire::actingAs($admin)
             ->test(OrderFulfillment::class, ['order' => $order])
-            ->assertDontSee('Kendala Fulfillment', false);
+            ->assertDontSee('Kendala Pengiriman', false);
 
         Livewire::actingAs($admin)
             ->test(KomerceOrderShipping::class, ['order' => $order])
-            ->assertDontSee('Kendala Fulfillment', false);
+            ->assertDontSee('Kendala Pengiriman', false);
 
         // Also test KomerceDeliveryFulfillment early-return cleanup directly
         $shipment->forceFill([
@@ -736,13 +737,86 @@ final class KomerceOrderShippingOpsTest extends TestCase
 
         Livewire::actingAs($admin)
             ->test(KomerceOrderShipping::class, ['order' => $order])
-            ->assertSee('Sinkronkan Bayar', false)
-            ->assertDontSee('Sinkronkan Bayar & Pickup', false)
+            ->assertSee('Cek pembayaran', false)
+            ->assertDontSee('Cek pembayaran & jadwalkan jemput', false)
             ->call('markPaidAndProcessDelivery')
             ->assertSet('overrideError', null)
             ->assertSet('successMessage', "Pembayaran selaras dengan Komerce untuk #{$order->number}.");
 
         $this->assertSame(PaymentStatus::Paid, $order->refresh()->payment_status);
+    }
+
+    public function test_staff_can_look_for_money_that_came_in_after_a_cancel(): void
+    {
+        config()->set('komerce.payment_api_key', 'test-payment-key');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid');
+        $method = PaymentMethod::query()->create(['title' => 'BCA VA', 'slug' => 'komerce-va-bca', 'driver' => 'komerce', 'is_enabled' => true]);
+        [$order] = $this->orderWithShipment([
+            'status' => OrderStatus::Cancelled,
+            'cancelled_at' => now(),
+            'payment_status' => PaymentStatus::Voided,
+            'payment_method_id' => $method->id,
+            'price_amount' => 150000,
+        ], ['driver' => 'rajaongkir', 'status' => 'cancelled']);
+        PaymentTransaction::query()->create([
+            'order_id' => $order->id,
+            'driver' => 'komerce',
+            'type' => TransactionType::Initiate,
+            'status' => TransactionStatus::Failed,
+            'amount' => 150000,
+            'currency_code' => 'IDR',
+            'reference' => 'KOMPAY-LATE-1',
+        ]);
+        $answer = static fn (string $status) => Http::response(['data' => ['payment_id' => 'KOMPAY-LATE-1', 'status' => $status, 'amount' => 150000]]);
+        Http::fake(['https://payment.example.invalid/*' => Http::sequence([Http::response([], 500), $answer('PENDING'), $answer('PAID')])]);
+
+        $card = Livewire::actingAs($this->admin())
+            ->test(KomerceOrderShipping::class, ['order' => $order])
+            ->assertSee('Cek pembayaran', false)
+            ->assertDontSee('jadwalkan jemput', false);
+        $card->call('markPaidAndProcessDelivery')->assertSet('overrideError', 'Status pembayaran belum bisa dibaca dari Komerce. Coba lagi beberapa menit lagi.');
+        $card->call('markPaidAndProcessDelivery')->assertSet('successMessage', 'Belum ada pembayaran yang terbaca di Komerce untuk pesanan yang dibatalkan ini.');
+        // Komerce's last answer is reused for a moment.
+        $this->travel(5)->minutes();
+        $card->call('markPaidAndProcessDelivery')
+            ->assertSet('overrideError', 'Ada uang masuk setelah pesanan dibatalkan. Kembalikan ke pembeli, lalu catat di Antrean Sengketa Pembayaran.')
+            ->assertSet('successMessage', null);
+
+        $this->assertSame(PaymentStatus::Voided, $order->refresh()->payment_status);
+        $this->assertSame(1, PaymentDispute::query()->where('order_id', $order->id)->where('type', PaymentDispute::TYPE_PAID_AFTER_CANCELLATION)->count());
+    }
+
+    public function test_a_charge_that_cannot_be_read_is_not_reported_as_no_payment(): void
+    {
+        config()->set('komerce.payment_api_key', 'test-payment-key');
+        config()->set('komerce.payment_base_url', 'https://payment.example.invalid');
+        config()->set('komerce.qrisly_api_key', '');
+        $method = PaymentMethod::query()->create(['title' => 'QRIS', 'slug' => 'komerce-qris', 'driver' => 'komerce', 'is_enabled' => true]);
+        [$order] = $this->orderWithShipment([
+            'status' => OrderStatus::Cancelled,
+            'cancelled_at' => now(),
+            'payment_status' => PaymentStatus::Voided,
+            'payment_method_id' => $method->id,
+        ], ['driver' => 'rajaongkir', 'status' => 'cancelled']);
+        foreach (['KOMPAY-READABLE' => 'payment_api', 'QRIS-UNREADABLE' => 'qrisly'] as $reference => $provider) {
+            PaymentTransaction::query()->create([
+                'order_id' => $order->id,
+                'driver' => 'komerce',
+                'type' => TransactionType::Initiate,
+                'status' => TransactionStatus::Failed,
+                'amount' => 150000,
+                'currency_code' => 'IDR',
+                'reference' => $reference,
+                'metadata' => ['komerce_provider' => $provider],
+            ]);
+        }
+        Http::fake(['https://payment.example.invalid/*' => Http::response(['data' => ['payment_id' => 'KOMPAY-READABLE', 'status' => 'PENDING']])]);
+
+        Livewire::actingAs($this->admin())
+            ->test(KomerceOrderShipping::class, ['order' => $order])
+            ->call('markPaidAndProcessDelivery')
+            ->assertSet('successMessage', null)
+            ->assertSet('overrideError', 'Sebagian tagihan pesanan ini tidak bisa dibaca dari sini. Cek di dasbor Komerce apakah ada uang masuk.');
     }
 
     public function test_refresh_tracking_excludes_cancelled_shipments_and_sanitizes_reconcile_401(): void
@@ -941,7 +1015,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
             ->assertViewHas('canPrintProviderLabel', false)
             ->assertDontSee('JNE-CANC-ONLY', false)
             ->assertDontSee('Cetak Stiker Komerce', false)
-            ->assertDontSee('Sedang Dipacking', false)
+            ->assertDontSee('Penjemputan kurir sudah dijadwalkan', false)
             ->assertSee('Terbitkan Resi Komerce', false);
 
         $this->actingAs($admin)
@@ -1533,6 +1607,6 @@ final class KomerceOrderShippingOpsTest extends TestCase
         $this->assertSame(PaymentStatus::Paid, $order->payment_status);
         $this->assertNull($shipment->awb);
         $this->assertNotNull($component->get('overrideError'));
-        $this->assertStringStartsWith('Gagal pickup/resi Komerce:', (string) $component->get('overrideError'));
+        $this->assertStringStartsWith('Gagal menjadwalkan jemput di Komerce:', (string) $component->get('overrideError'));
     }
 }

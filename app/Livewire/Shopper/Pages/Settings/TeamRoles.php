@@ -6,8 +6,9 @@ namespace App\Livewire\Shopper\Pages\Settings;
 
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
+use Shopper\Livewire\Pages\Settings\Team\RolePermission;
 
-class TeamRoles extends \Shopper\Livewire\Pages\Settings\Team\RolePermission
+class TeamRoles extends RolePermission
 {
     public function deleteAction(): Action
     {

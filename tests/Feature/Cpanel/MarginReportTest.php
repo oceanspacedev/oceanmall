@@ -99,7 +99,7 @@ final class MarginReportTest extends TestCase
         $this->actingAs($this->admin())
             ->get(route('shopper.reports.finance'))
             ->assertOk()
-            ->assertSeeInOrder([$order->number, 'Rp 126.000', 'Rp 15.000', 'Rp 11.000', 'Rp 60.000', 'Rp 40.000', '40%'])
+            ->assertSeeInOrder([$order->number, 'Rp 126.000', 'Rp 15.000', 'Rp 11.000', 'Rp 60.000', 'Rp 40.000', '40,0%'])
             ->assertDontSee('Rp 66.000');
     }
 

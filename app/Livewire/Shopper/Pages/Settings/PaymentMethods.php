@@ -6,6 +6,7 @@ namespace App\Livewire\Shopper\Pages\Settings;
 
 use App\Support\ActiveProvider;
 use App\Support\OperatorSwitch;
+use App\Support\ProviderNames;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -17,7 +18,6 @@ use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Table;
-use Illuminate\Support\Str;
 use Mckenziearts\Icons\Untitledui\Enums\Untitledui;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Payment\Facades\Payment;
@@ -157,7 +157,7 @@ class PaymentMethods extends \Shopper\Livewire\Pages\Settings\PaymentMethods
                     ->iconButton(),
             ])
             ->emptyStateIcon(Untitledui::CreditCard02)
-            ->emptyStateHeading($selectedFamily ? 'Penyedia aktif: '.Str::headline($selectedFamily) : __('shopper::pages/settings/payments.no_method'));
+            ->emptyStateHeading($selectedFamily ? 'Belum ada metode pembayaran dari '.ProviderNames::payment($selectedFamily) : __('shopper::pages/settings/payments.no_method'));
     }
 
     /**

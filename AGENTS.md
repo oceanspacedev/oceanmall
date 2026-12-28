@@ -549,6 +549,33 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
 - **Every product search goes through `App\Support\ProductSearch`** (search page, `/shop?search=`, the app's API): each
   word must be found in the name, SKU, brand or a category, in any order. Change it there, never per page, or web and app
   find different products again (`ProductSearchTest`).
+- **The admin's stylesheet is built here: `resources/css/cpanel.css`** (`registerViteTheme()` in `OceanMallStoreAddon`),
+  from Shopper's and Filament's sources as installed. Shopper's own `dist/shopper.css` was built against an older
+  Filament and lacked 261 of its classes: a hidden spinner kept its room in every button, chips fell out of their
+  field. `PanelStylesTest` fails when a class of the installed Filament has no style; run `npm run build` after an
+  update of Shopper or Filament. A button in the panel is `primary`, `gray` or `danger`: Filament writes black on
+  success, warning and info, so those colours are for badges. Dates without a format of their own read "17 Des 2026"
+  (`writeDatesInIndonesianOrder()`), and a table without a match is not an empty store
+  (`resources/views/vendor/shopper/components/empty-state.blade.php`). Our copies of Shopper views
+  (`resources/views/vendor/shopper`, `resources/views/livewire/shopper`) do not follow its updates: compare them then.
+- **Where the panel differs from Shopper's on purpose.** `App\Livewire\Shopper\InitializationWizard` replaces the setup at
+  `/cpanel/initialize`: Shopper's wrote the store's name and address over the default warehouse; ours makes a warehouse only
+  for a store without one and stores nothing before the last button. `SlideOvers\GenerateVariants` replaces Shopper's save: that one
+  wrote every row back (stock of all warehouses moved to the default one, history, cost and compare price gone) and deleted
+  every variant no row held. Ours writes only what staff changed, never takes a stock for a
+  variant that exists (it is changed on its page, per warehouse), deletes a variant only when staff removed its row, and saves
+  nothing when the variants, their options or the store's currency changed since the panel opened (`GenerateVariantsTest`).
+  `SlideOvers\CategoryForm` never offers a category or its own branch as its parent. `ExampleTextInput` is bound in place of
+  Filament's `TextInput` and writes Shopper's foreign examples in Indonesian: add new ones there. A column, filter or field
+  without a label gets its name looked up in `lang/id.json` ("Is enabled"). Never search or sort a table by `full_name`: it is
+  no column, SQLite answers all the same (it reads the quoted name as text) and MySQL and PostgreSQL answer 500
+  (`ReviewIndex`). A `@blaze` component drawn with `view()` comes out empty: our copy has to be without it. Fields inside a
+  repeater are copied while `SchemaFields::named()` looks for them: clear them after a change
+  (`clearCachedDefaultChildSchemas()`, `CollectionRules`). Staff read a provider's error through `StaffErrorText::provider()`,
+  and an empty table through `NoMatch` (a search without a match is no empty list). The legal pages setting is switched off:
+  the shop and the app read their policies from `mobile/lib/legal-content.json`. The PPN tab of the finance report uses the
+  invoice's formula (11/111 of the total, freight included), the margin tab the PPN recorded at checkout (goods only): they
+  differ until the owner decides which is right (`PanelListsAndFormsTest`).
 - **`public/css/cpanel-addon.css` is linked with its content hash** (`OceanMallStoreAddon`): a changed
   stylesheet reaches browsers without a build step.
 - **The storefront and the app share one look, and a test keeps it.** `npm run test:js` (`tests/js/ui-rules.test.mjs`)
@@ -609,7 +636,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `EXPO_PUBLIC_SENTRY_DSN` only (`mobile/lib/error-reports.ts`, same allowlist approach; an `ApiError` leaves as status and
   path only): `mobile/lib/error-privacy.ts` is a third copy of the text rules, and `mobile/__tests__/error-reports.test.ts`
   fails when it drifts from the web's (`mobile/README.md`, "Laporan error (Sentry)").
-- **Test suite is green as of 2026-12-27 (3042 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 3024 on 2026-12-26, 2822 on 2026-12-25, 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
+- **Test suite is green as of 2026-12-28 (3098 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 3042 on 2026-12-27, 3024 on 2026-12-26, 2822 on 2026-12-25, 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.
   `tests/Feature/E2E/VendorPackageTier/` runs every vendor module against each Komerce package tier

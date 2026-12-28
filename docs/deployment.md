@@ -104,11 +104,21 @@ AWS_USE_PATH_STYLE_ENDPOINT=false
 # Set true untuk bucket modern tanpa ACL (AWS Bucket Owner Enforced / Cloudflare R2):
 AWS_DISABLE_ACL=true
 
-# Dual-bucket (direkomendasikan): pisahkan bucket privat untuk bukti transfer,
-# bukti retur RMA, dan livewire-tmp. Mewarisi kredensial AWS_* di atas.
+# Bucket privat (wajib) untuk bukti transfer, foto retur, dan livewire-tmp.
+# Mewarisi kredensial, endpoint, dan AWS_DISABLE_ACL di atas.
 AWS_PRIVATE_BUCKET=oceanmall-private
-AWS_PRIVATE_DISABLE_ACL=true
 ```
+
+**Dua bucket wajib dipisah.** Pembeli membuka gambar langsung dari alamat bucket, jadi bucket gambar harus bisa dibaca siapa saja. Tanpa `AWS_PRIVATE_BUCKET`, bukti transfer dan foto retur masuk ke bucket yang sama dan ikut terbuka.
+
+| | Bucket gambar (`AWS_BUCKET`) | Bucket privat (`AWS_PRIVATE_BUCKET`) |
+| --- | --- | --- |
+| Baca tanpa login | Ya | Tidak |
+| Daftar isi, tulis, dan hapus tanpa login | Tidak | Tidak |
+| CORS untuk domain toko | `GET` (pratinjau foto di cPanel) | `GET` dan `PUT` (cPanel mengunggah langsung dari browser) |
+| Hapus otomatis | Tidak | Awalan `livewire-tmp/` setelah 1 hari |
+
+Buat bucket privat dan isi `.env` lebih dulu, baru buka bucket gambar. Setiap lingkungan (staging, production) memakai bucket dan kunci sendiri, dan kuncinya hanya bisa membuka dua bucket itu.
 
 Verifikasi kesiapan storage (wajib lulus di server production):
 
@@ -116,7 +126,41 @@ Verifikasi kesiapan storage (wajib lulus di server production):
 php artisan storage:check --write
 ```
 
-Perintah ini akan menguji round-trip tulis/baca/hapus ke setiap disk (`media`, `private`, `livewire_tmp`) dan mengembalikan exit code gagal jika masih ada disk lokal aktif saat `APP_ENV=production`.
+Hasil yang benar: `[OK]` untuk `s3` dengan `visitors can open its images`, dan `[OK]` untuk `s3_private` dengan `refuses visitors`. Perintah ini gagal (exit code `1`) bila:
+
+- file privat atau upload sementara masuk ke bucket gambar;
+- salah satu disk tidak bisa ditulis, dibaca, atau dihapus;
+- pengunjung tidak bisa membuka gambar, atau bisa membuka file privat;
+- masih ada disk lokal saat `APP_ENV=production`.
+
+`Could not load credentials` berarti `AWS_ACCESS_KEY_ID` atau `AWS_SECRET_ACCESS_KEY` kosong. Setelah mengubah `.env`, jalankan `php artisan config:clear` (atau `config:cache`) dan `php artisan queue:restart`, dan muat ulang Octane.
+
+### Menyiapkan SeaweedFS
+
+Dicoba pada SeaweedFS 4.40 (Desember 2026). Jalankan di `weed shell`; ganti `oceanmall-media` dan `oceanmall-private` bila nama bucketnya lain.
+
+```
+s3.bucket.create -name oceanmall-media
+s3.bucket.create -name oceanmall-private
+fs.configure -locationPrefix=/buckets/oceanmall-private/livewire-tmp/ -ttl=1d -apply
+
+s3.user.create -name oceanmall-app
+s3.bucket.access -name oceanmall-media -user oceanmall-app -access Read,Write,List,Tagging
+s3.bucket.access -name oceanmall-private -user oceanmall-app -access Read,Write,List,Tagging
+
+s3.bucket.access -name oceanmall-media -user anonymous -access Read
+s3.bucket.access -name oceanmall-media -user anonymous -access Read
+```
+
+- **Perintah terakhir memang dijalankan dua kali.** Di server yang memakai berkas `-s3.config`, perintah pertama hanya membuat user `anonymous` dan gambar tetap 403. Izinnya baru berlaku setelah perintah kedua, tanpa mulai ulang server.
+- `s3.user.create` menampilkan `Secret Key` satu kali saja. Simpan langsung ke `.env` server.
+- `s3.bucket.access -name oceanmall-private -user anonymous` harus menjawab `Access: none`.
+- Pakai `AWS_USE_PATH_STYLE_ENDPOINT=true`, `AWS_DISABLE_ACL=true`, dan `AWS_URL` berisi endpoint ditambah nama bucket gambar. Versi 4.40 mengabaikan ACL `public-read` per file, jadi izin baca harus dipasang di bucket.
+- CORS tidak perlu diatur selama server memakai bawaannya, yaitu menerima semua asal.
+
+### Memindahkan Server yang Sudah Berisi File
+
+Foto produk, bukti transfer, dan foto retur yang lama tetap dibaca dari disk tempat mereka disimpan. Karena itu **jangan hapus folder `storage/`** setelah pindah; belum ada perintah yang menyalin file lama ke S3. Logo, sampul toko, dan foto profil staf dicari di disk yang aktif sekarang, jadi unggah ulang di cPanel.
 
 ---
 
@@ -309,7 +353,7 @@ Semua jadwal terdaftar di [`routes/console.php`](../routes/console.php) (dan ser
 | `carts:prune` | Harian 02:30 | Menghapus keranjang terbengkalai (satu keranjang per transaksi via `CartLock`) |
 | `providers:status` | Manual | Menampilkan 1 payment provider & 1 shipping provider aktif saat ini, dan memperingatkan gudang yang belum punya titik koordinat padahal penyedia pengiriman membutuhkannya (pembeli tidak mendapat kurir dari gudang itu; peringatan yang sama tampil di dasbor `/cpanel`) |
 | `accounts:demo-passwords [--rotate]` | Manual | Melaporkan akun demo (`admin@oceanmall.test`, `customer@oceanmall.test`) dan akun staf yang masih memakai kata sandi bawaan; `--rotate` menggantinya dengan kata sandi acak |
-| `storage:check [--write]` | Manual | Verifikasi disk `media`, `private`, dan `livewire_tmp` (S3/R2/MinIO) |
+| `storage:check [--write]` | Manual | Verifikasi disk `media`, `private`, dan `livewire_tmp` (S3/R2/MinIO/SeaweedFS), termasuk bucket privat yang terpisah; `--write` juga membuka file uji sebagai pengunjung |
 | `csa:status` | Manual | Diagnostik status, pemetaan bank/gudang/reason, warning kesiapan, & statistik antrean CSA |
 | `komerce:uat` | Manual | Skor kesiapan UAT Komerce Payment & RajaOngkir/Delivery |
 | `xendit:status` | Manual | Status konfigurasi, mode test/live, dan URL webhook Xendit |

@@ -94,8 +94,8 @@ return [
 
         // Dedicated private S3 / R2 / MinIO disk for sensitive customer files
         // (payment proofs, return evidence) and ephemeral Livewire temp uploads.
-        // Uses AWS_PRIVATE_BUCKET when provided; falls back to AWS_BUCKET with
-        // an isolated "private" prefix if sharing one bucket.
+        // Needs AWS_PRIVATE_BUCKET: the image bucket is readable by anyone, and
+        // `storage:check` fails while both share one.
         's3_private' => [
             'driver' => 's3',
             'key' => env('AWS_PRIVATE_ACCESS_KEY_ID', env('AWS_ACCESS_KEY_ID')),

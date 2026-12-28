@@ -8,7 +8,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
+use App\Notifications\QueuedResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\UploadedFile;
@@ -247,7 +247,7 @@ final class CustomerApiRegressionTest extends TestCase
             ->postJson('/api/v1/auth/forgot-password', ['email' => 'RESET@example.com'])
             ->assertOk();
 
-        Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use ($user): bool {
+        Notification::assertSentTo($user, QueuedResetPassword::class, function (QueuedResetPassword $notification) use ($user): bool {
             $url = $notification->toMail($user)->actionUrl;
 
             return str_starts_with($url, 'https://shop.example.invalid/reset-password/') && ! str_contains($url, 'attacker');

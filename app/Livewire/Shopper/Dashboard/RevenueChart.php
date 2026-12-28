@@ -23,7 +23,7 @@ final class RevenueChart extends Component
         $buckets = [];
         for ($i = 13; $i >= 0; $i--) {
             $day = now()->subDays($i)->timezone('Asia/Jakarta')->format('Y-m-d');
-            $buckets[$day] = ['date' => $day, 'label' => Carbon::parse($day)->format('d M'), 'revenue' => 0, 'profit' => 0];
+            $buckets[$day] = ['date' => $day, 'label' => Carbon::parse($day)->translatedFormat('d M'), 'revenue' => 0, 'profit' => 0];
         }
 
         foreach ($rows as $row) {

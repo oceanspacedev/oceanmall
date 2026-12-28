@@ -31,19 +31,19 @@ const fallthrough = computed(() => {
 
 const inputClass = computed(() =>
     cn(
-        'h-[var(--om-control-height)] text-[13px] shadow-none',
+        'h-11',
         attrs.class as string,
     ),
 );
 </script>
 
 <template>
-    <div class="flex flex-col gap-1.5">
+    <div class="flex flex-col gap-2">
         <div class="flex items-center gap-1">
             <Label :for="id">{{ label }}</Label>
             <span
                 v-if="required"
-                class="text-sm leading-none text-red-500"
+                class="text-sm leading-none text-om-sale-text"
                 aria-hidden="true"
                 >*</span
             >
@@ -62,7 +62,7 @@ const inputClass = computed(() =>
         <p
             v-if="hint"
             :id="`${id}-hint`"
-            class="text-[12px] text-muted-foreground"
+            class="text-xs text-muted-foreground"
         >
             {{ hint }}
         </p>

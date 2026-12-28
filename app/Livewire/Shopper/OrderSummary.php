@@ -7,6 +7,7 @@ namespace App\Livewire\Shopper;
 use App\Models\OrderShipment;
 use App\Shipping\ShipmentMetadata;
 use App\Support\FinanceReportService;
+use App\Support\OrderRefunds;
 use App\Support\OrderTotalSplit;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
@@ -36,11 +37,11 @@ class OrderSummary extends BaseOrderSummary
             : $itemsNet;
         $itemsQty = (int) $this->order->items->sum('quantity');
         $total = (int) ($this->order->price_amount ?? $itemsNet);
-        $refundedTotal = FinanceReportService::refundsByOrder([$this->order->id])[$this->order->id] ?? 0;
+        $refundedTotal = OrderRefunds::of($this->order);
         $parcelFreight = ShipmentMetadata::freight(
             OrderShipment::query()->where('order_id', $this->order->id)->get(['id', 'status', 'cost', 'metadata']),
         );
-        $split = OrderTotalSplit::of($this->order, $refundedTotal, $parcelFreight);
+        $split = OrderTotalSplit::of($this->order, $parcelFreight);
 
         $discountId = $this->order->discount_id;
         if ($discountId === null) {
@@ -56,7 +57,14 @@ class OrderSummary extends BaseOrderSummary
         $netSettlement = $this->order->net_settlement !== null
             ? (int) $this->order->net_settlement
             : max(0, $total - $gatewayFee);
+        $itemRevenue = $split->lessRefunds($refundedTotal)->itemRevenue;
         $cogsTotal = FinanceReportService::costOfGoods($this->order);
+
+        // Nothing was sold: the total was never paid and never will be.
+        if (FinanceReportService::cancelledUnpaid($this->order)) {
+            $netSettlement = 0;
+            $itemRevenue = 0;
+        }
 
         return view('livewire.shopper.order-summary', [
             'subtotal' => $grossItemsSubtotal,
@@ -78,8 +86,8 @@ class OrderSummary extends BaseOrderSummary
             'gatewayFee' => $gatewayFee,
             'netSettlement' => $netSettlement,
             'cogsTotal' => $cogsTotal,
-            'itemRevenue' => $split->itemRevenue,
-            'grossProfit' => $split->itemRevenue - $cogsTotal,
+            'itemRevenue' => $itemRevenue,
+            'grossProfit' => $itemRevenue - $cogsTotal,
             'canViewFinance' => Gate::allows('finance-dashboard'),
         ]);
     }

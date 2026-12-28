@@ -38,7 +38,7 @@
                             <x-filament::badge size="sm" color="warning">Audit</x-filament::badge>
                         @endif
                     </div>
-                    <span>{{ $entry->created_at?->format('d M Y H:i') }}</span>
+                    <span>{{ $entry->created_at?->translatedFormat('d M Y H:i') }}</span>
                 </div>
                 <p class="mt-1.5 om-pre-line text-gray-700 dark:text-gray-200">{{ $entry->body }}</p>
             </div>

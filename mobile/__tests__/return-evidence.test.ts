@@ -61,4 +61,16 @@ describe('return evidence: picking photos', () => {
   it('says nothing when every photo was added', () => {
     assert.equal(evidenceSkippedMessage({ tooLarge: 0, unsupported: 0, overLimit: 0 }), null);
   });
+
+  it('names a payment proof without a file name after what it is', () => {
+    const { photos } = addEvidencePhotos(
+      [],
+      [{ uri: 'content://media/7', mimeType: 'image/png' }],
+      'bukti-transfer'
+    );
+
+    assert.deepEqual(photos, [
+      { uri: 'content://media/7', name: 'bukti-transfer-1.png', type: 'image/png' },
+    ]);
+  });
 });

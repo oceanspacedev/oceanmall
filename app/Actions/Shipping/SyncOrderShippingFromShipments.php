@@ -4,18 +4,21 @@ declare(strict_types=1);
 
 namespace App\Actions\Shipping;
 
+use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Actions\Notify\NotifyOrderCustomer;
 use App\Enums\OrderNotificationType;
 use App\Models\OrderShipment;
+use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShipmentTimeline;
 use App\Support\EnabledCarriers;
 use App\Support\OrderPaymentType;
+use App\Support\OrderRefunds;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Shopper\Core\Enum\FulfillmentStatus;
 use Shopper\Core\Enum\OrderStatus;
-use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShipmentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Events\Orders\OrderCompleted;
@@ -103,21 +106,31 @@ final class SyncOrderShippingFromShipments
             ->all();
 
         $previousShipping = $order->shipping_status;
-        $shippingStatus = $statuses === []
+        $parcelStatus = $statuses === []
             ? ShippingStatus::Unfulfilled
             : $this->aggregateShippingStatus($statuses);
 
         // Conditional updates claim each transition atomically: a webhook racing
         // a tracking refresh cannot fire the same events or notifications twice.
-        $transitioned = Order::query()
-            ->whereKey($order->id)
-            ->where(static function ($query) use ($shippingStatus): void {
-                $query->whereNull('shipping_status')->orWhere('shipping_status', '!=', $shippingStatus->value);
-            })
-            ->update(['shipping_status' => $shippingStatus->value, 'updated_at' => now()]) > 0;
+        [$shippingStatus, $transitioned] = DB::transaction(static function () use ($order, $parcelStatus): array {
+            // Holding the order, as a restock does: its return is read either
+            // whole or not yet, and never overwritten by an older answer.
+            $locked = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
 
-        $completed = $shippingStatus === ShippingStatus::Delivered
-            && (! OrderPaymentType::isCod($order) || $order->payment_status === PaymentStatus::Paid)
+            // Goods the buyer sent back stay sent back: the parcels only know
+            // how far they got on their way out.
+            $status = ProcessReturnRequest::returnedStatus($locked) ?? $parcelStatus;
+
+            return [$status, Order::query()
+                ->whereKey($order->id)
+                ->where(static function ($query) use ($status): void {
+                    $query->whereNull('shipping_status')->orWhere('shipping_status', '!=', $status->value);
+                })
+                ->update(['shipping_status' => $status->value, 'updated_at' => now()]) > 0];
+        });
+
+        $completed = $parcelStatus === ShippingStatus::Delivered
+            && (! OrderPaymentType::isCod($order) || OrderRefunds::holdsMoney($order))
             && Order::query()
                 ->whereKey($order->id)
                 ->whereIn('status', [OrderStatus::New->value, OrderStatus::Processing->value])
@@ -147,6 +160,12 @@ final class SyncOrderShippingFromShipments
             if (in_array($shippingStatus, [ShippingStatus::Delivered, ShippingStatus::PartiallyDelivered], true)) {
                 $this->notifyOrderCustomer->handle($order, OrderNotificationType::Delivered);
             }
+        } elseif (
+            in_array($shippingStatus, [ShippingStatus::Shipped, ShippingStatus::PartiallyShipped], true)
+            && ParcelHandover::collectedFromStore($shipments)
+        ) {
+            // Shipped since the resi was booked, collected only now.
+            $this->notifyOrderCustomer->handle($order, OrderNotificationType::Shipped);
         }
 
         return $order;

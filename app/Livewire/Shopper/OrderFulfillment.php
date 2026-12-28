@@ -19,6 +19,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
 use RuntimeException;
+use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Livewire\Components\Orders\Fulfillment as ShopperFulfillment;
 use Shopper\Shipping\Contracts\ShippingDriver;
 use Throwable;
@@ -284,6 +285,7 @@ final class OrderFulfillment extends ShopperFulfillment
             ...$view->getData(),
             'providerName' => $fulfiller?->name(),
             'orderIsPaid' => OrderPaymentType::canFulfill($this->order),
+            'orderIsRefunded' => $this->order->payment_status === PaymentStatus::Refunded,
             'isCodOrder' => OrderPaymentType::isCod($this->order),
             'providerAwbs' => $providerAwbs,
             'hasUnfulfilledProviderShipment' => $fulfiller !== null && $hasUnfulfilledProviderShipment,

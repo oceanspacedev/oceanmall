@@ -166,11 +166,6 @@ final class CsaSettings
         return (bool) ($this->all()['require_reason_code'] ?? true);
     }
 
-    public function paymentAmountAsString(): bool
-    {
-        return (bool) config('csa.payment_amount_as_string', false);
-    }
-
     public function ppnPercent(): ?float
     {
         $value = $this->all()['ppn_percent'] ?? null;

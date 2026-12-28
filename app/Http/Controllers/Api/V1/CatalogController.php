@@ -14,7 +14,10 @@ use App\Models\Collection;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Support\CatalogCache;
+use App\Support\CatalogFilter;
 use App\Support\CustomerCatalogPresenter;
+use App\Support\ProductSearch;
+use App\Support\RequestText;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -131,25 +134,31 @@ final class CatalogController extends Controller
 
     public function products(Request $request): JsonResponse
     {
+        // A slug or an id, as /shop takes them (web links open in the app with their query).
+        return $this->productPage($request, CatalogFilter::of($request->query('category'), Category::class)->id);
+    }
+
+    /**
+     * @param  int  $categoryId  0 = every category, CatalogFilter::UNKNOWN = none, else the category's id
+     */
+    private function productPage(Request $request, int $categoryId): JsonResponse
+    {
         $query = Product::query()
             ->select('id', 'name', 'slug', 'brand_id', 'featured', 'published_at', 'created_at', 'updated_at')
             ->scopes('publish')
             ->with(['media', 'brand:id,name,slug'])
             ->withCurrentPrices();
 
-        $search = mb_substr(trim((string) $request->string('search', '')), 0, 100);
+        $search = mb_substr(trim(RequestText::of($request, 'search')), 0, 100);
         if ($search !== '') {
-            // Explicit ESCAPE: SQLite has no default LIKE escape character.
-            // lower() on both sides: LIKE is case-sensitive on PostgreSQL.
-            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($search));
-            $query->whereRaw("lower(name) like ? escape '!'", ["%{$escaped}%"]);
+            ProductSearch::apply($query, $search);
         }
 
-        if ($categoryId = $request->integer('category')) {
+        if ($categoryId !== 0) {
             $query->whereHas('categories', fn ($q) => $q->where('id', $categoryId));
         }
 
-        if ($brandId = $request->integer('brand')) {
+        if ($brandId = CatalogFilter::of($request->query('brand'), Brand::class)->id) {
             $query->where('brand_id', $brandId);
         }
 
@@ -163,7 +172,7 @@ final class CatalogController extends Controller
         }
 
         $pageNumber = min(max(1, $request->integer('page', 1)), self::MAX_CATALOG_PAGE);
-        $page = Product::applyCatalogSort($query, (string) $request->string('sort', 'latest'))
+        $page = Product::applyCatalogSort($query, RequestText::of($request, 'sort', 'latest'))
             ->paginate(20, ['*'], 'page', $pageNumber);
 
         return response()->json([
@@ -236,12 +245,9 @@ final class CatalogController extends Controller
 
     public function search(Request $request): JsonResponse
     {
-        $request->validate([
-            // Short queries return an empty page below instead of a 422.
-            'q' => ['nullable', 'string', 'max:100'],
-        ]);
-
-        $query = trim((string) $request->string('q', ''));
+        // Short queries return an empty page below, and of a pasted product title the start is searched,
+        // as on the web (SearchController).
+        $query = trim(mb_substr(trim(RequestText::of($request, 'q')), 0, 100));
         if (mb_strlen($query) < 2) {
             return response()->json([
                 'data' => [],
@@ -257,9 +263,10 @@ final class CatalogController extends Controller
     public function category(Request $request, string $slug): JsonResponse
     {
         $category = Category::query()->scopes('enabled')->where('slug', $slug)->firstOrFail();
-        $request->merge(['category' => $category->id]);
 
-        $response = $this->products($request);
+        // The id of the row found, never through CatalogFilter: that reads what a request sent
+        // (a string, slug first), so an id put into the request listed nothing.
+        $response = $this->productPage($request, (int) $category->id);
         $payload = $response->getData(true);
         $payload['category'] = [
             'id' => $category->id,
@@ -278,7 +285,7 @@ final class CatalogController extends Controller
             ->where('slug', $slug)
             ->firstOrFail();
 
-        $sort = $request->string('sort')->value() === 'name' ? 'name' : 'latest';
+        $sort = RequestText::of($request, 'sort') === 'name' ? 'name' : 'latest';
         $productsTable = shopper_table('products');
         $query = $collection->products()
             ->select("{$productsTable}.id", "{$productsTable}.name", "{$productsTable}.slug", "{$productsTable}.brand_id", "{$productsTable}.featured", "{$productsTable}.published_at", "{$productsTable}.created_at", "{$productsTable}.updated_at")

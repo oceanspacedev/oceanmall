@@ -85,5 +85,14 @@ final class CourierSimulationFlowTest extends TestCase
         $this->assertSame(NormalizeShipmentStatus::DELIVERED, $shipment->status);
         $this->assertSame(ShippingStatus::Delivered, $order->shipping_status);
         $this->assertSame(OrderStatus::Completed, $order->status);
+
+        // Newest first: the order pages show a history's first row as the current one.
+        $this->assertSame(
+            ['Paket telah sampai', 'Paket telah diserahkan', 'Nomor resi '.$shipment->awb],
+            array_map(
+                static fn (array $event): string => implode(' ', array_slice(explode(' ', (string) $event['description']), 0, 3)),
+                (array) data_get($shipment->metadata, 'tracking_history'),
+            ),
+        );
     }
 }

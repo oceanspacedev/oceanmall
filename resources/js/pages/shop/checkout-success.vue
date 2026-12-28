@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { Check, Clock3, Copy } from 'lucide-vue-next';
+import { Check, Clock3, Copy, X } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import AppPageHeader from '@/components/shop/app-page-header.vue';
 import Container from '@/components/shop/container.vue';
@@ -24,6 +24,8 @@ type OrderStatusLike = string | { value?: string; label?: string } | null;
 
 type Order = {
     id: number;
+    /** The code of the order's links. */
+    public_id: string;
     number: string;
     price_amount: number;
     currency_code: string;
@@ -81,8 +83,17 @@ const paymentStatus = computed(() => {
     return null;
 });
 
+const cancelled = computed(() => {
+    const status = props.order.status;
+
+    return (
+        (typeof status === 'string' ? status : status?.value) === 'cancelled'
+    );
+});
+
 const paymentSetupFailed = computed(
     () =>
+        !cancelled.value &&
         !props.paymentAction &&
         paymentStatus.value !== undefined &&
         paymentStatus.value !== null &&
@@ -94,8 +105,8 @@ const pageTitle = computed(() => {
         return 'Selesaikan pembayaran';
     }
 
-    if (paymentSetupFailed.value) {
-        return 'Pesanan dibuat';
+    if (cancelled.value) {
+        return 'Pesanan dibatalkan';
     }
 
     return 'Pesanan dibuat';
@@ -123,7 +134,7 @@ function syncPayment(silent = false): void {
 
     checkingPayment.value = true;
     router.post(
-        `/account/orders/${props.order.id}/sync-payment`,
+        `/account/orders/${props.order.public_id}/sync-payment`,
         { silent: silent ? 1 : 0 },
         {
             preserveScroll: true,
@@ -166,31 +177,31 @@ usePaymentStatusPolling(
     <AppPageHeader
         class="lg:hidden"
         :title="pageTitle"
-        :back-href="ordersShow.url(order.id)"
+        :back-href="ordersShow.url(order.public_id)"
         max-width-class="max-w-7xl"
     />
 
-    <Container class="py-8 sm:py-12">
+    <Container class="pt-4 pb-8 lg:py-8">
         <div class="mx-auto max-w-xl">
             <!-- Unpaid: payment-first -->
             <template v-if="needsPayment">
-                <header class="flex flex-col gap-1.5">
+                <header class="flex flex-col gap-1">
+                    <!-- Phones read the title in the page header. -->
                     <h1
-                        class="text-[22px] font-semibold tracking-tight text-foreground"
+                        class="hidden text-xl font-semibold text-foreground lg:block"
                     >
                         Selesaikan pembayaran
                     </h1>
                     <p
-                        class="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground"
+                        class="flex flex-wrap items-center gap-1 text-sm text-muted-foreground"
                     >
                         Pesanan
-                        <span
-                            class="font-mono font-medium text-foreground tabular-nums"
+                        <span class="font-medium text-foreground tabular-nums"
                             >#{{ order.number }}</span
                         >
                         <button
                             type="button"
-                            class="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                            class="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
                             :aria-label="
                                 numberCopied
                                     ? 'Nomor pesanan tersalin'
@@ -200,7 +211,7 @@ usePaymentStatusPolling(
                         >
                             <component
                                 :is="numberCopied ? Check : Copy"
-                                class="size-3.5 stroke-[1.5]"
+                                class="size-4"
                                 aria-hidden="true"
                             />
                         </button>
@@ -212,17 +223,17 @@ usePaymentStatusPolling(
                     variant="destructive"
                     class="mt-4"
                 >
-                    <AlertDescription class="text-[13px] text-current">
+                    <AlertDescription class="text-sm text-current">
                         {{ flashError || paymentError }}
                     </AlertDescription>
                 </Alert>
                 <Alert v-else-if="flashInfo" variant="info" class="mt-4">
-                    <AlertDescription class="text-[13px] text-current">
+                    <AlertDescription class="text-sm text-current">
                         {{ flashInfo }}
                     </AlertDescription>
                 </Alert>
 
-                <div class="mt-4">
+                <div class="mt-3">
                     <PaymentActionPanel
                         :action="paymentAction!"
                         :expired-message="expiredPaymentMessage(true, 'placed')"
@@ -234,7 +245,7 @@ usePaymentStatusPolling(
                     type="button"
                     size="xl"
                     :variant="expired ? 'outline' : 'default'"
-                    class="mt-4 w-full rounded-lg"
+                    class="mt-4 w-full"
                     :disabled="checkingPayment"
                     @click="syncPayment(false)"
                 >
@@ -244,43 +255,32 @@ usePaymentStatusPolling(
                             : 'Sudah bayar? Cek status'
                     }}
                 </Button>
+                <!-- The VA and QR panels say this themselves. -->
                 <p
-                    v-if="canCheckStatus && !expired"
-                    class="mt-2 text-center text-[12px] text-muted-foreground"
+                    v-if="paymentAction?.kind === 'redirect' && !expired"
+                    class="mt-3 text-center text-xs text-muted-foreground"
                 >
                     Status dicek otomatis selama halaman ini terbuka
                 </p>
-
                 <p
                     v-if="!expired"
-                    class="mt-4 text-center text-[12px] text-muted-foreground"
+                    class="mt-3 text-center text-xs text-muted-foreground"
                 >
-                    Belum sempat bayar? Instruksi tersimpan di
-                    <Link
-                        :href="ordersShow.url(order.id)"
-                        class="font-medium text-[var(--om-navy)]"
-                    >
-                        detail pesanan
-                    </Link>
+                    Belum sempat bayar? Instruksi tetap tersimpan di detail
+                    pesanan
                 </p>
 
-                <div class="mt-6 flex flex-col gap-3 sm:flex-row">
+                <div class="mt-6 grid gap-3 sm:grid-cols-2">
                     <Button
                         as-child
                         :variant="expired ? 'default' : 'outline'"
                         size="xl"
-                        class="flex-1 rounded-lg"
                     >
-                        <Link :href="ordersShow.url(order.id)">
+                        <Link :href="ordersShow.url(order.public_id)">
                             Lihat pesanan
                         </Link>
                     </Button>
-                    <Button
-                        as-child
-                        variant="outline"
-                        size="xl"
-                        class="flex-1 rounded-lg"
-                    >
+                    <Button as-child variant="outline" size="xl">
                         <Link :href="shop.index.url()">Lanjut belanja</Link>
                     </Button>
                 </div>
@@ -289,46 +289,52 @@ usePaymentStatusPolling(
             <!-- Paid / no pending instructions -->
             <section
                 v-else
-                class="overflow-hidden rounded-xl border border-border bg-card text-card-foreground"
+                class="flex flex-col gap-6 rounded-lg border border-border bg-card p-5 text-card-foreground sm:p-8"
             >
-                <div
-                    class="flex flex-col items-center gap-3 p-6 text-center sm:p-8"
-                >
+                <div class="flex flex-col items-center gap-3 text-center">
                     <div
                         class="flex size-12 items-center justify-center rounded-full"
                         :class="
-                            paymentSetupFailed
-                                ? 'bg-[var(--om-warning-soft)] text-[var(--om-warning)]'
-                                : 'bg-[var(--om-success-soft)] text-[var(--om-success)]'
+                            cancelled
+                                ? 'bg-muted text-muted-foreground'
+                                : paymentSetupFailed
+                                  ? 'bg-om-warning-soft text-om-warning'
+                                  : 'bg-om-success-soft text-om-success'
                         "
                     >
+                        <X
+                            v-if="cancelled"
+                            class="size-6"
+                            aria-hidden="true"
+                        />
                         <Clock3
-                            v-if="paymentSetupFailed"
-                            class="size-6 stroke-[1.75]"
+                            v-else-if="paymentSetupFailed"
+                            class="size-6"
                             aria-hidden="true"
                         />
                         <Check
                             v-else
-                            class="size-6 stroke-[1.75]"
+                            class="size-6"
                             aria-hidden="true"
                         />
                     </div>
 
                     <div class="flex flex-col gap-1">
                         <h1
-                            class="text-[20px] font-semibold tracking-tight text-foreground sm:text-[22px]"
+                            class="text-xl font-semibold text-foreground sm:text-2xl"
                         >
                             {{
-                                flashSuccess
-                                    ? 'Pembayaran diterima'
-                                    : paymentSetupFailed
-                                      ? 'Pesanan dibuat, pembayaran belum siap'
-                                      : 'Pesanan berhasil dibuat'
+                                cancelled
+                                    ? 'Pesanan dibatalkan'
+                                    : flashSuccess
+                                      ? 'Pembayaran diterima'
+                                      : paymentSetupFailed
+                                        ? 'Pesanan dibuat, pembayaran belum siap'
+                                        : 'Pesanan berhasil dibuat'
                             }}
                         </h1>
-                        <p class="text-[13px] text-muted-foreground">
-                            <span
-                                class="font-mono font-medium text-foreground tabular-nums"
+                        <p class="text-sm text-muted-foreground">
+                            <span class="font-medium text-foreground tabular-nums"
                                 >#{{ order.number }}</span
                             >
                             ·
@@ -342,12 +348,21 @@ usePaymentStatusPolling(
                     </div>
                 </div>
 
-                <div class="border-t border-dashed border-input" />
-
-                <div class="flex flex-col gap-4 p-6 sm:p-8">
+                <div class="flex flex-col gap-4">
                     <Alert v-if="flashSuccess" variant="success">
-                        <AlertDescription class="text-[13px] text-current">
+                        <AlertDescription class="text-sm text-current">
                             {{ flashSuccess }}
+                        </AlertDescription>
+                    </Alert>
+
+                    <Alert
+                        v-else-if="cancelled"
+                        variant="info"
+                        class="text-left"
+                    >
+                        <AlertDescription class="text-sm text-current">
+                            Pesanan ini sudah dibatalkan, jadi tidak perlu
+                            dibayar.
                         </AlertDescription>
                     </Alert>
 
@@ -356,13 +371,13 @@ usePaymentStatusPolling(
                         variant="destructive"
                         class="text-left"
                     >
-                        <AlertDescription class="text-[13px] text-current">
+                        <AlertDescription class="text-sm text-current">
                             {{ flashError }}
                             <Link
-                                :href="ordersShow.url(order.id)"
-                                class="mt-2 block font-medium text-[var(--om-navy)]"
+                                :href="ordersShow.url(order.public_id)"
+                                class="mt-2 block font-medium text-om-navy"
                             >
-                                Bayar di detail pesanan →
+                                Bayar di detail pesanan
                             </Link>
                         </AlertDescription>
                     </Alert>
@@ -372,37 +387,32 @@ usePaymentStatusPolling(
                         variant="warning"
                         class="text-left"
                     >
-                        <AlertDescription class="text-[13px] text-current">
+                        <AlertDescription class="text-sm text-current">
                             Instruksi pembayaran belum tersedia. Buka detail
                             pesanan untuk mencoba bayar lagi.
                             <Link
-                                :href="ordersShow.url(order.id)"
-                                class="mt-2 block font-medium text-[var(--om-navy)]"
+                                :href="ordersShow.url(order.public_id)"
+                                class="mt-2 block font-medium text-om-navy"
                             >
-                                Bayar di detail pesanan →
+                                Bayar di detail pesanan
                             </Link>
                         </AlertDescription>
                     </Alert>
 
-                    <PaymentActionPanel
-                        v-if="paymentAction?.kind === 'none'"
-                        :action="paymentAction"
-                    />
-
                     <div
-                        class="flex flex-col gap-3 sm:flex-row sm:justify-center"
+                        v-if="paymentAction?.kind === 'none'"
+                        class="text-center"
                     >
-                        <Button as-child size="xl" class="rounded-lg sm:px-8">
-                            <Link :href="ordersShow.url(order.id)">
+                        <PaymentActionPanel :action="paymentAction" />
+                    </div>
+
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <Button as-child size="xl">
+                            <Link :href="ordersShow.url(order.public_id)">
                                 Lihat pesanan
                             </Link>
                         </Button>
-                        <Button
-                            as-child
-                            variant="outline"
-                            size="xl"
-                            class="rounded-lg sm:px-8"
-                        >
+                        <Button as-child variant="outline" size="xl">
                             <Link :href="shop.index.url()">Lanjut belanja</Link>
                         </Button>
                     </div>

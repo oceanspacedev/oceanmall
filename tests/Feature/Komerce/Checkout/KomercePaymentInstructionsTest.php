@@ -166,7 +166,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->get(route('shop.checkout.success', ['order' => $order->id]))
+            ->get(route('shop.checkout.success', ['order' => $order]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('shop/checkout-success')
@@ -417,9 +417,9 @@ final class KomercePaymentInstructionsTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->from(route('shop.checkout.success', ['order' => $order->id]))
+            ->from(route('shop.checkout.success', ['order' => $order]))
             ->post(route('account.orders.sync-payment', $order))
-            ->assertRedirect(route('shop.checkout.success', ['order' => $order->id]))
+            ->assertRedirect(route('shop.checkout.success', ['order' => $order]))
             ->assertSessionHas('success');
 
         $order->refresh();
@@ -518,7 +518,7 @@ final class KomercePaymentInstructionsTest extends TestCase
         $this->actingAs($user);
         session()->put(config('shopper.cart.session.key', 'shopper_cart'), $cart->id);
 
-        $this->get(route('shop.checkout.success', ['order' => $order->id]))
+        $this->get(route('shop.checkout.success', ['order' => $order]))
             ->assertOk();
 
         $this->assertSame(

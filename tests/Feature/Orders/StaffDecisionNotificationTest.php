@@ -7,8 +7,10 @@ namespace Tests\Feature\Orders;
 use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Actions\Cpanel\VerifyPaymentProof;
 use App\Actions\Orders\RecordOrderRefund;
+use App\Actions\Orders\RecordPaymentDispute;
 use App\Models\OrderPaymentProof;
 use App\Models\OrderReturnRequest;
+use App\Models\PaymentDispute;
 use App\Models\User;
 use App\Notifications\OrderStatusMail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -16,6 +18,7 @@ use Illuminate\Notifications\SendQueuedNotifications;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Laravel\Sanctum\Sanctum;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -152,7 +155,7 @@ final class StaffDecisionNotificationTest extends TestCase
         $this->assertEqualsCanonicalizing(['refund:'.$first->id, 'refund:'.$second->id], $notices->keys()->all());
         $this->assertSame('Pengembalian dana dicatat', $notices['refund:'.$first->id]['title']);
         $this->assertMatchesRegularExpression(
-            '/^Pengembalian dana Rp\s?50\.000 untuk pesanan ORD-NTF-1 sudah kami catat via transfer bank\. Hubungi kami jika dana belum Anda terima\.$/u',
+            '/^Pengembalian dana Rp50\.000 untuk pesanan ORD-NTF-1 sudah kami catat via transfer bank\. Hubungi kami jika dananya belum kamu terima\.$/u',
             $notices['refund:'.$first->id]['body'],
         );
         $this->assertMatchesRegularExpression('/Rp\s?30\.000/u', $notices['refund:'.$second->id]['body']);
@@ -203,6 +206,47 @@ final class StaffDecisionNotificationTest extends TestCase
         $rejected = resolve(VerifyPaymentProof::class)->reject($proof, $this->staff, 'Foto bukti buram');
 
         $this->assertSame(OrderPaymentProof::STATUS_REJECTED, $rejected->status);
+    }
+
+    public function test_money_for_an_order_that_cannot_take_it_is_acknowledged_once(): void
+    {
+        Queue::fake();
+        $order = $this->manualTransferOrder(PaymentStatus::Voided);
+        $order->forceFill(['status' => OrderStatus::Cancelled])->save();
+        $record = static fn (string $type, string $reference): ?PaymentDispute => resolve(RecordPaymentDispute::class)->handle(
+            order: $order,
+            driver: 'manual',
+            type: $type,
+            reference: $reference,
+            amount: 150_000,
+            currencyCode: 'IDR',
+        );
+
+        $record(PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, 'LATE-1');
+        $record(PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, 'LATE-1');
+
+        $notice = $this->onlyNotice('payment_under_review');
+        $this->assertSame('Pembayaran sedang ditinjau', $notice['title']);
+        $this->assertStringContainsString('150.000 untuk pesanan ORD-NTF-1 yang sudah dibatalkan.', $notice['body']);
+        $this->assertStringContainsString('akan menghubungimu soal pengembalian dananya', $notice['body']);
+        $this->assertMailsQueued(1);
+
+        $record(PaymentDispute::TYPE_DOUBLE_PAYMENT, 'TWICE-1');
+        $this->assertStringContainsString('yang sudah dibayar sebelumnya.', $this->notices('payment_under_review')[1]['body']
+            .$this->notices('payment_under_review')[0]['body']);
+
+        // A wrong amount is staff's to settle on the order, also when it is
+        // reported again after the order was cancelled.
+        $short = $record(PaymentDispute::TYPE_AMOUNT_MISMATCH, 'SHORT-1');
+        $this->assertTrue($short->is($record(PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, 'SHORT-1')));
+        $this->assertCount(2, $this->notices('payment_under_review'));
+
+        // Both order pages name the money until staff settle it.
+        $this->actingAs($this->customer)->get(route('account.orders.show', $order))
+            ->assertInertia(static fn ($page) => $page->where('unusablePayments', [['amount' => 300_000, 'currency' => 'IDR']]));
+        PaymentDispute::query()->where('reference', 'TWICE-1')->update(['status' => PaymentDispute::STATUS_RESOLVED_REFUNDED]);
+        Sanctum::actingAs($this->customer);
+        $this->getJson('/api/v1/orders/ORD-NTF-1')->assertOk()->assertJsonPath('data.unusable_payment', 150_000);
     }
 
     private function manualTransferOrder(PaymentStatus $paymentStatus = PaymentStatus::Pending): Order

@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import {
   PIN_POINT_REGEX,
   cartNotice,
+  courierLabel,
   courierSelection,
   deliveryReview,
   destinationResultScrollTarget,
@@ -13,6 +14,7 @@ import {
   buyNowRefusalReloadsCart,
   etaLabel,
   findPlacedOrderWith,
+  lineShortage,
   isCodPaymentMethod,
   matchPlacedOrder,
   orderRefused,
@@ -20,6 +22,7 @@ import {
   paymentLimitNote,
   paymentSelectionAfter,
   placeOrderBody,
+  rateCodBadge,
   rateCodStatus,
   rateSupportsCod,
   resolveDestinationSearchError,
@@ -115,6 +118,20 @@ describe('checkout-helpers: COD rate indicators & multi-package intersection', (
     assert.equal(rateCodStatus(rate({})), null);
     assert.equal(rateSupportsCod(rate({})), true);
     assert.equal(rateSupportsCod(rate({ is_cod: false })), false);
+  });
+
+  it('shows a courier COD badge only while the store sells COD', () => {
+    const cod = { slug: 'cod', payment_type: 'cod' };
+    const transfer = { slug: 'bca-va', payment_type: 'va' };
+
+    assert.equal(rateCodBadge(rate({ is_cod: true }), [transfer, cod]), true);
+    assert.equal(rateCodBadge(rate({ is_cod: false }), [cod]), false);
+    assert.equal(rateCodBadge(rate({}), [cod]), null);
+    // Prepaid only: what the courier could collect is not the shopper's choice.
+    assert.equal(rateCodBadge(rate({ is_cod: true }), [transfer]), null);
+    assert.equal(rateCodBadge(rate({ is_cod: false }), [transfer]), null);
+    assert.equal(rateCodBadge(rate({ is_cod: true }), []), null);
+    assert.equal(rateCodBadge(rate({ is_cod: true }), undefined), null);
   });
 
   it('evaluates COD support for single-package and split-shipment selections', () => {
@@ -324,6 +341,18 @@ describe('checkout-helpers: refused order', () => {
     assert.equal(orderRefused(new ApiError('Checkout sedang diproses.', 409, {})), false);
     assert.equal(orderRefused(new TimeoutError()), false);
     assert.equal(orderRefused(null), false);
+  });
+});
+
+describe('checkout-helpers: a cart line the stock no longer covers', () => {
+  it('says what is left, or that nothing is', () => {
+    assert.equal(lineShortage({ stock_left: 2 }), 'Stok tinggal 2');
+    assert.equal(lineShortage({ stock_left: 0 }), 'Stok habis');
+  });
+
+  it('says nothing when the stock covers the line or the API predates the figure', () => {
+    assert.equal(lineShortage({ stock_left: null }), null);
+    assert.equal(lineShortage({}), null);
   });
 });
 
@@ -711,5 +740,20 @@ describe('checkout-helpers: delivery review next to the order button', () => {
 
   it('shows nothing before an address is stored', () => {
     assert.equal(deliveryReview({ shipping_address: null, shipping_option: null }), null);
+  });
+});
+
+describe('courierLabel', () => {
+  it('names the courier as the web checkout does', () => {
+    assert.equal(
+      courierLabel({ carrier_name: 'J&T Express', service_name: 'EZ' }),
+      'J&T Express - EZ'
+    );
+    assert.equal(courierLabel({ carrier_name: 'SPX', service_name: 'SPXSTD' }), 'SPX - SPXSTD');
+    assert.equal(
+      courierLabel({ carrier_name: 'SiCepat', service_name: 'SiCepat REG' }),
+      'SiCepat REG'
+    );
+    assert.equal(courierLabel(null), null);
   });
 });

@@ -20,6 +20,7 @@ use App\Shipping\ShipmentFulfillment;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use App\Support\OrderPaymentType;
+use App\Support\OrderRefunds;
 use App\Support\OrderShipmentOpsPresenter;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Client\ConnectionException;
@@ -134,6 +135,13 @@ final class KomerceOrderShipping extends Component
                 }
 
                 $shipment->refresh();
+
+                if ($outcome === ShipmentFulfillment::SKIPPED) {
+                    $lastError = ShipmentFulfillment::blockedReason($shipment->load('order'));
+
+                    continue;
+                }
+
                 if (filled($shipment->awb) || filled($shipment->tracking_number)) {
                     $issuedCount++;
                 } else {
@@ -405,7 +413,7 @@ final class KomerceOrderShipping extends Component
 
         $history = [
             [
-                'description' => "[TERDAFTAR] Nomor resi {$awb} berhasil diterbitkan oleh {$courier}. Paket sedang dikemas oleh penjual.",
+                'description' => "Nomor resi {$awb} berhasil diterbitkan oleh {$courier}. Paket sedang dikemas oleh penjual.",
                 'datetime' => now()->format('Y-m-d H:i:s'),
                 'location' => 'Gudang Penjual ('.($shipment->inventory?->name ?? 'Gudang Utama').')',
             ],
@@ -457,11 +465,12 @@ final class KomerceOrderShipping extends Component
         $history = is_array($rawHistory) ? $rawHistory : [];
 
         $courierName = strtoupper((string) ($shipment->carrier_code ?: 'Kurir'));
-        $history[] = [
-            'description' => "[PICKED_UP] Paket telah diserahkan oleh penjual ke kurir {$courierName}. Sedang dalam perjalanan ke alamat tujuan.",
+        // Newest first, as the order pages read a history: their first row is the current one.
+        array_unshift($history, [
+            'description' => "Paket telah diserahkan oleh penjual ke kurir {$courierName}. Sedang dalam perjalanan ke alamat tujuan.",
             'datetime' => now()->format('Y-m-d H:i:s'),
             'location' => 'Pusat Drop Point '.$courierName,
-        ];
+        ]);
 
         $komerce = is_array($metadata['komerce'] ?? null) ? $metadata['komerce'] : [];
         $komerce['tracking_history'] = $history;
@@ -508,11 +517,11 @@ final class KomerceOrderShipping extends Component
         $history = is_array($rawHistory) ? $rawHistory : [];
 
         $destCity = $this->order->shippingAddress?->city ?? 'Kota Tujuan';
-        $history[] = [
-            'description' => '[DELIVERED] Paket telah sampai di alamat tujuan dan diterima oleh penerima.',
+        array_unshift($history, [
+            'description' => 'Paket telah sampai di alamat tujuan dan diterima oleh penerima.',
             'datetime' => now()->format('Y-m-d H:i:s'),
             'location' => $destCity,
-        ];
+        ]);
 
         $komerce = is_array($metadata['komerce'] ?? null) ? $metadata['komerce'] : [];
         $komerce['tracking_history'] = $history;
@@ -630,7 +639,7 @@ final class KomerceOrderShipping extends Component
             'overridableShipments' => $overridable,
             // Only an order paid through a provider that reconciles can be
             // "synced"; manual / COD orders use Shopper's own mark-paid.
-            'canSyncPayment' => $this->order->payment_status !== PaymentStatus::Paid
+            'canSyncPayment' => ! OrderRefunds::tookPayment($this->order)
                 && $payments->reconciler($this->order) !== null,
         ]);
     }

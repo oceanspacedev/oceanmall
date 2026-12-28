@@ -140,8 +140,8 @@ final class PostgresDeterministicOrderingTest extends TestCase
 
         // Updating an indexed column (status) forces a non-HOT tuple write on PostgreSQL,
         // relocating shipment 1's physical ctid after shipment 2 so unordered SELECT returns shipment 2 first.
-        $s1->forceFill(['status' => NormalizeShipmentStatus::IN_TRANSIT])->save();
-        $s1->forceFill(['status' => NormalizeShipmentStatus::DELIVERED])->save();
+        OrderShipment::query()->whereKey($s1->id)->update(['status' => NormalizeShipmentStatus::IN_TRANSIT]);
+        OrderShipment::query()->whereKey($s1->id)->update(['status' => NormalizeShipmentStatus::DELIVERED]);
 
         // Reset any binding created by model observers so SyncOrderShippingFromShipments binds from scratch.
         OrderItem::query()->where('order_id', $order->id)->update([

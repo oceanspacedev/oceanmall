@@ -9,6 +9,7 @@ use App\Actions\Fortify\ResetUserPassword;
 use App\Concerns\PasswordValidationRules;
 use App\Http\Responses\PasswordResetLinkRequestedResponse;
 use App\Models\User;
+use App\Support\RequestText;
 use App\Support\StaffTwoFactor;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -30,6 +31,13 @@ use Laravel\Fortify\Fortify;
 class FortifyServiceProvider extends ServiceProvider
 {
     use PasswordValidationRules;
+
+    /** Route name => its limiter, for the guest forms Fortify leaves without one. */
+    private const array GUEST_FORM_LIMITS = [
+        'register.store' => 'register',
+        'password.email' => 'password-reset-link',
+        'password.update' => 'password-reset',
+    ];
 
     /**
      * Register any application services.
@@ -74,18 +82,18 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::createUsersUsing(CreateNewUser::class);
         Fortify::authenticateUsing(static function (Request $request): ?User {
-            $email = User::normalizeEmail((string) $request->input(Fortify::username(), ''));
+            $email = User::normalizeEmail(RequestText::of($request, Fortify::username()));
             $user = $email !== '' ? User::findByEmail($email) : null;
 
             // An anonymized account belongs to no one: it fails like a wrong
             // password, even while also suspended.
-            if (! $user instanceof User || $user->isAnonymized() || ! Hash::check((string) $request->input('password', ''), (string) $user->password)) {
+            if (! $user instanceof User || $user->isAnonymized() || ! Hash::check(RequestText::of($request, 'password'), (string) $user->password)) {
                 return null;
             }
 
             if ($user->isSuspended()) {
                 throw ValidationException::withMessages([
-                    Fortify::username() => __('Akun Anda telah dinonaktifkan sementara.'),
+                    Fortify::username() => __('Akunmu dinonaktifkan sementara.'),
                 ]);
             }
 
@@ -143,7 +151,7 @@ class FortifyServiceProvider extends ServiceProvider
         RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute(5)->by($request->session()->get('login.id')));
 
         RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
+            $throttleKey = Str::transliterate(Str::lower(RequestText::of($request, Fortify::username())).'|'.$request->ip());
 
             // Local/testing needs headroom for browser E2E (multiple login journeys).
             $perMinute = app()->environment(['local', 'testing']) ? 60 : 5;
@@ -151,26 +159,39 @@ class FortifyServiceProvider extends ServiceProvider
             return Limit::perMinute($perMinute)->by($throttleKey);
         });
 
-        RateLimiter::for('auth', function (Request $request) {
-            $perMinute = app()->environment(['local', 'testing']) ? 60 : 5;
+        // One counter per form: buyers behind one address (a mobile carrier, an
+        // office) share it. The local and test hosts need headroom for browser runs.
+        $busyHost = app()->environment(['local', 'testing']);
+        $perMinute = static fn (int $times, string $key): Limit => Limit::perMinute($busyHost ? 60 : $times)->by($key);
 
-            return Limit::perMinute($perMinute)->by($request->ip());
-        });
+        RateLimiter::for('register', static fn (Request $request): Limit => $perMinute(10, (string) $request->ip()));
+        RateLimiter::for('password-reset', static fn (Request $request): Limit => $perMinute(10, (string) $request->ip()));
+        RateLimiter::for('password-reset-link', static fn (Request $request): array => [
+            $perMinute(20, (string) $request->ip()),
+            $perMinute(5, Str::lower(RequestText::of($request, 'email')).'|'.$request->ip()),
+        ]);
 
         $this->throttleGuestAuthRoutes();
     }
 
     /**
      * Throttle the guest registration and password reset endpoints, which
-     * Fortify leaves unthrottled by default.
+     * Fortify leaves unthrottled by default. Fortify names its routes after it
+     * added them, so they are found by name only once the names are read again;
+     * cached routes were written with the throttle on them.
      */
     private function throttleGuestAuthRoutes(): void
     {
         $this->app->booted(function (): void {
-            $routes = Route::getRoutes();
+            if ($this->app->routesAreCached()) {
+                return;
+            }
 
-            foreach (['register.store', 'password.email', 'password.update'] as $name) {
-                $routes->getByName($name)?->middleware('throttle:auth');
+            $routes = Route::getRoutes();
+            $routes->refreshNameLookups();
+
+            foreach (self::GUEST_FORM_LIMITS as $name => $limiter) {
+                $routes->getByName($name)?->middleware('throttle:'.$limiter);
             }
         });
     }

@@ -34,21 +34,28 @@ cssInterop(IconImpl, {
  * import { ArrowRight } from 'lucide-react-native';
  * import { Icon } from '@/registry/components/ui/icon';
  *
- * <Icon as={ArrowRight} className="text-red-500" size={16} />
+ * <Icon as={ArrowRight} className="text-om-sale-text" size={16} />
  * ```
  *
  * @param {LucideIcon} as - The Lucide icon component to render.
  * @param {string} className - Utility classes to style the icon using Nativewind.
- * @param {number} size - Icon size (defaults to 14).
+ * @param {number} size - Icon size (defaults to 16; the stroke is 1.75 at every size).
  * @param {...LucideProps} ...props - Additional Lucide icon props passed to the "as" icon.
  */
-function Icon({ as: IconComponent, className, size = 14, ...props }: IconProps) {
+function Icon({
+  as: IconComponent,
+  className,
+  size = 16,
+  strokeWidth = 1.75,
+  ...props
+}: IconProps) {
   const textClass = React.useContext(TextClassContext);
   return (
     <IconImpl
       as={IconComponent}
       className={cn('text-foreground', textClass, className)}
       size={size}
+      strokeWidth={strokeWidth}
       {...props}
     />
   );

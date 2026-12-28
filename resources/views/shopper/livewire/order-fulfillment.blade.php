@@ -24,6 +24,8 @@
                 <span>Pickup kurir sudah dijadwalkan (<x-filament::badge size="sm" color="warning">Sedang Dipacking</x-filament::badge>). Menunggu nomor resi diterbitkan kurir.</span>
             @elseif ($orderIsPaid)
                 <span>{{ ($isCodOrder ?? false) ? 'Pesanan COD siap diproses.' : 'Pembayaran lunas.' }} Terbitkan AWB dan stiker dari {{ $providerName }} — bukan form resi Shopper.</span>
+            @elseif ($orderIsRefunded)
+                <span>Dana pesanan ini sudah dikembalikan. Batalkan pesanan agar pengirimannya ditutup.</span>
             @else
                 <span>Menunggu pelunasan. Setelah lunas, resi {{ $providerName }} terbit otomatis.</span>
             @endif

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Account;
 
+use App\Actions\Account\ChangeSavedAddress;
 use App\Actions\GetCountriesByZone;
 use App\Actions\ZoneSessionManager;
 use App\Http\Controllers\Controller;
@@ -75,13 +76,11 @@ final class AddressController extends Controller
         return redirect()->route('account.addresses');
     }
 
-    public function update(Request $request, Address $address): RedirectResponse
+    public function update(Request $request, int $address): RedirectResponse
     {
-        abort_unless($address->user_id === auth()->id(), 403);
+        $address = $this->owned($address);
 
-        $data = $this->validateAddress($request, $address);
-
-        $address->update($data);
+        resolve(ChangeSavedAddress::class)->update(auth()->user(), $address, $this->validateAddress($request, $address));
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -91,11 +90,9 @@ final class AddressController extends Controller
         return redirect()->route('account.addresses');
     }
 
-    public function destroy(Address $address): RedirectResponse
+    public function destroy(int $address): RedirectResponse
     {
-        abort_unless($address->user_id === auth()->id(), 403);
-
-        $address->delete();
+        resolve(ChangeSavedAddress::class)->delete(auth()->user(), $this->owned($address));
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -105,9 +102,9 @@ final class AddressController extends Controller
         return redirect()->route('account.addresses');
     }
 
-    public function setDefaultShipping(Address $address): RedirectResponse
+    public function setDefaultShipping(int $address): RedirectResponse
     {
-        abort_unless($address->user_id === auth()->id(), 403);
+        $address = $this->owned($address);
 
         $this->applyDefault($address, 'shipping_default');
 
@@ -119,9 +116,9 @@ final class AddressController extends Controller
         return redirect()->route('account.addresses');
     }
 
-    public function setDefaultBilling(Address $address): RedirectResponse
+    public function setDefaultBilling(int $address): RedirectResponse
     {
-        abort_unless($address->user_id === auth()->id(), 403);
+        $address = $this->owned($address);
 
         $this->applyDefault($address, 'billing_default');
 
@@ -131,6 +128,12 @@ final class AddressController extends Controller
         ]);
 
         return redirect()->route('account.addresses');
+    }
+
+    /** Another customer's address and a missing one are one and the same answer. */
+    private function owned(int $address): Address
+    {
+        return auth()->user()->addresses()->whereKey($address)->first() ?? abort(404);
     }
 
     private function applyDefault(Address $address, string $column): void

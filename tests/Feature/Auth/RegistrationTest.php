@@ -46,6 +46,23 @@ class RegistrationTest extends TestCase
         ]);
     }
 
+    public function test_a_refused_registration_names_its_fields_in_indonesian(): void
+    {
+        app()->setLocale('id');
+        User::factory()->create(['email' => 'taken@example.com']);
+
+        $this->post(route('register.store'), [
+            'first_name' => 'Test',
+            'last_name' => 'User',
+            'email' => 'taken@example.com',
+            'password' => 'short',
+            'password_confirmation' => 'short',
+        ])->assertSessionHasErrors([
+            'email' => 'Email sudah dipakai.',
+            'password' => 'Kata sandi minimal berisi 8 karakter.',
+        ]);
+    }
+
     public function test_phone_number_is_optional_and_saved_when_valid(): void
     {
         $this->post(route('register.store'), [

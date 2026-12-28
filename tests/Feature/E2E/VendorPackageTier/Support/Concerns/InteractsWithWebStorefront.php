@@ -157,7 +157,7 @@ trait InteractsWithWebStorefront
     protected function webCheckoutSuccess(User $customer, Order $order): TestResponse
     {
         return $this->actingAs($customer)
-            ->get(route('shop.checkout.success', ['order' => $order->id]));
+            ->get(route('shop.checkout.success', ['order' => $order]));
     }
 
     protected function webLoadAddresses(User $customer): TestResponse

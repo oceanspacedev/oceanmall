@@ -10,6 +10,7 @@ import { Text } from '@/components/ui/text';
 import { api, errorMessage, type AppNotification } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatRelative, parseApiDate } from '@/lib/format';
+import { useReloadOnReconnect } from '@/lib/network';
 import { appendUnique, hasMorePages, withPage, type PageMeta } from '@/lib/paging';
 import { ripple } from '@/lib/ripple';
 import { toast } from '@/lib/toast';
@@ -70,7 +71,7 @@ function renderHeader({ section }: { section: NotificationSection }) {
     <Text
       role="heading"
       aria-level={2}
-      className="px-4 pb-1 pt-4 text-[13px] font-medium text-muted-foreground">
+      className="px-4 pb-2 pt-5 font-medium text-sm text-muted-foreground">
       {section.title}
     </Text>
   );
@@ -150,6 +151,7 @@ export default function NotificationsScreen() {
   );
 
   const { refreshing, onRefresh } = useRefresh(() => load());
+  useReloadOnReconnect(error !== null, () => load(true));
 
   async function loadMore(force = false) {
     if (!meta || !hasMorePages(meta) || loadingMore || (loadError && !force)) {
@@ -322,7 +324,7 @@ export default function NotificationsScreen() {
             <Text
               numberOfLines={1}
               maxFontSizeMultiplier={1.2}
-              className="text-[12px] font-semibold text-white">
+              className="font-medium text-xs text-white">
               Tandai semua dibaca
             </Text>
           </Pressable>
@@ -391,41 +393,39 @@ function NotificationRow({
       onPress={onOpen}
       android_ripple={ripple.row}
       className={cn(
-        'flex-row gap-3 px-4 py-3.5',
-        read ? 'bg-white' : 'bg-om-navy-soft',
-        Platform.OS === 'ios' && (read ? 'active:bg-om-surface' : 'active:bg-om-navy/10'),
+        'flex-row gap-3 bg-white p-4',
+        Platform.OS === 'ios' && 'active:bg-om-surface',
         !last && 'border-b border-border'
       )}>
-      <View className={cn('size-10 items-center justify-center rounded-full', kind.bg)}>
-        <Icon as={kind.icon} size={18} className={kind.fg} />
-      </View>
+      <Icon as={kind.icon} size={20} className="mt-0.5 text-muted-foreground" />
       <View className="min-w-0 flex-1">
-        <View className="flex-row items-start gap-2">
-          <Text className={cn('flex-1 text-[14px] leading-5', read ? 'font-medium' : 'font-bold')}>
+        <View className="flex-row items-start gap-3">
+          <Text className={cn('flex-1 text-sm', read ? 'font-normal' : 'font-semibold')}>
             {item.title}
           </Text>
-          {!read ? <View className="mt-1.5 size-2 rounded-full bg-om-sale" /> : null}
+          {/* Unread: this dot and the heavier title, nothing else. */}
+          {!read ? <View className="mt-1.5 size-2 rounded-full bg-om-navy" /> : null}
         </View>
-        {item.body ? (
-          <Text className="mt-0.5 text-[13px] leading-5 text-muted-foreground">{item.body}</Text>
-        ) : null}
-        {time ? <Text className="mt-1 text-[12px] text-muted-foreground">{time}</Text> : null}
+        {item.body ? <Text className="mt-1 text-sm text-muted-foreground">{item.body}</Text> : null}
+        {time ? <Text className="mt-1 text-xs text-muted-foreground">{time}</Text> : null}
       </View>
     </Pressable>
   );
 }
 
-const NOTIFICATION_KIND: Record<string, { icon: LucideIcon; bg: string; fg: string }> = {
-  awaiting_payment: { icon: Wallet, bg: 'bg-om-warning-soft', fg: 'text-om-warning' },
-  order_placed: { icon: ShoppingBag, bg: 'bg-om-navy-soft', fg: 'text-om-navy' },
-  paid: { icon: CircleCheckBig, bg: 'bg-om-success-soft', fg: 'text-om-success' },
-  shipped: { icon: Truck, bg: 'bg-om-navy-soft', fg: 'text-om-navy' },
-  delivered: { icon: PackageCheck, bg: 'bg-om-success-soft', fg: 'text-om-success' },
-  cancelled: { icon: XCircle, bg: 'bg-om-sale-soft', fg: 'text-om-sale' },
-  proof_rejected: { icon: FileX, bg: 'bg-om-warning-soft', fg: 'text-om-warning' },
-  return_approved: { icon: Undo2, bg: 'bg-om-success-soft', fg: 'text-om-success' },
-  return_rejected: { icon: XCircle, bg: 'bg-om-sale-soft', fg: 'text-om-sale' },
-  return_received: { icon: PackageOpen, bg: 'bg-om-navy-soft', fg: 'text-om-navy' },
-  refunded: { icon: HandCoins, bg: 'bg-om-success-soft', fg: 'text-om-success' },
-  default: { icon: Bell, bg: 'bg-om-navy-soft', fg: 'text-om-navy' },
+/** The kind of event, drawn in ink: unread is told by the dot and the title's weight. */
+const NOTIFICATION_KIND: Record<string, { icon: LucideIcon }> = {
+  awaiting_payment: { icon: Wallet },
+  order_placed: { icon: ShoppingBag },
+  paid: { icon: CircleCheckBig },
+  shipped: { icon: Truck },
+  delivered: { icon: PackageCheck },
+  cancelled: { icon: XCircle },
+  proof_rejected: { icon: FileX },
+  return_approved: { icon: Undo2 },
+  return_rejected: { icon: XCircle },
+  return_received: { icon: PackageOpen },
+  refunded: { icon: HandCoins },
+  payment_under_review: { icon: Wallet },
+  default: { icon: Bell },
 };

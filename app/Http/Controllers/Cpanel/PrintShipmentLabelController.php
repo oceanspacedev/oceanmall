@@ -13,6 +13,7 @@ use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use App\Support\OrderDocumentPdf;
 use App\Support\OrderShipmentOpsPresenter;
+use App\Support\ProviderGate;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
@@ -20,7 +21,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\MessageBag;
 use Illuminate\Support\ViewErrorBag;
@@ -381,7 +381,7 @@ final class PrintShipmentLabelController extends Controller
         }
 
         try {
-            $remote = Http::timeout(10)->get(trim($labelUrl));
+            $remote = ProviderGate::http('shipping_label')->timeout(10)->get(trim($labelUrl));
         } catch (Throwable) {
             return null;
         }
@@ -411,9 +411,9 @@ final class PrintShipmentLabelController extends Controller
         }
 
         try {
-            $check = Http::connectTimeout(3)->timeout(5)->head($labelUrl);
+            $check = ProviderGate::http('shipping_label')->connectTimeout(3)->timeout(5)->head($labelUrl);
             if ($check->status() === 405) {
-                $check = Http::connectTimeout(3)->timeout(5)->get($labelUrl);
+                $check = ProviderGate::http('shipping_label')->connectTimeout(3)->timeout(5)->get($labelUrl);
             }
 
             return $check->successful() ? $labelUrl : null;

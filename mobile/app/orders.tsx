@@ -8,23 +8,18 @@ import { Screen } from '@/components/screen';
 import { StatusPill } from '@/components/shop';
 import { OrderCardSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
-import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { api, errorMessage, type OrderSummary } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useReloadOnReconnect } from '@/lib/network';
 import { formatDate, formatMoney, mediaUrl } from '@/lib/format';
-import {
-  awaitsReceiptConfirmation,
-  ORDER_TABS,
-  orderStage,
-  type OrderTab,
-} from '@/lib/order-status';
+import { ORDER_TABS, orderStage, type OrderTab } from '@/lib/order-status';
 import { appendUnique, hasMorePages, withPage, type PageMeta } from '@/lib/paging';
 import { ripple } from '@/lib/ripple';
 import { useRefresh } from '@/lib/use-refresh';
 import { cn } from '@/lib/utils';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { PackageOpen, Store } from 'lucide-react-native';
+import { PackageOpen } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Platform, Pressable, ScrollView, View, type ListRenderItem } from 'react-native';
 import { useBottomPad } from '@/components/safe-area-view';
@@ -118,6 +113,8 @@ export default function OrdersScreen() {
   );
 
   const { refreshing, onRefresh } = useRefresh(() => load());
+
+  useReloadOnReconnect(error !== null, () => load(true));
 
   function selectTab(next: TabKey) {
     if (next === tab) {
@@ -236,20 +233,30 @@ export default function OrdersScreen() {
                 onPress={() => selectTab(item.key)}
                 android_ripple={ripple.row}
                 className={cn(
-                  'min-h-11 flex-row items-center gap-1 border-b-2 px-3',
+                  'min-h-11 flex-row items-center gap-2 border-b-2 px-3',
                   active ? 'border-om-navy' : 'border-transparent'
                 )}>
                 <Text
                   maxFontSizeMultiplier={1.2}
                   className={cn(
-                    'text-[13px]',
-                    active ? 'font-bold text-om-navy' : 'text-muted-foreground'
+                    'text-sm',
+                    active ? 'font-medium text-om-navy' : 'text-muted-foreground'
                   )}>
                   {item.label}
                 </Text>
                 {count > 0 ? (
-                  <View className="min-w-[16px] items-center rounded-full bg-om-sale px-1">
-                    <Text maxFontSizeMultiplier={1.2} className="text-[10px] font-bold text-white">
+                  <View
+                    className={cn(
+                      'min-w-5 items-center rounded-full px-1',
+                      active ? 'bg-om-navy-soft' : 'bg-om-surface'
+                    )}>
+                    <Text
+                      maxFontSizeMultiplier={1.2}
+                      style={{ fontVariant: ['tabular-nums'] }}
+                      className={cn(
+                        'font-medium text-2xs',
+                        active ? 'text-om-navy' : 'text-muted-foreground'
+                      )}>
                       {count}
                     </Text>
                   </View>
@@ -342,11 +349,10 @@ function OrderCard({ order, onOpen }: { order: OrderSummary; onOpen: () => void 
     ? 'Lihat detail'
     : stage.key === 'unpaid'
       ? 'Bayar sekarang'
-      : awaitsReceiptConfirmation(order)
-        ? 'Konfirmasi penerimaan'
-        : stage.key === 'processing' || stage.key === 'shipped'
-          ? 'Lacak paket'
-          : 'Lihat detail';
+      : order.shipping_status !== 'delivered' &&
+          (stage.key === 'processing' || stage.key === 'shipped')
+        ? 'Lacak paket'
+        : 'Lihat detail';
   const summary = [
     `Pesanan ${order.number}`,
     stage.label,
@@ -366,15 +372,20 @@ function OrderCard({ order, onOpen }: { order: OrderSummary; onOpen: () => void 
       onPress={onOpen}
       android_ripple={ripple.row}
       // The card sits on the gray page, so a gray pressed state would vanish: use the accent tint.
-      className="mt-2 bg-white px-4 py-3 active:bg-accent">
-      <View className="flex-row items-center gap-2">
-        <Icon as={Store} size={14} className="text-om-navy" />
-        <Text className="flex-1 text-[13px] font-bold">OceanMall Official</Text>
+      className="mt-2 bg-white p-4 active:bg-accent">
+      <View className="flex-row items-start gap-3">
+        <View className="min-w-0 flex-1">
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.5}
+            className="font-medium text-sm">
+            {order.number}
+          </Text>
+          <Text className="mt-1 text-xs text-muted-foreground">{formatDate(order.created_at)}</Text>
+        </View>
         <StatusPill label={stage.label} tone={stage.tone} />
       </View>
-      <Text className="mt-1 text-[12px] text-muted-foreground">
-        {formatDate(order.created_at)} · {order.number}
-      </Text>
 
       {order.first_item ? (
         <View className="mt-3 flex-row gap-3">
@@ -382,40 +393,42 @@ function OrderCard({ order, onOpen }: { order: OrderSummary; onOpen: () => void 
             uri={mediaUrl(order.first_item.thumbnail)}
             width={64}
             height={64}
-            radius={6}
+            radius={8}
           />
           <View className="min-w-0 flex-1">
-            <Text className="text-[13px] leading-5" numberOfLines={2}>
+            <Text className="text-sm" numberOfLines={2}>
               {order.first_item.name}
             </Text>
-            <Text className="mt-0.5 text-[12px] text-muted-foreground">
-              {order.first_item.quantity} barang{more > 0 ? ` · +${more} produk lainnya` : ''}
+            <Text className="mt-1 text-xs text-muted-foreground">
+              {order.first_item.quantity} barang{more > 0 ? ` · ${more} produk lainnya` : ''}
             </Text>
           </View>
         </View>
       ) : null}
 
-      <View className="mt-3 flex-row items-center justify-between gap-3 border-t border-border pt-3">
+      <View className="mt-4 flex-row items-center justify-between gap-3 border-t border-border pt-4">
         <View className="min-w-0 flex-1">
-          <Text className="text-[12px] text-muted-foreground">Total belanja</Text>
+          <Text className="text-xs text-muted-foreground">Total belanja</Text>
           <Text
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.8}
-            className="text-[15px] font-semibold text-foreground">
+            style={{ fontVariant: ['tabular-nums'] }}
+            className="font-semibold text-base text-foreground">
             {formatMoney(order.amount, order.currency)}
           </Text>
         </View>
+        {/* The whole card opens the order: this only names what is waiting there. */}
         <View
           className={cn(
-            'min-h-11 items-center justify-center rounded-md border px-4',
-            primaryCta ? 'border-om-navy bg-om-navy' : 'border-om-navy bg-white'
+            'min-h-9 min-w-36 items-center justify-center rounded-md border px-3',
+            primaryCta ? 'border-om-navy bg-om-navy' : 'border-input bg-white'
           )}>
           {/* Capped like the tab strip, so a large system font cannot push it off the card. */}
           <Text
             numberOfLines={1}
             maxFontSizeMultiplier={1.2}
-            className={cn('text-[12px] font-bold', primaryCta ? 'text-white' : 'text-om-navy')}>
+            className={cn('font-medium text-sm', primaryCta ? 'text-white' : 'text-om-navy')}>
             {cta}
           </Text>
         </View>

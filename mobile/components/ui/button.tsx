@@ -1,4 +1,5 @@
 import { TextClassContext } from '@/components/ui/text';
+import { buttonA11y, textOf } from '@/lib/a11y-helpers';
 import { COLORS } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { cva, type VariantProps } from 'class-variance-authority';
@@ -9,7 +10,7 @@ const buttonVariants = cva(
   cn(
     'group shrink-0 flex-row items-center justify-center gap-2 overflow-hidden rounded-md',
     Platform.select({
-      web: "aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive whitespace-nowrap outline-none transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+      web: "aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive whitespace-nowrap outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
     })
   ),
   {
@@ -26,7 +27,7 @@ const buttonVariants = cva(
           })
         ),
         outline: cn(
-          'border border-border bg-background active:bg-accent',
+          'border border-input bg-background active:bg-accent',
           Platform.select({
             web: 'hover:bg-accent',
           })
@@ -40,9 +41,9 @@ const buttonVariants = cva(
       },
       // Minimum heights, so large system text grows the button instead of clipping its label.
       size: {
-        default: cn('min-h-11 px-4 py-2', Platform.select({ web: 'has-[>svg]:px-3' })),
-        sm: cn('min-h-9 gap-1.5 rounded-md px-3', Platform.select({ web: 'has-[>svg]:px-2.5' })),
-        lg: cn('min-h-12 rounded-md px-6', Platform.select({ web: 'has-[>svg]:px-4' })),
+        default: cn('min-h-11 px-4 py-2'),
+        sm: cn('min-h-9 gap-2 rounded-md px-3'),
+        lg: cn('min-h-12 rounded-md px-5'),
         icon: 'h-10 w-10',
       },
     },
@@ -55,7 +56,7 @@ const buttonVariants = cva(
 
 const buttonTextVariants = cva(
   cn(
-    'text-sm font-medium text-foreground',
+    'font-medium text-sm text-foreground',
     Platform.select({ web: 'pointer-events-none transition-colors' })
   ),
   {
@@ -101,6 +102,11 @@ type ButtonProps = Omit<React.ComponentProps<typeof Pressable>, 'children'> &
      * mounted (invisible), so the button keeps its width.
      */
     loading?: boolean;
+    /**
+     * Spoken name. Left out, it is the text of the children; pass it when that text is rendered
+     * by a component of its own, or should be read differently from what is shown.
+     */
+    accessibilityLabel?: string;
   };
 
 function Button({
@@ -112,10 +118,19 @@ function Button({
   children,
   android_ripple,
   accessibilityState,
+  accessibilityLabel,
+  'aria-label': ariaLabel,
   ...props
 }: ButtonProps) {
   const resolvedVariant = variant ?? 'default';
   const isDisabled = Boolean(disabled) || loading;
+  const a11y = buttonA11y({
+    label: ariaLabel ?? accessibilityLabel ?? textOf(children),
+    busy: loading || Boolean(accessibilityState?.busy),
+    disabled: isDisabled,
+    state: accessibilityState,
+    platform: Platform.OS,
+  });
   const onSolid = resolvedVariant === 'default' || resolvedVariant === 'destructive';
   // A disabled solid button reads as clearly inactive (light fill, muted but legible
   // label) rather than a washed-out brand or pink colour. Other variants just fade.
@@ -125,6 +140,9 @@ function Button({
     <TextClassContext.Provider
       value={cn(buttonTextVariants({ variant, size }), solidDisabled && 'text-muted-foreground')}>
       <Pressable
+        // A native view that carried a label is never handed to a button without one: Android
+        // would keep reading the old label (see buttonA11y).
+        key={a11y.accessibilityLabel ? 'labelled' : 'unlabelled'}
         className={cn(
           Boolean(disabled) && !solidDisabled && 'opacity-50',
           buttonVariants({ variant, size }),
@@ -140,11 +158,10 @@ function Button({
             : android_ripple
         }
         disabled={isDisabled}
-        accessibilityState={{
-          ...accessibilityState,
-          disabled: isDisabled,
-          busy: loading || accessibilityState?.busy,
-        }}
+        accessibilityLabel={a11y.accessibilityLabel}
+        accessibilityState={a11y.accessibilityState}
+        // 36dp tall, 44dp to touch.
+        hitSlop={size === 'sm' ? { top: 4, bottom: 4 } : undefined}
         {...props}>
         {loading ? (
           <>

@@ -137,7 +137,7 @@ export function ReviewSheet({
           is_recommended: recommend,
         }),
       });
-      const message = res.message?.trim() || 'Ulasan terkirim. Terima kasih!';
+      const message = res.message?.trim() || 'Ulasan terkirim. Terima kasih.';
       pendingToast.current = { message, tone: 'success' };
       onSubmitted?.({ slug: target.slug, message, alreadyReviewed: false });
       closeThenToast();
@@ -210,7 +210,7 @@ export function ReviewSheet({
               <Text
                 role="heading"
                 aria-level={2}
-                className="flex-1 text-[16px] font-semibold text-foreground">
+                className="flex-1 font-medium text-base text-foreground">
                 Tulis ulasan
               </Text>
               <Pressable
@@ -226,7 +226,7 @@ export function ReviewSheet({
             <ScrollView
               style={styles.shrink}
               keyboardShouldPersistTaps="handled"
-              contentContainerClassName="px-4 pb-2"
+              contentContainerClassName="px-4 pb-2 pt-4"
               showsVerticalScrollIndicator={false}>
               {target ? (
                 <View className="flex-row items-center gap-3">
@@ -234,9 +234,9 @@ export function ReviewSheet({
                     uri={mediaUrl(target.thumbnail)}
                     width={48}
                     height={48}
-                    radius={6}
+                    radius={8}
                   />
-                  <Text numberOfLines={2} className="flex-1 text-[13px] leading-5">
+                  <Text numberOfLines={2} className="flex-1 text-sm">
                     {target.name}
                   </Text>
                 </View>
@@ -261,7 +261,7 @@ export function ReviewSheet({
                       className="h-11 w-11 items-center justify-center active:opacity-70">
                       <Icon
                         as={Star}
-                        size={30}
+                        size={28}
                         color={filled ? COLORS.star : COLORS.starEmpty}
                         fill={filled ? COLORS.star : 'transparent'}
                       />
@@ -270,25 +270,31 @@ export function ReviewSheet({
                 })}
                 <Text
                   className={cn(
-                    'ml-2 flex-1 text-[13px]',
-                    rating > 0 ? 'font-semibold text-foreground' : 'text-muted-foreground'
+                    'ml-2 flex-1 text-sm',
+                    rating > 0 ? 'font-medium text-foreground' : 'text-muted-foreground'
                   )}>
                   {rating > 0 ? RATING_LABELS[rating] : 'Ketuk bintang untuk menilai'}
                 </Text>
               </View>
 
+              <Text
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                className="mb-2 mt-4 font-medium text-sm">
+                Ulasan (opsional)
+              </Text>
               <Textarea
                 value={content}
                 onChangeText={setContent}
                 maxLength={2000}
-                placeholder="Ceritakan pengalamanmu dengan produk ini (opsional)"
+                placeholder="Ceritakan pengalamanmu dengan produk ini"
                 accessibilityLabel="Isi ulasan"
                 numberOfLines={5}
-                className="mt-3 min-h-24 text-[14px]"
+                className="min-h-24 text-sm"
               />
 
-              <View className="mt-3 flex-row items-center justify-between gap-3">
-                <Text className="flex-1 text-[13px]">Aku merekomendasikan produk ini</Text>
+              <View className="mt-4 flex-row items-center justify-between gap-3">
+                <Text className="flex-1 text-sm">Aku merekomendasikan produk ini</Text>
                 <Switch
                   value={recommend}
                   onValueChange={(val) => {
@@ -302,7 +308,7 @@ export function ReviewSheet({
                 />
               </View>
 
-              <Text className="mt-3 text-[12px] leading-4 text-muted-foreground">
+              <Text className="mt-4 text-xs text-muted-foreground">
                 Ulasan ditinjau tim OceanMall sebelum tampil di halaman produk.
               </Text>
               {HAS_SUPPORT_CHANNEL ? (
@@ -310,23 +316,19 @@ export function ReviewSheet({
                   accessibilityRole="button"
                   accessibilityLabel="Laporkan ulasan atau masalah"
                   onPress={() => void report()}
-                  className="min-h-11 flex-row items-center gap-1.5 self-start active:opacity-60">
-                  <Icon as={Flag} size={13} className="text-om-navy" />
-                  <Text className="text-[12px] font-bold text-om-navy">
+                  className="min-h-11 flex-row items-center gap-2 self-start active:opacity-60">
+                  <Icon as={Flag} size={16} className="text-om-navy" />
+                  <Text className="font-medium text-sm text-om-navy">
                     Laporkan ulasan atau masalah
                   </Text>
                 </Pressable>
               ) : null}
             </ScrollView>
 
-            <View className="px-4 pt-2">
-              {error ? <ErrorBanner message={error} className="mx-0 mb-2.5 mt-0" /> : null}
-              <Button
-                loading={busy}
-                disabled={rating < 1}
-                onPress={() => void submit()}
-                className="min-h-11 rounded-md">
-                <Text className="font-bold">Kirim ulasan</Text>
+            <View className="px-4 pt-3">
+              {error ? <ErrorBanner message={error} className="mx-0 mb-3 mt-0" /> : null}
+              <Button loading={busy} disabled={rating < 1} onPress={() => void submit()}>
+                <Text>Kirim ulasan</Text>
               </Button>
             </View>
           </View>

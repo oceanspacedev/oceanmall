@@ -184,7 +184,7 @@ show.form = showForm
 * @see app/Http/Controllers/Api/V1/OrderController.php:529
 * @route '/api/v1/orders/{number}/payment-proofs/{proof}'
 */
-export const showProof = (args: { number: string | number, proof: number | { id: number } } | [number: string | number, proof: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+export const showProof = (args: { number: string | number, proof: string | number } | [number: string | number, proof: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: showProof.url(args, options),
     method: 'get',
 })
@@ -199,7 +199,7 @@ showProof.definition = {
 * @see app/Http/Controllers/Api/V1/OrderController.php:529
 * @route '/api/v1/orders/{number}/payment-proofs/{proof}'
 */
-showProof.url = (args: { number: string | number, proof: number | { id: number } } | [number: string | number, proof: number | { id: number } ], options?: RouteQueryOptions) => {
+showProof.url = (args: { number: string | number, proof: string | number } | [number: string | number, proof: string | number ], options?: RouteQueryOptions) => {
     if (Array.isArray(args)) {
         args = {
             number: args[0],
@@ -211,9 +211,7 @@ showProof.url = (args: { number: string | number, proof: number | { id: number }
 
     const parsedArgs = {
         number: args.number,
-        proof: typeof args.proof === 'object'
-        ? args.proof.id
-        : args.proof,
+        proof: args.proof,
     }
 
     return showProof.definition.url
@@ -227,7 +225,7 @@ showProof.url = (args: { number: string | number, proof: number | { id: number }
 * @see app/Http/Controllers/Api/V1/OrderController.php:529
 * @route '/api/v1/orders/{number}/payment-proofs/{proof}'
 */
-showProof.get = (args: { number: string | number, proof: number | { id: number } } | [number: string | number, proof: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+showProof.get = (args: { number: string | number, proof: string | number } | [number: string | number, proof: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: showProof.url(args, options),
     method: 'get',
 })
@@ -237,7 +235,7 @@ showProof.get = (args: { number: string | number, proof: number | { id: number }
 * @see app/Http/Controllers/Api/V1/OrderController.php:529
 * @route '/api/v1/orders/{number}/payment-proofs/{proof}'
 */
-showProof.head = (args: { number: string | number, proof: number | { id: number } } | [number: string | number, proof: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+showProof.head = (args: { number: string | number, proof: string | number } | [number: string | number, proof: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: showProof.url(args, options),
     method: 'head',
 })
@@ -247,7 +245,7 @@ showProof.head = (args: { number: string | number, proof: number | { id: number 
 * @see app/Http/Controllers/Api/V1/OrderController.php:529
 * @route '/api/v1/orders/{number}/payment-proofs/{proof}'
 */
-const showProofForm = (args: { number: string | number, proof: number | { id: number } } | [number: string | number, proof: number | { id: number } ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+const showProofForm = (args: { number: string | number, proof: string | number } | [number: string | number, proof: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: showProof.url(args, options),
     method: 'get',
 })
@@ -257,7 +255,7 @@ const showProofForm = (args: { number: string | number, proof: number | { id: nu
 * @see app/Http/Controllers/Api/V1/OrderController.php:529
 * @route '/api/v1/orders/{number}/payment-proofs/{proof}'
 */
-showProofForm.get = (args: { number: string | number, proof: number | { id: number } } | [number: string | number, proof: number | { id: number } ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+showProofForm.get = (args: { number: string | number, proof: string | number } | [number: string | number, proof: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: showProof.url(args, options),
     method: 'get',
 })
@@ -267,7 +265,7 @@ showProofForm.get = (args: { number: string | number, proof: number | { id: numb
 * @see app/Http/Controllers/Api/V1/OrderController.php:529
 * @route '/api/v1/orders/{number}/payment-proofs/{proof}'
 */
-showProofForm.head = (args: { number: string | number, proof: number | { id: number } } | [number: string | number, proof: number | { id: number } ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+showProofForm.head = (args: { number: string | number, proof: string | number } | [number: string | number, proof: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: showProof.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'HEAD',

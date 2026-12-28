@@ -328,14 +328,14 @@ final class SecurityHardeningTest extends TestCase
         $this->assertSame(2, $driver->calls);
 
         // A cancelled parcel is final too.
-        $shipment->forceFill(['status' => 'cancelled'])->save();
+        OrderShipment::query()->whereKey($shipment->id)->update(['status' => 'cancelled']);
         $this->postJson("/api/v1/orders/{$order->number}/shipments/{$shipment->id}/track")
             ->assertOk()
             ->assertJsonPath('tracking_refreshed', false);
         $this->assertSame(2, $driver->calls);
 
         // A failed lookup does not spend the cooldown: the next tap tries again.
-        $shipment->forceFill(['status' => 'labeled'])->save();
+        OrderShipment::query()->whereKey($shipment->id)->update(['status' => 'labeled']);
         $this->travel(RefreshShipmentTracking::CUSTOMER_COOLDOWN_MINUTES + 1)->minutes();
         $driver->fail = true;
         $this->postJson("/api/v1/orders/{$order->number}/shipments/{$shipment->id}/track")->assertStatus(422);

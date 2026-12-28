@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Cpanel;
 
+use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Actions\CreateOrder;
 use App\DTO\AllocationPlan;
 use App\DTO\ShipmentDraft;
@@ -133,6 +134,30 @@ final class MarginReportTest extends TestCase
     }
 
     /**
+     * Goods a return put back into stock were not sold after all: they cost
+     * the order nothing. Before, a refunded and restocked order showed its
+     * whole cost of goods as a loss.
+     */
+    public function test_goods_a_return_put_back_into_stock_are_not_booked_as_sold(): void
+    {
+        $order = $this->paidOrder(50000, true, checkoutTaxInclusive: false);
+        $order->update(['shipping_status' => ShippingStatus::Delivered]);
+        $order->items()->first()->update(['quantity' => 2, 'unit_cost_amount' => 30000]);
+        $product = Product::factory()->standard()->create();
+        $order->items()->first()->update(['product_id' => $product->id, 'product_type' => $product->getMorphClass()]);
+
+        $product->mutateStock(Inventory::query()->firstOrFail()->id, 1, 1, ProcessReturnRequest::RESTOCK_EVENT, 'Restock retur', $this->admin()->id, $order);
+
+        $row = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now())['rows'][0];
+        $this->assertSame([30000, 70000], [$row['cogs'], $row['gross_profit']], 'One of the two units stayed sold.');
+        $this->assertSame(30000, FinanceReportService::costOfGoods($order->fresh()));
+
+        // The line may name the product by its class, the stock history by its alias.
+        $order->items()->first()->update(['product_type' => Product::class]);
+        $this->assertSame(30000, FinanceReportService::costOfGoods($order->fresh()));
+    }
+
+    /**
      * A refund ticket still awaiting payout is not money returned yet: the
      * order page counts refunds the way the report does.
      */
@@ -153,6 +178,51 @@ final class MarginReportTest extends TestCase
             ->assertViewHas('refundedTotal', 0)
             ->assertViewHas('itemRevenue', 100000)
             ->assertViewHas('grossProfit', 40000);
+    }
+
+    /**
+     * Money sent back comes out of the goods first, the goods and the PPN
+     * inside them in proportion, and only what exceeds the goods out of the
+     * freight. Rp793.500 paid (Rp21.800 freight, Rp76.475 PPN inside the
+     * prices), Rp193.900 back: Rp19.215 of it was PPN. A fully refunded
+     * order kept nothing. What the order kept is its freight, PPN and goods
+     * revenue to the rupiah.
+     */
+    public function test_a_refund_comes_out_of_the_goods_and_their_ppn_before_the_freight(): void
+    {
+        $partly = $this->refundedOrder(193900);
+        $fully = $this->refundedOrder(793500);
+        $finance = resolve(FinanceReportService::class);
+
+        $report = $finance->profitAndMargin(now()->subDay(), now());
+
+        $rows = array_column($report['rows'], null, 'order_id');
+        $this->assertSame([21800, 57260, 520540, 599600], [$rows[$partly->id]['shipping'], $rows[$partly->id]['ppn'], $rows[$partly->id]['item_revenue'], $rows[$partly->id]['net_revenue']]);
+        $this->assertSame([0, 0, 0, 0], [$rows[$fully->id]['shipping'], $rows[$fully->id]['ppn'], $rows[$fully->id]['item_revenue'], $rows[$fully->id]['net_revenue']]);
+        foreach ([...$report['rows'], $report['summary']] as $row) {
+            $this->assertSame($row['net_revenue'], $row['shipping'] + $row['ppn'] + $row['item_revenue']);
+        }
+        $this->assertSame(520540 - 60000 - 60000, $finance->promoRoi(now()->subDay(), now())['summary']['net_margin']);
+        Livewire::actingAs($this->admin())
+            ->test(OrderSummary::class, ['order' => $partly])
+            ->assertViewHas('taxAmount', 76475)
+            ->assertViewHas('itemRevenue', 520540)
+            ->assertViewHas('grossProfit', 460540);
+    }
+
+    /**
+     * Refunds take nothing off the freight until the goods are all back:
+     * Rp111.000 goods with PPN inside, Rp15.000 freight, Rp120.000 back
+     * leaves Rp6.000 of the freight.
+     */
+    public function test_a_refund_beyond_the_goods_comes_out_of_the_freight(): void
+    {
+        $order = $this->paidOrder(111000, true, checkoutTaxInclusive: true);
+        $this->refund($order, 120000);
+
+        $row = resolve(FinanceReportService::class)->profitAndMargin(now()->subDay(), now())['rows'][0];
+
+        $this->assertSame([6000, 0, 0, 6000], [$row['shipping'], $row['ppn'], $row['item_revenue'], $row['net_revenue']]);
     }
 
     /**
@@ -391,6 +461,30 @@ final class MarginReportTest extends TestCase
         $this->assertStringContainsString('Pesanan Margin Perkiraan', $csv);
     }
 
+    /** @return array<string, array{PaymentStatus, int, int, int}> */
+    public static function cancelledOrders(): array
+    {
+        return [
+            'COD or unpaid transfer' => [PaymentStatus::Voided, 0, 0, 0],
+            'cancelled by an older release' => [PaymentStatus::Pending, 0, 0, 0],
+            'paid, refund still due' => [PaymentStatus::Paid, 126000, 100000, 100000],
+        ];
+    }
+
+    #[DataProvider('cancelledOrders')]
+    public function test_a_cancelled_order_nobody_paid_shows_no_settlement_or_profit(PaymentStatus $payment, int $settlement, int $revenue, int $profit): void
+    {
+        $order = $this->paidOrder(100000, true);
+        $order->update(['status' => OrderStatus::Cancelled, 'payment_status' => $payment]);
+
+        Livewire::actingAs($this->admin())
+            ->test(OrderSummary::class, ['order' => $order->fresh()])
+            ->assertViewHas('total', 126000)
+            ->assertViewHas('netSettlement', $settlement)
+            ->assertViewHas('itemRevenue', $revenue)
+            ->assertViewHas('grossProfit', $profit);
+    }
+
     private function paidOrder(int $unitPrice, bool $parcelRow, int $freight = 15000, bool $taxLine = true, ?bool $checkoutTaxInclusive = null): Order
     {
         $order = Order::factory()->create([
@@ -440,6 +534,27 @@ final class MarginReportTest extends TestCase
         }
 
         return $order;
+    }
+
+    /** Staging order 62: Rp771.700 goods with Rp76.475 PPN inside, Rp21.800 freight. */
+    private function refundedOrder(int $refund): Order
+    {
+        $order = $this->paidOrder(771700, true, freight: 21800, checkoutTaxInclusive: true);
+        $order->update(['price_amount' => 793500, 'tax_amount' => 76475]);
+        $this->refund($order, $refund);
+
+        return $order->fresh();
+    }
+
+    private function refund(Order $order, int $amount): void
+    {
+        OrderRefund::query()->create([
+            'order_id' => $order->id,
+            'amount' => $amount,
+            'currency' => 'IDR',
+            'status' => OrderRefundStatus::Refunded,
+            'reason' => 'Retur',
+        ]);
     }
 
     private function admin(): User

@@ -143,4 +143,17 @@ final class StorefrontSeoTest extends TestCase
         $this->assertNotContains(url('/shop/tersembunyi'), $locs);
         $this->assertNotContains(url('/categories/mati'), $locs);
     }
+
+    public function test_the_home_page_and_the_catalogue_describe_themselves_and_a_filtered_list_points_to_the_catalogue(): void
+    {
+        $this->sellInRupiah();
+
+        $home = $this->get('/')->assertOk()->assertSee('<title>Belanja online - ', false);
+        $this->assertMatchesRegularExpression('~<meta name="description" content="Belanja online di [^"]{40,}">~', (string) $home->getContent());
+        $home->assertSee('<link rel="canonical" href="'.route('home').'">', false);
+
+        $this->get('/shop?promo=1&sort=name')->assertOk()
+            ->assertSee('<meta name="description" content="Katalog ', false)
+            ->assertSee('<link rel="canonical" href="'.route('shop.index').'">', false);
+    }
 }

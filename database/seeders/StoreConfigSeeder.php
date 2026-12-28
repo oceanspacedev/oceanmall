@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Support\DemoAccounts;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Shopper\Core\Models\Country;
@@ -23,18 +24,31 @@ class StoreConfigSeeder extends Seeder
             // password), the IDR currency and the default warehouse that the
             // catalog prices and stock need. Store details, payment methods,
             // couriers, zones and taxes are configured by hand in /cpanel.
-            $this->seedProductionAdmin();
+            $this->seedAdminFromEnvironment();
             $this->seedCurrency();
             $this->seedDefaultInventory();
 
             return;
         }
 
-        $this->seedDemoAccounts();
+        // The demo administrator has the password documented in the
+        // repository: only where nobody else reaches the login page. A shared
+        // host outside production (staging) gets its administrator from the
+        // environment, as production does (App\Support\DemoAccounts).
+        DemoAccounts::allowedHere() ? $this->seedDemoAdmin() : $this->seedSharedHostAdmin();
         $this->seedStoreSettings();
     }
 
-    private function seedProductionAdmin(): void
+    private function seedSharedHostAdmin(): void
+    {
+        foreach (DemoAccounts::exposed() as $account) {
+            $this->command->error(PHP_EOL.$account->email.' still has the password documented in the repository, and '.config('app.url').' is not a local development host: run `php artisan accounts:demo-passwords --rotate`.');
+        }
+
+        $this->seedAdminFromEnvironment();
+    }
+
+    private function seedAdminFromEnvironment(): void
     {
         /** @var string $role */
         $role = config('shopper.admin.roles.admin');
@@ -92,17 +106,22 @@ class StoreConfigSeeder extends Seeder
         }
     }
 
-    private function seedDemoAccounts(): void
+    /**
+     * The demo administrator, and no customer: `db:seed` creates no buyer
+     * (TestCustomerSeeder, run by name, makes the UAT scripts' account).
+     * Local development hosts only: its password is a documented one.
+     */
+    private function seedDemoAdmin(): void
     {
         $this->command->warn(PHP_EOL.'Creating admin user...');
 
         /** @var User $admin */
         $admin = User::query()->updateOrCreate(
-            ['email' => 'admin@oceanmall.test'],
+            ['email' => DemoAccounts::ADMIN],
             [
                 'first_name' => 'Admin',
                 'last_name' => 'OceanMall',
-                'password' => Hash::make('password123'),
+                'password' => Hash::make(DemoAccounts::PASSWORD),
                 'email_verified_at' => now(),
             ],
         );
@@ -111,28 +130,8 @@ class StoreConfigSeeder extends Seeder
         $role = config('shopper.admin.roles.admin');
         $admin->assignRole($role);
 
-        $this->command->info('Admin user created (admin@oceanmall.test / password123).');
-
-        $this->command->warn(PHP_EOL.'Creating customer user...');
-
-        /** @var User $customer */
-        $customer = User::query()->updateOrCreate(
-            ['email' => 'customer@oceanmall.test'],
-            [
-                'first_name' => 'Budi',
-                'last_name' => 'Santoso',
-                'password' => Hash::make('password123'),
-                'email_verified_at' => now(),
-            ],
-        );
-
-        /** @var string $userRole */
-        $userRole = config('shopper.admin.roles.user');
-        if (! $customer->hasRole($userRole)) {
-            $customer->assignRole($userRole);
-        }
-
-        $this->command->info('Customer user created (customer@oceanmall.test / password123).');
+        $this->command->info('Admin user created ('.DemoAccounts::ADMIN.' / '.DemoAccounts::PASSWORD.').');
+        $this->command->line('That password is documented in the repository. It was used because APP_URL ('.config('app.url').') is a local development host: on a host others can reach, set APP_URL to its public address before seeding.');
     }
 
     private function seedStoreSettings(): void
@@ -195,6 +194,12 @@ class StoreConfigSeeder extends Seeder
                 'state' => 'Jawa Barat',
                 'is_default' => true,
                 'country_id' => $indonesiaId,
+                // Pin point of Jl. Tuparev No. 109F (-6.711405223025708,
+                // 108.544611732397), at the column's five decimals. Komerce
+                // Delivery quotes and books a pickup only for a warehouse
+                // that has one.
+                'latitude' => -6.71141,
+                'longitude' => 108.54461,
                 // Warehouse origin per shipping driver, saved to
                 // inventory_shipping_origins by InventoryObserver. Demo ids
                 // are only written for drivers that are actually installed,

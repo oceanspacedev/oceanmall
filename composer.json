@@ -21,6 +21,7 @@
         "laravel/wayfinder": "^0.1.14",
         "league/flysystem-aws-s3-v3": "^3.35",
         "predis/predis": "^3.5",
+        "sentry/sentry-laravel": "^4.32",
         "shopper/framework": "^2.12.4",
         "shopper/stripe": "^2.12.4",
         "spatie/laravel-typescript-transformer": "^3.2"
@@ -96,7 +97,8 @@
                 "Include HTTP QUERY verb in Wayfinder Method union for Laravel 13 RedirectController": "patches/laravel-wayfinder-query-method.patch"
             },
             "shopper/cart": {
-                "Apply a limited coupon on its last allowed use (price the cart before reserving the discount)": "patches/shopper-cart-coupon-last-use.patch"
+                "Apply a limited coupon on its last allowed use (price the cart before reserving the discount)": "patches/shopper-cart-coupon-last-use.patch",
+                "Number an order from its own id so concurrent checkouts never share a number": "patches/shopper-cart-order-number-from-id.patch"
             },
             "shopper/core": {
                 "Treat IDR as zero-decimal currency (no /100, no fraction digits)": "patches/shopper-core-idr-zero-decimal.patch"

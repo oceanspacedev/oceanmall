@@ -15,11 +15,11 @@ export function safeInternalPath(value: unknown, fallback: string): string {
   return path;
 }
 
-type AuthContext = { title: string; subtitle: string };
+type AuthContext = { title: string; subtitle?: string };
 
 /**
- * Title and one-line subtitle for the sign-in and sign-up screens, so a customer who was sent
- * here from checkout (or orders, notifications...) knows why and what happens next.
+ * Title for the sign-in and sign-up screens, so a customer who was sent here from checkout (or
+ * orders, notifications...) knows why. The line under it only says what the title does not.
  */
 export function authContext(
   redirect: string | null | undefined,
@@ -27,33 +27,29 @@ export function authContext(
 ): AuthContext {
   const path = redirect ?? '';
 
-  if (kind === 'register') {
+  if (path.startsWith('/checkout')) {
     return {
-      title: path.startsWith('/checkout') ? 'Daftar untuk lanjut checkout' : 'Buat akun baru',
-      subtitle: 'Gratis, cuma butuh 1 menit.',
+      title: kind === 'register' ? 'Daftar untuk lanjut checkout' : 'Masuk untuk lanjut checkout',
+      subtitle: 'Keranjangmu tetap tersimpan',
     };
   }
-
-  if (path.startsWith('/checkout')) {
-    return { title: 'Masuk untuk lanjut checkout', subtitle: 'Keranjangmu tetap tersimpan.' };
+  if (kind === 'register') {
+    return { title: 'Buat akun baru' };
   }
   if (path.startsWith('/orders') || path.startsWith('/order/')) {
-    return { title: 'Masuk untuk melihat pesanan', subtitle: 'Pantau status dan resi pesananmu.' };
+    return { title: 'Masuk untuk melihat pesanan' };
   }
   if (path.startsWith('/notifications')) {
-    return { title: 'Masuk untuk melihat notifikasi', subtitle: 'Info pesanan dan pembayaran.' };
+    return { title: 'Masuk untuk melihat notifikasi' };
   }
   if (path.startsWith('/profile') || path.startsWith('/two-factor')) {
-    return { title: 'Masuk untuk melihat profil', subtitle: 'Kelola data diri dan keamanan.' };
+    return { title: 'Masuk untuk melihat profil' };
   }
   if (path.startsWith('/addresses')) {
-    return {
-      title: 'Masuk untuk mengelola alamat',
-      subtitle: 'Alamat tersimpan, checkout lebih cepat.',
-    };
+    return { title: 'Masuk untuk mengelola alamat' };
   }
 
-  return { title: 'Masuk ke akunmu', subtitle: 'Senang kamu kembali!' };
+  return { title: 'Masuk ke akunmu' };
 }
 
 /** The slice of the auth screen's `useNavigation()` that `leaveAuth` reads: the root stack. */

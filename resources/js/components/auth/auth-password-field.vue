@@ -17,11 +17,12 @@ const props = defineProps<{
     required?: boolean;
     passwordrules?: string;
     showMinimum?: boolean;
+    hint?: string;
 }>();
 
 const hint = computed(() => {
     if (!props.showMinimum) {
-        return undefined;
+        return props.hint;
     }
 
     const rules = props.passwordrules ?? '';
@@ -67,21 +68,16 @@ const fallthrough = computed(() => {
     return copy;
 });
 
-const inputClass = computed(() =>
-    cn(
-        'h-[var(--om-control-height)] pr-10 text-[13px] shadow-none',
-        attrs.class as string,
-    ),
-);
+const inputClass = computed(() => cn('h-11 pr-10', attrs.class as string));
 </script>
 
 <template>
-    <div class="flex flex-col gap-1.5">
+    <div class="flex flex-col gap-2">
         <div class="flex items-center gap-1">
             <Label :for="id">{{ label }}</Label>
             <span
                 v-if="required"
-                class="text-sm leading-none text-red-500"
+                class="text-sm leading-none text-om-sale-text"
                 aria-hidden="true"
                 >*</span
             >
@@ -104,7 +100,7 @@ const inputClass = computed(() =>
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                class="absolute inset-y-0 right-1 my-auto text-primary"
+                class="absolute inset-y-0 right-1 my-auto text-muted-foreground"
                 :aria-label="
                     showPassword
                         ? 'Sembunyikan kata sandi'
@@ -117,11 +113,7 @@ const inputClass = computed(() =>
                 <Eye v-else />
             </Button>
         </div>
-        <p
-            v-if="hint"
-            :id="`${id}-hint`"
-            class="text-[12px] text-muted-foreground"
-        >
+        <p v-if="hint" :id="`${id}-hint`" class="text-xs text-muted-foreground">
             {{ hint }}
         </p>
         <InputError :message="error" />

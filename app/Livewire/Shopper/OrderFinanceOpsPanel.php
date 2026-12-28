@@ -9,10 +9,12 @@ use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Actions\Cpanel\ResolveDisputeWithRefund;
 use App\Actions\Cpanel\VerifyPaymentProof;
 use App\Actions\Orders\RecordOrderRefund;
+use App\Livewire\Shopper\Forms\MoneyInput;
 use App\Models\OrderPaymentProof;
 use App\Models\OrderReturnRequest;
 use App\Models\PaymentDispute;
 use App\Models\User;
+use App\Support\OrderRefunds;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -27,7 +29,6 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use RuntimeException;
-use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
 use Throwable;
@@ -39,7 +40,8 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
     #[Locked]
     public Order $order;
 
-    public ?int $refundAmount = null;
+    /** As staff typed it. A type that allows int makes Livewire read "50.000" as 50. */
+    public ?string $refundAmount = null;
 
     public string $refundMethod = 'manual_bank_transfer';
 
@@ -51,20 +53,23 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
 
     public string $proofRejectReason = '';
 
-    /** @var array<int, int|string|null> staff-entered refund per dispute whose amount the provider did not confirm */
+    /** @var array<int, int|string|null> staff-entered refund per dispute that names no amount in the order's currency */
     public array $disputeRefundAmounts = [];
+
+    /** @var array<int, string|null> what staff tell the buyer, per return they refuse */
+    public array $returnRejectReasons = [];
 
     public function mount(Order $order): void
     {
         $this->order = $order;
-        $this->refundAmount = max(0, (int) $order->price_amount - $this->refundedTotal());
+        $this->refundAmount = $this->refundable();
     }
 
     #[On('order.updated')]
     public function refreshPanel(): void
     {
         $this->order->refresh();
-        $this->refundAmount = max(0, (int) $this->order->price_amount - $this->refundedTotal());
+        $this->refundAmount = $this->refundable();
     }
 
     public function approveProof(int $proofId): void
@@ -96,8 +101,15 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         $actor = $this->actor();
         abort_unless($actor->isAdmin() || Gate::allows('orders-mark-paid'), 403);
 
+        // The buyer reads the reason: none is no refusal.
+        if (trim($this->proofRejectReason) === '') {
+            Notification::make()->title('Tulis alasan penolakan.')->body('Pembeli membaca alasan ini.')->danger()->send();
+
+            return;
+        }
+
         $proof = OrderPaymentProof::query()->where('order_id', $this->order->id)->findOrFail($proofId);
-        resolve(VerifyPaymentProof::class)->reject($proof, $actor, $this->proofRejectReason);
+        resolve(VerifyPaymentProof::class)->reject($proof, $actor, mb_substr(trim($this->proofRejectReason), 0, 500));
         $this->proofRejectReason = '';
         $this->dispatch('order.updated');
 
@@ -110,9 +122,9 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
             ->components([
                 Grid::make(['default' => 1, 'sm' => 3])
                     ->schema([
-                        TextInput::make('refundAmount')
+                        MoneyInput::make('refundAmount')
+                            ->currency((string) $this->order->currency_code)
                             ->label('Nominal Refund')
-                            ->numeric()
                             ->minValue(1)
                             ->required()
                             ->prefix((string) $this->order->currency_code),
@@ -144,17 +156,19 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         $actor = $this->actor();
         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
+        $currency = (string) $this->order->currency_code;
+        $this->refundAmount = MoneyInput::read($this->refundAmount, $currency);
         $validated = $this->validate([
-            'refundAmount' => ['required', 'integer', 'min:1'],
+            'refundAmount' => ['required', 'numeric', 'min:'.MoneyInput::fromMinor(1, $currency), MoneyInput::amountRule($currency)],
             'refundMethod' => ['required', 'string', 'in:manual_bank_transfer,gateway'],
             'refundReason' => ['required', 'string', 'min:3', 'max:500'],
             'refundReference' => ['nullable', 'string', 'max:120'],
-        ]);
+        ], ['refundAmount.regex' => MoneyInput::ruleMessage($currency)]);
 
         try {
             resolve(RecordOrderRefund::class)->handle(
                 order: $this->order,
-                amount: (int) $validated['refundAmount'],
+                amount: (int) MoneyInput::toMinor($validated['refundAmount'], $currency),
                 reason: (string) $validated['refundReason'],
                 actor: $actor,
                 method: (string) $validated['refundMethod'],
@@ -216,15 +230,26 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         $actor = $this->actor();
         abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
 
+        // The buyer reads the reason: none is no refusal.
+        $reason = trim((string) ($this->returnRejectReasons[$returnId] ?? ''));
+
+        if ($reason === '') {
+            Notification::make()->title('Tulis alasan penolakan.')->body('Pembeli membaca alasan ini.')->danger()->send();
+
+            return;
+        }
+
         $returnRequest = OrderReturnRequest::query()->where('order_id', $this->order->id)->findOrFail($returnId);
 
         try {
-            resolve(ProcessReturnRequest::class)->reject($returnRequest, $actor, 'Ditolak oleh tim CS.');
+            resolve(ProcessReturnRequest::class)->reject($returnRequest, $actor, mb_substr($reason, 0, 500));
         } catch (RuntimeException $e) {
             $this->returnRefused($e);
 
             return;
         }
+
+        unset($this->returnRejectReasons[$returnId]);
 
         $this->dispatch('order.updated');
         Notification::make()->title('Pengajuan retur ditolak.')->warning()->send();
@@ -238,13 +263,16 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         $dispute = PaymentDispute::query()->where('order_id', $this->order->id)->findOrFail($disputeId);
         $enteredAmount = null;
 
-        if ($dispute->status === PaymentDispute::STATUS_OPEN && $dispute->verifiedAmount() === null) {
+        if ($dispute->status === PaymentDispute::STATUS_OPEN && $dispute->refundAmount() === null) {
             $key = 'disputeRefundAmounts.'.$dispute->id;
+            $currency = (string) $this->order->currency_code;
+            $this->disputeRefundAmounts[$dispute->id] = MoneyInput::read($this->disputeRefundAmounts[$dispute->id] ?? null, $currency);
             $this->validate(
-                [$key => ['required', 'integer', 'min:1', 'max:'.RecordOrderRefund::MAX_AMOUNT]],
-                attributes: [$key => 'nominal refund'],
+                [$key => ['required', 'numeric', 'min:'.MoneyInput::fromMinor(1, $currency), 'max:'.MoneyInput::fromMinor(RecordOrderRefund::MAX_AMOUNT, $currency), MoneyInput::amountRule($currency)]],
+                [$key.'.regex' => MoneyInput::ruleMessage($currency)],
+                [$key => 'nominal refund'],
             );
-            $enteredAmount = (int) $this->disputeRefundAmounts[$dispute->id];
+            $enteredAmount = MoneyInput::toMinor($this->disputeRefundAmounts[$dispute->id], $currency);
         }
 
         $refund = resolve(ResolveDisputeWithRefund::class)->handle(
@@ -305,12 +333,17 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
         Notification::make()->title('Gagal memproses retur.')->body($e->getMessage())->danger()->send();
     }
 
+    private function refundable(): string
+    {
+        return MoneyInput::fromMinor(
+            max(0, (int) $this->order->price_amount - $this->refundedTotal()),
+            (string) $this->order->currency_code,
+        );
+    }
+
     private function refundedTotal(): int
     {
-        return (int) OrderRefund::query()
-            ->where('order_id', $this->order->id)
-            ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
-            ->sum('amount');
+        return OrderRefunds::of($this->order);
     }
 
     private function actor(): User

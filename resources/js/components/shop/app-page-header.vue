@@ -31,7 +31,7 @@ const emit = defineEmits<{
     <header class="sticky top-0 z-30 border-b border-border bg-background">
         <div
             :class="[
-                'mx-auto grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4',
+                'mx-auto grid grid-cols-[minmax(min-content,1fr)_minmax(0,auto)_minmax(min-content,1fr)] items-center gap-2 px-4',
                 maxWidthClass,
             ]"
             :style="{ height: 'var(--om-header-height)' }"
@@ -39,15 +39,15 @@ const emit = defineEmits<{
             <div class="justify-self-start">
                 <Link
                     :href="backHref ?? home.url()"
-                    class="flex size-11 items-center justify-center text-[var(--om-navy)]"
+                    class="flex size-11 items-center justify-center text-om-navy"
                     aria-label="Kembali"
                 >
-                    <ChevronLeft class="size-5" stroke-width="2.25" />
+                    <ChevronLeft class="size-5" />
                 </Link>
             </div>
 
             <h1
-                class="truncate text-center text-base font-semibold tracking-tight whitespace-nowrap text-foreground"
+                class="truncate text-center text-base font-semibold whitespace-nowrap text-foreground"
             >
                 <slot name="title">{{ title }}</slot>
             </h1>

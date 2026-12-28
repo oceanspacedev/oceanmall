@@ -111,6 +111,12 @@ final readonly class ReconcileBiteshipShipment
 
         $shipment->forceFill($attributes)->save();
 
+        // The registration landed on a parcel its order's cancel had closed,
+        // which opened it again: where it stands is in this answer.
+        if ($normalized !== null && $shipment->status !== $normalized && BiteshipStatus::shouldReplace($shipment->status, $normalized)) {
+            $shipment->forceFill(['status' => $normalized])->save();
+        }
+
         $parent = $shipment->order()->first();
 
         if ($parent instanceof Order) {

@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { api, errorMessage, type Collection, type Product } from '@/lib/api';
 import { mediaUrl } from '@/lib/format';
-import { useNetwork } from '@/lib/network';
+import { useNetwork, useReloadOnReconnect } from '@/lib/network';
 import { appendUnique, hasMorePages, withPage, type PageMeta } from '@/lib/paging';
 import { useRefresh } from '@/lib/use-refresh';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -23,7 +23,7 @@ function CollectionSkeleton() {
   return (
     <View>
       <Skeleton className="h-40 w-full rounded-none" />
-      <View className="px-3 pt-3">
+      <View className="px-4 pt-3">
         <ProductGridSkeleton count={6} />
       </View>
     </View>
@@ -93,6 +93,8 @@ export default function CollectionScreen() {
     void load();
   }, [load]);
 
+  useReloadOnReconnect(error !== null, retry);
+
   async function loadMore(isRetry = false) {
     if (!meta || !hasMorePages(meta) || loadingMore || loading || (loadError && !isRetry)) {
       return;
@@ -131,7 +133,7 @@ export default function CollectionScreen() {
       {fatal ? (
         <EmptyState
           tone="error"
-          title="Yah, ada yang salah"
+          title="Produk belum bisa dimuat"
           message={error ?? ''}
           actionLabel="Coba lagi"
           onAction={retry}
@@ -159,11 +161,11 @@ export default function CollectionScreen() {
                     <Text
                       role="heading"
                       aria-level={2}
-                      className="text-[20px] font-extrabold text-white"
+                      className="font-semibold text-base text-white"
                       numberOfLines={2}>
                       {collection.name}
                     </Text>
-                    <Text className="text-[12px] text-white/90">
+                    <Text className="text-xs text-white/90">
                       {meta?.total ?? products.length} produk pilihan
                     </Text>
                   </View>

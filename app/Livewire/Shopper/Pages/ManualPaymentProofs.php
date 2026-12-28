@@ -6,8 +6,10 @@ namespace App\Livewire\Shopper\Pages;
 
 use App\Actions\Cpanel\VerifyPaymentProof;
 use App\Actions\Orders\ClaimBankTransfer;
+use App\Livewire\Shopper\Forms\MoneyInput;
 use App\Models\OrderPaymentProof;
 use App\Models\User;
+use App\Payment\PaymentActions;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -80,18 +82,16 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->formatStateUsing(static fn (string $state): string => match ($state) {
-                        OrderPaymentProof::STATUS_PENDING => 'Menunggu',
-                        OrderPaymentProof::STATUS_APPROVED => 'Disetujui',
-                        OrderPaymentProof::STATUS_REJECTED => 'Ditolak',
-                        default => strtoupper($state),
-                    })
+                    ->formatStateUsing(static fn (OrderPaymentProof $record): string => $record->statusLabel())
                     ->color(static fn (string $state): string => match ($state) {
                         OrderPaymentProof::STATUS_PENDING => 'warning',
                         OrderPaymentProof::STATUS_APPROVED => 'success',
                         OrderPaymentProof::STATUS_REJECTED => 'danger',
                         default => 'gray',
-                    }),
+                    })
+                    ->description(static fn (OrderPaymentProof $record): ?string => $record->status === OrderPaymentProof::STATUS_PENDING && ! self::awaitsPayment($record)
+                        ? 'Pesanan sudah tidak menunggu pembayaran. Tutup dengan Tolak.'
+                        : null),
                 TextColumn::make('created_at')
                     ->label('Diunggah')
                     ->dateTime('d M Y H:i')
@@ -112,13 +112,14 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(fn (OrderPaymentProof $record): bool => $record->status === OrderPaymentProof::STATUS_PENDING
+                        && self::awaitsPayment($record)
                         && ($this->actor()->isAdmin() || Gate::allows('orders-mark-paid')))
                     ->modalHeading('Setujui Bukti Transfer & Tandai Lunas')
                     ->modalDescription(static fn (OrderPaymentProof $record): string => 'Konfirmasi dana masuk untuk pesanan #'.($record->order?->number ?? '-').'.')
                     ->schema([
-                        TextInput::make('verified_amount')
+                        MoneyInput::make('verified_amount')
+                            ->currency(static fn (OrderPaymentProof $record): string => (string) ($record->order->currency_code ?? shopper_currency()))
                             ->label('Nominal Diverifikasi')
-                            ->numeric()
                             ->required()
                             ->default(static fn (OrderPaymentProof $record): int => (int) ($record->transfer_amount ?: ($record->order?->price_amount ?? 0))),
                         TextInput::make('bank_reference')
@@ -150,11 +151,14 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                         && ($this->actor()->isAdmin() || Gate::allows('orders-mark-paid')))
                     ->modalHeading('Tolak Bukti Transfer')
                     ->schema([
+                        // The buyer reads it as written: no sentence of ours to type after.
                         Textarea::make('reason')
                             ->label('Alasan Penolakan')
+                            ->helperText('Pembeli membaca alasan ini.')
                             ->rows(2)
                             ->required()
-                            ->default('Mutasi belum ditemukan / nominal tidak sesuai.'),
+                            ->maxLength(500)
+                            ->placeholder('Contoh: Mutasi belum masuk ke rekening toko.'),
                     ])
                     ->action(function (OrderPaymentProof $record, array $data): void {
                         $actor = $this->actor();
@@ -163,7 +167,7 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
                         resolve(VerifyPaymentProof::class)->reject(
                             $record,
                             $actor,
-                            trim((string) ($data['reason'] ?? 'Ditolak saat verifikasi mutasi.')),
+                            trim((string) $data['reason']),
                         );
                         Notification::make()->title('Bukti bayar ditolak.')->warning()->send();
                     }),
@@ -212,6 +216,12 @@ final class ManualPaymentProofs extends Component implements HasActions, HasSche
         return view('shopper.livewire.pages.manual-payment-proofs', [
             'tabs' => $tabs,
         ])->title('Verifikasi Transfer Bank Manual');
+    }
+
+    /** A proof of an order paid or cancelled meanwhile can only be closed: approving it is refused. */
+    private static function awaitsPayment(OrderPaymentProof $proof): bool
+    {
+        return $proof->order !== null && resolve(PaymentActions::class)->awaitingPayment($proof->order);
     }
 
     private function actor(): User

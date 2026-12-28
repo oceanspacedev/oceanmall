@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Biteship;
 
+use App\Actions\Orders\CancelOrderWithProviders;
 use App\Actions\Shipping\RefreshShipmentTracking;
 use App\Integrations\Biteship\Exceptions\BiteshipApiException;
 use App\Models\OrderShipment;
+use App\Models\Product;
 use App\Shipping\ShipmentMetadata;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -137,6 +139,20 @@ final class BiteshipTrackingTest extends BiteshipTestCase
         $this->assertSame('cancelled', $shipment->refresh()->status);
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $request): bool => $request['cancellation_reason_code'] === 'others');
+    }
+
+    public function test_a_cancelled_order_gets_back_the_units_of_a_booking_biteship_withdrew(): void
+    {
+        [$order, $shipment] = $this->registeredShipment();
+        $product = Product::query()->findOrFail($shipment->lines()->sole()->purchasable_id);
+        $product->mutateStock((int) $shipment->inventory_id, 5);
+        $product->decreaseStock((int) $shipment->inventory_id, 2, 0, 'order_reserved', null, null, $order);
+        Http::fake([self::BASE.'/v1/orders/BS-ORDER-1/cancel' => Http::response(['success' => true, 'id' => 'BS-ORDER-1', 'status' => 'cancelled'])]);
+
+        resolve(CancelOrderWithProviders::class)->handle($order);
+
+        $this->assertSame('cancelled', $shipment->refresh()->status);
+        $this->assertSame(5, $product->stockInventory((int) $shipment->inventory_id));
     }
 
     public function test_a_refused_cancellation_keeps_the_parcel_status(): void

@@ -22,10 +22,11 @@ type Paginated<T> = {
     links: Array<{ url: string | null; label: string; active: boolean }>;
 };
 
+/** category / brand: the slug (the id when the row has none). */
 type Filters = {
     search: string;
-    category: number | null;
-    brand: number | null;
+    category: string | null;
+    brand: string | null;
     featured: boolean;
     promo: boolean;
     sort: string;
@@ -40,21 +41,27 @@ const props = defineProps<{
 
 const search = ref<string>(props.filters.search);
 const sort = ref<string>(props.filters.sort);
-const brand = ref<string>(
-    props.filters.brand !== null ? String(props.filters.brand) : '',
-);
+const brand = ref<string>(props.filters.brand ?? '');
+
+/** The tab without a category: no slug contains an asterisk. */
+const ALL_CATEGORIES = '*';
+
+/** The ?category= / ?brand= value of a filter choice. */
+function filterRef(item: { id: number; slug?: string | null }): string {
+    return item.slug || String(item.id);
+}
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
 // TabsTrigger ships a boxed, stretched pill (flex-1, border on four sides). These are
 // underline tabs, so the box and the stretch are cleared and only the bottom edge shows.
 const tabTriggerClass =
-    'h-auto flex-none shrink-0 cursor-pointer rounded-none border-0 border-b-2 border-b-transparent bg-transparent px-0.5 pt-1 pb-2.5 text-[13px] font-medium text-muted-foreground shadow-none transition-colors hover:text-foreground focus-visible:border-b-primary focus-visible:ring-0 focus-visible:outline-none data-[state=active]:border-b-primary data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-[var(--om-navy)] data-[state=active]:shadow-none';
+    'h-auto flex-none shrink-0 cursor-pointer rounded-none border-0 border-b-2 border-b-transparent bg-transparent px-0.5 pt-1 pb-2.5 text-sm font-medium text-muted-foreground shadow-none transition-colors hover:text-foreground focus-visible:border-b-primary focus-visible:ring-0 focus-visible:outline-none data-[state=active]:border-b-primary data-[state=active]:bg-transparent data-[state=active]:font-medium data-[state=active]:text-om-navy data-[state=active]:shadow-none';
 
 const brandOptions = computed(() => [
     { value: '', label: 'Semua merek' },
     ...props.brands.map((item) => ({
-        value: String(item.id),
+        value: filterRef(item),
         label: item.name,
     })),
 ]);
@@ -90,7 +97,7 @@ const pageTitle = computed(() => {
 watch(
     () => props.filters.brand,
     (value) => {
-        brand.value = value !== null ? String(value) : '';
+        brand.value = value ?? '';
     },
 );
 
@@ -117,7 +124,7 @@ watch(sort, (value) => {
 });
 
 watch(brand, (value) => {
-    const next = value === '' ? null : Number(value);
+    const next = value === '' ? null : value;
 
     if (next === props.filters.brand) {
         return;
@@ -166,8 +173,8 @@ function applyFilters(patch: Partial<Filters>): void {
     );
 }
 
-function filterByCategory(categoryId: number | null): void {
-    applyFilters({ category: categoryId });
+function filterByCategory(category: string | null): void {
+    applyFilters({ category });
 }
 
 function clearFilters(): void {
@@ -200,40 +207,38 @@ function clearFilters(): void {
         max-width-class="max-w-7xl"
     />
 
-    <Container class="pt-3 pb-8 lg:pt-6">
-        <div class="mb-4 hidden lg:block">
-            <h1 class="text-lg font-semibold tracking-tight text-foreground">
-                {{ pageTitle }}
-            </h1>
-        </div>
+    <Container class="pt-4 pb-8 lg:pt-6">
+        <h1 class="mb-4 hidden text-xl font-semibold text-foreground lg:block">
+            {{ pageTitle }}
+        </h1>
 
+        <label class="sr-only" for="shop-search">Cari di katalog</label>
         <SearchField
+            id="shop-search"
             v-model="search"
-            placeholder="Cari di katalog…"
+            placeholder="Contoh: kabel data"
             class="lg:hidden"
         />
 
         <Tabs
             v-if="categories.length"
-            :model-value="
-                filters.category === null ? 'all' : String(filters.category)
-            "
-            class="mt-3 lg:mt-0"
+            :model-value="filters.category ?? ALL_CATEGORIES"
+            class="mt-4 lg:mt-0"
             @update:model-value="
-                (v) => filterByCategory(v === 'all' ? null : Number(v))
+                (v) => filterByCategory(v === ALL_CATEGORIES ? null : String(v))
             "
         >
             <TabsList
                 class="h-auto w-full [scrollbar-width:none] justify-start gap-5 overflow-x-auto rounded-none border-b border-border bg-transparent p-0 [&::-webkit-scrollbar]:hidden"
                 aria-label="Kategori"
             >
-                <TabsTrigger value="all" :class="tabTriggerClass">
+                <TabsTrigger :value="ALL_CATEGORIES" :class="tabTriggerClass">
                     Semua
                 </TabsTrigger>
                 <TabsTrigger
                     v-for="cat in categories"
                     :key="cat.id"
-                    :value="String(cat.id)"
+                    :value="filterRef(cat)"
                     :class="tabTriggerClass"
                 >
                     {{ cat.name }}
@@ -241,14 +246,14 @@ function clearFilters(): void {
             </TabsList>
         </Tabs>
 
-        <!-- One compact toolbar: merek + sort + count -->
-        <div class="mt-3 flex flex-wrap items-center gap-2">
+        <div class="mt-4 flex flex-wrap items-center gap-2 sm:flex-nowrap">
             <label class="sr-only" for="shop-brand">Merek</label>
             <FilterSelect
                 id="shop-brand"
                 v-model="brand"
                 :options="brandOptions"
                 placeholder="Merek"
+                class="min-w-0 flex-1 gap-1 pr-2 sm:w-44 sm:flex-none"
             />
 
             <label class="sr-only" for="shop-sort">Urutkan</label>
@@ -257,19 +262,22 @@ function clearFilters(): void {
                 v-model="sort"
                 :options="sortOptions"
                 placeholder="Urutkan"
+                class="min-w-0 flex-1 gap-1 pr-2 sm:w-44 sm:flex-none"
             />
 
-            <p class="ml-auto text-[12px] text-muted-foreground">
-                <span class="font-semibold text-foreground tabular-nums">{{
-                    products.total
-                }}</span>
-                produk
+            <p
+                class="ml-auto flex shrink-0 items-center gap-3 text-xs text-muted-foreground tabular-nums"
+                :class="
+                    hasActiveFilters &&
+                    'w-full justify-between sm:w-auto sm:justify-start'
+                "
+            >
+                {{ products.total }} produk
                 <Button
                     v-if="hasActiveFilters"
                     type="button"
                     variant="link"
-                    size="sm"
-                    class="ml-2 h-auto px-0 text-[12px] font-semibold"
+                    class="h-9 px-0 text-xs"
                     @click="clearFilters"
                 >
                     Reset
@@ -280,7 +288,7 @@ function clearFilters(): void {
         <EmptyState
             v-if="!products.data.length"
             title="Produk tidak ditemukan"
-            description="Coba ubah pencarian atau filter."
+            description="Coba ubah pencarian atau filter"
             :illustration="hasActiveFilters ? 'search-empty' : 'catalog-empty'"
             :action-label="hasActiveFilters ? 'Reset filter' : undefined"
             @action="clearFilters"
@@ -288,7 +296,7 @@ function clearFilters(): void {
 
         <template v-else>
             <div
-                class="mt-4 grid grid-cols-2 gap-x-2.5 gap-y-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+                class="mt-4 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
             >
                 <ProductCard
                     v-for="product in products.data"

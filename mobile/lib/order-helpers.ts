@@ -1,5 +1,6 @@
 import type { OrderDetail } from '@/lib/api';
 import { parseApiDate } from '@/lib/format';
+import { isPaid } from '@/lib/order-status';
 
 export function expiredPaymentMessage(
   canRetry: boolean,
@@ -52,7 +53,7 @@ export function trackingToastMessage(trackingRefreshed?: boolean): string {
 export function canConfirmOrderReceived(
   order: Pick<OrderDetail, 'status' | 'payment_status' | 'shipping_status' | 'is_cod' | 'shipments'>
 ): boolean {
-  if (order.status === 'completed' || order.status === 'cancelled') {
+  if (['completed', 'cancelled', 'archived'].includes(order.status)) {
     return false;
   }
 
@@ -60,11 +61,11 @@ export function canConfirmOrderReceived(
     return false;
   }
 
-  if (order.payment_status !== 'paid' && !order.is_cod) {
+  if (!isPaid(order) && !order.is_cod) {
     return false;
   }
 
-  // Every parcel that still travels must have shipped (cancelled or superseded reshipped parcels are excluded).
+  // Every parcel that still travels must have left the store (cancelled or superseded reshipped parcels are excluded).
   const liveShipments = order.shipments.filter(
     (shipment) => shipment.status.toLowerCase() !== 'cancelled' && !shipment.is_superseded
   );
@@ -79,6 +80,35 @@ export function canConfirmOrderReceived(
 
   return liveShipments.every((shipment) => {
     const status = shipment.status.toLowerCase();
-    return status !== 'returned' && status !== 'delivery_failed' && trimmedAwb(shipment) !== null;
+    return (
+      status !== 'returned' &&
+      status !== 'delivery_failed' &&
+      !shipment.awaiting_pickup &&
+      trimmedAwb(shipment) !== null
+    );
   });
+}
+
+/**
+ * Units of an order line a new return can still claim. A server released before it sent the
+ * figure says nothing, and the ordered quantity is offered as before (it refuses what is over).
+ */
+export function returnableQuantity(item: {
+  quantity: number;
+  returnable_quantity?: number | null;
+}): number {
+  return Math.max(0, item.returnable_quantity ?? item.quantity);
+}
+
+/**
+ * The quantity a return form shows and sends for a line: what was picked, within what is left, and
+ * all that is left before the buyer picked anything.
+ */
+export function returnQuantity(
+  item: Parameters<typeof returnableQuantity>[0],
+  picked: number | undefined
+): number {
+  const left = returnableQuantity(item);
+
+  return Math.min(left, Math.max(0, picked ?? left));
 }

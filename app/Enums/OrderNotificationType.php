@@ -17,14 +17,24 @@ enum OrderNotificationType: string
     case ReturnRejected = 'return_rejected';
     case ReturnReceived = 'return_received';
     case Refunded = 'refunded';
+    case PaymentUnderReview = 'payment_under_review';
 
-    public function title(): string
+    /** Whether it tells the buyer where a parcel is, which nobody reads of a cancelled order. */
+    public function isAboutParcel(): bool
+    {
+        return $this === self::Shipped || $this === self::Delivered;
+    }
+
+    /**
+     * @param  array{awaiting_pickup?: bool}  $context
+     */
+    public function title(array $context = []): string
     {
         return match ($this) {
             self::AwaitingPayment => 'Menunggu pembayaran',
             self::OrderPlaced => 'Pesanan dibuat',
             self::Paid => 'Pembayaran diterima',
-            self::Shipped => 'Pesanan dikirim',
+            self::Shipped => ($context['awaiting_pickup'] ?? false) ? 'Resi pesanan sudah terbit' : 'Pesanan dikirim',
             self::Delivered => 'Pesanan sampai',
             self::Cancelled => 'Pesanan dibatalkan',
             self::ProofRejected => 'Bukti transfer ditolak',
@@ -32,11 +42,12 @@ enum OrderNotificationType: string
             self::ReturnRejected => 'Retur ditolak',
             self::ReturnReceived => 'Barang retur diterima',
             self::Refunded => 'Pengembalian dana dicatat',
+            self::PaymentUnderReview => 'Pembayaran sedang ditinjau',
         };
     }
 
     /**
-     * @param  array{reason?: string, notes?: string, return_id?: int, amount?: string, method?: string}  $context
+     * @param  array{reason?: string, notes?: string, return_id?: int, amount?: string, method?: string, awaiting_pickup?: bool, arrived?: bool, do_not_pay_until?: string}  $context
      */
     public function body(string $orderNumber, array $context = []): string
     {
@@ -50,18 +61,25 @@ enum OrderNotificationType: string
             self::AwaitingPayment => "Pesanan {$orderNumber} menunggu pembayaran. Selesaikan sebelum batas waktunya.",
             self::OrderPlaced => "Pesanan {$orderNumber} berhasil dibuat dan segera kami proses.",
             self::Paid => "Pembayaran untuk pesanan {$orderNumber} sudah kami terima.",
-            self::Shipped => "Pesanan {$orderNumber} sedang dalam pengiriman.",
-            self::Delivered => "Pesanan {$orderNumber} sudah sampai. Silakan konfirmasi jika sudah diterima.",
-            self::Cancelled => "Pesanan {$orderNumber} telah dibatalkan.",
+            self::Shipped => ($context['awaiting_pickup'] ?? false)
+                ? "Pesanan {$orderNumber} sudah dikemas dan menunggu dijemput kurir."
+                : "Pesanan {$orderNumber} sedang dalam pengiriman.",
+            self::Delivered => "Pesanan {$orderNumber} sudah sampai."
+                .(($context['arrived'] ?? false) ? ' Terima kasih sudah berbelanja.' : ' Silakan konfirmasi jika sudah diterima.'),
+            self::Cancelled => "Pesanan {$orderNumber} telah dibatalkan."
+                .($amount === '' ? '' : " Dana{$amount} akan kami kembalikan.")
+                .(isset($context['do_not_pay_until']) ? " Jangan membayar VA atau QR lamanya: masih bisa menerima uang sampai {$context['do_not_pay_until']}." : ''),
             self::ProofRejected => "Bukti transfer untuk pesanan {$orderNumber} ditolak.{$reason}"
                 .' Unggah ulang bukti transfer yang benar di halaman pesanan.'
-                .' Jika Anda sudah mentransfer sesuai tagihan, hubungi kami.',
+                .' Jika kamu sudah mentransfer sesuai tagihan, hubungi kami.',
             self::ReturnApproved => "Permintaan {$return} untuk pesanan {$orderNumber} disetujui.{$notes} Lihat detailnya di halaman pesanan.",
             self::ReturnRejected => "Permintaan {$return} untuk pesanan {$orderNumber} ditolak.{$reason} Hubungi kami jika ada pertanyaan.",
             self::ReturnReceived => "Barang {$return} untuk pesanan {$orderNumber} sudah kami terima."
                 .' Jika retur ini disertai pengembalian dana, kami kabari lagi saat pengembaliannya kami catat.',
             self::Refunded => "Pengembalian dana{$amount} untuk pesanan {$orderNumber} sudah kami catat{$via}."
-                .' Hubungi kami jika dana belum Anda terima.',
+                .' Hubungi kami jika dananya belum kamu terima.',
+            self::PaymentUnderReview => "Kami menerima pembayaran{$amount} untuk pesanan {$orderNumber} yang ".($context['notes'] ?? 'tidak dapat kami proses').'.'
+                .' Tim kami sedang meninjaunya dan akan menghubungimu soal pengembalian dananya. Mohon jangan membayar lagi.',
         };
     }
 

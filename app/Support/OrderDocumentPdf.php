@@ -7,6 +7,7 @@ namespace App\Support;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
 
 /**
@@ -72,8 +73,8 @@ final class OrderDocumentPdf
         $invoiceLabel = (string) ($order->invoice_number ?: 'DRAFT / '.$order->number);
         $issuedAt = Carbon::parse($order->paid_at ?? $order->created_at ?? now())
             ->timezone('Asia/Jakarta')
-            ->format('d M Y H:i').' WIB';
-        $paymentStatus = strtoupper((string) ($order->payment_status?->value ?? $order->payment_status ?? 'PENDING'));
+            ->translatedFormat('d M Y H:i').' WIB';
+        $paymentStatus = ($order->payment_status ?? PaymentStatus::Pending)->getLabel();
 
         $metaWidth = 220.0;
         $metaX = $right - $metaWidth;
@@ -95,13 +96,13 @@ final class OrderDocumentPdf
         $col2W = $right - $col2X;
 
         $recipientName = (string) ($order->shippingAddress?->full_name ?: $order->customer?->full_name ?: '-');
-        $recipientStreet = (string) ($order->shippingAddress?->street_address ?: '-');
+        $recipientStreet = self::street($order) ?: '-';
         $recipientArea = trim(implode(', ', array_filter([
             $order->shippingAddress?->city,
             $order->shippingAddress?->state,
             $order->shippingAddress?->postal_code,
         ])));
-        $recipientPhone = (string) ($order->shippingAddress?->phone_number ?: '');
+        $recipientPhone = (string) ($order->shippingAddress?->phone ?: '');
 
         $pdf->text($left, $y, 'Ditagihkan / Dikirim Kepada:', 8.5, false, self::TEXT_MUTED);
         $buyerY = $y + 13.0;
@@ -203,6 +204,9 @@ final class OrderDocumentPdf
             $drawTotalRow('Diskon Promo', '-'.self::money((int) $data['discountAmount'], $currency));
         }
         $drawTotalRow('Ongkos Kirim', self::money((int) ($data['shippingAmount'] ?? 0), $currency));
+        if ((int) ($data['taxOnTop'] ?? 0) > 0) {
+            $drawTotalRow('PPN', self::money((int) $data['taxOnTop'], $currency));
+        }
         if ($isPkp) {
             $drawTotalRow('DPP (Dasar Pengenaan Pajak)', self::money((int) ($data['dpp'] ?? 0), $currency));
             $drawTotalRow('PPN 11% (Inklusif)', self::money((int) ($data['ppn'] ?? 0), $currency));
@@ -215,7 +219,9 @@ final class OrderDocumentPdf
         $refunded = (int) ($data['refundedTotal'] ?? 0);
         if ($refunded > 0) {
             $drawTotalRow('Total Refund Disetujui', '-'.self::money($refunded, $currency));
-            $drawTotalRow('Net Dibayar', self::money(max(0, ((int) ($data['grandTotal'] ?? 0)) - $refunded), $currency), true, self::TEXT_PRIMARY);
+            if (($data['netPaid'] ?? null) !== null) {
+                $drawTotalRow('Net Dibayar', self::money((int) $data['netPaid'], $currency), true, self::TEXT_PRIMARY);
+            }
         }
 
         return $pdf->output();
@@ -278,7 +284,7 @@ final class OrderDocumentPdf
 
         $pdf->text($left, $y, 'Pick List Pengambilan Barang Gudang', 15, true, self::TEXT_PRIMARY);
         $y += 20.0;
-        $pdf->text($left, $y, sprintf('Dicetak: %s | Total Pesanan: %d', $generatedAt->format('d M Y H:i'), $orders->count()), 9.5, false, self::TEXT_MUTED);
+        $pdf->text($left, $y, sprintf('Dicetak: %s | Total Pesanan: %d', $generatedAt->translatedFormat('d M Y H:i'), $orders->count()), 9.5, false, self::TEXT_MUTED);
         $y += 16.0;
 
         if ($skipped->isNotEmpty()) {
@@ -380,7 +386,7 @@ final class OrderDocumentPdf
         $pdf->text($left, $y + 21.0, 'PACKING SLIP PENGEMASAN', 10.0, true, self::TEXT_MUTED);
 
         $pdf->text($right - 200.0, $y, 'Order: #'.$order->number, 10.5, true, self::TEXT_PRIMARY, 'right', 200.0);
-        $pdf->text($right - 200.0, $y + 15.0, 'Tanggal: '.($order->created_at?->format('d M Y H:i') ?? '-'), 9.0, false, self::TEXT_MUTED, 'right', 200.0);
+        $pdf->text($right - 200.0, $y + 15.0, 'Tanggal: '.($order->created_at?->translatedFormat('d M Y H:i') ?? '-'), 9.0, false, self::TEXT_MUTED, 'right', 200.0);
 
         $y += 42.0;
         $pdf->line($left, $y, $right, $y, self::TEXT_PRIMARY, 1.2);
@@ -390,10 +396,10 @@ final class OrderDocumentPdf
         $receiverLine = sprintf(
             'Penerima: %s - %s, %s %s (%s)',
             $receiverName,
-            (string) ($order->shippingAddress?->street_address ?? ''),
+            self::street($order),
             (string) ($order->shippingAddress?->city ?? ''),
             (string) ($order->shippingAddress?->postal_code ?? ''),
-            (string) ($order->shippingAddress?->phone_number ?? '-'),
+            (string) ($order->shippingAddress?->phone ?: '-'),
         );
         $y += $pdf->wrappedText($left, $y, $contentWidth, $receiverLine, 9.5, false, self::TEXT_PRIMARY);
         $y += 10.0;
@@ -567,6 +573,15 @@ final class OrderDocumentPdf
 
     private static function money(int $amount, string $currency): string
     {
-        return shopper_money_format($amount, $currency);
+        return CustomerMoney::format($amount, $currency);
+    }
+
+    /** The street and the detail the courier needs ("Lantai 3, ruang 301"). */
+    private static function street(Order $order): string
+    {
+        return implode(', ', array_filter([
+            $order->shippingAddress?->street_address,
+            $order->shippingAddress?->street_address_plus,
+        ]));
     }
 }

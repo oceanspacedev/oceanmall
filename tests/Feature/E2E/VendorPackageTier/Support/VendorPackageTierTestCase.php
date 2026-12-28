@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature\E2E\VendorPackageTier\Support;
 
 use App\Integrations\Komerce\Komerce;
-use App\Integrations\Komerce\Services\KomerceDeliveryFulfillment;
 use App\Integrations\Komerce\Support\KomerceCapabilities;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -237,10 +236,5 @@ abstract class VendorPackageTierTestCase extends TestCase
         }
 
         config($prefixed);
-    }
-
-    protected function storeOrderPendingMetadataKey(): string
-    {
-        return 'komerce.'.KomerceDeliveryFulfillment::STORE_ORDER_PENDING;
     }
 }

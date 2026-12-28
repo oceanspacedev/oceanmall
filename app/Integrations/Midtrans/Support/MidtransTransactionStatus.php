@@ -76,7 +76,7 @@ final readonly class MidtransTransactionStatus
             : null;
         $orderId = is_string($body['order_id'] ?? null) ? trim($body['order_id']) : null;
 
-        return new self($state, $transactionStatus, $fraud, self::amount($body['gross_amount'] ?? null), $currency, $orderId, $body);
+        return new self($state, $transactionStatus, $fraud, self::amount($body['gross_amount'] ?? null, $currency ?? 'IDR'), $currency, $orderId, $body);
     }
 
     public function isPaid(): bool
@@ -93,17 +93,14 @@ final readonly class MidtransTransactionStatus
     }
 
     /**
-     * gross_amount is a decimal string ("150000.00"). IDR is zero-decimal in
-     * this store, so only whole rupiah are accepted; a fractional amount is
-     * returned as -1 so it never matches an order total.
+     * gross_amount is a decimal string ("150000.00"), read into the unit the
+     * store keeps amounts in: whole rupiah, cents of a dollar. A fraction the
+     * currency has no unit for is returned as -1 so it never matches an order
+     * total.
      */
-    public static function amount(mixed $grossAmount): ?int
+    public static function amount(mixed $grossAmount, string $currency = 'IDR'): ?int
     {
-        if (is_int($grossAmount)) {
-            return $grossAmount;
-        }
-
-        if (is_float($grossAmount)) {
+        if (is_int($grossAmount) || is_float($grossAmount)) {
             $grossAmount = number_format($grossAmount, 2, '.', '');
         }
 
@@ -111,10 +108,9 @@ final readonly class MidtransTransactionStatus
             return null;
         }
 
-        if (isset($matches[2]) && trim($matches[2], '0') !== '') {
-            return -1;
-        }
+        $digits = is_no_division_currency($currency) ? 0 : 2;
+        $fraction = rtrim($matches[2] ?? '', '0');
 
-        return (int) $matches[1];
+        return strlen($fraction) > $digits ? -1 : (int) ($matches[1].str_pad($fraction, $digits, '0'));
     }
 }

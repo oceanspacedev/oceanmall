@@ -14,10 +14,13 @@ declare(strict_types=1);
  *
  * Usage:
  *   DEPLOY_BASE_URL=https://staging.example.com \
- *   DEPLOY_E2E_EMAIL=customer@oceanmall.test \
- *   DEPLOY_E2E_PASSWORD=password123 \
+ *   DEPLOY_E2E_EMAIL=... \
+ *   DEPLOY_E2E_PASSWORD=... \
  *   DEPLOY_E2E_MODE=smoke \
  *   php scripts/deploy-e2e.php
+ *
+ * DEPLOY_E2E_EMAIL / DEPLOY_E2E_PASSWORD: a customer registered on that host. Left
+ * out on a local development host, the seeded test customer signs in.
  *
  * For customer/full against non-local hosts also set:
  *   DEPLOY_E2E_CONFIRM=YES
@@ -30,6 +33,7 @@ declare(strict_types=1);
  */
 
 use App\Integrations\Komerce\Support\KomerceCallbackSignature;
+use App\Support\DemoAccounts;
 use GuzzleHttp\Cookie\CookieJar;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Http;
@@ -39,8 +43,8 @@ $app = require __DIR__.'/../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
 $base = rtrim((string) (getenv('DEPLOY_BASE_URL') ?: getenv('UAT_BASE_URL') ?: ''), '/');
-$email = (string) (getenv('DEPLOY_E2E_EMAIL') ?: 'customer@oceanmall.test');
-$password = (string) (getenv('DEPLOY_E2E_PASSWORD') ?: 'password123');
+$email = (string) (getenv('DEPLOY_E2E_EMAIL') ?: '');
+$password = (string) (getenv('DEPLOY_E2E_PASSWORD') ?: '');
 $mode = strtolower((string) (getenv('DEPLOY_E2E_MODE') ?: 'smoke'));
 $confirm = strtoupper((string) (getenv('DEPLOY_E2E_CONFIRM') ?: ''));
 $webhookSecret = (string) (getenv('DEPLOY_E2E_WEBHOOK_SECRET') ?: '');
@@ -58,6 +62,15 @@ if ($base === '') {
     fwrite(STDERR, "FAIL: set DEPLOY_BASE_URL (e.g. https://shop.example.com)\n");
     exit(1);
 }
+
+// The seeded test customer exists on local development hosts only: a deployed
+// host needs the login of a customer registered there (App\Support\DemoAccounts).
+$login = DemoAccounts::customerLogin($base, $email, $password);
+if ($login === null) {
+    fwrite(STDERR, "FAIL: set DEPLOY_E2E_EMAIL and DEPLOY_E2E_PASSWORD to a customer registered on {$base} (the seeded test customer exists on local development hosts only)\n");
+    exit(1);
+}
+[$email, $password] = $login;
 
 $host = parse_url($base, PHP_URL_HOST) ?: '';
 $isLocal = in_array($host, ['127.0.0.1', 'localhost', '::1'], true)
@@ -196,18 +209,22 @@ $shownCartId = static function () use ($request, $propsOf): string {
     return is_numeric($id) ? (string) $id : '';
 };
 
-// The ids of the orders /account/orders lists now: an order counts as
-// created by this run only when its id was not there before.
-$accountOrderIds = static function () use ($request, $propsOf, $assertHttp): array {
+// The orders /account/orders lists now, their id by link code: an order
+// counts as created by this run only when its id was not there before.
+$accountOrders = static function () use ($request, $propsOf, $assertHttp): array {
     $orders = $request('GET', '/account/orders');
     $assertHttp($orders, 'account_orders_before', [200]);
     $props = $propsOf($orders);
     $rows = data_get($props, 'orders.data') ?? data_get($props, 'orders') ?? [];
 
-    return array_values(array_filter(array_map(
-        static fn (mixed $row): int => is_array($row) ? (int) ($row['id'] ?? 0) : 0,
-        is_array($rows) ? $rows : [],
-    )));
+    $ids = [];
+    foreach (is_array($rows) ? $rows : [] as $row) {
+        if (is_array($row) && is_string($row['public_id'] ?? null) && (int) ($row['id'] ?? 0) > 0) {
+            $ids[$row['public_id']] = (int) $row['id'];
+        }
+    }
+
+    return $ids;
 };
 
 echo "DEPLOY E2E base={$base} mode={$mode} host={$host}\n";
@@ -516,7 +533,7 @@ if ($confirmRevision === '' || ! is_array($confirmProps['confirmation'] ?? null)
 $expectedTotal = (int) data_get($confirmProps, 'cartContext.total', 0) + (int) data_get($confirmProps, 'confirmation.shipping_total', 0);
 $ok('checkout_confirm', 'revision='.$confirmRevision.' expected_total='.$expectedTotal);
 
-$ordersBefore = $accountOrderIds();
+$ordersBefore = array_values($accountOrders());
 
 $place = $request('POST', '/checkout/place-order', [
     'form' => [
@@ -537,18 +554,20 @@ $ok('place_order', 'HTTP '.$place->status().' loc='.$location);
 // The QA account may get orders from other sessions meanwhile, so an order
 // the account lists that this answer does not name is never counted, and an
 // answer naming an order the account already had is not a new order.
-$orderId = preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m) ? (int) $m[1] : null;
+// The redirect names the order by its code; the account's list gives its id.
+$orderRef = preg_match('#/(?:checkout/success|account/orders)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#', $location, $m) ? $m[1] : null;
+$orderId = $orderRef === null ? null : ($accountOrders()[$orderRef] ?? null);
 if ($orderId === null || in_array($orderId, $ordersBefore, true)) {
     $fail('order_id', 'the answer names no newly created order (loc='.$location.' errors='.json_encode($propsOf($place)['errors'] ?? null).')');
 }
 $ok('order_created', 'order_id='.$orderId);
 
-$success = $request('GET', '/checkout/success/'.$orderId);
+$success = $request('GET', '/checkout/success/'.$orderRef);
 $assertHttp($success, 'checkout_success');
 $successProps = $propsOf($success);
 $komercePayment = $successProps['komercePayment'] ?? null;
 if (! is_array($komercePayment)) {
-    $account = $request('GET', '/account/orders/'.$orderId);
+    $account = $request('GET', '/account/orders/'.$orderRef);
     $assertHttp($account, 'account_order_show');
     $komercePayment = $propsOf($account)['komercePayment'] ?? null;
 }
@@ -564,7 +583,7 @@ $ok('payment_instructions', 'type='.($komercePayment['payment_type'] ?? '?').' p
 
 foreach ([
     'account_orders' => '/account/orders',
-    'account_order_show' => '/account/orders/'.$orderId,
+    'account_order_show' => '/account/orders/'.$orderRef,
     'account_addresses' => '/account/addresses',
 ] as $name => $path) {
     $res = $request('GET', $path);
@@ -639,7 +658,7 @@ if (! $webhook->successful()) {
     $ok('webhook_paid', 'HTTP '.$webhook->status().' path='.$webhookPath);
 }
 
-$sync = $request('POST', '/account/orders/'.$orderId.'/sync-payment', [
+$sync = $request('POST', '/account/orders/'.$orderRef.'/sync-payment', [
     'form' => ['silent' => 1],
 ]);
 if (in_array($sync->status(), [200, 302, 303], true)) {
@@ -648,7 +667,7 @@ if (in_array($sync->status(), [200, 302, 303], true)) {
     $warn('sync_payment', 'HTTP '.$sync->status());
 }
 
-$paidShow = $request('GET', '/account/orders/'.$orderId);
+$paidShow = $request('GET', '/account/orders/'.$orderRef);
 $assertHttp($paidShow, 'order_after_paid');
 $paidProps = $propsOf($paidShow);
 $paymentStatusRaw = data_get($paidProps, 'order.payment_status');

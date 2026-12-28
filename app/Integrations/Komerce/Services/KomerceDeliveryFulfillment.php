@@ -49,11 +49,8 @@ use Throwable;
  */
 final class KomerceDeliveryFulfillment
 {
-    /**
-     * metadata.komerce key set while a Store Order request is in flight; see
-     * rememberStoreOrderAttempt(). Staff clear it after checking Komerce.
-     */
-    public const STORE_ORDER_PENDING = 'store_order_pending_at';
+    /** metadata.komerce key older releases kept for ShipmentMetadata::BOOKING_UNANSWERED_AT; see holdUnanswered(). */
+    private const string OLD_UNANSWERED_KEY = 'store_order_pending_at';
 
     private const RELATIONS = ['order.shippingAddress', 'order.items', 'order.customer', 'inventory', 'lines.purchasable'];
 
@@ -179,9 +176,7 @@ final class KomerceDeliveryFulfillment
             // An earlier Store Order got no definite answer (timeout, 5xx,
             // crash): Komerce may hold that order already and there is no
             // lookup by our reference, so never POST it again blindly.
-            if ($this->firstScalar($metadata, ['komerce.'.self::STORE_ORDER_PENDING]) !== null) {
-                throw new RuntimeException(self::storeOrderUnknownMessage());
-            }
+            $this->holdUnanswered($shipment);
 
             $payload = $this->storeOrderPayload($shipment);
 
@@ -203,6 +198,11 @@ final class KomerceDeliveryFulfillment
             try {
                 $this->assertSuccessfulEnvelope($storeResponse, 'store-order');
             } catch (RuntimeException $e) {
+                // An answer cut off on the way says nothing about the order.
+                if (! is_scalar(data_get($storeResponse, 'meta.status')) && ($storeResponse['success'] ?? null) !== false) {
+                    throw new RuntimeException(self::storeOrderUnknownMessage(), 0, $e);
+                }
+
                 // Komerce answered and rejected it: nothing was created.
                 $this->forgetStoreOrderAttempt($shipment);
 
@@ -269,29 +269,43 @@ final class KomerceDeliveryFulfillment
 
         $pickupItem = $this->successfulPickupItem($pickupResponse, $deliveryOrderNo);
         $awb = trim((string) ($pickupItem['awb'] ?? ''));
+        // There was no resi when the pickup was asked for.
+        $knownBefore = '';
         if ($awb === '') {
+            $knownBefore = self::storedResi($shipment->fresh());
             $detail = $delivery->detailOrder($deliveryOrderNo);
             $awb = trim((string) (data_get($detail, 'data.awb') ?? ''));
         }
 
-        $trackingNumber = $awb !== '' ? $awb : null;
         $labelResponse = $awb !== '' ? $this->printOfficialLabel($delivery, $deliveryOrderNo) : null;
-        $status = $awb !== '' ? 'labeled' : 'pending';
 
-        $shipment->forceFill([
-            'awb' => $awb !== '' ? $awb : null,
-            'tracking_number' => $trackingNumber,
-            'status' => $status,
-            'metadata' => $this->metadataAfterPickup(
-                $shipment,
-                $deliveryOrderId,
-                $deliveryOrderNo,
-                $awb,
-                $storeResponse,
-                $pickupResponse,
-                $labelResponse,
-            ),
-        ])->save();
+        $shipment->getConnection()->transaction(function () use ($shipment, $deliveryOrderId, $deliveryOrderNo, $awb, $knownBefore, $storeResponse, $pickupResponse, $labelResponse): void {
+            // A resi stored since this one was asked for comes from a later
+            // answer (webhook, tracking sync).
+            $stored = self::storedResi($shipment->holdStored());
+            $resi = $stored !== $knownBefore ? $stored : ($awb ?: $stored);
+
+            $shipment->forceFill([
+                'awb' => $resi ?: null,
+                'tracking_number' => $resi ?: null,
+                'status' => $resi !== '' ? 'labeled' : 'pending',
+                'metadata' => $this->metadataAfterPickup(
+                    $shipment,
+                    $deliveryOrderId,
+                    $deliveryOrderNo,
+                    $resi,
+                    $storeResponse,
+                    $pickupResponse,
+                    $labelResponse,
+                ),
+            ])->save();
+        });
+
+        // Komerce may have cancelled the delivery while it answered (webhook,
+        // its dashboard): a withdrawn parcel stays withdrawn.
+        if (strtolower((string) $shipment->status) === NormalizeShipmentStatus::CANCELLED) {
+            throw new ShipmentNotFulfillable(sprintf('Komerce delivery [%s] was cancelled while its pickup was being requested.', $deliveryOrderNo));
+        }
 
         // Keep order-level shipping badges/notifications in sync as soon as
         // the warehouse delivery order is labeled (don't wait for webhook).
@@ -876,7 +890,7 @@ final class KomerceDeliveryFulfillment
             $status = strtolower(trim((string) ($item['status'] ?? '')));
             if ($status !== 'success') {
                 throw new RuntimeException(sprintf(
-                    'Komerce pickup failed for order [%s] with item status [%s].',
+                    'Komerce menolak penjemputan pesanan %s (status: %s). Coba ulang, atau minta penjemputan di dasbor Komerce.',
                     $deliveryOrderNo,
                     $status !== '' ? $status : 'missing',
                 ));
@@ -913,7 +927,7 @@ final class KomerceDeliveryFulfillment
             'order_no' => $deliveryOrderNo,
             'store_order_response' => $storeResponse,
         ]), static fn (mixed $value): bool => $value !== null);
-        unset($metadata['komerce'][self::STORE_ORDER_PENDING]);
+        unset($metadata[ShipmentMetadata::BOOKING_UNANSWERED_AT]);
 
         return $metadata;
     }
@@ -925,24 +939,41 @@ final class KomerceDeliveryFulfillment
      */
     private function rememberStoreOrderAttempt(OrderShipment $shipment): void
     {
-        $metadata = $this->decodeMetadata($shipment->metadata);
-        $komerce = is_array($metadata['komerce'] ?? null) ? $metadata['komerce'] : [];
-        $komerce[self::STORE_ORDER_PENDING] = now()->toIso8601String();
-        $metadata['komerce'] = $komerce;
-
-        $shipment->forceFill(['metadata' => $metadata])->save();
+        $shipment->forceFill(['metadata' => [
+            ...$this->decodeMetadata($shipment->metadata),
+            ShipmentMetadata::BOOKING_UNANSWERED_AT => now()->toIso8601String(),
+        ]])->save();
     }
 
     private function forgetStoreOrderAttempt(OrderShipment $shipment): void
     {
         $metadata = $this->decodeMetadata($shipment->metadata);
+        unset($metadata[ShipmentMetadata::BOOKING_UNANSWERED_AT]);
+        $shipment->forceFill(['metadata' => $metadata])->save();
+    }
 
-        if (! isset($metadata['komerce'][self::STORE_ORDER_PENDING])) {
-            return;
+    private static function storedResi(?OrderShipment $shipment): string
+    {
+        return trim((string) ($shipment?->awb ?: $shipment?->tracking_number));
+    }
+
+    /**
+     * Refuses a parcel Komerce may hold already. A mark an older release left
+     * under its own key becomes the neutral one, which the staff move reads.
+     */
+    private function holdUnanswered(OrderShipment $shipment): void
+    {
+        $metadata = $this->decodeMetadata($shipment->metadata);
+
+        if (isset($metadata['komerce'][self::OLD_UNANSWERED_KEY])) {
+            $metadata[ShipmentMetadata::BOOKING_UNANSWERED_AT] ??= $metadata['komerce'][self::OLD_UNANSWERED_KEY];
+            unset($metadata['komerce'][self::OLD_UNANSWERED_KEY]);
+            $shipment->forceFill(['metadata' => $metadata])->save();
         }
 
-        unset($metadata['komerce'][self::STORE_ORDER_PENDING]);
-        $shipment->forceFill(['metadata' => $metadata])->save();
+        if (filled($metadata[ShipmentMetadata::BOOKING_UNANSWERED_AT] ?? null)) {
+            throw new RuntimeException(self::storeOrderUnknownMessage());
+        }
     }
 
     /**

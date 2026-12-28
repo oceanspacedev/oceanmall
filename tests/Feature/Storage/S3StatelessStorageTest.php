@@ -14,7 +14,9 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -168,7 +170,7 @@ final class S3StatelessStorageTest extends TestCase
 
         // Customer web stream
         $this->actingAs($customer)
-            ->get(route('account.orders.payment-proofs.show', ['order' => $order->id, 'proof' => $proof->id]))
+            ->get(route('account.orders.payment-proofs.show', ['order' => $order, 'proof' => $proof->id]))
             ->assertOk()
             ->assertHeader('X-Content-Type-Options', 'nosniff');
 
@@ -232,7 +234,7 @@ final class S3StatelessStorageTest extends TestCase
 
         // Customer web stream reads from s3_private
         $this->actingAs($customer)
-            ->get(route('account.orders.returns.evidence', ['order' => $order->id, 'returnRequest' => $returnRequest->id, 'index' => 0]))
+            ->get(route('account.orders.returns.evidence', ['order' => $order, 'returnRequest' => $returnRequest->id, 'index' => 0]))
             ->assertOk()
             ->assertHeader('X-Content-Type-Options', 'nosniff');
 
@@ -267,6 +269,92 @@ final class S3StatelessStorageTest extends TestCase
 
         $this->artisan('storage:check', ['--write' => true])
             ->assertExitCode(0);
+    }
+
+    public function test_storage_check_fails_when_private_files_go_to_the_public_bucket(): void
+    {
+        $this->useS3Disks(privateBucket: 'toko-publik');
+        config()->set('filesystems.private_disk', 's3');
+        config()->set('livewire.temporary_file_upload.disk', 's3');
+
+        foreach ([[], ['--write' => true]] as $options) {
+            $this->artisan('storage:check', $options)
+                ->expectsOutputToContain('Set AWS_PRIVATE_BUCKET')
+                ->doesntExpectOutputToContain('stateless scaling ready')
+                ->assertExitCode(1);
+        }
+
+        $this->assertSame([], Storage::disk('s3')->allFiles());
+        Http::assertNothingSent();
+    }
+
+    public function test_storage_check_fails_when_the_private_disk_names_the_bucket_of_the_images(): void
+    {
+        $this->useS3Disks(privateBucket: 'toko-publik');
+
+        $this->artisan('storage:check')
+            ->expectsOutputToContain('Set AWS_PRIVATE_BUCKET')
+            ->assertExitCode(1);
+    }
+
+    public function test_storage_check_passes_when_visitors_open_images_and_no_private_file(): void
+    {
+        $this->useS3Disks(privateBucket: 'toko-privat', visitorsOpen: ['s3']);
+
+        $this->artisan('storage:check', ['--write' => true])
+            ->expectsOutputToContain('[OK] Disk [s3] passed write/exists/read/delete probe, and visitors can open its images.')
+            ->expectsOutputToContain('[OK] Disk [s3_private] passed write/exists/read/delete probe, and refuses visitors.')
+            ->assertExitCode(0);
+
+        $this->assertSame([], Storage::disk('s3')->allFiles());
+        $this->assertSame([], Storage::disk('s3_private')->allFiles());
+    }
+
+    public function test_storage_check_fails_when_visitors_cannot_open_images(): void
+    {
+        $this->useS3Disks(privateBucket: 'toko-privat', visitorsOpen: []);
+
+        $this->artisan('storage:check', ['--write' => true])
+            ->expectsOutputToContain('Visitors cannot open its images (HTTP 403')
+            ->assertExitCode(1);
+
+        $this->assertSame([], Storage::disk('s3')->allFiles());
+    }
+
+    public function test_storage_check_fails_when_visitors_can_open_private_files(): void
+    {
+        $this->useS3Disks(privateBucket: 'toko-privat', visitorsOpen: ['s3', 's3_private']);
+
+        $this->artisan('storage:check', ['--write' => true])
+            ->expectsOutputToContain('Anyone can open its files without login')
+            ->assertExitCode(1);
+
+        $this->assertSame([], Storage::disk('s3_private')->allFiles());
+    }
+
+    /**
+     * Two S3 disks whose plain URLs answer a visitor only for the disks named in $visitorsOpen.
+     *
+     * @param  list<string>  $visitorsOpen
+     */
+    private function useS3Disks(string $privateBucket, array $visitorsOpen = []): void
+    {
+        config()->set('filesystems.default', 's3');
+        config()->set('filesystems.private_disk', 's3_private');
+        config()->set('shopper.media.storage.disk_name', 's3');
+        config()->set('livewire.temporary_file_upload.disk', 's3_private');
+        config()->set('filesystems.disks.s3.bucket', 'toko-publik');
+        config()->set('filesystems.disks.s3_private.bucket', $privateBucket);
+
+        Http::preventStrayRequests();
+
+        foreach (['s3', 's3_private'] as $disk) {
+            $host = 'https://'.str_replace('_', '-', $disk).'.example.com';
+            Storage::fake($disk, ['url' => $host]);
+            Http::fake([$host.'/*' => static fn (Request $request) => in_array($disk, $visitorsOpen, true)
+                ? Http::response((string) Storage::disk($disk)->get(substr($request->url(), strlen($host) + 1)))
+                : Http::response('AccessDenied', 403)]);
+        }
     }
 
     private function createAdminUser(): User

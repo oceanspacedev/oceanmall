@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Notifications\QueuedVerifyEmail as VerifyEmail;
 use Database\Seeders\DiscountSeeder;
 use Database\Seeders\StoreConfigSeeder;
+use Database\Seeders\TestCustomerSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -34,6 +35,7 @@ final class LaunchHardeningTest extends TestCase
 
         $this->artisan('db:seed', ['--class' => DiscountSeeder::class, '--force' => true])->assertSuccessful();
         $this->artisan('db:seed', ['--class' => StoreConfigSeeder::class, '--force' => true])->assertSuccessful();
+        $this->artisan('db:seed', ['--class' => TestCustomerSeeder::class, '--force' => true])->assertSuccessful();
 
         $this->assertSame(0, Discount::query()->count());
         $this->assertNull(User::findByEmail('admin@oceanmall.test'));

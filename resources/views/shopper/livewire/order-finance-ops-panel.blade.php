@@ -31,7 +31,7 @@
                                     <span>Nominal: <strong>{{ shopper_money_format($dispute->verifiedAmount(), (string) $dispute->currency_code) }}</strong></span>
                                 @endif
                                 <x-filament::badge size="sm" :color="$dispute->status === 'open' ? 'danger' : 'gray'">
-                                    {{ $dispute->status }}
+                                    {{ $dispute->statusLabel() }}
                                 </x-filament::badge>
                                 @if ($dispute->reason)
                                     <span>· {{ $dispute->reason }}</span>
@@ -41,13 +41,12 @@
 
                         @if ($dispute->status === 'open')
                             <div class="flex flex-wrap items-center gap-2">
-                                @if ($dispute->verifiedAmount() === null)
+                                @if ($dispute->refundAmount() === null)
                                     <div class="max-w-xs">
                                         <x-filament::input.wrapper :prefix="$order->currency_code" :valid="! $errors->has('disputeRefundAmounts.'.$dispute->id)">
                                             <x-filament::input
-                                                type="number"
-                                                min="1"
-                                                step="1"
+                                                type="text"
+                                                inputmode="numeric"
                                                 wire:model="disputeRefundAmounts.{{ $dispute->id }}"
                                                 placeholder="Nominal refund"
                                                 aria-label="Nominal refund sengketa"
@@ -55,10 +54,10 @@
                                         </x-filament::input.wrapper>
                                     </div>
                                 @endif
-                                <x-filament::button wire:click="resolveDisputeRefund({{ $dispute->id }})" size="xs" color="danger">
+                                <x-filament::button wire:click="resolveDisputeRefund({{ $dispute->id }})" wire:confirm="Catat bahwa dana sengketa ini sudah dikembalikan ke pembeli? Catatan ini tidak bisa dibatalkan." size="xs" color="danger">
                                     Catat Refund Sengketa
                                 </x-filament::button>
-                                <x-filament::button wire:click="dismissDispute({{ $dispute->id }})" size="xs" color="gray">
+                                <x-filament::button wire:click="dismissDispute({{ $dispute->id }})" wire:confirm="Tutup sengketa ini tanpa mencatat refund?" size="xs" color="gray">
                                     Tutup
                                 </x-filament::button>
                             </div>
@@ -95,11 +94,11 @@
                                         size="sm"
                                         :color="match ($proof->status) { 'approved' => 'success', 'rejected' => 'danger', default => 'warning' }"
                                     >
-                                        {{ $proof->status }}
+                                        {{ $proof->statusLabel() }}
                                     </x-filament::badge>
                                 </div>
                                 <p class="text-gray-500 dark:text-gray-400">
-                                    Diunggah {{ $proof->created_at?->format('d M Y H:i') }}
+                                    Diunggah {{ $proof->created_at?->translatedFormat('d M Y H:i') }}
                                 </p>
                             </div>
 
@@ -164,7 +163,7 @@
                                         size="sm"
                                         :color="match ($ret->status) { 'approved' => 'info', 'restocked', 'refunded' => 'success', 'rejected' => 'danger', default => 'warning' }"
                                     >
-                                        {{ $ret->status }}
+                                        {{ $ret->statusLabel() }}
                                     </x-filament::badge>
                                 </div>
                                 @if ($ret->description)
@@ -177,6 +176,9 @@
                                     <x-filament::button wire:click="approveReturn({{ $ret->id }})" size="xs" color="primary">
                                         Setujui
                                     </x-filament::button>
+                                    <x-filament::input.wrapper>
+                                        <x-filament::input type="text" wire:model="returnRejectReasons.{{ $ret->id }}" maxlength="500" placeholder="Alasan penolakan" />
+                                    </x-filament::input.wrapper>
                                     <x-filament::button wire:click="rejectReturn({{ $ret->id }})" size="xs" color="danger">
                                         Tolak
                                     </x-filament::button>
@@ -256,12 +258,12 @@
                                 <div>
                                     <p class="font-semibold text-gray-900 dark:text-white om-tabular">
                                         {{ shopper_money_format((int) $refund->amount, (string) $refund->currency) }}
-                                        <span class="font-normal text-gray-500">· {{ $refund->method ?: 'manual' }} ({{ $refund->reference ?: '-' }})</span>
+                                        <span class="font-normal text-gray-500">· {{ in_array($refund->method, [null, '', 'manual_bank_transfer'], true) ? 'Transfer Bank Manual' : $refund->method }} ({{ $refund->reference ?: '-' }})</span>
                                     </p>
                                     <p class="mt-0.5 text-gray-600 dark:text-gray-300">{{ $refund->reason }}</p>
                                 </div>
                                 <x-filament::badge size="sm" :color="$refundStatus === 'refunded' ? 'success' : 'gray'">
-                                    {{ $refundStatus }}
+                                    {{ $refund->status instanceof \Shopper\Core\Contracts\HasLabel ? $refund->status->getLabel() : $refundStatus }}
                                 </x-filament::badge>
                             </div>
                         @endforeach

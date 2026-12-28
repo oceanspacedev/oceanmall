@@ -8,24 +8,24 @@ import { DefaultTheme, type Theme } from 'expo-router';
 export const THEME = {
   light: {
     background: 'hsl(0 0% 100%)',
-    foreground: 'hsl(0 0% 3.9%)',
+    foreground: 'hsl(221 39% 11%)',
     card: 'hsl(0 0% 100%)',
-    cardForeground: 'hsl(0 0% 3.9%)',
+    cardForeground: 'hsl(221 39% 11%)',
     popover: 'hsl(0 0% 100%)',
-    popoverForeground: 'hsl(0 0% 3.9%)',
+    popoverForeground: 'hsl(221 39% 11%)',
     primary: 'hsl(221 84% 23%)',
     primaryForeground: 'hsl(0 0% 100%)',
-    secondary: 'hsl(0 0% 96.1%)',
-    secondaryForeground: 'hsl(0 0% 9%)',
-    muted: 'hsl(0 0% 96.1%)',
-    mutedForeground: 'hsl(0 0% 45.1%)',
-    accent: 'hsl(220 20% 94%)',
+    secondary: 'hsl(220 16% 96%)',
+    secondaryForeground: 'hsl(221 39% 11%)',
+    muted: 'hsl(220 16% 96%)',
+    mutedForeground: 'hsl(220 9% 42%)',
+    accent: 'hsl(221 38% 95%)',
     accentForeground: 'hsl(221 84% 23%)',
-    destructive: 'hsl(350 84% 45%)',
-    border: 'hsl(0 0% 92.8%)',
-    input: 'hsl(0 0% 89.8%)',
+    destructive: 'hsl(345 83% 41%)',
+    border: 'hsl(220 14% 91%)',
+    input: 'hsl(220 13% 85%)',
     ring: 'hsl(221 84% 23%)',
-    radius: '0.5rem',
+    radius: '0.75rem',
     chart1: 'hsl(12 76% 61%)',
     chart2: 'hsl(173 58% 39%)',
     chart3: 'hsl(197 37% 24%)',
@@ -60,30 +60,30 @@ export const COLORS = {
   /** --om-navy-hover */
   navyHover: '#0c3388',
   /** --om-sale: badges and fills */
-  sale: '#eb193c',
-  /** --om-sale-text / --destructive: 12px error and price text on white (5.4:1) */
-  saleText: '#d31232',
+  sale: '#e11d48',
+  /** --om-sale-text / --destructive: error and price text on white (6.3:1) */
+  saleText: '#be123c',
   /** --om-surface: image placeholders, page background wells */
   surface: '#f3f4f6',
   /** --border */
-  border: '#ededed',
-  /** --muted-foreground (4.7:1 on white) */
-  mutedForeground: '#737373',
+  border: '#e5e7eb',
+  /** --muted-foreground (5.6:1 on white) */
+  mutedForeground: '#616875',
   /** Cool grey for secondary icons */
-  slate: '#64748b',
+  slate: '#616875',
   /** Input placeholder (3.25:1) */
   placeholder: '#8a8f98',
   /** --om-disabled */
   disabled: '#d8dbe4',
   white: '#ffffff',
   /** --om-star */
-  star: '#ffb300',
+  star: '#f5a300',
   /** --om-star-empty */
-  starEmpty: '#d9d9d9',
+  starEmpty: '#d9dce3',
   /** --om-warning (offline strip) */
-  warning: '#b0640c',
+  warning: '#b45309',
   /** --om-success (recovery strip) */
-  success: '#0c6a4c',
+  success: '#047857',
 } as const;
 
 /** Spread into an image/container style while the picture loads. */

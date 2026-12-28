@@ -56,8 +56,7 @@ final class XenditLifecycleTest extends TestCase
 
         Exceptions::fake();
         $this->xenditUnreachable[] = 'inv_x';
-        $other = $this->xenditOrder('inv_x');
-        $other->forceFill(['number' => 'ORD-1002'])->save();
+        $other = $this->xenditOrder('inv_x', number: 'ORD-1002');
         $this->assertSame(ReconcilesPayments::LOOKUP_FAILED, $driver->reconcilePayment($other));
     }
 

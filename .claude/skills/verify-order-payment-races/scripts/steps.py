@@ -20,16 +20,21 @@ ACTIONS = {
     "CancelTakesLock": "{a}: takes OrderPaymentLock and re-reads the order",
     "CancelReconciles": "{a}: CancelUnpaidKomerceOrder asks Komerce for the status of charge {snap}",
     "CancelReconcileLock": "{a}: its reconcile runs MarkOrderPaid for charge {snap}",
-    "CancelRemote": "{a}: cancels charge {snap} at Komerce",
     "CancelRefresh": "{a}: refreshes the order (still unpaid and open)",
     "CancelLocal": "{a}: CancelOrderWithProviders cancels the order under the row lock",
     "CancelFailsTxns": "{a}: marks the order's pending Komerce transactions failed",
     "CancelEnds": "{a}: done",
     "OrderCancelledListeners": "the OrderCancelled listeners run (coupon release, provider shipment cancel)",
+    "WithdrawalConfirmed": "Komerce confirms the cancel request; the parcel is saved cancelled",
+    "QueuedWithdrawal": "CancelShipmentBooking finds the parcel free, reads it again and asks Komerce (or finds nothing to withdraw)",
+    "TrackingAnswers": "Komerce answers a tracking sync: labeled",
+    "TrackingPersists": "the tracking sync saves that answer on the parcel",
+    "StaffRepeatCancel": "staff press cancel again on the cancelled order (OrderCancelled fires again)",
+    "ProviderWithdrawsOpenParcel": "the provider cancels the booked parcel while the order is open (webhook / tracking saves it cancelled)",
+    "WithdrawnParcelReturnsStock": "ReturnWithdrawnParcelStock locks the order and gives the withdrawn parcel's units back (or finds nothing to do)",
     "RetryStarts": "the customer presses \"pay again\": RetryOrderPayment finds the order open",
     "RetryRetrievesPrev": "the retry reads charge {prev} back from Komerce",
     "RetryReconcileLock": "the retry's reconcile runs MarkOrderPaid for charge {prev}",
-    "RetryCancelsPrev": "the retry cancels charge {prev} at Komerce",
     "RetryMarksFailed": "the retry marks pending transactions failed and refreshes the order",
     "RetryCreatesCharge": "the retry opens charge 2 at Komerce",
     "RetryPersists": "the retry saves charge 2 as the order's payment and shows it to the customer",
@@ -40,11 +45,11 @@ ACTIONS = {
     "FulfilStorePersists": "fulfilment saves the delivery order number",
     "FulfilPickupCheck": "fulfilment checks again before the pickup request",
     "FulfilPickup": "Komerce books the courier pickup",
-    "FulfilPickupPersists": "fulfilment saves the AWB and labels the parcel",
+    "FulfilPickupPersists": "fulfilment saves the AWB and labels the parcel, unless it was cancelled meanwhile",
 }
 
 SHOWN = ["status", "pay", "ref", "remote", "txn", "disputes", "acked", "paidEvents",
-         "stockReleases", "couponReleases", "parcel"]
+         "stockReleases", "couponReleases", "parcel", "ask", "withdrawals"]
 
 
 def _vars(block: str) -> dict[str, str]:
@@ -94,8 +99,6 @@ def explain(output: str) -> list[str]:
         )
         if name == "RetryPersists" and prev.get("ref") == cur.get("ref"):
             text = "the retry locks the order, finds it paid or closed and refuses to save charge 2 (PaymentRetryRefused)"
-        if name == "CancelRemote" and prev.get("remote") == cur.get("remote"):
-            text += " (nothing to cancel: QRISLY has no cancel call, or the charge is not pending)"
         changes = [f"{k}={cur[k]}" for k in SHOWN if k in cur and prev.get(k) != cur[k]]
         lines.append(f"{number - 1}. {text}" + (f"   [{'; '.join(changes)}]" if changes else ""))
         prev = cur

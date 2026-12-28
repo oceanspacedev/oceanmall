@@ -3,6 +3,7 @@ import { Text } from '@/components/ui/text';
 import { ToastHost } from '@/components/ui/toast';
 import { announce } from '@/lib/a11y';
 import { API_URL } from '@/lib/config';
+import { FONTS } from '@/lib/fonts';
 import { COLORS } from '@/lib/theme';
 import { CircleCheck, RefreshCw, WifiOff } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -51,6 +52,23 @@ export function isNetworkFailure(error: unknown): boolean {
   }
   const message = error instanceof Error ? error.message : String(error ?? '');
   return /network request failed|failed to fetch|load failed|network error|internet|offline|econnrefused|enotfound|socket/i.test(
+    message
+  );
+}
+
+/**
+ * True when a fetch rejection means the request never reached the server. expo/fetch (the global
+ * fetch since SDK 56) reports every native failure as "fetch failed: …"; React Native's own fetch
+ * says "Network request failed"; browsers say "Failed to fetch", "Load failed" (Safari) or
+ * "NetworkError when attempting to fetch resource." (Firefox). Anything else was thrown while the
+ * request was being built (a body fetch cannot encode, a file it cannot read): not "offline".
+ */
+export function isTransportFailure(error: unknown): boolean {
+  if (error instanceof NetworkError) {
+    return true;
+  }
+  const message = error instanceof Error ? error.message : '';
+  return /^fetch failed\b|network request failed|failed to fetch|load failed|networkerror/i.test(
     message
   );
 }
@@ -182,6 +200,54 @@ export function useNetwork(): { online: boolean; offline: boolean } {
   const [online, setOnline] = useState(reachable);
   useEffect(() => subscribeNetwork(setOnline), []);
   return useMemo(() => ({ online, offline: !online }), [online]);
+}
+
+/** The first request after a reconnect can still fail: a screen gets this many tries, not one. */
+const RELOADS_PER_RECONNECT = 3;
+const RELOAD_PAUSE_MS = 4000;
+const RELOAD_WINDOW_MS = 60_000;
+
+/**
+ * Loads a screen again once the connection is back when its load `failed`, so it does not keep
+ * "Kamu sedang offline" over a working network, also when the request fails only after the
+ * connection returned. A few tries in the first minute, then the buyer's "Coba lagi" is left.
+ *
+ * `reload` returns its promise (or clears the error when it starts): a try that began while the
+ * one before it still ran would throw that one's answer away.
+ */
+export function useReloadOnReconnect(failed: boolean, reload: () => void | Promise<unknown>): void {
+  const { offline } = useNetwork();
+  const [left, setLeft] = useState(offline ? RELOADS_PER_RECONNECT : 0);
+  const [running, setRunning] = useState(false);
+  const latest = useRef(reload);
+
+  useEffect(() => {
+    latest.current = reload;
+  });
+
+  useEffect(() => {
+    if (offline) {
+      setLeft(RELOADS_PER_RECONNECT);
+      return;
+    }
+    const id = setTimeout(() => setLeft(0), RELOAD_WINDOW_MS);
+    return () => clearTimeout(id);
+  }, [offline]);
+
+  useEffect(() => {
+    if (offline || running || !failed || left === 0) {
+      return;
+    }
+    const id = setTimeout(
+      () => {
+        setLeft(left - 1);
+        setRunning(true);
+        void Promise.resolve(latest.current()).finally(() => setRunning(false));
+      },
+      left === RELOADS_PER_RECONNECT ? 0 : RELOAD_PAUSE_MS
+    );
+    return () => clearTimeout(id);
+  }, [offline, running, failed, left]);
 }
 
 export function NetworkProvider({ children }: { children: ReactNode }) {
@@ -385,7 +451,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 12,
     lineHeight: 16,
-    fontWeight: '600',
+    fontFamily: FONTS.semibold,
     color: COLORS.white,
   },
   titleFill: {
@@ -408,7 +474,7 @@ const styles = StyleSheet.create({
   retryLabel: {
     fontSize: 11,
     lineHeight: 14,
-    fontWeight: '600',
+    fontFamily: FONTS.semibold,
     color: COLORS.white,
   },
   spinner: { transform: [{ scale: 0.62 }] },

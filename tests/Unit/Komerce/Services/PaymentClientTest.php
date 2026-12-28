@@ -10,6 +10,7 @@ use App\Integrations\Komerce\Support\KomerceCapabilities;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 final class PaymentClientTest extends TestCase
@@ -83,6 +84,25 @@ final class PaymentClientTest extends TestCase
                 && $request->url() === 'https://payment.example.invalid/user/api/v1/user/methods'
                 && $request->hasHeader('x-api-key', 'test-komerce-key');
         });
+    }
+
+    public function test_a_catalog_read_refused_by_the_gate_is_asked_again_by_the_next_page(): void
+    {
+        config()->set([
+            'provider-gate.max_waiting' => 1,
+            'komerce.payment_api_key' => 'test-komerce-key',
+            'komerce.payment_base_url' => 'https://payment.example.invalid/user',
+        ]);
+        Http::fake(['payment.example.invalid/*' => Http::response([
+            'meta' => ['code' => 200, 'status' => 'success'], 'data' => [['bank_code' => 'BCA']],
+        ])]);
+        Route::get('_methods', static fn () => rescue(static fn () => (new PaymentClient)->listMethods()['data'], 'refused', false))->name('methods');
+        $othersWait = Cache::lock('provider-gate:komerce.payment:1', 60);
+        $othersWait->get();
+
+        $this->get('_methods')->assertSeeText('refused');
+        $othersWait->release();
+        $this->get('_methods')->assertJsonPath('0.bank_code', 'BCA');
     }
 
     public function test_list_methods_does_not_retry_immediately_after_catalog_failure(): void

@@ -4,109 +4,78 @@ declare(strict_types=1);
 
 namespace App\Actions\Stock;
 
-use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Models\OrderShipment;
-use App\Models\OrderShipmentLine;
-use App\Shipping\ShipmentMetadata;
+use App\Shipping\ReservedUnits;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
-use Illuminate\Support\Collection;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Shopper\Core\Models\Order;
 
 final class ReleaseOrderShipmentStock
 {
     /**
-     * Gives reserved shipment lines back to their warehouses once (either for the
-     * whole order or for a subset of unshipped shipments in split-warehouse orders).
+     * Gives the units the parcels named hold back to the warehouses they were
+     * reserved in (ReservedUnits::heldBy()), once per parcel. Callers name
+     * only parcels whose goods are in the store: withdrawn before a courier
+     * collected them (ReturnWithdrawnParcelStock). The order records each
+     * parcel whose units went back, and once every parcel holding units is
+     * back, the order as a whole (stock_released_at; older releases wrote
+     * only that).
      *
-     * @param  iterable<int, OrderShipment>|null  $onlyShipments
+     * @param  iterable<int, OrderShipment>  $parcels
+     * @return list<int> the parcels whose units went back now
      */
-    public function handle(Order $order, ?iterable $onlyShipments = null): void
+    public function handle(Order $order, iterable $parcels): array
     {
         $metadata = self::metadata($order);
 
         if (self::releasedWholeOrder($metadata)) {
-            return;
+            return [];
         }
 
         $releasedIds = self::releasedShipmentIds($metadata);
+        $held = ReservedUnits::heldBy(OrderShipment::query()->where('order_id', $order->id)->with('lines')->get());
+        $releasedNow = [];
 
-        $allShipments = OrderShipment::query()
-            ->where('order_id', $order->id)
-            ->with('lines')
-            ->get();
+        foreach ($parcels as $parcel) {
+            $id = (int) $parcel->id;
 
-        $activeShipments = $allShipments->reject(
-            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
-                || ShipmentMetadata::isSupersededByReship($shipment, $allShipments),
-        )->values();
-
-        $effectiveAllShipments = $allShipments->reject(
-            static fn (OrderShipment $shipment): bool => self::isSupersededInOrder($shipment, $allShipments),
-        )->values();
-
-        if ($onlyShipments === null) {
-            // When active shipments exist, cancelled/superseded historical shipments were
-            // superseded and must never double-release or release stock held
-            // by an already-shipped (AWB-bearing) active shipment.
-            $targets = $activeShipments->isNotEmpty()
-                ? $activeShipments->reject(
-                    static fn (OrderShipment $shipment): bool => trim((string) ($shipment->awb ?: $shipment->tracking_number)) !== '',
-                )->values()
-                : $effectiveAllShipments;
-        } else {
-            $onlyIds = collect($onlyShipments)->pluck('id')->map(static fn ($id): int => (int) $id)->all();
-            $targets = ($activeShipments->isNotEmpty() ? $activeShipments : $effectiveAllShipments)
-                ->whereIn('id', $onlyIds)
-                ->values();
-        }
-
-        if ($targets->isEmpty() && $activeShipments->isNotEmpty()) {
-            return;
-        }
-
-        foreach ($targets as $shipment) {
-            if (in_array((int) $shipment->id, $releasedIds, true)) {
+            if (! isset($held[$id]) || in_array($id, $releasedIds, true)) {
                 continue;
             }
 
-            foreach ($shipment->lines as $line) {
-                $this->releaseLine($shipment, $line, $order);
+            foreach ($held[$id] as $inventoryId => $products) {
+                foreach ($products as $product => $units) {
+                    $this->release($inventoryId, $product, $units, $order);
+                }
             }
 
-            $releasedIds[] = (int) $shipment->id;
+            $releasedIds[] = $releasedNow[] = $id;
+        }
+
+        if ($releasedNow === []) {
+            return [];
         }
 
         // Merge into the existing metadata (address snapshot, payment refs):
         // Shopper's Order does not cast it, so it is stored as JSON text.
-        $metadata['released_shipment_ids'] = array_values(array_unique($releasedIds));
+        $metadata['released_shipment_ids'] = $releasedIds;
 
-        $expectedScope = $activeShipments->isNotEmpty() ? $activeShipments : $effectiveAllShipments;
-        if (($onlyShipments === null && $targets->count() === $expectedScope->count()) || count($metadata['released_shipment_ids']) >= $expectedScope->count()) {
+        if (array_diff(array_keys($held), $releasedIds) === []) {
             $metadata['stock_released_at'] = now()->toIso8601String();
         }
 
         $order->forceFill(['metadata' => json_encode($metadata, JSON_THROW_ON_ERROR)])->save();
+
+        return $releasedNow;
     }
 
-    /**
-     * When every shipment on an order is already cancelled, exclude origins whose
-     * same-order replacement exists in $allShipments so stock is released once on
-     * the replacement rather than double-released across origin + replacement.
-     *
-     * @param  Collection<int, OrderShipment>  $allShipments
-     */
-    private static function isSupersededInOrder(OrderShipment $shipment, Collection $allShipments): bool
+    /** Whether a parcel's lines already went back to its warehouse. */
+    public static function released(Order $order, OrderShipment $shipment): bool
     {
-        if (ShipmentMetadata::isSupersededByReship($shipment, $allShipments)) {
-            return true;
-        }
+        $metadata = self::metadata($order);
 
-        $replacementId = data_get($shipment->metadata, ShipmentMetadata::RESHIPPED_TO_SHIPMENT_ID);
-
-        return is_numeric($replacementId)
-            && (int) $replacementId !== (int) $shipment->id
-            && $allShipments->contains(static fn (OrderShipment $candidate): bool => (int) $candidate->id === (int) $replacementId);
+        return self::releasedWholeOrder($metadata) || in_array((int) $shipment->id, self::releasedShipmentIds($metadata), true);
     }
 
     /**
@@ -144,50 +113,31 @@ final class ReleaseOrderShipmentStock
         return is_array($metadata) ? $metadata : [];
     }
 
-    private function releaseLine(OrderShipment $shipment, OrderShipmentLine $line, Order $order): void
+    /** @param  string  $product  "type:id" */
+    private function release(int $inventoryId, string $product, int $units, Order $order): void
     {
-        $purchasable = $this->resolvePurchasable($line);
+        [$type, $id] = explode(':', $product);
+        $class = Relation::getMorphedModel($type) ?? $type;
+
+        if ($inventoryId <= 0 || ! class_exists($class)) {
+            return;
+        }
+
+        /** @var Model|null $purchasable also one deleted meanwhile, which staff may restore */
+        $purchasable = $class::query()->withoutGlobalScope(SoftDeletingScope::class)->find((int) $id);
 
         if ($purchasable === null || ! method_exists($purchasable, 'mutateStock')) {
             return;
         }
 
-        $inventoryId = (int) $shipment->inventory_id;
-        $qty = (int) $line->qty;
-
-        if ($inventoryId <= 0 || $qty <= 0) {
-            return;
-        }
-
         $purchasable->mutateStock(
             $inventoryId,
-            $qty,
+            $units,
             0,
             'payment_expired',
             'Release stock after unpaid order expired or was cancelled',
             null,
             $order,
         );
-    }
-
-    private function resolvePurchasable(OrderShipmentLine $line): ?Model
-    {
-        $type = (string) $line->purchasable_type;
-        $id = (int) $line->purchasable_id;
-
-        if ($type === '' || $id <= 0) {
-            return null;
-        }
-
-        $class = Relation::getMorphedModel($type) ?? $type;
-
-        if (! is_string($class) || ! class_exists($class)) {
-            return null;
-        }
-
-        /** @var Model|null $model */
-        $model = $class::query()->find($id);
-
-        return $model;
     }
 }

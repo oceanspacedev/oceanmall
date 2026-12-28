@@ -62,7 +62,7 @@ export function PaymentPanel({
 
   if (!payment) {
     return (
-      <Text className="text-[13px] text-muted-foreground">
+      <Text className="text-sm text-muted-foreground">
         {canRetry
           ? 'Instruksi pembayaran belum tersedia. Tekan "Buat pembayaran baru".'
           : 'Instruksi pembayaran tidak tersedia untuk pesanan ini.'}
@@ -125,9 +125,9 @@ export function PaymentPanel({
     return (
       <View
         accessibilityRole="alert"
-        className="flex-row items-center gap-2 rounded-lg bg-om-sale-soft px-3 py-2.5">
-        <Icon as={Clock} size={16} strokeWidth={1.5} className="text-om-sale" />
-        <Text className="flex-1 text-[12px] leading-4 text-om-sale-text">
+        className="flex-row items-center gap-2 rounded-md bg-om-sale-soft px-3 py-3">
+        <Icon as={Clock} size={16} className="text-om-sale" />
+        <Text className="flex-1 text-xs text-om-sale-text">
           {expiredPaymentMessage(canRetry, 'panel')}
         </Text>
       </View>
@@ -137,22 +137,12 @@ export function PaymentPanel({
   return (
     <View>
       {countdown && !compact ? (
-        <View
-          className={cn(
-            'mb-4 rounded-lg px-3 py-2.5',
-            countdown.urgent ? 'bg-om-sale-soft' : 'bg-om-surface'
-          )}>
-          <View className="flex-row items-center gap-2">
-            <Icon
-              as={Clock}
-              size={16}
-              strokeWidth={1.5}
-              className={countdown.urgent ? 'text-om-sale-text' : 'text-muted-foreground'}
-            />
+        <View className="mb-4 border-b border-border pb-4">
+          <View className="flex-row items-center gap-3">
             <Text
               className={cn(
-                'flex-1 text-[12px] font-medium',
-                countdown.urgent ? 'text-om-sale-text' : 'text-muted-foreground'
+                'flex-1 text-sm',
+                countdown.urgent ? 'text-om-sale-text' : 'text-foreground'
               )}>
               Bayar dalam
             </Text>
@@ -161,7 +151,7 @@ export function PaymentPanel({
           {payment.expiry_date ? (
             <Text
               className={cn(
-                'mt-1 text-[12px]',
+                'mt-1 text-xs',
                 countdown.urgent ? 'text-om-sale-text' : 'text-muted-foreground'
               )}>
               Batas bayar {formatDateTime(payment.expiry_date)}
@@ -170,17 +160,17 @@ export function PaymentPanel({
         </View>
       ) : null}
 
-      <Text className="text-[12px] text-muted-foreground">
+      <Text className="font-medium text-sm text-foreground">
         {payment.bank_code ? `Bank ${payment.bank_code} · ` : ''}
         {paymentTypeLabel(payment.payment_type)}
       </Text>
 
       {va !== '' ? (
-        <View className="mt-2 rounded-lg border border-border bg-om-surface p-4">
+        <View className="mt-3">
           {/* The copy button sits on the label row so the number gets the full width, and the
               number shrinks instead of wrapping mid-digit (360dp phones, larger font sizes). */}
-          <View className="flex-row items-center justify-between gap-2">
-            <Text className="flex-1 text-[12px] text-muted-foreground">Nomor virtual account</Text>
+          <View className="flex-row items-center justify-between gap-3">
+            <Text className="flex-1 text-xs text-muted-foreground">Nomor virtual account</Text>
             <CopyButton value={va} label="Salin nomor" />
           </View>
           <Text
@@ -190,32 +180,33 @@ export function PaymentPanel({
             minimumFontScale={0.7}
             maxFontSizeMultiplier={1.3}
             style={{ fontVariant: ['tabular-nums'] }}
-            className="mt-1.5 text-[20px] font-semibold tracking-wide text-foreground">
+            className="mt-1 font-semibold text-xl tracking-wide text-foreground">
             {va}
           </Text>
         </View>
       ) : null}
 
       {payment.amount && !compact && qris === '' ? (
-        <View className="mt-3 flex-row items-center justify-between rounded-lg border border-border bg-om-surface p-4">
-          <View>
-            <Text className="text-[12px] text-muted-foreground">Total pembayaran</Text>
-            <Text
-              style={{ fontVariant: ['tabular-nums'] }}
-              className="mt-0.5 text-[18px] font-semibold text-om-navy">
-              {formatMoney(payment.amount, currency)}
-            </Text>
+        <View className="mt-4">
+          <View className="flex-row items-center justify-between gap-3">
+            <Text className="flex-1 text-xs text-muted-foreground">Total pembayaran</Text>
+            <CopyButton value={String(payment.amount)} label="Salin nominal" />
           </View>
-          <CopyButton value={String(payment.amount)} label="Salin nominal" />
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+            style={{ fontVariant: ['tabular-nums'] }}
+            className="mt-1 font-semibold text-xl text-om-navy">
+            {formatMoney(payment.amount, currency)}
+          </Text>
         </View>
       ) : null}
 
       {qris !== '' ? (
-        <View className="mt-3 items-center rounded-lg border border-border bg-om-surface p-4">
+        <View className="mt-3 items-center">
           {merchant ? (
-            <Text className="mb-3 text-center text-[14px] font-semibold text-foreground">
-              {merchant}
-            </Text>
+            <Text className="mb-3 text-center font-medium text-sm text-foreground">{merchant}</Text>
           ) : null}
           <View
             accessible
@@ -235,45 +226,45 @@ export function PaymentPanel({
           {payment.amount && !compact ? (
             <Text
               style={{ fontVariant: ['tabular-nums'] }}
-              className="mt-3 text-[18px] font-semibold text-om-navy">
+              className="mt-3 font-semibold text-xl text-om-navy">
               {formatMoney(payment.amount, currency)}
             </Text>
           ) : null}
-          <Text className="mt-3 text-center text-[12px] leading-4 text-muted-foreground">
+          <Text className="mt-3 text-center text-xs text-muted-foreground">
             Scan QRIS dari aplikasi m-banking atau e-wallet kamu.
           </Text>
           {Platform.OS !== 'web' ? (
             <Button
               variant="outline"
               loading={savingQr}
-              className="mt-3 min-h-11 rounded-lg border-om-navy"
+              className="mt-3 border-om-navy"
               onPress={() => void saveQr()}>
-              <Icon as={Download} size={16} strokeWidth={1.5} className="text-om-navy" />
-              <Text className="font-semibold text-om-navy">Simpan QRIS</Text>
+              <Icon as={Download} size={16} className="text-om-navy" />
+              <Text className="font-medium text-om-navy">Simpan QRIS</Text>
             </Button>
           ) : null}
         </View>
       ) : null}
 
       {!compact && guides.length > 0 ? (
-        <View className="mt-4 border-t border-dashed border-border pt-4">
-          <Text role="heading" aria-level={3} className="text-[13px] font-semibold">
+        <View className="mt-4 border-t border-border pt-4">
+          <Text role="heading" aria-level={3} className="font-medium text-sm">
             Cara bayar
           </Text>
           <Accordion type="single" collapsible defaultValue={guides[0].title} className="mt-1">
             {guides.map((guide) => (
               <AccordionItem key={guide.title} value={guide.title}>
                 <AccordionTrigger>
-                  <Text className="flex-1 text-[13px] font-semibold">{guide.title}</Text>
+                  <Text className="flex-1 font-medium text-sm">{guide.title}</Text>
                 </AccordionTrigger>
                 <AccordionContent>
                   <View className="gap-2">
                     {guide.steps.map((step, index) => (
                       <View key={index} className="flex-row gap-2">
-                        <Text className="w-5 text-[12px] leading-5 text-muted-foreground">
+                        <Text className="w-5 text-xs leading-5 text-muted-foreground">
                           {index + 1}.
                         </Text>
-                        <Text className="flex-1 text-[13px] leading-5 text-foreground">{step}</Text>
+                        <Text className="flex-1 text-sm text-foreground">{step}</Text>
                       </View>
                     ))}
                   </View>
@@ -281,7 +272,7 @@ export function PaymentPanel({
               </AccordionItem>
             ))}
           </Accordion>
-          <Text className="mt-2 text-[12px] leading-4 text-muted-foreground">
+          <Text className="mt-2 text-xs text-muted-foreground">
             Status pesanan diperbarui otomatis setelah kamu membayar.
           </Text>
         </View>
@@ -291,10 +282,10 @@ export function PaymentPanel({
         <Button
           variant="outline"
           loading={opening}
-          className="mt-3 min-h-11 rounded-lg border-om-navy"
+          className="mt-3 border-om-navy"
           onPress={() => void openPage()}>
-          <Icon as={ExternalLink} size={16} strokeWidth={1.5} className="text-om-navy" />
-          <Text className="font-semibold text-om-navy">Buka halaman bayar</Text>
+          <Icon as={ExternalLink} size={16} className="text-om-navy" />
+          <Text className="font-medium text-om-navy">Buka halaman bayar</Text>
         </Button>
       ) : null}
     </View>

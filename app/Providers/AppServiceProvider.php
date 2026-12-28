@@ -21,12 +21,17 @@ use App\Listeners\FulfillShipmentsOnOrderPaid;
 use App\Listeners\RecordOrderPaidFinancials;
 use App\Listeners\ReleaseDiscountOnOrderCancelled;
 use App\Listeners\SendOrderPaidNotification;
+use App\Livewire\Shopper\Forms\MoneyInput;
+use App\Livewire\Shopper\Pages\CustomerIndex as ShopperCustomerIndexPage;
+use App\Livewire\Shopper\Pages\CustomerShow as ShopperCustomerShowPage;
 use App\Livewire\Shopper\Pages\Dashboard as ShopperDashboardPage;
+use App\Livewire\Shopper\Pages\DiscountIndex as ShopperDiscountIndexPage;
 use App\Livewire\Shopper\Pages\OrderDetail;
 use App\Livewire\Shopper\Pages\OrderIndex as ShopperOrderIndexPage;
 use App\Livewire\Shopper\Pages\OrderShipments;
 use App\Livewire\Shopper\Pages\Settings\Carriers as ShopperCarriersPage;
 use App\Livewire\Shopper\Pages\Settings\General as ShopperGeneralSettingsPage;
+use App\Livewire\Shopper\Pages\Settings\Locations as ShopperLocationsPage;
 use App\Livewire\Shopper\Pages\Settings\PaymentMethods as ShopperPaymentMethodsPage;
 use App\Livewire\Shopper\Pages\Settings\TeamIndex as ShopperTeamIndexPage;
 use App\Livewire\Shopper\Pages\Settings\TeamRoles as ShopperTeamRolesPage;
@@ -59,7 +64,9 @@ use App\Support\CheckoutAllocationContext;
 use App\Support\CustomerCart;
 use App\Support\LegalContent;
 use App\Support\PaymentLogos;
+use App\Support\ProviderAnswers;
 use App\Support\ProviderQuotaRegistry;
+use App\Support\RequestText;
 use App\Support\StorageDisk;
 use App\Support\StoreSettings;
 use Aws\CommandInterface;
@@ -75,6 +82,7 @@ use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Filesystem\FilesystemManager;
 use Illuminate\Foundation\Application;
+use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\StartSession as LaravelStartSession;
 use Illuminate\Session\SessionManager;
@@ -85,7 +93,9 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Pluralizer;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
@@ -93,6 +103,7 @@ use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 use Shopper\Cart\Models\Cart;
+use Shopper\Components\Form\MoneyInput as ShopperMoneyInput;
 use Shopper\Contracts\LoginResponse as ShopperLoginResponse;
 use Shopper\Core\Contracts\StockAllocator;
 use Shopper\Core\Events\Orders\OrderCancelled;
@@ -107,6 +118,7 @@ use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
 use Shopper\Core\Models\OrderShipping;
 use Shopper\Core\Models\PaymentMethod;
+use Shopper\Core\Models\Price as ShopperPrice;
 use Shopper\Core\Models\Setting;
 use Shopper\Core\Models\TaxZone;
 use Shopper\Http\Middleware\Authenticate as ShopperAuthenticate;
@@ -128,6 +140,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(StoreSettings::class);
         $this->app->scoped(CatalogCache::class);
         $this->app->scoped(LegalContent::class);
+        $this->app->scoped(ProviderAnswers::class);
         $this->app->scoped(GetCountriesByZone::class);
         $this->app->singleton(ProviderQuotaRegistry::class);
         $this->app->bind(StockAllocator::class, AllocationPlanStockAllocator::class);
@@ -142,6 +155,10 @@ class AppServiceProvider extends ServiceProvider
         ));
 
         $this->registerShopperAddons();
+
+        // Filament builds fields through the container: every price field of the
+        // panel reads and masks rupiah without decimals (App\Livewire\Shopper\Forms\MoneyInput).
+        $this->app->bind(ShopperMoneyInput::class, MoneyInput::class);
 
         // Order *pages* are routed straight from config('shopper.components.order.pages.*')
         // and Shopper loads its routes before addons boot, so these overrides cannot live
@@ -180,6 +197,10 @@ class AppServiceProvider extends ServiceProvider
                 ShopperCarriersPage::class,
             );
             config()->set(
+                'shopper.components.setting.pages.location-index',
+                ShopperLocationsPage::class,
+            );
+            config()->set(
                 'shopper.components.setting.pages.general',
                 ShopperGeneralSettingsPage::class,
             );
@@ -190,6 +211,18 @@ class AppServiceProvider extends ServiceProvider
             config()->set(
                 'shopper.components.dashboard.pages.dashboard',
                 ShopperDashboardPage::class,
+            );
+            config()->set(
+                'shopper.components.discount.pages.discount-index',
+                ShopperDiscountIndexPage::class,
+            );
+            config()->set(
+                'shopper.components.customer.pages.customer-index',
+                ShopperCustomerIndexPage::class,
+            );
+            config()->set(
+                'shopper.components.customer.pages.customer-show',
+                ShopperCustomerShowPage::class,
             );
         });
     }
@@ -202,6 +235,13 @@ class AppServiceProvider extends ServiceProvider
         OrderShipment::observe(OrderShipmentObserver::class);
         Inventory::observe(InventoryObserver::class);
         OrderShipping::observe(ShopperOrderShippingObserver::class);
+
+        // The code of the order's storefront links (account/orders/{order:public_id}).
+        Order::creating(static function (Order $order): void {
+            if (blank($order->public_id)) {
+                $order->public_id = (string) Str::uuid();
+            }
+        });
 
         Order::resolveRelationUsing('refunds', static fn (Order $order) => $order->hasMany(OrderRefund::class, 'order_id'));
         Order::resolveRelationUsing('returnRequests', static fn (Order $order) => $order->hasMany(OrderReturnRequest::class, 'order_id'));
@@ -218,6 +258,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureShopperStaffLogin();
         $this->configureOrderEvents();
         $this->configurePaymentDrivers();
+        $this->configureErrorReports();
 
         if (class_exists(Livewire::class)) {
             Livewire::addPersistentMiddleware([
@@ -232,6 +273,16 @@ class AppServiceProvider extends ServiceProvider
      * contract (AppPaymentContractsConfirmsBeforeOrder). App providers boot
      * after package providers, so this replaces the shopper/stripe creator.
      */
+    /** A provider's refusal quotes the buyer: ErrorReport cuts what was answered. */
+    protected function configureErrorReports(): void
+    {
+        if (config('sentry.dsn')) {
+            Event::listen(static function (ResponseReceived $event): void {
+                app(ProviderAnswers::class)->remember($event->response);
+            });
+        }
+    }
+
     protected function configurePaymentDrivers(): void
     {
         if (! class_exists(StripeDriver::class)) {
@@ -386,6 +437,12 @@ class AppServiceProvider extends ServiceProvider
                 ->uncompromised()
             : null,
         );
+
+        // Shopper's team page pluralises the translated word with English rules
+        // ("0 akuns"); Indonesian nouns do not take a plural ending.
+        if (! in_array('akun', Pluralizer::$uncountable, true)) {
+            Pluralizer::$uncountable[] = 'akun';
+        }
     }
 
     /**
@@ -455,10 +512,13 @@ class AppServiceProvider extends ServiceProvider
         Setting::saved($flushSetting);
         Setting::deleted($flushSetting);
 
+        // Once committed: a visitor who reads while staff's transaction is still
+        // open would store the old rows under the new version.
         $bumpCatalog = static function (): void {
-            CatalogCache::bump(CatalogCache::CATALOG);
+            DB::afterCommit(static fn () => CatalogCache::bump(CatalogCache::CATALOG));
         };
-        foreach ([Product::class, ProductVariant::class, Price::class, Category::class, Brand::class, Collection::class, Channel::class] as $model) {
+        // Cpanel's price form saves Shopper's Price; model events follow the exact class.
+        foreach ([Product::class, ProductVariant::class, Price::class, ShopperPrice::class, Category::class, Brand::class, Collection::class, Channel::class] as $model) {
             $model::saved($bumpCatalog);
             $model::deleted($bumpCatalog);
         }
@@ -525,7 +585,7 @@ class AppServiceProvider extends ServiceProvider
         // Guard both per-IP and per-account email so distributed credential stuffing
         // against a single email cannot bypass the IP counter.
         RateLimiter::for('mobile-login', static function (Request $request) use ($byIp): array {
-            $email = mb_strtolower(trim((string) $request->input('email', '')));
+            $email = User::normalizeEmail(RequestText::of($request, 'email'));
             $buckets = [Limit::perMinute(10)->by('ip:'.$byIp($request))];
             if ($email !== '') {
                 $buckets[] = Limit::perMinute(10)->by('email:'.$email);

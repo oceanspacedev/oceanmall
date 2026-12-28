@@ -14,12 +14,14 @@ use App\Models\OrderShipmentLine;
 use App\Models\User;
 use App\Shipping\AddressDestination;
 use App\Shipping\SelectedRate;
+use App\Shipping\ShipmentFulfillment;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use App\Support\ShipmentItemValue;
 use App\Support\StockLock;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -34,10 +36,29 @@ final class OverrideAllocation
 {
     /**
      * @param  list<array<string, mixed>>  $moves
+     * @param  list<string>  $notBooked  the unanswered bookings (ShipmentMetadata::unansweredBooking()) staff did
+     *                                   not find on the provider's dashboard: what stays in those parcels may be
+     *                                   booked again
      */
-    public function handle(Order $order, array $moves, ?User $actor = null, ?string $reason = null): AllocationPlan
+    public function handle(Order $order, array $moves, ?User $actor = null, ?string $reason = null, array $notBooked = []): AllocationPlan
     {
-        return DB::transaction(function () use ($order, $moves, $actor, $reason): AllocationPlan {
+        $parcels = OrderShipment::query()->where('order_id', $order->id)->orderBy('id')->pluck('id')->map(intval(...))->all();
+
+        // A provider answering a booking has nowhere to record it once the
+        // move emptied, and deleted, the parcel it was asked for.
+        return ShipmentFulfillment::whileIdle($parcels, fn (): AllocationPlan => $this->move($order, $moves, $actor, $reason, $notBooked))
+            ?? throw ValidationException::withMessages([
+                'shipment' => __('Paket pesanan ini sedang didaftarkan ke layanan pengiriman. Coba lagi sebentar lagi.'),
+            ]);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $moves
+     * @param  list<string>  $notBooked
+     */
+    private function move(Order $order, array $moves, ?User $actor, ?string $reason, array $notBooked): AllocationPlan
+    {
+        return DB::transaction(function () use ($order, $moves, $actor, $reason, $notBooked): AllocationPlan {
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
             $this->ensureOrderCanBeOverridden($order);
             $order->loadMissing('shippingAddress');
@@ -46,7 +67,7 @@ final class OverrideAllocation
             $sourceShipmentIds = $this->sourceShipmentIds($normalizedMoves);
             $affectedShipmentIds = $this->affectedShipmentIds($order, $normalizedMoves);
 
-            $this->ensureShipmentsCanBeChanged($affectedShipmentIds, $sourceShipmentIds);
+            $this->ensureShipmentsCanBeChanged($affectedShipmentIds, $sourceShipmentIds, $notBooked);
             // Every moved row at once, in the store's stock lock order, before
             // any stock is read: an order of the same goods waits at the
             // first one holding none (StockLock).
@@ -62,9 +83,9 @@ final class OverrideAllocation
             }
 
             $this->deleteEmptyShipments($order);
-            $this->recalculateRates($order, array_values(array_unique($affectedShipmentIds)));
-            $this->updateOrderShippingTotal($order, $oldShippingTotal);
-            $this->writeAuditLogs($order, $normalizedMoves, $actor, $cleanReason);
+            $couriers = $this->recalculateRates($order, array_values(array_unique($affectedShipmentIds)));
+            $priceDelta = $this->updateOrderShippingTotal($order, $oldShippingTotal);
+            $this->writeAuditLogs($order, $normalizedMoves, $actor, $cleanReason, $priceDelta, $couriers);
 
             return $this->allocationPlan($order);
         });
@@ -218,8 +239,9 @@ final class OverrideAllocation
     /**
      * @param  list<int>  $shipmentIds
      * @param  list<int>  $sourceShipmentIds
+     * @param  list<string>  $notBooked
      */
-    private function ensureShipmentsCanBeChanged(array $shipmentIds, array $sourceShipmentIds = []): void
+    private function ensureShipmentsCanBeChanged(array $shipmentIds, array $sourceShipmentIds, array $notBooked): void
     {
         $shipments = OrderShipment::query()
             ->whereIn('id', $shipmentIds)
@@ -255,6 +277,21 @@ final class OverrideAllocation
                     'shipment' => __('Gudang tidak bisa dipindah setelah paket didaftarkan ke layanan pengiriman. Request pickup atau cetak resi dari gudang yang sudah terdaftar.'),
                 ]);
             }
+
+            $unanswered = ShipmentMetadata::unansweredBooking($shipment);
+
+            if ($unanswered === null) {
+                continue;
+            }
+
+            // Moved, it would be booked again next to a booking that may exist.
+            if (! in_array($unanswered, $notBooked, true)) {
+                throw ValidationException::withMessages([
+                    'shipment' => __('Layanan pengiriman tidak memberi jawaban pasti saat paket ini didaftarkan, jadi paketnya mungkin sudah terdaftar. Cek dasbor penyedia dulu, lalu centang bahwa paketnya tidak ada di sana.'),
+                ]);
+            }
+
+            $shipment->forceFill(['metadata' => Arr::except((array) $shipment->metadata, ShipmentMetadata::BOOKING_UNANSWERED_AT)])->save();
         }
     }
 
@@ -417,11 +454,18 @@ final class OverrideAllocation
         if ($targetShipment instanceof OrderShipment) {
             $targetShipment = OrderShipment::query()->lockForUpdate()->findOrFail($targetShipment->id);
         } else {
+            // The courier the buyer picked for these goods: re-quoting keeps it
+            // when the new warehouse offers it (selectRate()).
+            $source = $sourceLine->shipment;
             $targetShipment = OrderShipment::query()->create([
                 'order_id' => $order->id,
                 'inventory_id' => $move['to_inventory_id'],
                 'currency_code' => $order->currency_code,
                 'status' => NormalizeShipmentStatus::PENDING,
+                'carrier_code' => $source?->carrier_code,
+                'carrier_name' => $source?->carrier_name,
+                'service_code' => $source?->service_code,
+                'service_name' => $source?->service_name,
             ]);
         }
 
@@ -463,11 +507,13 @@ final class OverrideAllocation
 
     /**
      * @param  list<int>  $shipmentIds
+     * @return list<string> each parcel whose courier the new quote replaced, as staff read it
      */
-    private function recalculateRates(Order $order, array $shipmentIds): void
+    private function recalculateRates(Order $order, array $shipmentIds): array
     {
+        $replaced = [];
         $shipments = OrderShipment::query()
-            ->with('lines')
+            ->with(['lines', 'inventory'])
             ->where('order_id', $order->id)
             ->whereIn('id', $shipmentIds)
             ->get();
@@ -495,6 +541,9 @@ final class OverrideAllocation
             }
 
             $existingMetadata = is_array($shipment->metadata) ? $shipment->metadata : [];
+            $before = filled($shipment->carrier_code) && ! $this->matchesPreviousRate($rate, $shipment)
+                ? $this->courierName($shipment->carrier_name ?: $shipment->carrier_code, $shipment->service_name ?: $shipment->service_code)
+                : null;
 
             $shipment->update([
                 'driver' => $this->rateString($rate, 'driver') ?? $shipment->driver,
@@ -507,7 +556,19 @@ final class OverrideAllocation
                 'currency_code' => $this->rateString($rate, 'currency_code') ?? $this->rateString($rate, 'currency') ?? $order->currency_code,
                 'metadata' => array_merge($existingMetadata, ['rate' => $rate]),
             ]);
+
+            $after = $this->courierName($shipment->carrier_name ?: $shipment->carrier_code, $shipment->service_name ?: $shipment->service_code);
+            if ($before !== null && $before !== $after) {
+                $replaced[] = sprintf('Paket %s dikirim dengan %s, bukan %s', $shipment->inventory?->name ?? 'gudang #'.$shipment->inventory_id, $after, $before);
+            }
         }
+
+        return $replaced;
+    }
+
+    private function courierName(?string $carrier, ?string $service): string
+    {
+        return trim(($carrier ?? '').' '.($service ?? ''));
     }
 
     /**
@@ -687,7 +748,7 @@ final class OverrideAllocation
             ->sum(static fn (OrderShipment $shipment): int => ShipmentMetadata::effectiveCost($shipment, $allShipments));
     }
 
-    private function updateOrderShippingTotal(Order $order, int $oldShippingTotal): void
+    private function updateOrderShippingTotal(Order $order, int $oldShippingTotal): int
     {
         $newShippingTotal = $this->shipmentTotal($order);
 
@@ -708,12 +769,17 @@ final class OverrideAllocation
                 ])->save();
             }
 
-            return;
+            return 0;
         }
 
+        $oldPrice = (int) $order->price_amount;
+        $newPrice = max(0, $oldPrice - $oldShippingTotal + $newShippingTotal);
+
         $order->update([
-            'price_amount' => max(0, (int) $order->price_amount - $oldShippingTotal + $newShippingTotal),
+            'price_amount' => $newPrice,
         ]);
+
+        return $newPrice - $oldPrice;
     }
 
     private function isFinanciallyFrozen(Order $order): bool
@@ -735,10 +801,11 @@ final class OverrideAllocation
 
     /**
      * @param  list<array{shipment_line_id: int, purchasable_type: string, purchasable_id: int, qty: int, from_inventory_id: int, to_inventory_id: int}>  $moves
+     * @param  list<string>  $couriers  parcels whose courier was replaced (AllocationOverrideLog::courierChanges())
      */
-    private function writeAuditLogs(Order $order, array $moves, ?User $actor, ?string $reason = null): void
+    private function writeAuditLogs(Order $order, array $moves, ?User $actor, ?string $reason = null, int $priceDelta = 0, array $couriers = []): void
     {
-        foreach ($moves as $move) {
+        foreach (array_values($moves) as $index => $move) {
             DB::table('allocation_override_logs')->insert([
                 'order_id' => $order->id,
                 'user_id' => $actor?->id,
@@ -747,6 +814,8 @@ final class OverrideAllocation
                 'payload' => json_encode(array_filter([
                     'move' => $move,
                     'reason' => $reason,
+                    'price_delta' => $index === 0 ? $priceDelta : 0,
+                    'couriers' => $index === 0 && $couriers !== [] ? $couriers : null,
                 ], static fn (mixed $v): bool => $v !== null), JSON_THROW_ON_ERROR),
                 'created_at' => now(),
             ]);

@@ -120,11 +120,12 @@ Konfigurasi production (500+ CCU & multi-node stateless) menggunakan:
 - **Laravel Octane (FrankenPHP)** di port `8087` (`npm run start`) di belakang Nginx reverse proxy (`TRUSTED_PROXIES`).
 - **PostgreSQL 17+** atau **MySQL 8.4+ / 9.x (InnoDB)** — MySQL otomatis terkunci pada `READ COMMITTED` dengan tabel lock `cart_owner_locks`.
 - **Redis** untuk `SESSION_DRIVER`, `CACHE_STORE`, `QUEUE_CONNECTION`, dan `APP_MAINTENANCE_DRIVER=cache`.
-- **S3 / Cloudflare R2 / MinIO** (`FILESYSTEM_DISK=s3` + opsional `AWS_PRIVATE_BUCKET`), diverifikasi via `php artisan storage:check --write`.
+- **S3 / Cloudflare R2 / MinIO** (`FILESYSTEM_DISK=s3` + `AWS_PRIVATE_BUCKET` yang terpisah), diverifikasi via `php artisan storage:check --write`.
 - **Queue worker & Cron scheduler wajib berjalan** di semua instalasi (untuk email verifikasi akun, notifikasi pesanan, fulfillment resi, expire unpaid, prune cart, dan sync CSA):
   - `php artisan queue:work`
   - `* * * * * php artisan schedule:run`
 - **Seed production:** `ADMIN_EMAIL=... ADMIN_PASSWORD=... php artisan db:seed --force` (hanya membuat katalog + 1 admin; data demo otomatis ditolak).
+- **Staging / host bersama:** akun demo berkata sandi bawaan hanya dibuat bila `APP_URL` host lokal; di host lain admin dibuat dari `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Cek host yang sudah terlanjur di-seed dengan `php artisan accounts:demo-passwords` ([detail](docs/deployment.md#staging-dan-host-bersama-lain-di-luar-production)).
 
 Panduan lengkap konfigurasi `.env`, database, object storage, jadwal Artisan, dan catatan upgrade historis tersedia di **[`docs/deployment.md`](docs/deployment.md)**.
 

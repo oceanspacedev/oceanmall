@@ -4,7 +4,7 @@ import { cva } from 'class-variance-authority';
 export { default as Badge } from './Badge.vue';
 
 export const badgeVariants = cva(
-    'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3',
+    'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-sm border px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3',
     {
         variants: {
             variant: {
@@ -16,12 +16,14 @@ export const badgeVariants = cva(
                     'border-transparent bg-destructive text-white focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40 [a&]:hover:bg-destructive/90',
                 outline:
                     'text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
-                sale: 'rounded-md border-transparent bg-[var(--om-sale)] text-white',
+                sale: 'border-transparent bg-om-sale px-1.5 text-white tabular-nums',
+                info: 'border-transparent bg-om-navy-soft text-om-navy',
+                danger: 'border-transparent bg-om-sale-soft text-om-sale-text',
                 success:
-                    'border-transparent bg-[var(--om-success-soft)] text-[var(--om-success)]',
+                    'border-transparent bg-om-success-soft text-om-success',
                 warning:
-                    'border-transparent bg-[var(--om-warning-soft)] text-[var(--om-warning)]',
-                count: 'h-4 min-w-4 rounded-full border-transparent bg-[var(--om-sale)] px-1.5 text-[10px] font-bold text-white',
+                    'border-transparent bg-om-warning-soft text-om-warning',
+                count: 'h-4 min-w-4 rounded-full border-transparent bg-om-sale px-1 text-2xs text-white tabular-nums',
             },
         },
         defaultVariants: {

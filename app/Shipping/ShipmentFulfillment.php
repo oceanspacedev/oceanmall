@@ -114,6 +114,72 @@ final class ShipmentFulfillment
         }
     }
 
+    /**
+     * Withdraw a shipment's booking, never while it is being booked or
+     * withdrawn: false when another process is at it right now, for the caller
+     * to try again (App\Jobs\CancelShipmentBooking). $ask receives the
+     * shipment as stored, only when a booking or a resi stands for it, so a
+     * driver sees what an earlier request changed. A booking that starts
+     * later finds its order cancelled (run()).
+     *
+     * @param  Closure(OrderShipment): void  $ask
+     */
+    public static function withdraw(int $shipmentId, Closure $ask): bool
+    {
+        $lock = Cache::lock(self::lockKey($shipmentId), self::LOCK_SECONDS);
+
+        if (! $lock->get()) {
+            return false;
+        }
+
+        try {
+            $shipment = OrderShipment::query()->find($shipmentId);
+
+            if ($shipment?->isBooked() === true) {
+                $ask($shipment);
+            }
+
+            return true;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Do $work while none of these shipments is being booked or withdrawn:
+     * null, and nothing done, when one is right now. For work that would take
+     * a parcel away from a booking its provider is answering
+     * (App\Actions\Warehouse\OverrideAllocation).
+     *
+     * @template T
+     *
+     * @param  list<int>  $shipmentIds
+     * @param  Closure(): T  $work
+     * @return T|null
+     */
+    public static function whileIdle(array $shipmentIds, Closure $work): mixed
+    {
+        $held = [];
+
+        try {
+            foreach ($shipmentIds as $shipmentId) {
+                $lock = Cache::lock(self::lockKey($shipmentId), self::LOCK_SECONDS);
+
+                if (! $lock->get()) {
+                    return null;
+                }
+
+                $held[] = $lock;
+            }
+
+            return $work();
+        } finally {
+            foreach ($held as $lock) {
+                $lock->release();
+            }
+        }
+    }
+
     public static function lockKey(int $shipmentId): string
     {
         return 'shipment:fulfill:'.$shipmentId;

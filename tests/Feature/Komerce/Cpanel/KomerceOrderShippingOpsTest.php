@@ -14,6 +14,7 @@ use App\Livewire\Shopper\Pages\OrderShipments;
 use App\Livewire\Shopper\SlideOvers\CreateShippingLabel;
 use App\Models\OrderShipment;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
 use App\Support\OrderShipmentOpsPresenter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -121,6 +122,25 @@ final class KomerceOrderShippingOpsTest extends TestCase
             ->assertSee('Request Pickup', false)
             ->assertDontSee('Cetak Stiker Resi', false)
             ->assertSee('Gudang pengirim terkunci', false);
+    }
+
+    /** A parcel lists a variant by its product too: "Orange × 1" alone does not say what to pack. */
+    public function test_parcel_contents_name_the_product_of_a_variant(): void
+    {
+        $admin = $this->admin();
+        [$order, $shipment] = $this->orderWithShipment();
+        $variant = ProductVariant::factory()->create([
+            'product_id' => Product::factory()->create(['name' => 'Jeruk Mandarin'])->id,
+            'name' => 'Orange',
+        ]);
+        $product = Product::factory()->standard()->create(['name' => 'Kabel Data']);
+        foreach ([$variant, $product] as $purchasable) {
+            $shipment->lines()->create(['purchasable_type' => $purchasable->getMorphClass(), 'purchasable_id' => $purchasable->id, 'qty' => 1]);
+        }
+
+        Livewire::actingAs($admin)
+            ->test(KomerceOrderShipping::class, ['order' => $order])
+            ->assertSeeInOrder(['Item dalam Paket (2)', 'Jeruk Mandarin / Orange', 'Kabel Data']);
     }
 
     public function test_print_label_requires_pickup_not_just_delivery_order_number(): void
@@ -315,7 +335,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
             ->test(KomerceOrderShipping::class, ['order' => $orderSingle])
             ->call('refreshTracking')
             ->assertSet('successMessage', null)
-            ->assertSet('overrideError', 'Gagal memperbarui status pelacakan: Batas pelacakan harian kurir sudah tercapai. Silakan coba lagi setelah '.now('Asia/Jakarta')->addDay()->startOfDay()->format('d M Y H:i').' WIB.');
+            ->assertSet('overrideError', 'Gagal memperbarui status pelacakan: Batas pelacakan harian kurir sudah tercapai. Silakan coba lagi setelah '.now('Asia/Jakarta')->addDay()->startOfDay()->translatedFormat('d M Y H:i').' WIB.');
 
         $shipmentSingle->refresh();
         $this->assertSame(NormalizeShipmentStatus::IN_TRANSIT, $shipmentSingle->status);
@@ -511,7 +531,7 @@ final class KomerceOrderShippingOpsTest extends TestCase
         $shipment->refresh();
         $this->assertSame(NormalizeShipmentStatus::PENDING, $shipment->status);
         $this->assertSame(ShippingStatus::Unfulfilled, $order->refresh()->shipping_status);
-        $this->assertStringContainsString('item status [failed]', (string) data_get($shipment->metadata, 'komerce.fulfillment_error'));
+        $this->assertStringContainsString('(status: failed)', (string) data_get($shipment->metadata, 'komerce.fulfillment_error'));
     }
 
     public function test_stale_fulfillment_error_is_suppressed_on_revocation_and_cleared_on_manual_awb(): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Integrations\Komerce\Services;
 
 use App\Integrations\Komerce\Services\Concerns\UsesKomerceHttp;
+use App\Support\ProviderBusy;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
@@ -62,6 +63,11 @@ final class PaymentClient
                 throw new RuntimeException('Komerce payment methods catalog returned an invalid data payload.');
             }
         } catch (Throwable $e) {
+            // Refused here, not by Komerce: the next page may ask.
+            if (ProviderBusy::causedBy($e)) {
+                throw $e;
+            }
+
             Cache::put(self::METHODS_UNAVAILABLE_CACHE_KEY, true, now()->addSeconds(45));
             Log::warning('Komerce payment methods catalog unavailable.', [
                 'message' => $e->getMessage(),

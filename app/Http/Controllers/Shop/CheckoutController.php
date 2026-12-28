@@ -42,11 +42,13 @@ use App\Shipping\ShippingQuoteContext;
 use App\Support\CartGone;
 use App\Support\CartOwner;
 use App\Support\CartPricing;
+use App\Support\CartStock;
 use App\Support\CheckoutChanged;
 use App\Support\CheckoutCurrency;
 use App\Support\CustomerCart;
 use App\Support\CustomerGone;
 use App\Support\OrderPaymentType;
+use App\Support\PlacedOrder;
 use App\Support\ShipmentItemValue;
 use App\Support\WebCart;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -61,6 +63,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
 use Shopper\Cart\CartSessionManager;
+use Shopper\Cart\Exceptions\CartCompletedException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Enum\PaymentStatus;
@@ -269,12 +272,15 @@ final class CheckoutController extends Controller
             'shippingAddress' => is_array($shippingAddress)
                 ? AddressDestination::forDriver($shippingAddress, $destinationDrivers)
                 : $shippingAddress,
-            'deliveryOptions' => $deliveryOptions,
+            'deliveryOptions' => array_map(SelectedRate::forCustomer(...), $deliveryOptions),
             'selectedDeliveryOption' => is_array($shippingOption)
                 ? SelectedRate::optionKeyOf(is_array($shippingOption[0] ?? null) ? $shippingOption[0] : $shippingOption)
                 : null,
             'allocation' => $allocation,
-            'deliveryOptionsByShipment' => $deliveryOptionsByShipment,
+            'deliveryOptionsByShipment' => array_map(
+                static fn (array $rows): array => array_map(SelectedRate::forCustomer(...), $rows),
+                $deliveryOptionsByShipment,
+            ),
             'selectedRatesByShipment' => collect($selectedByShipment)->map(
                 fn (mixed $rate): string => is_array($rate) ? (string) (SelectedRate::optionKeyOf($rate) ?? '') : (string) $rate
             )->all(),
@@ -406,8 +412,14 @@ final class CheckoutController extends Controller
 
         if ($failure?->isQuota()) {
             return __('Batas cek ongkir harian toko ini sudah tercapai. Silakan coba lagi setelah :time WIB atau hubungi kami untuk menyelesaikan pesanan.', [
-                'time' => $failure->retryAfter?->copy()->setTimezone('Asia/Jakarta')->format('d M Y H:i') ?? '00:00',
+                'time' => $failure->retryAfter?->copy()->setTimezone('Asia/Jakarta')->translatedFormat('d M Y H:i') ?? '00:00',
             ]);
+        }
+
+        // The store's own setup (a warehouse without its pin point): a reload
+        // cannot help, so the shopper is not told to try again.
+        if ($failure?->isSetup()) {
+            return __('Ongkos kirim belum bisa dihitung karena pengaturan pengiriman toko belum lengkap. Silakan hubungi kami untuk menyelesaikan pesanan.');
         }
 
         if ($failure !== null) {
@@ -489,7 +501,7 @@ final class CheckoutController extends Controller
         $stored = CartCheckout::of($cart);
 
         if ($stored->version() !== $request->input('checkout_revision')) {
-            return back()->withErrors([$request->has('rates') ? 'rates' : 'service_code' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+            return back()->withErrors([$request->has('rates') ? 'rates' : 'service_code' => __('Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.')]);
         }
 
         $shippingAddress = $stored->shipping_address;
@@ -554,7 +566,7 @@ final class CheckoutController extends Controller
         $picked = resolve(SelectedShipmentRates::class)->stamp(SelectedRate::fromQuote($selected), $shipment);
 
         if (! $stored->pickDelivery([$picked], [], $allocationPlan)) {
-            return back()->withErrors(['service_code' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+            return back()->withErrors(['service_code' => __('Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.')]);
         }
 
         // A payment prepared for the previous delivery price is void too.
@@ -609,7 +621,7 @@ final class CheckoutController extends Controller
         }
 
         if (! $stored->pickDelivery([SelectedRate::splitSummary($totalPrice, (string) $cart->currency_code)], $selectedRates, $allocationPlan)) {
-            return back()->withErrors(['rates' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+            return back()->withErrors(['rates' => __('Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.')]);
         }
 
         ConfirmFirstAttempts::dropForm();
@@ -744,18 +756,19 @@ final class CheckoutController extends Controller
         // refuses it if another request changed it since. A refused submit
         // changes nothing: no cart is created, no payment remembered.
         $cart = resolve(WebCart::class)->current();
+        $confirmed = (string) ($data['checkout_revision'] ?? '');
 
         if (! $cart instanceof Cart) {
-            return back()->withErrors(['order' => __('Checkout session is incomplete or expired.')]);
+            return $this->alreadyOrdered($confirmed)
+                ?? back()->withErrors(['order' => __('Checkout session is incomplete or expired.')]);
         }
 
         $stored = CartCheckout::of($cart);
-        $confirmed = (string) ($data['checkout_revision'] ?? '');
 
         // A page that showed another checkout changes nothing, not even by
         // merging a guest cart.
         if ($stored->version() !== $confirmed) {
-            return back()->withErrors(['order' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')]);
+            return $this->alreadyOrdered($confirmed) ?? back()->withErrors(['order' => __('Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.')]);
         }
 
         if (($merged = $this->mergeGuestCartIntoAccount($cart, $confirmed)) !== null) {
@@ -844,23 +857,46 @@ final class CheckoutController extends Controller
             // meanwhile, a package without a delivery option): show that
             // message instead of the generic error. Nothing was created.
             if ($order === null) {
-                return back()->withErrors(['order' => $e->getMessage() !== '' ? $e->getMessage() : __('An error occurred while placing your order. Please try again.')]);
+                // Two submits of one page: this one waited for the other's order.
+                if (($placed = $this->alreadyOrdered($confirmed)) !== null) {
+                    return $placed;
+                }
+
+                $message = $e->getMessage() !== '' ? $e->getMessage() : __('An error occurred while placing your order. Please try again.');
+                $stored = $e->getStatusCode() === 422 ? $cart->fresh() : null;
+
+                // Only the cart page can change what sold out, and marks it.
+                if ($stored instanceof Cart && CartStock::shortages($stored) !== []) {
+                    Inertia::flash('toast', ['type' => 'error', 'message' => $message]);
+
+                    return redirect()->route('shop.cart')->withErrors(['order' => $message]);
+                }
+
+                return back()->withErrors(['order' => $message]);
             }
 
             report($e);
 
             return redirect()
-                ->route('account.orders.show', ['order' => $order->id])
+                ->route('account.orders.show', $order)
                 ->with('error', __('Your order was placed but payment setup failed. You can retry payment from this order page.'));
         } catch (CustomerGone $e) {
             // The account was deleted while the order waited for it: signed out.
             throw $e;
         } catch (Throwable $e) {
-            report($e);
+            // The other submit's order was written while this one asked for the
+            // rates: Shopper refuses the ordered cart (CartCompletedException).
+            if (! $e instanceof CartCompletedException) {
+                report($e);
+            }
+
+            if ($order === null && ($placed = $this->alreadyOrdered($confirmed)) !== null) {
+                return $placed;
+            }
 
             if ($order !== null) {
                 return redirect()
-                    ->route('account.orders.show', ['order' => $order->id])
+                    ->route('account.orders.show', $order)
                     ->with('error', __('Your order was placed but payment setup failed. You can retry payment from this order page.'));
             }
 
@@ -869,7 +905,7 @@ final class CheckoutController extends Controller
 
         if (! $result->success) {
             return redirect()
-                ->route('shop.checkout.success', ['order' => $order->id])
+                ->route('shop.checkout.success', $order)
                 ->with('error', $result->message ?? __('Payment initiation failed.'));
         }
 
@@ -883,7 +919,25 @@ final class CheckoutController extends Controller
 
         session()->put(self::PAYMENT_ACTION_SESSION, $action);
 
-        return redirect()->route('shop.checkout.success', ['order' => $order->id]);
+        return redirect()->route('shop.checkout.success', $order);
+    }
+
+    /**
+     * The order the submitted page already became: its answer was lost, or the
+     * buyer went back and pressed the button again. Without it they read an
+     * empty cart, and may buy the goods twice.
+     */
+    private function alreadyOrdered(string $checkoutVersion): ?RedirectResponse
+    {
+        $order = PlacedOrder::fromCheckout($checkoutVersion, (int) Auth::id());
+
+        if (! $order instanceof Order) {
+            return null;
+        }
+
+        Inertia::flash('toast', ['type' => 'info', 'message' => 'Keranjang ini sudah menjadi pesanan '.$order->number.'.']);
+
+        return redirect()->route('account.orders.show', $order);
     }
 
     /**
@@ -943,7 +997,7 @@ final class CheckoutController extends Controller
             ->where('customer_id', Auth::id())
             ->firstOrFail();
 
-        return redirect()->route('shop.checkout.success', ['order' => $order->id]);
+        return redirect()->route('shop.checkout.success', $order);
     }
 
     private function finalizeConfirmedPayment(ConfirmsBeforeOrder $confirmer, ConfirmFirstAttempt $attempt, string $redirectStatus): RedirectResponse
@@ -1038,7 +1092,7 @@ final class CheckoutController extends Controller
             resolve(CartSessionManager::class)->forget();
         }
 
-        return redirect()->route('shop.checkout.success', ['order' => $order->id]);
+        return redirect()->route('shop.checkout.success', $order);
     }
 
     /**
@@ -1073,7 +1127,7 @@ final class CheckoutController extends Controller
         if ($outcome->order_id !== null) {
             session()->forget([CheckoutSession::KEY, 'checkout_cart_id']);
 
-            return redirect()->route('shop.checkout.success', ['order' => $outcome->order_id]);
+            return redirect()->route('shop.checkout.success', ['order' => Order::query()->whereKey($outcome->order_id)->value('public_id')]);
         }
 
         return redirect()->route('shop.checkout.index', ['step' => 3])

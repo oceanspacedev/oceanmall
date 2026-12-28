@@ -32,6 +32,12 @@ final class SecurityHeaders
             }
         }
 
+        // A test host shows the same catalogue: a search engine must not list
+        // it beside, or instead of, the store.
+        if (! app()->isProduction()) {
+            $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+        }
+
         return $response;
     }
 }

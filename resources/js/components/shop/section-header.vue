@@ -19,16 +19,16 @@ withDefaults(
 </script>
 
 <template>
-    <div :class="cn('flex items-end justify-between gap-3', $props.class)">
+    <div :class="cn('flex items-center justify-between gap-3', $props.class)">
         <div class="min-w-0">
             <h2
-                class="truncate text-base font-semibold tracking-tight text-foreground"
+                class="truncate text-base font-semibold text-foreground"
             >
                 {{ title }}
             </h2>
             <p
                 v-if="$slots.description"
-                class="mt-0.5 text-sm text-muted-foreground"
+                class="mt-1 text-sm text-muted-foreground"
             >
                 <slot name="description" />
             </p>
@@ -38,7 +38,7 @@ withDefaults(
             as-child
             variant="link"
             size="sm"
-            class="h-auto shrink-0 px-0 text-[12px] font-bold"
+            class="h-auto shrink-0 px-0 text-sm"
         >
             <Link :href="actionHref">
                 {{ actionLabel }}

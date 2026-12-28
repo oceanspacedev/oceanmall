@@ -75,47 +75,49 @@ export default function ForgotPasswordScreen() {
   const backToLogin = () => (router.canGoBack() ? router.back() : router.replace('/login'));
 
   return (
-    <AuthShell title="Lupa kata sandi" subtitle="Kami kirim tautan untuk membuat kata sandi baru.">
+    <AuthShell title="Lupa kata sandi" subtitle="Kami kirim tautan untuk membuat kata sandi baru">
       {done ? (
         <View>
           <View className="items-center">
-            <View className="size-24 items-center justify-center rounded-full bg-om-success-soft">
-              <Icon as={MailCheck} size={40} className="text-om-success" />
+            <View className="size-12 items-center justify-center rounded-full bg-om-success-soft">
+              <Icon as={MailCheck} size={24} className="text-om-success" />
             </View>
             <Text
               role="heading"
               aria-level={2}
-              className="mt-4 text-center text-[18px] font-bold text-foreground">
+              className="mt-4 text-center font-semibold text-base text-foreground">
               Cek email kamu
             </Text>
-            <Text className="mt-2 text-center text-[13px] leading-5 text-muted-foreground">
+            <Text className="mt-2 text-center text-sm text-muted-foreground">
               Tautan reset kata sandi dikirim ke{' '}
-              <Text className="text-[13px] font-bold leading-5 text-foreground">{address}</Text>.
-              Buka tautannya di browser, buat kata sandi baru, lalu masuk lagi di aplikasi.
+              <Text className="font-medium text-sm text-foreground">{address}</Text>. Buka tautannya
+              di browser, buat kata sandi baru, lalu masuk lagi di aplikasi.
             </Text>
           </View>
 
           {error ? <ErrorBanner message={error} className="mx-0 mb-0 mt-5" /> : null}
 
-          <Button className="mt-6 min-h-11 rounded-md" onPress={backToLogin}>
-            <Text className="font-bold">Kembali ke halaman masuk</Text>
+          <Button className="mt-6" onPress={backToLogin}>
+            <Text>Kembali ke halaman masuk</Text>
           </Button>
+          {/* No `busy` state: Android would keep reading "busy" here (see buttonA11y), and the
+              text already says "Mengirim…". */}
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: countdown > 0 || busy, busy }}
+            accessibilityState={{ disabled: countdown > 0 || busy }}
             disabled={countdown > 0 || busy}
             onPress={() => void submit()}
             className="mt-2 min-h-11 items-center justify-center active:opacity-60">
             <Text
               className={
                 countdown > 0 || busy
-                  ? 'text-[13px] font-bold text-muted-foreground'
-                  : 'text-[13px] font-bold text-om-navy'
+                  ? 'font-medium text-sm text-muted-foreground'
+                  : 'font-medium text-sm text-om-navy'
               }>
               {busy ? 'Mengirim…' : countdown > 0 ? `Kirim ulang (${countdown})` : 'Kirim ulang'}
             </Text>
           </Pressable>
-          <Text className="mt-3 text-center text-[12px] leading-4 text-muted-foreground">
+          <Text className="mt-2 text-center text-xs text-muted-foreground">
             Jika email terdaftar, tautan akan terkirim. Cek juga folder spam.
           </Text>
         </View>
@@ -138,20 +140,18 @@ export default function ForgotPasswordScreen() {
           />
           {error ? <ErrorBanner message={error} className="mx-0 mb-0 mt-5" /> : null}
           <Button
-            className="mt-6 min-h-11 rounded-md"
+            className="mt-6"
             disabled={!isEmail(address) || countdown > 0}
             loading={busy}
             onPress={() => void submit()}>
-            <Text className="font-bold">
-              {countdown > 0 ? `Kirim tautan (${countdown})` : 'Kirim tautan'}
-            </Text>
+            <Text>{countdown > 0 ? `Kirim tautan (${countdown})` : 'Kirim tautan'}</Text>
           </Button>
 
           <Pressable
             accessibilityRole="link"
             onPress={backToLogin}
             className="mt-4 min-h-11 items-center justify-center active:opacity-60">
-            <Text className="text-[13px] font-bold text-om-navy">Kembali ke halaman masuk</Text>
+            <Text className="font-medium text-sm text-om-navy">Kembali ke halaman masuk</Text>
           </Pressable>
         </View>
       )}

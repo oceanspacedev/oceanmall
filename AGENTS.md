@@ -32,6 +32,15 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
 - `composer run dev` runs `php artisan serve` (:8000), `queue:listen`, `pail`, and `npm run dev`
   (Vite HMR, :5173) together. App: `http://localhost:8000` · Admin: `http://localhost:8000/cpanel`.
 - Admin login created during setup: `admin@oceanmall.test` / `password123` (role `administrator`).
+  **That password is seeded on a local development host only** (`App\Support\DemoAccounts::allowedHere()`:
+  outside production AND `APP_URL` on localhost, a loopback address, `*.localhost` or `*.test`). A shared
+  host (staging runs with `APP_ENV=local`) gets its admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` like
+  production, `TestCustomerSeeder` creates nothing there, and `php artisan accounts:demo-passwords
+  [--rotate]` reports / replaces the documented password on a host seeded earlier (the two demo addresses
+  and every staff account; rotating also removes the account's second factor, ends its sessions and
+  deletes its tokens). The check reads `APP_URL`, not who can reach the host: a shared host must set it.
+  Never give an account a fixed password outside that check; tests that seed pin `app.url`
+  (`DevelopmentSeedTest`, `SharedHostSeedTest`, `DemoAccountPasswordsTest`).
   The admin dashboard is `/cpanel/dashboard`. Roles/permissions and base domain data were seeded
   via `Shopper\Database\Seeders\AuthTableSeeder` and `Shopper\Core\Database\Seeders\ShopperSeeder`.
 
@@ -294,8 +303,11 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   written from (matched by purchasable, quantity and unit price: two lines of one product keep their own
   tax), and refuses (422) an order whose stored item tax or tax lines do not add up to its tax (Shopper's
   `CreateOrderTaxLinesAction` re-taxes items by the country zone before the coupon; its rows are replaced),
-  and `metadata.checkout_totals.tax_inclusive` from the tax zone. `OrderTotals` (order page, API, mails)
-  reads that flag and infers it from the sums only for orders placed before it was recorded. `CreateOrder` also refuses (422) an order whose items differ from the plan it
+  and `metadata.checkout_totals.tax_inclusive` from the tax zone. `OrderTotals` (order page, API, mails,
+  invoice) reads that flag and infers it from the sums only for orders placed before it was recorded; its
+  shipping is the freight the total charged (`OrderTotalSplit`), not what the parcels cost now: a staff
+  move of a paid order re-costs the parcels and keeps the total (`MovedOrderTotalsTest`); an older order with neither
+  parcel nor shipping option reads the total less the goods (`LegacyOrderFreightTest`). `CreateOrder` also refuses (422) an order whose items differ from the plan it
   checked: nothing may change the lines once the cart is held. Place order prices the lines at today's
   catalog prices in memory before the lock (for the provider quote) and saves them only in its
   transaction, so a refused order changes nothing.
@@ -321,7 +333,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   truncated (`PostgresRaceGuardTest`). New row-lock race tests extend that class.
   **Place order orders only the checkout the buyer confirmed.** The web page (`checkoutRevision` prop)
   and the app (`checkout_revision` of `GET /api/v1/checkout`) send back the version they showed as
-  `checkout_revision`; a submit for another version is refused (422 "Checkout Anda berubah...")
+  `checkout_revision`; a submit for another version is refused (422 "Data checkout berubah...")
   before anything is reserved, and `CreateOrder` checks it again under the lock. Web always requires
   it (a submit without it is refused). Old-app compatibility: an API submit WITHOUT `checkout_revision`
   (app builds released before it) orders the checkout stored at the submit, as before, still guarded
@@ -338,8 +350,8 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   changed...") unless the plan lists exactly the cart's products and quantities. Place order also
   refreshes unit prices, then asks the providers for every package (`FetchDeliveryRates::askForPlan()`,
   before the order lock; a fresh cached answer is reused). Under the lock it refuses (422) a checkout
-  whose stored address or picks changed meanwhile, or whose web session ended meanwhile ("Checkout
-  Anda berubah...": `CartCheckout::lockedFor()`, `CheckoutSession::ended()`) or whose goods were repriced
+  whose stored address or picks changed meanwhile, or whose web session ended meanwhile ("Data
+  checkout berubah...": `CartCheckout::lockedFor()`, `CheckoutSession::ended()`) or whose goods were repriced
   meanwhile ("Harga di keranjangmu berubah..."), and sells a pick only when those answers, on the
   store's carrier / zone / zone-option terms read again (`FetchDeliveryRates::offer()`, no provider
   call), hold it with the same driver, carrier, COD terms and price (`SelectedShipmentRates::offeredNow()`):
@@ -413,6 +425,10 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `call` hook on its `authenticate`) answers first for an account `CpanelStaffLoginResponse::refusal()`
   turns away: no `Login` (the cart merge), no recovery code spent. The hook also owns the panel's
   attempt limit (`cpanel-login:{ip}`).
+  Staff suspend a customer on the customer page (`App\Livewire\Shopper\Pages\CustomerShow`, permission
+  `edit_customers`): never an anonymized account and never one with a staff role, suspended or not
+  (`EnsureCpanelIsStaffOnly::hasStaffRole()`; staff are suspended on the team page, by an administrator)
+  (`CustomerSuspensionTest`).
   The customer's track endpoints go through `RefreshShipmentTracking::handleForCustomer()` (15 min
   cooldown per shipment, final statuses never re-asked) plus the `shipment-track` limiter; staff,
   webhooks and the schedule call `handle()`.
@@ -446,9 +462,13 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   is sent again after a non-200 answer, so a redelivery is not guaranteed: the customer's status
   check and the re-check in `orders:expire-unpaid` are what settle the order then;
   `docs/official-contracts/payment-api-v1.md` §9); `ConfirmOrderReceived`
-  needs every non-cancelled parcel shipped. Staff confirming a bank transfer (proof approval, the order
+  needs every non-cancelled parcel shipped: it has a resi, and a parcel booked with a provider
+  (`external_reference`; its resi exists from the booking on) has been collected by its courier
+  (`ParcelHandover::awaitsPickup()`, sent to web and app as `awaiting_pickup`); a resi staff typed in needs
+  no scan, as none may ever come. Staff confirming a bank transfer (proof approval, the order
   page's mark-paid) must enter the mutation reference and claim it, plus the proof file's SHA-256, in
-  `payment_claims` (unique; a reference is claimed as the SHA-256 of its canonical form, new input
+  `payment_claims` (unique; a reference is claimed as the SHA-256 of its canonical form, letters and
+  digits only, upper case, plus the spaces-only form releases before `2026_12_25_000100` claimed; new input
   is capped at 120 characters) through `ClaimBankTransfer`, inside the capture transaction after
   locking the order; a COD remittance (its capture's `metadata.cod_remittance`, never the order's
   current payment method) claims nothing. The `2026_12_12_000200` migration claims what staff confirmed
@@ -457,7 +477,139 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   "Upgrading: klaim mutasi bank"). Order mails (`OrderStatusMail`) and the verification mail
   (`QueuedVerifyEmail`) are QUEUED: a worker must run everywhere; `OrderStatusNotification` is the
   in-app (database) notification only.
-- **Test suite is green as of 2026-12-14 (2349 tests; on SQLite 33 are skipped: the 26 race replays, which need PostgreSQL or MySQL, 6 MySQL-only tests and 1 PostgreSQL-only; on MySQL 9.6 with the race replays 2 are skipped; older notes: 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
+- **An order refunded in part is a paid order.** Ask `App\Support\OrderRefunds`, never
+  `payment_status === Paid`: `holdsMoney()` (Paid, PartiallyRefunded: it ships, is received, completed,
+  returned) and `tookPayment()` (Refunded too: accounting). Automation books no courier for it
+  (`OrderShipmentObserver`, `shipping:fulfill-paid`), as the refunded goods may be in the parcel: staff do.
+  Money a cancelled order still owes is `OrderRefunds::owed()` / `owing()`: the dashboard lists it and the
+  buyer reads it until the refund is recorded. "Cancelled" there is the status OR `cancelled_at`: archiving
+  a cancelled order keeps what it owes, so a report or export that leaves cancelled orders out must check
+  `cancelled_at` as well. Money an order could not take (`OrderRefunds::unusablePayments()`) is listed per
+  currency, never added to the order's; a dispute's refund books the provider's amount only in the order's
+  currency (`PaymentDispute::refundAmount()`), else staff enter what they sent back (`ForeignCurrencyPaymentTest`).
+  The invoice states "Net Dibayar" only when `tookPayment()` (`InvoiceNetPaidTest`).
+  `RecordOrderRefund` takes one transfer reference once per order, except for two
+  different returns or a payment dispute. Cancelling an order whose parcel a courier has
+  (`ParcelHandover::onTheRoad()`) needs staff to tick that the parcel is lost or recalled; its goods stay
+  out of stock until staff add them back (`PartlyRefundedOrderTest`, `CancelRefundTicketTest`). **A cancelled
+  order's units go back one way only: a parcel cancelled before a courier collected it**
+  (`ShipmentMetadata::WITHDRAWN_BEFORE_PICKUP_AT`) gives the units it holds back, once, to the warehouses they
+  were reserved in (`ReturnWithdrawnParcelStock` → `ReleaseOrderShipmentStock::handle($order, $parcels)`,
+  recorded per parcel in `released_shipment_ids`; `stock_released_at` only once every parcel holding units
+  is back). The cancel closes the parcels no courier and no provider has (their save marks them withdrawn),
+  each read again under its lock (`OrderShipment::closeUnbooked()`: a booking may land meanwhile), and leaves
+  every provider booking, with or without its resi, to its driver, also while that driver is switched off (a
+  note then sends staff to the provider's dashboard); a parcel is booked or withdrawn by one
+  process at a time, under one lock: book through `ShipmentFulfillment::run()` and ask a provider to cancel through
+  `ShipmentFulfillment::withdraw()`, never a driver directly. A cancel that finds the parcel being booked leaves it to
+  the queue (`CancelShipmentBooking`, which waits for the lock and reads the parcel again). A booking that lands on a
+  parcel the cancel already closed opens it again (`OrderShipment::save()`): cancelled means that no provider holds it.
+  What staff read about it comes from the parcels as they stand (`NoteStockStillOut`), never from which process did what,
+  and a scan that finds the parcel with its courier long after the cancel is told too (`OrderShipmentObserver::updated`).
+  A staff move holds the same locks (`ShipmentFulfillment::whileIdle()`), as it may delete the parcel, and is refused while a
+  provider never answered for certain whether it booked the parcel (`ShipmentMetadata::BOOKING_UNANSWERED_AT`, written by
+  each driver before it asks and removed by a definite refusal) until staff tick that its dashboard shows none
+  (which also lets what stays in the parcel be booked again; the tick names that try,
+  `ShipmentMetadata::unansweredBooking()`, so it says nothing about a later one). **Every save of a parcel goes onto the row as
+  stored** (`OrderShipment::save()`): only what this copy changed is written, `metadata` key by key; a status never
+  goes back or out of a final one, so an answer older than a webhook or a scan takes nothing back (a pickup's answer also
+  keeps a resi stored since it was asked for); a test that needs an earlier status writes the row with a query. A cancelled order's buyer gets no notice about a parcel (`NotifyOrderCustomer`). A booking's units come back once the provider confirms, by any driver, retry, webhook or tracking sync (`OrderShipmentObserver::updated`):
+  write a parcel's status with a model save, never a query `update()`, or that confirmation is missed
+  (`WithdrawnParcelStockTest`). **Only `OrderShipment::save()` writes the pickup marks**, from the row as
+  stored under its lock (a pickup scan written while a provider's cancel call was in flight counts); every
+  other save keeps the stored marks, so a copy read earlier cannot drop them. A parcel withdrawn while its
+  order is still open comes back at the order's cancel, whatever its other parcels do. A parcel cancelled
+  while its courier had it (`CANCELLED_AFTER_PICKUP_AT`) gives nothing back, alone or next to others, and gets
+  a note; one with neither mark (an older release, or a cancel from delivered, failed or returned) never
+  comes back by itself: its note asks staff to look. **Which parcel stands for which reserved unit, and in
+  which warehouse, is `App\Shipping\ReservedUnits::heldBy()`:** a reship takes over the units of the parcel
+  it replaces (those of an earlier reship only when it was withdrawn before pickup) and holds next to them what
+  staff moved into it since, in its own warehouse; the parcel made for a label staff type once every parcel was
+  cancelled (`MirrorManualShopperShipping`) takes over only units of parcels withdrawn before pickup (the ones in the
+  store); making either reserves nothing, so never release a parcel's lines or its own warehouse directly.
+- **The address book and the open checkout change together.** `cart_checkouts` keeps a copy of the address
+  with its `saved_address_id`: edit or delete a saved address only through
+  `App\Actions\Account\ChangeSavedAddress` (users → cart, like every address write), or the next order still
+  ships to the old one (`SavedAddressChangeTest`).
+- **A driver whose provider cannot withdraw a charge says so** with `App\Payment\Contracts\CannotWithdrawCharges`
+  (Komerce: neither API documents a cancel). The VA or QR of a cancelled order then takes money until it
+  expires; the buyer reads that on web, in the app and in the notice (`PaymentActions::openChargeUntil()`),
+  and money that lands is a payment dispute (`CancelledOrderOpenChargeTest`).
+- **"Dikirim" for the buyer starts at the courier's pickup.** The order's `shipping_status` is `shipped` from the
+  booked resi on; what the buyer reads asks `ParcelHandover::allAwaitPickup()` first (`awaiting_pickup`). The
+  notice sent at booking says the resi is out (stored with ref `booked`); "Pesanan dikirim" follows once, when a
+  sync finds a booked parcel collected, and no "resi is out" comes after it (`ParcelAwaitingPickupTextTest`).
+  `NotifyOrderCustomer` claims each notice for a minute in the cache, so two overlapping syncs send one.
+- **What the cart says before checkout.** `App\Support\CartStock::shortages()` lists the lines that ask for
+  more than is in stock (web prop `shortages`, app `stock_left` per line, null when fine); it reads stock on
+  copies, so the figure never travels on the product model. A coupon refused says why through
+  `App\Support\CouponRefusal` on web and app alike, in the order of Shopper's `DiscountValidator`.
+  An Inertia form over a rate limit goes back with a toast and a `throttle` error (`bootstrap/app.php`),
+  every other request answers 429.
+- **Every product search goes through `App\Support\ProductSearch`** (search page, `/shop?search=`, the app's API): each
+  word must be found in the name, SKU, brand or a category, in any order. Change it there, never per page, or web and app
+  find different products again (`ProductSearchTest`).
+- **`public/css/cpanel-addon.css` is linked with its content hash** (`OceanMallStoreAddon`): a changed
+  stylesheet reaches browsers without a build step.
+- **The storefront and the app share one look, and a test keeps it.** `npm run test:js` (`tests/js/ui-rules.test.mjs`)
+  refuses text sizes outside `text-2xs/xs/sm/base/xl/2xl`, weights above `font-semibold`, uppercase, italic or tracked
+  text, colours that are not tokens, `transition-all`, hover movement and a `fontWeight` in the app, in
+  `resources/js/**/*.vue`, `mobile/app`, `mobile/components` and `mobile/lib`. The tokens live in `resources/css/app.css`, `mobile/tailwind.config.js` and `mobile/global.css`:
+  change them in all three. What the test cannot see: navy marks links, prices, the selection and the amount to pay
+  only; cards are flat with one hairline and never sit inside a card; the dashed receipt line stands above an amount to
+  pay and nowhere else (`.om-receipt-total` on web, `SummaryRow strong` in the app); web main buttons are `size="xl"`
+  (44 px), actions inside a card the default size (36 px). Copy says "kamu", "kata sandi", "merek" and "verifikasi dua
+  langkah", without exclamation marks, greetings, arrow or tick characters, or claims nobody can check.
+  Both surfaces set Plus Jakarta Sans in 400, 500 and 600. In the app each weight is a font family of its own
+  (`mobile/lib/fonts.ts`, repeated in `mobile/tailwind.config.js`): `font-medium` sets the family, a `fontWeight` would
+  draw the bold twice on Android, and `font-mono` and a weight class replace each other. The logo is the mark with the
+  official OCEANMALL wordmark as an image, never typed text: `brand-logo.vue` on web, `brand-logo.tsx` in the app, both
+  images written by `mobile/scripts/brand-assets.js`.
+- **A buyer reads rupiah as `Rp104.000`, without a space:** `formatMoney()` in `resources/js/lib/money.ts` (web) and
+  `mobile/lib/format.ts` (app), `App\Support\CustomerMoney::format()` in messages, mails and invoices. Shopper's
+  `shopper_money_format()` writes "Rp 104.000": staff pages keep it, a text for a buyer never uses it.
+- **One status per order, worded alike.** `resources/js/components/account/order-status-badge.vue` (web) and
+  `orderStage()` in `mobile/lib/order-status.ts` (app) follow the order tabs of the two `OrderController`s: change all of
+  them together. An unpaid cash on delivery order is "Diproses", never "Belum bayar" (lists send `is_cod`), and an order
+  refunded without a cancellation is "Dana dikembalikan", in the "Dibatalkan" tab (`DashboardTest`,
+  `mobile/__tests__/order-helpers.test.ts`).
+- **Tighten a Shopper form through `App\Livewire\Shopper\SchemaFields::named()`, never by calling
+  `$schema->getFlatFields()` yourself inside `form()`.** Listing the fields fixes their keys, and Filament
+  names the schema (`form`) only after `form()` returned: the page then asks for `data.products` while the
+  server knows `form.products`, so a searched select finds nothing, an upload fails and a hint action does
+  nothing, with every Livewire test that sets `data.x` still green (`ShopperFormFieldKeysTest`; add each new
+  override to it).
+- **A rupiah amount typed as "25.000" is 25000: read it with `MoneyInput::read()` and check it BEFORE Filament's
+  number cast.** A `->numeric()` field casts first, so its rules see 25 and it is saved as Rp 25 without an
+  error. Price fields use `App\Livewire\Shopper\Forms\MoneyInput`; Shopper's plain number fields for coupon
+  amounts are read and checked in our `DiscountForm::store()` (`DiscountAmountTest`), those of a collection's
+  conditions in `CollectionRules::store()`, and a weight in grams ("1.500" was 1.5 gram, so freight was too low) in
+  `PackageDimensions::readWeight()` (`ThousandsDotTest`). The browser's mask drops dots
+  before the server sees them, so `MoneyInput` pastes "150000.00" as "150000,00", which is refused (it became
+  15.000.000).
+- **Errors go to Sentry without the buyer** (`config/sentry.php`, project `oceanmall-web` in `developer-hof`; no
+  `SENTRY_LARAVEL_DSN`, nothing is sent, and tests never send). What Laravel reports goes there, so `ProviderBusy` and
+  other `dontReport` exceptions do not. `App\Support\ErrorReport::clean()` writes a new event from a
+  list of what may leave (first line of the message up to 500 characters, route, method, frames without arguments,
+  chosen breadcrumb details), so what an SDK update adds stays home: add a detail there on purpose, never copy the
+  event. `resources/js/lib/error-privacy.ts` keeps the same text rules in the browser, both tested on
+  `tests/Fixtures/error-texts.json`: change them together, without a lookbehind in the TypeScript (iOS before 16.4 refuses
+  the file). A provider's refusal quotes the buyer, and field names cannot say where (two lists of them leaked): a text
+  ends where any sentence of a provider's answer begins (`App\Support\ProviderAnswers`, scoped, fed by Laravel's HTTP
+  client; codes and references such as INVALID_API_KEY or an order number stay) and loses every word the visitor sent
+  and every word that stood alone in an answer, whatever the field. The server's own log keeps the whole text. A name read
+  from the database only is not recognised: **never put a buyer's name or address in an exception message**, nor in a
+  JavaScript error; an order number is fine. Tracing, Sentry logs and log breadcrumbs are off on purpose (their URLs, SQL
+  and context are not cleaned). The browser SDK is a
+  chunk of its own, loaded after the page; `startErrorReports()` runs before `createInertiaApp()`, which loads the first
+  page before it makes the app, or that page failing to load is never reported. `/cpanel` pages load none (`ErrorReportTest`,
+  `tests/js/error-reports.test.mjs`). With `SENTRY_AUTH_TOKEN` the build sends source maps to Sentry and leaves none in
+  `public/build`: no other plugin may write its own there (Workbox did), and the browser's `clean()` keeps `debug_meta`, by
+  which Sentry finds them. The phone app reports to project `oceanmall-mobile` from release builds with
+  `EXPO_PUBLIC_SENTRY_DSN` only (`mobile/lib/error-reports.ts`, same allowlist approach; an `ApiError` leaves as status and
+  path only): `mobile/lib/error-privacy.ts` is a third copy of the text rules, and `mobile/__tests__/error-reports.test.ts`
+  fails when it drifts from the web's (`mobile/README.md`, "Laporan error (Sentry)").
+- **Test suite is green as of 2026-12-27 (3042 tests; on SQLite 35 are skipped: the race replays, which need PostgreSQL or MySQL, the MySQL-only tests and 1 PostgreSQL-only; on MySQL 8.4 with the race replays 2 are skipped; older notes: 3024 on 2026-12-26, 2822 on 2026-12-25, 2349 on 2026-12-14, 2187 on 2026-12-13, 1364 on 2026-11-27, 1045 on 2026-11-25, 538 on 2026-11-18).**
   Fixtures that sell through Indonesian couriers call `$this->sellInRupiah()` (store default IDR): freight
   is offered only in the cart's currency, and Shopper's default without the setting is USD.
   `tests/Feature/E2E/VendorPackageTier/` runs every vendor module against each Komerce package tier
@@ -475,6 +627,57 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `composer install`. Do NOT reintroduce `function_exists` helper overrides loaded before Composer
   (the old `bootstrap/pre_autoload.php`): Octane/FrankenPHP requires `vendor/autoload.php` directly
   and bypasses them. After bumping `shopper/core`, confirm the patch still applies.
+- **An order's number comes from its own id; `sh_orders.number` is unique.** Shopper's
+  `generate_number()` counts from the newest order it can read, so concurrent checkouts shared one
+  number. `patches/shopper-cart-order-number-from-id.patch` makes `CreateOrderFromCartAction` insert
+  the order with a placeholder and number it from its id in the same transaction (`-{id}`, then
+  `-{id}R2` and on — or `-{id}R1` when truncating with a non-1 `start_sequence_from` or integer
+  overflow — appended while the number is taken, every candidate cut to the column's 32 characters
+  with the suffix whole so distinct ids can never alias under truncation; the id is always appended
+  when sequence arithmetic overflows, `pad_string` is not `"0"`, `start_sequence_from < 1`, a
+  multi-part separator is empty/numeric/contains `R`, or the number is longer than the column); the
+  `2026_12_17_000100` migration adds a dedicated indexed `sh_orders.renumbered_from` column
+  (independent of mutable `metadata` JSON so concurrent payment metadata writes can never erase it),
+  locks each duplicate group in ascending id order (matching `SyncOrderToCsa`'s order-row lock before
+  `firstOrCreate`), keeps a shared number on any duplicate that already owns its CSA sale
+  `csa_sync_records.pos_reference` (otherwise the lowest id), and renumbers the rest
+  (`{number}-{id}`, storing the exact original number in `renumbered_from`, matching with the
+  column's own collation) before it adds the unique index. CSA retries always post the persisted
+  `pos_reference` rather than recomputing from a mutated order number, and Biteship `referenceId()`
+  keeps using `sh_orders.renumbered_from` so timeout retries match the original booking. Invoices
+  issued under the old number still pay the renumbered order: Xendit's
+  `XenditOrderPayment::belongsTo()` requires matching `metadata.order_id` for any `external_id`
+  matching the old number or its `-{attempt}` retry format (including when that overlaps the new
+  number) and refuses any invoice naming another order; Midtrans matches transaction references
+  case-sensitively and its by-number fallback checks competing current normalized numbers before
+  `renumbered_from` so neither static nor in-flight migration duplicates can miscredit an order;
+  `ClaimBankTransfer::reference()` rejects generated references built from `renumbered_from` as well
+  as `$order->number`; and signed invoice URLs bind to immutable order ids
+  (`/orders/id/{order}/invoice/signed`) while legacy number-based signed invoice URLs reject shared
+  numbers (`XenditRenumberedOrderTest`, `MidtransRenumberedOrderTest`, `CsaSyncFlowTest`,
+  `BiteshipFulfillmentTest`, `BankMutationReuseTest`, `StandaloneAuditFixesTest`). Rolling deploy
+  across `2026_12_17_000100` is NOT supported: deploy it in a maintenance window that drains old
+  HTTP/Octane and queue workers before `migrate`, rebuilds route caches, and starts only updated
+  workers (`docs/deployment.md`). Never number an order with `generate_number()` in code that can
+  run concurrently (`OrderNumberTest`, `OrderNumberPostgresTest`).
+- **Customer order URLs carry a random code, not the id.** Customer web order routes bind `{order:public_id}`
+  (`sh_orders.public_id`, a UUID v4 string column, unique; set by the `creating` listener on
+  `Shopper\Core\Models\Order` in `AppServiceProvider`, backfilled by `2026_12_22_000100`, which needs
+  the same drained-worker window as `2026_12_17_000100`: an old release inserts orders without one).
+  Pass the model (or `public_id`) to `route()`, never `$order->id`; the API, the order number and
+  cpanel URLs keep their keys. A numeric `{order}` (mails, notifications, `tracking_url`, provider
+  return URLs sent before) reaches `App\Http\Responses\CustomerRecordMissing` (`->missing()` on the
+  account group and `checkout/success`): its owner is redirected to the code (302 GET, 307 otherwise,
+  query kept), anyone else gets 404. Someone else's order, proof, return, parcel or address answers
+  `abort(404)` like a missing one, in HTML and JSON (a ModelNotFoundException message would name the
+  model): never 403 there. Look a proof, return, parcel or address up within its owner in the controller
+  (`int` parameter), never by route binding: a binding's 404 skips Inertia, so its headers tell the two apart. `EnsureCpanelIsStaffOnly` and `DispatchShopper` run before `SubstituteBindings`
+  (priority list), so a customer on `/cpanel/*` gets the same answer for any id. The signed invoice
+  (`orders/id/{order}`) takes the code or, for links signed before it, the id, and looks the order up
+  only after `signed`. `payment/return/mobile/{order}` reads no database. `/shop` and
+  `/api/v1/catalog/products` take `?brand=` / `?category=` as a slug or an old id
+  (`App\Support\CatalogFilter`: slug first; unknown or non-string = empty list, never cached) and
+  `filters.*` echo the slug (`OrderLinkCodeTest`, `ForeignAndMissingRecordTest`, `CatalogPageCacheTest`).
 - **Run the suite with `php -d memory_limit=1G vendor/bin/phpunit`.** At the default 128M the run
   dies with a Blade/icon-manifest memory exhaustion around the Auth tests (pre-existing).
 - **Checkout quotes go through the Shopper shipping drivers.** `FetchDeliveryRates` asks every
@@ -483,7 +686,21 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   provider configured it uses Shopper's zone options; when a configured provider returns nothing
   (quota, outage, no origin) checkout shows no courier plus a hint, as before the refactor, unless
   `SHIPPING_FALLBACK_TO_ZONE_OPTIONS=true` (`SHIPPING_COMBINE_ZONE_OPTIONS=true` always offers manual
-  carriers' zone options next to provider quotes, also when the provider answers nothing). Driver switches `shopper.{shipping,payment}.drivers.{code}.enabled`
+  carriers' zone options next to provider quotes, also when the provider answers nothing). A driver says why it
+  quoted nothing with `ShippingQuoteContext::markFailure()`: `QUOTA`, `UNAVAILABLE` (outage: "try again") or
+  `SETUP` (the store's own setup, e.g. a warehouse without the pin point Komerce Delivery needs: the hint tells
+  the shopper to contact the store, never to retry; API `shipping_rates_failure.reason = setup`). Staff see such
+  warehouses (`App\Shipping\WarehousePinPoints`: a selling driver `RequiresCoordinates` and the warehouse has
+  no latitude / longitude) on the cpanel dashboard, on the location form and in `providers:status`
+  (`F3WarehouseWithoutPinPointTest`). **The location form's latitude / longitude are text fields, never
+  `->numeric()`:** a browser number field hands the server an empty value for text it cannot read (Safari,
+  Firefox) or rewrites it (Chrome glues a pasted "lat, long" into one number), and the form then saved an
+  empty or wrong pin point and said "saved". `App\Shipping\PinPointInput` reads what was typed (decimal
+  comma, a "lat, long" pair pasted from a map into either field) on blur and again in `store()`; anything
+  else is refused in its field, and one coordinate without the other too. The form renders our
+  `livewire/shopper/inventory-form` view, not Shopper's: its save button also carried `wire:click="store"`,
+  so every save ran twice and a form the browser refused to submit was saved all the same
+  (`PinPointInputTest`, `InventoryRajaOngkirOriginTest`). Driver switches `shopper.{shipping,payment}.drivers.{code}.enabled`
   follow Shopper's rule (missing = off, parsed as bool: `App\Support\OperatorSwitch`). The
   `2026_11_18_000100`–`000400` migrations are expand-only (rolling-deploy safe at the schema level; swap
   ALL queue workers at once): `000100` COPIES `sh_inventories.rajaongkir_origin_id` into
@@ -544,16 +761,33 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   request/job, but every write (`observe()`/`touch()`) re-reads the cache and rewrites only that
   product's entry under a short `Cache::lock`, so a concurrent 429 / "not entitled" verdict is never
   erased by a stale memo; the daily counter uses atomic `Cache::add` + `increment`.
-- **The Collaborator account is currently on the free (Starter) plan**: Shipping Cost Check (100
-  requests/day, 17 domestic couriers), Payment API and QRISLY only — **no Shipping Delivery API in
-  production** (sandbox keys do have it). Everything degrades by `Komerce::shippingDeliveryEnabled()`:
-  checkout quotes via RajaOngkir Cost (cached 12 h per route+weight), destination searches are
-  cached 30 days, `shipping:sync-carriers` enables whatever Cost quotes, and cpanel falls back to
-  Shopper's manual AWB entry (`CreateShippingLabel::save()` → `parent::save()`), with tracking via
-  Cost `track/waybill`. Keep an eye on the daily quota; upgrading the plan re-enables Delivery.
-  The `komerce` cpanel card renders for orders shipped (or quoted) through a Komerce driver
-  (`rajaongkir` or `komerce`), so it also shows on Starter; Delivery-only buttons inside it stay
-  hidden without the Delivery API.
+- **The store's Komerce account is on the Enterprise plan** (owner, 2026-12-25): Shipping Cost, Shipping
+  Delivery and Payment. An older note here said "free Starter plan, no Delivery API in production"; that is
+  not true any more. Never state the plan from a note: `php artisan komerce:capabilities` asks the APIs. On
+  the sandbox keys it finds all three products and infers `komship` (no daily quota); the production keys
+  were not probed from a development machine, and Payment sells for real only once Komerce approved Live mode
+  (`docs/official-contracts/README.md`). A key without Delivery still degrades by
+  `Komerce::shippingDeliveryEnabled()`: checkout quotes via RajaOngkir Cost (cached 12 h per route+weight),
+  destination searches are cached 30 days, `shipping:sync-carriers` enables whatever Cost quotes, and cpanel
+  falls back to Shopper's manual AWB entry (`CreateShippingLabel::save()` → `parent::save()`), with tracking
+  via Cost `track/waybill`. The `komerce` cpanel card renders for orders shipped (or quoted) through a
+  Komerce driver (`rajaongkir` or `komerce`), so it also shows without Delivery; Delivery-only buttons
+  inside it stay hidden then.
+- **Start every provider request with `App\Support\ProviderGate::http('<service>')`, never with `Http::`**
+  (`ProviderGateTest` scans `app/`; commands excepted). A web worker waiting for a provider serves nobody
+  else: 40 searches against a dead courier API took the home page from 793 to 1 request/s. For page and API
+  requests at most `PROVIDER_MAX_WAITING` (5) wait per service and twice that over all services; the next is
+  refused at once with `ProviderBusy`, a `ConnectException` that counts as never sent
+  (`ProviderRequestFailure::notSent()`) and is recognised by its text (`ProviderBusy::causedBy()`), because
+  Shopper's `apiError()` keeps nothing else: such errors are not reported, one warning a minute is. Its text
+  must never look like a quota ("limit", "too many", "429"). Reads wait `PROVIDER_READ_SECONDS` (10) per
+  request and service; a POST that only reads says so with the `ProviderGate::READS` option; writes keep their
+  provider's timeout, as a cut-off write has an unknown outcome. Webhook routes (`webhooks.*`), queue workers
+  and commands are never limited. Name services by what they answer, not by host: Komerce's tariffs and
+  payments share one host. It is no global HTTP middleware because Inertia SSR uses the same client. Workers
+  and the cap belong together (`docs/deployment.md`, "Jumlah Worker Web dan Provider yang Lambat").
+  A refusal is never an answer: cache no miss, "unavailable" or quota from it (`ProviderBusy::causedBy()`), and
+  hand a write nobody would repeat to the queue, which the gate does not limit (`CancelShipmentBooking`).
 - **Mobile QA on sandbox.** On our runs the sandbox payment page could not be completed (Komerce's
   docs describe a "Simulate Payment" button on it; not re-checked since) and webhooks cannot reach a
   laptop: `php artisan komerce:simulate-payment ORD-...` (local env + sandbox host only) marks an order

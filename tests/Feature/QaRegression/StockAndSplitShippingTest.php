@@ -123,6 +123,7 @@ final class StockAndSplitShippingTest extends TestCase
         session()->put($sessionA);
         $this->actingAs($first);
         $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+            ->assertRedirect(route('shop.cart'))
             ->assertSessionHasErrors('order');
 
         $this->assertSame(1, Order::query()->count());

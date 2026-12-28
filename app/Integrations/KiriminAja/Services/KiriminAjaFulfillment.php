@@ -17,6 +17,8 @@ use App\Shipping\InventoryOrigins;
 use App\Shipping\ShipmentFulfillment;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShipmentNotFulfillable;
+use App\Support\OrderPaymentType;
+use App\Support\ShipmentItemValue;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -120,7 +122,7 @@ final readonly class KiriminAjaFulfillment
             throw new RuntimeException('Shipment is missing its order.');
         }
 
-        if (! \App\Support\OrderPaymentType::canFulfill($order)) {
+        if (! OrderPaymentType::canFulfill($order)) {
             throw new RuntimeException('KiriminAja only ships paid (non-COD) orders; this order is not paid yet.');
         }
 
@@ -143,6 +145,8 @@ final readonly class KiriminAjaFulfillment
         $bucket['order_id'] = $orderId;
         $bucket['attempted_at'] = now()->toIso8601String();
         $metadata['kiriminaja'] = $bucket;
+        $askedBefore = ShipmentMetadata::bookingUnanswered($shipment);
+        $metadata[ShipmentMetadata::BOOKING_UNANSWERED_AT] = $bucket['attempted_at'];
         $shipment->forceFill(['metadata' => $metadata])->save();
 
         try {
@@ -151,6 +155,12 @@ final readonly class KiriminAjaFulfillment
             // A duplicate order id means the parcel exists already.
             if ($this->adoptExisting($shipment, $orderId)) {
                 return;
+            }
+
+            // A refusal of this request says nothing about an earlier one.
+            if (! $askedBefore && ! $e->isUnanswered()) {
+                unset($metadata[ShipmentMetadata::BOOKING_UNANSWERED_AT]);
+                $shipment->forceFill(['metadata' => $metadata])->save();
             }
 
             throw $e;
@@ -310,10 +320,10 @@ final readonly class KiriminAjaFulfillment
             'service' => $rate['service'],
             'service_type' => $rate['service_type'],
             'insurance_amount' => $rate['insurance'],
-            'cod' => \App\Support\OrderPaymentType::isCod($order)
+            'cod' => OrderPaymentType::isCod($order)
                 ? (OrderShipment::query()->where('order_id', $order->id)->count() === 1
                     ? (int) $order->price_amount
-                    : (\App\Support\ShipmentItemValue::forOrder($order, $shipment->lines) + (int) $shipment->cost))
+                    : (ShipmentItemValue::forOrder($order, $shipment->lines) + (int) $shipment->cost))
                 : 0,
             'package_type_id' => (int) config('kiriminaja.pickup.package_type_id', 7),
             'item_name' => self::limit($lines[0]['name'].(count($lines) > 1 ? ' +'.(count($lines) - 1).' item' : ''), 255),

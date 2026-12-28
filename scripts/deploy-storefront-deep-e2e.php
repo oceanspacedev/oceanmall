@@ -17,13 +17,17 @@ declare(strict_types=1);
  *
  * Usage:
  *   DEPLOY_BASE_URL=https://staging.example.com \
- *   DEPLOY_E2E_EMAIL=customer@oceanmall.test \
- *   DEPLOY_E2E_PASSWORD=password123 \
+ *   DEPLOY_E2E_EMAIL=... \
+ *   DEPLOY_E2E_PASSWORD=... \
  *   php scripts/deploy-storefront-deep-e2e.php
+ *
+ * DEPLOY_E2E_EMAIL / DEPLOY_E2E_PASSWORD: a customer registered on that host. Left
+ * out on a local development host, the seeded test customer signs in.
  *
  * Does NOT print secrets. Exit 0 unless a hard HTTP/assertion fail.
  */
 
+use App\Support\DemoAccounts;
 use GuzzleHttp\Cookie\CookieJar;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Http;
@@ -33,8 +37,8 @@ $app = require __DIR__.'/../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
 $base = rtrim((string) (getenv('DEPLOY_BASE_URL') ?: getenv('UAT_BASE_URL') ?: ''), '/');
-$email = (string) (getenv('DEPLOY_E2E_EMAIL') ?: 'customer@oceanmall.test');
-$password = (string) (getenv('DEPLOY_E2E_PASSWORD') ?: 'password123');
+$email = (string) (getenv('DEPLOY_E2E_EMAIL') ?: '');
+$password = (string) (getenv('DEPLOY_E2E_PASSWORD') ?: '');
 $mode = strtolower((string) (getenv('DEPLOY_E2E_MODE') ?: 'audit'));
 $confirm = strtoupper((string) (getenv('DEPLOY_E2E_CONFIRM') ?: ''));
 $placeOrder = strtoupper((string) (getenv('DEPLOY_E2E_PLACE_ORDER') ?: '')) === 'YES';
@@ -53,6 +57,15 @@ if ($base === '') {
     fwrite(STDERR, "FAIL: set DEPLOY_BASE_URL (e.g. https://shop.example.com)\n");
     exit(1);
 }
+
+// The seeded test customer exists on local development hosts only: a deployed
+// host needs the login of a customer registered there (App\Support\DemoAccounts).
+$login = DemoAccounts::customerLogin($base, $email, $password);
+if ($login === null) {
+    fwrite(STDERR, "FAIL: set DEPLOY_E2E_EMAIL and DEPLOY_E2E_PASSWORD to a customer registered on {$base} (the seeded test customer exists on local development hosts only)\n");
+    exit(1);
+}
+[$email, $password] = $login;
 
 $host = parse_url($base, PHP_URL_HOST) ?: '';
 $isLocal = in_array($host, ['127.0.0.1', 'localhost', '::1'], true)
@@ -815,18 +828,22 @@ $orderId = null;
 if ($placeOrder) {
     $allocation = $props['allocation'] ?? null;
 
-    // The ids of the orders /account/orders lists now: an order counts as
-    // created by this run only when its id was not there before.
-    $accountOrderIds = static function () use ($request, $propsOf, $assertHttp): array {
+    // The orders /account/orders lists now, their id by link code: an order
+    // counts as created by this run only when its id was not there before.
+    $accountOrders = static function () use ($request, $propsOf, $assertHttp): array {
         $orders = $request('GET', '/account/orders');
         $assertHttp($orders, 'account_orders', [200]);
         $ordersProps = $propsOf($orders);
         $rows = data_get($ordersProps, 'orders.data') ?? data_get($ordersProps, 'orders') ?? [];
 
-        return array_values(array_filter(array_map(
-            static fn (mixed $row): int => is_array($row) ? (int) ($row['id'] ?? 0) : 0,
-            is_array($rows) ? $rows : [],
-        )));
+        $ids = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            if (is_array($row) && is_string($row['public_id'] ?? null) && (int) ($row['id'] ?? 0) > 0) {
+                $ids[$row['public_id']] = (int) $row['id'];
+            }
+        }
+
+        return $ids;
     };
 
     // The pick names the checkout the courier page showed.
@@ -864,7 +881,7 @@ if ($placeOrder) {
     $expectedTotal = (int) data_get($confirmProps, 'cartContext.total', 0) + (int) data_get($confirmProps, 'confirmation.shipping_total', 0);
     $ok('checkout_confirm', 'revision='.$confirmRevision.' expected_total='.$expectedTotal);
 
-    $ordersBefore = $accountOrderIds();
+    $ordersBefore = array_values($accountOrders());
 
     $paymentMethod = $paymentOptions[0];
     $place = $request('POST', '/checkout/place-order', [
@@ -885,17 +902,19 @@ if ($placeOrder) {
     // Only the order this submit created: the one its success redirect
     // names. The QA account may get orders from other sessions meanwhile, so
     // an order the account lists that this answer does not name never counts.
-    $orderId = preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m) ? (int) $m[1] : null;
+    // The redirect names the order by its code; the account's list gives its id.
+    $orderRef = preg_match('#/(?:checkout/success|account/orders)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#', $location, $m) ? $m[1] : null;
+    $orderId = $orderRef === null ? null : ($accountOrders()[$orderRef] ?? null);
     if ($orderId === null || in_array($orderId, $ordersBefore, true)) {
         $fail('order_id', 'the answer names no newly created order (loc='.$location.')');
     }
     $ok('order_created', 'order_id='.$orderId);
 
-    $success = $request('GET', '/checkout/success/'.$orderId);
+    $success = $request('GET', '/checkout/success/'.$orderRef);
     $assertHttp($success, 'checkout_success');
     $ok('checkout_success', 'HTTP '.$success->status());
 
-    $orderShow = $request('GET', '/account/orders/'.$orderId);
+    $orderShow = $request('GET', '/account/orders/'.$orderRef);
     $assertHttp($orderShow, 'account_order_show');
     $ok('account_order_show', 'HTTP '.$orderShow->status());
 }

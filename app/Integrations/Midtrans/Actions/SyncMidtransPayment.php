@@ -13,6 +13,7 @@ use App\Integrations\Midtrans\Support\MidtransOrderState;
 use App\Integrations\Midtrans\Support\MidtransTransactionStatus;
 use App\Models\PaymentDispute;
 use App\Payment\PaymentActions;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
@@ -326,16 +327,24 @@ final readonly class SyncMidtransPayment
             return null;
         }
 
+        // MySQL's default collation compares reference case-insensitively:
+        // verify an exact match in PHP so "Ord-Case~2" never selects a
+        // transaction stored for "ORD-CASE~2" and bypasses wasShared().
         return PaymentTransaction::query()
             ->where('driver', Midtrans::CODE)
             ->where('reference', $midtransOrderId)
             ->latest('id')
-            ->first();
+            ->get()
+            ->first(static fn (PaymentTransaction $transaction): bool => (string) $transaction->reference === $midtransOrderId);
     }
 
     /**
      * Fallback for an attempt whose transaction row is missing: the order
      * number the id was derived from, and only for a Midtrans order.
+     *
+     * Not for a number two orders shared until the 2026_12_17_000100
+     * migration renumbered the later one: both orders' attempts were derived
+     * from it, so it names neither for sure.
      */
     private function orderByNumber(string $midtransOrderId): ?Order
     {
@@ -347,13 +356,95 @@ final readonly class SyncMidtransPayment
 
         $order = Order::query()->where('number', $number)->first();
 
-        if (! $order instanceof Order) {
+        if (! $order instanceof Order || (string) $order->number !== $number) {
+            if (self::wasShared($number)) {
+                report(new RuntimeException("Midtrans attempt {$midtransOrderId} has no transaction row and its order number {$number} was shared by two orders: match it to its order by hand."));
+            }
+
+            return null;
+        }
+
+        // Check competing current numbers BEFORE historical renumbered_from:
+        // migration updates `number` and `renumbered_from` in one atomic UPDATE,
+        // so checking current numbers first and renumbered_from second can never
+        // miss a duplicate being renumbered concurrently under READ COMMITTED.
+        if (self::otherOrderNormalizesTo($order, $number)) {
+            report(new RuntimeException("Midtrans attempt {$midtransOrderId} has no transaction row and its normalized order number {$number} matches another order: match it to its order by hand."));
+
+            return null;
+        }
+
+        if (self::wasShared($number)) {
+            report(new RuntimeException("Midtrans attempt {$midtransOrderId} has no transaction row and its order number {$number} was shared by two orders: match it to its order by hand."));
+
             return null;
         }
 
         return resolve(PaymentActions::class)->driverCode($order) === Midtrans::CODE || MidtransOrderState::read($order) !== []
             ? $order
             : null;
+    }
+
+    /**
+     * Whether another order (including a soft-deleted one) has a current
+     * number that Midtrans normalizes to $number (e.g. "ORD/123/2" ->
+     * "ORD-123-2"), making a missing-transaction fallback ambiguous even when
+     * that other order was never renumbered.
+     */
+    private static function otherOrderNormalizesTo(Order $matched, string $number): bool
+    {
+        $caseInsensitive = Order::query()->getConnection()->getDriverName() === 'mysql';
+        $normalizedTarget = MidtransOrderState::normalizeBase($number);
+        // Only [A-Za-z0-9.] are preserved verbatim by normalizeBase() and are
+        // not SQL LIKE wildcards on any driver; everything else becomes %.
+        $pattern = preg_replace('/[^A-Za-z0-9.]+/', '%', $normalizedTarget);
+        $pattern = is_string($pattern) && $pattern !== '' ? $pattern : '%';
+
+        return Order::withTrashed()
+            ->where('id', '!=', $matched->id)
+            ->where('number', 'like', $pattern)
+            ->pluck('number')
+            ->contains(static function (mixed $otherNumber) use ($normalizedTarget, $caseInsensitive): bool {
+                $normalizedOther = MidtransOrderState::normalizeBase((string) $otherNumber);
+
+                return $caseInsensitive
+                    ? mb_strtolower($normalizedOther) === mb_strtolower($normalizedTarget)
+                    : $normalizedOther === $normalizedTarget;
+            });
+    }
+
+    /**
+     * Whether any order (including a soft-deleted one) was renumbered away
+     * from $number or from an older number that Midtrans normalizes to $number
+     * (e.g. "ORD/123/2" -> "ORD-123-2"), read from the dedicated
+     * sh_orders.renumbered_from column.
+     */
+    private static function wasShared(string $number): bool
+    {
+        if (! Schema::hasColumn(shopper_table('orders'), 'renumbered_from')) {
+            return false;
+        }
+
+        $caseInsensitive = Order::query()->getConnection()->getDriverName() === 'mysql';
+        $normalizedTarget = MidtransOrderState::normalizeBase($number);
+
+        return Order::withTrashed()
+            ->whereNotNull('renumbered_from')
+            ->pluck('renumbered_from')
+            ->contains(static function (mixed $previous) use ($number, $normalizedTarget, $caseInsensitive): bool {
+                if (! is_string($previous) || $previous === '') {
+                    return false;
+                }
+
+                $normalizedPrevious = MidtransOrderState::normalizeBase($previous);
+
+                if ($caseInsensitive) {
+                    return mb_strtolower($previous) === mb_strtolower($number)
+                        || mb_strtolower($normalizedPrevious) === mb_strtolower($normalizedTarget);
+                }
+
+                return $previous === $number || $normalizedPrevious === $normalizedTarget;
+            });
     }
 
     /**

@@ -3,6 +3,8 @@ import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
 import { useKeyboardCoversBottom } from '@/components/keyboard-avoider';
 import { announce } from '@/lib/a11y';
+import { textOf } from '@/lib/a11y-helpers';
+import { confirmAlert } from '@/lib/confirm';
 import { ripple } from '@/lib/ripple';
 import { COLORS, SHADOW } from '@/lib/theme';
 import { setBottomBarTop } from '@/lib/toast';
@@ -20,18 +22,9 @@ import {
   Plus,
   type LucideIcon,
 } from 'lucide-react-native';
-import {
-  isValidElement,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   ActionSheetIOS,
-  Alert,
   Platform,
   Pressable,
   View,
@@ -64,14 +57,14 @@ export function Section({
   flush?: boolean;
 }) {
   return (
-    <View className={cn('mt-2 bg-white py-3.5', !flush && 'px-4', className)}>
+    <View className={cn('mt-2 bg-white py-4', !flush && 'px-4', className)}>
       {title ? (
         <View className={cn('mb-3 flex-row items-center gap-2', flush && 'px-4')}>
-          {icon ? <Icon as={icon} size={18} strokeWidth={1.75} className="text-om-navy" /> : null}
+          {icon ? <Icon as={icon} size={18} className="text-om-navy" /> : null}
           <Text
             role="heading"
             aria-level={2}
-            className="flex-1 text-[14px] font-semibold text-foreground">
+            className="flex-1 font-semibold text-base text-foreground">
             {title}
           </Text>
           {action && onAction ? (
@@ -80,7 +73,7 @@ export function Section({
               onPress={onAction}
               hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
               className="active:opacity-60">
-              <Text className="text-[13px] font-semibold text-om-navy">{action}</Text>
+              <Text className="font-medium text-sm text-om-navy">{action}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -129,28 +122,11 @@ export function StickyBar({
     <View
       ref={ref}
       onLayout={report}
-      className="border-t border-border bg-white px-4 pt-2.5"
+      className="border-t border-border bg-white px-4 pt-3"
       style={[SHADOW.bar, { paddingBottom }]}>
       {children}
     </View>
   );
-}
-
-/** Plain text of a node, so a `trailing` price can be part of the spoken label. */
-function textOf(node: ReactNode): string {
-  if (node === null || node === undefined || typeof node === 'boolean') {
-    return '';
-  }
-  if (typeof node === 'string' || typeof node === 'number') {
-    return String(node);
-  }
-  if (Array.isArray(node)) {
-    return node.map(textOf).join('');
-  }
-  if (isValidElement<{ children?: ReactNode }>(node)) {
-    return textOf(node.props.children);
-  }
-  return '';
 }
 
 /**
@@ -216,23 +192,23 @@ export function OptionCard({
       ) : null}
       <View className="min-w-0 flex-1">
         {badge ? (
-          <View className="flex-row flex-wrap items-center gap-1.5">
-            <Text className="shrink text-[14px] font-medium" numberOfLines={1}>
+          <View className="flex-row flex-wrap items-center gap-2">
+            <Text className="shrink font-medium text-sm" numberOfLines={1}>
               {title}
             </Text>
             {badge}
           </View>
         ) : (
-          <Text className="text-[14px] font-medium" numberOfLines={1}>
+          <Text className="font-medium text-sm" numberOfLines={2}>
             {title}
           </Text>
         )}
         {subtitle ? (
-          <Text className="mt-0.5 text-[12px] text-muted-foreground" numberOfLines={2}>
+          <Text className="mt-1 text-xs text-muted-foreground" numberOfLines={2}>
             {subtitle}
           </Text>
         ) : null}
-        {note ? <Text className="mt-0.5 text-[12px] text-destructive">{note}</Text> : null}
+        {note ? <Text className="mt-1 text-xs text-destructive">{note}</Text> : null}
       </View>
       {trailing}
       {loading ? (
@@ -254,7 +230,7 @@ export function OptionCard({
 
 const PILL_TONES = {
   navy: 'bg-om-navy-soft text-om-navy',
-  sale: 'bg-om-sale-soft text-om-sale',
+  sale: 'bg-om-sale-soft text-om-sale-text',
   success: 'bg-om-success-soft text-om-success',
   warning: 'bg-om-warning-soft text-om-warning',
   muted: 'bg-om-surface text-muted-foreground',
@@ -266,7 +242,7 @@ export function StatusPill({ label, tone = 'navy' }: { label: string; tone?: Pil
   const [bg, fg] = PILL_TONES[tone].split(' ');
   return (
     <View className={cn('self-start rounded-sm px-2 py-0.5', bg)}>
-      <Text className={cn('text-[12px] font-medium', fg)}>{label}</Text>
+      <Text className={cn('font-medium text-xs', fg)}>{label}</Text>
     </View>
   );
 }
@@ -317,7 +293,7 @@ export function QtyStepper({
       accessibilityState={{ disabled: busy, busy }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={onAccessibilityAction}
-      className="flex-row items-center rounded-md border border-border bg-white">
+      className="flex-row items-center rounded-md border border-input bg-white">
       <Pressable
         accessibilityLabel="Kurangi jumlah"
         importantForAccessibility="no-hide-descendants"
@@ -328,9 +304,7 @@ export function QtyStepper({
         className={cn(box, 'items-center justify-center active:opacity-70')}>
         <Icon as={Minus} size={14} className={canDec ? 'text-om-navy' : 'text-om-disabled'} />
       </Pressable>
-      <Text
-        maxFontSizeMultiplier={1.2}
-        className="min-w-[28px] text-center text-[14px] font-semibold">
+      <Text maxFontSizeMultiplier={1.2} className="min-w-7 text-center font-medium text-sm">
         {value}
       </Text>
       <Pressable
@@ -379,31 +353,21 @@ export function MenuRow({
         Platform.OS === 'ios' && 'active:bg-om-surface'
       )}>
       <View className="w-5 items-center">
-        <Icon
-          as={icon}
-          size={18}
-          strokeWidth={1.75}
-          className={danger ? 'text-destructive' : 'text-om-navy'}
-        />
+        <Icon as={icon} size={18} className={danger ? 'text-destructive' : 'text-om-navy'} />
       </View>
-      <View
-        className={cn('flex-1 flex-row items-center py-3.5', !last && 'border-b border-border')}>
+      <View className={cn('flex-1 flex-row items-center py-4', !last && 'border-b border-border')}>
         <View className="flex-1">
-          <Text className={cn('text-[14px] font-medium', danger && 'text-destructive')}>
-            {label}
-          </Text>
-          {hint ? <Text className="mt-0.5 text-[12px] text-muted-foreground">{hint}</Text> : null}
+          <Text className={cn('font-medium text-sm', danger && 'text-destructive')}>{label}</Text>
+          {hint ? <Text className="mt-1 text-xs text-muted-foreground">{hint}</Text> : null}
         </View>
         {badge > 0 ? (
-          <View className="mr-2 min-w-[20px] items-center rounded-full bg-om-sale px-1.5 py-0.5">
-            <Text className="text-[10px] font-semibold text-white" maxFontSizeMultiplier={1.2}>
+          <View className="mr-2 min-w-5 items-center rounded-full bg-om-sale px-1 py-0.5">
+            <Text className="font-medium text-2xs text-white" maxFontSizeMultiplier={1.2}>
               {badge > 99 ? '99+' : badge}
             </Text>
           </View>
         ) : null}
-        {danger ? null : (
-          <Icon as={ChevronRight} size={16} strokeWidth={1.6} className="text-muted-foreground" />
-        )}
+        {danger ? null : <Icon as={ChevronRight} size={16} className="text-muted-foreground" />}
       </View>
     </Pressable>
   );
@@ -421,17 +385,22 @@ export function SummaryRow({
   valueClassName?: string;
 }) {
   return (
-    <View className="flex-row items-center justify-between py-1">
+    <View
+      className={cn(
+        'flex-row items-center justify-between py-1',
+        // The receipt line: a dashed rule above the amount to pay, and nowhere else.
+        strong && 'mt-2 border-t border-dashed border-input pt-3'
+      )}>
       <Text
         numberOfLines={2}
-        className={cn('flex-1 pr-3 text-[13px]', strong ? 'font-bold' : 'text-muted-foreground')}>
+        className={cn('flex-1 pr-3 text-sm', strong ? 'font-medium' : 'text-muted-foreground')}>
         {label}
       </Text>
       <Text
         style={{ fontVariant: ['tabular-nums'] }}
         className={cn(
-          'shrink text-right text-[13px]',
-          strong ? 'text-[15px] font-semibold text-om-navy' : 'font-medium',
+          'shrink text-right text-sm',
+          strong ? 'font-semibold text-xl text-om-navy' : 'font-medium',
           valueClassName
         )}>
         {value}
@@ -461,9 +430,9 @@ export function CopyButton({ value, label = 'Salin' }: { value: string; label?: 
         setCopied(true);
         announce('Tersalin');
       }}
-      className="flex-row items-center gap-1 overflow-hidden rounded-md bg-om-navy-soft px-2.5 py-1.5 active:opacity-70">
-      <Icon as={copied ? Check : Copy} size={14} strokeWidth={1.5} className="text-om-navy" />
-      <Text className="text-[12px] font-medium text-om-navy">{copied ? 'Tersalin' : label}</Text>
+      className="flex-row items-center gap-1 overflow-hidden rounded-md bg-om-navy-soft px-3 py-2 active:opacity-70">
+      <Icon as={copied ? Check : Copy} size={14} className="text-om-navy" />
+      <Text className="font-medium text-xs text-om-navy">{copied ? 'Tersalin' : label}</Text>
     </Pressable>
   );
 }
@@ -511,17 +480,19 @@ export function SortBar({
       return;
     }
 
-    Alert.alert('Urutkan produk', `Urutan saat ini: ${selectedLabel}`, [
+    confirmAlert('Urutkan produk', undefined, [
       ...SORTS.map(([key, label]) => ({
         text: label,
+        selected: key === value,
         onPress: () => onChange(key),
       })),
+      { text: 'Batal', style: 'cancel' },
     ]);
   }
 
   return (
-    <View className="flex-row items-center justify-between gap-3 border-b border-border bg-white px-4 py-2.5">
-      <Text className="flex-1 text-[13px] font-semibold text-foreground" numberOfLines={1}>
+    <View className="flex-row items-center justify-between gap-3 border-b border-border bg-white px-4 py-3">
+      <Text className="flex-1 font-medium text-base text-foreground" numberOfLines={1}>
         {`${total ?? 0} produk`}
       </Text>
       <Pressable
@@ -529,10 +500,10 @@ export function SortBar({
         accessibilityLabel={`Urutkan produk, saat ini ${selectedLabel}`}
         accessibilityHint="Pilih urutan produk"
         onPress={openSortOptions}
-        className="min-h-10 flex-row items-center gap-1.5 rounded-md border border-border bg-white px-2.5 active:bg-accent">
+        className="min-h-10 flex-row items-center gap-2 rounded-md border border-input bg-white px-3 active:bg-accent">
         <Icon as={ArrowUpDown} size={14} className="text-om-navy" />
-        <Text className="text-[12px] font-medium text-foreground">Urutkan:</Text>
-        <Text className="text-[12px] font-bold text-om-navy">{selectedLabel}</Text>
+        <Text className="font-medium text-xs text-foreground">Urutkan:</Text>
+        <Text className="font-medium text-xs text-om-navy">{selectedLabel}</Text>
         <Icon as={ChevronDown} size={14} className="text-muted-foreground" />
       </Pressable>
     </View>

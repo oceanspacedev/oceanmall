@@ -4,6 +4,7 @@ import { parseApiDate } from '@/lib/format';
 import {
   fetchWithTimeout,
   isNetworkFailure,
+  isTransportFailure,
   NetworkError,
   OFFLINE_COPY,
   reportNetworkFailure,
@@ -87,9 +88,14 @@ export class ApiError extends Error {
     public status: number,
     public body: unknown,
     /** Seconds to wait, from the Retry-After header (429 and 503 responses). */
-    public retryAfter?: number
+    public retryAfter?: number,
+    /** The request, e.g. `/orders/ORD-1?page=2`: an error report names it without its query. */
+    public path?: string
   ) {
     super(message);
+    this.name = 'ApiError';
+    // The server's words can quote the buyer, and an error report reads the stack line by line.
+    this.stack = this.stack?.replace(message, '');
   }
 }
 
@@ -290,8 +296,10 @@ export async function api<T>(path: string, { timeoutMs, ...init }: ApiInit = {})
     syncServerClock(response.headers.get('Date'));
     reportNetworkSuccess();
   } catch (error) {
-    // A timeout means a slow server, not a lost connection: leave the offline state alone.
-    if (error instanceof TimeoutError) {
+    // A timeout means a slow server, not a lost connection: leave the offline state alone. So does
+    // an error raised while the request was built: nothing was sent, and the screen says so in
+    // its own words (errorMessage's fallback) instead of "Kamu sedang offline".
+    if (error instanceof TimeoutError || !isTransportFailure(error)) {
       throw error;
     }
     reportNetworkFailure();
@@ -306,13 +314,20 @@ export async function api<T>(path: string, { timeoutMs, ...init }: ApiInit = {})
   if (!response.ok) {
     if (response.status === 401 && headers.has('Authorization')) {
       unauthorizedHandler?.();
-      throw new ApiError(SESSION_EXPIRED_MESSAGE, 401, { message: SESSION_EXPIRED_MESSAGE });
+      throw new ApiError(
+        SESSION_EXPIRED_MESSAGE,
+        401,
+        { message: SESSION_EXPIRED_MESSAGE },
+        undefined,
+        path
+      );
     }
     throw new ApiError(
       json.message ?? '',
       response.status,
       json,
-      parseRetryAfter(response.headers.get('Retry-After'))
+      parseRetryAfter(response.headers.get('Retry-After')),
+      path
     );
   }
 
@@ -459,6 +474,8 @@ export type Product = {
   rating_average?: number | null;
   rating_count?: number;
   sold_count?: number;
+  /** On a catalogue card: nothing of it can be ordered now. Absent on servers before it. */
+  sold_out?: boolean;
   reviews?: {
     average: number;
     count: number;
@@ -533,6 +550,8 @@ export type Cart = {
     slug?: string | null;
     thumbnail?: string | null;
     purchasable_id: number;
+    /** Units left when the line asks for more, else null. Absent from older APIs. */
+    stock_left?: number | null;
   }[];
   totals: {
     subtotal: number;
@@ -611,8 +630,14 @@ export function isOfflinePayment(source: PaymentSource): boolean {
   return source.payment_action?.kind === 'none';
 }
 
-/** The method's own note for an offline payment (instructions, else description). */
-export function offlinePaymentNote(source: PaymentSource): string | null {
+/**
+ * The method's own note for an offline payment, as the web shows it: its instructions (for a
+ * manual transfer, the account to pay), else its description. `copyable` is true only for a
+ * transfer's instructions: a COD order pays the courier, and a description names no account.
+ */
+export function offlinePaymentNote(
+  source: PaymentSource & { is_cod?: boolean }
+): { text: string; copyable: boolean } | null {
   if (!isOfflinePayment(source)) {
     return null;
   }
@@ -620,10 +645,12 @@ export function offlinePaymentNote(source: PaymentSource): string | null {
   const { instructions, description } = source.payment_action?.data ?? {};
 
   if (typeof instructions === 'string' && instructions.trim() !== '') {
-    return instructions.trim();
+    return { text: instructions.trim(), copyable: source.is_cod !== true };
   }
 
-  return typeof description === 'string' && description.trim() !== '' ? description.trim() : null;
+  return typeof description === 'string' && description.trim() !== ''
+    ? { text: description.trim(), copyable: false }
+    : null;
 }
 
 export type ShippingRate = {
@@ -697,9 +724,13 @@ export const LEGACY_CAPABILITIES: ShippingCapabilities = {
   requires_coordinates: false,
 };
 
-/** checkout_currency: the cart is in a currency checkout does not sell in (IDR only). */
+/**
+ * checkout_currency: the cart is in a currency checkout does not sell in (IDR only).
+ * setup: the store's shipping setup is incomplete (a warehouse without its pin
+ * point), so trying again does not help. The text shown is shipping_rates_hint.
+ */
 export type ShippingRatesFailureReason =
-  'quota' | 'unavailable' | 'no_destination' | 'no_allocation' | 'checkout_currency';
+  'quota' | 'unavailable' | 'setup' | 'no_destination' | 'no_allocation' | 'checkout_currency';
 
 export type ShippingRatesFailure = {
   reason: ShippingRatesFailureReason;
@@ -809,10 +840,14 @@ export async function findPlacedOrder(
 
 export type OrderSummary = {
   id: number;
+  /** The code of the order's web links; absent from servers released before it. */
+  public_id?: string | null;
   number: string;
   status: string;
   payment_status: string;
   shipping_status?: string;
+  /** Kept when staff archive a cancelled order; absent on servers before it. */
+  cancelled_at?: string | null;
   amount: number;
   currency?: string;
   created_at?: string | null;
@@ -821,6 +856,10 @@ export type OrderSummary = {
   first_item?: { name: string; quantity: number; thumbnail?: string | null } | null;
   payment_method?: string | null;
   payment_driver?: string | null;
+  /** Cash on delivery; absent from the list of servers before it. */
+  is_cod?: boolean;
+  /** Every parcel is booked and waits for its courier; absent on servers before it. */
+  awaiting_pickup?: boolean;
 };
 
 export type AppNotification = {
@@ -836,11 +875,17 @@ export type AppNotification = {
 
 export type OrderDetail = OrderSummary & {
   server_time?: string;
+  /** A cancelled order's VA or QR its provider still takes money for, until then. */
+  open_charge_until?: string | null;
+  /** Money that arrived for this order and could not pay it, until staff settle it, per currency. */
+  unusable_payments?: { amount: number; currency: string }[];
   items: {
     id?: number;
     name: string;
     sku?: string | null;
     quantity: number;
+    /** Units a new return can still claim; absent from servers released before it. */
+    returnable_quantity?: number;
     unit_price: number;
     thumbnail?: string | null;
     slug?: string | null;
@@ -850,6 +895,7 @@ export type OrderDetail = OrderSummary & {
     name: string;
     phone?: string | null;
     street_address: string;
+    street_address_plus?: string | null;
     area?: string | null;
   } | null;
   totals?: { subtotal: number; shipping: number; adjustment: number; total: number };
@@ -860,12 +906,16 @@ export type OrderDetail = OrderSummary & {
     tax_inclusive: boolean;
     shipping: number;
     refunded: number;
+    /** What a cancelled order still owes the buyer; absent on servers before it. */
+    refund_due?: number;
     total: number;
   };
   shipments: {
     id: number;
     status: string;
     is_superseded?: boolean;
+    /** Booked with a provider and not collected by the courier yet. */
+    awaiting_pickup?: boolean;
     awb?: string | null;
     tracking_number?: string | null;
     carrier?: string | null;

@@ -11,7 +11,6 @@ use App\Actions\Cart\CouponOutcome;
 use App\Actions\Cart\RefreshCartLines;
 use App\Actions\Cart\RemoveCartCoupon;
 use App\Http\Controllers\Controller;
-use App\Models\DiscountRedemption;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
@@ -19,6 +18,7 @@ use App\Support\CartChanged;
 use App\Support\CartGone;
 use App\Support\CartOwner;
 use App\Support\CartPricing;
+use App\Support\CouponRefusal;
 use App\Support\CustomerCart;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\CustomerCheckoutState;
@@ -31,7 +31,6 @@ use Shopper\Cart\Exceptions\CartCompletedException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Exceptions\InvalidDiscountException;
 use Shopper\Cart\Models\Cart;
-use Shopper\Core\Enum\DiscountStatus;
 use Shopper\Core\Enum\ProductType;
 use Shopper\Core\Models\Discount;
 use Throwable;
@@ -342,16 +341,10 @@ final class CartController extends Controller
         }
 
         $discount = Discount::query()->whereRaw('lower(code) = ?', [mb_strtolower($code)])->first();
-        if (! $discount instanceof Discount || ! $discount->is_active || $discount->status !== DiscountStatus::Active) {
-            CartOwner::refuse([response()->json(['message' => 'Kode kupon tidak valid.'], 422), null]);
-        }
+        $refusal = CouponRefusal::of($discount, $userEmail);
 
-        if ($discount->hasReachedLimit()) {
-            CartOwner::refuse([response()->json(['message' => 'Kuota kupon sudah habis.'], 422), null]);
-        }
-
-        if ($discount->usage_limit_per_user && is_string($userEmail) && DiscountRedemption::hasActiveRedemption($discount->id, $userEmail)) {
-            CartOwner::refuse([response()->json(['message' => 'Kupon ini hanya dapat digunakan satu kali per akun/email.'], 422), null]);
+        if ($refusal !== null) {
+            CartOwner::refuse([response()->json(['message' => $refusal], 422), null]);
         }
 
         try {
@@ -367,7 +360,7 @@ final class CartController extends Controller
         }
 
         if ($outcome === CouponOutcome::Refused) {
-            CartOwner::refuse([response()->json(['message' => 'Kupon tidak dapat digunakan untuk keranjang ini.'], 422), $outcome]);
+            CartOwner::refuse([response()->json(['message' => CouponRefusal::forCart($discount, $cart)], 422), $outcome]);
         }
 
         return [$this->cartResponse($cart->refresh()), $outcome];

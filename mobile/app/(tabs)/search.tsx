@@ -3,15 +3,18 @@ import { EmptyState } from '@/components/empty-state';
 import { ErrorBanner } from '@/components/error-banner';
 import { LoadMore } from '@/components/load-more';
 import { ProductList } from '@/components/product-grid';
+import { ProductImage } from '@/components/product-image';
 import { TabHeader } from '@/components/screen';
 import { SortBar, type SortKey } from '@/components/shop';
 import { ProductGridSkeleton } from '@/components/skeletons';
-import { PLACEHOLDER_COLOR } from '@/components/ui/input';
+import { IOS_CENTRED_LINE, PLACEHOLDER_COLOR } from '@/components/ui/input';
 import { Icon } from '@/components/ui/icon';
 import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
 import { api, errorMessage, type Category, type Product } from '@/lib/api';
-import { useNetwork } from '@/lib/network';
+import { mediaUrl } from '@/lib/format';
+import { useAuth } from '@/lib/auth';
+import { useNetwork, useReloadOnReconnect } from '@/lib/network';
 import { appendUnique, hasMorePages, withPage, type PageMeta } from '@/lib/paging';
 import {
   clearRecentSearches,
@@ -29,7 +32,7 @@ import {
   useNavigation,
   useScrollToTop,
 } from 'expo-router';
-import { SearchIcon, X } from 'lucide-react-native';
+import { ChevronRight, SearchIcon, X } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
@@ -69,9 +72,50 @@ function CategoryChips({
         <Link key={category.id} href={`/category/${category.slug}`} asChild>
           <Pressable
             accessibilityRole="link"
-            hitSlop={{ top: 5, bottom: 5 }}
-            className="min-h-10 justify-center rounded-md border border-border bg-white px-3.5 py-2 active:opacity-70">
-            <Text className="text-[13px] font-medium text-foreground">{category.name}</Text>
+            hitSlop={{ top: 4, bottom: 4 }}
+            className="min-h-9 justify-center rounded-md border border-border bg-white px-3 active:opacity-70">
+            <Text className="font-medium text-sm text-foreground">{category.name}</Text>
+          </Pressable>
+        </Link>
+      ))}
+    </View>
+  );
+}
+
+function Initials({ name }: { name: string }) {
+  return <Text className="font-medium text-xs text-om-navy">{name.slice(0, 2).toUpperCase()}</Text>;
+}
+
+/** The idle screen's category list: one row per category with its picture, like Beranda's grid. */
+function CategoryRows({ categories }: { categories: Category[] }) {
+  return (
+    <View>
+      {categories.map((category, index) => (
+        <Link key={category.id} href={`/category/${category.slug}`} asChild>
+          <Pressable
+            accessibilityRole="link"
+            className={cn(
+              'min-h-14 flex-row items-center gap-3 py-2 active:opacity-70',
+              index < categories.length - 1 && 'border-b border-border'
+            )}>
+            <View className="size-10 items-center justify-center overflow-hidden rounded-md bg-om-navy-soft">
+              {category.thumbnail ? (
+                <ProductImage
+                  uri={mediaUrl(category.thumbnail)}
+                  plain
+                  width={28}
+                  height={28}
+                  contentFit="contain"
+                  fallback={<Initials name={category.name} />}
+                />
+              ) : (
+                <Initials name={category.name} />
+              )}
+            </View>
+            <Text className="flex-1 text-sm text-foreground" numberOfLines={1}>
+              {category.name}
+            </Text>
+            <Icon as={ChevronRight} size={16} className="text-muted-foreground" />
           </Pressable>
         </Link>
       ))}
@@ -85,6 +129,7 @@ export default function SearchScreen() {
   const resultsRef = useRef<FlatList<Product>>(null);
   const navigation = useNavigation();
   const { offline } = useNetwork();
+  const userId = useAuth().user?.id;
   const params = useLocalSearchParams<{ q?: string }>();
   const [q, setQ] = useState(() => (typeof params.q === 'string' ? params.q : ''));
   const [products, setProducts] = useState<Product[]>([]);
@@ -212,6 +257,7 @@ export default function SearchScreen() {
     loadCategories();
     return runSearch(query, sort, key, true);
   });
+  useReloadOnReconnect(error !== null, () => runSearch(query, sort, key, true));
 
   // The tab stays mounted, so a failed first fetch (offline, lift) is retried on focus and when
   // the connection comes back, until a list has landed. One request at a time.
@@ -231,9 +277,12 @@ export default function SearchScreen() {
       });
   }, []);
 
-  useEffect(() => {
-    void getRecentSearches().then(setRecent);
-  }, []);
+  // Each time the tab opens, and when the account changes: a session that ends forgets them.
+  useFocusEffect(
+    useCallback(() => {
+      void getRecentSearches().then(setRecent);
+    }, [userId])
+  );
 
   useEffect(() => {
     if (!offline) {
@@ -305,17 +354,15 @@ export default function SearchScreen() {
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets>
           {tooShort ? (
-            <Text
-              accessibilityLiveRegion="polite"
-              className="mb-4 text-[12px] text-muted-foreground">
+            <Text accessibilityLiveRegion="polite" className="mb-6 text-xs text-muted-foreground">
               Ketik minimal 2 huruf untuk mencari
             </Text>
           ) : null}
 
           {recent.length > 0 ? (
             <View className="mb-6">
-              <View className="mb-1 flex-row items-center justify-between">
-                <Text role="heading" aria-level={2} className="text-[15px] font-bold">
+              <View className="mb-2 flex-row items-center justify-between">
+                <Text role="heading" aria-level={2} className="font-semibold text-base">
                   Pencarian terakhir
                 </Text>
                 <Pressable
@@ -327,22 +374,22 @@ export default function SearchScreen() {
                     setRecent([]);
                   }}
                   className="min-h-11 justify-center active:opacity-70">
-                  <Text className="text-[13px] font-semibold text-om-navy">Hapus</Text>
+                  <Text className="font-medium text-sm text-om-navy">Hapus</Text>
                 </Pressable>
               </View>
-              <View className="flex-row flex-wrap gap-2.5">
+              <View className="flex-row flex-wrap gap-2">
                 {recent.map((item) => (
                   <View
                     key={item}
-                    className="max-w-full flex-row items-center rounded-full border border-border bg-white">
+                    className="min-h-9 max-w-full flex-row items-center rounded-full border border-border bg-white">
                     {/* `shrink` lets a long query ellipsize so the X stays inside the pill. */}
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Cari ${item}`}
                       hitSlop={{ top: 8, bottom: 8, left: 4 }}
                       onPress={() => setQ(item)}
-                      className="shrink py-1.5 pl-3 pr-1.5 active:opacity-70">
-                      <Text className="shrink text-[12px]" numberOfLines={1}>
+                      className="shrink py-2 pl-3 pr-2 active:opacity-70">
+                      <Text className="shrink text-sm" numberOfLines={1}>
                         {item}
                       </Text>
                     </Pressable>
@@ -351,8 +398,8 @@ export default function SearchScreen() {
                       accessibilityLabel={`Hapus ${item} dari pencarian terakhir`}
                       hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }}
                       onPress={() => forget(item)}
-                      className="py-1.5 pl-1 pr-2.5 active:opacity-70">
-                      <Icon as={X} size={12} color={COLORS.slate} />
+                      className="py-2 pl-1 pr-3 active:opacity-70">
+                      <Icon as={X} size={16} color={COLORS.slate} />
                     </Pressable>
                   </View>
                 ))}
@@ -362,10 +409,10 @@ export default function SearchScreen() {
 
           {categories.length > 0 ? (
             <View>
-              <Text role="heading" aria-level={2} className="mb-3 text-[15px] font-bold">
+              <Text role="heading" aria-level={2} className="mb-1 font-semibold text-base">
                 Jelajahi kategori
               </Text>
-              <CategoryChips categories={categories} />
+              <CategoryRows categories={categories} />
             </View>
           ) : recent.length === 0 ? (
             <EmptyState
@@ -383,7 +430,7 @@ export default function SearchScreen() {
       return (
         <View accessibilityLiveRegion="polite" className="flex-1 overflow-hidden bg-om-surface">
           <Text className="absolute h-px w-px opacity-0">Mencari…</Text>
-          <View className="px-3 pt-3">
+          <View className="px-4 pt-3">
             <ProductGridSkeleton count={6} />
           </View>
         </View>
@@ -395,7 +442,7 @@ export default function SearchScreen() {
         <EmptyState
           layout="tab"
           tone="error"
-          title="Yah, ada yang salah"
+          title="Produk belum bisa dimuat"
           message={error}
           actionLabel="Coba lagi"
           onAction={() => setRetryKey((value) => value + 1)}
@@ -418,7 +465,7 @@ export default function SearchScreen() {
             message="Coba kata kunci lain atau cek ejaannya.">
             {categories.length > 0 ? (
               <View className="mt-6 w-full items-center">
-                <Text className="mb-3 text-center text-[13px] text-muted-foreground">
+                <Text className="mb-3 text-center text-sm text-muted-foreground">
                   Atau jelajahi kategori
                 </Text>
                 <CategoryChips categories={categories} centered />
@@ -477,7 +524,7 @@ export default function SearchScreen() {
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             />
-            <Text className="shrink text-[12px] text-muted-foreground" numberOfLines={1}>
+            <Text className="shrink text-xs text-muted-foreground" numberOfLines={1}>
               Mencari {'“'}
               {query}
               {'”'}…
@@ -509,7 +556,10 @@ export default function SearchScreen() {
             autoCorrect={false}
             returnKeyType="search"
             onSubmitEditing={submit}
-            className="ml-2 h-full flex-1 py-0 text-[15px] text-foreground"
+            className={cn(
+              'ml-2 h-full flex-1 py-0 font-normal text-base text-foreground',
+              IOS_CENTRED_LINE
+            )}
           />
           {q.length > 0 ? (
             <Pressable

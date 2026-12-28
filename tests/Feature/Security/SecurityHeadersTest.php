@@ -7,6 +7,7 @@ namespace Tests\Feature\Security;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
@@ -17,7 +18,7 @@ final class SecurityHeadersTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function assertHardened(\Illuminate\Testing\TestResponse $response): void
+    private function assertHardened(TestResponse $response): void
     {
         $response->assertHeader('X-Frame-Options', 'SAMEORIGIN')
             ->assertHeader('X-Content-Type-Options', 'nosniff')
@@ -32,6 +33,15 @@ final class SecurityHeadersTest extends TestCase
         $this->assertHardened($this->get(route('shopper.login')));
         $this->assertHardened($this->actingAs(User::factory()->create())->get(route('account.orders')));
         $this->assertHardened($this->getJson('/api/v1/catalog/categories'));
+    }
+
+    public function test_only_the_production_host_may_be_indexed(): void
+    {
+        $this->getJson('/api/v1/catalog/categories')->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+
+        $this->app->instance('env', 'production');
+
+        $this->getJson('/api/v1/catalog/categories')->assertHeaderMissing('X-Robots-Tag');
     }
 
     public function test_a_response_that_sets_its_own_value_keeps_it(): void

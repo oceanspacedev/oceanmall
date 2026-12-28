@@ -1,5 +1,6 @@
 import { EmptyState } from '@/components/empty-state';
 import { ErrorBanner } from '@/components/error-banner';
+import { KeyboardAvoider } from '@/components/keyboard-avoider';
 import { BrandRefreshControl } from '@/components/brand-refresh-control';
 import { LoginPrompt } from '@/components/login-prompt';
 import { OrderStepper } from '@/components/order-stepper';
@@ -11,12 +12,13 @@ import {
   CopyButton,
   LogoImage,
   MenuRow,
+  QtyStepper,
   Section,
-  StatusPill,
   StickyBar,
   SummaryRow,
 } from '@/components/shop';
 import { DetailSkeleton } from '@/components/skeletons';
+import { Field } from '@/components/field';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -32,11 +34,11 @@ import {
   syncServerClock,
   type OrderDetail,
 } from '@/lib/api';
-import { announce, useReducedMotion } from '@/lib/a11y';
+import { announce } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
-import { WEB_URL } from '@/lib/config';
+import { courierLabel, streetLine } from '@/lib/checkout-helpers';
 import { confirmAlert } from '@/lib/confirm';
-import { TimeoutError } from '@/lib/network';
+import { TimeoutError, useReloadOnReconnect } from '@/lib/network';
 import { HAS_SUPPORT_CHANNEL, sendSupportMessage } from '@/lib/support';
 import { usePolling } from '@/lib/countdown';
 import {
@@ -52,10 +54,19 @@ import {
   canConfirmOrderReceived,
   canTrackShipment,
   paymentNeedsRenewal,
+  returnQuantity,
+  returnableQuantity,
   trackingToastMessage,
   trimmedAwb,
 } from '@/lib/order-helpers';
-import { canReviewOrder, isCancelled, orderStage, orderSteps } from '@/lib/order-status';
+import {
+  canReviewOrder,
+  isCancelled,
+  isPaid,
+  orderStage,
+  orderSteps,
+  paidAfterRefunds,
+} from '@/lib/order-status';
 import {
   addEvidencePhotos,
   evidenceSkippedMessage,
@@ -64,7 +75,8 @@ import {
   type EvidencePhoto,
 } from '@/lib/return-evidence';
 import { getSecureItem, setSecureItem } from '@/lib/storage';
-import { COLORS } from '@/lib/theme';
+import { filePart } from '@/lib/upload';
+import type { UploadPart } from '@/lib/upload-helpers';
 import { toast } from '@/lib/toast';
 import { useRefresh } from '@/lib/use-refresh';
 import { ripple } from '@/lib/ripple';
@@ -80,35 +92,31 @@ import {
   useRouter,
 } from 'expo-router';
 import {
-  Camera,
   Check,
   CircleCheckBig,
   Clock,
-  CreditCard,
-  FileText,
   Headset,
-  ImagePlus,
   MapPin,
   PackageOpen,
   Receipt,
-  Star,
-  Store,
   Truck,
   X,
   XCircle,
   type LucideIcon,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
-import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
+import { Keyboard, Linking, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 
-const STAGE_STYLE: Record<string, { bg: string; icon: LucideIcon }> = {
-  unpaid: { bg: 'bg-om-warning', icon: Clock },
-  processing: { bg: 'bg-om-navy', icon: PackageOpen },
-  shipped: { bg: 'bg-om-navy', icon: Truck },
-  completed: { bg: 'bg-om-success', icon: CircleCheckBig },
-  cancelled: { bg: 'bg-muted-foreground', icon: XCircle },
+/** The status line: one state colour for its icon and its label. */
+const STAGE_STYLE: Record<string, { fg: string; icon: LucideIcon }> = {
+  unpaid: { fg: 'text-om-warning', icon: Clock },
+  processing: { fg: 'text-om-navy', icon: PackageOpen },
+  shipped: { fg: 'text-om-navy', icon: Truck },
+  completed: { fg: 'text-om-success', icon: CircleCheckBig },
+  cancelled: { fg: 'text-muted-foreground', icon: XCircle },
 };
+
+const RETURN_REASONS = ['Barang rusak / cacat', 'Barang tidak sesuai', 'Barang kurang lengkap'];
 
 /** Tracking rows shown before "Lihat semua riwayat". */
 const HISTORY_PREVIEW = 6;
@@ -133,7 +141,6 @@ export default function OrderScreen() {
   const bottomPad = useBottomPad(16);
   // Opened by "Lihat pesanan" right after checkout (order-placed passes `from=placed`).
   const fromPlaced = from === 'placed';
-  const reduceMotion = useReducedMotion();
   const [order, setOrder] = useState<OrderDetail | null>(null);
   // True only until the first answer: later focus reloads keep the page on screen.
   const [loading, setLoading] = useState(true);
@@ -157,10 +164,14 @@ export default function OrderScreen() {
   const [proofBank, setProofBank] = useState('');
   const [proofSenderName, setProofSenderName] = useState('');
   const [proofAmount, setProofAmount] = useState('');
-  const [proofFile, setProofFile] = useState<File | null>(null);
-  const [proofFileName, setProofFileName] = useState<string | null>(null);
+  // The picked proof: a browser File on web, a photo read from the device on Android and iOS.
+  const [proofFile, setProofFile] = useState<{ part: Blob | UploadPart; name: string } | null>(
+    null
+  );
   const wasPaid = useRef<boolean | null>(null);
   const busyRef = useRef(false);
+  const proofNameRef = useRef<TextInput>(null);
+  const proofAmountRef = useRef<TextInput>(null);
   const busy = busyAction !== null;
   const userId = user?.id ?? null;
 
@@ -181,27 +192,16 @@ export default function OrderScreen() {
     setNow(serverNow());
     // The panel renders `payment`: derive it from the neutral payment_action when present.
     const next = { ...received, payment: paymentFromAction(received, received.amount) };
-    const nowPaid = next.payment_status === 'paid';
+    const nowPaid = isPaid(next);
     const before = wasPaid.current;
     wasPaid.current = nowPaid;
     // Polling returns the same payload most of the time: keep the old object so nothing re-renders.
     setOrder((current) =>
       current && JSON.stringify(current) === JSON.stringify(next) ? current : next
     );
-    setReturnQuantities((current) => {
-      if (Object.keys(current).length > 0) {
-        return current;
-      }
-      const seeded: Record<number, number> = {};
-      for (const item of received.items) {
-        if (item.id) {
-          seeded[item.id] = item.quantity;
-        }
-      }
-      return seeded;
-    });
     setProofAmount((current) => (current ? current : String(received.amount ?? '')));
-    if (before === false && nowPaid) {
+    // Paid and cancelled since the last look: the refund sentence above is the news then.
+    if (before === false && nowPaid && orderStage(next).key !== 'cancelled') {
       setError(null);
       setJustPaid(true);
       toast.show({ tone: 'success', message: 'Pembayaran diterima' });
@@ -235,6 +235,9 @@ export default function OrderScreen() {
     setError(null);
     return load();
   }, [load]);
+
+  // A load that failed while offline is tried again once the connection is back.
+  useReloadOnReconnect(loadError !== null, () => load());
 
   const { refreshing, onRefresh } = useRefresh(handleRefresh);
 
@@ -301,9 +304,13 @@ export default function OrderScreen() {
   // From the payment itself, not the stage: an unpaid order that already shipped (COD, or an AWB
   // typed before the transfer arrived) still has to be payable.
   const unpaid = order
-    ? !isCancelled(order) && order.status !== 'completed' && order.payment_status !== 'paid'
+    ? !isCancelled(order) && order.status !== 'completed' && !isPaid(order)
     : false;
   const offline = order ? isOfflinePayment(order) : false;
+  const paidAfterRefund = order
+    ? paidAfterRefunds(order, order.amount, order.breakdown?.refunded ?? 0)
+    : null;
+  const offlineNote = order ? offlinePaymentNote(order) : null;
   const needsOnlinePayment = unpaid && !offline;
   const paymentExpiry = parseApiDate(order?.payment?.expiry_date)?.getTime();
   const paymentExpired = paymentExpiry !== undefined && paymentExpiry <= now;
@@ -355,7 +362,7 @@ export default function OrderScreen() {
         // Waits on the payment gateway, not the catalog's 8 s.
         timeoutMs: PROVIDER_TIMEOUT_MS,
       });
-      if (res.data.payment_status === 'paid') {
+      if (isPaid(res.data)) {
         await load();
         return;
       }
@@ -452,7 +459,11 @@ export default function OrderScreen() {
     const orderNumber = order.number;
     confirmAlert(
       'Batalkan pesanan?',
-      'Pesanan yang dibatalkan akan mengembalikan stok dan kupon promo ke akunmu.',
+      'Pesanan ini tidak bisa dilanjutkan lagi.' +
+        ((order.breakdown?.discount ?? 0) > 0 ? ' Kupon yang dipakai bisa kamu pakai lagi.' : '') +
+        (order.payment_action?.kind === 'instructions' || order.payment_action?.kind === 'qr'
+          ? ' Setelah dibatalkan, jangan bayar lagi VA atau QR pesanan ini.'
+          : ''),
       [
         { text: 'Kembali', style: 'cancel' },
         {
@@ -498,7 +509,7 @@ export default function OrderScreen() {
               const first = res.data.items.find((item) => item.slug && !reviewed[item.slug ?? '']);
               toast.show({
                 tone: 'success',
-                message: 'Terima kasih! Pesanan selesai.',
+                message: 'Pesanan selesai. Terima kasih.',
                 bottomOffset: BAR_OFFSET,
                 action:
                   first && first.slug && canReviewOrder(res.data)
@@ -588,22 +599,50 @@ export default function OrderScreen() {
     void Linking.openURL(order.invoice_url);
   }
 
-  function pickProofWebFile() {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') {
-      if (order) {
-        void Linking.openURL(`${WEB_URL}/account/orders/${order.id}`);
+  // A file from the browser on web; on a phone, a photo through the same system picker as the
+  // return photos (no photo-library permission is requested).
+  async function pickProofFile() {
+    if (Platform.OS === 'web') {
+      if (typeof document === 'undefined') {
+        return;
       }
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.jpg,.jpeg,.png,.webp,.pdf';
+      input.onchange = () => {
+        const picked = input.files?.[0] ?? null;
+        setProofFile(picked ? { part: picked, name: picked.name } : null);
+      };
+      input.click();
       return;
     }
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.jpg,.jpeg,.png,.webp,.pdf';
-    input.onchange = () => {
-      const picked = input.files?.[0] ?? null;
-      setProofFile(picked);
-      setProofFileName(picked?.name ?? null);
-    };
-    input.click();
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.7,
+        // JPEG instead of the HEIC originals, which the proof API refuses.
+        preferredAssetRepresentationMode:
+          ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+      });
+      if (result.canceled) {
+        return;
+      }
+      const { photos, skipped } = addEvidencePhotos([], result.assets, 'bukti-transfer');
+      const notice = evidenceSkippedMessage(skipped);
+      if (notice) {
+        toast.show({ tone: 'error', message: notice, bottomOffset: BAR_OFFSET });
+      }
+      if (photos[0]) {
+        setError(null);
+        setProofFile({ part: filePart(photos[0]), name: photos[0].name });
+      }
+    } catch {
+      toast.show({
+        tone: 'error',
+        message: 'Foto belum bisa ditambahkan. Coba lagi, ya.',
+        bottomOffset: BAR_OFFSET,
+      });
+    }
   }
 
   async function submitProof() {
@@ -611,11 +650,17 @@ export default function OrderScreen() {
       return;
     }
     if (!proofFile) {
-      setError('Pilih file bukti transfer terlebih dahulu (.jpg, .png, atau .pdf).');
+      setError(
+        Platform.OS === 'web'
+          ? 'Pilih file bukti transfer terlebih dahulu (.jpg, .png, atau .pdf).'
+          : 'Pilih foto bukti transfer terlebih dahulu.'
+      );
       return;
     }
+    // The form closes on success: a keyboard left open would outlive the field it served.
+    Keyboard.dismiss();
     const formData = new FormData();
-    formData.append('proof', proofFile);
+    formData.append('proof', proofFile.part as Blob);
     if (proofBank.trim()) {
       formData.append('sender_bank', proofBank.trim());
     }
@@ -630,11 +675,12 @@ export default function OrderScreen() {
       const res = await api<{ data: OrderDetail }>(`/orders/${orderNumber}/payment-proof`, {
         method: 'POST',
         body: formData,
+        // A photo of up to 5 MB over a phone connection.
+        timeoutMs: RETURN_UPLOAD_TIMEOUT_MS,
       });
       applyOrder(res.data);
       setProofOpen(false);
       setProofFile(null);
-      setProofFileName(null);
       toast.show({
         tone: 'success',
         message: 'Bukti transfer berhasil diunggah.',
@@ -702,16 +748,17 @@ export default function OrderScreen() {
     const items = order.items
       .filter(
         (item): item is OrderDetail['items'][number] & { id: number } =>
-          typeof item.id === 'number' && (returnQuantities[item.id] ?? 0) > 0
+          typeof item.id === 'number' && returnQuantity(item, returnQuantities[item.id]) > 0
       )
       .map((item) => ({
         order_item_id: item.id,
-        qty: Math.min(item.quantity, Math.max(1, returnQuantities[item.id] ?? 0)),
+        qty: returnQuantity(item, returnQuantities[item.id]),
       }));
     if (items.length === 0) {
       setError('Pilih minimal 1 barang yang ingin diretur.');
       return;
     }
+    Keyboard.dismiss();
     const form = new FormData();
     form.append('reason', returnReason);
     if (returnDescription.trim()) {
@@ -722,12 +769,7 @@ export default function OrderScreen() {
       form.append(`items[${index}][qty]`, String(item.qty));
     });
     for (const photo of returnPhotos) {
-      // React Native uploads { uri, name, type } as a file part.
-      form.append('evidence[]', {
-        uri: photo.uri,
-        name: photo.name,
-        type: photo.type,
-      } as unknown as Blob);
+      form.append('evidence[]', filePart(photo) as unknown as Blob);
     }
     const orderNumber = order.number;
     await run('return', async () => {
@@ -742,7 +784,7 @@ export default function OrderScreen() {
       setReturnPhotos([]);
       toast.show({
         tone: 'success',
-        message: 'Pengajuan retur (RMA) terkirim.',
+        message: 'Pengajuan retur terkirim.',
         bottomOffset: BAR_OFFSET,
       });
     });
@@ -752,6 +794,8 @@ export default function OrderScreen() {
   const canConfirm = canConfirmOrderReceived(order);
   const reviewable = canReviewOrder(order);
   const firstSlug = order.items.find((item) => item.slug)?.slug;
+  const hasMainAction =
+    needsOnlinePayment || canConfirm || (stage.key === 'completed' && Boolean(firstSlug));
   const showStickyBar =
     needsOnlinePayment ||
     canConfirm ||
@@ -759,726 +803,781 @@ export default function OrderScreen() {
     (stage.key === 'completed' && Boolean(firstSlug)) ||
     Boolean(error);
 
+  // Waiting for payment, the proof form sits right under the payment note that names the account
+  // to pay; afterwards the proofs and their review come after the order's contents.
+  const proofSection =
+    order.can_upload_payment_proof || (order.payment_proofs?.length ?? 0) > 0 ? (
+      <Section title="Bukti transfer bank">
+        {(order.payment_proofs?.length ?? 0) > 0 ? (
+          <View className="gap-2">
+            {order.payment_proofs!.map((proof) => (
+              <View key={proof.id} className="rounded-md bg-om-surface px-3 py-2">
+                <View className="flex-row items-start gap-3">
+                  <Text numberOfLines={1} className="flex-1 font-medium text-sm">
+                    {proof.original_name}
+                  </Text>
+                  <Text className="text-xs text-muted-foreground">
+                    {proof.status === 'pending' ? 'Menunggu verifikasi' : statusLabel(proof.status)}
+                  </Text>
+                </View>
+                {proof.verification_notes ? (
+                  <Text className="mt-1 text-xs text-muted-foreground">
+                    {proof.verification_notes}
+                  </Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {order.can_upload_payment_proof ? (
+          <View className={cn((order.payment_proofs?.length ?? 0) > 0 && 'mt-3')}>
+            {!proofOpen ? (
+              <Button variant="outline" size="sm" hitSlop={4} onPress={() => setProofOpen(true)}>
+                <Text className="text-om-navy">Unggah bukti transfer</Text>
+              </Button>
+            ) : (
+              <View className="gap-4">
+                <Field
+                  label="Bank pengirim"
+                  value={proofBank}
+                  onChangeText={setProofBank}
+                  placeholder="BCA"
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => proofNameRef.current?.focus()}
+                />
+                <Field
+                  ref={proofNameRef}
+                  label="Nama pemilik rekening"
+                  value={proofSenderName}
+                  onChangeText={setProofSenderName}
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => proofAmountRef.current?.focus()}
+                />
+                <Field
+                  ref={proofAmountRef}
+                  label="Nominal transfer"
+                  value={proofAmount}
+                  onChangeText={setProofAmount}
+                  keyboardType="numeric"
+                />
+                <View>
+                  <Text className="mb-2 font-medium text-sm">
+                    {Platform.OS === 'web' ? 'File bukti' : 'Foto bukti'}
+                  </Text>
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onPress={() => void pickProofFile()}
+                    className="max-w-full">
+                    <Text
+                      numberOfLines={1}
+                      className={cn('shrink', proofFile ? 'text-foreground' : 'text-om-navy')}>
+                      {proofFile?.name ??
+                        (Platform.OS === 'web' ? 'Pilih file .jpg, .png atau .pdf' : 'Pilih foto')}
+                    </Text>
+                  </Button>
+                </View>
+                <View className="flex-row gap-3">
+                  <Button variant="outline" onPress={() => setProofOpen(false)} className="flex-1">
+                    <Text>Batal</Text>
+                  </Button>
+                  <Button
+                    loading={busyAction === 'proof'}
+                    disabled={busy}
+                    onPress={() => void submitProof()}
+                    className="flex-1">
+                    <Text>Kirim bukti</Text>
+                  </Button>
+                </View>
+              </View>
+            )}
+          </View>
+        ) : null}
+      </Section>
+    ) : null;
+
   return (
     <Screen title="Detail pesanan" surface>
       {/* Swipe-back would skip the Back handling above (iOS). */}
       {fromPlaced ? <Stack.Screen options={{ gestureEnabled: false }} /> : null}
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ paddingBottom: showStickyBar ? 16 : bottomPad }}
-        refreshControl={<BrandRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
-        {/* Status banner */}
-        <View
-          accessible
-          accessibilityRole="header"
-          accessibilityLabel={`${stage.label}. ${stage.hint}`}
-          className={cn('flex-row items-center gap-3 px-4 py-4', style.bg)}>
-          <View className="size-11 items-center justify-center rounded-full bg-white/20">
-            <Icon as={style.icon} size={22} color={COLORS.white} />
-          </View>
-          <View className="flex-1">
-            <Text className="text-[16px] font-semibold text-white">{stage.label}</Text>
-            <Text className="mt-0.5 text-[12px] leading-4 text-white/90">{stage.hint}</Text>
-          </View>
-        </View>
-
-        {loadError ? <ErrorBanner message={loadError} onRetry={() => void load()} /> : null}
-
-        {justPaid ? (
-          <Animated.View
-            entering={reduceMotion ? undefined : FadeInDown.duration(250)}
-            style={{ marginHorizontal: 16, marginTop: 12 }}>
-            <View className="flex-row items-center gap-3 rounded-md bg-om-success-soft px-3 py-3">
-              <Animated.View
-                entering={reduceMotion ? undefined : ZoomIn.springify()}
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 16,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: COLORS.success,
-                }}>
-                <Icon as={Check} size={18} color={COLORS.white} strokeWidth={3} />
-              </Animated.View>
+      <KeyboardAvoider>
+        <ScrollView
+          className="flex-1"
+          // The proof and return forms sit in this list: with the keyboard up, a tap on a quantity
+          // or send button must reach the button, not only close the keyboard.
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          // Room for the keyboard: iOS insets the content, Android pads through the KeyboardAvoider.
+          automaticallyAdjustKeyboardInsets
+          contentContainerStyle={{ paddingBottom: showStickyBar ? 16 : bottomPad }}
+          refreshControl={<BrandRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
+          {/* Status, then its progress */}
+          <Section className="mt-0">
+            <View
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel={`${stage.label}. ${stage.hint}`}
+              className="flex-row gap-3">
+              <Icon as={style.icon} size={20} className={cn('mt-0.5', style.fg)} />
               <View className="flex-1">
-                <Text className="text-[14px] font-semibold text-om-success">
-                  Pembayaran diterima
-                </Text>
-                <Text className="text-[12px] leading-4 text-om-success">
-                  Pesananmu sedang disiapkan.
-                </Text>
+                <Text className={cn('font-semibold text-base', style.fg)}>{stage.label}</Text>
+                <Text className="mt-1 text-sm text-muted-foreground">{stage.hint}</Text>
               </View>
             </View>
-          </Animated.View>
-        ) : null}
 
-        {notice && !noticeDismissed && unpaid && paymentNeedsRenewal(order.payment, now) ? (
-          <ErrorBanner message={notice} />
-        ) : null}
-
-        {/* Progress */}
-        <Section>
-          <OrderStepper steps={orderSteps(order)} />
-          {order.shipping_status === 'delivered' && order.status !== 'completed' ? (
-            <View className="mt-3 rounded-md bg-om-warning-soft px-3 py-2.5">
-              <Text className="text-[12px] font-medium text-om-warning">
-                Paket sudah diterima · Menunggu konfirmasi penyelesaian pembayaran oleh toko.
-              </Text>
-            </View>
-          ) : null}
-        </Section>
-
-        {/* Payment */}
-        {order.payment_status !== 'paid' && !isCancelled(order) && offline ? (
-          <Section title="Pembayaran" icon={CreditCard}>
-            <Text className="text-[13px] text-muted-foreground">
-              {offlinePaymentNote(order) ??
-                'Pembayaran tidak dilakukan di aplikasi. Kami konfirmasi setelah pembayaran diterima.'}
-            </Text>
-          </Section>
-        ) : needsOnlinePayment ? (
-          <Section title="Instruksi pembayaran" icon={CreditCard}>
-            <PaymentPanel
-              payment={order.payment}
-              canRetry={order.can_retry_payment ?? false}
-              currency={order.currency}
-              onExpire={() => {
-                // The cron may already have cancelled the order: look again before offering a retry.
-                setNow(serverNow());
-                void load();
-              }}
-              onClosed={() => void syncPayment(true)}
-            />
-            {order.can_retry_payment && paymentNeedsRenewal(order.payment, now) ? (
-              <Button
-                variant="outline"
-                loading={busyAction === 'retry'}
-                disabled={busy}
-                className="mt-3 min-h-11 rounded-lg border-om-navy"
-                onPress={() => void retryPayment()}>
-                <Text className="font-semibold text-om-navy">Buat pembayaran baru</Text>
-              </Button>
+            {loadError ? (
+              <ErrorBanner message={loadError} onRetry={() => void load()} className="mx-0 mt-4" />
             ) : null}
-          </Section>
-        ) : null}
 
-        {/* Shipping */}
-        <Section title="Info pengiriman" icon={Truck}>
-          {order.shipments.length === 0 ? (
-            <Text className="text-[13px] text-muted-foreground">
-              {unpaid
-                ? 'Pengiriman diproses setelah pembayaran diterima.'
-                : 'Resi muncul setelah pesanan dikemas.'}
-            </Text>
-          ) : (
-            order.shipments.map((shipment, index) => {
-              const awb = trimmedAwb(shipment);
-              const history = shipment.tracking_history ?? [];
-              const expanded = Boolean(expandedTracking[shipment.id]);
-              const shown = expanded ? history : history.slice(0, HISTORY_PREVIEW);
-              return (
-                <View
-                  key={shipment.id}
-                  className={cn(index > 0 && 'mt-4 border-t border-border pt-4')}>
-                  <View className="flex-row items-center gap-3">
-                    <View className="size-10 items-center justify-center rounded-sm bg-om-surface">
-                      <LogoImage uri={shipment.carrier_logo} fallback={Truck} />
-                    </View>
-                    <View className="flex-1">
-                      <Text className="text-[14px] font-semibold">
-                        {shipment.carrier ?? 'Kurir'} {shipment.service ?? ''}
-                      </Text>
-                      <Text className="text-[12px] text-muted-foreground">
-                        {statusLabel(shipment.status)}
-                        {shipment.is_superseded ? ' · Dikirim ulang' : ''}
-                      </Text>
-                    </View>
-                  </View>
-                  <View className="mt-3 flex-row items-center justify-between rounded-md bg-om-surface px-3 py-2.5">
-                    <View className="flex-1">
-                      <Text className="text-[12px] text-muted-foreground">No. resi</Text>
-                      <Text selectable className="text-[14px] font-bold">
-                        {awb ?? 'Belum tersedia'}
-                      </Text>
-                    </View>
-                    {awb ? <CopyButton value={awb} label="Salin resi" /> : null}
-                  </View>
+            {(order.breakdown?.refund_due ?? 0) > 0 ? (
+              <View className="mt-4 rounded-md bg-om-surface px-3 py-3">
+                <Text className="text-sm">
+                  Pesanan ini dibatalkan setelah dibayar. Kami akan mengembalikan{' '}
+                  {formatMoney(order.breakdown?.refund_due ?? 0, order.currency)} dan mengabarimu
+                  begitu pengembaliannya kami catat.
+                </Text>
+              </View>
+            ) : null}
 
-                  {history.length > 0 ? (
-                    <View className="mt-3">
-                      {shown.map((event, eventIndex) => (
-                        <View key={eventIndex} className="flex-row gap-3">
-                          <View className="items-center">
-                            <View
-                              className={cn(
-                                'mt-1 size-2.5 rounded-full',
-                                eventIndex === 0 ? 'bg-om-navy' : 'bg-om-disabled'
-                              )}
-                            />
-                            {eventIndex < shown.length - 1 ? (
-                              <View className="w-px flex-1 bg-om-disabled" />
-                            ) : null}
-                          </View>
-                          <View className="flex-1 pb-3">
-                            <Text
-                              className={cn(
-                                'text-[13px] leading-5',
-                                eventIndex === 0 ? 'font-semibold' : 'text-muted-foreground'
-                              )}>
-                              {event.description}
-                            </Text>
-                            {(event.datetime ?? event.date) ? (
-                              <Text className="text-[12px] text-muted-foreground">
-                                {formatDateTime((event.datetime ?? event.date) as string)}
-                              </Text>
-                            ) : null}
-                          </View>
-                        </View>
-                      ))}
-                      {history.length > HISTORY_PREVIEW ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          onPress={() =>
-                            setExpandedTracking((current) => ({
-                              ...current,
-                              [shipment.id]: !expanded,
-                            }))
-                          }
-                          className="min-h-11 justify-center active:opacity-60">
-                          <Text className="text-[13px] font-semibold text-om-navy">
-                            {expanded
-                              ? 'Tampilkan lebih sedikit'
-                              : `Lihat semua riwayat (${history.length})`}
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                  ) : null}
+            {order.unusable_payments?.length ? (
+              <View className="mt-4 rounded-md bg-om-warning-soft px-3 py-3">
+                <Text className="text-sm text-om-warning">
+                  Kami menerima{' '}
+                  {order.unusable_payments
+                    .map((paid) => formatMoney(paid.amount, paid.currency))
+                    .join(' dan ')}{' '}
+                  yang tidak bisa dipakai untuk pesanan ini. Tim kami sedang meninjaunya dan akan
+                  menghubungimu soal pengembalian dananya.
+                </Text>
+              </View>
+            ) : null}
 
-                  {canTrackShipment(shipment) ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      loading={busyAction === `track-${shipment.id}`}
-                      disabled={busy}
-                      className="mt-1 min-h-11 self-start rounded-md border-om-navy"
-                      onPress={() => void trackShipment(shipment.id)}>
-                      <Text className="text-[12px] font-bold text-om-navy">Perbarui pelacakan</Text>
-                    </Button>
-                  ) : null}
+            {order.open_charge_until ? (
+              <View className="mt-4 rounded-md bg-om-warning-soft px-3 py-3">
+                <Text className="text-sm text-om-warning">
+                  Jangan membayar VA atau QR lama pesanan ini. Kodenya masih bisa menerima uang
+                  sampai {formatDateTime(order.open_charge_until)}.
+                </Text>
+              </View>
+            ) : null}
+
+            {justPaid ? (
+              <View className="mt-4 flex-row gap-3 rounded-md bg-om-success-soft px-3 py-3">
+                <Icon as={Check} size={16} className="mt-0.5 text-om-success" />
+                <View className="flex-1">
+                  <Text className="font-medium text-sm text-om-success">Pembayaran diterima</Text>
+                  <Text className="text-xs text-om-success">Pesananmu sedang disiapkan.</Text>
                 </View>
-              );
-            })
-          )}
-
-          {order.shipping_address ? (
-            <View className="mt-4 flex-row gap-3 border-t border-border pt-4">
-              <Icon as={MapPin} size={16} className="mt-0.5 text-om-navy" />
-              <View className="flex-1">
-                <Text className="text-[13px] font-semibold">
-                  {order.shipping_address.name}
-                  {order.shipping_address.phone ? (
-                    <Text className="text-[12px] font-normal text-muted-foreground">
-                      {' '}
-                      · {order.shipping_address.phone}
-                    </Text>
-                  ) : null}
-                </Text>
-                <Text className="mt-0.5 text-[12px] leading-5 text-muted-foreground">
-                  {order.shipping_address.street_address}
-                  {order.shipping_address.area ? `, ${order.shipping_address.area}` : ''}
-                </Text>
               </View>
-            </View>
-          ) : null}
-        </Section>
+            ) : null}
 
-        {/* Items */}
-        <Section title="OceanMall Official" icon={Store}>
-          {order.items.map((item, index) => {
-            const row = (
-              <View className={cn('flex-row gap-3', index > 0 && 'mt-3')}>
-                <ProductImage uri={mediaUrl(item.thumbnail)} width={60} height={60} radius={6} />
-                <View className="min-w-0 flex-1">
-                  <Text className="text-[13px] leading-5" numberOfLines={2}>
-                    {item.name}
-                  </Text>
-                  <Text className="mt-0.5 text-[12px] text-muted-foreground">
-                    {item.quantity} × {formatMoney(item.unit_price, order.currency)}
-                  </Text>
-                </View>
-                <Text className="text-[13px] font-bold">
-                  {formatMoney(item.unit_price * item.quantity, order.currency)}
-                </Text>
-              </View>
-            );
-            const slug = item.slug;
-            return (
-              <View key={`${item.name}-${index}`}>
-                {slug ? (
-                  <Link href={`/product/${slug}`} asChild>
-                    <Pressable
-                      accessibilityRole="link"
-                      accessibilityLabel={`${item.name}, ${item.quantity} barang`}
-                      android_ripple={ripple.row}
-                      className="active:opacity-80">
-                      {row}
-                    </Pressable>
-                  </Link>
-                ) : (
-                  row
-                )}
-                {slug && reviewable ? (
-                  Boolean(item.reviewed || reviewed[slug]) ? (
-                    <View className="mt-2 flex-row items-center justify-end gap-1.5">
-                      <Icon as={Check} size={14} className="text-om-success" />
-                      <Text className="text-[12px] font-semibold text-om-success">
-                        Sudah diulas
-                      </Text>
-                    </View>
-                  ) : (
-                    <View className="mt-2 items-end">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="min-h-11 rounded-md border-om-navy"
-                        accessibilityLabel={`Tulis ulasan untuk ${item.name}`}
-                        onPress={() =>
-                          openReview({ slug, name: item.name, thumbnail: item.thumbnail })
-                        }>
-                        <Icon as={Star} size={14} className="text-om-navy" />
-                        <Text className="text-[12px] font-bold text-om-navy">Tulis ulasan</Text>
-                      </Button>
-                    </View>
-                  )
-                ) : null}
-              </View>
-            );
-          })}
-        </Section>
+            {notice && !noticeDismissed && unpaid && paymentNeedsRenewal(order.payment, now) ? (
+              <ErrorBanner message={notice} className="mx-0 mt-4" />
+            ) : null}
 
-        {/* Payment breakdown */}
-        <Section title="Rincian pembayaran" icon={Receipt}>
-          {order.payment_method ? (
-            <SummaryRow label="Metode pembayaran" value={order.payment_method} />
-          ) : null}
-          <SummaryRow
-            label={`Total harga (${order.items.reduce((sum, item) => sum + item.quantity, 0)} barang)`}
-            value={formatMoney(
-              order.breakdown?.subtotal ?? order.totals?.subtotal ?? order.amount,
-              order.currency
+            {/* A cancelled order has no progress to show: the line above says it. */}
+            {stage.key === 'cancelled' ? null : (
+              <View className="mt-5">
+                <OrderStepper steps={orderSteps(order)} />
+              </View>
             )}
-          />
-          {order.breakdown ? (
-            <>
-              <SummaryRow
-                label="Ongkos kirim"
-                value={formatMoney(order.breakdown.shipping, order.currency)}
-              />
-              {order.breakdown.discount > 0 ? (
-                <SummaryRow
-                  label="Diskon kupon"
-                  value={`−${formatMoney(order.breakdown.discount, order.currency)}`}
-                  valueClassName="text-om-success"
-                />
-              ) : null}
-              {order.breakdown.tax > 0 ? (
-                <SummaryRow
-                  label={order.breakdown.tax_inclusive ? 'PPN (termasuk)' : 'Pajak'}
-                  value={formatMoney(order.breakdown.tax, order.currency)}
-                />
-              ) : null}
-              {order.breakdown.refunded > 0 ? (
-                <SummaryRow
-                  label="Direfund"
-                  value={`−${formatMoney(order.breakdown.refunded, order.currency)}`}
-                />
-              ) : null}
-            </>
-          ) : (
-            <>
-              {order.totals ? (
-                <SummaryRow
-                  label="Ongkos kirim"
-                  value={formatMoney(order.totals.shipping, order.currency)}
-                />
-              ) : null}
-              {order.totals && order.totals.adjustment !== 0 ? (
-                <SummaryRow
-                  label={order.totals.adjustment < 0 ? 'Diskon' : 'Biaya lainnya'}
-                  value={`${order.totals.adjustment < 0 ? '−' : ''}${formatMoney(Math.abs(order.totals.adjustment), order.currency)}`}
-                  valueClassName={order.totals.adjustment < 0 ? 'text-om-success' : undefined}
-                />
-              ) : null}
-            </>
-          )}
-          <View className="my-1.5 h-px bg-border" />
-          <SummaryRow
-            label="Total belanja"
-            value={formatMoney(order.amount, order.currency)}
-            strong
-          />
-        </Section>
-
-        {order.can_upload_payment_proof || (order.payment_proofs?.length ?? 0) > 0 ? (
-          <Section title="Bukti transfer bank" icon={CreditCard}>
-            {(order.payment_proofs?.length ?? 0) > 0 ? (
-              <View className="gap-1.5">
-                {order.payment_proofs!.map((proof) => (
-                  <View key={proof.id} className="rounded-md bg-om-surface px-3 py-2">
-                    <Text className="text-[13px] font-semibold">
-                      {proof.original_name} · {statusLabel(proof.status)}
-                    </Text>
-                    {proof.verification_notes ? (
-                      <Text className="mt-0.5 text-[12px] text-muted-foreground">
-                        {proof.verification_notes}
-                      </Text>
-                    ) : null}
-                  </View>
-                ))}
-              </View>
-            ) : null}
-            {order.can_upload_payment_proof ? (
-              <View className="mt-3">
-                {!proofOpen ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onPress={() => setProofOpen(true)}
-                    className="min-h-10 self-start rounded-md border-om-navy">
-                    <Text className="text-[12px] font-bold text-om-navy">
-                      Unggah bukti transfer
-                    </Text>
-                  </Button>
-                ) : (
-                  <View className="gap-2.5 rounded-md border border-border p-3">
-                    <Text className="text-[13px] font-bold">Unggah Bukti Transfer</Text>
-                    <TextInput
-                      value={proofBank}
-                      onChangeText={setProofBank}
-                      placeholder="Bank pengirim (mis. BCA)"
-                      className="rounded-md border border-border bg-white px-3 py-2 text-[13px] text-foreground"
-                    />
-                    <TextInput
-                      value={proofSenderName}
-                      onChangeText={setProofSenderName}
-                      placeholder="Nama pemilik rekening"
-                      className="rounded-md border border-border bg-white px-3 py-2 text-[13px] text-foreground"
-                    />
-                    <TextInput
-                      value={proofAmount}
-                      onChangeText={setProofAmount}
-                      keyboardType="numeric"
-                      placeholder="Nominal transfer"
-                      className="rounded-md border border-border bg-white px-3 py-2 text-[13px] text-foreground"
-                    />
-                    <View className="flex-row flex-wrap items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onPress={pickProofWebFile}
-                        className="min-h-10 rounded-md border-om-navy">
-                        <Text className="text-[12px] font-bold text-om-navy">
-                          {Platform.OS === 'web'
-                            ? (proofFileName ?? 'Pilih file (.jpg/.png/.pdf)')
-                            : 'Unggah lewat Web'}
-                        </Text>
-                      </Button>
-                      {Platform.OS === 'web' ? (
-                        <Button
-                          size="sm"
-                          loading={busyAction === 'proof'}
-                          disabled={busy}
-                          onPress={() => void submitProof()}
-                          className="min-h-10 rounded-md">
-                          <Text className="text-[12px] font-bold text-white">Kirim bukti</Text>
-                        </Button>
-                      ) : null}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onPress={() => setProofOpen(false)}
-                        className="min-h-10 rounded-md">
-                        <Text className="text-[12px] font-semibold text-muted-foreground">
-                          Batal
-                        </Text>
-                      </Button>
-                    </View>
-                  </View>
-                )}
-              </View>
-            ) : null}
           </Section>
-        ) : null}
 
-        {order.can_request_return || (order.return_requests?.length ?? 0) > 0 ? (
-          <Section title="Retur / Garansi (RMA)" icon={FileText}>
-            {(order.return_requests?.length ?? 0) > 0 ? (
-              <View className="gap-1.5">
-                {order.return_requests!.map((ret) => (
-                  <View key={ret.id} className="rounded-md bg-om-surface px-3 py-2">
-                    <Text className="text-[13px] font-semibold">
-                      RMA #{ret.id} · {ret.reason} ({statusLabel(ret.status)})
-                    </Text>
-                    {ret.resolution_notes ? (
-                      <Text className="mt-0.5 text-[12px] text-muted-foreground">
-                        {ret.resolution_notes}
-                      </Text>
-                    ) : null}
-                  </View>
-                ))}
-              </View>
-            ) : null}
-            {order.can_request_return ? (
-              <View className="mt-3">
-                {!returnOpen ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onPress={() => setReturnOpen(true)}
-                    className="min-h-10 self-start rounded-md border-om-navy">
-                    <Text className="text-[12px] font-bold text-om-navy">Ajukan retur</Text>
-                  </Button>
-                ) : (
-                  <View className="gap-2.5 rounded-md border border-border p-3">
-                    <Text className="text-[13px] font-bold">Form Pengajuan Retur</Text>
-                    <View className="flex-row flex-wrap gap-1.5">
-                      {['Barang rusak / cacat', 'Barang tidak sesuai', 'Barang kurang lengkap'].map(
-                        (opt) => (
-                          <Pressable
-                            key={opt}
-                            accessibilityRole="button"
-                            onPress={() => setReturnReason(opt)}
-                            className={cn(
-                              'rounded-full border px-3 py-1.5',
-                              returnReason === opt
-                                ? 'border-om-navy bg-om-navy'
-                                : 'border-border bg-white'
-                            )}>
-                            <Text
-                              className={cn(
-                                'text-[12px] font-semibold',
-                                returnReason === opt ? 'text-white' : 'text-foreground'
-                              )}>
-                              {opt}
-                            </Text>
-                          </Pressable>
-                        )
-                      )}
+          {/* Payment */}
+          {!isPaid(order) && !isCancelled(order) && offline ? (
+            <Section title="Pembayaran">
+              <Text
+                selectable
+                className={cn(
+                  'text-sm',
+                  offlineNote?.copyable ? 'text-foreground' : 'text-muted-foreground'
+                )}>
+                {offlineNote?.text ??
+                  'Pembayaran tidak dilakukan di aplikasi. Kami konfirmasi setelah pembayaran diterima.'}
+              </Text>
+              {offlineNote?.copyable ? (
+                <View className="mt-3 items-start">
+                  <CopyButton value={offlineNote.text} label="Salin instruksi" />
+                </View>
+              ) : null}
+            </Section>
+          ) : needsOnlinePayment ? (
+            <Section title="Instruksi pembayaran">
+              <PaymentPanel
+                payment={order.payment}
+                canRetry={order.can_retry_payment ?? false}
+                currency={order.currency}
+                onExpire={() => {
+                  // The cron may already have cancelled the order: look again before offering a retry.
+                  setNow(serverNow());
+                  void load();
+                }}
+                onClosed={() => void syncPayment(true)}
+              />
+              {order.can_retry_payment && paymentNeedsRenewal(order.payment, now) ? (
+                <Button
+                  variant="outline"
+                  loading={busyAction === 'retry'}
+                  disabled={busy}
+                  className="mt-3"
+                  onPress={() => void retryPayment()}>
+                  <Text className="text-om-navy">Buat pembayaran baru</Text>
+                </Button>
+              ) : null}
+            </Section>
+          ) : null}
+
+          {unpaid ? proofSection : null}
+
+          {/* Shipping */}
+          <Section title="Info pengiriman">
+            {order.shipments.length === 0 ? (
+              <Text className="text-sm text-muted-foreground">
+                {unpaid
+                  ? 'Pengiriman diproses setelah pembayaran diterima.'
+                  : 'Resi muncul setelah pesanan dikemas.'}
+              </Text>
+            ) : (
+              order.shipments.map((shipment, index) => {
+                const awb = trimmedAwb(shipment);
+                const history = shipment.tracking_history ?? [];
+                const expanded = Boolean(expandedTracking[shipment.id]);
+                const shown = expanded ? history : history.slice(0, HISTORY_PREVIEW);
+                return (
+                  <View
+                    key={shipment.id}
+                    className={cn(index > 0 && 'mt-4 border-t border-border pt-4')}>
+                    <View className="flex-row items-center gap-3">
+                      <View className="size-10 items-center justify-center rounded-sm bg-om-surface">
+                        <LogoImage uri={shipment.carrier_logo} fallback={Truck} />
+                      </View>
+                      <View className="flex-1">
+                        <Text className="font-medium text-sm">
+                          {courierLabel({
+                            carrier_name: shipment.carrier,
+                            service_name: shipment.service,
+                          }) ?? 'Kurir'}
+                        </Text>
+                        <Text className="text-xs text-muted-foreground">
+                          {statusLabel(shipment.status)}
+                          {shipment.is_superseded ? ' · Dikirim ulang' : ''}
+                        </Text>
+                      </View>
                     </View>
-                    <TextInput
-                      value={returnDescription}
-                      onChangeText={setReturnDescription}
-                      multiline
-                      placeholder="Jelaskan kondisi barang yang diterima"
-                      className="min-h-16 rounded-md border border-border bg-white px-3 py-2 text-[13px] text-foreground"
-                    />
-                    {order.items
-                      .filter((item) => item.id)
-                      .map((item) => {
-                        const qty = returnQuantities[item.id as number] ?? 0;
-                        return (
-                          <View
-                            key={item.id}
-                            className="flex-row items-center justify-between gap-2 py-1">
-                            <Text className="flex-1 text-[12px]" numberOfLines={1}>
-                              {item.name} (Maks {item.quantity})
-                            </Text>
-                            <View className="flex-row items-center gap-2">
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onPress={() =>
-                                  setReturnQuantities((prev) => ({
-                                    ...prev,
-                                    [item.id as number]: Math.max(0, qty - 1),
-                                  }))
-                                }
-                                className="h-8 min-w-8 px-2">
-                                <Text className="font-bold">−</Text>
-                              </Button>
-                              <Text className="w-6 text-center text-[13px] font-bold">{qty}</Text>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onPress={() =>
-                                  setReturnQuantities((prev) => ({
-                                    ...prev,
-                                    [item.id as number]: Math.min(item.quantity, qty + 1),
-                                  }))
-                                }
-                                className="h-8 min-w-8 px-2">
-                                <Text className="font-bold">+</Text>
-                              </Button>
+                    <View className="mt-3 flex-row items-center justify-between gap-3 rounded-md bg-om-surface px-3 py-2">
+                      <View className="flex-1">
+                        <Text className="text-xs text-muted-foreground">Nomor resi</Text>
+                        <Text
+                          selectable
+                          className={cn(
+                            'text-sm',
+                            awb ? 'font-medium text-foreground' : 'text-muted-foreground'
+                          )}>
+                          {awb ?? 'Belum tersedia'}
+                        </Text>
+                      </View>
+                      {awb ? <CopyButton value={awb} label="Salin resi" /> : null}
+                    </View>
+
+                    {history.length > 0 ? (
+                      <View className="mt-3">
+                        {shown.map((event, eventIndex) => (
+                          <View key={eventIndex} className="flex-row gap-3">
+                            <View className="items-center">
+                              <View
+                                className={cn(
+                                  'mt-1.5 size-2 rounded-full',
+                                  eventIndex === 0 ? 'bg-om-navy' : 'bg-om-disabled'
+                                )}
+                              />
+                              {eventIndex < shown.length - 1 ? (
+                                <View className="w-px flex-1 bg-om-disabled" />
+                              ) : null}
+                            </View>
+                            <View className="flex-1 pb-3">
+                              <Text
+                                className={cn(
+                                  'text-sm',
+                                  eventIndex === 0 ? 'font-medium' : 'text-muted-foreground'
+                                )}>
+                                {event.description}
+                              </Text>
+                              {(event.datetime ?? event.date) ? (
+                                <Text className="text-xs text-muted-foreground">
+                                  {formatDateTime((event.datetime ?? event.date) as string)}
+                                </Text>
+                              ) : null}
                             </View>
                           </View>
-                        );
-                      })}
-                    {Platform.OS !== 'web' ? (
-                      <View className="gap-2">
-                        <Text className="text-[12px] font-semibold">
-                          Foto bukti (opsional, maks {RETURN_EVIDENCE_MAX_FILES} foto, 5 MB per
-                          foto)
-                        </Text>
-                        {returnPhotos.length > 0 ? (
-                          <View className="flex-row flex-wrap gap-2">
-                            {returnPhotos.map((photo, index) => (
-                              <View key={photo.uri} className="relative">
-                                <Image
-                                  source={{ uri: photo.uri }}
-                                  contentFit="cover"
-                                  accessibilityLabel={`Foto bukti ${index + 1}`}
-                                  style={{ width: 64, height: 64, borderRadius: 4 }}
-                                />
-                                <Pressable
-                                  accessibilityRole="button"
-                                  accessibilityLabel={`Hapus foto bukti ${index + 1}`}
-                                  hitSlop={8}
-                                  onPress={() =>
-                                    setReturnPhotos((current) =>
-                                      current.filter((item) => item.uri !== photo.uri)
-                                    )
-                                  }
-                                  className="absolute -right-1.5 -top-1.5 h-6 w-6 items-center justify-center rounded-full bg-foreground">
-                                  <Icon as={X} size={12} className="text-white" />
-                                </Pressable>
-                              </View>
-                            ))}
-                          </View>
-                        ) : null}
-                        {returnPhotos.length < RETURN_EVIDENCE_MAX_FILES ? (
-                          <View className="flex-row flex-wrap gap-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={busy}
-                              onPress={() => void addReturnPhotos('camera')}
-                              className="min-h-10 rounded-md border-om-navy">
-                              <Icon as={Camera} size={14} className="text-om-navy" />
-                              <Text className="text-[12px] font-bold text-om-navy">Ambil foto</Text>
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={busy}
-                              onPress={() => void addReturnPhotos('library')}
-                              className="min-h-10 rounded-md border-om-navy">
-                              <Icon as={ImagePlus} size={14} className="text-om-navy" />
-                              <Text className="text-[12px] font-bold text-om-navy">Pilih foto</Text>
-                            </Button>
-                          </View>
+                        ))}
+                        {history.length > HISTORY_PREVIEW ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() =>
+                              setExpandedTracking((current) => ({
+                                ...current,
+                                [shipment.id]: !expanded,
+                              }))
+                            }
+                            className="min-h-11 justify-center active:opacity-60">
+                            <Text className="font-medium text-sm text-om-navy">
+                              {expanded
+                                ? 'Tampilkan lebih sedikit'
+                                : `Lihat semua riwayat (${history.length})`}
+                            </Text>
+                          </Pressable>
                         ) : null}
                       </View>
                     ) : null}
-                    <View className="flex-row gap-2">
+
+                    {canTrackShipment(shipment) ? (
                       <Button
+                        variant="outline"
                         size="sm"
-                        loading={busyAction === 'return'}
+                        hitSlop={4}
+                        loading={busyAction === `track-${shipment.id}`}
                         disabled={busy}
-                        onPress={() => void submitReturnRequest()}
-                        className="min-h-10 rounded-md">
-                        <Text className="text-[12px] font-bold text-white">
-                          Kirim pengajuan retur
-                        </Text>
+                        className={cn(history.length > 0 ? 'mt-1' : 'mt-3')}
+                        onPress={() => void trackShipment(shipment.id)}>
+                        <Text className="text-om-navy">Perbarui pelacakan</Text>
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onPress={() => setReturnOpen(false)}
-                        className="min-h-10 rounded-md">
-                        <Text className="text-[12px] font-semibold text-muted-foreground">
-                          Batal
-                        </Text>
-                      </Button>
-                    </View>
+                    ) : null}
                   </View>
-                )}
+                );
+              })
+            )}
+
+            {order.shipping_address ? (
+              <View className="mt-4 flex-row gap-3 border-t border-border pt-4">
+                <Icon as={MapPin} size={16} className="mt-0.5 text-muted-foreground" />
+                <View className="flex-1">
+                  <Text className="font-medium text-sm">
+                    {order.shipping_address.name}
+                    {order.shipping_address.phone ? (
+                      <Text className="font-normal text-sm text-muted-foreground">
+                        {' '}
+                        · {order.shipping_address.phone}
+                      </Text>
+                    ) : null}
+                  </Text>
+                  <Text className="mt-1 text-sm text-foreground">
+                    {streetLine(order.shipping_address)}
+                    {order.shipping_address.area ? `, ${order.shipping_address.area}` : ''}
+                  </Text>
+                </View>
               </View>
             ) : null}
           </Section>
-        ) : null}
 
-        {/* Order info */}
-        <Section title="Info pesanan" icon={FileText}>
-          {/* The number gives way at large font sizes (it wraps), so "Salin nomor" stays on screen. */}
-          <View className="flex-row items-center justify-between py-1">
-            <Text className="shrink-0 text-[13px] text-muted-foreground">No. pesanan</Text>
-            <View className="ml-3 min-w-0 flex-1 flex-row items-center justify-end gap-2">
-              <Text selectable className="shrink text-right text-[13px] font-semibold">
-                {order.number}
-              </Text>
+          {/* Items */}
+          <Section title="Barang">
+            {order.items.map((item, index) => {
+              const row = (
+                <View className="flex-row gap-3">
+                  <ProductImage uri={mediaUrl(item.thumbnail)} width={64} height={64} radius={8} />
+                  <View className="min-w-0 flex-1">
+                    <Text className="text-sm" numberOfLines={2}>
+                      {item.name}
+                    </Text>
+                    <Text
+                      style={{ fontVariant: ['tabular-nums'] }}
+                      className="mt-1 text-xs text-muted-foreground">
+                      {item.quantity} × {formatMoney(item.unit_price, order.currency)}
+                    </Text>
+                  </View>
+                  <Text style={{ fontVariant: ['tabular-nums'] }} className="font-semibold text-sm">
+                    {formatMoney(item.unit_price * item.quantity, order.currency)}
+                  </Text>
+                </View>
+              );
+              const slug = item.slug;
+              return (
+                <View key={`${item.name}-${index}`} className={cn(index > 0 && 'mt-4')}>
+                  {slug ? (
+                    <Link href={`/product/${slug}`} asChild>
+                      <Pressable
+                        accessibilityRole="link"
+                        accessibilityLabel={`${item.name}, ${item.quantity} barang`}
+                        android_ripple={ripple.row}
+                        className="active:opacity-80">
+                        {row}
+                      </Pressable>
+                    </Link>
+                  ) : (
+                    row
+                  )}
+                  {slug && reviewable ? (
+                    Boolean(item.reviewed || reviewed[slug]) ? (
+                      <View className="mt-2 min-h-9 flex-row items-center justify-end gap-1">
+                        <Icon as={Check} size={16} className="text-om-success" />
+                        <Text className="font-medium text-xs text-om-success">Sudah diulas</Text>
+                      </View>
+                    ) : (
+                      <View className="mt-2 items-end">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          hitSlop={4}
+                          accessibilityLabel={`Tulis ulasan untuk ${item.name}`}
+                          onPress={() =>
+                            openReview({ slug, name: item.name, thumbnail: item.thumbnail })
+                          }>
+                          <Text className="text-om-navy">Tulis ulasan</Text>
+                        </Button>
+                      </View>
+                    )
+                  ) : null}
+                </View>
+              );
+            })}
+          </Section>
+
+          {/* Payment breakdown */}
+          <Section title="Rincian pembayaran">
+            {order.payment_method ? (
+              <SummaryRow label="Metode pembayaran" value={order.payment_method} />
+            ) : null}
+            <SummaryRow
+              label={`Total harga (${order.items.reduce((sum, item) => sum + item.quantity, 0)} barang)`}
+              value={formatMoney(
+                order.breakdown?.subtotal ?? order.totals?.subtotal ?? order.amount,
+                order.currency
+              )}
+            />
+            {order.breakdown ? (
+              <>
+                <SummaryRow
+                  label="Ongkos kirim"
+                  value={formatMoney(order.breakdown.shipping, order.currency)}
+                />
+                {order.breakdown.discount > 0 ? (
+                  <SummaryRow
+                    label="Diskon kupon"
+                    value={`−${formatMoney(order.breakdown.discount, order.currency)}`}
+                    valueClassName="text-om-success"
+                  />
+                ) : null}
+                {order.breakdown.tax > 0 ? (
+                  <SummaryRow
+                    label={order.breakdown.tax_inclusive ? 'Pajak (termasuk PPN)' : 'Pajak'}
+                    value={formatMoney(order.breakdown.tax, order.currency)}
+                  />
+                ) : null}
+              </>
+            ) : (
+              <>
+                {order.totals ? (
+                  <SummaryRow
+                    label="Ongkos kirim"
+                    value={formatMoney(order.totals.shipping, order.currency)}
+                  />
+                ) : null}
+                {order.totals && order.totals.adjustment !== 0 ? (
+                  <SummaryRow
+                    label={order.totals.adjustment < 0 ? 'Diskon' : 'Biaya lainnya'}
+                    value={`${order.totals.adjustment < 0 ? '−' : ''}${formatMoney(Math.abs(order.totals.adjustment), order.currency)}`}
+                    valueClassName={order.totals.adjustment < 0 ? 'text-om-success' : undefined}
+                  />
+                ) : null}
+              </>
+            )}
+            <SummaryRow
+              label="Total belanja"
+              value={formatMoney(order.amount, order.currency)}
+              strong
+            />
+            {/* Money sent back comes after what was paid: the lines above add up to the total. */}
+            {(order.breakdown?.refunded ?? 0) > 0 ? (
+              <>
+                <SummaryRow
+                  label="Sudah dikembalikan"
+                  value={`−${formatMoney(order.breakdown?.refunded ?? 0, order.currency)}`}
+                />
+                {paidAfterRefund !== null ? (
+                  <SummaryRow
+                    label="Dibayar setelah dikembalikan"
+                    value={formatMoney(paidAfterRefund, order.currency)}
+                  />
+                ) : null}
+              </>
+            ) : null}
+            {(order.breakdown?.refund_due ?? 0) > 0 ? (
+              <SummaryRow
+                label="Akan kami kembalikan"
+                value={formatMoney(order.breakdown?.refund_due ?? 0, order.currency)}
+              />
+            ) : null}
+          </Section>
+
+          {unpaid ? null : proofSection}
+
+          {order.can_request_return || (order.return_requests?.length ?? 0) > 0 ? (
+            <Section title="Retur dan garansi">
+              {(order.return_requests?.length ?? 0) > 0 ? (
+                <View className="gap-2">
+                  {order.return_requests!.map((ret) => (
+                    <View key={ret.id} className="rounded-md bg-om-surface px-3 py-2">
+                      <View className="flex-row items-start gap-3">
+                        <Text className="flex-1 font-medium text-sm">
+                          Retur #{ret.id} · {ret.reason}
+                        </Text>
+                        <Text className="text-xs text-muted-foreground">
+                          {statusLabel(ret.status)}
+                        </Text>
+                      </View>
+                      {ret.resolution_notes ? (
+                        <Text className="mt-1 text-xs text-muted-foreground">
+                          {ret.resolution_notes}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {order.can_request_return ? (
+                <View className={cn((order.return_requests?.length ?? 0) > 0 && 'mt-3')}>
+                  {!returnOpen ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      hitSlop={4}
+                      onPress={() => {
+                        setError(null);
+                        setReturnOpen(true);
+                      }}>
+                      <Text className="text-om-navy">Ajukan retur</Text>
+                    </Button>
+                  ) : (
+                    <View className="gap-5">
+                      <View>
+                        <Text className="mb-2 font-medium text-sm">Alasan</Text>
+                        <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2">
+                          {RETURN_REASONS.map((opt) => {
+                            const selected = returnReason === opt;
+                            return (
+                              <Pressable
+                                key={opt}
+                                accessibilityRole="radio"
+                                accessibilityState={{ checked: selected }}
+                                hitSlop={4}
+                                onPress={() => setReturnReason(opt)}
+                                className={cn(
+                                  'min-h-9 justify-center rounded-full border px-3',
+                                  selected
+                                    ? 'border-om-navy bg-om-navy-soft'
+                                    : 'border-input bg-white active:bg-accent'
+                                )}>
+                                <Text
+                                  className={cn(
+                                    'text-sm',
+                                    selected ? 'font-medium text-om-navy' : 'text-foreground'
+                                  )}>
+                                  {opt}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                      <Field
+                        label="Keterangan"
+                        value={returnDescription}
+                        onChangeText={setReturnDescription}
+                        multiline
+                        placeholder="Jelaskan kondisi barang yang diterima"
+                      />
+                      <View>
+                        <Text className="mb-1 font-medium text-sm">Jumlah barang</Text>
+                        {order.items
+                          // A line returned in full already has nothing left to offer.
+                          .filter((item) => item.id && returnableQuantity(item) > 0)
+                          .map((item) => {
+                            const max = returnableQuantity(item);
+                            const qty = returnQuantity(item, returnQuantities[item.id as number]);
+                            return (
+                              <View key={item.id} className="flex-row items-center gap-3 py-2">
+                                <View className="min-w-0 flex-1">
+                                  <Text className="text-sm" numberOfLines={1}>
+                                    {item.name}
+                                  </Text>
+                                  <Text className="text-xs text-muted-foreground">Maks {max}</Text>
+                                </View>
+                                <QtyStepper
+                                  size="sm"
+                                  value={qty}
+                                  min={0}
+                                  max={max}
+                                  itemLabel={`retur ${item.name}`}
+                                  onChange={(next) =>
+                                    setReturnQuantities((prev) => ({
+                                      ...prev,
+                                      [item.id as number]: Math.min(max, Math.max(0, next)),
+                                    }))
+                                  }
+                                />
+                              </View>
+                            );
+                          })}
+                      </View>
+                      {Platform.OS !== 'web' ? (
+                        <View>
+                          <Text className="font-medium text-sm">Foto bukti (opsional)</Text>
+                          <Text className="mt-1 text-xs text-muted-foreground">
+                            Maks {RETURN_EVIDENCE_MAX_FILES} foto, 5 MB per foto
+                          </Text>
+                          {returnPhotos.length > 0 ? (
+                            <View className="mt-3 flex-row flex-wrap gap-3">
+                              {returnPhotos.map((photo, index) => (
+                                <View key={photo.uri} className="relative">
+                                  <Image
+                                    source={{ uri: photo.uri }}
+                                    contentFit="cover"
+                                    accessibilityLabel={`Foto bukti ${index + 1}`}
+                                    style={{ width: 64, height: 64, borderRadius: 8 }}
+                                  />
+                                  <Pressable
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Hapus foto bukti ${index + 1}`}
+                                    hitSlop={10}
+                                    onPress={() =>
+                                      setReturnPhotos((current) =>
+                                        current.filter((item) => item.uri !== photo.uri)
+                                      )
+                                    }
+                                    className="absolute -right-2 -top-2 h-6 w-6 items-center justify-center rounded-full bg-foreground">
+                                    <Icon as={X} size={12} className="text-white" />
+                                  </Pressable>
+                                </View>
+                              ))}
+                            </View>
+                          ) : null}
+                          {returnPhotos.length < RETURN_EVIDENCE_MAX_FILES ? (
+                            <View className="mt-3 flex-row gap-3">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                hitSlop={4}
+                                disabled={busy}
+                                onPress={() => void addReturnPhotos('camera')}
+                                className="flex-1">
+                                <Text className="text-om-navy">Ambil foto</Text>
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                hitSlop={4}
+                                disabled={busy}
+                                onPress={() => void addReturnPhotos('library')}
+                                className="flex-1">
+                                <Text className="text-om-navy">Pilih dari galeri</Text>
+                              </Button>
+                            </View>
+                          ) : null}
+                        </View>
+                      ) : null}
+                      <View className="flex-row gap-3">
+                        <Button
+                          variant="outline"
+                          onPress={() => {
+                            // A refusal of this form is shown in the bar below: it goes with it.
+                            setError(null);
+                            setReturnOpen(false);
+                          }}
+                          className="flex-1">
+                          <Text>Batal</Text>
+                        </Button>
+                        <Button
+                          loading={busyAction === 'return'}
+                          disabled={busy}
+                          onPress={() => void submitReturnRequest()}
+                          className="flex-1">
+                          <Text>Kirim pengajuan</Text>
+                        </Button>
+                      </View>
+                    </View>
+                  )}
+                </View>
+              ) : null}
+            </Section>
+          ) : null}
+
+          {/* Order info */}
+          <Section title="Info pesanan">
+            <View className="flex-row items-center justify-between gap-3 py-1">
+              <View className="min-w-0 flex-1">
+                <Text className="text-xs text-muted-foreground">No. pesanan</Text>
+                <Text
+                  selectable
+                  style={{ fontVariant: ['tabular-nums'] }}
+                  className="font-medium text-sm">
+                  {order.number}
+                </Text>
+              </View>
               <CopyButton value={order.number} label="Salin nomor" />
             </View>
-          </View>
-          <SummaryRow
-            label="Tanggal pembelian"
-            value={formatDateTime(order.created_at) || formatDate(order.created_at)}
-          />
-          <View className="flex-row items-center justify-between py-1">
-            <Text className="text-[13px] text-muted-foreground">Status</Text>
-            <StatusPill label={stage.label} tone={stage.tone} />
-          </View>
-          {order.invoice_url ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onPress={openInvoice}
-              className="mt-3 min-h-10 self-start rounded-md border-om-navy">
-              <Text className="text-[12px] font-bold text-om-navy">
-                Lihat / Cetak Invoice{order.invoice_number ? ` (${order.invoice_number})` : ''}
-              </Text>
-            </Button>
-          ) : null}
-        </Section>
-
-        {HAS_SUPPORT_CHANNEL ? (
-          <Section flush className="py-0">
-            <MenuRow
-              icon={Headset}
-              label="Butuh bantuan?"
-              hint="Hubungi OceanMall tentang pesanan ini"
-              onPress={() => void askForHelp()}
-              last
+            <SummaryRow
+              label="Tanggal pembelian"
+              value={formatDateTime(order.created_at) || formatDate(order.created_at)}
             />
+            {order.invoice_url && order.invoice_number ? (
+              <SummaryRow label="No. invoice" value={order.invoice_number} />
+            ) : null}
+            {order.invoice_url ? (
+              <Button
+                variant="outline"
+                size="sm"
+                hitSlop={4}
+                onPress={openInvoice}
+                className="mt-3">
+                <Text className="text-om-navy">Lihat atau cetak invoice</Text>
+              </Button>
+            ) : null}
           </Section>
-        ) : null}
-      </ScrollView>
+
+          {HAS_SUPPORT_CHANNEL ? (
+            <Section flush className="py-0">
+              <MenuRow
+                icon={Headset}
+                label="Butuh bantuan?"
+                hint="Hubungi OceanMall tentang pesanan ini"
+                onPress={() => void askForHelp()}
+                last
+              />
+            </Section>
+          ) : null}
+        </ScrollView>
+      </KeyboardAvoider>
 
       {showStickyBar ? (
         <StickyBar>
-          {error ? <ErrorBanner message={error} className="mx-0 mb-2.5 mt-0" /> : null}
+          {error ? <ErrorBanner message={error} className="mx-0 mb-3 mt-0" /> : null}
           {needsOnlinePayment ? (
             <Button
               loading={busyAction === 'sync'}
               disabled={busy}
-              onPress={() => void syncPayment()}
-              className="min-h-11 rounded-md">
-              <Text className="font-bold">Cek status pembayaran</Text>
+              onPress={() => void syncPayment()}>
+              <Text>Cek status pembayaran</Text>
             </Button>
           ) : canConfirm ? (
-            <Button
-              loading={busyAction === 'confirm'}
-              disabled={busy}
-              className="min-h-11 rounded-md"
-              onPress={confirmReceived}>
-              <Text className="font-bold">Pesanan diterima</Text>
+            <Button loading={busyAction === 'confirm'} disabled={busy} onPress={confirmReceived}>
+              <Text>Pesanan diterima</Text>
             </Button>
           ) : stage.key === 'completed' && firstSlug ? (
-            <Button
-              onPress={() => router.push(`/product/${firstSlug}`)}
-              className="min-h-11 rounded-md">
-              <Text className="font-bold">Beli lagi</Text>
+            <Button onPress={() => router.push(`/product/${firstSlug}`)}>
+              <Text>Beli lagi</Text>
             </Button>
           ) : null}
           {order.can_cancel ? (
+            // Second to the main action: a quiet text button under it, an outline one on its own.
             <Button
-              variant="outline"
+              variant={hasMainAction ? 'ghost' : 'outline'}
               loading={busyAction === 'cancel'}
               disabled={busy}
               onPress={cancelOrder}
-              className="mt-2 min-h-11 rounded-md border-destructive">
-              <Text className="font-bold text-destructive">Batalkan pesanan</Text>
+              className={cn(hasMainAction && 'mt-1')}>
+              <Text className="text-om-sale-text">Batalkan pesanan</Text>
             </Button>
           ) : null}
         </StickyBar>

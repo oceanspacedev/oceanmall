@@ -7,6 +7,8 @@ namespace App\Notifications;
 use App\Enums\OrderNotificationType;
 use App\Models\OrderShipment;
 use App\Payment\PaymentActions;
+use App\Support\CustomerMoney;
+use App\Support\OrderRefunds;
 use App\Support\OrderTotals;
 use App\Support\StoreIdentity;
 use DateTimeInterface;
@@ -41,7 +43,7 @@ final class OrderStatusMail extends Notification implements ShouldQueue
     public array $backoff = [60, 300];
 
     /**
-     * @param  array{reason?: string, notes?: string, return_id?: int, amount?: string, method?: string}  $context
+     * @param  array{reason?: string, notes?: string, return_id?: int, amount?: string, method?: string, awaiting_pickup?: bool, arrived?: bool, do_not_pay_until?: string}  $context
      */
     public function __construct(
         private readonly Order $order,
@@ -70,11 +72,14 @@ final class OrderStatusMail extends Notification implements ShouldQueue
         return $this->type === OrderNotificationType::AwaitingPayment ? ['mail' => now()->addMinute()] : [];
     }
 
-    /** Paid or cancelled within that minute: no "please pay" mail. */
+    /** What happened while the mail waited: paid or cancelled, no "please pay"; cancelled, nothing about a parcel. */
     public function shouldSend(object $notifiable, string $channel): bool
     {
-        return $this->type !== OrderNotificationType::AwaitingPayment
-            || resolve(PaymentActions::class)->awaitingPayment($this->order);
+        return match (true) {
+            $this->type === OrderNotificationType::AwaitingPayment => resolve(PaymentActions::class)->awaitingPayment($this->order),
+            $this->type->isAboutParcel() => ! OrderRefunds::wasCancelled($this->order),
+            default => true,
+        };
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -82,16 +87,16 @@ final class OrderStatusMail extends Notification implements ShouldQueue
         $order = $this->order->loadMissing(['items', 'shippingAddress', 'shippingOption', 'paymentMethod']);
         $number = (string) $order->number;
         $currency = (string) ($order->currency_code ?: current_currency());
-        $money = static fn (int $amount): string => shopper_money_format($amount, $currency);
+        $money = static fn (int $amount): string => CustomerMoney::format($amount, $currency);
         $shipments = OrderShipment::query()->where('order_id', $order->id)->orderBy('id')->get();
         $totals = OrderTotals::of($order, $shipments);
         $address = $order->shippingAddress;
         $firstName = trim((string) ($notifiable->first_name ?? ''));
 
         return (new MailMessage)
-            ->subject($this->type->title().' — '.$number)
+            ->subject($this->type->title($this->context).' — '.$number)
             ->markdown('mail.order-status', [
-                'title' => $this->type->title(),
+                'title' => $this->type->title($this->context),
                 'greeting' => $firstName !== '' ? "Halo {$firstName}," : 'Halo,',
                 'body' => $this->type->body($number, $this->context),
                 'payment' => in_array($this->type, [OrderNotificationType::AwaitingPayment, OrderNotificationType::OrderPlaced, OrderNotificationType::ProofRejected], true)

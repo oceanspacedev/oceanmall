@@ -91,7 +91,7 @@ Kontrak resmi provider terdokumentasi di [`docs/official-contracts/README.md`](o
 | `KOMERCE_WEBHOOK_SECRET` | Opsional; jika kosong otomatis diturunkan dari `APP_KEY`. |
 | `KOMERCE_PICKUP_VEHICLE` / `KOMERCE_PICKUP_TIME` | Default `Motor` dan `10:00` (`HH:mm`). |
 | `KOMERCE_QRISLY_API_KEY` / `KOMERCE_QRISLY_QRIS_ID` | Opsional. Jika kosong, QRIS otomatis lewat Payment API. Baca [`qrisly-v1.md`](official-contracts/qrisly-v1.md) sebelum mengaktifkan. |
-| `KOMERCE_TIMEOUT` | Timeout HTTP client (detik). |
+| `KOMERCE_TIMEOUT` | Timeout HTTP client (detik, default 30). Dari halaman toko, panggilan yang hanya membaca (ongkir, wilayah, status, tracking) dibatasi `PROVIDER_READ_SECONDS` (default 10). |
 | `PAYMENT_KOMERCE_ENABLED` | Saklar operator driver payment `komerce` (default `true`). |
 | `RAJAONGKIR_COURIERS` | Override manual kurir (default kosong: ambil dari `shipping:sync-carriers`). |
 | `KOMERCE_PAYMENT_BASE_URL` / `RAJAONGKIR_DELIVERY_BASE_URL` / `RAJAONGKIR_COST_BASE_URL` | Override opsional; host sandbox/live dipilih otomatis dari `KOMERCE_SANDBOX`. |
@@ -118,7 +118,7 @@ Metode bayar: `xendit-qris`, `xendit-va-{bca,bni,bri,mandiri,permata}`, `xendit-
 | `XENDIT_SECRET_KEY` | `xnd_development_` (test) atau `xnd_production_` (live). Key test ditolak di production kecuali `XENDIT_ALLOW_DEVELOPMENT_KEY_IN_PRODUCTION=true`. |
 | `XENDIT_CALLBACK_TOKEN` | Token verifikasi header `x-callback-token`. |
 | `XENDIT_INVOICE_DURATION` | Masa berlaku invoice dalam detik (default `86400`). |
-| `XENDIT_SUCCESS_REDIRECT_URL` / `XENDIT_FAILURE_REDIRECT_URL` | Opsional; default halaman order pelanggan (`{order}` diganti id order). |
+| `XENDIT_SUCCESS_REDIRECT_URL` / `XENDIT_FAILURE_REDIRECT_URL` | Opsional; default halaman order pelanggan (`{order}` diganti kode acak order, `sh_orders.public_id`). |
 | `XENDIT_TIMEOUT` | Timeout HTTP (detik, default `15`). |
 
 ---
@@ -186,7 +186,6 @@ Integrasi ERP internal **Complete Group (CSA Core API v2026-01-22)** yang berjal
 | `CSA_TRIGGER` | `on_paid` | `on_paid`, `on_completed`, `on_created` (khusus `bso_x`), atau `manual`. |
 | `CSA_AUTO_CANCEL` | `true` | Otomatis kirim `action: cancel` saat order dibatalkan. |
 | `CSA_REQUIRE_REASON_CODE` | `true` | Fail-fast sebelum kirim bila `nadj`/`nadj2 != 0` tanpa kode `creason`/`creason2` terpetakan. |
-| `CSA_PAYMENT_AMOUNT_AS_STRING` | `false` | Set `true` bila server CSA mewajibkan `paymentInfo[].namount` & `namtchg` bertipe string JSON. |
 | `CSA_BSO_CANCEL_PO_FIELD` | `custpo` | Field nomor PO saat cancel `bso_x` (`custpo` sesuai PDF hal. 10; ubah ke `ccustpo` jika server memakai nama hal. 7). |
 | `CSA_DEFAULT_UOM` | `PCS` | Wajib diisi untuk `bjual_x`; boleh kosong untuk `bso_x` agar mengikuti Master Item CSA. |
 | `CSA_PPN_PERCENT` | *(kosong)* | Kosong = ikuti Parameter Khusus PPN CSA (`bjual_x`) / tarif pajak aktual order (`bso_x`, `0` bila non-PPN). |
@@ -195,7 +194,7 @@ Integrasi ERP internal **Complete Group (CSA Core API v2026-01-22)** yang berjal
 **Diagnostik & checklist live UAT CSA:**
 1. Isi `CSA_BASE_URL` dan `CSA_SECRET_KEY` di `.env`, lalu atur mapping `cbnkid` (Master Bank), `cwhseid` (Gudang), dan `creason`/`creason2` (Master Reason) di `/cpanel/integrations/csa`.
 2. Jalankan `php artisan csa:status` dan pastikan 0 peringatan kesiapan (bank, reason, UOM, SKU).
-3. Lakukan 1× uji kirim nyata di staging (`add` → verifikasi nomor `cconum`/`csonum` → `cancel`), termasuk cek apakah server CSA butuh `CSA_PAYMENT_AMOUNT_AS_STRING=true` atau `CSA_BSO_CANCEL_PO_FIELD=ccustpo`.
+3. Lakukan 1× uji kirim nyata di staging (`add` → verifikasi nomor `cconum`/`csonum` → `cancel`), termasuk cek apakah server CSA butuh `CSA_BSO_CANCEL_PO_FIELD=ccustpo`. `namount` (dan `namtchg`) selalu dikirim sebagai angka JSON, bukan string: tim CSA mengonfirmasi tipe `namount` numeric (contoh ber-tanda-kutip di PDF hal. 4 & 8 tidak diikuti).
 
 ---
 

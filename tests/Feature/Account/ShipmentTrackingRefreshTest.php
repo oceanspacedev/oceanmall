@@ -186,7 +186,7 @@ final class ShipmentTrackingRefreshTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_track_is_forbidden_for_non_owner(): void
+    public function test_track_is_not_found_for_non_owner(): void
     {
         $this->fakeDeliveryConfig();
         Http::fake();
@@ -196,7 +196,7 @@ final class ShipmentTrackingRefreshTest extends TestCase
 
         $this->actingAs($intruder)
             ->post(route('account.orders.shipments.track', ['order' => $order, 'shipment' => $shipment]))
-            ->assertForbidden();
+            ->assertNotFound();
 
         Http::assertNothingSent();
     }

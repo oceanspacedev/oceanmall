@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Livewire\Shopper;
+
+use Illuminate\Contracts\View\View;
+use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Models\OrderItem;
+use Shopper\Livewire\Components\Orders\OrderItems as ShopperOrderItems;
+
+/**
+ * Shopper keeps an item's fulfilment badge ("Menunggu") when the order is
+ * cancelled, as if its goods were still to be packed: it is left out there.
+ */
+final class OrderItems extends ShopperOrderItems
+{
+    public function render(): View
+    {
+        $view = parent::render();
+
+        if ($this->order->status === OrderStatus::Cancelled) { // @phpstan-ignore property.notFound
+            collect($view->getData()['items']->items())
+                ->each(static fn (OrderItem $item) => $item->setAttribute('fulfillment_status', null));
+        }
+
+        return $view;
+    }
+}

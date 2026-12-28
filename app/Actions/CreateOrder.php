@@ -33,6 +33,7 @@ use App\Support\CheckoutCurrency;
 use App\Support\CustomerCart;
 use App\Support\CustomerGone;
 use App\Support\OrderTotalSplit;
+use App\Support\PlacedOrder;
 use App\Support\ShipmentItemValue;
 use App\Support\StockLock;
 use Closure;
@@ -145,7 +146,7 @@ final class CreateOrder
                         || ($confirmedVersion !== null && $locked->version() !== $confirmedVersion)
                         || CheckoutPurchase::delivery($stored) !== $quotedFor,
                         422,
-                        __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.'),
+                        __('Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.'),
                     );
 
                     $this->priceLinesNow($cart);
@@ -293,7 +294,7 @@ final class CreateOrder
                 ]);
                 $this->storeItemTax($order, $pricedLines, $cartContext->taxTotal);
 
-                $this->storeCheckoutTotals($order, $shippingPrice, $cartContext->taxInclusive);
+                $this->storeCheckoutTotals($order, $cart, $shippingPrice, $cartContext->taxInclusive);
                 $this->storeShippingAddressMetadata($order, $checkout);
                 $this->storePaymentMetadata($order, $checkout);
                 $this->storePaymentReference($order, $checkout);
@@ -541,11 +542,13 @@ final class CreateOrder
     /**
      * The freight checkout charged and whether its PPN sat inside the prices:
      * the order's tax lines follow the country's zone, not the province's
-     * checkout used (OrderTotalSplit).
+     * checkout used (OrderTotalSplit). And the cart it was ordered from
+     * (PlacedOrder).
      */
-    private function storeCheckoutTotals(Order $order, int $shipping, bool $taxInclusive): void
+    private function storeCheckoutTotals(Order $order, Cart $cart, int $shipping, bool $taxInclusive): void
     {
         $metadata = $this->decodeMetadata($order->getAttribute('metadata'));
+        $metadata[PlacedOrder::CART_ID] = (int) $cart->id;
         $metadata[OrderTotalSplit::CHECKOUT_TOTALS] = ['shipping' => $shipping, 'tax_inclusive' => $taxInclusive];
 
         $order->forceFill(['metadata' => json_encode($metadata, JSON_THROW_ON_ERROR)])->save();
@@ -817,8 +820,9 @@ final class CreateOrder
                 'driver' => $this->rateString($rate, 'driver'),
                 'carrier_id' => $this->carrierId($rate),
                 'carrier_code' => $carrierCode,
-                'carrier_name' => $this->rateString($rate, 'shipping_name')
-                    ?? $this->rateString($rate, 'carrier_name')
+                // As the checkout named it; the provider's own name ("JNT") stays in metadata.rate.
+                'carrier_name' => $this->rateString($rate, 'carrier_name')
+                    ?? $this->rateString($rate, 'shipping_name')
                     ?? $this->rateString($rate, 'name')
                     ?? ($carrierCode !== null ? strtoupper($carrierCode) : null),
                 'service_code' => $serviceCode,

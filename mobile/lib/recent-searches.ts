@@ -3,7 +3,11 @@ import { getSecureItem, setSecureItem } from '@/lib/storage';
 const KEY = 'oceanmall.recent-searches';
 const LIMIT = 8;
 
+/** The clearing under way: a list read meanwhile must not bring the old searches back. */
+let clearing: Promise<void> = Promise.resolve();
+
 export async function getRecentSearches(): Promise<string[]> {
+  await clearing;
   try {
     const raw = await getSecureItem(KEY);
     const parsed = raw ? JSON.parse(raw) : [];
@@ -44,10 +48,9 @@ export async function forgetSearch(query: string): Promise<string[]> {
   return next;
 }
 
-export async function clearRecentSearches(): Promise<void> {
-  try {
-    await setSecureItem(KEY, '[]');
-  } catch {
+export function clearRecentSearches(): Promise<void> {
+  clearing = setSecureItem(KEY, '[]').catch(() => {
     // ignore
-  }
+  });
+  return clearing;
 }

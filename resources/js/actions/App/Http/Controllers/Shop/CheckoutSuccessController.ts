@@ -4,7 +4,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 * @see app/Http/Controllers/Shop/CheckoutSuccessController.php:17
 * @route '/checkout/success/{order}'
 */
-const CheckoutSuccessController = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+const CheckoutSuccessController = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: CheckoutSuccessController.url(args, options),
     method: 'get',
 })
@@ -19,13 +19,13 @@ CheckoutSuccessController.definition = {
 * @see app/Http/Controllers/Shop/CheckoutSuccessController.php:17
 * @route '/checkout/success/{order}'
 */
-CheckoutSuccessController.url = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+CheckoutSuccessController.url = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
     }
 
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { order: args.id }
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { order: args.public_id }
     }
 
     if (Array.isArray(args)) {
@@ -38,7 +38,7 @@ CheckoutSuccessController.url = (args: { order: number | { id: number } } | [ord
 
     const parsedArgs = {
         order: typeof args.order === 'object'
-        ? args.order.id
+        ? args.order.public_id
         : args.order,
     }
 
@@ -52,7 +52,7 @@ CheckoutSuccessController.url = (args: { order: number | { id: number } } | [ord
 * @see app/Http/Controllers/Shop/CheckoutSuccessController.php:17
 * @route '/checkout/success/{order}'
 */
-CheckoutSuccessController.get = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+CheckoutSuccessController.get = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: CheckoutSuccessController.url(args, options),
     method: 'get',
 })
@@ -62,7 +62,7 @@ CheckoutSuccessController.get = (args: { order: number | { id: number } } | [ord
 * @see app/Http/Controllers/Shop/CheckoutSuccessController.php:17
 * @route '/checkout/success/{order}'
 */
-CheckoutSuccessController.head = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+CheckoutSuccessController.head = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: CheckoutSuccessController.url(args, options),
     method: 'head',
 })
@@ -72,7 +72,7 @@ CheckoutSuccessController.head = (args: { order: number | { id: number } } | [or
 * @see app/Http/Controllers/Shop/CheckoutSuccessController.php:17
 * @route '/checkout/success/{order}'
 */
-const CheckoutSuccessControllerForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+const CheckoutSuccessControllerForm = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: CheckoutSuccessController.url(args, options),
     method: 'get',
 })
@@ -82,7 +82,7 @@ const CheckoutSuccessControllerForm = (args: { order: number | { id: number } } 
 * @see app/Http/Controllers/Shop/CheckoutSuccessController.php:17
 * @route '/checkout/success/{order}'
 */
-CheckoutSuccessControllerForm.get = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+CheckoutSuccessControllerForm.get = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: CheckoutSuccessController.url(args, options),
     method: 'get',
 })
@@ -92,7 +92,7 @@ CheckoutSuccessControllerForm.get = (args: { order: number | { id: number } } | 
 * @see app/Http/Controllers/Shop/CheckoutSuccessController.php:17
 * @route '/checkout/success/{order}'
 */
-CheckoutSuccessControllerForm.head = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+CheckoutSuccessControllerForm.head = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: CheckoutSuccessController.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'HEAD',

@@ -15,23 +15,24 @@ use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Payment\PaymentActions;
+use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShipmentTimeline;
 use App\Shipping\ShippingCapabilities;
 use App\Support\CarrierLogos;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\OrderPaymentType;
+use App\Support\OrderRefunds;
 use App\Support\OrderTotals;
+use App\Support\RequestText;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
-use Shopper\Core\Models\OrderRefund;
 
 final class OrderController extends Controller
 {
@@ -51,7 +52,7 @@ final class OrderController extends Controller
 
     public function index(Request $request): Response
     {
-        $tab = (string) $request->string('tab', 'all');
+        $tab = RequestText::of($request, 'tab', 'all');
 
         $query = Order::query()
             ->where('customer_id', auth()->id())
@@ -65,7 +66,7 @@ final class OrderController extends Controller
                 ->whereDoesntHave('paymentMethod', static fn ($pm) => $pm->where('slug', 'cod')),
             'processing' => $query
                 ->where(static function ($q): void {
-                    $q->where('payment_status', PaymentStatus::Paid)
+                    $q->whereIn('payment_status', [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded])
                         ->orWhereHas('paymentMethod', static fn ($pm) => $pm->where('slug', 'cod'));
                 })
                 ->whereIn('status', [OrderStatus::New, OrderStatus::Processing])
@@ -97,7 +98,11 @@ final class OrderController extends Controller
             ]);
         }
 
-        $orders->through(static function (Order $order) use ($presenter): Order {
+        $awaitingPickup = ParcelHandover::awaitingPickupAmong($orders->getCollection());
+
+        $orders->through(static function (Order $order) use ($presenter, $awaitingPickup): Order {
+            $order->setAttribute('awaiting_pickup', $awaitingPickup[(int) $order->id]);
+
             foreach ($order->items as $item) {
                 $thumb = $presenter->purchasableThumbnail($item->product);
                 if (! is_string($thumb) || $thumb === '') {
@@ -118,7 +123,7 @@ final class OrderController extends Controller
 
     public function show(Order $order): Response
     {
-        abort_unless($order->customer_id === auth()->id(), 403);
+        abort_unless($order->customer_id === auth()->id(), 404);
 
         $order->load([
             'items.product',
@@ -170,6 +175,7 @@ final class OrderController extends Controller
                     'inventory_name' => $shipment->inventory?->name,
                     'status' => $shipment->status,
                     'is_superseded' => $isSuperseded,
+                    'awaiting_pickup' => ParcelHandover::awaitsPickup($shipment),
                     'awb' => $shipment->awb,
                     'tracking_number' => $shipment->tracking_number,
                     'carrier' => $shipment->carrier_name ?? $shipment->carrier_code,
@@ -196,7 +202,7 @@ final class OrderController extends Controller
                 'transfer_amount' => $proof->transfer_amount,
                 'verification_notes' => $proof->verification_notes,
                 'created_at' => optional($proof->created_at)?->toIso8601String(),
-                'file_url' => route('account.orders.payment-proofs.show', ['order' => $order->id, 'proof' => $proof->id]),
+                'file_url' => route('account.orders.payment-proofs.show', ['order' => $order, 'proof' => $proof->id]),
             ])
             ->values()
             ->all();
@@ -214,7 +220,7 @@ final class OrderController extends Controller
                 'resolution_notes' => $r->resolution_notes,
                 'evidence_urls' => array_map(
                     static fn (int $index): string => route('account.orders.returns.evidence', [
-                        'order' => $order->id,
+                        'order' => $order,
                         'returnRequest' => $r->id,
                         'index' => $index,
                     ]),
@@ -225,12 +231,12 @@ final class OrderController extends Controller
             ->values()
             ->all();
 
-        $refundedTotal = (int) OrderRefund::query()
-            ->where('order_id', $order->id)
-            ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
-            ->sum('amount');
+        $refundedTotal = OrderRefunds::shownTo($order);
 
         self::forCustomer($order);
+
+        // What a new return could still claim, per order line: the form offers only that.
+        $returnable = resolve(SubmitReturnRequest::class)->returnable($order);
 
         return Inertia::render('account/order-show', [
             'order' => $order,
@@ -238,12 +244,17 @@ final class OrderController extends Controller
             'paymentAction' => $payments->forOrder($order),
             'canRetryPayment' => $payments->canRetry($order),
             'canCancel' => resolve(CancelCustomerOrder::class)->canCancel($order),
-            'canRequestReturn' => resolve(SubmitReturnRequest::class)->canRequest($order),
+            'canRequestReturn' => array_sum($returnable) > 0,
+            'returnableQuantities' => (object) $returnable,
             'canUploadPaymentProof' => resolve(UploadPaymentProof::class)->canUpload($order),
             'isCod' => OrderPaymentType::isCod($order),
             'paymentProofs' => $proofs,
             'returnRequests' => $returns,
             'refundedTotal' => $refundedTotal,
+            'refundDue' => OrderRefunds::owed($order),
+            'unusablePayments' => OrderRefunds::unusablePayments($order),
+            'awaitingPickup' => ParcelHandover::allAwaitPickup($orderShipments),
+            'openChargeUntil' => $payments->openChargeUntil($order)?->toIso8601String(),
             'summary' => OrderTotals::of($order, $orderShipments),
         ]);
     }

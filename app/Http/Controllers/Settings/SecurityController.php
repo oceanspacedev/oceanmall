@@ -66,7 +66,7 @@ class SecurityController extends Controller implements HasMiddleware
         // the middleware stores the new hash on the next request.
         $request->session()->forget('password_hash_'.Auth::getDefaultDriver());
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Password berhasil diperbarui.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Kata sandimu sudah diganti.']);
 
         return back();
     }

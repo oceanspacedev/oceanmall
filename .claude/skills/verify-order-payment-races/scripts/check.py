@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -41,6 +42,7 @@ TLC_SHA256 = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
 
 PROVIDERS = ["payment_api", "qrisly", "manual"]
 CANCELLERS = '{"expiry", "staff"}'
+PARALLEL = 3  # TLC processes at once, each with at most 2 GB of heap
 RULES = [
     "OrderPaidFiresOnce",
     "CancelledOrderNeverPaid",
@@ -49,9 +51,14 @@ RULES = [
     "ExpiryOnlyWhileAwaitingPayment",
     "EveryCaptureAccounted",
     "NoChargeForClosedOrder",
-    "VoidedOrderHasNoPayableCharge",
+    "OnePayableCharge",
     "StockReleasedOnce",
     "CancelledGoodsNeverShip",
+    "WithdrawnStockComesBack",
+    "StockBackOnlyWhenCancelled",
+    "NoBookingLeftBehind",
+    "BookingWithdrawnOnce",
+    "ParcelSaysWhoHoldsIt",
     "CouponReleasedOnce",
     "PaidOrderKeepsCoupon",
 ]
@@ -63,9 +70,14 @@ SENTENCES = {
     "ExpiryOnlyWhileAwaitingPayment": "At the locked write expiry can cancel only a new order with pending payment.",
     "EveryCaptureAccounted": "Every paid charge Komerce acknowledged is the order's capture or a payment dispute.",
     "NoChargeForClosedOrder": "No replacement charge is opened or published for a cancelled, voided or fully refunded order.",
-    "VoidedOrderHasNoPayableCharge": "A voided order leaves no Payment API charge the customer can still pay.",
+    "OnePayableCharge": "The customer never holds two charges of one order that can both be paid.",
     "StockReleasedOnce": "Reserved stock goes back to the warehouse at most once.",
     "CancelledGoodsNeverShip": "Once a cancel has played out, the courier never collects a cancelled order.",
+    "WithdrawnStockComesBack": "Once a cancel has played out, a cancelled order's parcel no courier carries has its stock back.",
+    "StockBackOnlyWhenCancelled": "Reserved stock goes back only for a cancelled order, never while it stays open.",
+    "NoBookingLeftBehind": "Once a cancel has played out, Komerce holds no live booking of the cancelled order's parcel.",
+    "BookingWithdrawnOnce": "Komerce is asked to withdraw one booking at most once.",
+    "ParcelSaysWhoHoldsIt": "A parcel reads as cancelled when its booking was withdrawn, never while Komerce holds one.",
     "CouponReleasedOnce": "An unpaid cancelled order gives its coupon use back at most once.",
     "PaidOrderKeepsCoupon": "A paid order keeps its coupon use, cancelled or not.",
 }
@@ -131,7 +143,9 @@ def run_tlc(jar: Path, workdir: Path, config: Path) -> str:
     with tempfile.TemporaryDirectory() as meta:
         result = subprocess.run(
             [
-                "java", "-XX:+UseParallelGC",
+                "java", "-Xmx2g", "-XX:+UseSerialGC",
+                # TLC unpacks its standard modules here; processes sharing it overwrite each other's.
+                f"-Djava.io.tmpdir={meta}",
                 # The default fingerprint set of TLC 1.7.4 can throw "Division by zero"
                 # after a finished search on this model; the off-heap set does not.
                 "-Dtlc2.tool.fp.FPSet.impl=tlc2.tool.fp.OffHeapDiskFPSet",
@@ -207,12 +221,19 @@ def main() -> None:
 
     if args.mutants:
         failed = False
-        for name, overrides, provider, rule, meaning in read_tsv("mutants.tsv"):
+        rows = read_tsv("mutants.tsv")
+
+        def breaks(row: list[str]) -> list[str]:
+            name, overrides, provider, rule, _ = row
             mutant = dict(guards)
             for override in overrides.split(","):
                 setting, _, value = override.partition("=")
                 mutant[setting] = value == "TRUE"
-            broken = check(jar, out / f"mutant-{name}", provider, mutant, rules=[rule], quiet=True)
+            return check(jar, out / f"mutant-{name}", provider, mutant, rules=[rule], quiet=True)
+
+        with ThreadPoolExecutor(PARALLEL) as pool:
+            results = list(pool.map(breaks, rows))
+        for (name, _, _, rule, meaning), broken in zip(rows, results):
             caught = rule in broken
             failed |= not caught
             print(f"{'caught' if caught else 'MISSED'} {name}: {meaning} -> {rule if caught else 'no rule broke: ' + ', '.join(broken)}")
@@ -220,9 +241,8 @@ def main() -> None:
         sys.exit(1 if failed or missing else 0)
 
     print("rules:")
-    broken_any = False
-    for provider in PROVIDERS:
-        broken_any |= bool(check(jar, out, provider, {**guards, "StrictTiming": True}))
+    with ThreadPoolExecutor(PARALLEL) as pool:
+        broken_any = any(list(pool.map(lambda provider: check(jar, out, provider, {**guards, "StrictTiming": True}), PROVIDERS)))
     print(f"TLC output: {out}")
     sys.exit(1 if broken_any or missing else 0)
 

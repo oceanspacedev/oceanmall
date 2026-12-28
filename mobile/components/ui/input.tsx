@@ -6,6 +6,17 @@ import { Platform, TextInput } from 'react-native';
 /** Light grey so a placeholder never reads like a filled value (3.25:1 on white). */
 export const PLACEHOLDER_COLOR = COLORS.placeholder;
 
+/**
+ * Classes that centre the text of a single-line field on iOS, after `text-base`. React Native
+ * centres a line in its line height for Text only: in a TextInput all of the extra height (24 for
+ * 16px letters that need 20) lands above the letters. The padding takes up the last point, which
+ * is the typeface's own.
+ */
+export const IOS_CENTRED_LINE = Platform.select({
+  ios: 'leading-5 pb-[5px] pt-[3px]',
+  default: '',
+});
+
 type InputProps = React.ComponentProps<typeof TextInput> &
   React.RefAttributes<TextInput> & {
     /** Red 2px border and `aria-invalid`, for a field whose last validation failed. */
@@ -24,6 +35,8 @@ function Input({ className, invalid = false, onFocus, onBlur, ...props }: InputP
       cursorColor={COLORS.navy}
       // TextInput does not go through <Text>, so cap the system font scale here.
       maxFontSizeMultiplier={1.3}
+      // The iOS number pads have no return key: this label puts one in a bar above the pad.
+      inputAccessoryViewButtonLabel={props.returnKeyType === 'next' ? 'Berikutnya' : 'Selesai'}
       aria-invalid={invalid || undefined}
       onFocus={(event) => {
         setFocused(true);
@@ -34,7 +47,8 @@ function Input({ className, invalid = false, onFocus, onBlur, ...props }: InputP
         onBlur?.(event);
       }}
       className={cn(
-        'flex min-h-11 w-full min-w-0 flex-row items-center rounded-md bg-background px-3 py-1 text-[15px] leading-5 text-foreground',
+        'flex min-h-11 w-full min-w-0 flex-row items-center rounded-md bg-background px-3 py-1 font-normal text-base text-foreground',
+        !props.multiline && IOS_CENTRED_LINE,
         thick
           ? cn('border-2 px-[11px]', invalid ? 'border-destructive' : 'border-ring')
           : 'border border-input',
@@ -44,7 +58,7 @@ function Input({ className, invalid = false, onFocus, onBlur, ...props }: InputP
             Platform.select({ web: 'disabled:pointer-events-none disabled:cursor-not-allowed' })
           ),
         Platform.select({
-          web: 'outline-none transition-[color,box-shadow] selection:bg-primary selection:text-primary-foreground md:text-sm',
+          web: 'outline-none transition-colors selection:bg-primary selection:text-primary-foreground md:text-sm',
         }),
         className
       )}

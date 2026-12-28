@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Orders;
 
 use App\Actions\Notify\NotifyOrderCustomer;
-use App\Actions\Shipping\NormalizeShipmentStatus;
-use App\Actions\Stock\ReleaseOrderShipmentStock;
+use App\Actions\Stock\ReturnWithdrawnParcelStock;
 use App\Enums\OrderNotificationType;
 use App\Models\OrderNote;
 use App\Models\OrderShipment;
@@ -14,18 +13,19 @@ use App\Models\User;
 use App\Payment\Contracts\ExpiresPayments;
 use App\Payment\OrderPaymentLock;
 use App\Payment\PaymentActions;
-use App\Shipping\Contracts\CancelsShipments;
 use App\Shipping\ParcelHandover;
-use App\Shipping\ShipmentMetadata;
-use App\Shipping\ShippingCapabilities;
+use App\Support\CustomerMoney;
+use App\Support\OrderRefunds;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Events\Orders\OrderCancelled;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderRefund;
 
 /**
  * Staff "cancel order" (every order, provider-routed or manual / COD), routed
@@ -33,23 +33,26 @@ use Shopper\Core\Models\Order;
  *
  * - unpaid with a payment driver that ExpiresPayments: the driver cancels the
  *   remote payment first (and refuses when the provider reports it paid);
- * - otherwise the order is cancelled here: an unpaid payment is voided and,
- *   unless goods already left the warehouse (hasShipped()), the reserved
- *   stock is released (once) and shipments no provider handles are marked
- *   cancelled.
+ * - otherwise the order is cancelled here: an unpaid payment is voided, the
+ *   parcels no courier collected and no provider holds are closed, and every
+ *   parcel withdrawn before pickup gives its reserved units back, once
+ *   (ReturnWithdrawnParcelStock). A paid order opens a refund ticket for the
+ *   money it holds.
  *
  * Shopper's OrderCancelled is then fired after the transaction; its listener
  * CancelShipmentsOnOrderCancelled cancels every provider shipment whose
- * driver CancelsShipments (the single place that does it).
+ * driver CancelsShipments (the single place that does it). A booking its
+ * provider holds, with or without its resi, gets its units back once the
+ * provider withdrew it, by whichever driver, retry, webhook or tracking sync
+ * saves it cancelled (OrderShipmentObserver).
  */
 final readonly class CancelOrderWithProviders
 {
     public function __construct(
         private PaymentActions $payments,
-        private ReleaseOrderShipmentStock $releaseStock,
         private NotifyOrderCustomer $notifyOrderCustomer,
-        private ShippingCapabilities $shipping,
         private ParcelHandover $handover,
+        private ReturnWithdrawnParcelStock $returnWithdrawn,
     ) {}
 
     /**
@@ -69,7 +72,7 @@ final readonly class CancelOrderWithProviders
     public function handle(
         Order $order,
         bool $throughPaymentProvider = true,
-        string $reason = 'Cancelled by staff',
+        string $reason = 'Dibatalkan oleh toko',
         ?User $actor = null,
         ?Closure $abortIf = null,
     ): Order {
@@ -121,7 +124,7 @@ final readonly class CancelOrderWithProviders
             return $order;
         }
 
-        $paid = $order->payment_status === PaymentStatus::Paid;
+        $paid = OrderRefunds::tookPayment($order);
 
         if (! $paid && $throughPaymentProvider) {
             $driver = $this->payments->driver($order);
@@ -134,19 +137,15 @@ final readonly class CancelOrderWithProviders
                 if ($result->status === OrderStatus::Cancelled) {
                     $this->closeUnshippedLocalShipments($result);
 
-                    if (! OrderNote::query()
-                        ->where('order_id', $result->id)
-                        ->where('type', OrderNote::TYPE_AUDIT)
-                        ->where('body', 'like', 'Pesanan dibatalkan:%')
-                        ->exists()) {
-                        OrderNote::query()->create([
+                    // The driver cancels without knowing who asked for it.
+                    OrderNote::query()->updateOrCreate(
+                        [
                             'order_id' => $result->id,
-                            'user_id' => $actor?->id,
                             'type' => OrderNote::TYPE_AUDIT,
                             'body' => 'Pesanan dibatalkan: '.$reason,
-                            'metadata' => ['reason' => $reason],
-                        ]);
-                    }
+                        ],
+                        ['user_id' => $actor?->id, 'metadata' => ['reason' => $reason]],
+                    );
                 }
 
                 return $result;
@@ -171,7 +170,7 @@ final readonly class CancelOrderWithProviders
             }
 
             // An automatic expiry never cancels an order paid meanwhile.
-            if (! $throughPaymentProvider && ! $paid && $order->payment_status === PaymentStatus::Paid) {
+            if (! $throughPaymentProvider && ! $paid && OrderRefunds::tookPayment($order)) {
                 return null;
             }
 
@@ -180,30 +179,14 @@ final readonly class CancelOrderWithProviders
                 'cancelled_at' => now(),
             ];
 
-            if (! $paid && ! in_array($order->payment_status, [
-                PaymentStatus::Paid,
-                PaymentStatus::PartiallyRefunded,
-                PaymentStatus::Refunded,
-            ], true)) {
+            if (! OrderRefunds::tookPayment($order)) {
                 $updates['payment_status'] = PaymentStatus::Voided;
             }
 
             $order->forceFill($updates)->save();
 
-            $shipments = OrderShipment::query()->where('order_id', $order->id)->get();
-            $activeShipments = ParcelHandover::live($shipments);
-            $staleShipments = ParcelHandover::stale($shipments);
-
-            if ($activeShipments->isNotEmpty()) {
-                $unshipped = $this->handover->releasable($order, $activeShipments, $staleShipments);
-
-                if ($unshipped->isNotEmpty()) {
-                    $releaseScope = $unshipped->count() === $activeShipments->count() ? null : $unshipped;
-                    $this->releaseStock->handle($order->refresh(), $releaseScope);
-                    $this->cancelUnshippedLocalShipments($unshipped);
-                }
-            } elseif ($staleShipments->isNotEmpty() && ! $this->handover->movedShippingExists($order, $staleShipments)) {
-                $this->releaseStock->handle($order->refresh());
+            if ($throughPaymentProvider) {
+                self::openRefundTicket($order, $reason, $actor);
             }
 
             OrderNote::query()->create([
@@ -213,6 +196,12 @@ final readonly class CancelOrderWithProviders
                 'body' => 'Pesanan dibatalkan: '.$reason,
                 'metadata' => ['reason' => $reason],
             ]);
+
+            // A parcel closed here is saved as withdrawn before pickup, like
+            // one its provider withdrew: both give their units back now, a
+            // booking its provider still holds once the provider withdraws it.
+            $this->closeUnshippedLocalShipments($order);
+            $this->returnWithdrawn->forCancelledOrder($order);
 
             return $order->refresh();
         });
@@ -224,10 +213,42 @@ final readonly class CancelOrderWithProviders
         // Outside the transaction that held the order lock: provider HTTP calls
         // happen in the OrderCancelled listener (CancelShipmentsOnOrderCancelled),
         // once, through each shipment's CancelsShipments driver.
-        $this->notifyOrderCustomer->handle($cancelled, OrderNotificationType::Cancelled);
+        $owed = OrderRefunds::owed($cancelled);
+        $this->notifyOrderCustomer->handle(
+            $cancelled,
+            OrderNotificationType::Cancelled,
+            context: $owed > 0 ? ['amount' => CustomerMoney::format($owed, (string) $cancelled->currency_code)] : [],
+        );
         event(new OrderCancelled($cancelled));
 
         return $cancelled;
+    }
+
+    /**
+     * The buyer's money a cancelled order still holds, as a refund to pay
+     * out: RecordOrderRefund settles this ticket when staff record it.
+     */
+    private static function openRefundTicket(Order $order, string $reason, ?User $actor): void
+    {
+        $owed = OrderRefunds::owed($order);
+
+        if ($owed <= 0) {
+            return;
+        }
+
+        OrderRefund::query()->firstOrCreate(
+            [
+                'order_id' => $order->id,
+                'status' => OrderRefundStatus::Awaiting,
+            ],
+            [
+                'user_id' => $order->customer_id,
+                'amount' => $owed,
+                'currency' => $order->currency_code,
+                'reason' => 'Tiket refund otomatis pembatalan: '.$reason,
+                'refunded_by' => $actor?->id,
+            ],
+        );
     }
 
     /**
@@ -263,28 +284,17 @@ final readonly class CancelOrderWithProviders
     }
 
     /**
-     * Shipments no configured driver can cancel (manual / zone-option
-     * carriers) are closed here, so the customer and the warehouse no longer
-     * see a parcel waiting for a label. Provider shipments are left to their
-     * driver (CancelShipmentsOnOrderCancelled).
+     * Parcels nobody outside the store has are closed here, so the customer
+     * and the warehouse no longer see a parcel waiting for a label. A provider
+     * booking is left to its driver (CancelShipmentsOnOrderCancelled), also
+     * when that driver is switched off: only its provider can withdraw it.
      *
      * @param  Collection<int, OrderShipment>  $shipments
      */
     private function cancelUnshippedLocalShipments(Collection $shipments): void
     {
         foreach ($shipments as $shipment) {
-            $status = strtolower(trim((string) $shipment->status));
-
-            if (in_array($status, [NormalizeShipmentStatus::CANCELLED, NormalizeShipmentStatus::DELIVERED], true)) {
-                continue;
-            }
-
-            if ($this->shipping->forShipmentSupporting($shipment, CancelsShipments::class) !== null
-                && ShipmentMetadata::externalReference($shipment) !== null) {
-                continue;
-            }
-
-            $shipment->forceFill(['status' => NormalizeShipmentStatus::CANCELLED])->save();
+            $shipment->closeUnbooked();
         }
     }
 }

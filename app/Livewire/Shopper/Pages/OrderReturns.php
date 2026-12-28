@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper\Pages;
 
 use App\Actions\Cpanel\ProcessReturnRequest;
+use App\Livewire\Shopper\Forms\MoneyInput;
 use App\Models\OrderReturnRequest;
 use App\Models\User;
 use Closure;
@@ -31,6 +32,7 @@ use Livewire\Attributes\Layout;
 use Livewire\Component;
 use RuntimeException;
 use Shopper\Core\Models\Inventory;
+use Shopper\Core\Models\OrderRefund;
 
 #[Layout('shopper::components.layouts.app')]
 final class OrderReturns extends Component implements HasActions, HasSchemas, HasTable
@@ -101,14 +103,7 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->formatStateUsing(static fn (string $state): string => match ($state) {
-                        OrderReturnRequest::STATUS_REQUESTED => 'Baru',
-                        OrderReturnRequest::STATUS_APPROVED => 'Disetujui',
-                        OrderReturnRequest::STATUS_RESTOCKED => 'Sudah Restock',
-                        OrderReturnRequest::STATUS_REFUNDED => 'Selesai Refund',
-                        OrderReturnRequest::STATUS_REJECTED => 'Ditolak',
-                        default => strtoupper($state),
-                    })
+                    ->formatStateUsing(static fn (OrderReturnRequest $record): string => $record->statusLabel())
                     ->color(static fn (string $state): string => match ($state) {
                         OrderReturnRequest::STATUS_REQUESTED => 'warning',
                         OrderReturnRequest::STATUS_APPROVED => 'info',
@@ -186,6 +181,33 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
 
                         Notification::make()->title('Stok retur dikembalikan.')->success()->send();
                     }),
+                Action::make('refundReturn')
+                    ->label('Catat Refund')
+                    ->icon('heroicon-o-banknotes')
+                    ->color('warning')
+                    ->visible(fn (OrderReturnRequest $record): bool => $record->canMoveTo(OrderReturnRequest::STATUS_REFUNDED)
+                        && ($this->actor()->isAdmin() || Gate::allows('orders-refund')))
+                    ->modalHeading('Catat Pengembalian Dana Retur')
+                    ->schema(static fn (OrderReturnRequest $record): array => self::refundFields($record))
+                    ->action(function (OrderReturnRequest $record, array $data): void {
+                        $actor = $this->actor();
+                        abort_unless($actor->isAdmin() || Gate::allows('orders-refund'), 403);
+                        $process = resolve(ProcessReturnRequest::class);
+
+                        try {
+                            if (filled($data['recorded_refund_id'] ?? null)) {
+                                $process->settleWith($record, OrderRefund::query()->findOrFail((int) $data['recorded_refund_id']), $actor);
+                            } else {
+                                $process->refund($record, $actor, (int) ($data['amount'] ?? 0), reference: trim((string) ($data['reference'] ?? '')) ?: null);
+                            }
+                        } catch (RuntimeException $e) {
+                            self::notifyRefused($e);
+
+                            return;
+                        }
+
+                        Notification::make()->title('Refund retur dicatat.')->success()->send();
+                    }),
                 Action::make('rejectReturn')
                     ->label('Tolak')
                     ->icon('heroicon-o-x-mark')
@@ -194,11 +216,14 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                         && ($this->actor()->isAdmin() || Gate::allows('orders-refund')))
                     ->modalHeading('Tolak Permintaan Retur')
                     ->schema([
+                        // The buyer reads it as written: no sentence of ours to type after.
                         Textarea::make('notes')
                             ->label('Alasan Penolakan')
+                            ->helperText('Pembeli membaca alasan ini.')
                             ->rows(2)
                             ->required()
-                            ->default('Ditolak oleh CS.'),
+                            ->maxLength(500)
+                            ->placeholder('Contoh: Masa garansi produk sudah lewat.'),
                     ])
                     ->action(function (OrderReturnRequest $record, array $data): void {
                         $actor = $this->actor();
@@ -208,7 +233,7 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                             resolve(ProcessReturnRequest::class)->reject(
                                 $record,
                                 $actor,
-                                trim((string) ($data['notes'] ?? 'Ditolak oleh CS.')),
+                                trim((string) $data['notes']),
                             );
                         } catch (RuntimeException $e) {
                             self::notifyRefused($e);
@@ -279,6 +304,45 @@ final class OrderReturns extends Component implements HasActions, HasSchemas, Ha
                 array_keys($product['warehouses']),
                 $product['warehouses'],
             )), $products);
+    }
+
+    /**
+     * A transfer to record now, or one staff already recorded on the order.
+     *
+     * @return list<Select|TextInput>
+     */
+    private static function refundFields(OrderReturnRequest $record): array
+    {
+        $recorded = ProcessReturnRequest::untiedRefunds($record)->latest('id')->get()
+            ->mapWithKeys(static fn (OrderRefund $refund): array => [$refund->id => sprintf(
+                '%s · %s',
+                shopper_money_format((int) $refund->amount, (string) $refund->currency),
+                $refund->reference,
+            )])
+            ->all();
+        $isNew = static fn (Get $get): bool => blank($get('recorded_refund_id'));
+
+        return [
+            Select::make('recorded_refund_id')
+                ->label('Refund yang sudah dicatat di pesanan')
+                ->options($recorded)
+                ->placeholder('Belum dicatat, isi di bawah')
+                ->live()
+                ->visible($recorded !== []),
+            MoneyInput::make('amount')
+                ->currency((string) ($record->order->currency_code ?? shopper_currency()))
+                ->label('Nominal Refund')
+                ->helperText('Terisi harga barang yang diretur, tanpa ongkir. Naikkan hanya bila toko juga mengganti ongkir.')
+                ->minValue(1)
+                ->required($isNew)
+                ->visible($isNew)
+                ->default(ProcessReturnRequest::paidForReturned($record)),
+            TextInput::make('reference')
+                ->label('Referensi Transfer')
+                ->required($isNew)
+                ->visible($isNew)
+                ->maxLength(120),
+        ];
     }
 
     /**

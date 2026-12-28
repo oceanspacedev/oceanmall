@@ -16,6 +16,14 @@ export function cartNotice(cart: Cart | null | undefined): string | null {
   return notices.length > 0 ? notices.join(' ') : null;
 }
 
+/** Why a cart line cannot be ordered as it stands, or null when the stock covers it. */
+export function lineShortage(line: Pick<Cart['lines'][number], 'stock_left'>): string | null {
+  if (typeof line.stock_left !== 'number') {
+    return null;
+  }
+  return line.stock_left > 0 ? `Stok tinggal ${line.stock_left}` : 'Stok habis';
+}
+
 export function destinationResultScrollTarget(y: number, topOffset = 64): number {
   return Math.max(0, y - topOffset);
 }
@@ -51,6 +59,18 @@ export function rateCodStatus(
     return true;
   }
   return null;
+}
+
+/**
+ * The COD badge of a courier row: what the courier can collect (`rateCodStatus`), and nothing
+ * while the store sells no COD payment method. Without one the badge promised a choice the
+ * payment list never offered.
+ */
+export function rateCodBadge(
+  rate: Parameters<typeof rateCodStatus>[0],
+  methods: readonly Pick<PaymentMethodOption, 'slug' | 'payment_type'>[] | null | undefined
+): boolean | null {
+  return (methods ?? []).some(isCodPaymentMethod) ? rateCodStatus(rate) : null;
 }
 
 export function rateSupportsCod(
@@ -294,7 +314,14 @@ export function paymentSelectionAfter(
   return kept != null && next.payment_methods.some((method) => method.id === kept) ? kept : null;
 }
 
-function courierLabel(
+const words = (text: string): string =>
+  ` ${text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `;
+
+/** "J&T Express - EZ", as `courierTitle()` in resources/js/lib/courier.ts writes it on web. */
+export function courierLabel(
   rate:
     | { carrier_name?: string | null; carrier_code?: string | null; service_name?: string | null }
     | null
@@ -302,7 +329,7 @@ function courierLabel(
 ): string | null {
   const carrier = rate?.carrier_name || rate?.carrier_code?.toUpperCase() || '';
   const service = rate?.service_name ?? '';
-  if (!carrier || service.toLowerCase().includes(carrier.toLowerCase())) {
+  if (!carrier || words(service).includes(words(carrier))) {
     return service || carrier || null;
   }
 
@@ -347,12 +374,20 @@ export function deliveryReview(
   return {
     receiver: [address.first_name, address.last_name].filter(Boolean).join(' '),
     phone: address.phone_number || null,
-    street: [address.street_address, address.street_address_plus].filter(Boolean).join(', '),
+    street: streetLine(address),
     region: [address.city, [address.state, address.postal_code].filter(Boolean).join(' ')]
       .filter(Boolean)
       .join(', '),
     courier,
   };
+}
+
+/** The street with its detail (floor, block), as the courier gets it. */
+export function streetLine(address: {
+  street_address?: string | null;
+  street_address_plus?: string | null;
+}): string {
+  return [address.street_address, address.street_address_plus].filter(Boolean).join(', ');
 }
 
 /**

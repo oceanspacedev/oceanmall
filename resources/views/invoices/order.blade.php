@@ -1,3 +1,4 @@
+@php($money = static fn (int $amount): string => \App\Support\CustomerMoney::format($amount, (string) ($order->currency_code ?: 'IDR')))
 <!doctype html>
 <html lang="id">
 <head>
@@ -54,9 +55,9 @@
                 <h2>INVOICE</h2>
                 <div><strong>{{ $order->invoice_number ?: 'DRAFT / '.$order->number }}</strong></div>
                 <div class="muted">Pesanan: {{ $order->number }}</div>
-                <div class="muted">Tanggal: {{ \Illuminate\Support\Carbon::parse($order->paid_at ?? $order->created_at ?? now())->timezone('Asia/Jakarta')->format('d M Y H:i') }} WIB</div>
+                <div class="muted">Tanggal: {{ \Illuminate\Support\Carbon::parse($order->paid_at ?? $order->created_at ?? now())->timezone('Asia/Jakarta')->translatedFormat('d M Y H:i') }} WIB</div>
                 <div style="margin-top: 6px;">
-                    <span class="badge">{{ strtoupper((string) $order->payment_status->value) }}</span>
+                    <span class="badge">{{ $order->payment_status->getLabel() }}</span>
                 </div>
             </div>
         </div>
@@ -65,10 +66,10 @@
             <div>
                 <div class="muted">Ditagihkan / Dikirim Kepada:</div>
                 <strong>{{ $order->shippingAddress?->full_name ?: $order->customer?->full_name ?: '-' }}</strong>
-                <div class="muted">{{ $order->shippingAddress?->street_address ?: '-' }}</div>
+                <div class="muted">{{ implode(', ', array_filter([$order->shippingAddress?->street_address, $order->shippingAddress?->street_address_plus])) ?: '-' }}</div>
                 <div class="muted">{{ trim(implode(', ', array_filter([$order->shippingAddress?->city, $order->shippingAddress?->state, $order->shippingAddress?->postal_code]))) }}</div>
-                @if ($order->shippingAddress?->phone_number)
-                    <div class="muted">Telp: {{ $order->shippingAddress->phone_number }}</div>
+                @if ($order->shippingAddress?->phone)
+                    <div class="muted">Telp: {{ $order->shippingAddress->phone }}</div>
                 @endif
             </div>
             <div>
@@ -93,8 +94,8 @@
                         <td>{{ $item->name }}</td>
                         <td>{{ $item->sku ?: '-' }}</td>
                         <td class="right">{{ $item->quantity }}</td>
-                        <td class="right">Rp {{ number_format((int) $item->unit_price_amount, 0, ',', '.') }}</td>
-                        <td class="right">Rp {{ number_format((int) $item->unit_price_amount * (int) $item->quantity, 0, ',', '.') }}</td>
+                        <td class="right">{{ $money((int) $item->unit_price_amount) }}</td>
+                        <td class="right">{{ $money((int) $item->unit_price_amount * (int) $item->quantity) }}</td>
                     </tr>
                 @endforeach
             </tbody>
@@ -103,41 +104,49 @@
         <table class="totals">
             <tr>
                 <td class="muted">Subtotal Produk</td>
-                <td class="right">Rp {{ number_format($itemsSubtotal, 0, ',', '.') }}</td>
+                <td class="right">{{ $money($itemsSubtotal) }}</td>
             </tr>
             @if ($discountAmount > 0)
                 <tr>
                     <td class="muted">Diskon Promo</td>
-                    <td class="right">-Rp {{ number_format($discountAmount, 0, ',', '.') }}</td>
+                    <td class="right">-{{ $money($discountAmount) }}</td>
                 </tr>
             @endif
             <tr>
                 <td class="muted">Ongkos Kirim</td>
-                <td class="right">Rp {{ number_format($shippingAmount, 0, ',', '.') }}</td>
+                <td class="right">{{ $money($shippingAmount) }}</td>
             </tr>
+            @if (($taxOnTop ?? 0) > 0)
+                <tr>
+                    <td class="muted">PPN</td>
+                    <td class="right">{{ $money($taxOnTop) }}</td>
+                </tr>
+            @endif
             @if ($isPkp)
                 <tr>
                     <td class="muted">DPP (Dasar Pengenaan Pajak)</td>
-                    <td class="right">Rp {{ number_format($dpp, 0, ',', '.') }}</td>
+                    <td class="right">{{ $money($dpp) }}</td>
                 </tr>
                 <tr>
                     <td class="muted">PPN 11% (Inklusif)</td>
-                    <td class="right">Rp {{ number_format($ppn, 0, ',', '.') }}</td>
+                    <td class="right">{{ $money($ppn) }}</td>
                 </tr>
             @endif
             <tr class="grand">
                 <td>Total Tagihan</td>
-                <td class="right">Rp {{ number_format($grandTotal, 0, ',', '.') }}</td>
+                <td class="right">{{ $money($grandTotal) }}</td>
             </tr>
             @if ($refundedTotal > 0)
                 <tr>
                     <td class="muted">Total Refund Disetujui</td>
-                    <td class="right">-Rp {{ number_format($refundedTotal, 0, ',', '.') }}</td>
+                    <td class="right">-{{ $money($refundedTotal) }}</td>
                 </tr>
-                <tr>
-                    <td><strong>Net Dibayar</strong></td>
-                    <td class="right"><strong>Rp {{ number_format(max(0, $grandTotal - $refundedTotal), 0, ',', '.') }}</strong></td>
-                </tr>
+                @if ($netPaid !== null)
+                    <tr>
+                        <td><strong>Net Dibayar</strong></td>
+                        <td class="right"><strong>{{ $money($netPaid) }}</strong></td>
+                    </tr>
+                @endif
             @endif
         </table>
     </div>

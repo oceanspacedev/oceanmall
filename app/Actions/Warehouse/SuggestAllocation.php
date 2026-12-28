@@ -68,7 +68,7 @@ final readonly class SuggestAllocation
                 }
             }
 
-            if ($remaining > 0 && $this->canAllocateWithoutAvailableStock($purchasable)) {
+            if ($remaining > 0 && self::sellsWithoutStock($purchasable)) {
                 $fallbackInventory = $inventories->sortByDesc('is_default')->first();
 
                 if ($fallbackInventory instanceof Inventory) {
@@ -90,7 +90,8 @@ final readonly class SuggestAllocation
         );
     }
 
-    private function canAllocateWithoutAvailableStock(Model $purchasable): bool
+    /** Sold whatever the stock says: backorder, a virtual product, or stock not tracked. */
+    public static function sellsWithoutStock(Model $purchasable): bool
     {
         if ((bool) $purchasable->getAttribute('allow_backorder')) {
             return true;

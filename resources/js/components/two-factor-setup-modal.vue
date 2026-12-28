@@ -46,9 +46,8 @@ const pinInputContainerRef = useTemplateRef('pinInputContainerRef');
 const modalConfig = computed<TwoFactorConfigContent>(() => {
     if (props.twoFactorEnabled) {
         return {
-            title: '2FA aktif',
-            description:
-                'Autentikasi dua faktor sudah aktif. Simpan kode pemulihanmu di tempat aman.',
+            title: 'Verifikasi dua langkah aktif',
+            description: 'Simpan kode pemulihanmu di tempat aman.',
             buttonText: 'Tutup',
         };
     }
@@ -62,9 +61,9 @@ const modalConfig = computed<TwoFactorConfigContent>(() => {
     }
 
     return {
-        title: 'Aktifkan 2FA',
+        title: 'Aktifkan verifikasi dua langkah',
         description:
-            'Scan QR code atau masukkan kunci setup di aplikasi autentikator.',
+            'Pindai kode QR dengan aplikasi autentikator, atau masukkan kuncinya secara manual.',
         buttonText: 'Lanjut',
     };
 });
@@ -114,12 +113,12 @@ watch(
 <template>
     <Dialog :open="isOpen" @update:open="isOpen = $event">
         <DialogContent class="sm:max-w-md">
-            <DialogHeader class="flex flex-col gap-1.5 text-left">
-                <DialogTitle class="text-[15px] font-semibold text-foreground">
+            <DialogHeader class="flex flex-col gap-2 text-left">
+                <DialogTitle class="text-base font-semibold text-foreground">
                     {{ modalConfig.title }}
                 </DialogTitle>
                 <DialogDescription
-                    class="text-left text-sm leading-5 text-muted-foreground"
+                    class="text-left text-sm text-muted-foreground"
                 >
                     {{ modalConfig.description }}
                 </DialogDescription>
@@ -158,9 +157,9 @@ watch(
                         <div class="relative flex items-center justify-center">
                             <Separator class="absolute inset-x-0" />
                             <span
-                                class="relative bg-background px-2 text-[12px] text-muted-foreground"
+                                class="relative bg-background px-2 text-xs text-muted-foreground"
                             >
-                                atau masukkan kode manual
+                                atau masukkan kunci ini
                             </span>
                         </div>
 
@@ -178,17 +177,20 @@ watch(
                                     type="text"
                                     readonly
                                     :model-value="manualSetupKey"
-                                    class="h-11 min-w-0 flex-1 rounded-none border-0 bg-background px-3 font-mono text-[13px] shadow-none focus-visible:ring-0"
+                                    class="h-11 min-w-0 flex-1 rounded-none border-0 bg-background px-3 font-mono text-sm shadow-none focus-visible:ring-0"
                                 />
                                 <Button
                                     type="button"
                                     variant="ghost"
                                     class="h-11 shrink-0 rounded-none border-l border-border px-3"
+                                    :aria-label="
+                                        copied ? 'Kunci disalin' : 'Salin kunci'
+                                    "
                                     @click="copy(manualSetupKey || '')"
                                 >
                                     <Check
                                         v-if="copied"
-                                        class="text-[var(--om-success)]"
+                                        class="text-om-success"
                                     />
                                     <Copy v-else />
                                 </Button>
@@ -202,7 +204,7 @@ watch(
                         v-bind="confirm.form()"
                         error-bag="confirmTwoFactorAuthentication"
                         reset-on-error
-                        class="flex flex-col gap-3.5"
+                        class="flex flex-col gap-4"
                         @finish="code = ''"
                         @success="isOpen = false"
                         v-slot="{ errors: formErrors, processing }"
@@ -211,7 +213,7 @@ watch(
 
                         <div
                             ref="pinInputContainerRef"
-                            class="flex flex-col items-center gap-3 py-1"
+                            class="flex flex-col items-center gap-3"
                         >
                             <InputOTP
                                 id="otp"
@@ -231,7 +233,7 @@ watch(
                             <InputError :message="formErrors?.code" />
                         </div>
 
-                        <div class="flex gap-2">
+                        <div class="mt-2 flex gap-3">
                             <Button
                                 type="button"
                                 variant="outline"
@@ -243,7 +245,7 @@ watch(
                                 Kembali
                             </Button>
                             <AuthSubmitButton
-                                class="!w-auto flex-1"
+                                class="w-auto flex-1"
                                 label="Konfirmasi"
                                 :enabled="canConfirmCode"
                                 :processing="processing"

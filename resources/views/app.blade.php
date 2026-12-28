@@ -41,6 +41,10 @@
         <link rel="apple-touch-icon" href="{{ asset('/images/logo-icon.png') }}" />
         <link rel="manifest" href="{{ asset('build/manifest.webmanifest') }}" />
 
+        @if (config('sentry.dsn'))
+            <meta name="error-reports" content="{{ json_encode(Arr::only(config('sentry'), ['dsn', 'environment', 'release'])) }}">
+        @endif
+
         @fonts
 
         @vite(['resources/css/app.css', 'resources/js/app.ts', "resources/js/pages/{$page['component']}.vue"])

@@ -19,6 +19,7 @@ use App\Integrations\Komerce\Support\KomercePaymentAmount;
 use App\Integrations\Komerce\Support\KomercePaymentCatalog;
 use App\Integrations\Komerce\Support\KomercePaymentLookupContext;
 use App\Integrations\Komerce\Support\KomercePaymentProvider;
+use App\Payment\Contracts\CannotWithdrawCharges;
 use App\Payment\Contracts\ExpiresPayments;
 use App\Payment\Contracts\ProvidesPaymentAction;
 use App\Payment\Contracts\ProvidesPaymentCatalog;
@@ -45,7 +46,7 @@ use Throwable;
  * Checkout and account retry go through this driver so /cpanel payment
  * methods, logos, and webhooks share one Shopper contract (same shape as Stripe).
  */
-final class KomerceDriver extends Driver implements ExpiresPayments, ProvidesPaymentAction, ProvidesPaymentCatalog, ReconcilesPayments, RetriesPayments, ServicesIssuedPayments
+final class KomerceDriver extends Driver implements CannotWithdrawCharges, ExpiresPayments, ProvidesPaymentAction, ProvidesPaymentCatalog, ReconcilesPayments, RetriesPayments, ServicesIssuedPayments
 {
     public const CODE = 'komerce';
 

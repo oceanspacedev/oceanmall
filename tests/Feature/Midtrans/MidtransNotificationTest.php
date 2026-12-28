@@ -254,7 +254,7 @@ final class MidtransNotificationTest extends TestCase
     public static function unapplicableMoney(): iterable
     {
         yield 'paid after cancellation, more than the order total' => ['cancelled', '175000.00', 'IDR', PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, 175000];
-        yield 'second attempt paid in another currency' => ['paid', '12.00', 'USD', PaymentDispute::TYPE_DOUBLE_PAYMENT, 12];
+        yield 'second attempt paid in another currency' => ['paid', '12.00', 'USD', PaymentDispute::TYPE_DOUBLE_PAYMENT, 1200];
         yield 'paid after cancellation, gross_amount missing' => ['cancelled', null, 'IDR', PaymentDispute::TYPE_PAID_AFTER_CANCELLATION, null];
     }
 

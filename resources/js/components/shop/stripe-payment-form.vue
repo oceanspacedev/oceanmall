@@ -36,23 +36,23 @@ async function pay(): Promise<void> {
 
         <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
 
-        <div
-            class="flex flex-col gap-3 border-t border-dashed border-input pt-4"
-        >
-            <div class="flex items-center justify-between gap-4">
+        <div class="om-receipt-total flex flex-col gap-3">
+            <div
+                class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3"
+            >
                 <div v-if="total !== undefined" class="flex flex-col">
                     <span class="text-xs text-muted-foreground"
                         >Total {{ totalTaxLabel }}</span
                     >
                     <span
-                        class="text-[20px] font-semibold text-[var(--om-navy)] tabular-nums"
+                        class="text-xl font-semibold text-om-navy tabular-nums"
                         >{{ formatMoney(total, currency) }}</span
                     >
                 </div>
                 <Button
                     type="button"
                     size="xl"
-                    class="h-11 rounded-lg px-6"
+                    class="px-6"
                     :disabled="submitting"
                     @click="pay"
                 >
@@ -60,9 +60,9 @@ async function pay(): Promise<void> {
                 </Button>
             </div>
             <p
-                class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+                class="inline-flex items-center gap-2 text-xs text-muted-foreground"
             >
-                <ShieldCheck class="size-3.5 stroke-[1.5]" aria-hidden="true" />
+                <ShieldCheck class="size-4" aria-hidden="true" />
                 Transaksi aman dan terenkripsi
             </p>
         </div>

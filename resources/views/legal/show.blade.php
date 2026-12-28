@@ -1,6 +1,7 @@
 @extends('legal.layout')
 
 @section('title', $title)
+@section('description', \Illuminate\Support\Str::limit(\Illuminate\Support\Str::squish($sections[0]['body'] ?? $title), 155))
 
 @section('content')
     @if ($draft)

@@ -31,6 +31,19 @@ final class PaymentDispute extends Model
 
     protected $table = 'payment_disputes';
 
+    /** What staff read on the order page. */
+    public function statusLabel(): string
+    {
+        return match ($this->status) {
+            self::STATUS_OPEN => 'Terbuka',
+            self::STATUS_INVESTIGATING => 'Sedang diperiksa',
+            self::STATUS_RESOLVED_REFUNDED => 'Selesai, dana dikembalikan',
+            self::STATUS_RESOLVED_APPLIED => 'Selesai, diterapkan ke pesanan',
+            self::STATUS_DISMISSED => 'Ditutup',
+            default => (string) $this->status,
+        };
+    }
+
     /** @return BelongsTo<Order, $this> */
     public function order(): BelongsTo
     {
@@ -56,6 +69,18 @@ final class PaymentDispute extends Model
     public function verifiedAmount(): ?int
     {
         return $this->amount !== null && (int) $this->amount >= 1 ? (int) $this->amount : null;
+    }
+
+    /**
+     * What its refund pays back unless staff enter it: the amount the provider
+     * confirmed, when it is in the order's currency. Money paid in another
+     * currency is no amount of the order's: staff enter what they sent back.
+     */
+    public function refundAmount(): ?int
+    {
+        return strtoupper((string) $this->currency_code) === strtoupper((string) $this->order?->currency_code)
+            ? $this->verifiedAmount()
+            : null;
     }
 
     /** @return array<string, string> */

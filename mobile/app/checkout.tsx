@@ -15,7 +15,7 @@ import {
 import { SectionSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import { PLACEHOLDER_COLOR } from '@/components/ui/input';
+import { IOS_CENTRED_LINE, PLACEHOLDER_COLOR } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
@@ -46,18 +46,20 @@ import {
   deliveryReview,
   destinationResultScrollTarget,
   etaLabel,
+  lineShortage,
   orderRefused,
   paymentDisabledReason,
   paymentSelectionAfter,
   placeOrderBody,
-  rateCodStatus,
+  rateCodBadge,
   resolveDestinationSearchError,
   resolveEmptyShippingHint,
   shippingOptionBody,
+  streetLine,
   withShownCart,
 } from '@/lib/checkout-helpers';
 import { formatMoney, mediaUrl } from '@/lib/format';
-import { isNetworkFailure, TimeoutError } from '@/lib/network';
+import { isNetworkFailure, TimeoutError, useReloadOnReconnect } from '@/lib/network';
 import { ripple } from '@/lib/ripple';
 import { COLORS } from '@/lib/theme';
 import { toast } from '@/lib/toast';
@@ -66,16 +68,12 @@ import { Stack, useNavigation, useRouter } from 'expo-router';
 import {
   Check,
   CircleAlert,
-  CreditCard,
   Landmark,
   MapPin,
   Plus,
   QrCode,
-  Receipt,
   Search,
-  ShieldCheck,
   ShoppingCart,
-  Store,
   Truck,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
@@ -138,6 +136,7 @@ export default function CheckoutScreen() {
   const lastNameRef = useRef<TextInput>(null);
   const phoneRef = useRef<TextInput>(null);
   const streetRef = useRef<TextInput>(null);
+  const streetPlusRef = useRef<TextInput>(null);
   const pinPointRef = useRef<TextInput>(null);
   const firstNameRef = useRef<TextInput>(null);
   const destinationRef = useRef<TextInput>(null);
@@ -173,6 +172,7 @@ export default function CheckoutScreen() {
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [destination, setDestination] = useState<Destination | null>(null);
   const [destIssue, setDestIssue] = useState<{ error: boolean; text: string } | null>(null);
+  const [destAttempt, setDestAttempt] = useState(0);
   const [destFocused, setDestFocused] = useState(false);
   const [destTouched, setDestTouched] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -204,6 +204,8 @@ export default function CheckoutScreen() {
         setPhone((value) => value || user.phone_number || '');
       }
       if (address) {
+        // The form holds the address in use again, not a new one.
+        setNewAddressOpen(false);
         setFirstName(address.first_name ?? '');
         setLastName(address.last_name ?? '');
         setStreet(address.street_address ?? '');
@@ -286,6 +288,13 @@ export default function CheckoutScreen() {
     void load();
   }, [load]);
 
+  const retryLoad = useCallback(() => {
+    setLoading(true);
+    void load();
+  }, [load]);
+  // Only a page that never loaded: a checkout on screen keeps what the buyer is filling in.
+  useReloadOnReconnect(loadError !== null && !checkout, retryLoad);
+
   // Back (header, Android button) is held while the order is being created: the order may still
   // be placed, and the success screen would then replace whatever page the user moved to.
   useEffect(
@@ -304,6 +313,16 @@ export default function CheckoutScreen() {
   const searchEnabled = capabilities.destination_search;
   /** City, province and postal code come from the picked destination instead of free text. */
   const regionFromDestination = capabilities.requires_destination;
+
+  /** From the last address line to the region: its search, its city field, or nothing left to fill. */
+  function focusRegion() {
+    const field = (searchEnabled ? destinationRef : cityRef).current;
+    if (field) {
+      field.focus();
+    } else {
+      Keyboard.dismiss();
+    }
+  }
 
   const shippingAmount = checkout?.shipping_option?.amount ?? 0;
   const goodsTotal = checkout?.cart.totals.total ?? 0;
@@ -386,7 +405,8 @@ export default function CheckoutScreen() {
       stale = true;
       clearTimeout(handle);
     };
-  }, [destinationQuery, searchEnabled]);
+  }, [destinationQuery, searchEnabled, destAttempt]);
+  useReloadOnReconnect(destIssue?.error === true, () => setDestAttempt((n) => n + 1));
 
   // The kecamatan results open below the field. With the keyboard up they would sit under the
   // keyboard and the sticky total bar, so bring the field to the top of the visible area.
@@ -718,7 +738,8 @@ export default function CheckoutScreen() {
   }
 
   async function placeOrder() {
-    if (busy !== null) {
+    // The ref stops the second tap of a double tap, which lands before `busy` renders.
+    if (busy !== null || placingRef.current) {
       return;
     }
     if (!selectedPayment) {
@@ -821,10 +842,7 @@ export default function CheckoutScreen() {
           title="Checkout belum bisa dimuat"
           message={loadError}
           actionLabel="Coba lagi"
-          onAction={() => {
-            setLoading(true);
-            void load();
-          }}
+          onAction={retryLoad}
         />
       </Screen>
     );
@@ -852,7 +870,10 @@ export default function CheckoutScreen() {
     !isSplitShipment ||
     allocation.every((s) => Boolean(selectedRatesByShipment[String(s.inventory_id)]));
   const itemCount = checkout.cart.lines.reduce((sum, line) => sum + line.quantity, 0);
+  // Sold out while the buyer was here: the order would be refused.
+  const short = checkout.cart.lines.some((line) => lineShortage(line) !== null);
   const canPlace = Boolean(
+    !short &&
     selectedRate &&
     allSplitRatesSelected &&
     chosenMethod &&
@@ -899,7 +920,6 @@ export default function CheckoutScreen() {
         {/* Address */}
         <Section
           title="Alamat pengiriman"
-          icon={MapPin}
           action={address && !editingAddress ? 'Ganti' : address ? 'Batal' : undefined}
           onAction={() => {
             setEditingAddress((value) => !value);
@@ -908,14 +928,14 @@ export default function CheckoutScreen() {
           }}>
           {address && !editingAddress ? (
             <View>
-              <Text className="text-[14px] font-bold">
+              <Text className="font-medium text-sm">
                 {address.first_name} {address.last_name}
-                <Text className="text-[13px] font-normal text-muted-foreground">
+                <Text className="font-normal text-sm text-muted-foreground">
                   {address.phone_number ? ` · ${address.phone_number}` : ''}
                 </Text>
               </Text>
-              <Text className="mt-1 text-[13px] leading-5">{address.street_address}</Text>
-              <Text className="text-[12px] leading-5 text-muted-foreground">
+              <Text className="mt-1 text-sm">{streetLine(address)}</Text>
+              <Text className="text-xs leading-5 text-muted-foreground">
                 {destinationOf(address).label ?? address.city}
               </Text>
             </View>
@@ -925,7 +945,7 @@ export default function CheckoutScreen() {
             <View>
               {saved.length > 0 ? (
                 <View className="mb-3">
-                  <Text className="mb-2 text-[13px] font-medium text-muted-foreground">
+                  <Text className="mb-2 font-medium text-sm text-muted-foreground">
                     Alamat tersimpan
                   </Text>
                   {saved.map((row) => {
@@ -939,7 +959,7 @@ export default function CheckoutScreen() {
                         loading={busy === 'saved' && busyAddress === row.id}
                         onPress={() => void useSavedAddress(row)}
                         title={`${row.first_name} ${row.last_name}`}
-                        subtitle={`${row.street_address}, ${destinationOf(row).label ?? row.city}`}
+                        subtitle={`${streetLine(row)}, ${destinationOf(row).label ?? row.city}`}
                       />
                     );
                   })}
@@ -951,18 +971,27 @@ export default function CheckoutScreen() {
                   accessibilityRole="button"
                   onPress={() => {
                     setAddressError(null);
+                    // The form held the address in use; a new one keeps only the receiver.
+                    setStreet('');
+                    setStreetPlus('');
+                    setPinPoint('');
+                    setCity('');
+                    setProvince('');
+                    setPostal('');
+                    setDestination(null);
+                    setDestinationQuery('');
                     setNewAddressOpen(true);
                   }}
                   android_ripple={ripple.row}
-                  className="min-h-11 flex-row items-center justify-center gap-2 overflow-hidden rounded-md border border-dashed border-om-navy py-3 active:opacity-70">
-                  <Icon as={Plus} size={15} className="text-om-navy" />
-                  <Text className="text-[13px] font-bold text-om-navy">Tambah alamat baru</Text>
+                  className="min-h-11 flex-row items-center justify-center gap-2 overflow-hidden rounded-md border border-om-navy px-4 py-2 active:opacity-70">
+                  <Icon as={Plus} size={16} className="text-om-navy" />
+                  <Text className="font-medium text-sm text-om-navy">Tambah alamat baru</Text>
                 </Pressable>
               ) : null}
               {!showForm ? addressBanner : null}
               {showForm ? (
                 <View className="gap-3">
-                  <View className="flex-row gap-2.5">
+                  <View className="flex-row gap-3">
                     <View className="flex-1">
                       <Field
                         ref={firstNameRef}
@@ -1027,15 +1056,19 @@ export default function CheckoutScreen() {
                     autoCapitalize="words"
                     returnKeyType="next"
                     submitBehavior="submit"
-                    onSubmitEditing={() =>
-                      (searchEnabled ? destinationRef : cityRef).current?.focus()
-                    }
+                    onSubmitEditing={() => streetPlusRef.current?.focus()}
                   />
                   <Field
+                    ref={streetPlusRef}
                     label="Detail alamat (opsional)"
                     value={streetPlus}
                     onChangeText={setStreetPlus}
                     placeholder="Blok, nomor unit, lantai"
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() =>
+                      pinPointRef.current ? pinPointRef.current.focus() : focusRegion()
+                    }
                   />
                   {capabilities.requires_coordinates ? (
                     <Field
@@ -1048,6 +1081,9 @@ export default function CheckoutScreen() {
                       }}
                       error={fieldErrors.pin_point}
                       placeholder="-6.200000,106.816666"
+                      returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={focusRegion}
                     />
                   ) : null}
                   {searchEnabled ? (
@@ -1108,7 +1144,10 @@ export default function CheckoutScreen() {
                             destinationLabelId,
                             destinationMessage
                           )}
-                          className="ml-2 min-h-11 flex-1 py-1 text-[15px] leading-5 text-foreground"
+                          className={cn(
+                            'ml-2 min-h-11 flex-1 font-normal text-base text-foreground',
+                            IOS_CENTRED_LINE
+                          )}
                         />
                         {searching ? <Spinner size="small" /> : null}
                         {destination && !searching ? (
@@ -1145,11 +1184,11 @@ export default function CheckoutScreen() {
                           }}
                           android_ripple={ripple.row}
                           className={cn(
-                            'min-h-11 flex-row items-start gap-2 px-3 py-2.5 active:bg-om-surface',
+                            'min-h-11 flex-row items-start gap-2 px-3 py-3 active:bg-om-surface',
                             index < destinations.length - 1 && 'border-b border-border'
                           )}>
-                          <Icon as={MapPin} size={14} className="mt-0.5 text-muted-foreground" />
-                          <Text className="flex-1 text-[13px] leading-5">{row.label}</Text>
+                          <Icon as={MapPin} size={16} className="text-muted-foreground" />
+                          <Text className="flex-1 text-sm">{row.label}</Text>
                         </Pressable>
                       ))}
                     </View>
@@ -1172,7 +1211,7 @@ export default function CheckoutScreen() {
                         submitBehavior="submit"
                         onSubmitEditing={() => provinceRef.current?.focus()}
                       />
-                      <View className="flex-row gap-2.5">
+                      <View className="flex-row gap-3">
                         <View className="flex-1">
                           <Field
                             ref={provinceRef}
@@ -1212,11 +1251,8 @@ export default function CheckoutScreen() {
                     </>
                   ) : null}
                   {addressBanner}
-                  <Button
-                    loading={busy === 'address'}
-                    onPress={() => void saveAddress()}
-                    className="min-h-11 rounded-md">
-                    <Text className="text-[14px] font-medium">Simpan & hitung ongkir</Text>
+                  <Button loading={busy === 'address'} onPress={() => void saveAddress()}>
+                    <Text>Simpan dan hitung ongkir</Text>
                   </Button>
                 </View>
               ) : null}
@@ -1225,9 +1261,9 @@ export default function CheckoutScreen() {
         </Section>
 
         {/* Items */}
-        <Section title="OceanMall Official" icon={Store}>
+        <Section title="OceanMall Official">
           {checkout.cart.lines.map((line) => (
-            <View key={line.id} className="mb-3 flex-row gap-3 last:mb-0">
+            <View key={line.id} className="mb-4 flex-row gap-3 last:mb-0">
               <ProductImage
                 uri={mediaUrl(line.thumbnail)}
                 width={60}
@@ -1236,15 +1272,22 @@ export default function CheckoutScreen() {
                 contentFit="cover"
               />
               <View className="flex-1">
-                <Text className="text-[13px] leading-5" numberOfLines={2}>
+                <Text className="text-sm" numberOfLines={2}>
                   {line.name}
                 </Text>
                 {line.variant ? (
-                  <Text className="text-[12px] text-muted-foreground">{line.variant}</Text>
+                  <Text className="text-xs text-muted-foreground">{line.variant}</Text>
                 ) : null}
-                <Text className="mt-0.5 text-[13px] font-bold">
+                <Text
+                  style={{ fontVariant: ['tabular-nums'] }}
+                  className="mt-1 text-sm text-muted-foreground">
                   {line.quantity} × {formatMoney(line.unit_price, currency)}
                 </Text>
+                {lineShortage(line) ? (
+                  <Text className="mt-1 font-medium text-xs text-om-sale-text">
+                    {lineShortage(line)}
+                  </Text>
+                ) : null}
               </View>
             </View>
           ))}
@@ -1252,20 +1295,20 @@ export default function CheckoutScreen() {
 
         {/* Courier */}
         <View onLayout={onCourierLayout}>
-          <Section title="Pilih pengiriman" icon={Truck}>
+          <Section title="Pilih pengiriman">
             {ratesLoading ? (
               <CourierSkeleton />
             ) : isSplitShipment ? (
               <View className="gap-4">
-                <Text className="text-[12px] text-muted-foreground">
+                <Text className="text-xs text-muted-foreground">
                   Pesanan dikirim dari {allocation.length} gudang. Pilih kurir untuk tiap paket:
                 </Text>
                 {checkout.shipping_rates_hint ? (
                   <View
                     accessibilityRole="alert"
-                    className="flex-row items-start gap-2 rounded-md bg-om-warning-soft px-3 py-2.5">
-                    <Icon as={CircleAlert} size={15} className="mt-0.5 text-om-warning" />
-                    <Text className="flex-1 text-[12px] leading-4 text-om-warning">
+                    className="flex-row items-start gap-2 rounded-md bg-om-warning-soft px-3 py-3">
+                    <Icon as={CircleAlert} size={16} className="text-om-warning" />
+                    <Text className="flex-1 text-xs text-om-warning">
                       {checkout.shipping_rates_hint}
                     </Text>
                   </View>
@@ -1277,18 +1320,18 @@ export default function CheckoutScreen() {
                   return (
                     <View
                       key={shipment.inventory_id}
-                      className="gap-1.5 border-t border-border pt-3 first:border-t-0 first:pt-0">
-                      <Text className="text-[13px] font-bold text-foreground">
+                      className="gap-2 border-t border-border pt-4 first:border-t-0 first:pt-0">
+                      <Text className="font-medium text-sm text-foreground">
                         Paket {idx + 1} · {shipment.inventory_name}
                       </Text>
                       {pkgRates.length === 0 ? (
-                        <Text className="text-[12px] text-muted-foreground">
+                        <Text className="text-xs text-muted-foreground">
                           Kurir belum tersedia untuk paket ini.
                         </Text>
                       ) : (
                         pkgRates.map((rate) => {
                           const code = String(rate.service_code);
-                          const codStatus = rateCodStatus(rate);
+                          const codStatus = rateCodBadge(rate, checkout.payment_methods);
                           return (
                             <OptionCard
                               key={`${invKey}:${code}`}
@@ -1303,12 +1346,7 @@ export default function CheckoutScreen() {
                               icon={<LogoImage uri={rate.carrier_logo} fallback={Truck} />}
                               title={rate.carrier_name ?? rate.carrier_code ?? rate.service_name}
                               badge={
-                                codStatus === null ? undefined : (
-                                  <StatusPill
-                                    label={codStatus ? 'Bisa COD' : 'Tidak bisa COD'}
-                                    tone={codStatus ? 'success' : 'muted'}
-                                  />
-                                )
+                                codStatus ? <StatusPill label="COD" tone="success" /> : undefined
                               }
                               badgeLabel={
                                 codStatus === null
@@ -1317,11 +1355,11 @@ export default function CheckoutScreen() {
                                     ? 'Bisa COD'
                                     : 'Tidak bisa COD'
                               }
-                              subtitle={[rate.service_name, etaLabel(rate.estimated_days)]
-                                .filter(Boolean)
-                                .join(' · ')}
+                              subtitle={courierSubtitle(rate)}
                               trailing={
-                                <Text className="text-[14px] font-bold">
+                                <Text
+                                  style={{ fontVariant: ['tabular-nums'] }}
+                                  className="font-semibold text-sm">
                                   {formatMoney(rate.amount, currency)}
                                 </Text>
                               }
@@ -1337,14 +1375,14 @@ export default function CheckoutScreen() {
               address && checkout.shipping_rates_hint ? (
                 <View
                   accessibilityRole="alert"
-                  className="flex-row items-start gap-2 rounded-md bg-om-warning-soft px-3 py-2.5">
-                  <Icon as={CircleAlert} size={15} className="mt-0.5 text-om-warning" />
-                  <Text className="flex-1 text-[12px] leading-4 text-om-warning">
+                  className="flex-row items-start gap-2 rounded-md bg-om-warning-soft px-3 py-3">
+                  <Icon as={CircleAlert} size={16} className="text-om-warning" />
+                  <Text className="flex-1 text-xs text-om-warning">
                     {checkout.shipping_rates_hint}
                   </Text>
                 </View>
               ) : (
-                <Text className="text-[13px] text-muted-foreground">
+                <Text className="text-sm text-muted-foreground">
                   {resolveEmptyShippingHint({
                     addressPresent: Boolean(address),
                     searchEnabled,
@@ -1355,7 +1393,7 @@ export default function CheckoutScreen() {
             ) : (
               checkout.shipping_rates.map((rate) => {
                 const code = String(rate.service_code);
-                const codStatus = rateCodStatus(rate);
+                const codStatus = rateCodBadge(rate, checkout.payment_methods);
                 return (
                   <OptionCard
                     key={code}
@@ -1367,22 +1405,16 @@ export default function CheckoutScreen() {
                     // The title is one line, so the service goes first in the subtitle (two
                     // lines) where it is never cut off.
                     title={rate.carrier_name ?? rate.carrier_code ?? rate.service_name}
-                    badge={
-                      codStatus === null ? undefined : (
-                        <StatusPill
-                          label={codStatus ? 'Bisa COD' : 'Tidak bisa COD'}
-                          tone={codStatus ? 'success' : 'muted'}
-                        />
-                      )
-                    }
+                    // A short mark keeps every row on one title line; the spoken label says it in full.
+                    badge={codStatus ? <StatusPill label="COD" tone="success" /> : undefined}
                     badgeLabel={
                       codStatus === null ? undefined : codStatus ? 'Bisa COD' : 'Tidak bisa COD'
                     }
-                    subtitle={[rate.service_name, etaLabel(rate.estimated_days)]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    subtitle={courierSubtitle(rate)}
                     trailing={
-                      <Text className="text-[14px] font-bold">
+                      <Text
+                        style={{ fontVariant: ['tabular-nums'] }}
+                        className="font-semibold text-sm">
                         {formatMoney(rate.amount, currency)}
                       </Text>
                     }
@@ -1394,11 +1426,9 @@ export default function CheckoutScreen() {
         </View>
 
         {/* Payment */}
-        <Section title="Metode pembayaran" icon={CreditCard}>
+        <Section title="Metode pembayaran">
           {(checkout.payment_methods ?? []).length === 0 ? (
-            <Text className="text-[13px] text-muted-foreground">
-              Metode pembayaran belum tersedia.
-            </Text>
+            <Text className="text-sm text-muted-foreground">Metode pembayaran belum tersedia.</Text>
           ) : null}
           {(checkout.payment_methods ?? []).map((method: PaymentMethodOption) => {
             const disabledReason = paymentDisabledReason(method, {
@@ -1424,8 +1454,8 @@ export default function CheckoutScreen() {
                       ? // The store confirms these by hand: the method's own note (COD), else none.
                         method.description?.trim() || null
                       : isQris
-                        ? 'Scan dari aplikasi bank atau e-wallet mana saja'
-                        : 'Verifikasi otomatis setelah transfer'
+                        ? 'Scan dari aplikasi bank atau e-wallet'
+                        : null
                 }
                 note={disabledReason}
               />
@@ -1434,29 +1464,29 @@ export default function CheckoutScreen() {
         </Section>
 
         {/* Breakdown */}
-        <Section title="Rincian pembayaran" icon={Receipt}>
+        <Section title="Rincian pembayaran">
           {review ? (
-            <View className="mb-3 rounded-lg border border-border bg-om-surface p-3">
-              <Text className="text-[12px] font-medium text-muted-foreground">Dikirim ke</Text>
-              <Text className="mt-1 text-[13px] font-semibold">
+            <View className="mb-3 border-b border-border pb-3">
+              <Text className="text-xs text-muted-foreground">Dikirim ke</Text>
+              <Text className="mt-1 font-medium text-sm">
                 {review.receiver}
-                <Text className="text-[12px] font-normal text-muted-foreground">
+                <Text className="font-normal text-sm text-muted-foreground">
                   {review.phone ? ` · ${review.phone}` : ''}
                 </Text>
               </Text>
-              <Text className="text-[12px] leading-5">{review.street}</Text>
+              <Text className="text-sm">{review.street}</Text>
               {review.region ? (
-                <Text className="text-[12px] leading-5 text-muted-foreground">{review.region}</Text>
+                <Text className="text-xs leading-5 text-muted-foreground">{review.region}</Text>
               ) : null}
               {review.courier ? (
-                <Text className="mt-1 text-[12px] leading-5">Kurir: {review.courier}</Text>
+                <Text className="mt-1 text-sm">Kurir: {review.courier}</Text>
               ) : null}
             </View>
           ) : null}
           {checkout.cart.coupon_code ? (
-            <View className="mb-2 flex-row items-center justify-between rounded-lg border border-border bg-om-surface px-3 py-2">
-              <Text className="flex-1 text-[12px] font-medium text-foreground" numberOfLines={1}>
-                Kupon: {checkout.cart.coupon_code}
+            <View className="flex-row items-center justify-between">
+              <Text className="flex-1 text-sm text-muted-foreground" numberOfLines={1}>
+                Kupon {checkout.cart.coupon_code}
                 {discount <= 0 ? ' (belum memenuhi syarat)' : ''}
               </Text>
               <Pressable
@@ -1464,8 +1494,9 @@ export default function CheckoutScreen() {
                 disabled={busy !== null}
                 accessibilityRole="button"
                 accessibilityLabel="Hapus kupon"
-                className="ml-2 px-1.5 py-0.5">
-                <Text className="text-[12px] font-bold text-destructive">
+                hitSlop={8}
+                className="ml-2 min-h-9 justify-center active:opacity-60">
+                <Text className="font-medium text-sm text-om-sale-text">
                   {busy === 'coupon' ? 'Menghapus…' : 'Hapus'}
                 </Text>
               </Pressable>
@@ -1496,7 +1527,6 @@ export default function CheckoutScreen() {
               valueClassName={checkout.shipping_option ? undefined : 'text-muted-foreground'}
             />
           )}
-          <View className="my-2 border-t border-dashed border-border" />
           {priceLoading ? (
             <SummaryRowSkeleton label="Total tagihan" strong />
           ) : (
@@ -1506,16 +1536,16 @@ export default function CheckoutScreen() {
       </ScrollView>
 
       <StickyBar>
-        {orderError ? <ErrorBanner message={orderError} className="mx-0 mb-2.5 mt-0" /> : null}
+        {orderError ? <ErrorBanner message={orderError} className="mx-0 mb-2 mt-0" /> : null}
         <View className="flex-row items-center gap-3">
           <View className="min-w-0 flex-1">
-            <Text className="text-[12px] text-muted-foreground">Total tagihan</Text>
+            <Text className="text-xs text-muted-foreground">Total tagihan</Text>
             {priceLoading ? (
-              <Skeleton className="mt-0.5 h-[22px] w-28" />
+              <Skeleton className="mt-1 h-5 w-28" />
             ) : (
               <Text
                 style={{ fontVariant: ['tabular-nums'] }}
-                className="text-[18px] font-semibold text-om-navy"
+                className="font-semibold text-xl text-om-navy"
                 numberOfLines={1}>
                 {formatMoney(payable, currency)}
               </Text>
@@ -1525,36 +1555,32 @@ export default function CheckoutScreen() {
             disabled={!canPlace}
             loading={busy === 'order'}
             onPress={() => void placeOrder()}
-            className="min-h-11 rounded-lg px-6">
-            <Text className="text-[14px] font-semibold">Buat pesanan</Text>
+            className="px-6">
+            <Text>Buat pesanan</Text>
           </Button>
         </View>
         {/* One slot for the hint and the trust line, so the bar never changes height. */}
-        <View className="mt-1.5 min-h-4 flex-row items-center gap-1">
-          {!canPlace && busy === null ? (
-            <Text className="text-[12px] text-muted-foreground">
+        <View className="mt-2 min-h-4 flex-row items-center">
+          {short ? (
+            <Text className="text-xs text-om-sale-text">
+              Ada barang yang stoknya tidak cukup. Ubah jumlahnya di keranjang untuk melanjutkan.
+            </Text>
+          ) : !canPlace && busy === null ? (
+            <Text className="text-xs text-muted-foreground">
               {!address
                 ? 'Isi alamat pengiriman'
                 : (isSplitShipment ? !allSplitRatesSelected || !selectedRate : !selectedRate)
                   ? 'Pilih kurir pengiriman'
                   : 'Pilih metode pembayaran'}{' '}
-              untuk melanjutkan.
+              untuk melanjutkan
             </Text>
           ) : (
-            <>
-              <Icon
-                as={ShieldCheck}
-                size={14}
-                strokeWidth={1.5}
-                className="text-muted-foreground"
-              />
-              <Text className="text-[12px] text-muted-foreground">
-                {chosenMethod?.driver === 'manual' ||
-                !(checkout.payment_methods ?? []).some((m) => m.driver !== 'manual')
-                  ? 'Transaksi aman & tercatat resmi'
-                  : 'Pembayaran aman via bank & QRIS'}
-              </Text>
-            </>
+            <Text className="text-xs text-muted-foreground">
+              {chosenMethod?.driver === 'manual' ||
+              !(checkout.payment_methods ?? []).some((m) => m.driver !== 'manual')
+                ? 'Transaksi aman dan tercatat resmi'
+                : 'Pembayaran aman lewat bank dan QRIS'}
+            </Text>
           )}
         </View>
       </StickyBar>
@@ -1574,6 +1600,11 @@ export default function CheckoutScreen() {
   );
 }
 
+/** Service and delivery estimate; a rate without an estimate says so. */
+function courierSubtitle(rate: ShippingRate): string {
+  return [rate.service_name, etaLabel(rate.estimated_days)].filter(Boolean).join(' · ');
+}
+
 /** Two courier-shaped placeholders, shown while the quotes for a new address are fetched. */
 function CourierSkeleton() {
   return (
@@ -1582,9 +1613,9 @@ function CourierSkeleton() {
       {[0, 1].map((index) => (
         <View
           key={index}
-          className="mb-2 flex-row items-center gap-3 rounded-md border border-border p-3 last:mb-0">
-          <Skeleton className="size-10 rounded-sm" />
-          <View className="flex-1 gap-1.5">
+          className="mb-2 flex-row items-center gap-3 rounded-lg border border-border p-3 last:mb-0">
+          <Skeleton className="h-10 w-12 rounded-md" />
+          <View className="flex-1 gap-2">
             <Skeleton className="h-4 w-32" />
             <Skeleton className="h-3 w-24" />
           </View>
@@ -1599,8 +1630,7 @@ function CourierSkeleton() {
 function SummaryRowSkeleton({ label, strong = false }: { label: string; strong?: boolean }) {
   return (
     <View className="flex-row items-center justify-between py-1">
-      <Text
-        className={cn('flex-1 pr-3 text-[13px]', strong ? 'font-bold' : 'text-muted-foreground')}>
+      <Text className={cn('flex-1 pr-3 text-sm', strong ? 'font-medium' : 'text-muted-foreground')}>
         {label}
       </Text>
       <Skeleton className="h-4 w-20" />

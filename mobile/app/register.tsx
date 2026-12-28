@@ -165,7 +165,8 @@ export default function RegisterScreen() {
   }
 
   async function submit() {
-    if (busy) {
+    // The ref stops the second tap of a double tap, which lands before `busy` renders.
+    if (busy || justRegistered.current) {
       return;
     }
     if (!valid) {
@@ -249,7 +250,7 @@ export default function RegisterScreen() {
               error={fieldError('firstName')}
               autoCapitalize="words"
               autoComplete="given-name"
-              placeholder="Contoh: Budi"
+              placeholder="Budi"
               returnKeyType="next"
               submitBehavior="submit"
               onSubmitEditing={() => refs.lastName.current?.focus()}
@@ -265,7 +266,7 @@ export default function RegisterScreen() {
               error={fieldError('lastName')}
               autoCapitalize="words"
               autoComplete="family-name"
-              placeholder="Contoh: Santoso"
+              placeholder="Santoso"
               returnKeyType="next"
               submitBehavior="submit"
               onSubmitEditing={() => refs.email.current?.focus()}
@@ -295,20 +296,15 @@ export default function RegisterScreen() {
           onChangeText={edit('phone', setPhone)}
           onBlur={() => touch('phone')}
           error={fieldError('phone')}
-          hint="Opsional. Dipakai kurir saat pengiriman. Bisa dilengkapi nanti di Profil."
+          hint="Opsional. Dipakai kurir saat pengiriman dan bisa diisi nanti di profil."
           keyboardType="phone-pad"
           autoComplete="tel"
           placeholder="0812 3456 7890"
-          // The iOS phone pad has no return key, so only Android chains onward from here.
-          {...(Platform.OS === 'android'
-            ? {
-                returnKeyType: 'next' as const,
-                submitBehavior: 'submit' as const,
-                onSubmitEditing: () => refs.password.current?.focus(),
-              }
-            : null)}
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => refs.password.current?.focus()}
         />
-        <View className="gap-3">
+        <View className="gap-2">
           <PasswordField
             ref={refs.password}
             label="Kata sandi"
@@ -318,12 +314,14 @@ export default function RegisterScreen() {
             error={fieldError('password')}
             autoComplete="new-password"
             passwordRules={PASSWORD_RULES_STRING}
-            placeholder="Buat kata sandi"
             returnKeyType="next"
             submitBehavior="submit"
             onSubmitEditing={() => refs.confirm.current?.focus()}
           />
-          <PasswordChecklist value={password} />
+          {/* The error above already names the rule, unless it only says the field is empty. */}
+          {password !== '' && fieldError('password') ? null : (
+            <PasswordChecklist value={password} />
+          )}
         </View>
         <PasswordField
           ref={refs.confirm}
@@ -333,7 +331,6 @@ export default function RegisterScreen() {
           onBlur={() => touch('confirm')}
           error={fieldError('confirm')}
           autoComplete="new-password"
-          placeholder="Ketik ulang kata sandi"
           returnKeyType="done"
           onSubmitEditing={() => void submit()}
         />
@@ -343,37 +340,33 @@ export default function RegisterScreen() {
 
       <Text
         accessibilityActions={[
-          { name: 'terms', label: 'Buka Syarat & Ketentuan' },
-          { name: 'privacy', label: 'Buka Kebijakan Privasi' },
+          { name: 'terms', label: 'Buka syarat & ketentuan' },
+          { name: 'privacy', label: 'Buka kebijakan privasi' },
         ]}
         onAccessibilityAction={(event) =>
           openLegal(
             event.nativeEvent.actionName === 'terms' ? 'syarat-ketentuan' : 'kebijakan-privasi'
           )
         }
-        className="mt-6 text-center text-[12px] leading-5 text-muted-foreground">
+        className="mt-6 text-center text-xs text-muted-foreground">
         Dengan mendaftar, kamu menyetujui{' '}
         <Text
           accessibilityRole="link"
-          className="text-[12px] font-bold leading-5 text-om-navy"
+          className="font-medium text-xs text-om-navy"
           onPress={() => openLegal('syarat-ketentuan')}>
-          Syarat & Ketentuan
+          syarat & ketentuan
         </Text>{' '}
         dan{' '}
         <Text
           accessibilityRole="link"
-          className="text-[12px] font-bold leading-5 text-om-navy"
+          className="font-medium text-xs text-om-navy"
           onPress={() => openLegal('kebijakan-privasi')}>
-          Kebijakan Privasi
+          kebijakan privasi
         </Text>{' '}
         OceanMall.
       </Text>
-      <Button
-        className="mt-3 min-h-11 rounded-md"
-        disabled={!valid}
-        loading={busy}
-        onPress={() => void submit()}>
-        <Text className="font-bold">Daftar</Text>
+      <Button className="mt-3" disabled={!valid} loading={busy} onPress={() => void submit()}>
+        <Text>Daftar</Text>
       </Button>
 
       <Pressable
@@ -381,9 +374,9 @@ export default function RegisterScreen() {
         accessibilityLabel="Sudah punya akun? Masuk"
         onPress={toLogin}
         hitSlop={LINK_SLOP}
-        className="mt-5 min-h-11 flex-row items-center justify-center gap-1 active:opacity-60">
-        <Text className="text-[13px] text-muted-foreground">Sudah punya akun?</Text>
-        <Text className="text-[13px] font-bold text-om-navy">Masuk</Text>
+        className="mt-4 min-h-11 flex-row items-center justify-center gap-1 active:opacity-60">
+        <Text className="text-sm text-muted-foreground">Sudah punya akun?</Text>
+        <Text className="font-medium text-sm text-om-navy">Masuk</Text>
       </Pressable>
     </AuthShell>
   );

@@ -298,7 +298,7 @@ final class StaleCheckoutStateTest extends TestCase
         $order = Order::query()->latest('id')->firstOrFail();
 
         // The payment was still initiated and the customer lands on success.
-        $response->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
+        $response->assertRedirect(route('shop.checkout.success', ['order' => $order]));
         $this->assertDatabaseHas((new PaymentTransaction)->getTable(), [
             'order_id' => $order->id,
             'type' => TransactionType::Initiate->value,

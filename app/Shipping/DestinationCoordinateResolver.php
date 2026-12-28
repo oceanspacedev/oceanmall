@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Shipping;
 
+use App\Support\ProviderBusy;
+use App\Support\ProviderGate;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -126,7 +128,12 @@ final class DestinationCoordinateResolver
             return $cached !== self::MISS && $this->isValidPinPoint($cached) ? $cached : null;
         }
 
-        $geocoded = $this->geocode($label, $city, $state, $postalCode);
+        try {
+            $geocoded = $this->geocode($label, $city, $state, $postalCode);
+        } catch (ConnectionException) {
+            // Refused by ProviderGate, so nobody looked: no miss to remember.
+            return null;
+        }
 
         if ($geocoded !== null && $this->isValidPinPoint($geocoded)) {
             Cache::put($cacheKey, $geocoded, now()->addDays(30));
@@ -139,6 +146,7 @@ final class DestinationCoordinateResolver
         return null;
     }
 
+    /** @throws ConnectionException when ProviderGate refused to ask */
     private function geocode(string $label, string $city, string $state, string $postalCode): ?string
     {
         $queries = [];
@@ -162,7 +170,7 @@ final class DestinationCoordinateResolver
 
         foreach (array_unique(array_filter($queries)) as $query) {
             try {
-                $response = Http::withHeaders([
+                $response = ProviderGate::http('nominatim')->withHeaders([
                     'User-Agent' => 'OceanMall/1.0 (shipping-delivery-geocoder)',
                 ])
                     ->timeout(3)
@@ -184,6 +192,10 @@ final class DestinationCoordinateResolver
                     }
                 }
             } catch (Throwable $e) {
+                if (ProviderBusy::causedBy($e)) {
+                    throw $e;
+                }
+
                 Log::warning('Geocoding fallback request failed for destination', [
                     'query' => $query,
                     'error' => $e->getMessage(),

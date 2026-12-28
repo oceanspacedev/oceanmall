@@ -36,9 +36,9 @@ final class CheckoutShowsWhatItOrdersTest extends VendorPackageTierTestCase
 {
     use InteractsWithBrowserSession;
 
-    private const string CHANGED = 'Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.';
+    private const string CHANGED = 'Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.';
 
-    private const string REFUSED_COUPON = 'Kupon tidak dapat digunakan untuk keranjang ini.';
+    private const string REFUSED_COUPON = 'Kupon ini berlaku untuk belanja minimal Rp500.000.';
 
     private Product $product;
 

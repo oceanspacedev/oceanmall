@@ -5,8 +5,9 @@ export type OrderTab = 'unpaid' | 'processing' | 'shipped' | 'completed' | 'canc
 
 /**
  * The one vocabulary for an order's stage. The tab strip on Pesanan, the pill on each order card
- * and the banner on the detail page all read these five labels (plus "Tiba di tujuan" as the last
- * state of "Dikirim"), so the customer sees the same word everywhere.
+ * and the banner on the detail page all read these five labels (plus "Menunggu kurir" and "Tiba di
+ * tujuan", the first and last state of "Dikirim", and "Dana dikembalikan" under "Dibatalkan"), so
+ * the customer sees the same word everywhere. The web's order-status-badge.vue words them alike.
  */
 export const ORDER_TABS: { key: OrderTab | 'all'; label: string }[] = [
   { key: 'all', label: 'Semua' },
@@ -19,7 +20,13 @@ export const ORDER_TABS: { key: OrderTab | 'all'; label: string }[] = [
 
 type StageInput = Pick<
   OrderSummary,
-  'status' | 'payment_status' | 'shipping_status' | 'payment_driver'
+  | 'status'
+  | 'payment_status'
+  | 'shipping_status'
+  | 'cancelled_at'
+  | 'payment_driver'
+  | 'awaiting_pickup'
+  | 'is_cod'
 > & {
   /** Present on the detail payload; the list payload has none. */
   shipments?: {
@@ -48,21 +55,42 @@ const CLOSED_PAYMENTS = ['voided', 'refunded'];
 const SHIPPED_SHIPMENT = /labeled|picked_up|shipped|in_transit|delivered/;
 const MOVING_SHIPMENT = /picked_up|shipped|in_transit|delivered/;
 
-export function isCancelled(order: Pick<OrderSummary, 'status' | 'payment_status'>): boolean {
+export function isCancelled(
+  order: Pick<OrderSummary, 'status' | 'payment_status' | 'cancelled_at'>
+): boolean {
+  return wasCancelled(order) || CLOSED_PAYMENTS.includes(order.payment_status);
+}
+
+/** Cancelled, archived by staff since or not. */
+function wasCancelled(order: Pick<OrderSummary, 'status' | 'cancelled_at'>): boolean {
   return (
-    CANCELLED_STATUSES.includes(order.status) || CLOSED_PAYMENTS.includes(order.payment_status)
+    CANCELLED_STATUSES.includes(order.status) ||
+    (order.status === 'archived' && Boolean(order.cancelled_at))
   );
 }
 
-/** The package has arrived but the customer has not confirmed it yet. */
-export function awaitsReceiptConfirmation(
-  order: Pick<OrderSummary, 'status' | 'shipping_status' | 'payment_status'> & { is_cod?: boolean }
-): boolean {
-  return (
-    order.shipping_status === 'delivered' &&
-    order.status !== 'completed' &&
-    (order.payment_status === 'paid' || Boolean(order.is_cod))
-  );
+/**
+ * The store holds the order's money. A partly refunded order was paid: it is not payable again,
+ * and what is left of it still ships.
+ */
+export function isPaid(order: Pick<OrderSummary, 'payment_status'>): boolean {
+  return order.payment_status === 'paid' || order.payment_status === 'partially_refunded';
+}
+
+/**
+ * What the buyer paid for the order once the money sent back is taken off, or null when the
+ * order's total was never paid: a voided order's refund came out of a payment that landed after it
+ * was cancelled, so the total less that refund is no payment of anyone's. The web's twin is
+ * `paidAfterRefunds()` in resources/js/lib/refunds.ts.
+ */
+export function paidAfterRefunds(
+  order: Pick<OrderSummary, 'payment_status'>,
+  total: number,
+  refunded: number
+): number | null {
+  return isPaid(order) || order.payment_status === 'refunded'
+    ? Math.max(0, total - refunded)
+    : null;
 }
 
 /**
@@ -73,8 +101,37 @@ export function canReviewOrder(order: Pick<OrderSummary, 'status' | 'shipping_st
   return order.status === 'completed' || order.shipping_status === 'delivered';
 }
 
+/** The parcels still in the order: not cancelled, not replaced by a reship. */
+function liveShipments(order: StageInput) {
+  return (order.shipments ?? []).filter(
+    (shipment) => (shipment.status ?? '').toLowerCase() !== 'cancelled' && !shipment.is_superseded
+  );
+}
+
+/** Booked with the courier, not collected yet: the server says so, older ones only by status. */
+function waitsForPickup(order: StageInput): boolean {
+  if (order.awaiting_pickup !== undefined) {
+    return order.awaiting_pickup;
+  }
+  const statuses = liveShipments(order).map((shipment) => (shipment.status ?? '').toLowerCase());
+
+  return (
+    statuses.some((status) => status === 'labeled') &&
+    !statuses.some((status) => MOVING_SHIPMENT.test(status))
+  );
+}
+
 /** One customer-facing stage per order, mirroring the API's order tabs. */
 export function orderStage(order: StageInput): OrderStage {
+  // Money back without a cancellation, as after a return: it was not cancelled, but its tab is.
+  if (order.payment_status === 'refunded' && !wasCancelled(order)) {
+    return {
+      key: 'cancelled',
+      label: 'Dana dikembalikan',
+      tone: 'muted',
+      hint: 'Dana pesanan ini sudah dikembalikan.',
+    };
+  }
   if (isCancelled(order)) {
     return { key: 'cancelled', label: 'Dibatalkan', tone: 'muted', hint: 'Pesanan dibatalkan.' };
   }
@@ -83,7 +140,7 @@ export function orderStage(order: StageInput): OrderStage {
       key: 'completed',
       label: 'Selesai',
       tone: 'success',
-      hint: 'Pesanan sudah diterima. Terima kasih!',
+      hint: 'Pesanan sudah diterima.',
     };
   }
   if (order.shipping_status && order.shipping_status !== 'unfulfilled') {
@@ -92,29 +149,29 @@ export function orderStage(order: StageInput): OrderStage {
         key: 'shipped',
         label: 'Tiba di tujuan',
         tone: 'navy',
-        hint: 'Paket sudah tiba. Konfirmasi penerimaan, ya.',
+        // A paid order completes by itself; cash on delivery waits for the store.
+        hint: isPaid(order)
+          ? 'Paket sudah sampai.'
+          : 'Paket sudah sampai. Menunggu konfirmasi pembayaran dari toko.',
       };
     }
 
-    const activeShipments = (order.shipments ?? []).filter(
-      (shipment) => (shipment.status ?? '').toLowerCase() !== 'cancelled' && !shipment.is_superseded
-    );
-    const statuses = activeShipments.map((shipment) => (shipment.status ?? '').toLowerCase());
-    const waitingForPickup =
-      statuses.length > 0 &&
-      statuses.some((status) => status === 'labeled') &&
-      !statuses.some((status) => MOVING_SHIPMENT.test(status));
-
-    return {
-      key: 'shipped',
-      label: 'Dikirim',
-      tone: 'navy',
-      hint: waitingForPickup
-        ? 'Pesanan sudah terdaftar di kurir, menunggu penjemputan.'
-        : 'Paket sedang dalam perjalanan.',
-    };
+    return waitsForPickup(order)
+      ? {
+          key: 'shipped',
+          label: 'Menunggu kurir',
+          tone: 'navy',
+          hint: 'Pesanan sudah terdaftar di kurir, menunggu penjemputan.',
+        }
+      : {
+          key: 'shipped',
+          label: 'Dikirim',
+          tone: 'navy',
+          hint: 'Paket sedang dalam perjalanan.',
+        };
   }
-  if (order.payment_status !== 'paid' && order.payment_status !== 'partially_refunded') {
+  // Cash on delivery is paid at the door: until then the store prepares it, as its tab says.
+  if (!isPaid(order) && !order.is_cod) {
     return {
       key: 'unpaid',
       label: 'Belum bayar',
@@ -152,19 +209,20 @@ export function orderSteps(order: StageInput): OrderStep[] {
     return [{ key: 'cancelled', label: 'Dibatalkan', done: true }];
   }
 
-  const shipments = (order.shipments ?? []).filter(
-    (shipment) => (shipment.status ?? '').toLowerCase() !== 'cancelled' && !shipment.is_superseded
-  );
+  const shipments = liveShipments(order);
   const completed = order.status === 'completed';
   const shippingStatus = order.shipping_status ?? 'unfulfilled';
   const hasAwb = shipments.some((shipment) => Boolean(shipment.awb || shipment.tracking_number));
 
   const flags: boolean[] = [
     true,
-    order.payment_status === 'paid' || completed,
+    isPaid(order) || completed,
     shippingStatus !== 'unfulfilled' || hasAwb,
-    shipments.some((shipment) => SHIPPED_SHIPMENT.test((shipment.status ?? '').toLowerCase())) ||
-      ['shipped', 'partially_shipped', 'partially_delivered', 'delivered'].includes(shippingStatus),
+    !waitsForPickup(order) &&
+      (shipments.some((shipment) => SHIPPED_SHIPMENT.test((shipment.status ?? '').toLowerCase())) ||
+        ['shipped', 'partially_shipped', 'partially_delivered', 'delivered'].includes(
+          shippingStatus
+        )),
     shippingStatus === 'delivered' || completed,
     completed,
   ];
@@ -172,7 +230,7 @@ export function orderSteps(order: StageInput): OrderStep[] {
     flags[index] = flags[index] || flags[index + 1];
   }
   // Shipping never implies payment: a COD order ships before it is paid.
-  flags[1] = order.payment_status === 'paid' || completed;
+  flags[1] = isPaid(order) || completed;
 
   const labels: [OrderStepKey, string][] = [
     ['ordered', 'Dipesan'],

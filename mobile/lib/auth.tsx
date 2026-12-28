@@ -17,6 +17,7 @@ import {
   setPostOnboardingRoute,
 } from '@/lib/first-run';
 import { fetchWithTimeout, useNetwork } from '@/lib/network';
+import { clearRecentSearches } from '@/lib/recent-searches';
 import { deleteSecureItem, getSecureItem, setSecureItem } from '@/lib/storage';
 import * as SplashScreen from 'expo-splash-screen';
 import {
@@ -139,6 +140,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (token) {
       await setSecureItem(TOKEN_KEY, token);
     } else {
+      // However the session ended (also from another device), the next person of this phone does
+      // not read what this account searched.
+      void clearRecentSearches();
       await deleteSecureItem(TOKEN_KEY);
     }
   }

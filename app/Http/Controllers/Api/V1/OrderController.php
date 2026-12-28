@@ -22,12 +22,14 @@ use App\Models\User;
 use App\Payment\Exceptions\PaymentRetryRefused;
 use App\Payment\PaymentActions;
 use App\Shipping\AddressDestination;
+use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShipmentTimeline;
 use App\Shipping\ShippingCapabilities;
 use App\Support\CarrierLogos;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\OrderPaymentType;
+use App\Support\OrderRefunds;
 use App\Support\OrderTotals;
 use App\Support\StorageDisk;
 use Illuminate\Database\Eloquent\Builder;
@@ -37,12 +39,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
-use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
-use Shopper\Core\Models\OrderRefund;
 use Shopper\Core\Models\Review;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -76,11 +76,15 @@ final class OrderController extends Controller
         }
 
         $driverCodes = resolve(PaymentActions::class)->driverCodesForOrders($pageOrders);
+        $awaitingPickup = ParcelHandover::awaitingPickupAmong($pageOrders);
         $counts = $this->tabCountsForUser((int) $user->id);
 
         return response()->json([
             'data' => $pageOrders
-                ->map(fn (Order $order): array => $this->orderSummary($order, $driverCodes[(int) $order->id] ?? null))
+                ->map(fn (Order $order): array => [
+                    ...$this->orderSummary($order, $driverCodes[(int) $order->id] ?? null),
+                    'awaiting_pickup' => $awaitingPickup[(int) $order->id],
+                ])
                 ->values()
                 ->all(),
             'meta' => [
@@ -108,7 +112,7 @@ final class OrderController extends Controller
             ->where("{$ordersTable}.customer_id", $userId)
             ->selectRaw(
                 "SUM(CASE WHEN {$ordersTable}.payment_status IN (?, ?) AND {$ordersTable}.shipping_status = ? AND {$ordersTable}.status NOT IN (?, ?, ?) AND COALESCE({$methodsTable}.slug, '') != 'cod' THEN 1 ELSE 0 END) as unpaid_cnt, "
-                ."SUM(CASE WHEN ({$ordersTable}.payment_status = ? OR {$methodsTable}.slug = 'cod') AND {$ordersTable}.status IN (?, ?) AND {$ordersTable}.shipping_status = ? THEN 1 ELSE 0 END) as processing_cnt, "
+                ."SUM(CASE WHEN ({$ordersTable}.payment_status IN (?, ?) OR {$methodsTable}.slug = 'cod') AND {$ordersTable}.status IN (?, ?) AND {$ordersTable}.shipping_status = ? THEN 1 ELSE 0 END) as processing_cnt, "
                 ."SUM(CASE WHEN {$ordersTable}.payment_status NOT IN (?, ?) AND {$ordersTable}.status NOT IN (?, ?, ?) AND {$ordersTable}.shipping_status NOT IN (?, ?, ?) THEN 1 ELSE 0 END) as shipped_cnt, "
                 ."SUM(CASE WHEN {$ordersTable}.status = ? AND {$ordersTable}.payment_status NOT IN (?, ?) THEN 1 ELSE 0 END) as completed_cnt, "
                 ."SUM(CASE WHEN {$ordersTable}.status = ? OR {$ordersTable}.payment_status IN (?, ?) THEN 1 ELSE 0 END) as cancelled_cnt",
@@ -121,6 +125,7 @@ final class OrderController extends Controller
                     OrderStatus::Completed->value,
 
                     PaymentStatus::Paid->value,
+                    PaymentStatus::PartiallyRefunded->value,
                     OrderStatus::New->value,
                     OrderStatus::Processing->value,
                     ShippingStatus::Unfulfilled->value,
@@ -169,7 +174,7 @@ final class OrderController extends Controller
                 ->whereDoesntHave('paymentMethod', static fn (Builder $pm) => $pm->where('slug', 'cod')),
             'processing' => $query
                 ->where(static function (Builder $q): void {
-                    $q->where('payment_status', PaymentStatus::Paid)
+                    $q->whereIn('payment_status', [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded])
                         ->orWhereHas('paymentMethod', static fn (Builder $pm) => $pm->where('slug', 'cod'));
                 })
                 ->whereIn('status', [OrderStatus::New, OrderStatus::Processing])
@@ -219,6 +224,7 @@ final class OrderController extends Controller
                     'id' => $shipment->id,
                     'status' => $shipment->status,
                     'is_superseded' => $isSuperseded,
+                    'awaiting_pickup' => ParcelHandover::awaitsPickup($shipment),
                     'awb' => $shipment->awb,
                     'tracking_number' => $shipment->tracking_number,
                     'carrier' => $shipment->carrier_name ?? $shipment->carrier_code,
@@ -260,10 +266,7 @@ final class OrderController extends Controller
                 ->all()
             : [];
 
-        $refundedTotal = (int) OrderRefund::query()
-            ->where('order_id', $order->id)
-            ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
-            ->sum('amount');
+        $refundedTotal = OrderRefunds::shownTo($order);
 
         $proofs = OrderPaymentProof::query()
             ->where('order_id', $order->id)
@@ -298,11 +301,21 @@ final class OrderController extends Controller
             ->values()
             ->all();
 
+        // What a new return could still claim, per line: the form offers only that.
+        $returnable = resolve(SubmitReturnRequest::class)->returnable($order);
+        $unusablePayments = OrderRefunds::unusablePayments($order);
+
         return response()->json([
             'data' => [
                 ...$this->orderSummary($order),
+                'awaiting_pickup' => ParcelHandover::allAwaitPickup($orderShipments),
+                // A cancelled order's VA or QR its provider still takes money for.
+                'open_charge_until' => $payments->openChargeUntil($order)?->toIso8601String(),
+                // Builds before unusable_payments format this one amount in the order's currency.
+                'unusable_payment' => collect($unusablePayments)->firstWhere('currency', strtoupper((string) $order->currency_code))['amount'] ?? 0,
+                'unusable_payments' => $unusablePayments,
                 'server_time' => now()->toIso8601String(),
-                'items' => $order->items->map(static function ($item) use ($presenter, $reviewedProductIds): array {
+                'items' => $order->items->map(static function ($item) use ($presenter, $reviewedProductIds, $returnable): array {
                     $parentId = $item->product instanceof ProductVariant
                         ? (int) $item->product->product_id
                         : (int) ($item->product?->id ?? ($item->product_type === 'product' ? $item->product_id : 0));
@@ -312,6 +325,7 @@ final class OrderController extends Controller
                         'name' => $item->name,
                         'sku' => $item->sku,
                         'quantity' => (int) $item->quantity,
+                        'returnable_quantity' => (int) ($returnable[(int) $item->id] ?? 0),
                         'unit_price' => (int) $item->unit_price_amount,
                         'thumbnail' => $presenter->purchasableThumbnail($item->product),
                         'slug' => $presenter->purchasableSlug($item->product),
@@ -332,6 +346,7 @@ final class OrderController extends Controller
                     'tax_inclusive' => $totals['tax_inclusive'],
                     'shipping' => $totals['shipping'],
                     'refunded' => $refundedTotal,
+                    'refund_due' => OrderRefunds::owed($order),
                     'total' => (int) $order->price_amount,
                 ],
                 'shipments' => $shipments,
@@ -339,11 +354,11 @@ final class OrderController extends Controller
                 'payment' => PaymentActions::legacyInstructions($paymentAction),
                 'can_retry_payment' => $payments->canRetry($order),
                 'can_cancel' => resolve(CancelCustomerOrder::class)->canCancel($order),
-                'can_request_return' => resolve(SubmitReturnRequest::class)->canRequest($order),
+                'can_request_return' => array_sum($returnable) > 0,
                 'can_upload_payment_proof' => resolve(UploadPaymentProof::class)->canUpload($order),
                 'invoice_number' => $order->invoice_number,
                 'invoice_url' => $order->status !== OrderStatus::Cancelled
-                    ? URL::temporarySignedRoute('orders.invoice.signed', now()->addHours(2), ['order' => $order->number])
+                    ? URL::temporarySignedRoute('orders.invoice.signed', now()->addHours(2), ['order' => $order->public_id])
                     : null,
                 'is_cod' => OrderPaymentType::isCod($order),
                 'payment_proofs' => $proofs,
@@ -502,7 +517,7 @@ final class OrderController extends Controller
             'proof' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
             'sender_name' => ['nullable', 'string', 'max:120'],
             'sender_bank' => ['nullable', 'string', 'max:80'],
-            'transfer_amount' => ['nullable', 'integer', 'min:1'],
+            'transfer_amount' => ['nullable', 'integer', 'min:1', 'max:'.UploadPaymentProof::MAX_TRANSFER_AMOUNT],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -526,13 +541,19 @@ final class OrderController extends Controller
         return $this->show($request, $number)->setStatusCode(201);
     }
 
-    public function showProof(Request $request, string $number, OrderPaymentProof $proof): StreamedResponse
+    public function showProof(Request $request, string $number, int $proof): StreamedResponse
     {
+        // One query for the order's own proof: another order's proof and a
+        // missing one answer alike.
         $order = $this->ownedOrder($request, $number);
-        abort_unless((int) $proof->order_id === (int) $order->id, 404);
+        $file = OrderPaymentProof::query()
+            ->where('order_id', $order->id)
+            ->whereKey($proof)
+            ->first();
+        abort_unless($file instanceof OrderPaymentProof, 404);
 
-        return StorageDisk::streamPrivate($proof->disk, $proof->path, $proof->original_name, [
-            'Content-Type' => $proof->mime_type,
+        return StorageDisk::streamPrivate($file->disk, $file->path, $file->original_name, [
+            'Content-Type' => $file->mime_type,
         ]);
     }
 
@@ -543,9 +564,12 @@ final class OrderController extends Controller
     {
         $first = $order->items->first();
         $presenter = resolve(CustomerCatalogPresenter::class);
+        $paymentDriver ??= resolve(PaymentActions::class)->driverCode($order);
 
         return [
             'id' => $order->id,
+            // The code of the order's web links (account/orders/{public_id}).
+            'public_id' => $order->public_id,
             'number' => $order->number,
             'status' => $order->status->value,
             'payment_status' => $order->payment_status->value,
@@ -553,6 +577,8 @@ final class OrderController extends Controller
             'amount' => (int) $order->price_amount,
             'currency' => $order->currency_code,
             'created_at' => optional($order->created_at)?->toIso8601String(),
+            // Kept when staff archive a cancelled order, whose status then no longer says so.
+            'cancelled_at' => $order->cancelled_at?->toIso8601String(),
             'item_count' => (int) $order->items->sum('quantity'),
             'line_count' => $order->items->count(),
             'first_item' => $first ? [
@@ -561,8 +587,10 @@ final class OrderController extends Controller
                 'thumbnail' => $presenter->purchasableThumbnail($first->product),
             ] : null,
             'payment_method' => $order->paymentMethod?->title,
+            // As in the order tabs: cash on delivery is never "Belum bayar".
+            'is_cod' => OrderPaymentType::isCod($order, $paymentDriver),
             // The driver the order pays through, not its method's current one.
-            'payment_driver' => $paymentDriver ?? resolve(PaymentActions::class)->driverCode($order),
+            'payment_driver' => $paymentDriver,
         ];
     }
 
@@ -577,6 +605,7 @@ final class OrderController extends Controller
                 'name' => trim($address->first_name.' '.$address->last_name),
                 'phone' => $address->phone,
                 'street_address' => $address->street_address,
+                'street_address_plus' => $address->street_address_plus,
                 'area' => implode(', ', array_filter([$address->city, $address->state, $address->postal_code])),
             ];
         }
@@ -593,6 +622,7 @@ final class OrderController extends Controller
             'name' => trim(($stored['first_name'] ?? '').' '.($stored['last_name'] ?? '')),
             'phone' => $stored['phone_number'] ?? null,
             'street_address' => $stored['street_address'] ?? '',
+            'street_address_plus' => $stored['street_address_plus'] ?? null,
             'area' => AddressDestination::label($stored)
                 ?? implode(', ', array_filter([$stored['city'] ?? null, $stored['state'] ?? null, $stored['postal_code'] ?? null])),
         ];

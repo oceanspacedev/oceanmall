@@ -32,6 +32,7 @@ use App\Shipping\SelectedRate;
 use App\Shipping\ShippingCapabilities;
 use App\Shipping\ShippingQuoteContext;
 use App\Shipping\ShippingQuoteFailure;
+use App\Support\AppSalesChannel;
 use App\Support\CartChanged;
 use App\Support\CartOwner;
 use App\Support\CartPricing;
@@ -162,11 +163,14 @@ final class CheckoutController extends Controller
                 // with the `amount` the app reads also on picks stored before
                 // the website wrote it (split deliveries).
                 'shipping_option' => is_array($state['shipping_option'][0] ?? null)
-                    ? [...SelectedRate::priced($state['shipping_option'][0]), 'service_code' => SelectedRate::optionKeyOf($state['shipping_option'][0])]
+                    ? [...SelectedRate::forCustomer(SelectedRate::priced($state['shipping_option'][0])), 'service_code' => SelectedRate::optionKeyOf($state['shipping_option'][0])]
                     : null,
-                'shipping_rates' => $rates,
+                'shipping_rates' => array_map(SelectedRate::forCustomer(...), $rates),
                 'allocation' => $allocationPayload,
-                'shipping_rates_by_shipment' => $ratesByShipment === [] ? (object) [] : $ratesByShipment,
+                'shipping_rates_by_shipment' => $ratesByShipment === [] ? (object) [] : array_map(
+                    static fn (array $rows): array => array_map(SelectedRate::forCustomer(...), $rows),
+                    $ratesByShipment,
+                ),
                 'shipping_options_by_shipment' => $selectedByShipment === [] ? (object) [] : $selectedByShipment,
                 'shipping_capabilities' => $capabilities->toApi(),
                 'shipping_rates_hint' => $ratesFeedback['hint'],
@@ -281,7 +285,7 @@ final class CheckoutController extends Controller
         $shown = $request->input('checkout_revision');
 
         if ($shown !== null && $stored->version() !== $shown) {
-            return response()->json(['message' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')], 422);
+            return response()->json(['message' => __('Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.')], 422);
         }
 
         $address = $stored->shipping_address;
@@ -399,7 +403,7 @@ final class CheckoutController extends Controller
         $confirmed = isset($data['checkout_revision']) ? (string) $data['checkout_revision'] : null;
 
         if ($confirmed !== null && $stored->version() !== $confirmed) {
-            return response()->json(['message' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')], 422);
+            return response()->json(['message' => __('Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.')], 422);
         }
 
         $checkout = $stored->checkout();
@@ -476,6 +480,7 @@ final class CheckoutController extends Controller
         // with the order number, even if the payment step fails, so the app can
         // open the order and offer "retry payment" instead of a dead end.
         $this->checkoutState->forget($user);
+        AppSalesChannel::mark($order);
 
         try {
             $notificationType = ($selected['driver'] ?? 'manual') === 'manual'
@@ -699,13 +704,22 @@ final class CheckoutController extends Controller
         }
 
         if ($failure?->isQuota()) {
-            $retryAtWib = $failure->retryAfter?->copy()->setTimezone('Asia/Jakarta')->format('d M Y H:i') ?? '00:00';
+            $retryAtWib = $failure->retryAfter?->copy()->setTimezone('Asia/Jakarta')->translatedFormat('d M Y H:i') ?? '00:00';
 
             return [
                 'hint' => __('Batas cek ongkir harian toko ini sudah tercapai. Silakan coba lagi setelah :time WIB atau hubungi kami untuk menyelesaikan pesanan.', [
                     'time' => $retryAtWib,
                 ]),
                 'failure' => ['reason' => ShippingQuoteFailure::QUOTA, 'retry_at_wib' => $retryAtWib],
+            ];
+        }
+
+        // The store's own setup (a warehouse without its pin point): a retry
+        // cannot help, so the shopper is not told to try again.
+        if ($failure?->isSetup()) {
+            return [
+                'hint' => __('Ongkos kirim belum bisa dihitung karena pengaturan pengiriman toko belum lengkap. Silakan hubungi kami untuk menyelesaikan pesanan.'),
+                'failure' => ['reason' => ShippingQuoteFailure::SETUP, 'retry_at_wib' => null],
             ];
         }
 
@@ -767,7 +781,7 @@ final class CheckoutController extends Controller
     private function pickDelivery(Request $request, CartCheckout $stored, array $shippingOption, array $byShipment, AllocationPlan $plan): JsonResponse
     {
         if (! $stored->pickDelivery($shippingOption, $byShipment, $plan)) {
-            return response()->json(['message' => __('Checkout Anda berubah. Periksa lagi alamat dan opsi pengiriman.')], 422);
+            return response()->json(['message' => __('Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.')], 422);
         }
 
         return $this->show($request);

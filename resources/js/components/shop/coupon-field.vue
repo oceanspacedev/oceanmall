@@ -61,26 +61,25 @@ function removeCoupon(): void {
         <Alert
             v-if="appliedCode"
             :variant="couponHasNoDiscount ? 'warning' : 'success'"
-            class="flex items-center justify-between gap-3 px-3.5 py-2.5"
+            class="flex items-center justify-between gap-3 px-3 py-2"
         >
             <div class="flex min-w-0 items-center gap-2.5">
                 <Ticket
                     :class="[
-                        'size-4 shrink-0 translate-y-0',
+                        'size-4 shrink-0',
                         couponHasNoDiscount
-                            ? 'text-amber-600'
-                            : 'text-emerald-600',
+                            ? 'text-om-warning'
+                            : 'text-om-success',
                     ]"
                 />
                 <div class="min-w-0">
-                    <AlertTitle
-                        class="text-[13px] leading-snug font-semibold"
-                        >{{ appliedCode }}</AlertTitle
-                    >
-                    <AlertDescription class="text-[12px] leading-tight">
+                    <AlertTitle class="text-sm font-medium">{{
+                        appliedCode
+                    }}</AlertTitle>
+                    <AlertDescription class="text-xs">
                         {{
                             couponHasNoDiscount
-                                ? 'Kupon belum memenuhi syarat — hapus atau sesuaikan keranjang'
+                                ? 'Kupon belum memenuhi syarat. Hapus atau ubah isi keranjang.'
                                 : 'Kupon diterapkan'
                         }}
                     </AlertDescription>
@@ -89,8 +88,7 @@ function removeCoupon(): void {
             <Button
                 type="button"
                 variant="ghost"
-                size="sm"
-                class="h-7 shrink-0 px-2 text-xs font-medium text-destructive hover:bg-destructive/10 hover:text-destructive"
+                class="shrink-0 px-3 text-destructive hover:bg-om-sale-soft hover:text-destructive"
                 @click="removeCoupon"
             >
                 Hapus
@@ -98,22 +96,24 @@ function removeCoupon(): void {
         </Alert>
 
         <template v-else>
-            <form class="flex items-center gap-2" @submit.prevent="applyCoupon">
+            <form
+                class="flex flex-wrap items-center gap-2"
+                @submit.prevent="applyCoupon"
+            >
                 <Input
                     id="coupon-code"
                     v-model="form.code"
                     type="text"
                     name="code"
                     autocomplete="off"
-                    placeholder="Masukkan kode"
-                    class="h-[var(--om-control-height)] min-w-0 flex-1 text-[13px]"
+                    class="h-11 min-w-0 grow basis-28"
                     :aria-invalid="Boolean(codeError) || undefined"
                 />
                 <Button
                     type="submit"
                     variant="outline"
                     size="xl"
-                    class="shrink-0"
+                    class="shrink-0 px-4"
                     :disabled="form.processing || !form.code.trim()"
                 >
                     Terapkan

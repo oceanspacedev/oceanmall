@@ -53,11 +53,11 @@ export function ProductGrid({
   );
 }
 
-// Two cards per row, 12px from the screen edge. justify-between keeps a lone card in the last row
-// on the left, and the cards' 48.5% width leaves the 3% gutter.
+// Two cards per row, 16px from the screen edge like the sort bar above them. justify-between keeps
+// a lone card in the last row on the left, and the cards' 48.5% width leaves the 3% gutter.
 const COLUMN_STYLE: StyleProp<ViewStyle> = {
   justifyContent: 'space-between',
-  paddingHorizontal: 12,
+  paddingHorizontal: 16,
 };
 
 const renderProduct: ListRenderItem<Product> = ({ item }) => <ProductCard product={item} />;

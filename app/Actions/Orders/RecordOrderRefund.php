@@ -11,6 +11,9 @@ use App\Models\PaymentDispute;
 use App\Models\User;
 use App\Payment\Drivers\ConfirmFirstStripeDriver;
 use App\Payment\PaymentActions;
+use App\Support\CustomerMoney;
+use App\Support\OrderRefunds;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Core\Enum\OrderRefundStatus;
@@ -80,10 +83,7 @@ final class RecordOrderRefund
                 throw new RuntimeException('Pesanan belum dibayar sehingga tidak ada dana yang bisa direfund.');
             }
 
-            $alreadyRefunded = (int) OrderRefund::query()
-                ->where('order_id', $lockedOrder->id)
-                ->whereIn('status', [OrderRefundStatus::Refunded->value, OrderRefundStatus::Partial_Refund->value])
-                ->sum('amount');
+            $alreadyRefunded = OrderRefunds::of($lockedOrder);
 
             if ($dispute === null && ($alreadyRefunded + $amount) > (int) $lockedOrder->price_amount) {
                 throw new RuntimeException(sprintf(
@@ -92,6 +92,8 @@ final class RecordOrderRefund
                     shopper_money_format((int) $lockedOrder->price_amount, (string) $lockedOrder->currency_code),
                 ));
             }
+
+            self::refuseRepeated($lockedOrder, $reference, $returnRequestId, $dispute);
 
             $txReference = $reference ? trim($reference) : ('refund-'.$lockedOrder->number.'-'.now()->timestamp);
             $gatewayTx = null;
@@ -181,7 +183,8 @@ final class RecordOrderRefund
             ]);
             $refund->save();
 
-            if ($dispute === null || in_array($lockedOrder->payment_status, [PaymentStatus::Paid, PaymentStatus::PartiallyRefunded], true)) {
+            // The order keeps the payment it holds when only the extra money goes back.
+            if ($dispute === null) {
                 $newTotal = $alreadyRefunded + $amount;
                 $newPaymentStatus = $newTotal >= (int) $lockedOrder->price_amount
                     ? PaymentStatus::Refunded
@@ -213,12 +216,43 @@ final class RecordOrderRefund
                 OrderNotificationType::Refunded,
                 'refund:'.$refund->id,
                 array_filter([
-                    'amount' => shopper_money_format($amount, (string) $lockedOrder->currency_code),
+                    'amount' => CustomerMoney::format($amount, (string) $lockedOrder->currency_code),
                     'method' => self::METHOD_LABELS[$method] ?? null,
                 ]),
             );
 
             return $refund;
         });
+    }
+
+    /**
+     * One transfer is one refund: its reference entered again is a form sent
+     * twice, or the same payout in other parts, never more money. Only two
+     * different returns, or the order and an extra payment it is disputed
+     * for, may share a transfer: staff pay them out in one go and record
+     * each part.
+     *
+     * @throws RuntimeException
+     */
+    private static function refuseRepeated(Order $order, ?string $reference, ?int $returnRequestId, ?PaymentDispute $dispute): void
+    {
+        $key = ClaimBankTransfer::key((string) $reference);
+
+        if ($key === '') {
+            return;
+        }
+
+        $repeated = OrderRefund::query()
+            ->where('order_id', $order->id)
+            ->where('status', OrderRefundStatus::Refunded->value)
+            ->when($returnRequestId !== null, static fn (Builder $query): Builder => $query
+                ->where(static fn (Builder $query): Builder => $query->whereNull('return_request_id')->orWhere('return_request_id', $returnRequestId)))
+            ->where('payment_dispute_id', $dispute?->id)
+            ->pluck('reference')
+            ->contains(static fn (?string $recorded): bool => ClaimBankTransfer::key((string) $recorded) === $key);
+
+        if ($repeated) {
+            throw new RuntimeException(sprintf('Transfer dengan referensi %s sudah dicatat sebagai refund pesanan ini. Satu transfer dicatat satu kali.', trim((string) $reference)));
+        }
     }
 }

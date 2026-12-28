@@ -8,9 +8,9 @@ use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Models\OrderShipment;
 use App\Shipping\ShippingCapabilities;
 use App\Support\OrderPaymentType;
+use App\Support\OrderRefunds;
 use Filament\Notifications\Notification;
 use Shopper\Core\Enum\OrderStatus;
-use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShipmentStatus;
 use Shopper\Core\Events\Orders\OrderShipmentDelivered;
 use Shopper\Livewire\SlideOvers\ShipmentAddEvent as ShopperShipmentAddEvent;
@@ -48,7 +48,7 @@ final class ShipmentAddEvent extends ShopperShipmentAddEvent
 
             // Shopper's RecordShipmentEventAction marks Delivered -> Completed unconditionally.
             // Unpaid COD orders remain Processing until cash remittance is confirmed.
-            if (OrderPaymentType::isCod($order) && $order->payment_status !== PaymentStatus::Paid && $order->status === OrderStatus::Completed) {
+            if (OrderPaymentType::isCod($order) && ! OrderRefunds::holdsMoney($order) && $order->status === OrderStatus::Completed) {
                 $order->forceFill(['status' => OrderStatus::Processing])->save();
             }
 

@@ -20,7 +20,7 @@ final readonly class ResolveDisputeWithRefund
      * Books the dispute's refund and settles the dispute in one transaction.
      * Null when the dispute is no longer open: nothing is booked.
      *
-     * @param  int|null  $enteredAmount  staff-entered refund, used when the provider did not confirm the amount
+     * @param  int|null  $enteredAmount  staff-entered refund, used when the dispute names no amount in the order's currency
      */
     public function handle(PaymentDispute $dispute, User $actor, ?int $enteredAmount, string $reference, string $notes): ?OrderRefund
     {
@@ -31,7 +31,7 @@ final readonly class ResolveDisputeWithRefund
                 return null;
             }
 
-            $amount = $locked->verifiedAmount() ?? $enteredAmount ?? throw new RuntimeException('Nominal refund wajib diisi.');
+            $amount = $locked->refundAmount() ?? $enteredAmount ?? throw new RuntimeException('Nominal refund wajib diisi.');
 
             $refund = $this->recordOrderRefund->handle(
                 order: $locked->order,

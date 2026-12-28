@@ -21,17 +21,17 @@ import {
 const SLIDES = [
   {
     title: 'Temukan favoritmu',
-    body: 'Cari produk incaranmu atau lihat promo hari ini di Beranda.',
+    body: 'Cari produk incaranmu atau lihat promo hari ini di Beranda',
     image: require('@/assets/illustrations/png/intro-discover.png'),
   },
   {
     title: 'Cek total belanja',
-    body: 'Bandingkan ongkir, lalu pilih cara bayar yang sesuai untukmu.',
+    body: 'Bandingkan ongkir, lalu pilih cara bayar yang sesuai untukmu',
     image: require('@/assets/illustrations/png/intro-checkout.png'),
   },
   {
     title: 'Pantau pesananmu',
-    body: 'Cek status pembayaran dan lacak paketmu dari menu Akun.',
+    body: 'Cek status pembayaran dan lacak paketmu dari menu Akun',
     image: require('@/assets/illustrations/png/intro-delivery.png'),
   },
 ] as const;
@@ -104,8 +104,8 @@ export function Onboarding({ onFinish }: { onFinish: (next?: 'login') => void })
             accessibilityLabel="Lewati pengenalan"
             onPress={() => finish()}
             hitSlop={8}
-            className="min-h-12 justify-center active:opacity-60">
-            <Text className="text-[15px] font-medium text-muted-foreground">Lewati</Text>
+            className="min-h-11 justify-center active:opacity-60">
+            <Text className="font-medium text-sm text-muted-foreground">Lewati</Text>
           </Pressable>
         )}
       </View>
@@ -148,13 +148,13 @@ export function Onboarding({ onFinish }: { onFinish: (next?: 'login') => void })
                 role="heading"
                 aria-level={1}
                 textBreakStrategy="balanced"
-                className="text-center text-[27px] font-bold leading-[34px] text-om-navy"
+                className="text-center font-semibold text-2xl text-foreground"
                 style={{ marginTop: compact ? 12 : 24 }}>
                 {slide.title}
               </Text>
               <Text
                 textBreakStrategy="balanced"
-                className="max-w-[310px] text-center text-[16px] leading-6 text-muted-foreground"
+                className="max-w-[310px] text-center text-sm text-muted-foreground"
                 style={{ marginTop: compact ? 8 : 12 }}>
                 {slide.body}
               </Text>
@@ -162,7 +162,7 @@ export function Onboarding({ onFinish }: { onFinish: (next?: 'login') => void })
           ))}
         </ScrollView>
       </ScrollView>
-      <View className="w-full max-w-[480px] self-center px-6 pb-3 pt-2">
+      <View className="w-full max-w-[480px] self-center px-6 pb-4 pt-2">
         <View
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
@@ -177,23 +177,22 @@ export function Onboarding({ onFinish }: { onFinish: (next?: 'login') => void })
         <Button
           accessibilityLabel={action}
           accessibilityHint={`Halaman ${index + 1} dari ${SLIDES.length}`}
-          className="min-h-[52px] rounded-lg"
           onPress={() =>
             last
               ? finish()
               : scrollRef.current?.scrollTo({ x: width * (index + 1), animated: !reduceMotion })
           }>
-          <Text className="shrink text-center text-[16px] font-semibold">{action}</Text>
-          {!last && <Icon as={ArrowRight} size={20} accessible={false} />}
+          <Text className="shrink text-center">{action}</Text>
+          {!last && <Icon as={ArrowRight} size={16} accessible={false} />}
         </Button>
 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Sudah punya akun? Masuk"
           onPress={() => finish('login')}
-          className="mt-1 min-h-12 items-center justify-center active:opacity-60">
-          <Text className="text-center text-[14px] text-muted-foreground">
-            Sudah punya akun? <Text className="text-[14px] font-semibold text-om-navy">Masuk</Text>
+          className="mt-2 min-h-11 items-center justify-center active:opacity-60">
+          <Text className="text-center text-sm text-muted-foreground">
+            Sudah punya akun? <Text className="font-medium text-sm text-om-navy">Masuk</Text>
           </Text>
         </Pressable>
       </View>

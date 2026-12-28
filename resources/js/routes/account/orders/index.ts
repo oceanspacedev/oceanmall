@@ -8,7 +8,7 @@ import paymentProofs from './payment-proofs'
 * @see app/Http/Controllers/Account/OrderController.php:119
 * @route '/account/orders/{order}'
 */
-export const show = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+export const show = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: show.url(args, options),
     method: 'get',
 })
@@ -23,13 +23,13 @@ show.definition = {
 * @see app/Http/Controllers/Account/OrderController.php:119
 * @route '/account/orders/{order}'
 */
-show.url = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+show.url = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
     }
 
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { order: args.id }
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { order: args.public_id }
     }
 
     if (Array.isArray(args)) {
@@ -42,7 +42,7 @@ show.url = (args: { order: number | { id: number } } | [order: number | { id: nu
 
     const parsedArgs = {
         order: typeof args.order === 'object'
-        ? args.order.id
+        ? args.order.public_id
         : args.order,
     }
 
@@ -56,7 +56,7 @@ show.url = (args: { order: number | { id: number } } | [order: number | { id: nu
 * @see app/Http/Controllers/Account/OrderController.php:119
 * @route '/account/orders/{order}'
 */
-show.get = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+show.get = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: show.url(args, options),
     method: 'get',
 })
@@ -66,7 +66,7 @@ show.get = (args: { order: number | { id: number } } | [order: number | { id: nu
 * @see app/Http/Controllers/Account/OrderController.php:119
 * @route '/account/orders/{order}'
 */
-show.head = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+show.head = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: show.url(args, options),
     method: 'head',
 })
@@ -76,7 +76,7 @@ show.head = (args: { order: number | { id: number } } | [order: number | { id: n
 * @see app/Http/Controllers/Account/OrderController.php:119
 * @route '/account/orders/{order}'
 */
-const showForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+const showForm = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: show.url(args, options),
     method: 'get',
 })
@@ -86,7 +86,7 @@ const showForm = (args: { order: number | { id: number } } | [order: number | { 
 * @see app/Http/Controllers/Account/OrderController.php:119
 * @route '/account/orders/{order}'
 */
-showForm.get = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+showForm.get = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: show.url(args, options),
     method: 'get',
 })
@@ -96,7 +96,7 @@ showForm.get = (args: { order: number | { id: number } } | [order: number | { id
 * @see app/Http/Controllers/Account/OrderController.php:119
 * @route '/account/orders/{order}'
 */
-showForm.head = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+showForm.head = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: show.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'HEAD',
@@ -110,10 +110,10 @@ show.form = showForm
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::invoice
-* @see app/Http/Controllers/OrderInvoiceController.php:30
+* @see app/Http/Controllers/OrderInvoiceController.php:31
 * @route '/account/orders/{order}/invoice'
 */
-export const invoice = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+export const invoice = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: invoice.url(args, options),
     method: 'get',
 })
@@ -125,16 +125,16 @@ invoice.definition = {
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::invoice
-* @see app/Http/Controllers/OrderInvoiceController.php:30
+* @see app/Http/Controllers/OrderInvoiceController.php:31
 * @route '/account/orders/{order}/invoice'
 */
-invoice.url = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+invoice.url = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
     }
 
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { order: args.id }
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { order: args.public_id }
     }
 
     if (Array.isArray(args)) {
@@ -147,7 +147,7 @@ invoice.url = (args: { order: number | { id: number } } | [order: number | { id:
 
     const parsedArgs = {
         order: typeof args.order === 'object'
-        ? args.order.id
+        ? args.order.public_id
         : args.order,
     }
 
@@ -158,50 +158,50 @@ invoice.url = (args: { order: number | { id: number } } | [order: number | { id:
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::invoice
-* @see app/Http/Controllers/OrderInvoiceController.php:30
+* @see app/Http/Controllers/OrderInvoiceController.php:31
 * @route '/account/orders/{order}/invoice'
 */
-invoice.get = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+invoice.get = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: invoice.url(args, options),
     method: 'get',
 })
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::invoice
-* @see app/Http/Controllers/OrderInvoiceController.php:30
+* @see app/Http/Controllers/OrderInvoiceController.php:31
 * @route '/account/orders/{order}/invoice'
 */
-invoice.head = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+invoice.head = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: invoice.url(args, options),
     method: 'head',
 })
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::invoice
-* @see app/Http/Controllers/OrderInvoiceController.php:30
+* @see app/Http/Controllers/OrderInvoiceController.php:31
 * @route '/account/orders/{order}/invoice'
 */
-const invoiceForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+const invoiceForm = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: invoice.url(args, options),
     method: 'get',
 })
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::invoice
-* @see app/Http/Controllers/OrderInvoiceController.php:30
+* @see app/Http/Controllers/OrderInvoiceController.php:31
 * @route '/account/orders/{order}/invoice'
 */
-invoiceForm.get = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+invoiceForm.get = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: invoice.url(args, options),
     method: 'get',
 })
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::invoice
-* @see app/Http/Controllers/OrderInvoiceController.php:30
+* @see app/Http/Controllers/OrderInvoiceController.php:31
 * @route '/account/orders/{order}/invoice'
 */
-invoiceForm.head = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+invoiceForm.head = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: invoice.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'HEAD',
@@ -218,7 +218,7 @@ invoice.form = invoiceForm
 * @see app/Http/Controllers/Account/RetryOrderPaymentController.php:16
 * @route '/account/orders/{order}/retry-payment'
 */
-export const retryPayment = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const retryPayment = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: retryPayment.url(args, options),
     method: 'post',
 })
@@ -233,13 +233,13 @@ retryPayment.definition = {
 * @see app/Http/Controllers/Account/RetryOrderPaymentController.php:16
 * @route '/account/orders/{order}/retry-payment'
 */
-retryPayment.url = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+retryPayment.url = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
     }
 
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { order: args.id }
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { order: args.public_id }
     }
 
     if (Array.isArray(args)) {
@@ -252,7 +252,7 @@ retryPayment.url = (args: { order: number | { id: number } } | [order: number | 
 
     const parsedArgs = {
         order: typeof args.order === 'object'
-        ? args.order.id
+        ? args.order.public_id
         : args.order,
     }
 
@@ -266,7 +266,7 @@ retryPayment.url = (args: { order: number | { id: number } } | [order: number | 
 * @see app/Http/Controllers/Account/RetryOrderPaymentController.php:16
 * @route '/account/orders/{order}/retry-payment'
 */
-retryPayment.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+retryPayment.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: retryPayment.url(args, options),
     method: 'post',
 })
@@ -276,7 +276,7 @@ retryPayment.post = (args: { order: number | { id: number } } | [order: number |
 * @see app/Http/Controllers/Account/RetryOrderPaymentController.php:16
 * @route '/account/orders/{order}/retry-payment'
 */
-const retryPaymentForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+const retryPaymentForm = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: retryPayment.url(args, options),
     method: 'post',
 })
@@ -286,7 +286,7 @@ const retryPaymentForm = (args: { order: number | { id: number } } | [order: num
 * @see app/Http/Controllers/Account/RetryOrderPaymentController.php:16
 * @route '/account/orders/{order}/retry-payment'
 */
-retryPaymentForm.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+retryPaymentForm.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: retryPayment.url(args, options),
     method: 'post',
 })
@@ -298,7 +298,7 @@ retryPayment.form = retryPaymentForm
 * @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
 * @route '/account/orders/{order}/sync-payment'
 */
-export const syncPayment = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const syncPayment = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: syncPayment.url(args, options),
     method: 'post',
 })
@@ -313,13 +313,13 @@ syncPayment.definition = {
 * @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
 * @route '/account/orders/{order}/sync-payment'
 */
-syncPayment.url = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+syncPayment.url = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
     }
 
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { order: args.id }
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { order: args.public_id }
     }
 
     if (Array.isArray(args)) {
@@ -332,7 +332,7 @@ syncPayment.url = (args: { order: number | { id: number } } | [order: number | {
 
     const parsedArgs = {
         order: typeof args.order === 'object'
-        ? args.order.id
+        ? args.order.public_id
         : args.order,
     }
 
@@ -346,7 +346,7 @@ syncPayment.url = (args: { order: number | { id: number } } | [order: number | {
 * @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
 * @route '/account/orders/{order}/sync-payment'
 */
-syncPayment.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+syncPayment.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: syncPayment.url(args, options),
     method: 'post',
 })
@@ -356,7 +356,7 @@ syncPayment.post = (args: { order: number | { id: number } } | [order: number | 
 * @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
 * @route '/account/orders/{order}/sync-payment'
 */
-const syncPaymentForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+const syncPaymentForm = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: syncPayment.url(args, options),
     method: 'post',
 })
@@ -366,7 +366,7 @@ const syncPaymentForm = (args: { order: number | { id: number } } | [order: numb
 * @see app/Http/Controllers/Account/SyncOrderPaymentController.php:16
 * @route '/account/orders/{order}/sync-payment'
 */
-syncPaymentForm.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+syncPaymentForm.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: syncPayment.url(args, options),
     method: 'post',
 })
@@ -378,7 +378,7 @@ syncPayment.form = syncPaymentForm
 * @see app/Http/Controllers/Account/ConfirmOrderReceivedController.php:16
 * @route '/account/orders/{order}/confirm-received'
 */
-export const confirmReceived = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const confirmReceived = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: confirmReceived.url(args, options),
     method: 'post',
 })
@@ -393,13 +393,13 @@ confirmReceived.definition = {
 * @see app/Http/Controllers/Account/ConfirmOrderReceivedController.php:16
 * @route '/account/orders/{order}/confirm-received'
 */
-confirmReceived.url = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+confirmReceived.url = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
     }
 
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { order: args.id }
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { order: args.public_id }
     }
 
     if (Array.isArray(args)) {
@@ -412,7 +412,7 @@ confirmReceived.url = (args: { order: number | { id: number } } | [order: number
 
     const parsedArgs = {
         order: typeof args.order === 'object'
-        ? args.order.id
+        ? args.order.public_id
         : args.order,
     }
 
@@ -426,7 +426,7 @@ confirmReceived.url = (args: { order: number | { id: number } } | [order: number
 * @see app/Http/Controllers/Account/ConfirmOrderReceivedController.php:16
 * @route '/account/orders/{order}/confirm-received'
 */
-confirmReceived.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+confirmReceived.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: confirmReceived.url(args, options),
     method: 'post',
 })
@@ -436,7 +436,7 @@ confirmReceived.post = (args: { order: number | { id: number } } | [order: numbe
 * @see app/Http/Controllers/Account/ConfirmOrderReceivedController.php:16
 * @route '/account/orders/{order}/confirm-received'
 */
-const confirmReceivedForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+const confirmReceivedForm = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: confirmReceived.url(args, options),
     method: 'post',
 })
@@ -446,7 +446,7 @@ const confirmReceivedForm = (args: { order: number | { id: number } } | [order: 
 * @see app/Http/Controllers/Account/ConfirmOrderReceivedController.php:16
 * @route '/account/orders/{order}/confirm-received'
 */
-confirmReceivedForm.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+confirmReceivedForm.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: confirmReceived.url(args, options),
     method: 'post',
 })
@@ -458,7 +458,7 @@ confirmReceived.form = confirmReceivedForm
 * @see app/Http/Controllers/Account/OrderActionController.php:22
 * @route '/account/orders/{order}/cancel'
 */
-export const cancel = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const cancel = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: cancel.url(args, options),
     method: 'post',
 })
@@ -473,13 +473,13 @@ cancel.definition = {
 * @see app/Http/Controllers/Account/OrderActionController.php:22
 * @route '/account/orders/{order}/cancel'
 */
-cancel.url = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+cancel.url = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
     }
 
-    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
-        args = { order: args.id }
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { order: args.public_id }
     }
 
     if (Array.isArray(args)) {
@@ -492,7 +492,7 @@ cancel.url = (args: { order: number | { id: number } } | [order: number | { id: 
 
     const parsedArgs = {
         order: typeof args.order === 'object'
-        ? args.order.id
+        ? args.order.public_id
         : args.order,
     }
 
@@ -506,7 +506,7 @@ cancel.url = (args: { order: number | { id: number } } | [order: number | { id: 
 * @see app/Http/Controllers/Account/OrderActionController.php:22
 * @route '/account/orders/{order}/cancel'
 */
-cancel.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+cancel.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: cancel.url(args, options),
     method: 'post',
 })
@@ -516,7 +516,7 @@ cancel.post = (args: { order: number | { id: number } } | [order: number | { id:
 * @see app/Http/Controllers/Account/OrderActionController.php:22
 * @route '/account/orders/{order}/cancel'
 */
-const cancelForm = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+const cancelForm = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: cancel.url(args, options),
     method: 'post',
 })
@@ -526,7 +526,7 @@ const cancelForm = (args: { order: number | { id: number } } | [order: number | 
 * @see app/Http/Controllers/Account/OrderActionController.php:22
 * @route '/account/orders/{order}/cancel'
 */
-cancelForm.post = (args: { order: number | { id: number } } | [order: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+cancelForm.post = (args: { order: string | number | { public_id: string | number } } | [order: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: cancel.url(args, options),
     method: 'post',
 })

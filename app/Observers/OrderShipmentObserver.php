@@ -5,15 +5,25 @@ declare(strict_types=1);
 namespace App\Observers;
 
 use App\Actions\Shipping\DispatchShipmentFulfillment;
+use App\Actions\Stock\NoteStockStillOut;
+use App\Actions\Stock\ReturnWithdrawnParcelStock;
 use App\Models\OrderShipment;
+use App\Shipping\ParcelHandover;
 use App\Support\OrderPaymentType;
 use Illuminate\Support\Facades\DB;
-use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
 
 /**
  * A shipment created for an already-paid order (allocation override, lazy
- * EnsureOrderShipments) is handed to its provider straight away.
+ * EnsureOrderShipments) is handed to its provider straight away. Not one of a
+ * partly refunded order: what was refunded may be in it, so staff book it.
+ *
+ * A parcel cancelled before any courier collected it may give its units back
+ * (ReturnWithdrawnParcelStock): every driver, retry, webhook and tracking sync
+ * that cancels a parcel saves it here. A parcel of a cancelled order that a
+ * courier turns out to have is told to staff (NoteStockStillOut), also when
+ * its scan comes long after the cancel.
  */
 final class OrderShipmentObserver
 {
@@ -25,8 +35,7 @@ final class OrderShipmentObserver
 
         $order = $shipment->order;
         if (! $order instanceof Order
-            || ! OrderPaymentType::canFulfill($order)
-            || in_array($order->status, [OrderStatus::Cancelled, OrderStatus::Completed, OrderStatus::Archived], true)) {
+            || ! self::booksItself($order)) {
             return;
         }
 
@@ -40,8 +49,7 @@ final class OrderShipmentObserver
 
             $freshOrder = $fresh->order;
             if (! $freshOrder instanceof Order
-                || ! OrderPaymentType::canFulfill($freshOrder)
-                || in_array($freshOrder->status, [OrderStatus::Cancelled, OrderStatus::Completed, OrderStatus::Archived], true)) {
+                || ! self::booksItself($freshOrder)) {
                 return;
             }
 
@@ -51,5 +59,26 @@ final class OrderShipmentObserver
                 $dispatcher->dispatchOne($shipmentId);
             }
         });
+    }
+
+    public function updated(OrderShipment $shipment): void
+    {
+        if (! $shipment->wasChanged('status') || ParcelHandover::waitsForCourier($shipment)) {
+            return;
+        }
+
+        $shipmentId = (int) $shipment->id;
+        $orderId = (int) $shipment->order_id;
+
+        // In its own transaction, which takes the order row first, once
+        // whatever saved the parcel has committed.
+        DB::afterCommit(ParcelHandover::withdrawnBeforePickup($shipment)
+            ? static fn () => resolve(ReturnWithdrawnParcelStock::class)->handle($shipmentId)
+            : static fn () => resolve(NoteStockStillOut::class)->handle($orderId, $shipmentId));
+    }
+
+    private static function booksItself(Order $order): bool
+    {
+        return OrderPaymentType::canFulfill($order) && $order->payment_status !== PaymentStatus::PartiallyRefunded;
     }
 }

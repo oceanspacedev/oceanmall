@@ -15,7 +15,7 @@ final class SyncOrderPaymentController extends Controller
 {
     public function __invoke(Request $request, Order $order): RedirectResponse
     {
-        abort_unless($order->customer_id === auth()->id(), 403);
+        abort_unless($order->customer_id === auth()->id(), 404);
 
         $silent = $request->boolean('silent');
 
@@ -34,7 +34,7 @@ final class SyncOrderPaymentController extends Controller
         }
 
         return match ($result) {
-            'handled', 'already_paid' => back()->with('success', 'Pembayaran berhasil. Terima kasih!'),
+            'handled', 'already_paid' => back()->with('success', 'Pembayaran berhasil.'),
             'no_payment' => $silent
                 ? back()
                 : back()->withErrors([

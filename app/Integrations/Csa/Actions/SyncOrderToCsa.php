@@ -14,6 +14,7 @@ use App\Integrations\Csa\Support\CsaPayloadBuilder;
 use App\Integrations\Csa\Support\CsaSettings;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use Shopper\Core\Enum\OrderStatus;
@@ -59,17 +60,24 @@ final readonly class SyncOrderToCsa
         }
 
         try {
-            $order = $order->fresh() ?? $order;
             $resolvedApi = $apiType ?: $this->settings->apiType();
 
-            $record = CsaSyncRecord::query()->firstOrCreate(
-                ['order_id' => $order->id, 'document_kind' => CsaSyncRecord::KIND_SALE],
-                [
-                    'api_type' => $resolvedApi,
-                    'pos_reference' => (string) $order->number,
-                    'status' => CsaSyncRecord::STATUS_PENDING,
-                ],
-            );
+            // Lock the order row before reserving pos_reference so a concurrent
+            // order-number migration sees our CSA ownership (or we read its
+            // committed renumbered number) and ownership never splits.
+            [$order, $record] = DB::transaction(function () use ($order, $resolvedApi): array {
+                $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+                $record = CsaSyncRecord::query()->firstOrCreate(
+                    ['order_id' => $lockedOrder->id, 'document_kind' => CsaSyncRecord::KIND_SALE],
+                    [
+                        'api_type' => $resolvedApi,
+                        'pos_reference' => (string) $lockedOrder->number,
+                        'status' => CsaSyncRecord::STATUS_PENDING,
+                    ],
+                );
+
+                return [$lockedOrder, $record];
+            });
 
             // Already posted: never post the same ctrxnum_pos / ccustpo twice.
             if ($record->isSynced() || $record->isCancelled()) {
@@ -97,7 +105,7 @@ final readonly class SyncOrderToCsa
             ])->save();
 
             try {
-                $payload = $this->builder->buildAddPayload($order, $activeApi);
+                $payload = $this->builder->buildAddPayload($order, $activeApi, $record->pos_reference);
             } catch (InvalidArgumentException $e) {
                 $record->forceFill([
                     'status' => CsaSyncRecord::STATUS_FAILED,

@@ -94,7 +94,7 @@ final readonly class SyncReturnToCsa
             ])->save();
 
             try {
-                $payload = $this->builder->buildBjualReturn($order, $returnRequest);
+                $payload = $this->builder->buildBjualReturn($order, $returnRequest, $record->pos_reference);
             } catch (InvalidArgumentException $e) {
                 $record->forceFill([
                     'status' => CsaSyncRecord::STATUS_FAILED,

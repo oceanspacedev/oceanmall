@@ -8,7 +8,7 @@ import { ProductGridSkeleton } from '@/components/skeletons';
 import { BrandRefreshControl } from '@/components/brand-refresh-control';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, errorMessage, type Product } from '@/lib/api';
-import { useNetwork } from '@/lib/network';
+import { useNetwork, useReloadOnReconnect } from '@/lib/network';
 import { appendUnique, hasMorePages, withPage, type PageMeta } from '@/lib/paging';
 import { useRefresh } from '@/lib/use-refresh';
 import { cn } from '@/lib/utils';
@@ -21,15 +21,11 @@ import { useBottomPad } from '@/components/safe-area-view';
 function CatalogSkeleton() {
   return (
     <View>
-      <View className="h-[84px] border-b border-border bg-white px-4 pt-3">
-        <Skeleton className="h-3 w-20" />
-        <View className="mt-3 flex-row gap-2">
-          <Skeleton className="h-9 w-20 rounded-md" />
-          <Skeleton className="h-9 w-20 rounded-md" />
-          <Skeleton className="h-9 w-20 rounded-md" />
-        </View>
+      <View className="h-16 flex-row items-center justify-between border-b border-border bg-white px-4">
+        <Skeleton className="h-4 w-20" />
+        <Skeleton className="h-10 w-36 rounded-md" />
       </View>
-      <View className="px-3 pt-3">
+      <View className="px-4 pt-3">
         <ProductGridSkeleton count={6} />
       </View>
     </View>
@@ -112,16 +108,7 @@ export function CatalogList({
     void load();
   }, [load]);
 
-  // A failed first page is retried once the connection is back, so the screen does not keep
-  // showing "offline" over a working network.
-  const wasOffline = useRef(offline);
-  useEffect(() => {
-    const recovered = wasOffline.current && !offline;
-    wasOffline.current = offline;
-    if (recovered && error) {
-      retry();
-    }
-  }, [offline, error, retry]);
+  useReloadOnReconnect(error !== null, retry);
 
   async function loadMore(isRetry = false) {
     if (
@@ -165,7 +152,7 @@ export function CatalogList({
       {error && !hasProducts ? (
         <EmptyState
           tone="error"
-          title="Yah, ada yang salah"
+          title="Produk belum bisa dimuat"
           message={error}
           actionLabel="Coba lagi"
           onAction={retry}

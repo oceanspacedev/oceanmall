@@ -95,7 +95,7 @@ final readonly class CreateXenditInvoice
         $configured = config("xendit.{$key}");
 
         if (is_string($configured) && trim($configured) !== '') {
-            return str_replace('{order}', (string) $order->id, trim($configured));
+            return str_replace('{order}', (string) $order->public_id, trim($configured));
         }
 
         return Route::has('account.orders.show') ? route('account.orders.show', $order) : null;

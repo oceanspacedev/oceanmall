@@ -154,7 +154,7 @@ final class StoreWithoutKomerceModuleTest extends TestCase
 
         $order = Order::query()->sole();
         $this->assertSame(50000 + 15000, (int) $order->price_amount);
-        $this->get(route('shop.checkout.success', ['order' => $order->id]))
+        $this->get(route('shop.checkout.success', ['order' => $order]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('paymentAction.kind', 'none'));
 

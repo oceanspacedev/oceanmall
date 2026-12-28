@@ -3,6 +3,7 @@ import { Head, router, useForm, usePage } from '@inertiajs/vue3';
 import {
     Banknote,
     Check,
+    ChevronLeft,
     ChevronRight,
     CreditCard,
     Landmark,
@@ -28,6 +29,7 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { Separator } from '@/components/ui/separator';
 import { useShop } from '@/composables/useShop';
+import { courierDetail, courierTitle } from '@/lib/courier';
 import { formatMoney } from '@/lib/format';
 import { cart as cartRoute } from '@/routes/shop';
 import * as checkout from '@/routes/shop/checkout';
@@ -368,7 +370,16 @@ function rateSupportsCod(option: DeliveryOption | null | undefined): boolean {
     );
 }
 
+// What a courier can collect says something only while the store sells COD
+// at all: with no COD payment method the badge promised a choice the payment
+// step never offered.
+const storeOffersCod = computed(() => props.paymentOptions.some(isCodMethod));
+
 function rateCodStatus(option: DeliveryOption): boolean | null {
+    if (!storeOffersCod.value) {
+        return null;
+    }
+
     if (
         option.is_cod === false ||
         option.kiriminaja_cod === false ||
@@ -386,22 +397,6 @@ function rateCodStatus(option: DeliveryOption): boolean | null {
     }
 
     return null;
-}
-
-function formatCourierTitle(option: DeliveryOption): string {
-    const carrier =
-        option.carrier_name ||
-        (option.carrier_code ? option.carrier_code.toUpperCase() : '');
-
-    if (!carrier) {
-        return option.service_name;
-    }
-
-    if (option.service_name.toLowerCase().includes(carrier.toLowerCase())) {
-        return option.service_name;
-    }
-
-    return `${carrier} - ${option.service_name}`;
 }
 
 function selectDestination(result: DestinationResult): void {
@@ -902,19 +897,6 @@ const confirmationRegion = computed<string>(() => {
         .join(', ');
 });
 
-function confirmationCourier(
-    rate: CheckoutConfirmation['shipping'][number],
-): string {
-    const carrier = rate.carrier_name ?? '';
-    const service = rate.service_name ?? '';
-
-    if (!carrier || service.toLowerCase().includes(carrier.toLowerCase())) {
-        return service || carrier;
-    }
-
-    return service ? `${carrier} - ${service}` : carrier;
-}
-
 function placeOrder(): void {
     // The server refuses the order when it would charge another total, or
     // ship to a checkout another tab or the app changed since this page.
@@ -924,7 +906,7 @@ function placeOrder(): void {
             expected_total: total.value,
             checkout_revision: props.checkoutRevision,
         }))
-        .post(checkout.placeOrder.url(), { preserveScroll: true });
+        .post(checkout.placeOrder.url(), { preserveScroll: 'errors' });
 }
 
 function lineImage(line: Cart['lines'][number]): string | null {
@@ -976,15 +958,13 @@ const steps = [
         max-width-class="max-w-7xl"
     />
 
-    <Container class="py-8 sm:py-12">
-        <h1
-            class="hidden text-lg font-semibold tracking-tight text-foreground lg:block"
-        >
+    <Container class="pt-4 pb-8 lg:py-8">
+        <h1 class="hidden text-xl font-semibold text-foreground lg:block">
             Checkout
         </h1>
 
-        <nav class="mt-8 mb-10">
-            <ol class="flex items-center gap-2">
+        <nav aria-label="Langkah checkout" class="mb-6 lg:mt-6 lg:mb-8">
+            <ol class="flex flex-wrap items-center gap-2">
                 <li
                     v-for="(s, i) in steps"
                     :key="s.n"
@@ -994,12 +974,12 @@ const steps = [
                         type="button"
                         variant="ghost"
                         :disabled="s.n > maxStep"
-                        class="h-auto gap-2 px-0 text-sm font-medium"
+                        class="h-9 gap-2 px-0 text-sm font-medium hover:bg-transparent disabled:opacity-100"
                         :class="[
                             step === s.n
                                 ? 'text-primary hover:text-primary'
                                 : maxStep > s.n
-                                  ? 'text-green-600 hover:text-green-600'
+                                  ? 'text-foreground hover:text-primary'
                                   : 'text-muted-foreground',
                         ]"
                         @click="goToStep(s.n as 1 | 2 | 3)"
@@ -1012,11 +992,11 @@ const steps = [
                                       ? 'success'
                                       : 'secondary'
                             "
-                            class="size-7 shrink-0 justify-center rounded-full p-0 text-xs font-bold"
+                            class="size-6 shrink-0 justify-center rounded-full p-0 text-xs font-medium tabular-nums"
                         >
                             <Check
                                 v-if="step > s.n"
-                                class="size-3.5"
+                                class="size-4"
                                 aria-hidden="true"
                             />
                             <template v-else>{{ s.n }}</template>
@@ -1025,7 +1005,7 @@ const steps = [
                     </Button>
                     <ChevronRight
                         v-if="i < steps.length - 1"
-                        class="size-4 text-muted-foreground/50"
+                        class="size-4 text-muted-foreground"
                         aria-hidden="true"
                     />
                 </li>
@@ -1034,18 +1014,27 @@ const steps = [
 
         <div class="lg:grid lg:grid-cols-12 lg:gap-x-12">
             <div class="lg:col-span-7">
+                <!-- Above every step: a refused order can send the buyer back
+                     to the address or the courier. -->
+                <Alert
+                    v-for="message in checkoutErrors"
+                    :key="message"
+                    variant="destructive"
+                    class="mb-5"
+                >
+                    <AlertDescription>{{ message }}</AlertDescription>
+                </Alert>
+
                 <template v-if="step === 1">
-                    <div v-if="savedAddresses.length" class="mb-8">
-                        <h2
-                            class="text-base font-semibold tracking-tight text-foreground"
-                        >
+                    <div v-if="savedAddresses.length">
+                        <h2 class="text-base font-semibold text-foreground">
                             Alamat tersimpan
                         </h2>
-                        <p class="mt-1 text-[11px] text-muted-foreground">
+                        <p class="mt-1 text-sm text-muted-foreground">
                             {{
                                 shippingCapabilities.destinationSearch
-                                    ? 'Ketuk sekali untuk pakai lagi — kecamatan tersimpan ikut dipakai.'
-                                    : 'Ketuk sekali untuk langsung memakai alamat ini.'
+                                    ? 'Ketuk untuk memakai alamat ini, kecamatannya ikut dipakai'
+                                    : 'Ketuk untuk memakai alamat ini'
                             }}
                         </p>
                         <RadioGroup
@@ -1063,13 +1052,19 @@ const steps = [
                                     {{ address.last_name }}
                                 </p>
                                 <p class="mt-1 text-xs text-muted-foreground">
-                                    {{ address.street_address }},
-                                    {{ address.city }}
+                                    {{ address.street_address
+                                    }}<template
+                                        v-if="address.street_address_plus"
+                                        >,
+                                        {{
+                                            address.street_address_plus
+                                        }}</template
+                                    >, {{ address.city }}
                                     {{ address.postal_code }}
                                 </p>
                                 <p
                                     v-if="address.destination_label"
-                                    class="mt-1 text-[11px] text-emerald-700"
+                                    class="text-xs text-muted-foreground"
                                 >
                                     {{ address.destination_label }}
                                 </p>
@@ -1091,7 +1086,7 @@ const steps = [
                             type="button"
                             variant="link"
                             size="sm"
-                            class="mt-3 h-auto px-0 text-muted-foreground"
+                            class="mt-3 h-auto px-0 text-sm text-om-navy"
                             @click="clearAddress"
                         >
                             Pakai alamat lain
@@ -1104,9 +1099,7 @@ const steps = [
                         class="flex flex-col gap-5"
                         @submit.prevent="submitAddress"
                     >
-                        <h2
-                            class="text-base font-semibold tracking-tight text-foreground"
-                        >
+                        <h2 class="text-base font-semibold text-foreground">
                             Alamat pengiriman
                         </h2>
 
@@ -1115,7 +1108,6 @@ const steps = [
                                 id="first_name"
                                 v-model="addressForm.first_name"
                                 label="Nama depan"
-                                placeholder="Nama depan"
                                 :error="addressForm.errors.first_name"
                                 required
                             />
@@ -1123,7 +1115,6 @@ const steps = [
                                 id="last_name"
                                 v-model="addressForm.last_name"
                                 label="Nama belakang"
-                                placeholder="Nama belakang"
                                 :error="addressForm.errors.last_name"
                                 required
                             />
@@ -1133,7 +1124,7 @@ const steps = [
                             id="street_address"
                             v-model="addressForm.street_address"
                             label="Alamat"
-                            placeholder="Jl. contoh no. 1"
+                            placeholder="Contoh: Jl. Kesambi Raya No. 5"
                             :error="addressForm.errors.street_address"
                             required
                         />
@@ -1141,8 +1132,8 @@ const steps = [
                         <AuthTextField
                             id="street_address_plus"
                             v-model="addressForm.street_address_plus"
-                            label="Apartemen, blok, dll. (opsional)"
-                            placeholder="Blok / unit (opsional)"
+                            label="Detail alamat (opsional)"
+                            placeholder="Contoh: Blok C, lantai 2"
                         />
 
                         <AuthTextField
@@ -1165,15 +1156,13 @@ const steps = [
                                     v-if="
                                         shippingCapabilities.requiresDestination
                                     "
-                                    class="text-red-500"
+                                    class="text-om-sale-text"
                                     >*</span
                                 >
                             </Label>
-                            <p
-                                class="text-[11px] leading-snug text-muted-foreground"
-                            >
-                                Ketik nama kecamatan / kota, lalu pilih dari
-                                daftar supaya ongkir akurat.
+                            <p class="text-xs text-muted-foreground">
+                                Ketik nama kecamatan atau kota, lalu pilih dari
+                                daftar supaya ongkir akurat
                             </p>
                             <div class="relative">
                                 <Input
@@ -1181,7 +1170,7 @@ const steps = [
                                     v-model="destinationQuery"
                                     type="search"
                                     autocomplete="off"
-                                    class="h-[var(--om-control-height)] w-full pr-14 text-[13px] [&::-webkit-search-cancel-button]:hidden"
+                                    class="h-11 w-full pr-20 text-sm [&::-webkit-search-cancel-button]:hidden"
                                     placeholder="Contoh: Kedawung Cirebon"
                                     @focus="
                                         destinationQuery.trim().length >= 2 &&
@@ -1195,7 +1184,7 @@ const steps = [
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    class="absolute inset-y-0 right-2 h-auto px-2 text-xs text-muted-foreground"
+                                    class="absolute inset-y-0 right-1 my-auto h-9 px-3 text-om-navy"
                                     @click="clearDestination"
                                 >
                                     Ganti
@@ -1210,7 +1199,7 @@ const steps = [
                                             :key="result.id"
                                             type="button"
                                             variant="ghost"
-                                            class="h-auto w-full justify-start rounded-none px-3 py-2.5 text-left text-[13px] font-normal"
+                                            class="h-auto min-h-11 w-full justify-start rounded-none px-3 py-2 text-left text-sm font-normal whitespace-normal"
                                             @click="selectDestination(result)"
                                         >
                                             {{ result.label }}
@@ -1226,7 +1215,7 @@ const steps = [
                             </p>
                             <p
                                 v-else-if="destinationSearchError"
-                                class="text-xs text-red-600"
+                                class="text-xs text-om-sale-text"
                             >
                                 {{ destinationSearchError }}
                             </p>
@@ -1235,10 +1224,8 @@ const steps = [
                                 variant="success"
                                 class="py-2"
                             >
-                                <AlertDescription
-                                    class="text-[12px] text-current"
-                                >
-                                    ✓
+                                <Check aria-hidden="true" />
+                                <AlertDescription class="text-sm text-current">
                                     {{
                                         addressForm.destination_label ||
                                         destinationQuery
@@ -1249,34 +1236,35 @@ const steps = [
                                 v-else-if="
                                     shippingCapabilities.requiresDestination
                                 "
-                                class="text-xs text-amber-700"
+                                class="text-xs text-om-warning"
                             >
-                                Wajib pilih dari daftar pencarian (jangan ketik
-                                manual saja).
+                                Pilih kecamatan dari daftar hasil pencarian
                             </p>
                             <p
                                 v-if="addressForm.errors.destination_id"
-                                class="text-xs text-red-600"
+                                class="text-xs text-om-sale-text"
                             >
                                 {{ addressForm.errors.destination_id }}
                             </p>
                         </div>
 
-                        <div class="grid grid-cols-3 gap-4">
-                            <AuthTextField
-                                id="state"
-                                v-model="addressForm.state"
-                                label="Provinsi"
-                                :placeholder="
-                                    regionPlaceholder(
-                                        'state',
-                                        'Contoh: Jawa Barat',
-                                    )
-                                "
-                                :error="addressForm.errors.state"
-                                :readonly="regionLocked('state')"
-                                required
-                            />
+                        <div class="grid grid-cols-2 gap-4 sm:grid-cols-3">
+                            <div class="col-span-2 sm:col-span-1">
+                                <AuthTextField
+                                    id="state"
+                                    v-model="addressForm.state"
+                                    label="Provinsi"
+                                    :placeholder="
+                                        regionPlaceholder(
+                                            'state',
+                                            'Contoh: Jawa Barat',
+                                        )
+                                    "
+                                    :error="addressForm.errors.state"
+                                    :readonly="regionLocked('state')"
+                                    required
+                                />
+                            </div>
                             <AuthTextField
                                 id="city"
                                 v-model="addressForm.city"
@@ -1312,17 +1300,15 @@ const steps = [
                             class="flex flex-col gap-1.5"
                         >
                             <Label>Titik lokasi (opsional)</Label>
-                            <p
-                                class="text-[11px] leading-snug text-muted-foreground"
-                            >
-                                Bagikan lokasi Anda saat ini agar kurir lebih
-                                mudah menemukan alamat.
+                            <p class="text-xs text-muted-foreground">
+                                Bagikan lokasimu saat ini supaya kurir lebih
+                                mudah menemukan alamat
                             </p>
                             <div class="flex flex-wrap items-center gap-2">
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    size="sm"
+                                    class="h-auto min-h-9 max-w-full whitespace-normal"
                                     :disabled="locating"
                                     @click="useCurrentLocation"
                                 >
@@ -1335,14 +1321,19 @@ const steps = [
                                     }}
                                 </Button>
                                 <template v-if="addressForm.pin_point">
-                                    <span class="text-xs text-muted-foreground">
-                                        ✓ {{ addressForm.pin_point }}
+                                    <span
+                                        class="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums"
+                                    >
+                                        <Check
+                                            class="size-4 text-om-success"
+                                            aria-hidden="true"
+                                        />
+                                        {{ addressForm.pin_point }}
                                     </span>
                                     <Button
                                         type="button"
                                         variant="ghost"
-                                        size="sm"
-                                        class="h-auto px-2 text-xs text-muted-foreground"
+                                        class="px-3 text-muted-foreground"
                                         @click="clearLocation"
                                     >
                                         Hapus
@@ -1351,13 +1342,13 @@ const steps = [
                             </div>
                             <p
                                 v-if="locationError"
-                                class="text-xs text-amber-700"
+                                class="text-xs text-om-warning"
                             >
                                 {{ locationError }}
                             </p>
                             <p
                                 v-if="addressForm.errors.pin_point"
-                                class="text-xs text-red-600"
+                                class="text-xs text-om-sale-text"
                             >
                                 {{ addressForm.errors.pin_point }}
                             </p>
@@ -1367,6 +1358,7 @@ const steps = [
                             <Button
                                 type="submit"
                                 size="xl"
+                                class="w-full sm:w-auto"
                                 :disabled="
                                     addressForm.processing ||
                                     (shippingCapabilities.requiresDestination &&
@@ -1381,10 +1373,8 @@ const steps = [
 
                 <template v-else-if="step === 2">
                     <template v-if="isMultiPackage">
-                        <div class="flex flex-col gap-5">
-                            <h2
-                                class="text-base font-semibold tracking-tight text-foreground"
-                            >
+                        <div class="flex flex-col gap-4">
+                            <h2 class="text-base font-semibold text-foreground">
                                 Metode pengiriman
                             </h2>
 
@@ -1401,12 +1391,14 @@ const steps = [
                                     deliveryOptionsByShipment
                                 "
                                 :empty-hint="shippingRatesHint"
+                                :cod-offered="storeOffersCod"
                             />
 
                             <div class="flex">
                                 <Button
                                     type="button"
                                     size="xl"
+                                    class="w-full sm:w-auto"
                                     :disabled="!allPackagesSelected"
                                     @click="submitMultiShipping"
                                 >
@@ -1419,10 +1411,7 @@ const steps = [
                     <template v-else>
                         <div v-if="!deliveryOptions.length">
                             <Alert variant="warning">
-                                <ShoppingBag
-                                    class="size-5"
-                                    aria-hidden="true"
-                                />
+                                <ShoppingBag aria-hidden="true" />
                                 <AlertDescription class="text-sm text-current">
                                     {{
                                         shippingRatesHint ||
@@ -1434,32 +1423,31 @@ const steps = [
                                 type="button"
                                 variant="link"
                                 size="sm"
-                                class="mt-4 h-auto px-0 text-muted-foreground"
+                                class="mt-4 h-auto gap-1 px-0 text-sm text-om-navy"
                                 @click="goToStep(1)"
                             >
-                                ← Kembali ke alamat
+                                <ChevronLeft aria-hidden="true" />
+                                Kembali ke alamat
                             </Button>
                         </div>
 
                         <form
                             v-else
-                            class="flex flex-col gap-5"
+                            class="flex flex-col gap-4"
                             @submit.prevent="submitShipping"
                         >
-                            <h2
-                                class="text-base font-semibold tracking-tight text-foreground"
-                            >
+                            <h2 class="text-base font-semibold text-foreground">
                                 Metode pengiriman
                             </h2>
                             <p
                                 v-if="shippingForm.errors.service_code"
-                                class="text-xs text-red-600"
+                                class="text-xs text-om-sale-text"
                             >
                                 {{ shippingForm.errors.service_code }}
                             </p>
                             <p
                                 v-if="pageErrors.rates"
-                                class="text-xs text-red-600"
+                                class="text-xs text-om-sale-text"
                             >
                                 {{ pageErrors.rates }}
                             </p>
@@ -1471,93 +1459,88 @@ const steps = [
                                 <label
                                     v-for="option in deliveryOptions"
                                     :key="option.service_code"
-                                    class="flex cursor-pointer items-center justify-between rounded-md border p-3 hover:bg-muted/50"
+                                    class="flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/50 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
                                     :class="
                                         selectedShippingServiceValue ===
                                         String(option.service_code)
-                                            ? 'border-primary bg-primary/5'
+                                            ? 'border-primary bg-om-navy-soft hover:bg-om-navy-soft'
                                             : 'border-border'
                                     "
                                 >
-                                    <div class="flex items-center gap-3">
-                                        <input
-                                            type="radio"
-                                            class="sr-only"
-                                            v-model="
-                                                selectedShippingServiceValue
-                                            "
-                                            :value="String(option.service_code)"
+                                    <input
+                                        type="radio"
+                                        class="sr-only"
+                                        v-model="selectedShippingServiceValue"
+                                        :value="String(option.service_code)"
+                                    />
+                                    <div
+                                        class="flex h-10 w-16 shrink-0 items-center justify-center rounded-md border border-border bg-white p-1"
+                                    >
+                                        <img
+                                            v-if="option.carrier_logo"
+                                            :src="option.carrier_logo"
+                                            :alt="option.carrier_name ?? ''"
+                                            class="max-h-full max-w-full object-contain"
+                                            loading="lazy"
                                         />
+                                        <Truck
+                                            v-else
+                                            class="size-5 text-muted-foreground"
+                                        />
+                                    </div>
+                                    <div
+                                        class="flex min-w-0 flex-1 flex-col gap-1"
+                                    >
                                         <div
-                                            class="flex h-10 w-16 shrink-0 items-center justify-center rounded-md border border-border/60 bg-white p-1.5 shadow-2xs"
+                                            class="flex flex-wrap items-baseline justify-between gap-x-3"
                                         >
-                                            <img
-                                                v-if="option.carrier_logo"
-                                                :src="option.carrier_logo"
-                                                :alt="option.carrier_name ?? ''"
-                                                class="max-h-full max-w-full object-contain"
-                                                loading="lazy"
-                                            />
-                                            <Truck
-                                                v-else
-                                                class="size-5 text-muted-foreground"
-                                            />
+                                            <span
+                                                class="min-w-0 text-sm font-medium break-words text-foreground"
+                                                >{{
+                                                    courierTitle(option)
+                                                }}</span
+                                            >
+                                            <span
+                                                class="shrink-0 text-sm font-semibold text-foreground tabular-nums"
+                                                >{{
+                                                    formatMoney(
+                                                        option.amount,
+                                                        option.currency,
+                                                    )
+                                                }}</span
+                                            >
                                         </div>
-                                        <div class="flex flex-col">
-                                            <div
-                                                class="flex flex-wrap items-center gap-1.5"
-                                            >
-                                                <span
-                                                    class="text-sm font-medium text-foreground"
-                                                    >{{
-                                                        formatCourierTitle(
-                                                            option,
-                                                        )
-                                                    }}</span
-                                                >
-                                                <Badge
-                                                    v-if="
-                                                        rateCodStatus(
-                                                            option,
-                                                        ) === true
-                                                    "
-                                                    variant="secondary"
-                                                    class="text-[10px]"
-                                                >
-                                                    Bisa COD
-                                                </Badge>
-                                                <Badge
-                                                    v-else-if="
-                                                        rateCodStatus(
-                                                            option,
-                                                        ) === false
-                                                    "
-                                                    variant="outline"
-                                                    class="text-[10px] text-muted-foreground"
-                                                >
-                                                    Tidak bisa COD
-                                                </Badge>
-                                            </div>
+                                        <div
+                                            class="flex min-h-5 items-center justify-between gap-3"
+                                        >
                                             <span
-                                                v-if="option.description"
-                                                class="text-xs font-normal text-muted-foreground"
-                                                >{{ option.description }}</span
+                                                class="min-w-0 text-xs break-words text-muted-foreground"
+                                                >{{
+                                                    courierDetail(option)
+                                                }}</span
                                             >
-                                            <span
-                                                v-if="option.estimated_days"
-                                                class="text-[11px] text-muted-foreground/80"
-                                                >Estimasi:
-                                                {{ option.estimated_days }}
-                                                hari</span
+                                            <Badge
+                                                v-if="
+                                                    rateCodStatus(option) ===
+                                                    true
+                                                "
+                                                variant="secondary"
+                                                class="shrink-0"
                                             >
+                                                Bisa COD
+                                            </Badge>
+                                            <Badge
+                                                v-else-if="
+                                                    rateCodStatus(option) ===
+                                                    false
+                                                "
+                                                variant="outline"
+                                                class="shrink-0 text-muted-foreground"
+                                            >
+                                                Tidak bisa COD
+                                            </Badge>
                                         </div>
                                     </div>
-                                    <span class="text-sm font-semibold">{{
-                                        formatMoney(
-                                            option.amount,
-                                            option.currency,
-                                        )
-                                    }}</span>
                                 </label>
                             </RadioGroup>
 
@@ -1565,6 +1548,7 @@ const steps = [
                                 <Button
                                     type="submit"
                                     size="xl"
+                                    class="w-full sm:w-auto"
                                     :disabled="
                                         !shippingForm.service_code ||
                                         shippingForm.processing
@@ -1578,10 +1562,8 @@ const steps = [
                 </template>
 
                 <template v-else>
-                    <div class="flex flex-col gap-5">
-                        <h2
-                            class="text-[16px] font-semibold tracking-tight text-foreground"
-                        >
+                    <div class="flex flex-col gap-4">
+                        <h2 class="text-base font-semibold text-foreground">
                             Metode pembayaran
                         </h2>
 
@@ -1591,14 +1573,6 @@ const steps = [
                         >
                             {{ paymentForm.errors.payment_method_id }}
                         </p>
-
-                        <Alert
-                            v-for="message in checkoutErrors"
-                            :key="message"
-                            variant="destructive"
-                        >
-                            <AlertDescription>{{ message }}</AlertDescription>
-                        </Alert>
 
                         <p
                             v-if="!paymentOptions.length"
@@ -1620,17 +1594,19 @@ const steps = [
                                     :disabled="
                                         Boolean(paymentDisabledReason(method))
                                     "
-                                    class="items-center rounded-lg px-4 py-3 has-[[data-state=checked]]:border-[var(--om-navy)] has-[[data-state=checked]]:bg-[var(--om-navy)]/[0.04]"
+                                    class="items-center"
                                 >
-                                    <div class="flex items-center gap-3">
+                                    <div
+                                        class="flex flex-wrap items-center gap-3"
+                                    >
                                         <div
-                                            class="flex h-9 w-12 shrink-0 items-center justify-center rounded-md border border-border bg-white p-1.5"
+                                            class="flex h-10 w-16 shrink-0 items-center justify-center rounded-md border border-border bg-white p-1"
                                         >
                                             <img
                                                 v-if="method.logo"
                                                 :src="method.logo!"
                                                 :alt="method.title"
-                                                class="max-h-6 max-w-full object-contain"
+                                                class="max-h-full max-w-full object-contain"
                                             />
                                             <component
                                                 :is="
@@ -1639,13 +1615,13 @@ const steps = [
                                                     )
                                                 "
                                                 v-else
-                                                class="size-4 stroke-[1.5] text-muted-foreground"
+                                                class="size-4 text-muted-foreground"
                                                 aria-hidden="true"
                                             />
                                         </div>
-                                        <div class="min-w-0 flex-1">
+                                        <div class="min-w-0 grow basis-28">
                                             <span
-                                                class="block text-[14px] font-medium text-foreground"
+                                                class="block text-sm font-medium text-foreground"
                                                 >{{ method.title }}</span
                                             >
                                             <p
@@ -1654,7 +1630,7 @@ const steps = [
                                                         method,
                                                     )
                                                 "
-                                                class="mt-0.5 text-[12px] text-destructive"
+                                                class="mt-1 text-xs text-destructive"
                                             >
                                                 {{
                                                     paymentDisabledReason(
@@ -1668,7 +1644,7 @@ const steps = [
                                                         method,
                                                     )
                                                 "
-                                                class="mt-0.5 text-[12px] text-muted-foreground"
+                                                class="mt-1 text-xs text-muted-foreground"
                                             >
                                                 {{
                                                     paymentMethodSubtitle(
@@ -1684,14 +1660,14 @@ const steps = [
                             <section
                                 v-if="confirmation"
                                 aria-label="Periksa pengiriman"
-                                class="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 p-4 text-[13px]"
+                                class="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 text-sm"
                             >
                                 <div class="flex flex-col gap-1">
                                     <div
-                                        class="flex items-center justify-between gap-4"
+                                        class="flex flex-wrap items-center justify-between gap-x-4"
                                     >
                                         <h3
-                                            class="text-sm font-semibold text-foreground"
+                                            class="text-sm font-medium text-foreground"
                                         >
                                             Dikirim ke
                                         </h3>
@@ -1699,17 +1675,17 @@ const steps = [
                                             type="button"
                                             variant="link"
                                             size="sm"
-                                            class="h-auto px-0 text-[12px] font-medium text-[var(--om-navy)]"
+                                            class="h-auto px-0 text-sm font-medium text-om-navy"
                                             @click="goToStep(1)"
                                         >
                                             Ubah alamat
                                         </Button>
                                     </div>
-                                    <p class="font-medium text-foreground">
+                                    <p class="text-foreground">
                                         {{ confirmation.receiver }}
                                         <span
                                             v-if="confirmation.phone_number"
-                                            class="font-normal text-muted-foreground"
+                                            class="text-muted-foreground tabular-nums"
                                             >·
                                             {{
                                                 confirmation.phone_number
@@ -1736,16 +1712,14 @@ const steps = [
                                     </p>
                                 </div>
 
-                                <div
-                                    class="border-t border-dashed border-input"
-                                />
+                                <div class="border-t border-border" />
 
                                 <div class="flex flex-col gap-1">
                                     <div
-                                        class="flex items-center justify-between gap-4"
+                                        class="flex flex-wrap items-center justify-between gap-x-4"
                                     >
                                         <h3
-                                            class="text-sm font-semibold text-foreground"
+                                            class="text-sm font-medium text-foreground"
                                         >
                                             Kurir
                                         </h3>
@@ -1753,7 +1727,7 @@ const steps = [
                                             type="button"
                                             variant="link"
                                             size="sm"
-                                            class="h-auto px-0 text-[12px] font-medium text-[var(--om-navy)]"
+                                            class="h-auto px-0 text-sm font-medium text-om-navy"
                                             @click="goToStep(2)"
                                         >
                                             Ubah kurir
@@ -1764,15 +1738,11 @@ const steps = [
                                             rate, index
                                         ) in confirmation.shipping"
                                         :key="index"
-                                        class="flex items-center justify-between gap-4"
+                                        class="flex flex-wrap items-center justify-between gap-x-4"
                                     >
                                         <span
-                                            class="inline-flex items-center gap-2 text-foreground"
+                                            class="min-w-0 grow basis-28 text-foreground"
                                         >
-                                            <Truck
-                                                class="size-4 shrink-0 text-muted-foreground"
-                                                aria-hidden="true"
-                                            />
                                             <span
                                                 ><template
                                                     v-if="
@@ -1781,13 +1751,11 @@ const steps = [
                                                     "
                                                     >Paket
                                                     {{ index + 1 }}: </template
-                                                >{{
-                                                    confirmationCourier(rate)
-                                                }}</span
+                                                >{{ courierTitle(rate) }}</span
                                             >
                                         </span>
                                         <span
-                                            class="font-medium text-foreground tabular-nums"
+                                            class="shrink-0 text-foreground tabular-nums"
                                             >{{
                                                 rate.amount > 0
                                                     ? formatMoney(
@@ -1807,7 +1775,7 @@ const steps = [
                             >
                                 <div class="flex items-center gap-3">
                                     <h3
-                                        class="text-[13px] font-medium text-muted-foreground"
+                                        class="text-sm font-medium text-muted-foreground"
                                     >
                                         Detail kartu
                                     </h3>
@@ -1833,10 +1801,10 @@ const steps = [
 
                             <template v-if="canPlaceOrder">
                                 <div
-                                    class="flex flex-col gap-3 border-t border-dashed border-input pt-4"
+                                    class="om-receipt-total flex flex-col gap-3"
                                 >
                                     <div
-                                        class="flex items-center justify-between gap-4"
+                                        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3"
                                     >
                                         <div class="flex flex-col">
                                             <span
@@ -1844,7 +1812,7 @@ const steps = [
                                                 >Total {{ totalTaxLabel }}</span
                                             >
                                             <span
-                                                class="text-[20px] font-semibold text-[var(--om-navy)] tabular-nums"
+                                                class="text-xl font-semibold text-om-navy tabular-nums"
                                                 >{{
                                                     formatMoney(total, currency)
                                                 }}</span
@@ -1853,7 +1821,7 @@ const steps = [
                                         <Button
                                             type="button"
                                             size="xl"
-                                            class="h-11 rounded-lg px-6"
+                                            class="px-6"
                                             :disabled="paymentForm.processing"
                                             @click="placeOrder"
                                         >
@@ -1867,10 +1835,10 @@ const steps = [
                                         </Button>
                                     </div>
                                     <p
-                                        class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+                                        class="inline-flex items-center gap-2 text-xs text-muted-foreground"
                                     >
                                         <ShieldCheck
-                                            class="size-3.5 stroke-[1.5]"
+                                            class="size-4"
                                             aria-hidden="true"
                                         />
                                         Transaksi aman dan terenkripsi
@@ -1896,30 +1864,26 @@ const steps = [
                 </template>
             </div>
 
-            <div class="mt-8 lg:col-span-5 lg:mt-0">
-                <Card
-                    class="gap-0 rounded-md border-border bg-card py-0 text-card-foreground shadow-none lg:sticky lg:top-6"
-                >
-                    <CardHeader class="gap-1 p-6 pb-0">
-                        <CardTitle
-                            class="text-base font-semibold tracking-tight"
-                        >
+            <div class="mt-6 lg:col-span-5 lg:mt-0">
+                <Card class="gap-4 p-4 shadow-none sm:p-5 lg:sticky lg:top-6">
+                    <CardHeader class="p-0">
+                        <CardTitle class="text-base font-semibold">
                             Ringkasan pesanan
                         </CardTitle>
                     </CardHeader>
-                    <CardContent class="p-6">
+                    <CardContent class="flex flex-col gap-4 p-0">
                         <ul
                             v-if="cart"
                             role="list"
-                            class="mt-4 divide-y divide-border"
+                            class="divide-y divide-border"
                         >
                             <li
                                 v-for="line in cart.lines"
                                 :key="line.id"
-                                class="flex gap-3 py-3"
+                                class="flex flex-wrap gap-3 py-3 first:pt-0"
                             >
                                 <div
-                                    class="size-14 shrink-0 overflow-hidden rounded-md bg-muted"
+                                    class="size-12 shrink-0 overflow-hidden rounded-md bg-muted"
                                 >
                                     <img
                                         v-if="lineImage(line)"
@@ -1928,133 +1892,126 @@ const steps = [
                                         class="size-full object-cover"
                                     />
                                 </div>
-                                <div class="flex flex-1 justify-between">
-                                    <div>
-                                        <p
-                                            class="text-sm font-medium text-foreground"
-                                        >
-                                            {{ lineName(line) }}
-                                        </p>
-                                        <p
-                                            class="text-xs text-muted-foreground"
-                                        >
-                                            Jml: {{ line.quantity }}
-                                        </p>
-                                    </div>
+                                <div
+                                    class="flex min-w-0 grow basis-24 flex-col gap-1"
+                                >
                                     <p
-                                        class="text-sm font-medium text-foreground"
+                                        class="text-sm font-medium break-words text-foreground"
                                     >
+                                        {{ lineName(line) }}
+                                    </p>
+                                    <p
+                                        class="text-xs text-muted-foreground tabular-nums"
+                                    >
+                                        {{ line.quantity }} ×
                                         {{
                                             formatMoney(
-                                                line.unit_price_amount *
-                                                    line.quantity,
+                                                line.unit_price_amount,
                                                 currency,
                                             )
                                         }}
                                     </p>
                                 </div>
+                                <p
+                                    class="shrink-0 text-sm font-semibold whitespace-nowrap text-foreground tabular-nums"
+                                >
+                                    {{
+                                        formatMoney(
+                                            line.unit_price_amount *
+                                                line.quantity,
+                                            currency,
+                                        )
+                                    }}
+                                </p>
                             </li>
                         </ul>
 
-                        <Separator class="mt-4" />
+                        <div class="border-t border-border pt-4">
+                            <CouponField
+                                :cart-id="cart.id"
+                                :coupon-code="couponCode"
+                                :discount-total="cartContext?.discountTotal"
+                            />
+                        </div>
 
-                        <div
-                            class="mt-4 flex flex-col gap-3 text-sm text-muted-foreground"
+                        <dl
+                            class="flex flex-col gap-2 text-sm [&_dd]:ml-auto [&_dt]:grow [&_dt]:basis-[min-content]"
                         >
-                            <div class="border-b border-border pb-3">
-                                <CouponField
-                                    :cart-id="cart.id"
-                                    :coupon-code="couponCode"
-                                    :discount-total="cartContext?.discountTotal"
-                                />
+                            <div class="flex flex-wrap justify-between gap-x-4">
+                                <dt class="text-muted-foreground">Pajak</dt>
+                                <dd class="text-foreground tabular-nums">
+                                    {{
+                                        formatMoney(
+                                            cartContext?.taxTotal ?? 0,
+                                            currency,
+                                        )
+                                    }}
+                                </dd>
                             </div>
 
-                            <dl class="flex flex-col gap-3">
-                                <div
-                                    class="flex items-center justify-between border-b border-border pb-3"
+                            <div class="flex flex-wrap justify-between gap-x-4">
+                                <dt class="text-muted-foreground">Ongkir</dt>
+                                <dd
+                                    class="text-right text-foreground tabular-nums"
                                 >
-                                    <dt>Pajak</dt>
-                                    <dd class="text-base text-foreground">
-                                        {{
-                                            formatMoney(
-                                                cartContext?.taxTotal ?? 0,
-                                                currency,
-                                            )
-                                        }}
-                                    </dd>
-                                </div>
-
-                                <div
-                                    class="flex items-center justify-between border-b border-border pb-3"
-                                >
-                                    <dt>Ongkir</dt>
-                                    <dd class="text-base text-foreground">
-                                        <template
-                                            v-if="
-                                                isMultiPackage &&
-                                                allPackagesSelected
-                                            "
-                                            >{{
-                                                multiShippingTotal > 0
-                                                    ? formatMoney(
-                                                          multiShippingTotal,
-                                                          multiShippingCurrency,
-                                                      )
-                                                    : 'Gratis'
-                                            }}</template
-                                        >
-                                        <template
-                                            v-else-if="selectedDelivery"
-                                            >{{
-                                                selectedDelivery.amount > 0
-                                                    ? formatMoney(
-                                                          selectedDelivery.amount,
-                                                          selectedDelivery.currency,
-                                                      )
-                                                    : 'Gratis'
-                                            }}</template
-                                        >
-                                        <template v-else
-                                            >Dihitung di langkah
-                                            berikutnya</template
-                                        >
-                                    </dd>
-                                </div>
-
-                                <div
-                                    v-if="
-                                        cartContext &&
-                                        cartContext.discountTotal > 0
-                                    "
-                                    class="flex items-center justify-between border-b border-border pb-3"
-                                >
-                                    <dt>Diskon</dt>
-                                    <dd class="text-emerald-600">
-                                        −{{
-                                            formatMoney(
-                                                cartContext.discountTotal,
-                                                currency,
-                                            )
-                                        }}
-                                    </dd>
-                                </div>
-
-                                <div
-                                    class="flex items-center justify-between pt-1"
-                                >
-                                    <dt
-                                        class="text-base font-semibold text-foreground"
+                                    <template
+                                        v-if="
+                                            isMultiPackage &&
+                                            allPackagesSelected
+                                        "
+                                        >{{
+                                            multiShippingTotal > 0
+                                                ? formatMoney(
+                                                      multiShippingTotal,
+                                                      multiShippingCurrency,
+                                                  )
+                                                : 'Gratis'
+                                        }}</template
                                     >
-                                        Total {{ totalTaxLabel }}
-                                    </dt>
-                                    <dd
-                                        class="text-base font-semibold text-foreground"
+                                    <template v-else-if="selectedDelivery">{{
+                                        selectedDelivery.amount > 0
+                                            ? formatMoney(
+                                                  selectedDelivery.amount,
+                                                  selectedDelivery.currency,
+                                              )
+                                            : 'Gratis'
+                                    }}</template>
+                                    <span v-else class="text-muted-foreground"
+                                        >Dihitung di langkah berikutnya</span
                                     >
-                                        {{ formatMoney(total, currency) }}
-                                    </dd>
-                                </div>
-                            </dl>
-                        </div>
+                                </dd>
+                            </div>
+
+                            <div
+                                v-if="
+                                    cartContext && cartContext.discountTotal > 0
+                                "
+                                class="flex flex-wrap justify-between gap-x-4"
+                            >
+                                <dt class="text-muted-foreground">Diskon</dt>
+                                <dd class="text-om-success tabular-nums">
+                                    −{{
+                                        formatMoney(
+                                            cartContext.discountTotal,
+                                            currency,
+                                        )
+                                    }}
+                                </dd>
+                            </div>
+
+                            <div
+                                class="om-receipt-total mt-2 flex flex-wrap items-baseline justify-between gap-x-4"
+                            >
+                                <dt class="font-medium text-foreground">
+                                    Total {{ totalTaxLabel }}
+                                </dt>
+                                <dd
+                                    class="text-base font-semibold text-foreground tabular-nums"
+                                >
+                                    {{ formatMoney(total, currency) }}
+                                </dd>
+                            </div>
+                        </dl>
                     </CardContent>
                 </Card>
             </div>

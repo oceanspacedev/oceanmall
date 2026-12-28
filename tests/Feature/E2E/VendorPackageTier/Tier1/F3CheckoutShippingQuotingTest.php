@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\E2E\VendorPackageTier\Tier1;
 
+use App\Models\CartCheckout;
 use App\Shipping\InventoryOrigins;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -89,7 +90,7 @@ final class F3CheckoutShippingQuotingTest extends VendorPackageTierTestCase
         Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/tariff/api/v1/calculate'));
     }
 
-    public function test_komship_tier_prefers_delivery_tariff_over_cost_and_exposes_cod_and_cashback(): void
+    public function test_komship_tier_prefers_delivery_tariff_over_cost_and_keeps_the_cashback_from_the_shopper(): void
     {
         $this->applyTier('komship');
         $product = $this->fixtures->createStockedProduct();
@@ -106,7 +107,7 @@ final class F3CheckoutShippingQuotingTest extends VendorPackageTierTestCase
                 $this->assertSame('komerce', $jne['driver']);
                 $this->assertSame('shipping_delivery', $jne['provider']);
                 $this->assertTrue((bool) $jne['is_cod']);
-                $this->assertSame(1000, $jne['shipping_cashback']);
+                $this->assertSame([], array_intersect(['shipping_cashback', 'shipping_cost_net', 'service_fee', 'grandtotal'], array_keys($jne)));
             });
 
         $apiUser = $this->apiCustomerWithCart($product);
@@ -118,6 +119,12 @@ final class F3CheckoutShippingQuotingTest extends VendorPackageTierTestCase
         $this->assertSame('komerce', $apiJne['driver']);
         $this->assertSame('shipping_delivery', $apiJne['provider']);
         $this->assertTrue((bool) $apiJne['is_cod']);
+        $this->assertArrayNotHasKey('shipping_cashback', $apiJne);
+
+        // The stored pick keeps it: Store Order books the parcel with it.
+        $picked = $this->apiPickShippingOption($apiUser, 'jne:JNEFlat')->assertOk()->json('data.shipping_option');
+        $this->assertArrayNotHasKey('shipping_cashback', $picked);
+        $this->assertSame(1000, CartCheckout::query()->latest('id')->firstOrFail()->shipping_option[0]['shipping_cashback'] ?? null);
 
         Http::assertSent(fn ($request): bool => str_contains($request->url(), '/tariff/api/v1/calculate')
             && $request->hasHeader('x-api-key', 'delivery-key')

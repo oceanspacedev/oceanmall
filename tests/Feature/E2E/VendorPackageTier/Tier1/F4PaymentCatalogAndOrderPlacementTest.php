@@ -158,7 +158,7 @@ final class F4PaymentCatalogAndOrderPlacementTest extends VendorPackageTierTestC
 
         $webResponse = $this->webPlaceOrder($webUser, $this->fixtures->paymentMethods['bca']->id);
         $webOrder = Order::query()->where('customer_id', $webUser->id)->latest('id')->firstOrFail();
-        $webResponse->assertRedirect(route('shop.checkout.success', ['order' => $webOrder->id]));
+        $webResponse->assertRedirect(route('shop.checkout.success', ['order' => $webOrder]));
 
         $this->assertDatabaseHas((new PaymentTransaction)->getTable(), [
             'order_id' => $webOrder->id,

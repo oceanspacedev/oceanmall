@@ -15,7 +15,7 @@ final class ConfirmOrderReceivedController extends Controller
 {
     public function __invoke(Order $order, ConfirmOrderReceived $confirm): RedirectResponse
     {
-        abort_unless($order->customer_id === auth()->id(), 403);
+        abort_unless($order->customer_id === auth()->id(), 404);
 
         try {
             $confirm->handle($order);

@@ -55,7 +55,7 @@ function select(n: number): void {
 
 <template>
     <div
-        class="inline-flex items-center gap-0.5 text-primary"
+        class="inline-flex items-center gap-0.5 text-om-star"
         :role="interactive ? 'group' : 'img'"
         :aria-label="`${value} dari 5`"
     >
@@ -68,7 +68,7 @@ function select(n: number): void {
             :class="[
                 sizeClass,
                 interactive
-                    ? 'cursor-pointer rounded-md hover:opacity-80'
+                    ? 'cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none'
                     : 'pointer-events-none',
             ]"
             :aria-label="interactive ? `${n} bintang` : undefined"
@@ -76,20 +76,18 @@ function select(n: number): void {
             @click="select(n)"
         >
             <Star
-                class="absolute inset-0 size-full text-muted-foreground/40"
-                stroke-width="1.5"
+                class="absolute inset-0 size-full fill-current text-om-star-empty"
                 aria-hidden="true"
             />
             <span
                 v-if="fill(n) !== 'empty'"
-                class="absolute inset-y-0 left-0 overflow-hidden text-primary"
+                class="absolute inset-y-0 left-0 overflow-hidden text-om-star"
                 :style="{ width: fill(n) === 'half' ? '50%' : '100%' }"
                 aria-hidden="true"
             >
                 <Star
                     class="block fill-current"
                     :class="sizeClass"
-                    stroke-width="1.5"
                 />
             </span>
         </component>

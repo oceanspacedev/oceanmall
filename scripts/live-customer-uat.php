@@ -290,17 +290,23 @@ $ok('place_order', 'HTTP '.$place->status().' loc='.$location);
 // refused order redirects back to checkout and creates none). The QA account
 // may get orders from other sessions meanwhile: an order this answer does not
 // name never counts, and one older than this run is not a new order.
-$orderId = preg_match('#/(?:checkout/success|account/orders)/(\d+)#', $location, $m) ? (int) $m[1] : null;
+// The redirect names the order by its code: the customer's order with it.
+$orderRef = preg_match('#/(?:checkout/success|account/orders)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})#', $location, $m) ? $m[1] : null;
+$orderId = $orderRef === null || $customer === null ? null : Order::query()
+    ->where('public_id', $orderRef)
+    ->where('customer_id', $customer->id)
+    ->value('id');
+$orderId = $orderId === null ? null : (int) $orderId;
 if ($orderId === null || $orderId <= $lastOrderBefore) {
     $fail('order_id', 'the answer names no newly created order (redirect '.$location.')');
 }
 $ok('order_created', 'order_id='.$orderId);
 
-$success = $withCsrf()->get('/checkout/success/'.$orderId);
+$success = $withCsrf()->get('/checkout/success/'.$orderRef);
 $refreshXsrf();
 if (! in_array($success->status(), [200, 302, 303, 409], true)) {
     // may redirect to account if session cleared
-    $account = $withCsrf()->get('/account/orders/'.$orderId);
+    $account = $withCsrf()->get('/account/orders/'.$orderRef);
     $refreshXsrf();
     if (! $account->successful() && $account->status() !== 409) {
         $fail('success_or_account', 'success='.$success->status().' account='.$account->status());
@@ -315,7 +321,7 @@ if (! in_array($success->status(), [200, 302, 303, 409], true)) {
 $komercePayment = $props['komercePayment'] ?? null;
 if (! is_array($komercePayment)) {
     // fetch account order show
-    $account = $withCsrf()->get('/account/orders/'.$orderId);
+    $account = $withCsrf()->get('/account/orders/'.$orderRef);
     $refreshXsrf();
     $props = $account->json('props') ?? [];
     $komercePayment = $props['komercePayment'] ?? null;
@@ -331,7 +337,7 @@ $ok('payment_instructions', 'va='.($komercePayment['virtual_account_number'] ?? 
 // --- Account surfaces ---
 foreach ([
     'account_orders' => '/account/orders',
-    'account_order_show' => '/account/orders/'.$orderId,
+    'account_order_show' => '/account/orders/'.$orderRef,
     'account_addresses' => '/account/addresses',
 ] as $name => $path) {
     $res = $withCsrf()->get($path);

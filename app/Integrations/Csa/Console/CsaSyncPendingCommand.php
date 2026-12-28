@@ -105,7 +105,7 @@ final class CsaSyncPendingCommand extends Command
 
         foreach ($failedOrderIds as $orderId) {
             $order = Order::query()->find($orderId);
-            if (! $order instanceof Order || $order->status === OrderStatus::Cancelled) {
+            if (! $order instanceof Order || $order->status === OrderStatus::Cancelled || $order->cancelled_at !== null) {
                 continue;
             }
 
@@ -120,6 +120,8 @@ final class CsaSyncPendingCommand extends Command
         if ($remaining > 0 && in_array($trigger, ['on_created', 'on_paid', 'on_completed'], true)) {
             $query = Order::query()
                 ->where('status', '!=', OrderStatus::Cancelled->value)
+                // Archived since: still a sale that was called off.
+                ->whereNull('cancelled_at')
                 ->whereNotIn('id', CsaSyncRecord::query()->where('document_kind', CsaSyncRecord::KIND_SALE)->select('order_id'))
                 ->orderBy('id')
                 ->limit($remaining);
@@ -127,10 +129,10 @@ final class CsaSyncPendingCommand extends Command
             if ($trigger === 'on_created') {
                 // Only bso_x supports unpaid sales orders; bjual_x still requires paid orders.
                 if ($settings->apiType() !== CsaSyncRecord::API_BSO) {
-                    $query->where('payment_status', PaymentStatus::Paid->value);
+                    $query->whereIn('payment_status', [PaymentStatus::Paid->value, PaymentStatus::PartiallyRefunded->value]);
                 }
             } else {
-                $query->where('payment_status', PaymentStatus::Paid->value);
+                $query->whereIn('payment_status', [PaymentStatus::Paid->value, PaymentStatus::PartiallyRefunded->value]);
 
                 if ($trigger === 'on_completed') {
                     $query->where('status', OrderStatus::Completed->value);

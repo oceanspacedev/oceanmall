@@ -454,6 +454,17 @@ final class KomerceShippingDriver extends Driver implements CancelsShipments, Fu
             ?? ($sameFamilyPrimary ? null : $context->destinationId($this->code()))
         );
 
+        // A warehouse without a pin point is the store's setup, not "no
+        // service for this address": say so (the checkout hint and the staff
+        // warnings follow from it; the checkout logs the message).
+        if ($inventory !== null && $originPin === null) {
+            $context->markFailure(
+                $this->code(),
+                ShippingQuoteFailure::SETUP,
+                'Warehouse #'.$inventory->getKey().' has no pin point (latitude/longitude): Komerce Delivery cannot quote or collect from it.',
+            );
+        }
+
         if ($inventory === null || $originId === '' || $originPin === null || $destinationId === '') {
             return collect();
         }

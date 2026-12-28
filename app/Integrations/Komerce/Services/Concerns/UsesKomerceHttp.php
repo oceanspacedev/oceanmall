@@ -8,10 +8,9 @@ use App\Integrations\Komerce\Exceptions\KomerceNotConfiguredException;
 use App\Integrations\Komerce\Komerce;
 use App\Integrations\Komerce\Support\KomerceCapabilities;
 use App\Shipping\ProviderRequestFailure;
+use App\Support\ProviderGate;
 use Closure;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Support\Facades\Http;
 use Throwable;
 
 trait UsesKomerceHttp
@@ -20,7 +19,7 @@ trait UsesKomerceHttp
     {
         $this->ensureServiceEnabled($allowUnentitled ? Komerce::paymentConfigured() : Komerce::paymentEnabled());
 
-        return Http::baseUrl($this->baseUrl('komerce.payment_base_url'))
+        return ProviderGate::http('komerce.payment')->baseUrl($this->baseUrl('komerce.payment_base_url'))
             ->withResponseMiddleware(resolve(KomerceCapabilities::class)->responseObserver('payment'))
             ->connectTimeout($this->connectTimeout())
             ->timeout($this->timeout())
@@ -54,7 +53,7 @@ trait UsesKomerceHttp
                 : Komerce::serviceEnabled('komerce.qrisly_api_key'),
         );
 
-        return Http::baseUrl($this->baseUrl('komerce.qrisly_base_url'))
+        return ProviderGate::http('komerce.qrisly')->baseUrl($this->baseUrl('komerce.qrisly_base_url'))
             ->withResponseMiddleware(resolve(KomerceCapabilities::class)->responseObserver('qrisly'))
             ->connectTimeout($this->connectTimeout())
             ->timeout($this->timeout())
@@ -68,11 +67,13 @@ trait UsesKomerceHttp
     {
         $this->ensureServiceEnabled(Komerce::shippingCostEnabled());
 
-        return Http::baseUrl($this->baseUrl('komerce.rajaongkir.cost_base_url'))
+        return ProviderGate::http('komerce.shipping_cost')->baseUrl($this->baseUrl('komerce.rajaongkir.cost_base_url'))
             ->withResponseMiddleware(resolve(KomerceCapabilities::class)->responseObserver('shipping_cost'))
             ->connectTimeout($this->connectTimeout())
             ->timeout($this->timeout())
-            ->retry(2, 300, $this->retryOnConnectionFailure(), throw: true)
+            // Its POSTs only read (a tariff, a waybill): a repeat books nothing.
+            ->withOptions([ProviderGate::READS => true])
+            ->retry(2, 300, $this->retryReadOnConnectionFailure(), throw: true)
             ->acceptJson()
             ->asForm()
             ->withHeaders([
@@ -88,7 +89,7 @@ trait UsesKomerceHttp
                 : Komerce::shippingDeliveryEnabled(),
         );
 
-        return Http::baseUrl($this->baseUrl('komerce.rajaongkir.delivery_base_url'))
+        return ProviderGate::http('komerce.shipping_delivery')->baseUrl($this->baseUrl('komerce.rajaongkir.delivery_base_url'))
             ->withResponseMiddleware(resolve(KomerceCapabilities::class)->responseObserver('shipping_delivery'))
             ->connectTimeout($this->connectTimeout())
             ->timeout($this->timeout())
@@ -133,9 +134,9 @@ trait UsesKomerceHttp
      * RajaOngkir hosts intermittently refuse/stall TCP connects; retry only
      * those (never HTTP 4xx/5xx responses, which are provider decisions).
      */
-    protected function retryOnConnectionFailure(): Closure
+    protected function retryReadOnConnectionFailure(): Closure
     {
-        return static fn (Throwable $exception): bool => $exception instanceof ConnectionException;
+        return static fn (Throwable $exception): bool => ProviderRequestFailure::retryable($exception, 'GET');
     }
 
     /**

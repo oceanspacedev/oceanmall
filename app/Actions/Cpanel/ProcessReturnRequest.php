@@ -11,11 +11,14 @@ use App\Models\OrderNote;
 use App\Models\OrderReturnRequest;
 use App\Models\User;
 use App\Support\DeliveredUnits;
+use App\Support\OrderRefunds;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
@@ -24,7 +27,8 @@ use Shopper\Core\Models\OrderRefund;
 
 final readonly class ProcessReturnRequest
 {
-    private const string RESTOCK_EVENT = 'rma_restock';
+    /** Stock history event of returned units put back into stock. */
+    public const string RESTOCK_EVENT = 'rma_restock';
 
     public function __construct(
         private RecordOrderRefund $recordRefund,
@@ -135,12 +139,7 @@ final readonly class ProcessReturnRequest
                 'restock_inventory_id' => $inventoryId,
             ])->save();
 
-            $orderQty = (int) $order->items->sum('quantity');
-            $returnedQty = array_sum(array_map(static fn (array $i): int => (int) ($i['qty'] ?? 0), (array) $locked->items));
-
-            $order->forceFill([
-                'shipping_status' => $returnedQty >= $orderQty ? ShippingStatus::Returned : ShippingStatus::PartiallyReturned,
-            ])->save();
+            $order->forceFill(['shipping_status' => self::returnedStatus($order)])->save();
 
             OrderNote::query()->create([
                 'order_id' => $order->id,
@@ -154,6 +153,24 @@ final readonly class ProcessReturnRequest
 
             return $locked->refresh();
         });
+    }
+
+    /**
+     * The shipping status of an order with goods received back; null when no
+     * return of it was received.
+     */
+    public static function returnedStatus(Order $order): ?ShippingStatus
+    {
+        $received = OrderReturnRequest::query()
+            ->where('order_id', $order->id)
+            ->whereNotNull('restocked_at')
+            ->get();
+
+        return match (true) {
+            $received->isEmpty() => null,
+            DeliveredUnits::of($order)->allBackWith($received) => ShippingStatus::Returned,
+            default => ShippingStatus::PartiallyReturned,
+        };
     }
 
     /**
@@ -220,6 +237,80 @@ final readonly class ProcessReturnRequest
 
             return $refund;
         });
+    }
+
+    /**
+     * Settles a return with a refund staff already recorded on the order's
+     * own refund form: no money moves, the two records are tied together.
+     *
+     * @throws RuntimeException
+     */
+    public function settleWith(OrderReturnRequest $returnRequest, OrderRefund $refund, User $actor): OrderReturnRequest
+    {
+        return DB::transaction(static function () use ($returnRequest, $refund, $actor): OrderReturnRequest {
+            $locked = self::lockFor($returnRequest, OrderReturnRequest::STATUS_REFUNDED);
+
+            $tied = self::untiedRefunds($locked)->whereKey($refund->id)->update(['return_request_id' => $locked->id]);
+
+            if ($tied !== 1) {
+                throw new RuntimeException('Refund itu bukan milik pesanan retur ini atau sudah dipakai untuk retur lain. Muat ulang halaman.');
+            }
+
+            $locked->forceFill(['status' => OrderReturnRequest::STATUS_REFUNDED])->save();
+
+            OrderNote::query()->create([
+                'order_id' => $locked->order_id,
+                'user_id' => $actor->id,
+                'type' => OrderNote::TYPE_AUDIT,
+                'body' => sprintf('Refund (Ref: %s) dicatat sebagai pengembalian dana retur #%d.', $refund->reference, $locked->id),
+                'metadata' => ['return_request_id' => $locked->id, 'refund_id' => $refund->id],
+            ]);
+
+            return $locked->refresh();
+        });
+    }
+
+    /**
+     * Refunds paid out of the order's own payment that belong to no return yet.
+     *
+     * @return Builder<OrderRefund>
+     */
+    public static function untiedRefunds(OrderReturnRequest $returnRequest): Builder
+    {
+        return OrderRefund::query()
+            ->where('order_id', $returnRequest->order_id)
+            ->where('status', OrderRefundStatus::Refunded->value)
+            ->whereNull('return_request_id')
+            ->whereNull('payment_dispute_id');
+    }
+
+    /**
+     * What the buyer paid for the returned units, at most what the order
+     * still holds: the amount the refund form starts from.
+     */
+    public static function paidForReturned(OrderReturnRequest $returnRequest): int
+    {
+        $order = Order::query()->with('items')->find($returnRequest->order_id);
+
+        if (! $order instanceof Order) {
+            return 0;
+        }
+
+        $paid = 0.0;
+
+        // Line by line: two lines of one product may carry different discounts.
+        foreach ((array) $returnRequest->items as $entry) {
+            $item = $order->items->firstWhere('id', (int) ($entry['order_item_id'] ?? 0));
+
+            if (! $item instanceof OrderItem) {
+                continue;
+            }
+
+            $line = (int) $item->unit_price_amount * (int) $item->quantity - (int) ($item->discount_amount ?? 0);
+            $paid += $line * max(0, (int) ($entry['qty'] ?? 0)) / max(1, (int) $item->quantity);
+        }
+
+        return (int) min(round($paid), max(0, (int) $order->price_amount - OrderRefunds::of($order)));
     }
 
     /**

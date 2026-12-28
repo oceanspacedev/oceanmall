@@ -7,8 +7,8 @@ namespace App\Integrations\Csa\Services;
 use App\Integrations\Csa\Csa;
 use App\Integrations\Csa\Exceptions\CsaApiException;
 use App\Integrations\Csa\Exceptions\CsaNotConfiguredException;
+use App\Support\ProviderGate;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Facades\Http;
 
 /**
  * HTTP client for Complete Group's CSA Core API (`bjual_x` & `bso_x`).
@@ -32,7 +32,7 @@ final class CsaClient
         $url = Csa::endpoint($apiType);
 
         try {
-            $response = Http::timeout((int) config('csa.timeout', 30))
+            $response = ProviderGate::http('csa')->timeout((int) config('csa.timeout', 30))
                 ->connectTimeout(10)
                 ->withHeaders([
                     'secretkey' => Csa::secretKey(),

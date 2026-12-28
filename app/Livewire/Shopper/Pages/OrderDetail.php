@@ -10,14 +10,17 @@ use App\Actions\Orders\MarkOrderPaid;
 use App\Actions\Orders\RemitCodOrder;
 use App\Actions\Orders\SyncOrderPayment;
 use App\Actions\Shipping\NormalizeShipmentStatus;
+use App\Livewire\Shopper\Forms\MoneyInput;
 use App\Models\OrderNote;
 use App\Models\OrderShipment;
 use App\Models\User;
 use App\Payment\Contracts\ExpiresPayments;
 use App\Payment\PaymentActions;
+use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use App\Support\OrderPaymentType;
+use App\Support\OrderRefunds;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Textarea;
@@ -27,12 +30,9 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\On;
 use RuntimeException;
-use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\OrderStatus;
-use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Events\Orders\OrderCompleted;
 use Shopper\Core\Models\Order;
-use Shopper\Core\Models\OrderRefund;
 use Shopper\Core\Models\OrderShipping;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Livewire\Pages\Order\Detail as ShopperOrderDetail;
@@ -49,6 +49,8 @@ use Throwable;
  */
 final class OrderDetail extends ShopperOrderDetail
 {
+    private const string CANCEL_REASON = 'Dibatalkan oleh toko';
+
     #[On('order.updated')]
     public function refreshOrder(): void
     {
@@ -57,8 +59,13 @@ final class OrderDetail extends ShopperOrderDetail
 
     public function startProcessingAction(): Action
     {
+        // An unpaid order (a card authorized but not captured included) taken
+        // into process never expires (only a new one does) and keeps its
+        // stock reserved for a buyer who may never pay.
         return parent::startProcessingAction()
-            ->authorize('manage-order-fulfillment');
+            ->authorize('manage-order-fulfillment')
+            ->visible($this->order->isNew()
+                && (OrderRefunds::holdsMoney($this->order) || OrderPaymentType::isCod($this->order)));
     }
 
     public function markPaidAction(): Action
@@ -146,9 +153,9 @@ final class OrderDetail extends ShopperOrderDetail
             return $action
                 ->requiresConfirmation()
                 ->schema([
-                    TextInput::make('verified_amount')
+                    MoneyInput::make('verified_amount')
+                        ->currency((string) $this->order->currency_code)
                         ->label('Nominal Diterima')
-                        ->numeric()
                         ->default((int) $this->order->price_amount),
                     TextInput::make('bank_reference')
                         ->label('Nomor Referensi Mutasi')
@@ -257,14 +264,14 @@ final class OrderDetail extends ShopperOrderDetail
         if (! $this->hasProviderShipments()) {
             return $action->visible(
                 fn (): bool => $this->order->isProcessing()
-                    && $this->order->isPaid()
+                    && OrderRefunds::holdsMoney($this->order)
                     && ! $this->hasOnlyCancelledShipmentsWithoutManualLabel(),
             );
         }
 
         return $action
             ->visible(fn (): bool => $this->order->isProcessing()
-                && $this->order->isPaid()
+                && OrderRefunds::holdsMoney($this->order)
                 && $this->allShipmentsDelivered())
             ->action(function (): void {
                 if (! $this->allShipmentsDelivered()) {
@@ -299,23 +306,28 @@ final class OrderDetail extends ShopperOrderDetail
     public function cancelOrderAction(): Action
     {
         $withProviders = $this->cancelsWithProviders();
+        $onTheRoad = resolve(ParcelHandover::class)->onTheRoad($this->order);
 
         return parent::cancelOrderAction()
             ->authorize('orders-cancel')
             ->requiresConfirmation()
+            ->modalDescription($onTheRoad
+                ? 'Paket pesanan ini sudah dibawa kurir. Pembatalan tidak menghentikan paketnya: pelanggan tetap bisa menerima barang yang uangnya Anda kembalikan.'
+                : null)
             ->schema([
+                Checkbox::make('parcel_with_courier')
+                    ->label('Paket hilang atau sudah diminta kembali ke kurir')
+                    ->visible($onTheRoad)
+                    ->accepted()
+                    ->validationMessages(['accepted' => 'Paket masih di kurir. Pastikan paketnya hilang atau dikembalikan ke toko sebelum membatalkan.']),
                 TextInput::make('reason')
                     ->label('Alasan Pembatalan')
-                    ->default('Cancelled by staff'),
-                Checkbox::make('create_refund_ticket')
-                    ->label('Buat tiket refund untuk pesanan sudah dibayar')
-                    ->default($this->order->payment_status === PaymentStatus::Paid),
+                    ->placeholder(self::CANCEL_REASON),
             ])
             ->action(function (array $data) use ($withProviders): void {
-                $wasPaid = $this->order->payment_status === PaymentStatus::Paid;
                 $reason = filled($data['reason'] ?? null)
                     ? trim((string) $data['reason'])
-                    : 'Cancelled by staff';
+                    : self::CANCEL_REASON;
                 $actor = Auth::user() instanceof User ? Auth::user() : null;
 
                 try {
@@ -337,29 +349,17 @@ final class OrderDetail extends ShopperOrderDetail
                     return;
                 }
 
-                if ($wasPaid && ($data['create_refund_ticket'] ?? false)) {
-                    OrderRefund::query()->firstOrCreate(
-                        [
-                            'order_id' => $this->order->id,
-                            'status' => OrderRefundStatus::Awaiting,
-                        ],
-                        [
-                            'user_id' => $this->order->customer_id,
-                            'amount' => (int) $this->order->price_amount,
-                            'currency' => $this->order->currency_code,
-                            'reason' => 'Tiket refund otomatis pembatalan: '.$reason,
-                            'refunded_by' => $actor?->id,
-                        ],
-                    );
-                }
-
                 $this->order->refresh();
                 $this->dispatch('order.updated');
+                $owed = OrderRefunds::owed($this->order);
 
                 Notification::make()
                     ->title($withProviders
                         ? 'Pesanan dibatalkan di toko dan di penyedia pembayaran/pengiriman.'
                         : __('shopper::pages/orders.notifications.cancelled'))
+                    ->body($owed > 0
+                        ? 'Kembalikan '.shopper_money_format($owed, (string) $this->order->currency_code).' ke pelanggan, lalu catat di Buku Besar Refund.'
+                        : null)
                     ->success()
                     ->send();
             });
@@ -395,7 +395,7 @@ final class OrderDetail extends ShopperOrderDetail
                     && $this->order->canBeCancelled()
                     && ! $cancel->hasShipped($this->order)) {
                     try {
-                        $cancel->handle($this->order);
+                        $cancel->handle($this->order, actor: Auth::user() instanceof User ? Auth::user() : null);
                     } catch (Throwable $e) {
                         report($e);
 
@@ -440,7 +440,7 @@ final class OrderDetail extends ShopperOrderDetail
      */
     private function cancelsWithProviders(): bool
     {
-        if ($this->order->payment_status !== PaymentStatus::Paid) {
+        if (! OrderRefunds::tookPayment($this->order)) {
             $driver = resolve(PaymentActions::class)->driver($this->order);
 
             if ($driver instanceof ExpiresPayments && resolve(PaymentActions::class)->reconciler($this->order) !== null) {

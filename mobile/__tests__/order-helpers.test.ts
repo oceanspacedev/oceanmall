@@ -7,10 +7,12 @@ import {
   canTrackShipment,
   expiredPaymentMessage,
   paymentNeedsRenewal,
+  returnQuantity,
+  returnableQuantity,
   trackingToastMessage,
   trimmedAwb,
 } from '@/lib/order-helpers';
-import { orderStage, orderSteps } from '@/lib/order-status';
+import { isPaid, orderStage, orderSteps, paidAfterRefunds } from '@/lib/order-status';
 
 describe('order-helpers: expired payment messages & renewal boundary', () => {
   it('returns distinct copy when canRetry is true vs false for panel and placed variants', () => {
@@ -115,7 +117,68 @@ describe('order-helpers: shipment tracking & Indonesian status labels', () => {
   });
 });
 
+describe('order-status: the word matches the tab the order is in', () => {
+  const placed = { status: 'new', payment_status: 'pending', shipping_status: 'unfulfilled' };
+
+  it('prepares a cash on delivery order instead of asking for payment', () => {
+    assert.equal(orderStage({ ...placed, is_cod: true }).label, 'Diproses');
+    assert.equal(orderStage({ ...placed, is_cod: false }).label, 'Belum bayar');
+    assert.equal(orderStage(placed).label, 'Belum bayar');
+  });
+
+  it('says the money came back, and "Dibatalkan" only for a cancelled order', () => {
+    const refunded = { ...placed, status: 'completed', payment_status: 'refunded' };
+    assert.equal(orderStage(refunded).label, 'Dana dikembalikan');
+    assert.equal(orderStage(refunded).key, 'cancelled');
+    assert.equal(orderStage({ ...refunded, status: 'cancelled' }).label, 'Dibatalkan');
+    assert.equal(orderStage({ ...placed, payment_status: 'voided' }).label, 'Dibatalkan');
+  });
+
+  it('still says "Dibatalkan" once staff archived a cancelled order', () => {
+    const archived = { ...placed, status: 'archived', payment_status: 'partially_refunded' };
+    assert.equal(
+      orderStage({ ...archived, cancelled_at: '2026-12-25T10:00:00+07:00' }).label,
+      'Dibatalkan'
+    );
+    assert.equal(orderStage({ ...archived, cancelled_at: null }).label, 'Diproses');
+  });
+});
+
+describe('order-status: a partly refunded order', () => {
+  const order = {
+    status: 'processing',
+    payment_status: 'partially_refunded',
+    shipping_status: 'unfulfilled',
+    payment_driver: 'manual',
+  };
+
+  it('was paid: it is being processed, never payable again', () => {
+    assert.equal(isPaid(order), true);
+    assert.equal(orderStage(order).key, 'processing');
+    assert.equal(orderSteps(order).find((step) => step.key === 'paid')?.done, true);
+  });
+
+  it('keeps a pending or fully refunded order out of the paid ones', () => {
+    assert.equal(isPaid({ payment_status: 'pending' }), false);
+    assert.equal(isPaid({ payment_status: 'refunded' }), false);
+  });
+});
+
 describe('order-helpers: canConfirmOrderReceived & superseded reshipped parcels', () => {
+  it('lets the buyer of a partly refunded order confirm the parcel that did ship', () => {
+    const order = {
+      status: 'processing',
+      payment_status: 'partially_refunded',
+      shipping_status: 'shipped',
+      is_cod: false,
+      shipments: [{ id: 1, status: 'in_transit', is_superseded: false, awb: 'RESI-1' }],
+    };
+
+    assert.equal(canConfirmOrderReceived(order), true);
+    assert.equal(canConfirmOrderReceived({ ...order, payment_status: 'refunded' }), false);
+    assert.equal(canConfirmOrderReceived({ ...order, status: 'archived' }), false);
+  });
+
   it('allows confirmation when a superseded returned or delivery_failed parcel has an active reshipped parcel with AWB', () => {
     assert.equal(
       canConfirmOrderReceived({
@@ -144,6 +207,22 @@ describe('order-helpers: canConfirmOrderReceived & superseded reshipped parcels'
       }),
       true
     );
+  });
+
+  it('waits for the courier to collect every parcel booked with a provider', () => {
+    const order = (awaitingPickup: boolean) => ({
+      status: 'processing',
+      payment_status: 'paid',
+      shipping_status: 'shipped',
+      is_cod: false,
+      shipments: [
+        { id: 1, status: 'in_transit', awb: 'AWB-1', awaiting_pickup: false },
+        { id: 2, status: 'labeled', awb: 'AWB-2', awaiting_pickup: awaitingPickup },
+      ],
+    });
+
+    assert.equal(canConfirmOrderReceived(order(true)), false);
+    assert.equal(canConfirmOrderReceived(order(false)), true);
   });
 
   it('blocks confirmation when replacement parcel lacks AWB or when a non-superseded parcel is returned/delivery_failed', () => {
@@ -258,5 +337,66 @@ describe('order-helpers: canConfirmOrderReceived & superseded reshipped parcels'
     });
     assert.equal(stage.key, 'shipped');
     assert.match(stage.hint, /menunggu penjemputan/);
+  });
+
+  it('calls an order dikirim only once its courier has the parcel', () => {
+    const order = {
+      status: 'processing',
+      payment_status: 'paid',
+      shipping_status: 'shipped',
+      payment_driver: 'komerce',
+    };
+    const waiting = { ...order, awaiting_pickup: true };
+    const collected = {
+      ...order,
+      awaiting_pickup: false,
+      shipments: [{ status: 'labeled', awb: 'TYPED-1' }],
+    };
+
+    assert.equal(orderStage(waiting).label, 'Menunggu kurir');
+    assert.equal(orderSteps(waiting).find((s) => s.key === 'packed')?.done, true);
+    assert.equal(orderSteps(waiting).find((s) => s.key === 'shipped')?.done, false);
+    assert.equal(orderStage(collected).label, 'Dikirim');
+    assert.equal(orderSteps(collected).find((s) => s.key === 'shipped')?.done, true);
+    // A server released before the flag: a list without parcels reads as before.
+    assert.equal(orderStage(order).label, 'Dikirim');
+  });
+});
+
+describe('order-helpers: what a return form offers', () => {
+  it('offers what the server says is left of a line', () => {
+    assert.equal(returnableQuantity({ quantity: 3, returnable_quantity: 1 }), 1);
+    assert.equal(returnableQuantity({ quantity: 3, returnable_quantity: 0 }), 0);
+    assert.equal(returnableQuantity({ quantity: 3, returnable_quantity: -2 }), 0);
+  });
+
+  it('offers the ordered quantity to a server that does not send the figure', () => {
+    assert.equal(returnableQuantity({ quantity: 3 }), 3);
+    assert.equal(returnableQuantity({ quantity: 3, returnable_quantity: null }), 3);
+  });
+
+  it('sends what was picked, never more than is left', () => {
+    const line = { quantity: 3, returnable_quantity: 1 };
+
+    assert.equal(returnQuantity(line, 3), 1);
+    assert.equal(returnQuantity(line, 1), 1);
+    assert.equal(returnQuantity(line, 0), 0);
+    assert.equal(returnQuantity(line, undefined), 1);
+    assert.equal(returnQuantity({ quantity: 2, returnable_quantity: 0 }, 2), 0);
+  });
+});
+
+describe('order-status: what the buyer paid once money came back', () => {
+  it('takes the refund off a paid order refunded in part', () => {
+    assert.equal(paidAfterRefunds({ payment_status: 'partially_refunded' }, 330900, 30900), 300000);
+  });
+
+  it('reads nothing paid after a full refund', () => {
+    assert.equal(paidAfterRefunds({ payment_status: 'refunded' }, 330900, 330900), 0);
+  });
+
+  it('claims no payment for a voided order whose late payment went back in part', () => {
+    // Review 3 finding 5: the screen read "Dibayar setelah dikembalikan Rp230.900".
+    assert.equal(paidAfterRefunds({ payment_status: 'voided' }, 330900, 100000), null);
   });
 });

@@ -69,6 +69,10 @@ class AllocationOverrideLogs extends Component implements HasActions, HasSchemas
                     ->label('Alasan')
                     ->state(static fn (AllocationOverrideLog $record): string => (string) (data_get($record->payload, 'reason') ?: '-'))
                     ->limit(60),
+                TextColumn::make('couriers')
+                    ->label('Kurir Diganti')
+                    ->state(static fn (AllocationOverrideLog $record): string => implode('; ', $record->courierChanges()) ?: '-')
+                    ->wrap(),
                 TextColumn::make('actor.full_name')
                     ->label('Oleh Staf')
                     ->placeholder('-'),

@@ -11,7 +11,7 @@ use Shopper\Core\Models\Order;
 final class OrderStatusNotification extends Notification
 {
     /**
-     * @param  array{reason?: string, notes?: string, return_id?: int, amount?: string, method?: string}  $context
+     * @param  array{reason?: string, notes?: string, return_id?: int, amount?: string, method?: string, awaiting_pickup?: bool, arrived?: bool, do_not_pay_until?: string}  $context
      */
     public function __construct(
         private readonly Order $order,
@@ -40,7 +40,7 @@ final class OrderStatusNotification extends Notification
         $number = (string) $this->order->number;
 
         return [
-            'title' => $this->type->title(),
+            'title' => $this->type->title($this->context),
             'body' => $this->type->body($number, $this->context),
             'order_id' => (int) $this->order->id,
             'order_number' => $number,

@@ -38,7 +38,6 @@ final class CsaStatusCommand extends Command
                 ['Shipping Reason (creason)', $settings->shippingReasonCode() ?: '(empty)'],
                 ['Other Fee Reason (creason2)', $settings->otherFeeReasonCode() ?: '(empty)'],
                 ['PPN %', $settings->ppnPercent() !== null ? (string) $settings->ppnPercent() : '(CSA default / order tax)'],
-                ['Payment Amount Format', $settings->paymentAmountAsString() ? 'string' : 'numeric'],
                 ['bso_x Cancel PO Field', (string) config('csa.bso_cancel_po_field', 'custpo')],
             ],
         );

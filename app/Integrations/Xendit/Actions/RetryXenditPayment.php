@@ -141,7 +141,7 @@ final readonly class RetryXenditPayment
         try {
             $this->client->expireInvoice($invoiceId);
         } catch (Throwable $e) {
-            report(new RuntimeException("Could not expire unused Xendit invoice {$invoiceId} for order {$order->number}: {$e->getMessage()}", 0, $e));
+            report(new RuntimeException("Could not expire unused Xendit invoice {$invoiceId} for order {$order->number}", 0, $e));
         }
     }
 

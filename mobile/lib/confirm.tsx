@@ -7,6 +7,8 @@ import { Alert, Modal, Platform, Pressable, View, type AlertOptions } from 'reac
 export type ConfirmButton = {
   text?: string;
   style?: 'default' | 'cancel' | 'destructive';
+  /** The choice in use, in a list of choices. */
+  selected?: boolean;
   onPress?: () => void;
 };
 
@@ -26,8 +28,9 @@ function emit(req: DialogRequest | null) {
 }
 
 /**
- * Cross-platform alert/confirmation dialog. Uses native `Alert.alert` on iOS/Android
- * and renders an accessible React Native Modal on Expo Web (where `Alert.alert` is a no-op).
+ * Alert, confirmation or list of choices. iOS shows its own `Alert.alert`. Android and Expo Web get
+ * the Modal below: Android's dialog writes its buttons in teal capitals and drops a fourth one, and
+ * on web `Alert.alert` does nothing.
  */
 export function confirmAlert(
   title: string,
@@ -35,7 +38,7 @@ export function confirmAlert(
   buttons: ConfirmButton[] = [{ text: 'OK' }],
   options?: AlertOptions
 ): void {
-  if (Platform.OS !== 'web') {
+  if (Platform.OS === 'ios') {
     Alert.alert(title, message, buttons, options);
     return;
   }
@@ -72,6 +75,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       <Modal
         visible={Boolean(request)}
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={() => {
           if (request?.cancelable) {
@@ -91,27 +96,32 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           />
           {request ? (
             <View className="w-full max-w-sm rounded-md bg-white p-5">
-              <Text role="heading" aria-level={2} className="text-[16px] font-bold text-foreground">
+              <Text
+                role="heading"
+                aria-level={2}
+                className="font-semibold text-base text-foreground">
                 {request.title}
               </Text>
               {request.message ? (
-                <Text className="mt-1.5 text-[13px] leading-5 text-muted-foreground">
-                  {request.message}
-                </Text>
+                <Text className="mt-1.5 text-sm text-muted-foreground">{request.message}</Text>
               ) : null}
               <View
                 className={cn(
                   'mt-4 gap-2',
-                  request.buttons.length === 2 ? 'flex-row justify-end' : 'flex-col'
+                  request.buttons.length === 2 ? 'flex-row flex-wrap justify-end' : 'flex-col'
                 )}>
                 {request.buttons.map((button, index) => {
-                  const isCancel = button.style === 'cancel';
                   const isDestructive = button.style === 'destructive';
+                  // One filled button: the action to confirm, or the choice in use.
+                  const isPlain =
+                    button.style === 'cancel' ||
+                    (request.buttons.length > 2 && !isDestructive && !button.selected);
                   return (
                     <Button
                       key={`${button.text ?? 'btn'}-${index}`}
-                      variant={isCancel ? 'outline' : isDestructive ? 'destructive' : 'default'}
+                      variant={isPlain ? 'outline' : isDestructive ? 'destructive' : 'default'}
                       size="sm"
+                      accessibilityState={button.selected ? { selected: true } : undefined}
                       onPress={() => handlePress(button)}
                       className={cn(
                         'min-h-10 rounded-sm px-4',
@@ -119,8 +129,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                       )}>
                       <Text
                         className={cn(
-                          'text-[13px] font-bold',
-                          isCancel ? 'text-foreground' : 'text-white'
+                          'font-medium text-sm',
+                          isPlain ? 'text-foreground' : 'text-white'
                         )}>
                         {button.text ?? 'OK'}
                       </Text>

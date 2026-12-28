@@ -201,7 +201,7 @@ final class PrintLabelTest extends TestCase
             'https://delivery.example.invalid/tariff/api/v1/destination/search*' => Http::response(['data' => []]),
         ]);
         [$order, $shipment] = $this->orderWithDeliveryOrder(komerceOrderNo: null);
-        $shipment->update([
+        OrderShipment::query()->whereKey($shipment->id)->update([
             'awb' => null,
             'tracking_number' => null,
             'status' => 'pending',
@@ -829,7 +829,7 @@ final class PrintLabelTest extends TestCase
 
         $this->actingAs($otherCustomer)
             ->get(route('account.orders.invoice', ['order' => $customerOrder, 'download' => 1]))
-            ->assertForbidden();
+            ->assertNotFound();
 
         $this->actingAs($customer)
             ->get(route('account.orders.show', $customerOrder))

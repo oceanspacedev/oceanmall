@@ -10,6 +10,7 @@ use App\Concerns\ProfileValidationRules;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Rules\CurrentPasswordWithAttemptLimit;
+use App\Support\RequestText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -23,7 +24,7 @@ final class ProfileController extends Controller
     public function update(Request $request): JsonResponse
     {
         $user = $request->user();
-        $normalizedEmail = User::normalizeEmail((string) $request->input('email', $user->email));
+        $normalizedEmail = User::normalizeEmail($request->has('email') ? RequestText::of($request, 'email') : (string) $user->email);
         $request->merge(['email' => $normalizedEmail]);
         $emailChanged = $normalizedEmail !== User::normalizeEmail((string) $user->email);
         // Only run DNS validation when switching to a NEW address; an unchanged address (including
@@ -61,7 +62,7 @@ final class ProfileController extends Controller
     public function updatePassword(Request $request): JsonResponse
     {
         $request->validate([
-            'current_password' => ['required', 'string', 'current_password:sanctum'],
+            'current_password' => ['bail', 'required', 'string', 'current_password:sanctum'],
             'password' => $this->passwordRules($request->user()),
         ]);
 
@@ -81,7 +82,7 @@ final class ProfileController extends Controller
             'email' => ['required', 'email'],
         ]);
 
-        $user = User::findByEmail((string) $request->input('email'));
+        $user = User::findByEmail(RequestText::of($request, 'email'));
         if ($user instanceof User) {
             Password::sendResetLink(['email' => $user->email]);
         }

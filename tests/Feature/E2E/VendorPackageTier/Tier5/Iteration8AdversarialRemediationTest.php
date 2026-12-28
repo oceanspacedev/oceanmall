@@ -638,6 +638,10 @@ final class Iteration8AdversarialRemediationTest extends VendorPackageTierTestCa
 
         $this->assertFalse($this->cpanelOrderFulfillment($admin, $order->refresh())->instance()->hasUnfulfilledItems());
 
+        // The manual resi is enough for the store's courier; the Komerce parcel must be collected first.
+        $this->apiConfirmReceived($customer, $order->number)->assertStatus(422);
+        $komerceShipment->forceFill(['status' => NormalizeShipmentStatus::PICKED_UP])->save();
+
         $this->apiConfirmReceived($customer, $order->number)->assertOk();
         $this->assertSame(NormalizeShipmentStatus::DELIVERED, $komerceShipment->refresh()->status);
         $this->assertSame(NormalizeShipmentStatus::DELIVERED, $manualShipment->refresh()->status);

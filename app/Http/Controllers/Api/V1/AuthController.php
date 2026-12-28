@@ -10,6 +10,7 @@ use App\Concerns\ProfileValidationRules;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\CustomerCart;
+use App\Support\RequestText;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -32,7 +33,7 @@ final class AuthController extends Controller
 
     public function register(Request $request): JsonResponse
     {
-        $request->merge(['email' => User::normalizeEmail((string) $request->input('email'))]);
+        $request->merge(['email' => User::normalizeEmail(RequestText::of($request, 'email'))]);
         $emailRule = app()->runningUnitTests() ? 'email:rfc' : 'email:rfc,dns';
         $data = $request->validate([
             'first_name' => ['required', 'string', 'max:255'],
@@ -246,7 +247,7 @@ final class AuthController extends Controller
     public function destroy(Request $request, DeleteCustomerAccount $deleteAccount): JsonResponse
     {
         $request->validate([
-            'password' => ['required', 'string', 'current_password:sanctum'],
+            'password' => ['bail', 'required', 'string', 'current_password:sanctum'],
         ]);
 
         $deleteAccount->handle($request->user());

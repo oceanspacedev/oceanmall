@@ -12,19 +12,23 @@ import {
 import { store } from '@/routes/two-factor/login';
 import type { TwoFactorConfigContent } from '@/types';
 
+const showRecoveryInput = ref(false);
+const code = ref('');
+const recoveryCode = ref('');
+
 const authConfigContent = computed<TwoFactorConfigContent>(() => {
     if (showRecoveryInput.value) {
         return {
             title: 'Kode pemulihan',
-            description: 'Masukkan salah satu kode pemulihan darurat akunmu.',
-            buttonText: 'pakai kode autentikator',
+            description: 'Masukkan salah satu kode pemulihan akunmu.',
+            buttonText: 'Pakai kode dari aplikasi autentikator',
         };
     }
 
     return {
         title: 'Kode autentikasi',
         description: 'Masukkan kode dari aplikasi autentikator.',
-        buttonText: 'pakai kode pemulihan',
+        buttonText: 'Pakai kode pemulihan',
     };
 });
 
@@ -34,10 +38,6 @@ watchEffect(() => {
         description: authConfigContent.value.description,
     });
 });
-
-const showRecoveryInput = ref(false);
-const code = ref('');
-const recoveryCode = ref('');
 
 const canSubmitCode = computed(() => code.value.length === 6);
 const canSubmitRecovery = computed(() => recoveryCode.value.trim().length > 0);
@@ -51,12 +51,12 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
 </script>
 
 <template>
-    <Head title="Autentikasi dua faktor" />
+    <Head title="Verifikasi dua langkah" />
 
     <template v-if="!showRecoveryInput">
         <Form
             v-bind="store.form()"
-            class="flex flex-col gap-3.5"
+            class="flex flex-col gap-4"
             reset-on-error
             @error="code = ''"
             #default="{ errors, processing, clearErrors }"
@@ -83,28 +83,26 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
             </div>
 
             <AuthSubmitButton
+                class="mt-2"
                 label="Lanjut"
                 :enabled="canSubmitCode"
                 :processing="processing"
             />
 
-            <p class="text-center text-[13px] text-muted-foreground">
-                atau kamu bisa
-                <button
-                    type="button"
-                    class="font-bold text-[var(--om-navy)]"
-                    @click="() => toggleRecoveryMode(clearErrors)"
-                >
-                    {{ authConfigContent.buttonText }}
-                </button>
-            </p>
+            <button
+                type="button"
+                class="om-action-primary inline-flex h-11 items-center justify-center"
+                @click="() => toggleRecoveryMode(clearErrors)"
+            >
+                {{ authConfigContent.buttonText }}
+            </button>
         </Form>
     </template>
 
     <template v-else>
         <Form
             v-bind="store.form()"
-            class="flex flex-col gap-3.5"
+            class="flex flex-col gap-4"
             reset-on-error
             #default="{ errors, processing, clearErrors }"
         >
@@ -116,26 +114,23 @@ const toggleRecoveryMode = (clearErrors: () => void): void => {
                 name="recovery_code"
                 autocomplete="one-time-code"
                 autofocus
-                placeholder="Masukkan kode pemulihan *"
                 :error="errors.recovery_code"
             />
 
             <AuthSubmitButton
+                class="mt-2"
                 label="Lanjut"
                 :enabled="canSubmitRecovery"
                 :processing="processing"
             />
 
-            <p class="text-center text-[13px] text-muted-foreground">
-                atau kamu bisa
-                <button
-                    type="button"
-                    class="font-bold text-[var(--om-navy)]"
-                    @click="() => toggleRecoveryMode(clearErrors)"
-                >
-                    {{ authConfigContent.buttonText }}
-                </button>
-            </p>
+            <button
+                type="button"
+                class="om-action-primary inline-flex h-11 items-center justify-center"
+                @click="() => toggleRecoveryMode(clearErrors)"
+            >
+                {{ authConfigContent.buttonText }}
+            </button>
         </Form>
     </template>
 </template>

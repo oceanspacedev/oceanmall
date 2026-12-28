@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Returns;
 
+use App\Actions\Account\SubmitReturnRequest;
 use App\Actions\Cpanel\ProcessReturnRequest;
+use App\Actions\Shipping\SyncOrderShippingFromShipments;
 use App\Models\OrderReturnRequest;
 use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia;
 use Laravel\Sanctum\Sanctum;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
@@ -84,6 +88,59 @@ final class ReturnableQuantityTest extends TestCase
         $this->assertSame(0, OrderReturnRequest::query()->count());
     }
 
+    /**
+     * The order pages offer a return only for units still left to return.
+     * Before, the button and every line at its ordered quantity stayed once
+     * all of it was in a return, and the form could only be refused.
+     */
+    public function test_the_app_offers_only_what_is_left_to_return(): void
+    {
+        [$order, $line] = $this->orderOfThreeUnits(firstShips: 1, secondCancelled: false);
+        Sanctum::actingAs($this->customer);
+        $offered = fn (): TestResponse => $this->getJson("/api/v1/orders/{$order->number}")->assertOk();
+
+        $offered()->assertJsonPath('data.can_request_return', true)->assertJsonPath('data.items.0.returnable_quantity', 3);
+
+        $this->postJson("/api/v1/orders/{$order->number}/returns", $this->returnForm($line, 2))->assertCreated();
+        $offered()->assertJsonPath('data.can_request_return', true)->assertJsonPath('data.items.0.returnable_quantity', 1);
+
+        $this->postJson("/api/v1/orders/{$order->number}/returns", $this->returnForm($line, 1))->assertCreated();
+        $offered()->assertJsonPath('data.can_request_return', false)->assertJsonPath('data.items.0.returnable_quantity', 0);
+
+        // A return staff rejected claims nothing: its unit is offered again.
+        OrderReturnRequest::query()->latest('id')->firstOrFail()->update(['status' => OrderReturnRequest::STATUS_REJECTED]);
+        $offered()->assertJsonPath('data.can_request_return', true)->assertJsonPath('data.items.0.returnable_quantity', 1);
+    }
+
+    public function test_the_website_offers_only_what_a_parcel_delivered_and_no_return_claims(): void
+    {
+        [$order, $line] = $this->orderOfThreeUnits(firstShips: 1, secondCancelled: true);
+        $page = fn (): TestResponse => $this->actingAs($this->customer)->get(route('account.orders.show', $order))->assertOk();
+
+        $page()->assertInertia(fn (AssertableInertia $inertia) => $inertia
+            ->where('canRequestReturn', true)
+            ->where("returnableQuantities.{$line->id}", 1));
+
+        $this->returnRequest($order, [[$line, 1]], OrderReturnRequest::STATUS_REQUESTED);
+
+        $page()->assertInertia(fn (AssertableInertia $inertia) => $inertia
+            ->where('canRequestReturn', false)
+            ->where("returnableQuantities.{$line->id}", 0));
+    }
+
+    public function test_an_order_past_the_return_window_offers_no_line(): void
+    {
+        [$order] = $this->orderOfThreeUnits(firstShips: 1, secondCancelled: false);
+        Order::query()->whereKey($order->id)->update(['updated_at' => now()->subDays(SubmitReturnRequest::WINDOW_DAYS + 1)]);
+        Sanctum::actingAs($this->customer);
+
+        $this->getJson("/api/v1/orders/{$order->number}")
+            ->assertOk()
+            ->assertJsonPath('data.can_request_return', false)
+            ->assertJsonPath('data.items.0.returnable_quantity', 0);
+        $this->assertSame([], resolve(SubmitReturnRequest::class)->returnable($order->fresh()));
+    }
+
     public function test_staff_cannot_approve_more_than_was_delivered(): void
     {
         [$order, $line] = $this->orderOfThreeUnits(firstShips: 1, secondCancelled: true);
@@ -117,6 +174,37 @@ final class ReturnableQuantityTest extends TestCase
         resolve(ProcessReturnRequest::class)->restock($return, $staff);
 
         $this->assertSame([1, 0], $this->stock());
+        $this->assertSame(ShippingStatus::Returned, $order->fresh()->shipping_status, 'The two units of the cancelled parcel are not waited for.');
+    }
+
+    public function test_a_later_parcel_scan_keeps_the_goods_sent_back_and_the_way_to_return_the_rest(): void
+    {
+        [$order, $line] = $this->partlyDeliveredOrder('in_transit');
+        $return = $this->returnRequest($order, [[$line, 1]]);
+        resolve(ProcessReturnRequest::class)->restock($return, User::factory()->create());
+
+        $this->assertSame(ShippingStatus::PartiallyReturned, $order->fresh()->shipping_status, 'Two units are still on their way.');
+
+        OrderShipment::query()->where('order_id', $order->id)->update(['status' => 'delivered']);
+        $synced = resolve(SyncOrderShippingFromShipments::class)->handle($order->fresh());
+
+        $this->assertSame(ShippingStatus::PartiallyReturned, $synced->shipping_status);
+        $this->assertSame(OrderStatus::Completed, $synced->status);
+        $this->assertSame([(int) $line->id => 2], resolve(SubmitReturnRequest::class)->returnable($synced));
+
+        resolve(ProcessReturnRequest::class)->restock($this->returnRequest($order, [[$line, 2]]), User::factory()->create());
+        $this->assertSame(ShippingStatus::Returned, resolve(SyncOrderShippingFromShipments::class)->handle($order->fresh())->shipping_status);
+    }
+
+    public function test_a_processing_order_with_one_return_received_still_takes_another(): void
+    {
+        $order = $this->order(OrderStatus::Processing, ShippingStatus::PartiallyDelivered);
+        $line = $this->line($order, 3);
+        $this->parcel($order, $this->first, 2);
+        $this->parcel($order, $this->second, 1, 'in_transit');
+        resolve(ProcessReturnRequest::class)->restock($this->returnRequest($order, [[$line, 1]]), User::factory()->create());
+
+        $this->assertSame([(int) $line->id => 1], resolve(SubmitReturnRequest::class)->returnable($order->fresh()));
     }
 
     public function test_a_full_return_after_one_parcel_was_cancelled_credits_only_what_shipped(): void
@@ -248,6 +336,39 @@ final class ReturnableQuantityTest extends TestCase
         resolve(ProcessReturnRequest::class)->restock($return, $staff);
 
         $this->assertSame([1, 2], $this->stock());
+        $this->assertSame(ShippingStatus::Returned, resolve(SyncOrderShippingFromShipments::class)->handle($order->fresh())->shipping_status, 'A parcel update does not undo the return.');
+    }
+
+    /** Both read "partially returned"; only a buyer's own return leaves units in the buyer's hands. */
+    public function test_a_parcel_the_courier_sent_back_offers_no_return(): void
+    {
+        $order = $this->order(OrderStatus::Processing, ShippingStatus::PartiallyReturned);
+        $line = $this->line($order, 3);
+
+        foreach (['returned', 'in_transit'] as $status) {
+            OrderShipment::query()->create(['order_id' => $order->id, 'inventory_id' => $this->first->id, 'status' => $status, 'cost' => 15000]);
+        }
+
+        Sanctum::actingAs($this->customer);
+
+        $this->postJson("/api/v1/orders/{$order->number}/returns", $this->returnForm($line, 3))->assertUnprocessable();
+
+        // Completed by staff, its only parcel (no lines recorded) back at the store.
+        $completed = $this->order();
+        $line = $this->line($completed, 3);
+        OrderShipment::query()->create(['order_id' => $completed->id, 'inventory_id' => $this->first->id, 'status' => 'returned', 'cost' => 15000]);
+
+        $this->postJson("/api/v1/orders/{$completed->number}/returns", $this->returnForm($line, 3))->assertUnprocessable();
+    }
+
+    public function test_the_refund_of_a_return_starts_from_what_each_line_cost(): void
+    {
+        $order = $this->order();
+        $full = $this->line($order, 1);
+        $discounted = $this->line($order, 2);
+        $discounted->forceFill(['discount_amount' => 30000])->save();
+
+        $this->assertSame(85000, ProcessReturnRequest::paidForReturned($this->returnRequest($order, [[$full, 1], [$discounted, 1]])));
     }
 
     /**

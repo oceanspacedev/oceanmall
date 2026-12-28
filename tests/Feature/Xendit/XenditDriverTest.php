@@ -113,6 +113,31 @@ final class XenditDriverTest extends TestCase
         $this->assertSame([], resolve(FetchPaymentMethods::class)->handle($country->id));
     }
 
+    /** The hosted page sends the buyer back by the order's code, never its id. */
+    public function test_the_return_urls_name_the_order_by_its_code(): void
+    {
+        $this->configureXendit();
+        $this->fakeXenditApi();
+        config()->set('xendit.success_redirect_url', 'https://shop.example.test/thanks/{order}');
+
+        $order = Order::factory()->create([
+            'number' => 'ORD-2002',
+            'price_amount' => 125000,
+            'currency_code' => 'IDR',
+            'status' => OrderStatus::New,
+            'payment_status' => PaymentStatus::Pending,
+            'payment_method_id' => $this->xenditPaymentMethod('BCA')->id,
+            'customer_id' => User::factory()->create()->id,
+        ]);
+
+        resolve(InitiateOrderPayment::class)->handle($order);
+
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', (string) $order->public_id);
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.xendit.co/v2/invoices'
+            && $request->data()['success_redirect_url'] === 'https://shop.example.test/thanks/'.$order->public_id
+            && $request->data()['failure_redirect_url'] === url('/account/orders/'.$order->public_id));
+    }
+
     public function test_checkout_creates_an_invoice_restricted_to_the_chosen_channel_and_returns_a_redirect(): void
     {
         $this->configureXendit();

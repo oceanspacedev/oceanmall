@@ -7,12 +7,13 @@ namespace App\Actions\Account;
 use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Actions\Shipping\SyncOrderShippingFromShipments;
 use App\Models\OrderShipment;
-use App\Shipping\ShipmentMetadata;
+use App\Shipping\ParcelHandover;
 use App\Support\OrderPaymentType;
+use App\Support\OrderRefunds;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Shopper\Core\Enum\OrderStatus;
-use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Events\Orders\OrderCompleted;
 use Shopper\Core\Models\Order;
@@ -26,8 +27,24 @@ final readonly class ConfirmOrderReceived
         return DB::transaction(function () use ($order): Order {
             $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
+            $shipments = OrderShipment::query()->where('order_id', $locked->id)->get();
+
+            // Cancelled parcels and returned/failed parcels already superseded by a
+            // reshipment never arrive; unreshipped returned/failed parcels must go
+            // through RTS/reship first.
+            $live = ParcelHandover::live($shipments);
+
+            // Also when its parcel arrived after all: completed, it would no longer
+            // owe the buyer the refund.
+            if ($locked->status === OrderStatus::Cancelled || $locked->cancelled_at !== null) {
+                throw ValidationException::withMessages([
+                    'received' => __('This order was cancelled and cannot be confirmed as received.'),
+                ]);
+            }
+
             if ($locked->shipping_status === ShippingStatus::Delivered) {
-                if ($locked->payment_status === PaymentStatus::Paid && $locked->status !== OrderStatus::Completed) {
+                if (OrderRefunds::holdsMoney($locked) && $locked->status !== OrderStatus::Completed) {
+                    self::refuseUncollected($live);
                     $locked->forceFill(['status' => OrderStatus::Completed])->save();
                     event(new OrderCompleted($locked));
                 }
@@ -35,13 +52,7 @@ final readonly class ConfirmOrderReceived
                 return $locked;
             }
 
-            if ($locked->status === OrderStatus::Cancelled) {
-                throw ValidationException::withMessages([
-                    'received' => __('This order was cancelled and cannot be confirmed as received.'),
-                ]);
-            }
-
-            $isPaid = $locked->payment_status === PaymentStatus::Paid;
+            $isPaid = OrderRefunds::holdsMoney($locked);
 
             if (! $isPaid && ! OrderPaymentType::isCod($locked)) {
                 throw ValidationException::withMessages([
@@ -49,21 +60,11 @@ final readonly class ConfirmOrderReceived
                 ]);
             }
 
-            $shipments = OrderShipment::query()->where('order_id', $locked->id)->get();
-
             if ($shipments->isEmpty()) {
                 throw ValidationException::withMessages([
                     'received' => __('This order has no shipments to confirm.'),
                 ]);
             }
-
-            // Cancelled parcels and returned/failed parcels already superseded by a
-            // reshipment never arrive; unreshipped returned/failed parcels must go
-            // through RTS/reship first.
-            $live = $shipments->reject(
-                static fn (OrderShipment $shipment): bool => strtolower((string) $shipment->status) === NormalizeShipmentStatus::CANCELLED
-                    || ShipmentMetadata::isSupersededByReship($shipment, $shipments),
-            )->values();
 
             if (in_array($locked->shipping_status, [ShippingStatus::Returned, ShippingStatus::PartiallyReturned], true)
                 && $live->count() === $shipments->reject(static fn (OrderShipment $s): bool => strtolower((string) $s->status) === NormalizeShipmentStatus::CANCELLED)->count()) {
@@ -100,8 +101,18 @@ final readonly class ConfirmOrderReceived
                 ]);
             }
 
+            self::refuseUncollected($live);
+
             foreach ($live as $shipment) {
                 $shipment->forceFill(['status' => NormalizeShipmentStatus::DELIVERED])->save();
+
+                // Its courier sent it back, or its provider cancelled it,
+                // since it was read: the save kept that.
+                if ($shipment->status !== NormalizeShipmentStatus::DELIVERED) {
+                    throw ValidationException::withMessages([
+                        'received' => __('Paket yang gagal kirim atau diretur tidak dapat dikonfirmasi diterima.'),
+                    ]);
+                }
             }
 
             // Every live parcel is delivered now: moves shipping_status to delivered,
@@ -115,5 +126,22 @@ final readonly class ConfirmOrderReceived
 
             return $locked;
         });
+    }
+
+    /**
+     * Confirming completes the order and opens returns: not while a parcel is
+     * still at the store waiting for its courier. An order can read delivered
+     * before that: one item line shipped from two warehouses is delivered with
+     * its first parcel.
+     *
+     * @param  Collection<int, OrderShipment>  $live
+     */
+    private static function refuseUncollected(Collection $live): void
+    {
+        if ($live->contains(ParcelHandover::awaitsPickup(...))) {
+            throw ValidationException::withMessages([
+                'received' => __('The courier has not picked up every package of this order yet. You can confirm receipt once they have arrived.'),
+            ]);
+        }
     }
 }

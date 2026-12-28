@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shipping;
 
+use App\Support\ProviderBusy;
 use GuzzleHttp\Exception\ConnectException;
 use Illuminate\Http\Client\ConnectionException;
 use Throwable;
@@ -79,11 +80,12 @@ final class ProviderRequestFailure
 
     /**
      * May the HTTP client repeat this failed request on its own? Reads (GET,
-     * HEAD) on any transport error; writes only when they were never sent.
+     * HEAD) on any transport error; writes only when they were never sent. A
+     * call the gate refused is not repeated: it would only wait once more.
      */
     public static function retryable(Throwable $exception, ?string $method): bool
     {
-        if (! $exception instanceof ConnectionException) {
+        if (! $exception instanceof ConnectionException || ProviderBusy::causedBy($exception)) {
             return false;
         }
 

@@ -160,7 +160,7 @@ final readonly class RetryMidtransPayment
         try {
             $this->close->handle($midtransOrderId);
         } catch (Throwable $e) {
-            report(new RuntimeException("Could not close unused Midtrans attempt {$midtransOrderId} for order {$order->number}: {$e->getMessage()}", 0, $e));
+            report(new RuntimeException("Could not close unused Midtrans attempt {$midtransOrderId} for order {$order->number}", 0, $e));
         }
     }
 

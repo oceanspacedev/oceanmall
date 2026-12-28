@@ -74,6 +74,12 @@ final class CartCheckout extends Model
         return $this->cart_id.':'.(int) $this->revision;
     }
 
+    /** The cart a version() names; null for any other text. */
+    public static function cartIdOf(string $version): ?int
+    {
+        return preg_match('/^(\d{1,18}):\d+$/', $version, $match) === 1 ? (int) $match[1] : null;
+    }
+
     /**
      * The address the buyer saved: the cart's order ships to it, and the
      * cart's own address row (which Shopper builds the order address and the

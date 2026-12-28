@@ -68,7 +68,7 @@ $ok('komerce', 'enabled');
 $customer = User::query()->where('email', 'customer@oceanmall.test')->first();
 $admin = User::query()->where('email', 'admin@oceanmall.test')->first();
 if (! $customer || ! $admin) {
-    $fail('users', 'customer/admin missing');
+    $fail('users', 'customer/admin missing: run `php artisan db:seed`, then `php artisan db:seed --class=TestCustomerSeeder`');
 }
 if (! method_exists($admin, 'isAdmin') || ! $admin->isAdmin()) {
     $fail('admin_role', 'admin@oceanmall.test is not administrator');

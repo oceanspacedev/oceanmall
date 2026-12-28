@@ -1,8 +1,7 @@
 import { BrandRefreshControl } from '@/components/brand-refresh-control';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorBanner } from '@/components/error-banner';
-import { Field } from '@/components/field';
-import { KeyboardAvoider } from '@/components/keyboard-avoider';
+import { Field, FormScroll } from '@/components/field';
 import { LoginPrompt } from '@/components/login-prompt';
 import { Screen } from '@/components/screen';
 import { StatusPill, StickyBar } from '@/components/shop';
@@ -23,15 +22,17 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
+import { streetLine } from '@/lib/checkout-helpers';
 import { confirmAlert } from '@/lib/confirm';
+import { useReloadOnReconnect } from '@/lib/network';
+import { ripple } from '@/lib/ripple';
 import { COLORS } from '@/lib/theme';
 import { toast } from '@/lib/toast';
 import { useRefresh } from '@/lib/use-refresh';
-import { cn } from '@/lib/utils';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { MapPin, Pencil, Plus, Trash2, X } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { MapPin, Plus, X } from 'lucide-react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useBottomPad } from '@/components/safe-area-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -58,6 +59,7 @@ export default function AddressesScreen() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<SavedAddress | null>(null);
   const [saving, setSaving] = useState(false);
+  const submitting = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [firstName, setFirstName] = useState('');
@@ -72,9 +74,17 @@ export default function AddressesScreen() {
   const [destinationId, setDestinationId] = useState<string | null>(null);
   const [destinationLabel, setDestinationLabel] = useState<string | null>(null);
   const [destQuery, setDestQuery] = useState('');
+  const formScroll = useRef<ScrollView>(null);
+  const lastNameRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+  const streetRef = useRef<TextInput>(null);
+  const streetPlusRef = useRef<TextInput>(null);
+  const districtRef = useRef<TextInput>(null);
+  const districtTop = useRef(0);
   const [destResults, setDestResults] = useState<Destination[]>([]);
   const [destSearching, setDestSearching] = useState(false);
   const [destIssue, setDestIssue] = useState<{ error: boolean; text: string } | null>(null);
+  const [destAttempt, setDestAttempt] = useState(0);
   const [regionEditable, setRegionEditable] = useState(false);
 
   const userId = user?.id ?? null;
@@ -111,6 +121,7 @@ export default function AddressesScreen() {
   );
 
   const { refreshing, onRefresh } = useRefresh(load);
+  useReloadOnReconnect(loadError !== null, () => load());
 
   useEffect(() => {
     if (!formOpen || !capabilities.destination_search || destQuery.trim().length < 2) {
@@ -164,7 +175,15 @@ export default function AddressesScreen() {
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [formOpen, destQuery, destinationId, destinationLabel, capabilities.destination_search]);
+  }, [
+    formOpen,
+    destQuery,
+    destinationId,
+    destinationLabel,
+    capabilities.destination_search,
+    destAttempt,
+  ]);
+  useReloadOnReconnect(destIssue?.error === true, () => setDestAttempt((n) => n + 1));
 
   function clearFieldError(field: string) {
     setFieldErrors((current) => {
@@ -251,7 +270,10 @@ export default function AddressesScreen() {
   }
 
   async function submitAddress() {
-    if (saving) return;
+    // The ref stops the second tap of a double tap, which lands before `saving` renders.
+    if (submitting.current) {
+      return;
+    }
     const validation = validateSavedAddressForm(
       {
         firstName,
@@ -282,6 +304,7 @@ export default function AddressesScreen() {
       setFormError('Wilayah pengiriman belum tersedia.');
       return;
     }
+    submitting.current = true;
     setSaving(true);
     setFormError(null);
     setFieldErrors({});
@@ -318,6 +341,7 @@ export default function AddressesScreen() {
       setFieldErrors(apiFieldErrors(e));
       setFormError(errorMessage(e, 'Gagal menyimpan alamat'));
     } finally {
+      submitting.current = false;
       setSaving(false);
     }
   }
@@ -407,167 +431,197 @@ export default function AddressesScreen() {
       <View
         className="flex-1 bg-white"
         style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-        <View className="flex-row items-center justify-between border-b border-border px-4 py-3">
-          <Text className="text-[16px] font-semibold">
+        <View className="min-h-14 flex-row items-center justify-between border-b border-border pl-4 pr-1">
+          <Text role="heading" aria-level={1} className="font-semibold text-base">
             {editing ? 'Ubah alamat' : 'Tambah alamat'}
           </Text>
-          <Pressable onPress={() => setFormOpen(false)} className="p-2" accessibilityLabel="Tutup">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tutup"
+            onPress={() => setFormOpen(false)}
+            android_ripple={ripple.icon}
+            className="h-11 w-11 items-center justify-center active:opacity-60">
             <Icon as={X} size={20} className="text-foreground" />
           </Pressable>
         </View>
-        <KeyboardAvoider>
-          <ScrollView className="flex-1" contentContainerClassName="gap-3 p-4">
-            {formError ? <ErrorBanner message={formError} className="mx-0 mt-0" /> : null}
-            <View className="flex-row gap-2.5">
-              <View className="flex-1">
-                <Field
-                  label="Nama depan"
-                  value={firstName}
-                  onChangeText={(val) => {
-                    setFirstName(val);
-                    clearFieldError('first_name');
-                  }}
-                  error={fieldErrors.first_name?.[0]}
-                />
-              </View>
-              <View className="flex-1">
-                <Field
-                  label="Nama belakang"
-                  value={lastName}
-                  onChangeText={(val) => {
-                    setLastName(val);
-                    clearFieldError('last_name');
-                  }}
-                  error={fieldErrors.last_name?.[0]}
-                />
-              </View>
-            </View>
-            <Field
-              label="Nomor HP"
-              value={phone}
-              onChangeText={(val) => {
-                setPhone(val);
-                clearFieldError('phone_number');
-              }}
-              keyboardType="phone-pad"
-              placeholder="08xxxxxxxxxx"
-              error={fieldErrors.phone_number?.[0]}
-            />
-            <Field
-              label="Alamat lengkap"
-              value={street}
-              onChangeText={(val) => {
-                setStreet(val);
-                clearFieldError('street_address');
-              }}
-              error={fieldErrors.street_address?.[0]}
-            />
-            <Field
-              label="Detail alamat (opsional)"
-              value={streetPlus}
-              onChangeText={setStreetPlus}
-              placeholder="Blok, patokan, lantai..."
-            />
-            {capabilities.destination_search ? (
-              <View>
-                <Field
-                  label="Kecamatan / Kode Pos tujuan"
-                  value={destQuery}
-                  onChangeText={(val) => {
-                    setDestQuery(val);
-                    if (val !== (destinationLabel ?? '')) {
-                      setDestinationId(null);
-                      setDestinationLabel(null);
-                    }
-                    clearFieldError('destination_id');
-                    clearFieldError('rajaongkir_destination_id');
-                  }}
-                  placeholder="Cari kecamatan..."
-                  hint={
-                    destSearching
-                      ? 'Mencari kecamatan…'
-                      : destIssue && !destIssue.error
-                        ? destIssue.text
-                        : undefined
-                  }
-                  error={
-                    fieldErrors.destination_id?.[0] ??
-                    fieldErrors.rajaongkir_destination_id?.[0] ??
-                    (destIssue?.error ? destIssue.text : undefined)
-                  }
-                />
-                {destResults.length > 0 ? (
-                  <View className="mt-1 rounded-md border border-border bg-om-surface">
-                    {destResults.map((row) => (
-                      <Pressable
-                        key={row.id}
-                        onPress={() => pickDestination(row)}
-                        className="border-b border-border px-3 py-2.5 last:border-b-0 active:bg-white">
-                        <Text className="text-[13px]">{row.label}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                ) : null}
-              </View>
-            ) : null}
-            <View className="flex-row gap-2.5">
-              <View className="flex-1">
-                <Field
-                  label="Kota / Kabupaten"
-                  value={city}
-                  editable={!capabilities.requires_destination || regionEditable}
-                  onChangeText={(val) => {
-                    setCity(val);
-                    clearFieldError('city');
-                  }}
-                  error={fieldErrors.city?.[0]}
-                />
-              </View>
-              <View className="w-28">
-                <Field
-                  label="Kode pos"
-                  value={postalCode}
-                  editable={!capabilities.requires_destination || regionEditable}
-                  onChangeText={(val) => {
-                    setPostalCode(val.replace(/\D/g, '').slice(0, 5));
-                    clearFieldError('postal_code');
-                  }}
-                  keyboardType="number-pad"
-                  error={fieldErrors.postal_code?.[0]}
-                />
-              </View>
-            </View>
-            <Field
-              label="Provinsi"
-              value={stateName}
-              editable={!capabilities.requires_destination || regionEditable}
-              onChangeText={(val) => {
-                setStateName(val);
-                clearFieldError('state');
-              }}
-              error={fieldErrors.state?.[0]}
-            />
-            {capabilities.requires_coordinates ? (
+        <FormScroll ref={formScroll} contentContainerClassName="gap-4 p-4">
+          {formError ? <ErrorBanner message={formError} className="mx-0 mt-0" /> : null}
+          <View className="flex-row gap-3">
+            <View className="flex-1">
               <Field
-                label="Koordinat Pin Point (opsional)"
-                value={pinPoint}
+                label="Nama depan"
+                value={firstName}
                 onChangeText={(val) => {
-                  setPinPoint(val);
-                  clearFieldError('pin_point');
-                  clearFieldError('rajaongkir_pin_point');
+                  setFirstName(val);
+                  clearFieldError('first_name');
                 }}
-                placeholder="-6.200000,106.816666"
-                error={fieldErrors.pin_point?.[0] ?? fieldErrors.rajaongkir_pin_point?.[0]}
+                error={fieldErrors.first_name?.[0]}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => lastNameRef.current?.focus()}
               />
-            ) : null}
-            <Button
-              loading={saving}
-              onPress={() => void submitAddress()}
-              className="mt-2 min-h-11 rounded-md">
-              <Text className="font-bold">Simpan alamat</Text>
-            </Button>
-          </ScrollView>
-        </KeyboardAvoider>
+            </View>
+            <View className="flex-1">
+              <Field
+                ref={lastNameRef}
+                label="Nama belakang"
+                value={lastName}
+                onChangeText={(val) => {
+                  setLastName(val);
+                  clearFieldError('last_name');
+                }}
+                error={fieldErrors.last_name?.[0]}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => phoneRef.current?.focus()}
+              />
+            </View>
+          </View>
+          <Field
+            ref={phoneRef}
+            label="Nomor HP"
+            value={phone}
+            onChangeText={(val) => {
+              setPhone(val);
+              clearFieldError('phone_number');
+            }}
+            keyboardType="phone-pad"
+            placeholder="0812 3456 7890"
+            error={fieldErrors.phone_number?.[0]}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => streetRef.current?.focus()}
+          />
+          <Field
+            ref={streetRef}
+            label="Alamat lengkap"
+            value={street}
+            onChangeText={(val) => {
+              setStreet(val);
+              clearFieldError('street_address');
+            }}
+            error={fieldErrors.street_address?.[0]}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => streetPlusRef.current?.focus()}
+          />
+          <Field
+            ref={streetPlusRef}
+            label="Detail alamat (opsional)"
+            value={streetPlus}
+            onChangeText={setStreetPlus}
+            placeholder="Blok, patokan, lantai"
+            // A store without a district search has no field to go to: the key closes the keyboard.
+            returnKeyType={capabilities.destination_search ? 'next' : 'done'}
+            submitBehavior={capabilities.destination_search ? 'submit' : 'blurAndSubmit'}
+            onSubmitEditing={() => districtRef.current?.focus()}
+          />
+          {capabilities.destination_search ? (
+            <View
+              onLayout={(event) => {
+                districtTop.current = event.nativeEvent.layout.y;
+              }}>
+              <Field
+                ref={districtRef}
+                label="Kecamatan atau kode pos"
+                value={destQuery}
+                onChangeText={(val) => {
+                  setDestQuery(val);
+                  if (val !== (destinationLabel ?? '')) {
+                    setDestinationId(null);
+                    setDestinationLabel(null);
+                  }
+                  clearFieldError('destination_id');
+                  clearFieldError('rajaongkir_destination_id');
+                }}
+                placeholder="Kesambi atau 45134"
+                hint={
+                  destSearching
+                    ? 'Mencari kecamatan…'
+                    : destIssue && !destIssue.error
+                      ? destIssue.text
+                      : undefined
+                }
+                error={
+                  fieldErrors.destination_id?.[0] ??
+                  fieldErrors.rajaongkir_destination_id?.[0] ??
+                  (destIssue?.error ? destIssue.text : undefined)
+                }
+              />
+              {destResults.length > 0 ? (
+                <View
+                  // The results open below the field, where the keyboard is: bring the field up.
+                  onLayout={() =>
+                    formScroll.current?.scrollTo({ y: districtTop.current - 8, animated: true })
+                  }
+                  className="mt-2 overflow-hidden rounded-md border border-border bg-white">
+                  {destResults.map((row) => (
+                    <Pressable
+                      key={row.id}
+                      accessibilityRole="button"
+                      onPress={() => pickDestination(row)}
+                      className="min-h-11 justify-center border-b border-border px-3 py-3 last:border-b-0 active:bg-om-surface">
+                      <Text className="text-sm">{row.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+          <View className="flex-row gap-3">
+            <View className="flex-1">
+              <Field
+                label="Kota atau kabupaten"
+                value={city}
+                editable={!capabilities.requires_destination || regionEditable}
+                onChangeText={(val) => {
+                  setCity(val);
+                  clearFieldError('city');
+                }}
+                error={fieldErrors.city?.[0]}
+              />
+            </View>
+            <View className="w-28">
+              <Field
+                label="Kode pos"
+                value={postalCode}
+                editable={!capabilities.requires_destination || regionEditable}
+                onChangeText={(val) => {
+                  setPostalCode(val.replace(/\D/g, '').slice(0, 5));
+                  clearFieldError('postal_code');
+                }}
+                keyboardType="number-pad"
+                error={fieldErrors.postal_code?.[0]}
+              />
+            </View>
+          </View>
+          <Field
+            label="Provinsi"
+            value={stateName}
+            editable={!capabilities.requires_destination || regionEditable}
+            onChangeText={(val) => {
+              setStateName(val);
+              clearFieldError('state');
+            }}
+            error={fieldErrors.state?.[0]}
+          />
+          {capabilities.requires_coordinates ? (
+            <Field
+              label="Titik lokasi (opsional)"
+              value={pinPoint}
+              onChangeText={(val) => {
+                setPinPoint(val);
+                clearFieldError('pin_point');
+                clearFieldError('rajaongkir_pin_point');
+              }}
+              placeholder="-6.200000,106.816666"
+              error={fieldErrors.pin_point?.[0] ?? fieldErrors.rajaongkir_pin_point?.[0]}
+            />
+          ) : null}
+          <Button loading={saving} onPress={() => void submitAddress()} className="mt-2">
+            <Text>Simpan alamat</Text>
+          </Button>
+        </FormScroll>
       </View>
     </Modal>
   );
@@ -591,69 +645,68 @@ export default function AddressesScreen() {
     <Screen title="Daftar alamat" surface>
       <ScrollView
         className="flex-1"
-        contentContainerClassName="pt-1"
+        contentContainerClassName="gap-3 px-3 pt-3"
         contentContainerStyle={{ paddingBottom: bottomPad }}
         refreshControl={<BrandRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
-        {loadError ? <ErrorBanner message={loadError} onRetry={() => void load()} /> : null}
-        {error ? <ErrorBanner message={error} /> : null}
+        {loadError ? (
+          <ErrorBanner message={loadError} onRetry={() => void load()} className="mx-0 mt-0" />
+        ) : null}
+        {error ? <ErrorBanner message={error} className="mx-0 mt-0" /> : null}
 
         {addresses.map((address) => {
           const busy = busyId === address.id;
           return (
-            <View
-              key={address.id}
-              className={cn(
-                'mx-3 mt-2.5 rounded-lg border bg-white p-4',
-                address.shipping_default ? 'border-om-navy' : 'border-transparent'
-              )}>
-              <View className="flex-row items-center gap-2">
-                <Icon as={MapPin} size={15} className="text-om-navy" />
-                <Text className="flex-1 text-[14px] font-bold">
+            <View key={address.id} className="rounded-lg border border-border bg-white p-4">
+              <View className="min-h-5 flex-row items-center gap-2">
+                <Text className="flex-1 font-medium text-sm text-foreground" numberOfLines={1}>
                   {address.first_name} {address.last_name}
                 </Text>
-                {address.shipping_default ? <StatusPill label="Utama" tone="navy" /> : null}
+                {address.shipping_default ? (
+                  <StatusPill label="Utama" tone="navy" />
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    loading={busy}
+                    disabled={busyId !== null}
+                    onPress={() => void setDefault(address.id)}
+                    accessibilityLabel={`Jadikan alamat ${address.first_name} ${address.last_name} sebagai alamat utama`}
+                    className="-my-2 -mr-3 px-3">
+                    <Text className="text-om-navy">Jadikan utama</Text>
+                  </Button>
+                )}
               </View>
               {address.phone_number ? (
-                <Text className="mt-1.5 text-[13px]">{address.phone_number}</Text>
+                <Text
+                  className="mt-1 text-sm text-muted-foreground"
+                  style={{ fontVariant: ['tabular-nums'] }}>
+                  {address.phone_number}
+                </Text>
               ) : null}
-              <Text className="mt-0.5 text-[13px] leading-5 text-muted-foreground">
-                {address.street_address}
+              <Text className="mt-1 text-sm text-muted-foreground">
+                {streetLine(address)}
                 {'\n'}
                 {address.destination_label ??
                   address.rajaongkir_destination_label ??
                   `${address.city} ${address.postal_code}`}
               </Text>
-              <View className="mt-3 flex-row flex-wrap gap-2 border-t border-border pt-3">
+              <View className="mt-4 flex-row gap-2">
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={busyId !== null}
                   onPress={() => openEdit(address)}
-                  className="min-h-11 rounded-md px-3">
-                  <Icon as={Pencil} size={13} className="text-om-navy" />
-                  <Text className="text-[12px] font-semibold text-om-navy">Ubah</Text>
+                  className="flex-1">
+                  <Text>Ubah</Text>
                 </Button>
-                {!address.shipping_default ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    loading={busy}
-                    disabled={busyId !== null}
-                    onPress={() => void setDefault(address.id)}
-                    accessibilityLabel={`Jadikan alamat ${address.first_name} ${address.last_name} sebagai alamat utama`}
-                    className="min-h-11 flex-1 rounded-md border-om-navy">
-                    <Text className="text-[12px] font-bold text-om-navy">Jadikan utama</Text>
-                  </Button>
-                ) : null}
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={busyId !== null}
                   onPress={() => confirmRemove(address.id)}
                   accessibilityLabel={`Hapus alamat ${address.first_name} ${address.last_name}`}
-                  className="min-h-11 rounded-md px-3">
-                  <Icon as={Trash2} size={13} className="text-destructive" />
-                  <Text className="text-[12px] font-semibold text-destructive">Hapus</Text>
+                  className="flex-1">
+                  <Text className="text-destructive">Hapus</Text>
                 </Button>
               </View>
             </View>
@@ -661,9 +714,9 @@ export default function AddressesScreen() {
         })}
       </ScrollView>
       <StickyBar>
-        <Button onPress={openCreate} className="min-h-11 rounded-md">
+        <Button onPress={openCreate}>
           <Icon as={Plus} size={16} color={COLORS.white} />
-          <Text className="font-bold">Tambah alamat baru</Text>
+          <Text>Tambah alamat baru</Text>
         </Button>
       </StickyBar>
       {formModal}

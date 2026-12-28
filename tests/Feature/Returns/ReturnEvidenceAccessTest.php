@@ -95,7 +95,7 @@ final class ReturnEvidenceAccessTest extends TestCase
         $this->assertCount(1, (array) $return->evidence_paths);
         Storage::disk('local')->assertExists($return->evidence_paths[0]);
 
-        $url = route('account.orders.returns.evidence', ['order' => $this->order->id, 'returnRequest' => $return->id, 'index' => 0]);
+        $url = route('account.orders.returns.evidence', ['order' => $this->order, 'returnRequest' => $return->id, 'index' => 0]);
         $this->actingAs($this->owner)
             ->get(route('account.orders.show', $this->order))
             ->assertInertia(fn ($page) => $page->where('returnRequests.0.evidence_urls.0', $url));
@@ -127,16 +127,16 @@ final class ReturnEvidenceAccessTest extends TestCase
             ->assertSessionHasNoErrors();
         $return = OrderReturnRequest::query()->sole();
         $params = ['order' => $this->order->id, 'returnRequest' => $return->id, 'index' => 0];
-        $customerUrl = route('account.orders.returns.evidence', $params);
+        $customerUrl = route('account.orders.returns.evidence', [...$params, 'order' => $this->order]);
         $staffUrl = route('shopper.orders.returns.evidence', $params);
 
         $this->actingAs($this->owner)->get($customerUrl)->assertOk();
         $this->actingAs($this->owner)
-            ->get(route('account.orders.returns.evidence', [...$params, 'index' => 1]))
+            ->get(route('account.orders.returns.evidence', [...$params, 'order' => $this->order, 'index' => 1]))
             ->assertNotFound();
 
         $other = User::factory()->create(['email' => 'other@example.com']);
-        $this->actingAs($other)->get($customerUrl)->assertForbidden();
+        $this->actingAs($other)->get($customerUrl)->assertNotFound();
         // A storefront customer is sent back to the storefront (EnsureCpanelIsStaffOnly).
         $this->actingAs($other)->get($staffUrl)->assertRedirect(route('dashboard'));
 

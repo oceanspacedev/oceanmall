@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Cpanel;
 
+use App\Actions\Orders\RecordOrderRefund;
 use App\Actions\Shipping\SyncOrderShippingFromShipments;
 use App\Models\OrderShipment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -355,5 +357,23 @@ final class PickListTest extends TestCase
         }
 
         return $shipment;
+    }
+
+    public function test_goods_of_a_cancelled_parcel_stand_apart_once_the_order_is_partly_refunded(): void
+    {
+        Http::preventStrayRequests();
+        $order = $this->order('ORD-SPLIT', OrderStatus::Processing, PaymentStatus::Paid);
+        $order->forceFill(['price_amount' => 100000, 'customer_id' => User::factory()->create()->id])->save();
+        $first = $this->item($order, 'SKU-SHIP', 1, 11);
+        $second = $this->item($order, 'SKU-REFUND', 1, 12);
+        $this->parcel($order, Inventory::factory()->create(), [[$first, 1]]);
+        $this->parcel($order, Inventory::factory()->create(), [[$second, 1]], status: 'cancelled');
+        resolve(RecordOrderRefund::class)->handle($order, 50000, 'SKU-REFUND habis', $this->admin, reference: 'TRF-111');
+        $this->assertSame(PaymentStatus::PartiallyRefunded, $order->refresh()->payment_status);
+
+        [$pick, $check] = $this->pickList($order);
+        $this->assertSame(['SKU-SHIP'], collect($pick['items'])->pluck('sku')->all());
+        $this->assertStringContainsString('cek dulu apakah masih dikirim', $check['name']);
+        $this->assertSame(['SKU-REFUND'], collect($check['items'])->pluck('sku')->all());
     }
 }

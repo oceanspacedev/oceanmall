@@ -5,22 +5,21 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Actions\Orders\GenerateInvoiceNumber;
-use App\Actions\Shipping\NormalizeShipmentStatus;
 use App\Http\Middleware\EnsureCpanelIsStaffOnly;
 use App\Models\OrderShipment;
 use App\Models\User;
-use App\Shipping\ShipmentMetadata;
 use App\Support\OrderDocumentPdf;
+use App\Support\OrderRefunds;
+use App\Support\OrderTotals;
 use App\Support\StoreSettings;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
-use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Order;
-use Shopper\Core\Models\OrderRefund;
 
 /**
  * Renders the printable HTML/PDF-ready A4 commercial / tax invoice for an order.
@@ -29,13 +28,49 @@ final class OrderInvoiceController extends Controller
 {
     public function customer(Request $request, Order $order): View|Response
     {
-        abort_unless((int) $order->customer_id === (int) $request->user()?->id, 403);
+        abort_unless((int) $order->customer_id === (int) $request->user()?->id, 404);
 
         return $this->renderInvoice($order, isStaff: false, download: $request->boolean('download'));
     }
 
-    public function signedCustomer(Request $request, Order $order): View|Response
+    /**
+     * {order} is the order's code, or its id in a link signed before the code.
+     * Looked up only once `signed` accepted the link, so an unsigned request
+     * learns nothing about which orders exist.
+     */
+    public function signedCustomerById(Request $request, string $order): View|Response
     {
+        $id = filter_var($order, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $found = $id === false
+            ? Order::query()->where('public_id', $order)->first()
+            : Order::query()->whereKey($id)->first();
+
+        abort_unless($found instanceof Order, 404);
+
+        return $this->renderInvoice($found, isStaff: false, download: $request->boolean('download'));
+    }
+
+    /**
+     * Legacy signed invoice URLs issued by order number before the
+     * 2026_12_17_000100 unique-number migration. Rejects any number shared by
+     * two orders (checked current-before-renumbered_from so an in-flight
+     * migration cannot slip through) to prevent cross-customer invoice leaks.
+     */
+    public function signedCustomer(Request $request, string $number): View|Response
+    {
+        $order = Order::query()->where('number', $number)->first();
+
+        if (! $order instanceof Order || (string) $order->number !== $number) {
+            abort(404);
+        }
+
+        $hasRenumberedColumn = Schema::hasColumn(shopper_table('orders'), 'renumbered_from');
+
+        if (Order::withTrashed()->where('id', '!=', $order->id)->where('number', $number)->exists()
+            || ($hasRenumberedColumn && Order::withTrashed()->where('renumbered_from', $number)->exists())) {
+            abort(403);
+        }
+
         return $this->renderInvoice($order, isStaff: false, download: $request->boolean('download'));
     }
 
@@ -84,31 +119,9 @@ final class OrderInvoiceController extends Controller
             $order->refresh();
         }
 
-        $itemsSubtotal = (int) $order->items->sum(static fn ($item): int => (int) $item->unit_price_amount * (int) $item->quantity);
-        $discountAmount = (int) $order->items->sum(static fn ($item): int => (int) ($item->discount_amount ?? 0));
-        $orderShipments = OrderShipment::query()
-            ->where('order_id', $order->id)
-            ->get(['id', 'status', 'cost', 'metadata']);
-        $liveShipments = $orderShipments->reject(
-            static fn (OrderShipment $shipment): bool => strtolower(trim((string) $shipment->status)) === NormalizeShipmentStatus::CANCELLED
-                || ShipmentMetadata::isSupersededByReship($shipment, $orderShipments),
-        );
-        $activeCost = (int) $liveShipments->sum(
-            static fn (OrderShipment $shipment): int => ShipmentMetadata::effectiveCost($shipment, $orderShipments),
-        );
-        $shipmentsCost = ($liveShipments->isNotEmpty() && $activeCost > 0)
-            ? $activeCost
-            : ($orderShipments->isNotEmpty()
-                ? (int) $orderShipments
-                    ->reject(static fn (OrderShipment $shipment): bool => ShipmentMetadata::isSupersededByReship($shipment, $orderShipments))
-                    ->sum('cost')
-                : 0);
-        $shippingAmount = (int) ($order->shippingOption?->price ?? ($shipmentsCost > 0 ? $shipmentsCost : max(0, (int) $order->price_amount - $itemsSubtotal + $discountAmount)));
-        $refundedTotal = (int) OrderRefund::query()
-            ->where('order_id', $order->id)
-            ->where('status', '!=', OrderRefundStatus::Rejected->value)
-            ->where('status', '!=', OrderRefundStatus::Cancelled->value)
-            ->sum('amount');
+        // The same lines the buyer reads on the order page, in the app and in the mails.
+        $totals = OrderTotals::of($order, OrderShipment::query()->where('order_id', $order->id)->get(['id', 'status', 'cost', 'metadata']));
+        $refundedTotal = OrderRefunds::shownTo($order);
 
         $settings = resolve(StoreSettings::class)->many([
             'is_pkp',
@@ -145,10 +158,16 @@ final class OrderInvoiceController extends Controller
             ])))),
             'isPkp' => $isPkp,
             'companyNpwp' => (string) (($settings['company_npwp'] ?? null) ?: ''),
-            'itemsSubtotal' => $itemsSubtotal,
-            'discountAmount' => $discountAmount,
-            'shippingAmount' => $shippingAmount,
+            'itemsSubtotal' => $totals['subtotal'],
+            'discountAmount' => $totals['discount'],
+            'shippingAmount' => $totals['shipping'],
+            // PPN checkout added on top of the prices: a row of its own, or the lines do not add up
+            // to the total. A PKP invoice reads its PPN out of the total (DPP / PPN rows).
+            'taxOnTop' => ! $isPkp && ! $totals['tax_inclusive'] ? $totals['tax'] : 0,
             'refundedTotal' => $refundedTotal,
+            // What the buyer paid for the order once money went back; null for an order that never
+            // took its payment (a voided order's refund came out of a payment that landed late).
+            'netPaid' => OrderRefunds::tookPayment($order) ? max(0, $grandTotal - $refundedTotal) : null,
             'grandTotal' => $grandTotal,
             'dpp' => $dpp,
             'ppn' => $ppn,

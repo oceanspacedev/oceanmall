@@ -1,31 +1,28 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../../wayfinder'
+import signed93ab34 from './signed'
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::signed
-* @see app/Http/Controllers/OrderInvoiceController.php:37
-* @route '/orders/{order}/invoice/signed'
+* @see app/Http/Controllers/OrderInvoiceController.php:43
+* @route '/orders/id/{order}/invoice/signed'
 */
-export const signed = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+export const signed = (args: { order: string | number } | [order: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: signed.url(args, options),
     method: 'get',
 })
 
 signed.definition = {
     methods: ["get","head"],
-    url: '/orders/{order}/invoice/signed',
+    url: '/orders/id/{order}/invoice/signed',
 } satisfies RouteDefinition<["get","head"]>
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::signed
-* @see app/Http/Controllers/OrderInvoiceController.php:37
-* @route '/orders/{order}/invoice/signed'
+* @see app/Http/Controllers/OrderInvoiceController.php:43
+* @route '/orders/id/{order}/invoice/signed'
 */
-signed.url = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions) => {
+signed.url = (args: { order: string | number } | [order: string | number ] | string | number, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { order: args }
-    }
-
-    if (typeof args === 'object' && !Array.isArray(args) && 'number' in args) {
-        args = { order: args.number }
     }
 
     if (Array.isArray(args)) {
@@ -37,9 +34,7 @@ signed.url = (args: { order: string | { number: string } } | [order: string | { 
     args = applyUrlDefaults(args)
 
     const parsedArgs = {
-        order: typeof args.order === 'object'
-        ? args.order.number
-        : args.order,
+        order: args.order,
     }
 
     return signed.definition.url
@@ -49,50 +44,50 @@ signed.url = (args: { order: string | { number: string } } | [order: string | { 
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::signed
-* @see app/Http/Controllers/OrderInvoiceController.php:37
-* @route '/orders/{order}/invoice/signed'
+* @see app/Http/Controllers/OrderInvoiceController.php:43
+* @route '/orders/id/{order}/invoice/signed'
 */
-signed.get = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+signed.get = (args: { order: string | number } | [order: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: signed.url(args, options),
     method: 'get',
 })
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::signed
-* @see app/Http/Controllers/OrderInvoiceController.php:37
-* @route '/orders/{order}/invoice/signed'
+* @see app/Http/Controllers/OrderInvoiceController.php:43
+* @route '/orders/id/{order}/invoice/signed'
 */
-signed.head = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+signed.head = (args: { order: string | number } | [order: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: signed.url(args, options),
     method: 'head',
 })
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::signed
-* @see app/Http/Controllers/OrderInvoiceController.php:37
-* @route '/orders/{order}/invoice/signed'
+* @see app/Http/Controllers/OrderInvoiceController.php:43
+* @route '/orders/id/{order}/invoice/signed'
 */
-const signedForm = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+const signedForm = (args: { order: string | number } | [order: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: signed.url(args, options),
     method: 'get',
 })
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::signed
-* @see app/Http/Controllers/OrderInvoiceController.php:37
-* @route '/orders/{order}/invoice/signed'
+* @see app/Http/Controllers/OrderInvoiceController.php:43
+* @route '/orders/id/{order}/invoice/signed'
 */
-signedForm.get = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+signedForm.get = (args: { order: string | number } | [order: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: signed.url(args, options),
     method: 'get',
 })
 
 /**
 * @see \App\Http\Controllers\OrderInvoiceController::signed
-* @see app/Http/Controllers/OrderInvoiceController.php:37
-* @route '/orders/{order}/invoice/signed'
+* @see app/Http/Controllers/OrderInvoiceController.php:43
+* @route '/orders/id/{order}/invoice/signed'
 */
-signedForm.head = (args: { order: string | { number: string } } | [order: string | { number: string } ] | string | { number: string }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+signedForm.head = (args: { order: string | number } | [order: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: signed.url(args, {
         [options?.mergeQuery ? 'mergeQuery' : 'query']: {
             _method: 'HEAD',
@@ -105,7 +100,7 @@ signedForm.head = (args: { order: string | { number: string } } | [order: string
 signed.form = signedForm
 
 const invoice = {
-    signed: Object.assign(signed, signed),
+    signed: Object.assign(signed, signed93ab34),
 }
 
 export default invoice

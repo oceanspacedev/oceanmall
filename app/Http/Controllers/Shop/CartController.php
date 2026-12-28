@@ -15,6 +15,7 @@ use App\Payment\ConfirmFirstAttempts;
 use App\Support\CartChanged;
 use App\Support\CartOwner;
 use App\Support\CartPricing;
+use App\Support\CartStock;
 use App\Support\CustomerCart;
 use App\Support\WebCart;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -56,6 +57,7 @@ final class CartController extends Controller
             'cart' => $cart,
             'cartContext' => $context,
             'couponCode' => $cart?->coupon_code,
+            'shortages' => (object) ($cart instanceof Cart ? CartStock::shortages($cart) : []),
         ]);
     }
 

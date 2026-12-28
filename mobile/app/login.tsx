@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { ApiError, errorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useShowFormEnd } from '@/lib/keyboard';
 import { DEFAULT_AUTH_REDIRECT, authContext, leaveAuth, safeInternalPath } from '@/lib/redirect';
 import { Link, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -28,6 +29,7 @@ export default function LoginScreen() {
   const [needsCode, setNeedsCode] = useState(false);
   const [code, setCode] = useState('');
   const codeRef = useRef<TextInput>(null);
+  const showFormEnd = useShowFormEnd(scrollRef);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,13 +54,16 @@ export default function LoginScreen() {
       // Stay busy: the effect above navigates as soon as the user is set.
     } catch (e) {
       setBusy(false);
-      setError(errorMessage(e, 'Gagal masuk'));
       const body =
         e instanceof ApiError ? (e.body as { two_factor_required?: unknown } | null) : null;
-      if (body?.two_factor_required === true) {
+      if (body?.two_factor_required === true && !needsCode) {
+        // The field that appears asks for the code itself.
         setNeedsCode(true);
         setTimeout(() => codeRef.current?.focus(), 100);
+        return;
       }
+      setError(errorMessage(e, 'Gagal masuk'));
+      // A refused code leaves the keyboard closed: it covered the message and the button.
       Keyboard.dismiss();
       scrollRef.current?.scrollTo({ y: 0, animated: true });
     }
@@ -101,7 +106,6 @@ export default function LoginScreen() {
           onChangeText={setPassword}
           autoComplete="current-password"
           textContentType="password"
-          placeholder="Masukkan kata sandi"
           returnKeyType={needsCode ? 'next' : 'go'}
           onSubmitEditing={() => (needsCode ? codeRef.current?.focus() : void submit())}
         />
@@ -115,7 +119,8 @@ export default function LoginScreen() {
             autoCorrect={false}
             autoComplete="one-time-code"
             textContentType="oneTimeCode"
-            placeholder="Kode dari aplikasi autentikator atau kode pemulihan"
+            hint="Kode dari aplikasi autentikator atau kode pemulihan"
+            onFocus={showFormEnd}
             returnKeyType="go"
             onSubmitEditing={() => void submit()}
           />
@@ -124,19 +129,15 @@ export default function LoginScreen() {
       <View className="mt-3 items-end">
         <Link href="/forgot-password" asChild>
           <Pressable accessibilityRole="link" hitSlop={LINK_SLOP} className="active:opacity-60">
-            <Text className="text-[13px] font-bold text-om-navy">Lupa kata sandi?</Text>
+            <Text className="font-medium text-sm text-om-navy">Lupa kata sandi?</Text>
           </Pressable>
         </Link>
       </View>
 
-      <View className="mt-5">
+      <View className="mt-6">
         {error ? <ErrorBanner message={error} className="mx-0 mb-3 mt-0" /> : null}
-        <Button
-          className="min-h-11 rounded-md"
-          disabled={!ready}
-          loading={busy}
-          onPress={() => void submit()}>
-          <Text className="font-bold">Masuk</Text>
+        <Button disabled={!ready} loading={busy} onPress={() => void submit()}>
+          <Text>Masuk</Text>
         </Button>
       </View>
 
@@ -145,9 +146,9 @@ export default function LoginScreen() {
         accessibilityLabel="Belum punya akun? Daftar"
         onPress={toRegister}
         hitSlop={LINK_SLOP}
-        className="mt-5 min-h-11 flex-row items-center justify-center gap-1 active:opacity-60">
-        <Text className="text-[13px] text-muted-foreground">Belum punya akun?</Text>
-        <Text className="text-[13px] font-bold text-om-navy">Daftar</Text>
+        className="mt-4 min-h-11 flex-row items-center justify-center gap-1 active:opacity-60">
+        <Text className="text-sm text-muted-foreground">Belum punya akun?</Text>
+        <Text className="font-medium text-sm text-om-navy">Daftar</Text>
       </Pressable>
     </AuthShell>
   );

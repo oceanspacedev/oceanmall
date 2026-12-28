@@ -9,8 +9,8 @@ use App\Shipping\AddressBookDestinations;
 use App\Shipping\AddressDestination;
 use App\Shipping\ShippingCapabilities;
 use App\Support\ProviderQuotaRegistry;
+use App\Support\RequestText;
 use Carbon\CarbonImmutable;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Throwable;
@@ -30,7 +30,7 @@ final class DestinationController extends Controller
 
         if ($driver === null) {
             return response()->json(['data' => $addressBook->search(
-                (string) $request->query('q', ''),
+                RequestText::of($request, 'q'),
                 max(1, min(50, (int) $request->query('limit', 10))),
             )]);
         }
@@ -45,7 +45,7 @@ final class DestinationController extends Controller
         } catch (Throwable $e) {
             report($e);
 
-            if ($this->isQuotaError($e)) {
+            if (ProviderQuotaRegistry::blamedBy($e)) {
                 $retryAtWib = $this->quotaRetryAtWib();
 
                 return response()->json([
@@ -66,12 +66,6 @@ final class DestinationController extends Controller
         return response()->json(['data' => AddressDestination::searchRows($results)]);
     }
 
-    private function isQuotaError(Throwable $e): bool
-    {
-        return ($e instanceof RequestException && $e->response->status() === 429)
-            || preg_match('/(429|quota|kuota|limit|too many|exhausted)/i', $e->getMessage()) === 1;
-    }
-
     private function quotaRetryAtWib(): ?string
     {
         foreach (resolve(ProviderQuotaRegistry::class)->all() as $quota) {
@@ -83,7 +77,7 @@ final class DestinationController extends Controller
 
             if (is_string($rawUntil) && $rawUntil !== '') {
                 try {
-                    return CarbonImmutable::parse($rawUntil)->setTimezone('Asia/Jakarta')->format('d M Y H:i');
+                    return CarbonImmutable::parse($rawUntil)->setTimezone('Asia/Jakarta')->translatedFormat('d M Y H:i');
                 } catch (Throwable) {
                     // Try any remaining quota entries or fall back to null.
                 }

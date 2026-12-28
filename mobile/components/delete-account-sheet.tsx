@@ -117,11 +117,11 @@ export function DeleteAccountSheet({
               maxHeight: windowHeight * 0.92,
               paddingBottom: Math.max(insets.bottom, 16) + keyboardHeight,
             }}>
-            <View className="flex-row items-center border-b border-border py-2 pl-4 pr-1">
+            <View className="min-h-14 flex-row items-center border-b border-border pl-4 pr-1">
               <Text
                 role="heading"
                 aria-level={2}
-                className="flex-1 text-[16px] font-semibold text-foreground">
+                className="flex-1 font-semibold text-base text-foreground">
                 Hapus akun
               </Text>
               <Pressable
@@ -130,7 +130,7 @@ export function DeleteAccountSheet({
                 onPress={requestClose}
                 android_ripple={ripple.icon}
                 className="h-11 w-11 items-center justify-center active:opacity-70">
-                <Icon as={X} size={18} strokeWidth={1.6} className="text-muted-foreground" />
+                <Icon as={X} size={20} className="text-muted-foreground" />
               </Pressable>
             </View>
 
@@ -139,22 +139,22 @@ export function DeleteAccountSheet({
               keyboardShouldPersistTaps="handled"
               contentContainerClassName="px-4 py-4"
               showsVerticalScrollIndicator={false}>
-              <Text className="text-[13px] leading-5 text-foreground">
+              <Text className="text-sm text-foreground">
                 Akun langsung dihapus dan tidak bisa dikembalikan
               </Text>
 
-              <View className="mt-3 gap-2.5 rounded-md border border-border bg-om-surface px-3.5 py-3">
+              <View className="mt-3 gap-3 rounded-md bg-om-surface p-3">
                 <View>
-                  <Text className="text-[12px] font-medium text-foreground">Dihapus permanen</Text>
-                  <Text className="mt-0.5 text-[12px] leading-4 text-muted-foreground">
+                  <Text className="font-medium text-xs text-foreground">Dihapus permanen</Text>
+                  <Text className="mt-1 text-xs text-muted-foreground">
                     Data profil, alamat tersimpan, notifikasi, ulasan, keranjang, dan semua sesi
                     masuk di semua perangkat
                   </Text>
                 </View>
                 <View className="h-px bg-border" />
                 <View>
-                  <Text className="text-[12px] font-medium text-foreground">Tetap disimpan</Text>
-                  <Text className="mt-0.5 text-[12px] leading-4 text-muted-foreground">
+                  <Text className="font-medium text-xs text-foreground">Tetap disimpan</Text>
+                  <Text className="mt-1 text-xs text-muted-foreground">
                     Riwayat pesanan sebagai catatan transaksi, tidak lagi terhubung ke akun
                   </Text>
                 </View>
@@ -170,7 +170,6 @@ export function DeleteAccountSheet({
                   }}
                   error={passwordError}
                   autoComplete="current-password"
-                  placeholder="Masukkan kata sandi"
                   returnKeyType="done"
                   onSubmitEditing={() => void confirm()}
                 />
@@ -180,20 +179,16 @@ export function DeleteAccountSheet({
             <View className="border-t border-border px-4 pt-3">
               {error ? <ErrorBanner message={error} className="mx-0 mb-3 mt-0" /> : null}
               <View className="flex-row gap-2">
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onPress={requestClose}
-                  className="min-h-11 flex-1 rounded-md border-border">
-                  <Text className="text-[14px] font-medium text-foreground">Batal</Text>
+                <Button variant="outline" disabled={busy} onPress={requestClose} className="flex-1">
+                  <Text>Batal</Text>
                 </Button>
                 <Button
                   variant="destructive"
                   loading={busy}
                   disabled={password.length === 0}
                   onPress={() => void confirm()}
-                  className="min-h-11 flex-1 rounded-md">
-                  <Text className="text-[14px] font-medium">Hapus akun</Text>
+                  className="flex-1">
+                  <Text>Hapus akun</Text>
                 </Button>
               </View>
             </View>

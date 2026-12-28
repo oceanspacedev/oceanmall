@@ -82,7 +82,7 @@ $ok('komerce', 'enabled qrisly='.(Komerce::qrislyEnabled() ? 'yes' : 'no'));
 
 $user = User::query()->where('email', 'customer@oceanmall.test')->first();
 if (! $user) {
-    $fail('customer', 'customer@oceanmall.test missing');
+    $fail('customer', 'customer@oceanmall.test missing: run `php artisan db:seed --class=TestCustomerSeeder`');
 }
 Auth::login($user);
 $ok('auth', 'user_id='.$user->id);
@@ -375,7 +375,7 @@ if (blank($shipment->awb) && blank($shipment->tracking_number)) {
 $confirm = Auth::loginUsingId($user->id);
 $confirmResponse = $app->make(Illuminate\Contracts\Http\Kernel::class)->handle(
     Request::create(
-        '/account/orders/'.$order->id.'/confirm-received',
+        '/account/orders/'.$order->public_id.'/confirm-received',
         'POST',
         ['_token' => csrf_token()],
         [],
@@ -493,7 +493,7 @@ $retryOrder = Order::factory()->create([
     'currency_code' => 'IDR',
     'price_amount' => 50000,
     'payment_method_id' => PaymentMethod::query()->where('slug', 'komerce-qris')->value('id'),
-    'number' => 'ORD-UAT-RETRY-'.now()->format('His'),
+    'number' => 'ORD-UAT-RETRY-'.now()->format('YmdHis'),
 ]);
 PaymentTransaction::query()->create([
     'order_id' => $retryOrder->id,
@@ -517,7 +517,7 @@ $expireOrder = Order::factory()->create([
     'currency_code' => 'IDR',
     'price_amount' => 25000,
     'payment_method_id' => PaymentMethod::query()->where('slug', 'komerce-qris')->value('id'),
-    'number' => 'ORD-UAT-EXPIRE-'.now()->format('His'),
+    'number' => 'ORD-UAT-EXPIRE-'.now()->format('YmdHis'),
     'metadata' => json_encode([
         'komerce' => [
             'payment_ref' => 'KPAY-EXPIRE-UAT',

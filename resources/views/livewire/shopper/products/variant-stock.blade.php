@@ -52,10 +52,11 @@
                 <thead class="bg-gray-50 dark:bg-white/5">
                     <tr>
                         <x-shopper::tables.table-head>Waktu</x-shopper::tables.table-head>
+                        <x-shopper::tables.table-head>Kejadian</x-shopper::tables.table-head>
                         <x-shopper::tables.table-head>Gudang</x-shopper::tables.table-head>
                         <x-shopper::tables.table-head>Alasan / Catatan</x-shopper::tables.table-head>
-                        <x-shopper::tables.table-head>Oleh</x-shopper::tables.table-head>
-                        <x-shopper::tables.table-head class="text-right">Delta</x-shopper::tables.table-head>
+                        <x-shopper::tables.table-head>Oleh Staf</x-shopper::tables.table-head>
+                        <x-shopper::tables.table-head class="text-right">Pergerakan</x-shopper::tables.table-head>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-white/10">
@@ -65,23 +66,26 @@
                                 {{ $history->created_at?->diffForHumans() }}
                             </x-shopper::tables.table-cell>
                             <x-shopper::tables.table-cell class="text-gray-900 dark:text-gray-100">
+                                {{ \App\Livewire\Shopper\Products\StockHistory::event($history) }}
+                            </x-shopper::tables.table-cell>
+                            <x-shopper::tables.table-cell class="text-gray-900 dark:text-gray-100">
                                 {{ $history->inventory?->name ?? '-' }}
                             </x-shopper::tables.table-cell>
                             <x-shopper::tables.table-cell class="text-gray-600 dark:text-gray-300">
-                                {{ $history->description ?: ($history->event ?: '-') }}
+                                {{ \App\Livewire\Shopper\Products\StockHistory::note($history) ?? '-' }}
                             </x-shopper::tables.table-cell>
                             <x-shopper::tables.table-cell class="text-gray-600 dark:text-gray-300">
-                                {{ $history->user?->full_name ?? '-' }}
+                                {{ \App\Livewire\Shopper\Products\StockHistory::staff($history) ?? '-' }}
                             </x-shopper::tables.table-cell>
                             <x-shopper::tables.table-cell class="text-right">
                                 <x-filament::badge size="sm" :color="$history->quantity < 0 ? 'danger' : 'success'">
-                                    {{ $history->quantity > 0 ? '+' . $history->quantity : $history->quantity }}
+                                    {{ \App\Livewire\Shopper\Products\StockHistory::movement($history) }}
                                 </x-filament::badge>
                             </x-shopper::tables.table-cell>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="px-4 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                            <td colspan="6" class="px-4 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
                                 Belum ada riwayat mutasi stok.
                             </td>
                         </tr>

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Payment\Contracts\ConfirmsBeforeOrder;
 use App\Payment\PaymentActions;
 use App\Shipping\AddressDestination;
+use App\Support\AppSalesChannel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -248,6 +249,23 @@ final class PaymentDriverCompatApiTest extends TestCase
             ->assertJsonPath('data.payment_action.kind', 'redirect')
             ->assertJsonPath('data.payment_action.data.url', 'https://pay.example.invalid/session/1')
             ->assertJsonPath('data.payment', ['payment_url' => 'https://pay.example.invalid/session/1']);
+    }
+
+    /** The web store and the app share one cart, so staff read "Web Store" on every app order. */
+    public function test_an_app_order_is_listed_under_the_app_channel_whatever_staff_call_it(): void
+    {
+        $this->readyForPayment();
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->hosted->id])->assertCreated();
+
+        $first = Order::query()->sole();
+        $this->assertSame('Aplikasi Mobile', $first->channel->name);
+        $this->assertFalse($first->channel->is_default);
+
+        $first->channel->update(['name' => 'Android']);
+        $second = Order::factory()->create();
+        AppSalesChannel::mark($second);
+        $this->assertSame($first->channel_id, $second->refresh()->channel_id);
+        $this->assertSame('Android', $second->channel->name);
     }
 
     public function test_legacy_instructions_shape_per_action_kind(): void

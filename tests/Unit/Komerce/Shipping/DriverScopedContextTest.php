@@ -90,8 +90,9 @@ final class DriverScopedContextTest extends TestCase
 
         // Store Order needs a Delivery calculate tariff, which needs the
         // warehouse pin point: a Cost quote here could never get an AWB.
+        // It is the store's setup, not an outage a retry could get past.
         $this->assertCount(0, $rates);
-        $this->assertSame('unavailable', $context->lastFailure()?->reason);
+        $this->assertSame('setup', $context->lastFailure()?->reason);
         Http::assertNothingSent();
     }
 

@@ -7,7 +7,8 @@ export type AuthIllustration =
 import { Link, usePage } from '@inertiajs/vue3';
 import { ChevronLeft } from 'lucide-vue-next';
 import { computed, onMounted, onUnmounted } from 'vue';
-import BrandIcon from '@/components/shop/brand-icon.vue';
+import BrandLogo from '@/components/shop/brand-logo.vue';
+import { Toaster } from '@/components/ui/sonner';
 import { setForceLightMode } from '@/composables/useAppearance';
 import { home } from '@/routes';
 
@@ -17,8 +18,7 @@ const BRAND_COPY: Record<
 > = {
     'intro-discover': {
         title: 'Temukan favoritmu di OceanMall',
-        subtitle:
-            'Satu akun untuk pantau pesanan, simpan alamat, dan nikmati promo member.',
+        subtitle: 'Satu akun untuk memantau pesanan dan menyimpan alamat.',
     },
     'intro-checkout': {
         title: 'Checkout lebih cepat, bayar lebih tenang',
@@ -77,37 +77,28 @@ onUnmounted(() => {
 
 <template>
     <div
-        class="storefront flex min-h-dvh flex-col bg-white font-sans text-foreground antialiased"
+        class="flex min-h-dvh flex-col bg-white font-sans text-foreground antialiased"
         style="color-scheme: light"
     >
-        <header
-            class="sticky top-0 z-30 border-b border-border/80 bg-white/95 backdrop-blur-sm"
-        >
+        <header class="sticky top-0 z-30 border-b border-border bg-white">
             <!-- Mobile: back, centred logo, spacer -->
             <div
-                class="grid h-14 grid-cols-[44px_1fr_44px] items-center px-2 lg:hidden"
+                class="flex min-h-14 items-center px-2 lg:hidden"
             >
                 <Link
                     :href="home.url()"
-                    class="flex size-11 items-center justify-center text-[var(--om-navy)]"
+                    class="flex size-11 shrink-0 items-center justify-center text-om-navy"
                     aria-label="Kembali ke beranda"
                 >
-                    <ChevronLeft class="size-5" stroke-width="2.25" />
+                    <ChevronLeft class="size-5" />
                 </Link>
                 <Link
                     :href="home.url()"
-                    class="inline-flex items-center justify-center gap-1.5"
+                    class="flex flex-1 justify-center"
                 >
-                    <BrandIcon class="h-6 w-6" />
-                    <span
-                        class="inline-flex items-baseline text-[1.0625rem] leading-none tracking-[-0.03em]"
-                    >
-                        <span class="font-extrabold text-[var(--om-navy)]"
-                            >Ocean</span
-                        ><span class="font-medium text-zinc-500">Mall</span>
-                    </span>
+                    <BrandLogo class="h-6" />
                 </Link>
-                <span class="block size-11" aria-hidden="true" />
+                <span class="block h-11 w-11 min-w-0" aria-hidden="true" />
             </div>
 
             <!-- Desktop: same lockup as the store header -->
@@ -116,37 +107,30 @@ onUnmounted(() => {
             >
                 <Link
                     :href="home.url()"
-                    class="inline-flex shrink-0 items-center gap-2"
+                    class="inline-flex shrink-0"
                 >
-                    <BrandIcon class="h-8 w-8" />
-                    <span
-                        class="inline-flex items-baseline text-[1.3125rem] leading-none tracking-[-0.03em]"
-                    >
-                        <span class="font-extrabold text-[var(--om-navy)]"
-                            >Ocean</span
-                        ><span class="font-medium text-zinc-500">Mall</span>
-                    </span>
+                    <BrandLogo />
                 </Link>
 
                 <div class="flex items-center gap-4">
                     <a
                         v-if="legal"
                         :href="legal.support"
-                        class="text-[13px] font-medium text-muted-foreground transition hover:text-[var(--om-navy)]"
+                        class="text-sm font-medium text-muted-foreground transition-colors hover:text-om-navy"
                     >
                         Bantuan
                     </a>
                     <Link
                         v-if="actionLabel && actionHref"
                         :href="actionHref"
-                        class="inline-flex h-9 items-center rounded-lg border border-border px-3.5 text-[13px] font-semibold text-[var(--om-navy)] transition hover:bg-muted/60"
+                        class="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium text-om-navy transition-colors hover:bg-muted/60"
                     >
                         {{ actionLabel }}
                     </Link>
                     <Link
                         v-else
                         :href="home.url()"
-                        class="inline-flex h-9 items-center rounded-lg border border-border px-3.5 text-[13px] font-semibold text-[var(--om-navy)] transition hover:bg-muted/60"
+                        class="inline-flex h-9 items-center rounded-md border border-input px-3 text-sm font-medium text-om-navy transition-colors hover:bg-muted/60"
                     >
                         Kembali ke toko
                     </Link>
@@ -154,7 +138,7 @@ onUnmounted(() => {
             </div>
         </header>
 
-        <main class="flex flex-1 bg-white lg:items-center lg:bg-zinc-50/75">
+        <main class="flex flex-1 bg-white lg:items-center lg:bg-muted">
             <div
                 class="mx-auto w-full max-w-5xl px-4 py-6 lg:grid lg:grid-cols-[minmax(0,1fr)_440px] lg:items-center lg:gap-14 lg:px-6 lg:py-12"
             >
@@ -168,30 +152,28 @@ onUnmounted(() => {
                         class="w-72 max-w-full object-contain"
                     />
                     <h2
-                        class="mt-6 max-w-sm text-[22px] leading-snug font-bold tracking-tight text-[var(--om-navy)]"
+                        class="mt-6 max-w-sm text-2xl font-semibold text-foreground"
                     >
                         {{ resolvedBrandTitle }}
                     </h2>
-                    <p
-                        class="mt-2.5 max-w-sm text-sm leading-relaxed text-muted-foreground"
-                    >
+                    <p class="mt-2 max-w-sm text-sm text-muted-foreground">
                         {{ resolvedBrandSubtitle }}
                     </p>
                 </div>
 
                 <div
-                    class="mx-auto w-full max-w-md lg:max-w-none lg:rounded-2xl lg:border lg:border-border/80 lg:bg-white lg:p-8 lg:shadow-[0_1px_2px_rgba(10,42,107,0.04),0_10px_28px_rgba(10,42,107,0.05)]"
+                    class="mx-auto w-full max-w-md lg:max-w-none lg:rounded-lg lg:border lg:border-border lg:bg-white lg:p-8"
                 >
                     <div class="mb-6">
                         <h1
                             v-if="title"
-                            class="text-[22px] leading-tight font-bold tracking-tight text-[var(--om-navy)]"
+                            class="text-2xl font-semibold text-foreground"
                         >
                             {{ title }}
                         </h1>
                         <p
                             v-if="description"
-                            class="mt-1.5 text-[13px] leading-relaxed text-muted-foreground"
+                            class="mt-2 text-sm text-muted-foreground"
                         >
                             {{ description }}
                         </p>
@@ -201,12 +183,12 @@ onUnmounted(() => {
 
                     <div
                         v-if="footerPrompt && actionLabel && actionHref"
-                        class="mt-6 border-t border-border/70 pt-5 text-center text-[13px] text-muted-foreground"
+                        class="mt-6 border-t border-border pt-5 text-center text-sm text-muted-foreground"
                     >
                         {{ footerPrompt }}
                         <Link
                             :href="actionHref"
-                            class="font-bold text-[var(--om-navy)] hover:underline"
+                            class="font-medium text-om-navy hover:underline"
                         >
                             {{ actionLabel }}
                         </Link>
@@ -215,30 +197,33 @@ onUnmounted(() => {
             </div>
         </main>
 
-        <footer class="border-t border-border/60 bg-white py-4">
+        <footer class="border-t border-border bg-white py-4">
             <div
-                class="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 text-[12px] text-muted-foreground"
+                class="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 text-xs text-muted-foreground"
             >
                 <span>&copy; {{ year }} OceanMall</span>
                 <a
                     v-if="legal"
                     :href="legal.terms"
-                    class="transition hover:text-[var(--om-navy)]"
-                    >Syarat &amp; Ketentuan</a
+                    class="transition-colors hover:text-om-navy"
+                    >Syarat &amp; ketentuan</a
                 >
                 <a
                     v-if="legal"
                     :href="legal.privacy"
-                    class="transition hover:text-[var(--om-navy)]"
-                    >Kebijakan Privasi</a
+                    class="transition-colors hover:text-om-navy"
+                    >Kebijakan privasi</a
                 >
                 <a
                     v-if="legal"
                     :href="legal.support"
-                    class="transition hover:text-[var(--om-navy)]"
+                    class="transition-colors hover:text-om-navy"
                     >Bantuan</a
                 >
             </div>
         </footer>
+
+        <!-- "Terlalu banyak percobaan" (bootstrap/app.php) reaches these forms as a toast. -->
+        <Toaster position="top-center" />
     </div>
 </template>

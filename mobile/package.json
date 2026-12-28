@@ -1,6 +1,13 @@
 {
   "name": "oceanmall",
   "main": "expo-router/entry",
+  "expo": {
+    "install": {
+      "exclude": [
+        "@sentry/react-native"
+      ]
+    }
+  },
   "version": "1.0.0",
   "scripts": {
     "dev": "expo start -c",
@@ -19,6 +26,7 @@
     "screenshots:compose": "swift scripts/store-screenshots.swift store/screenshots"
   },
   "dependencies": {
+    "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@rn-primitives/accordion": "^1.5.2",
     "@rn-primitives/avatar": "^1.5.2",
     "@rn-primitives/collapsible": "^1.5.2",
@@ -29,12 +37,14 @@
     "@rn-primitives/tabs": "^1.5.2",
     "@rn-primitives/toggle": "^1.5.2",
     "@rn-primitives/toggle-group": "^1.5.2",
+    "@sentry/react-native": "^8.41.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "expo": "~56.0.23",
     "expo-clipboard": "~56.0.4",
     "expo-constants": "~56.0.19",
     "expo-file-system": "~56.0.11",
+    "expo-font": "~56.0.7",
     "expo-image": "~56.0.13",
     "expo-image-picker": "~56.0.25",
     "expo-linking": "~56.0.18",

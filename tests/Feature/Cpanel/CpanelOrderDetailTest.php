@@ -24,10 +24,16 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Livewire\Livewire;
 use RuntimeException;
+use Shopper\Core\Enum\DiscountApplyTo;
+use Shopper\Core\Enum\DiscountEligibility;
+use Shopper\Core\Enum\DiscountRequirement;
+use Shopper\Core\Enum\DiscountType;
+use Shopper\Core\Enum\FulfillmentStatus;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Events\Orders\OrderCancelled;
+use Shopper\Core\Models\Discount;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderAddress;
@@ -82,6 +88,19 @@ final class CpanelOrderDetailTest extends TestCase
         $this->actingAs($admin)
             ->get('/admin/orders/'.$order->id)
             ->assertNotFound();
+    }
+
+    public function test_a_cancelled_order_shows_no_fulfilment_badge_on_its_items(): void
+    {
+        $admin = $this->admin();
+        $order = $this->orderWithShipment();
+        OrderItem::factory()->create(['order_id' => $order->id]);
+        $badge = FulfillmentStatus::Pending->getLabel();
+
+        Livewire::actingAs($admin)->test('shopper-order-items', ['order' => $order])->assertSee($badge);
+
+        $order->update(['status' => OrderStatus::Cancelled]);
+        Livewire::actingAs($admin)->test('shopper-order-items', ['order' => $order->refresh()])->assertDontSee($badge);
     }
 
     public function test_keyless_order_detail_shows_store_cards_without_komerce_ui(): void
@@ -476,13 +495,13 @@ final class CpanelOrderDetailTest extends TestCase
         $admin = $this->admin();
         $product = Product::factory()->standard()->create(['name' => 'Kabel Spiral', 'sku' => 'KBL-01']);
 
-        $discount = \Shopper\Core\Models\Discount::query()->create([
+        $discount = Discount::query()->create([
             'code' => 'OCEAN10',
-            'type' => \Shopper\Core\Enum\DiscountType::Percentage,
+            'type' => DiscountType::Percentage,
             'value' => 10,
-            'apply_to' => \Shopper\Core\Enum\DiscountApplyTo::Order,
-            'min_required' => \Shopper\Core\Enum\DiscountRequirement::None,
-            'eligibility' => \Shopper\Core\Enum\DiscountEligibility::Everyone,
+            'apply_to' => DiscountApplyTo::Order,
+            'min_required' => DiscountRequirement::None,
+            'eligibility' => DiscountEligibility::Everyone,
             'is_active' => true,
             'start_at' => now()->subDay(),
         ]);

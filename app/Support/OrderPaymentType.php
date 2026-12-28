@@ -17,12 +17,13 @@ use Shopper\Core\Models\PaymentMethod;
  */
 final class OrderPaymentType
 {
-    public static function isCod(Order $order): bool
+    /** @param  string|null  $driver  The order's driver when a list resolved them all at once */
+    public static function isCod(Order $order, ?string $driver = null): bool
     {
         // Only orders owned by Shopper's manual driver can be cash on
         // delivery: a gateway order whose payment method carries stale
         // payment_type=cod metadata must never ship unpaid or remit by hand.
-        if (resolve(PaymentActions::class)->driverCode($order) !== 'manual') {
+        if (($driver ?? resolve(PaymentActions::class)->driverCode($order)) !== 'manual') {
             return false;
         }
 
@@ -69,6 +70,16 @@ final class OrderPaymentType
             return false;
         }
 
+        return self::methodIsBankTransfer($method);
+    }
+
+    /** A manual method that is a transfer to the store's own account, not COD. */
+    public static function methodIsBankTransfer(PaymentMethod $method): bool
+    {
+        if (self::methodIsCod($method)) {
+            return false;
+        }
+
         $meta = PaymentMethodCatalog::metadata($method);
         $metaType = strtolower(trim((string) ($meta['payment_type'] ?? '')));
         $slug = strtolower(trim((string) $method->slug));
@@ -85,8 +96,10 @@ final class OrderPaymentType
     }
 
     /**
-     * Paid orders are fulfillable, and COD orders remain fulfillable while
-     * still unpaid until cash is collected upon delivery.
+     * Paid orders are fulfillable, also when part was refunded (an item that
+     * was out of stock, freight charged too high) and the rest still ships.
+     * COD orders remain fulfillable while still unpaid until cash is
+     * collected upon delivery.
      */
     public static function canFulfill(Order $order): bool
     {
@@ -94,7 +107,7 @@ final class OrderPaymentType
             return false;
         }
 
-        if ($order->payment_status === PaymentStatus::Paid) {
+        if (OrderRefunds::holdsMoney($order)) {
             return true;
         }
 

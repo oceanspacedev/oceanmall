@@ -124,6 +124,15 @@ final class OrderStatusMailTest extends TestCase
         $this->assertMatchesRegularExpression('/Total.*Rp\s?112\.000/su', $html);
     }
 
+    public function test_the_plain_text_part_keeps_the_address_on_lines_of_its_own(): void
+    {
+        $this->customer->notify(new OrderStatusMail($this->order(PaymentStatus::Paid), OrderNotificationType::Shipped));
+
+        $email = app('mailer')->getSymfonyTransport()->messages()->first()->getOriginalMessage();
+        $this->assertInstanceOf(Email::class, $email);
+        $this->assertMatchesRegularExpression('/^Jl\. Kesambi Raya No\. 5$/m', str_replace("\r", '', (string) $email->getTextBody()));
+    }
+
     public function test_shipped_mail_names_the_courier_and_awb_and_has_no_payment_block(): void
     {
         $this->customer->notify(new OrderStatusMail($this->order(PaymentStatus::Paid), OrderNotificationType::Shipped));
@@ -151,6 +160,20 @@ final class OrderStatusMailTest extends TestCase
         $this->customer->notify(new OrderStatusMail($order, OrderNotificationType::AwaitingPayment));
 
         $this->assertCount(0, app('mailer')->getSymfonyTransport()->messages());
+    }
+
+    /** The queue sends it later: the order was cancelled meanwhile. */
+    public function test_a_waiting_mail_about_a_parcel_is_not_sent_for_a_cancelled_order(): void
+    {
+        $order = $this->order(PaymentStatus::Paid);
+        $order->update(['status' => OrderStatus::Cancelled, 'cancelled_at' => now()]);
+
+        $this->customer->notify(new OrderStatusMail($order, OrderNotificationType::Shipped));
+        $this->customer->notify(new OrderStatusMail($order, OrderNotificationType::Delivered));
+        $this->assertCount(0, app('mailer')->getSymfonyTransport()->messages());
+
+        $this->customer->notify(new OrderStatusMail($order, OrderNotificationType::Cancelled));
+        $this->assertCount(1, app('mailer')->getSymfonyTransport()->messages());
     }
 }
 

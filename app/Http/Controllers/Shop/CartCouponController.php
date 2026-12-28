@@ -9,17 +9,16 @@ use App\Actions\Cart\CouponOutcome;
 use App\Actions\Cart\RemoveCartCoupon;
 use App\CheckoutSession;
 use App\Http\Controllers\Controller;
-use App\Models\DiscountRedemption;
 use App\Payment\ConfirmFirstAttempts;
 use App\Support\CartGone;
 use App\Support\CartOwner;
+use App\Support\CouponRefusal;
 use App\Support\WebCart;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Shopper\Cart\Exceptions\InvalidDiscountException;
 use Shopper\Cart\Models\Cart;
-use Shopper\Core\Enum\DiscountStatus;
 use Shopper\Core\Models\Discount;
 use Throwable;
 
@@ -99,16 +98,10 @@ final class CartCouponController extends Controller
 
         $discount = Discount::query()->whereRaw('lower(code) = ?', [mb_strtolower($code)])->first();
 
-        if (! $discount instanceof Discount || ! $discount->is_active || $discount->status !== DiscountStatus::Active) {
-            CartOwner::refuse(['Kode kupon tidak valid.', null, null]);
-        }
+        $refusal = CouponRefusal::of($discount, $userEmail);
 
-        if ($discount->hasReachedLimit()) {
-            CartOwner::refuse(['Kuota kupon sudah habis.', null, null]);
-        }
-
-        if ($discount->usage_limit_per_user && is_string($userEmail) && DiscountRedemption::hasActiveRedemption($discount->id, $userEmail)) {
-            CartOwner::refuse(['Kupon ini hanya dapat digunakan satu kali per akun/email.', null, null]);
+        if ($refusal !== null) {
+            CartOwner::refuse([$refusal, null, null]);
         }
 
         try {
@@ -124,7 +117,7 @@ final class CartCouponController extends Controller
         }
 
         if ($outcome === CouponOutcome::Refused) {
-            CartOwner::refuse(['Kupon tidak dapat digunakan untuk keranjang ini.', $outcome, null]);
+            CartOwner::refuse([CouponRefusal::forCart($discount, $cart), $outcome, null]);
         }
 
         return [null, $outcome, $discount];

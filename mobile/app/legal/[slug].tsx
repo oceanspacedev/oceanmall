@@ -24,7 +24,7 @@ export default function LegalScreen() {
         <EmptyState
           illustration="load-error"
           title="Halaman tidak ditemukan"
-          message="Halaman yang kamu cari tidak tersedia."
+          message="Halaman yang kamu cari tidak ada atau sudah dipindahkan."
           actionLabel="Kembali"
           onAction={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
         />
@@ -41,24 +41,24 @@ export default function LegalScreen() {
         contentContainerClassName="px-4 pt-4"
         contentContainerStyle={{ paddingBottom: bottomPad }}>
         {LEGAL_IS_DRAFT ? (
-          <View className="mb-4 rounded-sm bg-om-warning-soft px-3 py-2.5">
-            <Text className="text-[12px] leading-5 text-om-warning">
+          <View className="mb-4 rounded-md bg-om-warning-soft p-3">
+            <Text className="text-xs text-om-warning">
               Draf: teks ini belum ditinjau tim hukum OceanMall dan bisa berubah.
             </Text>
           </View>
         ) : null}
 
-        <Text className="text-[12px] text-muted-foreground">
+        <Text className="text-xs text-muted-foreground">
           Terakhir diperbarui {formatDate(doc.updated)}
         </Text>
 
         {doc.sections.map((section) => (
           <View key={section.heading} className="mt-6">
-            <Text role="heading" aria-level={2} className="text-[15px] font-bold text-foreground">
+            <Text role="heading" aria-level={2} className="font-semibold text-base text-foreground">
               {section.heading}
             </Text>
             {section.body.split('\n\n').map((paragraph) => (
-              <Text key={paragraph} className="mt-2 text-[13px] leading-5 text-foreground">
+              <Text key={paragraph} className="mt-2 text-sm text-foreground">
                 {paragraph}
               </Text>
             ))}

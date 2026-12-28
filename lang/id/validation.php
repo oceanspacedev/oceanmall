@@ -43,7 +43,7 @@ return [
     'doesnt_contain' => 'Bidang :attribute tidak boleh berisi salah satu dari yang berikut: :values.',
     'doesnt_end_with' => ':Attribute tidak boleh diakhiri dengan salah satu dari berikut ini: :values.',
     'doesnt_start_with' => ':Attribute tidak boleh dimulai dengan salah satu dari berikut ini: :values.',
-    'email' => ':Attribute harus berupa alamat surel yang valid.',
+    'email' => ':Attribute harus berupa alamat email yang valid.',
     'encoding' => 'Bidang :attribute harus dikodekan dalam :encoding.',
     'ends_with' => ':Attribute harus diakhiri salah satu dari berikut: :values',
     'enum' => ':Attribute yang dipilih tidak valid.',
@@ -153,7 +153,7 @@ return [
     'string' => ':Attribute harus berupa string.',
     'timezone' => ':Attribute harus berisi zona waktu yang valid.',
     'ulid' => ':Attribute harus merupakan ULID yang valid.',
-    'unique' => ':Attribute sudah ada sebelumnya.',
+    'unique' => ':Attribute sudah dipakai.',
     'uploaded' => ':Attribute gagal diunggah.',
     'uppercase' => ':Attribute harus berupa huruf kapital.',
     'url' => 'Format :attribute tidak valid.',
@@ -163,6 +163,18 @@ return [
         'phone_number' => [
             'regex' => 'Isi nomor telepon Indonesia yang aktif, contoh 081234567890.',
         ],
+        // Both take 5120 KB.
+        'proof' => [
+            'max' => 'Ukuran berkas maksimal 5 MB.',
+        ],
+        'evidence.*' => [
+            'max' => 'Ukuran berkas maksimal 5 MB.',
+        ],
+        'transfer_amount' => [
+            'integer' => 'Isi nominal transfer dengan angka saja, tanpa titik atau koma.',
+            'min' => 'Isi nominal transfer yang kamu kirim.',
+            'max' => 'Nominal transfer terlalu besar. Periksa lagi jumlah yang kamu transfer.',
+        ],
     ],
 
     /*
@@ -170,6 +182,9 @@ return [
     | Lowercase on purpose: ":Attribute" capitalises the first letter.
     */
     'attributes' => [
+        'password' => 'kata sandi',
+        'password_confirmation' => 'konfirmasi kata sandi',
+        'current_password' => 'kata sandi saat ini',
         'first_name' => 'nama depan',
         'last_name' => 'nama belakang',
         'street_address' => 'alamat',
@@ -185,5 +200,9 @@ return [
         'destination_label' => 'kecamatan',
         'pin_point' => 'titik lokasi',
         'expected_total' => 'total pesanan',
+        'evidence' => 'bukti retur',
+        'evidence.*' => 'bukti retur',
+        'proof' => 'bukti transfer',
+        'transfer_amount' => 'nominal transfer',
     ],
 ];

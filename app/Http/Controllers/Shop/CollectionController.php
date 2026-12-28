@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Shop;
 use App\Http\Controllers\Controller;
 use App\Models\Collection;
 use App\Models\Product;
+use App\Support\RequestText;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -21,7 +22,7 @@ final class CollectionController extends Controller
             404,
         );
 
-        $sort = (string) $request->string('sort', 'latest');
+        $sort = RequestText::of($request, 'sort', 'latest');
         $allowedSorts = ['latest', 'name', 'price_asc', 'price_desc'];
         if (! in_array($sort, $allowedSorts, true)) {
             $sort = 'latest';

@@ -80,7 +80,8 @@ These are the things that make reviewers see a "broken" app if they are skipped.
 ## Privacy mapping
 
 OceanMall collects the data below to run the store. None of it is used for tracking, none of it is sold, and none of it
-is shared for advertising. The app contains no analytics, advertising or attribution SDK. Order data goes to service
+is shared for advertising. The app contains no analytics, advertising or attribution SDK. Release builds report errors
+and crashes to Sentry, a service provider, without account data (the last two rows). Order data goes to service
 providers only to fulfil the order: the payment provider (Komerce) and the couriers (via Komerce and RajaOngkir). That is
 service-provider processing, not sharing for advertising. One item is public: an approved product review is shown to
 every visitor with the reviewer's first name and last initial (for example "Budi S."). All traffic to the API is https (encrypted in transit).
@@ -96,22 +97,32 @@ Payment details are entered on the payment provider's own pages only, never in t
 | Account ID and guest cart token | Keep the session and the cart | Yes | Identifiers > User ID | Personal info > User IDs |
 | Product reviews (rating, title, text; shown publicly with the reviewer's name) | Product pages | Yes | User Content > Other User Content | App activity > Other user-generated content |
 | Return photos (optional, only the photos the customer attaches to a return request; seen by the customer and order staff) | Return / warranty claims | Yes | User Content > Photos or Videos | Photos and videos > Photos |
+| Crash reports (stack trace, device model, OS and app version; no account, email, phone, address or device name) | Find and fix crashes | No | Diagnostics > Crash Data | App info and performance > Crash logs |
+| Error reports (the same fields, for errors the app survives; an API error only as status and path) | Find and fix errors | No | Diagnostics > Other Diagnostic Data | App info and performance > Diagnostics |
 
-Purpose for every row: **App functionality** only (not analytics, not advertising, not personalization).
+Purpose for every row: **App functionality** only (not analytics, not advertising, not personalization). Apple counts
+minimizing crashes as App functionality; check Play's purpose list for the two report rows, which may file diagnosing
+crashes under Analytics.
 Collection is required for checkout and optional for browsing. Users can delete their account in the app (Akun >
 Profil & keamanan > Hapus akun) and request deletion on the web at `https://<domain>/hapus-akun`; use that URL for the
 Play Data safety account-deletion question.
 
 Notes for whoever fills the forms:
 
-- The seven Apple types above are also declared in `ios/OceanMall/PrivacyInfo.xcprivacy` (generated from `app.json`
+- The ten Apple types above are also declared in `ios/OceanMall/PrivacyInfo.xcprivacy` (generated from `app.json`
   `ios.privacyManifests`, and edited by hand in both because prebuild is never run in place). Keep the three places (App
   Privacy answers, privacy manifest, Play Data safety) identical.
 - Confirm with the backend whether search queries or product views are logged per user. If they are, add Apple
   "Search History" and "Product Interaction" (and the Play equivalents) before submitting.
 - Play "Financial features" declaration: the app does not provide financial services (it sells physical goods), so
   answer "my app doesn't provide any financial features". Check this with the owner's counsel once.
-- If crash reporting (Sentry, Crashlytics) is added later, update the privacy manifest, App Privacy answers, Data safety
-  answers and the "no analytics SDK" sentence above in the same change.
+- Error and crash reports go to Sentry (project `oceanmall-mobile`, EU region) only from release builds with
+  `EXPO_PUBLIC_SENTRY_DSN` (`mobile/README.md`, "Laporan error (Sentry)"). A change to what a report holds
+  (`lib/error-reports.ts`) changes the two report rows, the privacy manifest and the privacy policy together. The privacy
+  policy (`lib/legal-content.json`) does not mention the reports yet: add a sentence before a store build with a DSN.
+  The native SDKs add a random installation id (`user.id`, on Android also `contexts.device.id`) and, on iOS, a hash of
+  `identifierForVendor` (`contexts.app.device_app_hash`) to a native crash report; the project's
+  Advanced Data Scrubbing rules (in place since 2026-12-26) remove them before Sentry stores the report. The two report
+  rows hold only while those rules stay: without them, declare Device ID (Apple) / Device or other IDs (Play).
 - Export compliance: the app only uses the operating system's https, so `ITSAppUsesNonExemptEncryption` is `false`
   and App Store Connect will not ask the export question again.

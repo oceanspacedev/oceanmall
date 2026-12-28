@@ -158,7 +158,7 @@ final class ConfirmBeforeOrderTest extends TestCase
         $response = $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']));
 
         $order = Order::query()->sole();
-        $response->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
+        $response->assertRedirect(route('shop.checkout.success', ['order' => $order]));
         $this->assertSame(PaymentStatus::Paid, $order->payment_status);
         $this->assertSame([$order->id => 'card_1'], $this->driver->attached);
         Event::assertDispatchedTimes(OrderPaid::class, 1);
@@ -297,7 +297,7 @@ final class ConfirmBeforeOrderTest extends TestCase
         $this->post(route('shop.checkout.prepare-payment'), ['cart_id' => $this->shownCartId(), 'payment_method_id' => $otherCard->id])->assertSessionHasNoErrors();
 
         $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_2']))
-            ->assertRedirect(route('shop.checkout.success', ['order' => Order::query()->sole()->id]));
+            ->assertRedirect(route('shop.checkout.success', ['order' => Order::query()->sole()]));
         $this->assertSame($cancels ? ['card_1'] : [], $this->driver->cancelled);
 
         $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']))
@@ -704,7 +704,7 @@ final class ConfirmBeforeOrderTest extends TestCase
         $response = $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']));
 
         $order = Order::query()->sole();
-        $response->assertRedirect(route('shop.checkout.success', ['order' => $order->id]));
+        $response->assertRedirect(route('shop.checkout.success', ['order' => $order]));
         $item = $this->firstIndex($statements, '/^insert into "'.shopper_table('order_items').'"/');
         $stockLock = $this->firstIndex($statements, StockLocks::pattern());
         $this->assertIsInt($item);

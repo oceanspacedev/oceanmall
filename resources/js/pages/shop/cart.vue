@@ -9,7 +9,6 @@ import EmptyState from '@/components/shop/empty-state.vue';
 import QtyStepper from '@/components/shop/qty-stepper.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
 import { useCart } from '@/composables/useCart';
 import { useShop } from '@/composables/useShop';
 import { formatMoney } from '@/lib/format';
@@ -21,7 +20,15 @@ const props = defineProps<{
     cart: Cart | null;
     cartContext: CartContext | null;
     couponCode?: string | null;
+    /** Line id => units left, for lines that ask for more than is in stock. */
+    shortages: Record<number, number>;
 }>();
+
+// App\Http\Controllers\Shop\CartController refuses more of one product.
+const MAX_PER_LINE = 10;
+
+const SHORTAGE_HINT =
+    'Ada barang yang stoknya tidak cukup. Ubah jumlahnya atau hapus untuk melanjutkan.';
 
 const page = usePage();
 const shopContext = useShop();
@@ -34,6 +41,8 @@ const currency = computed(
 const cartActions = useCart();
 
 const isEmpty = computed(() => !props.cart || !props.cart.lines.length);
+
+const hasShortage = computed(() => Object.keys(props.shortages).length > 0);
 
 const itemCount = computed(
     () => props.cart?.lines.reduce((sum, line) => sum + line.quantity, 0) ?? 0,
@@ -121,17 +130,17 @@ function confirmClear(): void {
     >
         <template #title>
             Keranjang
-            <span v-if="!isEmpty" class="font-medium text-muted-foreground">
+            <span v-if="!isEmpty" class="font-normal text-muted-foreground">
                 ({{ itemCount }})
             </span>
         </template>
     </AppPageHeader>
 
-    <Container class="pb-8 lg:py-8">
+    <Container class="pt-4 pb-8 lg:py-8">
         <div class="hidden items-center justify-between lg:flex">
-            <h1 class="text-lg font-semibold tracking-tight text-foreground">
+            <h1 class="text-xl font-semibold text-foreground">
                 Keranjang
-                <span v-if="!isEmpty" class="font-medium text-muted-foreground">
+                <span v-if="!isEmpty" class="font-normal text-muted-foreground">
                     ({{ itemCount }})
                 </span>
             </h1>
@@ -139,8 +148,7 @@ function confirmClear(): void {
                 v-if="!isEmpty"
                 type="button"
                 variant="ghost"
-                size="sm"
-                class="h-auto px-0 text-muted-foreground"
+                class="h-auto px-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
                 @click="confirmClear"
             >
                 Kosongkan
@@ -162,9 +170,7 @@ function confirmClear(): void {
         </EmptyState>
 
         <div v-else class="lg:mt-6 lg:grid lg:grid-cols-12 lg:gap-x-12">
-            <Card
-                class="gap-0 rounded-md border-border bg-card py-0 text-card-foreground shadow-none lg:col-span-7"
-            >
+            <Card class="gap-0 py-0 shadow-none lg:col-span-7">
                 <CardContent class="p-0">
                     <ul role="list" class="divide-y divide-border">
                         <li
@@ -173,7 +179,7 @@ function confirmClear(): void {
                             class="flex gap-3 p-4"
                         >
                             <div
-                                class="size-16 shrink-0 overflow-hidden rounded-md bg-muted sm:size-[72px]"
+                                class="size-[min(4rem,20vw)] shrink-0 overflow-hidden rounded-md bg-muted sm:size-18"
                             >
                                 <img
                                     v-if="lineThumbnail(line.purchasable)"
@@ -189,7 +195,7 @@ function confirmClear(): void {
                                 >
                                     <div class="min-w-0">
                                         <h3
-                                            class="line-clamp-2 text-[13px] leading-snug font-medium text-foreground"
+                                            class="line-clamp-2 text-sm font-medium text-foreground"
                                         >
                                             <Link
                                                 v-if="
@@ -212,7 +218,7 @@ function confirmClear(): void {
                                             </template>
                                         </h3>
                                         <p
-                                            class="mt-0.5 text-[12px] text-muted-foreground"
+                                            class="mt-1 text-xs text-muted-foreground tabular-nums"
                                         >
                                             {{
                                                 formatMoney(
@@ -226,24 +232,56 @@ function confirmClear(): void {
                                     <Button
                                         type="button"
                                         variant="ghost"
-                                        size="icon-sm"
-                                        class="shrink-0 text-muted-foreground"
+                                        size="icon"
+                                        class="-mt-2 -mr-2 shrink-0 text-muted-foreground"
                                         aria-label="Hapus"
                                         @click="cartActions.remove(line.id)"
                                     >
-                                        <Trash2
-                                            class="size-4"
-                                            stroke-width="1.75"
-                                        />
+                                        <Trash2 class="size-4" />
                                     </Button>
                                 </div>
 
                                 <div
-                                    class="mt-2.5 flex items-center justify-between gap-3"
+                                    v-if="line.id in shortages"
+                                    class="mt-1 flex flex-wrap items-center gap-x-2 text-xs font-medium text-destructive"
+                                >
+                                    <p>
+                                        {{
+                                            shortages[line.id] > 0
+                                                ? `Stok tinggal ${shortages[line.id]}`
+                                                : 'Stok habis'
+                                        }}
+                                    </p>
+                                    <Button
+                                        v-if="shortages[line.id] > 0"
+                                        type="button"
+                                        variant="link"
+                                        size="sm"
+                                        class="h-auto px-0 text-xs"
+                                        @click="
+                                            cartActions.update(
+                                                line.id,
+                                                shortages[line.id],
+                                            )
+                                        "
+                                    >
+                                        Ubah jadi {{ shortages[line.id] }}
+                                    </Button>
+                                </div>
+                                <p
+                                    v-else-if="line.quantity >= MAX_PER_LINE"
+                                    class="mt-1 text-xs text-muted-foreground"
+                                >
+                                    Maksimal {{ MAX_PER_LINE }} per produk
+                                </p>
+
+                                <div
+                                    class="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2"
                                 >
                                     <QtyStepper
                                         :model-value="line.quantity"
                                         :min="1"
+                                        :max="MAX_PER_LINE"
                                         size="sm"
                                         @update:model-value="
                                             cartActions.update(line.id, $event)
@@ -251,7 +289,7 @@ function confirmClear(): void {
                                     />
 
                                     <p
-                                        class="text-[13px] font-bold text-[var(--om-navy)]"
+                                        class="text-sm font-semibold text-om-navy tabular-nums"
                                     >
                                         {{
                                             formatMoney(
@@ -269,24 +307,26 @@ function confirmClear(): void {
             </Card>
 
             <aside class="mt-6 lg:col-span-5 lg:mt-0">
-                <Card
-                    class="gap-0 rounded-md border-border bg-card py-0 text-card-foreground shadow-none lg:sticky lg:top-6"
-                >
-                    <CardHeader class="gap-1 p-4 pb-0">
-                        <CardTitle class="text-[14px]">Ringkasan</CardTitle>
+                <Card class="gap-4 p-4 shadow-none sm:p-5 lg:sticky lg:top-6">
+                    <CardHeader class="p-0">
+                        <CardTitle class="text-base font-semibold"
+                            >Ringkasan</CardTitle
+                        >
                     </CardHeader>
-                    <CardContent class="flex flex-col gap-3 p-4">
+                    <CardContent class="flex flex-col gap-4 p-0">
                         <CouponField
                             :cart-id="cart?.id ?? null"
                             :coupon-code="couponCode"
                             :discount-total="cartContext?.discountTotal"
                         />
-                        <dl class="flex flex-col gap-2 text-[13px]">
+                        <dl
+                            class="flex flex-col gap-2 text-sm [&_dd]:ml-auto [&_dt]:grow [&_dt]:basis-[min-content]"
+                        >
                             <div
-                                class="flex justify-between text-muted-foreground"
+                                class="flex flex-wrap justify-between gap-x-4 text-muted-foreground"
                             >
                                 <dt>Subtotal {{ taxLabel }}</dt>
-                                <dd class="font-medium text-foreground">
+                                <dd class="text-foreground tabular-nums">
                                     {{
                                         formatMoney(
                                             cartContext?.subtotal ?? 0,
@@ -299,10 +339,10 @@ function confirmClear(): void {
                                 v-if="
                                     cartContext && cartContext.discountTotal > 0
                                 "
-                                class="flex justify-between text-muted-foreground"
+                                class="flex flex-wrap justify-between gap-x-4 text-muted-foreground"
                             >
                                 <dt>Diskon</dt>
-                                <dd class="font-medium text-emerald-600">
+                                <dd class="text-om-success tabular-nums">
                                     −{{
                                         formatMoney(
                                             cartContext.discountTotal,
@@ -312,24 +352,39 @@ function confirmClear(): void {
                                 </dd>
                             </div>
                             <div
-                                class="flex justify-between text-muted-foreground"
+                                class="flex flex-wrap justify-between gap-x-4 text-muted-foreground"
                             >
                                 <dt>Ongkir</dt>
                                 <dd>Di checkout</dd>
                             </div>
                         </dl>
-                        <Separator />
-                        <div class="flex items-center justify-between gap-3">
-                            <span class="text-[13px] font-bold text-foreground"
+                        <!-- Phones read the total in the bar at the bottom. -->
+                        <div
+                            class="hidden items-baseline justify-between gap-3 border-t border-border pt-3 lg:flex"
+                        >
+                            <span class="text-sm font-medium text-foreground"
                                 >Total</span
                             >
                             <span
-                                class="text-lg font-semibold tracking-tight text-foreground"
+                                class="text-base font-semibold text-foreground tabular-nums"
                             >
                                 {{ formatMoney(totalAmount, currency) }}
                             </span>
                         </div>
+                        <template v-if="hasShortage">
+                            <p class="text-xs text-destructive">
+                                {{ SHORTAGE_HINT }}
+                            </p>
+                            <Button
+                                size="xl"
+                                class="hidden w-full lg:flex"
+                                disabled
+                            >
+                                Bayar
+                            </Button>
+                        </template>
                         <Button
+                            v-else
                             as-child
                             size="xl"
                             class="hidden w-full lg:flex"
@@ -346,7 +401,7 @@ function confirmClear(): void {
                             as-child
                             variant="link"
                             size="sm"
-                            class="hidden h-auto px-0 text-[12px] font-bold lg:inline-flex"
+                            class="hidden h-auto px-0 text-sm font-medium lg:inline-flex"
                         >
                             <Link :href="shop.index.url()">
                                 Lanjut belanja
@@ -361,26 +416,31 @@ function confirmClear(): void {
     <!-- Mobile sticky checkout bar -->
     <div
         v-if="!isEmpty"
-        class="fixed inset-x-0 z-40 border-t border-border bg-card py-2.5 lg:hidden"
+        class="fixed inset-x-0 z-40 border-t border-border bg-card py-3 lg:hidden"
         style="
             bottom: calc(
                 var(--om-bottom-nav-height) + env(safe-area-inset-bottom, 0px)
             );
         "
     >
-        <Container class="flex items-center gap-3">
-            <div class="min-w-0 flex-1">
-                <p
-                    class="text-muted-foreground"
-                    :style="{ fontSize: 'var(--om-text-micro)' }"
-                >
+        <Container class="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div class="flex-auto">
+                <p class="text-xs text-muted-foreground">
                     Total {{ taxLabel }}
                 </p>
-                <p class="text-lg font-semibold tracking-tight text-foreground">
+                <p class="text-base font-semibold text-foreground tabular-nums">
                     {{ formatMoney(totalAmount, currency) }}
                 </p>
             </div>
-            <Button as-child size="xl" class="inline-flex shrink-0 px-5">
+            <Button
+                v-if="hasShortage"
+                size="xl"
+                class="inline-flex shrink-0 px-5"
+                disabled
+            >
+                Bayar
+            </Button>
+            <Button v-else as-child size="xl" class="inline-flex shrink-0 px-5">
                 <Link :href="checkout.index.url()">
                     {{ page.props.auth.user ? 'Bayar' : 'Masuk & bayar' }}
                 </Link>
@@ -388,9 +448,5 @@ function confirmClear(): void {
         </Container>
     </div>
 
-    <div
-        v-if="!isEmpty"
-        class="h-[calc(var(--om-control-height)+1.25rem)] lg:hidden"
-        aria-hidden="true"
-    />
+    <div v-if="!isEmpty" class="h-16 lg:hidden" aria-hidden="true" />
 </template>

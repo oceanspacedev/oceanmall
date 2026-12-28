@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support;
 
 use Illuminate\Session\ExistenceAwareInterface;
+use RuntimeException;
 use SessionHandlerInterface;
 
 /**
@@ -49,9 +50,7 @@ final class SessionLossGuard implements ExistenceAwareInterface, SessionHandlerI
             return false;
         }
 
-        $data = $this->handler->read($id);
-
-        return ! is_string($data) || $data === '';
+        return ! $this->validateId($id);
     }
 
     /**
@@ -103,6 +102,28 @@ final class SessionLossGuard implements ExistenceAwareInterface, SessionHandlerI
     public function gc(int $max_lifetime): int|false
     {
         return $this->handler->gc($max_lifetime);
+    }
+
+    /**
+     * PHP 8.6 warns about a session handler without create_sid() and
+     * validateId(), which Laravel turns into an error page. This one has the
+     * body of Laravel's own handlers.
+     */
+    public function create_sid(): string
+    {
+        return session_create_id() ?: throw new RuntimeException('Unable to create a session ID.');
+    }
+
+    /**
+     * Whether the store holds this session now.
+     *
+     * @param  string  $id
+     */
+    public function validateId($id): bool
+    {
+        $data = $this->handler->read($id);
+
+        return is_string($data) && $data !== '';
     }
 
     /**

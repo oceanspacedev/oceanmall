@@ -66,6 +66,7 @@ use App\Support\LegalContent;
 use App\Support\PaymentLogos;
 use App\Support\ProviderAnswers;
 use App\Support\ProviderQuotaRegistry;
+use App\Support\RequestSidebarManager;
 use App\Support\RequestText;
 use App\Support\StorageDisk;
 use App\Support\StoreSettings;
@@ -126,6 +127,7 @@ use Shopper\Http\Middleware\Dashboard as ShopperDashboardMiddleware;
 use Shopper\Http\Middleware\DispatchShopper;
 use Shopper\Payment\Facades\Payment;
 use Shopper\ShopperPanel;
+use Shopper\Sidebar\SidebarManager;
 use Shopper\Stripe\StripeDriver;
 
 class AppServiceProvider extends ServiceProvider
@@ -147,6 +149,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(DispatchShopper::class, DispatchShopperForStaffOnly::class);
         $this->app->bind(ShopperAuthenticate::class, AuthenticateShopperIdentity::class);
         $this->app->bind(ShopperDashboardMiddleware::class, ShopperDashboardAfterTwoFactorSetup::class);
+        $this->app->singleton(SidebarManager::class, RequestSidebarManager::class);
         // Every route that starts a session (the web group, Shopper's /cpanel
         // routes, Livewire) refuses a session id the store does not hold.
         $this->app->singleton(LaravelStartSession::class, static fn (Application $app): StartSession => new StartSession(

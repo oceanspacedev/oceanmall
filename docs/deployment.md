@@ -185,6 +185,26 @@ npm run build
 npm run start -- --workers=20
 ```
 
+> **Memuat ulang Octane setelah deploy:** jangan pakai `php artisan octane:reload` selama FrankenPHP 1.13 atau 1.14. Perintah itu membuat sebagian permintaan dijawab 503 selama pekerja baru dinyalakan ([php/frankenphp#2698](https://github.com/php/frankenphp/issues/2698); diukur di sini: 39 dari 180). Pakai baris ini dari folder aplikasi (0 dari 180):
+>
+> ```bash
+> curl -fsS -X POST "http://localhost:$(php -r 'echo json_decode(file_get_contents("storage/logs/octane-server-state.json"), true)["state"]["adminPort"];')/frankenphp/workers/restart"
+> ```
+
+> **Panel admin lewat PHP-FPM:** arahkan `/cpanel` dan `/livewire` ke PHP-FPM, sisanya ke Octane. Shopper dan Livewire menyimpan data antar-permintaan: menu samping sempat kosong (diperbaiki dengan `RequestSidebarManager`), dan beberapa panel detail pesanan masih bisa berhenti mengirim isi di Octane. Di dalam blok `server` nginx, sebelum `location /`:
+>
+> ```nginx
+> location ~ ^/(cpanel|livewire)(/|$) {
+>     try_files $uri @admin_fpm;
+> }
+> location @admin_fpm {
+>     include fastcgi_params;
+>     fastcgi_pass unix:/run/php/php8.4-fpm.sock;
+>     fastcgi_param SCRIPT_FILENAME $realpath_root/index.php;
+>     fastcgi_param SCRIPT_NAME /index.php;
+> }
+> ```
+
 ### Jumlah Worker Web dan Provider yang Lambat
 
 Worker web yang menunggu jawaban API kurir atau pembayaran tidak bisa melayani pengunjung lain. Dua angka ini harus cocok satu sama lain:

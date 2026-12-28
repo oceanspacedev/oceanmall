@@ -678,6 +678,13 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `/api/v1/catalog/products` take `?brand=` / `?category=` as a slug or an old id
   (`App\Support\CatalogFilter`: slug first; unknown or non-string = empty list, never cached) and
   `filters.*` echo the slug (`OrderLinkCodeTest`, `ForeignAndMissingRecordTest`, `CatalogPageCacheTest`).
+- **Octane serves the storefront and the API, PHP-FPM serves `/cpanel` and `/livewire`** (production nginx,
+  `docs/deployment.md`). Shopper and Livewire keep state in the application container that Octane copies for each request:
+  the admin menu was empty on a worker's first page and gained badges on each later one (`App\Support\RequestSidebarManager`,
+  `SidebarIsolationTest`), and after some component updates the order detail's hook panels answer an update without `html`
+  (cause not found). Never move the panel to Octane before that is solved. Compare a page on Octane with the same page on
+  PHP-FPM over several visits: a status code shows neither fault. Reload with `POST /frankenphp/workers/restart` on the
+  admin port, never `octane:reload` (503s on FrankenPHP 1.13 and 1.14).
 - **Run the suite with `php -d memory_limit=1G vendor/bin/phpunit`.** At the default 128M the run
   dies with a Blade/icon-manifest memory exhaustion around the Auth tests (pre-existing).
 - **Checkout quotes go through the Shopper shipping drivers.** `FetchDeliveryRates` asks every

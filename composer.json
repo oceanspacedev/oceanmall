@@ -22,8 +22,8 @@
         "league/flysystem-aws-s3-v3": "^3.35",
         "predis/predis": "^3.5",
         "sentry/sentry-laravel": "^4.32",
-        "shopper/framework": "^2.12.4",
-        "shopper/stripe": "^2.12.4",
+        "shopper/framework": "^2.13.0",
+        "shopper/stripe": "^2.13.0",
         "spatie/laravel-typescript-transformer": "^3.2"
     },
     "require-dev": {

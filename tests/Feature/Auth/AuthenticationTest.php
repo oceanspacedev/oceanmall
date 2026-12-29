@@ -91,4 +91,28 @@ class AuthenticationTest extends TestCase
 
         $response->assertTooManyRequests();
     }
+
+    public function test_an_account_is_locked_after_too_many_guesses_from_many_addresses(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+
+        // The test host allows 60 a minute per account (production: 10).
+        foreach (range(1, 60) as $attempt) {
+            $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.{$attempt}"])
+                ->post(route('login.store'), ['email' => $user->email, 'password' => 'wrong-password'])
+                ->assertRedirect();
+        }
+
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.1.1'])
+            ->post(route('login.store'), ['email' => strtoupper($user->email), 'password' => 'password'])
+            ->assertTooManyRequests();
+        $this->assertGuest();
+
+        // Another account signs in from the same addresses.
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.1'])
+            ->post(route('login.store'), ['email' => $other->email, 'password' => 'password'])
+            ->assertSessionHasNoErrors();
+        $this->assertAuthenticatedAs($other);
+    }
 }

@@ -151,6 +151,23 @@ final class RateLimitPerClientTest extends TestCase
             ->assertOk();
     }
 
+    /** MySQL finds budi1@example.com for each of these, and for many more. */
+    public function test_spellings_outside_ascii_share_one_budget(): void
+    {
+        $spellings = ['búdi1@example.com', "bu\u{FF44}i1@example.com", "bu\u{200B}di1@example.com", "bu\u{1}di1@example.com", 'budi❶@example.com', 'ᴮudi1@example.com'];
+        $guess = fn (string $email): TestResponse => $this->postJson('/api/v1/auth/login', ['email' => $email, 'password' => 'wrong-password'], ['X-Cart-Token' => (string) Str::uuid()]);
+
+        for ($i = 0; $i < 10; $i++) {
+            $guess($spellings[$i % count($spellings)])->assertUnprocessable();
+        }
+
+        foreach ($spellings as $email) {
+            $guess($email)->assertTooManyRequests();
+        }
+
+        $guess('BUDI1@example.com')->assertUnprocessable();
+    }
+
     public function test_guesses_at_one_account_from_many_browsers_stop_at_its_budget(): void
     {
         $this->withProductionLimits();

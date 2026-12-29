@@ -657,7 +657,7 @@ class AppServiceProvider extends ServiceProvider
         // spread over many clients still stop.
         RateLimiter::for('mobile-login', static function (Request $request): array {
             $limits = RateLimitClient::limits($request, Limit::perMinute(10), 300);
-            $email = User::normalizeEmail(RequestText::of($request, 'email'));
+            $email = RateLimitClient::account(RequestText::of($request, 'email'));
 
             if ($email !== '') {
                 $limits[] = Limit::perMinute(10)->by('email:'.$email);

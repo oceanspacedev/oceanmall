@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -80,5 +81,18 @@ final class RateLimitClient
         return is_string($signature) && $signature !== ''
             ? 'link:'.hash('sha256', $signature)
             : self::key($request);
+    }
+
+    /**
+     * The account an email names, for a budget per account: '' when it names
+     * none. MySQL's collation finds "admin@" for countless spellings outside
+     * printable ASCII (accents, circled letters, invisible characters), so
+     * all of those share one budget, whichever account they are aimed at.
+     */
+    public static function account(string $email): string
+    {
+        $email = User::normalizeEmail($email);
+
+        return preg_match('/[^\x21-\x7E]/', $email) === 1 ? 'non-ascii' : $email;
     }
 }

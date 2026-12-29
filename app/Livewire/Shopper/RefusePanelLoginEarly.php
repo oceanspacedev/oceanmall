@@ -84,10 +84,10 @@ final class RefusePanelLoginEarly
     {
         $limits = ['cpanel-login:'.RateLimitClient::key(request()) => self::CLIENT_ATTEMPTS];
         $email = data_get($login->data, 'email');
-        $email = is_string($email) ? User::normalizeEmail($email) : '';
+        $email = is_string($email) ? RateLimitClient::account($email) : '';
 
         if ($email !== '') {
-            $limits['cpanel-login:email:'.$email] = self::ACCOUNT_ATTEMPTS;
+            $limits['cpanel-login:email:'.hash('sha256', $email)] = self::ACCOUNT_ATTEMPTS;
         }
 
         return $limits;

@@ -20,7 +20,6 @@ use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
@@ -155,9 +154,8 @@ class FortifyServiceProvider extends ServiceProvider
         $busyHost = app()->environment(['local', 'testing']);
 
         RateLimiter::for('login', static function (Request $request) use ($busyHost): array {
-            $throttleKey = Str::transliterate(Str::lower(RequestText::of($request, Fortify::username())).'|'.RateLimitClient::key($request));
-            $email = User::normalizeEmail(RequestText::of($request, Fortify::username()));
-            $buckets = [Limit::perMinute($busyHost ? 60 : 5)->by($throttleKey)];
+            $email = RateLimitClient::account(RequestText::of($request, Fortify::username()));
+            $buckets = [Limit::perMinute($busyHost ? 60 : 5)->by($email.'|'.RateLimitClient::key($request))];
 
             // The account has its own budget, as in mobile-login: guesses spread
             // over many clients still count.
@@ -182,7 +180,7 @@ class FortifyServiceProvider extends ServiceProvider
         RateLimiter::for('password-reset-link', static fn (Request $request): array => [
             ...$guestForm($request, 20, 60),
             // On the address, not the client: a new session buys no more mails to one inbox.
-            Limit::perMinute($busyHost ? 60 : 5)->by(Str::lower(RequestText::of($request, 'email')).'|'.$request->ip()),
+            Limit::perMinute($busyHost ? 60 : 5)->by(RateLimitClient::account(RequestText::of($request, 'email')).'|'.$request->ip()),
         ]);
 
         $this->throttleGuestAuthRoutes();

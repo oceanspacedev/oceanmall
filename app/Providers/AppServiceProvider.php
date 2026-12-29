@@ -131,6 +131,7 @@ use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Price as ShopperPrice;
 use Shopper\Core\Models\Setting;
 use Shopper\Core\Models\TaxZone;
+use Shopper\Core\Models\Zone;
 use Shopper\Http\Middleware\Authenticate as ShopperAuthenticate;
 use Shopper\Http\Middleware\Dashboard as ShopperDashboardMiddleware;
 use Shopper\Http\Middleware\DispatchShopper;
@@ -582,6 +583,11 @@ class AppServiceProvider extends ServiceProvider
         };
         TaxZone::saved($bumpTax);
         TaxZone::deleted($bumpTax);
+
+        // Which countries the shop sells to is cached for two hours: a zone
+        // created, switched on or off or deleted shows at once.
+        Zone::saved(static fn () => GetCountriesByZone::flush());
+        Zone::deleted(static fn () => GetCountriesByZone::flush());
     }
 
     /**

@@ -61,6 +61,7 @@ final class SplitShipmentOrderTest extends TestCase
 
         $product->mutateStock($defaultInventory->id, 2);
         $product->mutateStock($secondaryInventory->id, 3);
+        $product->prices()->create(['amount' => 100000, 'currency_id' => $this->sellInRupiah()->id]);
 
         $cart = Cart::query()->create([
             'currency_code' => 'IDR',
@@ -176,6 +177,7 @@ final class SplitShipmentOrderTest extends TestCase
         $product = Product::factory()->standard()->create(['name' => 'Allocation Stock Product']);
         $product->mutateStock($defaultInventory->id, 3);
         $product->mutateStock($secondaryInventory->id, 2);
+        $product->prices()->create(['amount' => 50000, 'currency_id' => $zone->currency_id]);
 
         $cart = Cart::query()->create([
             'currency_code' => 'IDR',

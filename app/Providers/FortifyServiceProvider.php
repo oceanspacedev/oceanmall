@@ -150,13 +150,21 @@ class FortifyServiceProvider extends ServiceProvider
     {
         RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute(5)->by($request->session()->get('login.id')));
 
-        RateLimiter::for('login', function (Request $request) {
+        RateLimiter::for('login', function (Request $request): array {
             $throttleKey = Str::transliterate(Str::lower(RequestText::of($request, Fortify::username())).'|'.$request->ip());
+            $email = User::normalizeEmail(RequestText::of($request, Fortify::username()));
 
             // Local/testing needs headroom for browser E2E (multiple login journeys).
-            $perMinute = app()->environment(['local', 'testing']) ? 60 : 5;
+            $busyHost = app()->environment(['local', 'testing']);
+            $buckets = [Limit::perMinute($busyHost ? 60 : 5)->by($throttleKey)];
 
-            return Limit::perMinute($perMinute)->by($throttleKey);
+            // The account has its own budget, as in mobile-login: guesses spread
+            // over many addresses (or behind a proxy that shows one) still count.
+            if ($email !== '') {
+                $buckets[] = Limit::perMinute($busyHost ? 60 : 10)->by('email:'.$email);
+            }
+
+            return $buckets;
         });
 
         // One counter per form: buyers behind one address (a mobile carrier, an

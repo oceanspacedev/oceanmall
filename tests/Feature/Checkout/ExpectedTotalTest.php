@@ -237,6 +237,35 @@ final class ExpectedTotalTest extends TestCase
     }
 
     /**
+     * Staff delete a product's price while it stays published, after the
+     * buyer saw the checkout: the line still holds the price it was added at,
+     * which is no price the catalog sells at today. The order is refused,
+     * on web and in the app, instead of charging that old price.
+     */
+    public function test_place_order_refuses_a_product_whose_price_was_deleted(): void
+    {
+        $product = $this->stockedProduct(100000);
+        $this->webCheckout($product);
+        $revision = $this->checkoutRevision();
+
+        $this->deletePrice($product);
+
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $revision, 'payment_method_id' => $this->payment->id, 'expected_total' => 115000])
+            ->assertSessionHasErrors(['order' => 'Harga produk belum tersedia.']);
+        $this->assertSame(0, Order::query()->count());
+
+        $other = $this->stockedProduct(100000);
+        $this->appCheckout($other);
+
+        $this->deletePrice($other);
+
+        $this->postJson('/api/v1/checkout/place-order', ['payment_method_id' => $this->payment->id, 'expected_total' => 115000])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Harga produk belum tersedia.');
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    /**
      * A refused order changes nothing: the catalog price it compared against
      * is written to the cart only in the order's transaction, which the
      * refusal rolls back. Before, place order wrote the new unit price before
@@ -739,6 +768,14 @@ final class ExpectedTotalTest extends TestCase
         ]);
 
         return $product;
+    }
+
+    private function deletePrice(Product $product): void
+    {
+        Price::query()
+            ->where('priceable_type', $product->getMorphClass())
+            ->where('priceable_id', $product->id)
+            ->delete();
     }
 
     private function setPrice(Product $product, int $amount): void

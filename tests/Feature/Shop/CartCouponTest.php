@@ -120,6 +120,7 @@ final class CartCouponTest extends TestCase
         $user = User::factory()->create(['email_verified_at' => now()]);
         $product = Product::factory()->standard()->create(['name' => 'Kabel Tax Test']);
         $product->mutateStock($inventory->id, 10);
+        $product->prices()->create(['amount' => 89_000, 'currency_id' => $zone->currency_id]);
 
         $this->createActiveDiscount('OCEAN10');
         $this->actingAs($user);

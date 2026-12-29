@@ -993,15 +993,17 @@ final class CreateOrder
                 ? $purchasable->getPrice($cart->currency_code)
                 : null;
 
-            if ($livePrice !== null) {
-                if ((int) $livePrice->amount <= 0) {
-                    abort(422, __('Harga produk tidak valid.'));
-                }
-
-                $line->unit_price_amount = (int) $livePrice->amount;
-            } elseif ((int) $line->unit_price_amount <= 0) {
+            // No price in the cart's currency any more (staff deleted it): the
+            // price the line was added at is no catalog price of today.
+            if ($livePrice === null) {
                 abort(422, __('Harga produk belum tersedia.'));
             }
+
+            if ((int) $livePrice->amount <= 0) {
+                abort(422, __('Harga produk tidak valid.'));
+            }
+
+            $line->unit_price_amount = (int) $livePrice->amount;
         }
     }
 

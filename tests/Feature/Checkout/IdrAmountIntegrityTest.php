@@ -102,6 +102,7 @@ final class IdrAmountIntegrityTest extends TestCase
         $zone->countries()->attach($inventory->country_id);
         $product = Product::factory()->standard()->create(['name' => 'Kopi Cirebon 500g']);
         $product->mutateStock($inventory->id, 5);
+        $product->prices()->create(['amount' => 125000, 'currency_id' => $zone->currency_id]);
 
         $cart = Cart::query()->create([
             'currency_code' => 'IDR',

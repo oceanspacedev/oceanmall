@@ -59,6 +59,9 @@ use Shopper\ShopperPanel;
  */
 final class KomerceServiceProvider extends ServiceProvider
 {
+    /** A minute, for one parcel or QR payment: Komerce sends a few at most. */
+    private const int CALLS_PER_RECORD = 10;
+
     /** @var array<string, class-string> class name used by older releases => current class */
     public const LEGACY_CLASSES = [
         'App\Jobs\CreateRajaOngkirDeliveryForShipment' => CreateRajaOngkirDeliveryForShipment::class,
@@ -153,16 +156,16 @@ final class KomerceServiceProvider extends ServiceProvider
         )));
 
         // Delivery and QRISLY callbacks carry no signature: a call that names
-        // a record of this store gets a counter for that record. Both lookups
-        // are indexed, as they run for every call. PostgreSQL answers text
-        // that is not UTF-8 with an error, which nothing would count.
-        $perRecord = static fn (Request $request, string $record, Builder $held): Limit => $limit(
-            preg_match('/^[\x21-\x7E]{1,120}$/D', $record) === 1 && $held->exists()
-                ? RateLimitClient::webhookRecord($request, $record)
-                : RateLimitClient::webhook($request, false),
-        );
+        // a record of this store gets a small counter for that record, and
+        // all records together the usual one, as each call is read back from
+        // Komerce. Both lookups are indexed, as they run for every call.
+        // PostgreSQL answers text that is not UTF-8 with an error, which
+        // nothing would count.
+        $perRecord = static fn (Request $request, string $record, Builder $held): array => preg_match('/^[\x21-\x7E]{1,120}$/D', $record) === 1 && $held->exists()
+            ? [Limit::perMinute(self::CALLS_PER_RECORD)->by(RateLimitClient::webhookRecord($request, $record)), $limit(RateLimitClient::webhookRecord($request))]
+            : [$limit(RateLimitClient::webhook($request, false))];
 
-        RateLimiter::for('komerce-webhook-delivery', static function (Request $request) use ($perRecord): Limit {
+        RateLimiter::for('komerce-webhook-delivery', static function (Request $request) use ($perRecord): array {
             $orderNo = $request->input('order_no');
             $orderNo = is_string($orderNo) ? trim($orderNo) : '';
 
@@ -171,7 +174,7 @@ final class KomerceServiceProvider extends ServiceProvider
                 ->where('external_reference', $orderNo));
         });
 
-        RateLimiter::for('komerce-webhook-qrisly', static function (Request $request) use ($perRecord): Limit {
+        RateLimiter::for('komerce-webhook-qrisly', static function (Request $request) use ($perRecord): array {
             $historyId = KomerceQrislyWebhookController::historyId($request);
 
             return $perRecord($request, $historyId, PaymentTransaction::query()

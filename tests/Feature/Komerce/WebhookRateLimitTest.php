@@ -114,10 +114,16 @@ final class WebhookRateLimitTest extends TestCase
         $delivery('BS-ORDER-1')->assertTooManyRequests();
         $delivery(['RO-ORDER-1'])->assertTooManyRequests();
 
-        $delivery('RO-ORDER-1')->assertOk();
+        config(['komerce.webhook_per_minute' => 12]);
+        for ($call = 1; $call <= 9; $call++) {
+            $delivery('RO-ORDER-1')->assertOk();
+        }
         $delivery(' RO-ORDER-1 ')->assertOk();
         $delivery('RO-ORDER-1')->assertTooManyRequests();
+        // Another order goes on, until all known orders together reach the webhook's budget.
         $delivery('RO-ORDER-2')->assertOk();
+        $delivery('RO-ORDER-2')->assertOk();
+        $delivery('RO-ORDER-2')->assertTooManyRequests();
     }
 
     public function test_qrisly_calls_for_one_known_payment_spend_neither_another_payments_budget_nor_the_unknown_one(): void
@@ -134,11 +140,16 @@ final class WebhookRateLimitTest extends TestCase
         $qrisly(['history_id' => '9003'])->assertTooManyRequests();
         $qrisly(['history_id' => ['9001']])->assertTooManyRequests();
 
+        config(['komerce.webhook_per_minute' => 12]);
         // Every field the controller reads the id from names the same payment.
-        $qrisly(['history_id' => 9001])->assertOk();
-        $qrisly(['qris_history_id' => '9001'])->assertOk();
+        for ($call = 1; $call <= 5; $call++) {
+            $qrisly(['history_id' => 9001])->assertOk();
+            $qrisly(['qris_history_id' => '9001'])->assertOk();
+        }
         $qrisly(['history_id' => '9001'])->assertTooManyRequests();
         $qrisly(['qris_history_id' => '9002'])->assertOk();
+        $qrisly(['qris_history_id' => '9002'])->assertOk();
+        $qrisly(['qris_history_id' => '9002'])->assertTooManyRequests();
     }
 
     private function unpaidOrder(): Order

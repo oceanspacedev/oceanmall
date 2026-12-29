@@ -96,9 +96,9 @@ final class RateLimitClient
     /**
      * For a webhook without a signature: a call that names $record, a record
      * the store holds, has a counter of its own, so calls for one record
-     * never use up another's.
+     * never use up another's. Without $record: the counter all of them share.
      */
-    public static function webhookRecord(Request $request, string $record): string
+    public static function webhookRecord(Request $request, string $record = ''): string
     {
         // MySQL finds the record whatever the case of its number.
         return 'record:'.$request->ip().':'.Str::lower($record);

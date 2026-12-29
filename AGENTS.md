@@ -427,10 +427,10 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   only the reset mail's bucket per email counts per address. A webhook limiter picks its counter by whether the
   endpoint's own check (shared with the endpoint, never copied) accepts the call, `RateLimitClient::webhook()`
   (`genuine:` or `unverified:` per address; the unsigned Komerce Delivery and QRISLY webhooks give a call naming
-  one of the store's records a counter per record, `webhookRecord()`), and a new provider must do the same. The
-  `/cpanel` login counts per client, per account and against such a ceiling (300, as the app's login), and clears
-  Shopper's own per-address counter in `Login::authenticate()`, found by the line of the closure that calls
-  `rateLimit()` (`RateLimitPerClientTest` fails if that counter comes back).
+  one of the store's records a small counter per record and one for all records, `webhookRecord()`), and a new
+  provider must do the same. The `/cpanel` login counts per client, per account and against such a ceiling (300,
+  as the app's login), and clears Shopper's own per-address counter in `Login::authenticate()`, found by the
+  line of the closure that calls `rateLimit()` (`RateLimitPerClientTest` fails if that counter comes back).
 - **Account security rules.** API login asks for the two-step code when the account has 2FA (per-account
   attempt limit `api-two-factor:{id}`); `User::booted()` deletes Sanctum tokens whenever the password
   changes (the API change-password request keeps its own token); `AuthenticateSession` signs out other

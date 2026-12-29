@@ -412,21 +412,22 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
 - **Rate limits count a guest per browser or phone, not per address (`App\Support\RateLimitClient`).** Many
   visitors can reach the store from one address (a mobile carrier, an office, a proxy). `RateLimitClient::key()`
   names who a request is: `user:{id}`, else `session:` + the keyed hash of a session the store held when the
-  request began (`CartOwner::loadedSessionKey()`), else `device:` + the `X-Cart-Token` (the app sends it on every
-  request, login and search too), else `ip:{ip}`; the prefixes keep a value a client picks from naming another
-  kind's counter. A limiter a guest reaches uses `RateLimitClient::limits()`, which adds a ceiling shared by every
-  guest behind the address (`guests:{ip}`, the tables in `AppServiceProvider::configureRateLimits()` and
-  `FortifyServiceProvider`; none for a signed-in user): a session or a token costs nothing to replace, so the
-  ceiling caps what all guests behind one address get together. It is no defence against somebody who rotates
-  sessions on purpose: they still get the whole ceiling and can use it up for everyone behind that address.
-  Guesses at one account stop at its own budget, keyed by `RateLimitClient::account()`: MySQL's collation finds an
-  account for countless spellings outside ASCII, which therefore share one budget; never key it by the email as
-  typed. Mail links
-  (`web-verify-email`, `web-signed-invoice`) count per signature (`RateLimitClient::link()`; `throttle` runs before
-  `signed`, which refuses a changed signature before the controller). A new limiter uses the helper, never
-  `$request->ip()`; only webhook limiters and the reset mail's bucket per email count per address. The `/cpanel` login counts per
-  client and per account and clears Shopper's own per-address counter in `Login::authenticate()`, found by the
-  line of the closure that calls `rateLimit()` (`RateLimitPerClientTest` fails if that counter comes back).
+  request began (`CartOwner::loadedSessionKey()`), else `device:` + the `X-Cart-Token` (the app sends it on
+  every request, login and search too), else `ip:{ip}`; the prefixes keep a value a client picks from naming
+  another kind's counter. A limiter a guest reaches uses `RateLimitClient::limits()`, which adds a ceiling
+  shared by every guest behind the address (`guests:{ip}`, the tables in
+  `AppServiceProvider::configureRateLimits()` and `FortifyServiceProvider`; none for a signed-in user): a
+  session or a token costs nothing to replace, so the ceiling caps what all guests behind one address get
+  together. It is no defence against somebody who rotates sessions on purpose: they still get the whole ceiling
+  and can use it up for everyone behind that address. Guesses at one account stop at its own budget, keyed by
+  `RateLimitClient::account()`: MySQL's collation finds an account for countless spellings outside ASCII, which
+  therefore share one budget; never key it by the email as typed. Mail links (`web-verify-email`,
+  `web-signed-invoice`) count per signature (`RateLimitClient::link()`; `throttle` runs before `signed`, which
+  refuses a changed signature before the controller). A new limiter uses the helper, never `$request->ip()`;
+  only webhook limiters and the reset mail's bucket per email count per address. The `/cpanel` login counts per
+  client, per account and against such a ceiling (300, as the app's login), and clears Shopper's own per-address
+  counter in `Login::authenticate()`, found by the line of the closure that calls `rateLimit()`
+  (`RateLimitPerClientTest` fails if that counter comes back).
 - **Account security rules.** API login asks for the two-step code when the account has 2FA (per-account
   attempt limit `api-two-factor:{id}`); `User::booted()` deletes Sanctum tokens whenever the password
   changes (the API change-password request keeps its own token); `AuthenticateSession` signs out other

@@ -229,6 +229,18 @@ final class RateLimitPerClientTest extends TestCase
         $this->assertSame(__('shopper::pages/auth.login.failed'), $this->panelLogin($this->browser(), 'staff9@example.com'));
     }
 
+    public function test_a_browser_rotating_its_session_stops_at_the_panels_address_ceiling(): void
+    {
+        $this->configureShopperCpanel();
+        RateLimiter::increment('cpanel-login:guests:127.0.0.1', amount: 298);
+
+        for ($i = 0; $i < 2; $i++) {
+            $this->assertSame(__('shopper::pages/auth.login.failed'), $this->panelLogin($this->browser(), "nobody{$i}@example.com"));
+        }
+
+        $this->assertPanelPaused($this->panelLogin($this->browser(), 'nobody9@example.com'));
+    }
+
     /** Shopper's own limit counts five attempts a minute per address: the panel's replaces it. */
     public function test_many_browsers_behind_one_address_never_meet_shoppers_own_pause(): void
     {

@@ -8,6 +8,7 @@ use App\Http\Responses\CpanelStaffLoginResponse;
 use App\Models\User;
 use App\Support\RateLimitClient;
 use Closure;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Component;
@@ -22,18 +23,22 @@ use Shopper\Livewire\Pages\Auth\Login;
  * on an account the panel refuses, and every credential that is not text, so
  * Shopper signs in nothing and spends nothing. Other attempts go on to Shopper.
  *
- * The hook keeps the attempt limit as well: five a minute per client
- * (RateLimitClient) and ten per account, all checked before any lookup and
- * all counted on every attempt that is not already paused, so a paused
- * attempt never learns that its password was right. Shopper's own counter,
- * five a minute per address, would pause every staff member behind one
- * address; it is cleared before each attempt that goes on to Shopper.
+ * The hook keeps the attempt limit as well: five a minute per client and a
+ * ceiling for all guests behind one address (RateLimitClient), and ten per
+ * account. All are checked before any lookup and counted on every attempt
+ * that is not already paused, so a paused attempt never learns that its
+ * password was right. Shopper's own counter, five a minute per address, would
+ * pause every staff member behind one address; it is cleared before each
+ * attempt that goes on to Shopper.
  */
 final class RefusePanelLoginEarly
 {
     private const int CLIENT_ATTEMPTS = 5;
 
     private const int ACCOUNT_ATTEMPTS = 10;
+
+    /** As the app login's ceiling. */
+    private const int ADDRESS_ATTEMPTS = 300;
 
     public function __invoke(Component $component, string $method, array $params, mixed $context, Closure $returnEarly): void
     {
@@ -42,10 +47,10 @@ final class RefusePanelLoginEarly
         }
 
         $limits = $this->limits($component);
-        $paused = array_keys(array_filter($limits, static fn (int $attempts, string $key): bool => RateLimiter::tooManyAttempts($key, $attempts), ARRAY_FILTER_USE_BOTH));
+        $paused = array_filter($limits, static fn (Limit $limit): bool => RateLimiter::tooManyAttempts($limit->key, $limit->maxAttempts));
 
         if ($paused !== []) {
-            $seconds = max(array_map(RateLimiter::availableIn(...), $paused));
+            $seconds = max(array_map(static fn (Limit $limit): int => RateLimiter::availableIn($limit->key), $paused));
             $component->resetValidation();
             $component->addError('data.email', __('shopper::pages/auth.login.throttled', [
                 'seconds' => $seconds,
@@ -56,8 +61,8 @@ final class RefusePanelLoginEarly
             return;
         }
 
-        foreach (array_keys($limits) as $key) {
-            RateLimiter::hit($key);
+        foreach ($limits as $limit) {
+            RateLimiter::hit($limit->key, $limit->decaySeconds);
         }
 
         $refusal = $this->refusal($component);
@@ -79,15 +84,15 @@ final class RefusePanelLoginEarly
         $returnEarly();
     }
 
-    /** @return array<string, int> counter => attempts a minute */
+    /** @return list<Limit> */
     private function limits(Login $login): array
     {
-        $limits = ['cpanel-login:'.RateLimitClient::key(request()) => self::CLIENT_ATTEMPTS];
+        $limits = RateLimitClient::limits(request(), Limit::perMinute(self::CLIENT_ATTEMPTS)->by('cpanel-login:'), self::ADDRESS_ATTEMPTS);
         $email = data_get($login->data, 'email');
         $email = is_string($email) ? RateLimitClient::account($email) : '';
 
         if ($email !== '') {
-            $limits['cpanel-login:email:'.hash('sha256', $email)] = self::ACCOUNT_ATTEMPTS;
+            $limits[] = Limit::perMinute(self::ACCOUNT_ATTEMPTS)->by('cpanel-login:email:'.hash('sha256', $email));
         }
 
         return $limits;

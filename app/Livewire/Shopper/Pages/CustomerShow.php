@@ -16,7 +16,8 @@ use Shopper\Livewire\Pages\Customers\Show;
  * The customer page with a button to suspend the account: it is signed out on
  * every device at once and cannot sign in again until staff lift it
  * (User::booted(), ActiveAccountUserProvider). Orders already placed go on.
- * A staff account is suspended on the team page, under its own rules.
+ * A staff account is suspended on the team page, under its own rules, and is
+ * never anonymized here, also when it holds the customer role too.
  */
 class CustomerShow extends Show
 {
@@ -44,6 +45,14 @@ class CustomerShow extends Show
             ->action(fn () => $this->setSuspended(false, 'Akun pelanggan diaktifkan kembali.'));
     }
 
+    /** Shopper's anonymize, which asked only for the permission. */
+    public function anonymizeAction(): Action
+    {
+        return parent::anonymizeAction()
+            ->visible(fn (): bool => shopper()->auth()->user()->can('delete_customers') && $this->isCustomerOnly())
+            ->before(fn () => abort_unless($this->isCustomerOnly(), 403));
+    }
+
     public function render(): View
     {
         return view('livewire.shopper.pages.customer-show')
@@ -54,7 +63,7 @@ class CustomerShow extends Show
     {
         return Action::make($name)
             ->authorize('edit_customers')
-            ->visible(fn (): bool => $this->canBeSuspended())
+            ->visible(fn (): bool => $this->isCustomerOnly())
             ->requiresConfirmation();
     }
 
@@ -62,7 +71,7 @@ class CustomerShow extends Show
     private function setSuspended(bool $suspended, string $done): void
     {
         $this->authorize('edit_customers');
-        abort_unless($this->canBeSuspended(), 403);
+        abort_unless($this->isCustomerOnly(), 403);
 
         $customer = $this->account();
         if ($customer->isSuspended() !== $suspended) {
@@ -73,7 +82,7 @@ class CustomerShow extends Show
     }
 
     /** Neither an anonymized account, which belongs to no one, nor staff. */
-    private function canBeSuspended(): bool
+    private function isCustomerOnly(): bool
     {
         return ! $this->account()->isAnonymized() && ! EnsureCpanelIsStaffOnly::hasStaffRole($this->account());
     }

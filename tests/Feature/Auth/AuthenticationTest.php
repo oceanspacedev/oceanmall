@@ -82,7 +82,8 @@ class AuthenticationTest extends TestCase
     {
         $user = User::factory()->create();
 
-        RateLimiter::increment(md5('login'.implode('|', [$user->email, '127.0.0.1'])), amount: 60);
+        // A client without a session or a cart token is counted by its address.
+        RateLimiter::increment(md5('login'.implode('|', [$user->email, 'ip:127.0.0.1'])), amount: 60);
 
         $response = $this->post(route('login.store'), [
             'email' => $user->email,

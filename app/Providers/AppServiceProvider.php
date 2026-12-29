@@ -74,6 +74,7 @@ use App\Support\LegalContent;
 use App\Support\PaymentLogos;
 use App\Support\ProviderAnswers;
 use App\Support\ProviderQuotaRegistry;
+use App\Support\RateLimitClient;
 use App\Support\RequestSidebarManager;
 use App\Support\RequestText;
 use App\Support\StorageDisk;
@@ -591,68 +592,93 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Mobile API limiters. Each one is named so routes never share a counter:
-     * unnamed `throttle:N,1` keys only by user/IP, so a burst of searches used
-     * to lock the same device out of login and password reset.
+     * Named limiters, so routes never share a counter: unnamed `throttle:N,1`
+     * keys only by user/IP, so a burst of searches used to lock the same
+     * device out of login and password reset. Who is counted comes from
+     * RateLimitClient; only webhooks count per address.
      */
     protected function configureRateLimits(): void
     {
-        $byUserOrIp = static fn (Request $request): string => (string) ($request->user()?->getAuthIdentifier() ?? $request->ip());
-        $byIp = static fn (Request $request): string => (string) $request->ip();
+        $byClient = RateLimitClient::key(...);
 
-        $limits = [
-            'mobile-register' => [10, $byIp],
-            'mobile-password-reset' => [5, $byIp],
-            'mobile-search' => [60, $byIp],
-            'mobile-cart' => [60, $byUserOrIp],
-            'mobile-password-change' => [6, $byUserOrIp],
-            'mobile-two-factor' => [10, $byUserOrIp],
-            'mobile-account-delete' => [5, $byUserOrIp],
-            'mobile-place-order' => [20, $byUserOrIp],
-            'mobile-sync-payment' => [12, $byUserOrIp],
-            'mobile-review' => [10, $byUserOrIp],
-            'mobile-review-report' => [10, $byUserOrIp],
-            'mobile-verify-resend' => [6, $byUserOrIp],
-            // Dedicated web/shared limiters so unrelated routes never share a counter.
-            'web-cart' => [60, $byUserOrIp],
-            'web-search' => [60, $byIp],
-            'web-review' => [10, $byUserOrIp],
-            'web-review-report' => [10, $byUserOrIp],
-            'web-zone' => [30, $byUserOrIp],
-            'web-sync-payment' => [12, $byUserOrIp],
-            'web-verify-email' => [6, $byUserOrIp],
-            'web-signed-invoice' => [30, $byIp],
-            'web-password-update' => [6, $byUserOrIp],
-            'cpanel-two-factor' => [10, $byUserOrIp],
-            'webhook-stripe' => [300, $byIp],
-            'account-address' => [30, $byUserOrIp],
-            'account-profile' => [15, $byUserOrIp],
-            'account-notification' => [60, $byUserOrIp],
+        // Reachable by guests: limiter => [per client, per address for all of
+        // its guests], a minute. A signed-in user has no address ceiling.
+        $guestLimits = [
+            'mobile-register' => [10, 60],
+            'mobile-password-reset' => [5, 60],
+            'mobile-search' => [60, 1200],
+            'web-search' => [60, 1200],
+            'mobile-cart' => [60, 1200],
+            'web-cart' => [60, 1200],
+            'web-zone' => [30, 600],
         ];
 
-        foreach ($limits as $name => [$perMinute, $key]) {
-            RateLimiter::for($name, static fn (Request $request): Limit => Limit::perMinute($perMinute)->by($key($request)));
+        foreach ($guestLimits as $name => [$perClient, $perAddress]) {
+            RateLimiter::for($name, static fn (Request $request): array => RateLimitClient::limits($request, Limit::perMinute($perClient), $perAddress));
         }
 
-        // Guard both per-IP and per-account email so distributed credential stuffing
-        // against a single email cannot bypass the IP counter.
-        RateLimiter::for('mobile-login', static function (Request $request) use ($byIp): array {
+        // Behind auth, so counted per user: limiter => a minute.
+        $signedInLimits = [
+            'mobile-password-change' => 6,
+            'mobile-two-factor' => 10,
+            'mobile-account-delete' => 5,
+            'mobile-place-order' => 20,
+            'mobile-sync-payment' => 12,
+            'mobile-review' => 10,
+            'mobile-review-report' => 10,
+            'mobile-verify-resend' => 6,
+            'web-review' => 10,
+            'web-review-report' => 10,
+            'web-sync-payment' => 12,
+            'web-password-update' => 6,
+            'cpanel-two-factor' => 10,
+            'account-address' => 30,
+            'account-profile' => 15,
+            'account-notification' => 60,
+            // Each payment attempt may create a provider payment.
+            'checkout-payment' => 10,
+            // Cancel, return, payment proof and confirm received, web and app together.
+            'order-action' => 10,
+        ];
+
+        foreach ($signedInLimits as $name => $perMinute) {
+            RateLimiter::for($name, static fn (Request $request): Limit => Limit::perMinute($perMinute)->by($byClient($request)));
+        }
+
+        // Opened from a mail, mostly without a session: each link has its own
+        // budget. `signed` runs after the limit, but a link whose signature
+        // was changed is refused there, before its controller runs.
+        RateLimiter::for('web-verify-email', static fn (Request $request): Limit => Limit::perMinute(6)->by(RateLimitClient::link($request)));
+        RateLimiter::for('web-signed-invoice', static fn (Request $request): Limit => Limit::perMinute(30)->by(RateLimitClient::link($request)));
+
+        RateLimiter::for('webhook-stripe', static fn (Request $request): Limit => Limit::perMinute(300)->by((string) $request->ip()));
+
+        // The account has its own budget as well, so guesses at one account
+        // spread over many clients still stop.
+        RateLimiter::for('mobile-login', static function (Request $request): array {
+            $limits = RateLimitClient::limits($request, Limit::perMinute(10), 300);
             $email = User::normalizeEmail(RequestText::of($request, 'email'));
-            $buckets = [Limit::perMinute(10)->by('ip:'.$byIp($request))];
+
             if ($email !== '') {
-                $buckets[] = Limit::perMinute(10)->by('email:'.$email);
+                $limits[] = Limit::perMinute(10)->by('email:'.$email);
             }
 
-            return $buckets;
+            return $limits;
         });
+
+        // Coupon codes are guessable.
+        RateLimiter::for('coupon', static fn (Request $request): array => [
+            ...RateLimitClient::limits($request, Limit::perMinute(5)->by('minute:'), 60),
+            ...RateLimitClient::limits($request, Limit::perDay(30)->by('day:'), 1000),
+        ]);
 
         // Shared by web and API so an account has one budget across both.
         // Quotes and destination lookups may spend an account-wide provider
         // quota (e.g. a daily rate-API budget): the daily cap keeps one
         // customer (or script) from breaking checkout for everyone else.
         $perMinuteAndDay = static fn (int $perMinute, int $perDay): Closure => static fn (Request $request): array => [
-            Limit::perMinute($perMinute)->by('minute:'.$byUserOrIp($request)),
-            Limit::perDay($perDay)->by('day:'.$byUserOrIp($request)),
+            Limit::perMinute($perMinute)->by('minute:'.$byClient($request)),
+            Limit::perDay($perDay)->by('day:'.$byClient($request)),
         ];
 
         RateLimiter::for('checkout-quote', $perMinuteAndDay(10, 40));
@@ -665,14 +691,9 @@ class AppServiceProvider extends ServiceProvider
             : back()->withErrors(['tracking' => 'Terlalu sering memperbarui pelacakan. Coba lagi nanti.']);
 
         RateLimiter::for('shipment-track', static fn (Request $request): array => [
-            Limit::perMinute(6)->by('minute:'.$byUserOrIp($request))->response($tooManyTracks),
-            Limit::perDay(40)->by('day:'.$byUserOrIp($request))->response($tooManyTracks),
+            Limit::perMinute(6)->by('minute:'.$byClient($request))->response($tooManyTracks),
+            Limit::perDay(40)->by('day:'.$byClient($request))->response($tooManyTracks),
         ]);
-        // Coupon codes are guessable; each payment attempt may create a provider payment.
-        RateLimiter::for('coupon', $perMinuteAndDay(5, 30));
-        RateLimiter::for('checkout-payment', static fn (Request $request): Limit => Limit::perMinute(10)->by($byUserOrIp($request)));
-        // Cancel, return, payment proof and confirm received, web and app together.
-        RateLimiter::for('order-action', static fn (Request $request): Limit => Limit::perMinute(10)->by($byUserOrIp($request)));
     }
 
     protected function configureAuthorization(): void

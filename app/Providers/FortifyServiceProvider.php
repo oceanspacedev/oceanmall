@@ -9,6 +9,7 @@ use App\Actions\Fortify\ResetUserPassword;
 use App\Concerns\PasswordValidationRules;
 use App\Http\Responses\PasswordResetLinkRequestedResponse;
 use App\Models\User;
+use App\Support\RateLimitClient;
 use App\Support\RequestText;
 use App\Support\StaffTwoFactor;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -150,16 +151,16 @@ class FortifyServiceProvider extends ServiceProvider
     {
         RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute(5)->by($request->session()->get('login.id')));
 
-        RateLimiter::for('login', function (Request $request): array {
-            $throttleKey = Str::transliterate(Str::lower(RequestText::of($request, Fortify::username())).'|'.$request->ip());
-            $email = User::normalizeEmail(RequestText::of($request, Fortify::username()));
+        // Local/testing needs headroom for browser E2E (multiple login journeys).
+        $busyHost = app()->environment(['local', 'testing']);
 
-            // Local/testing needs headroom for browser E2E (multiple login journeys).
-            $busyHost = app()->environment(['local', 'testing']);
+        RateLimiter::for('login', static function (Request $request) use ($busyHost): array {
+            $throttleKey = Str::transliterate(Str::lower(RequestText::of($request, Fortify::username())).'|'.RateLimitClient::key($request));
+            $email = User::normalizeEmail(RequestText::of($request, Fortify::username()));
             $buckets = [Limit::perMinute($busyHost ? 60 : 5)->by($throttleKey)];
 
             // The account has its own budget, as in mobile-login: guesses spread
-            // over many addresses (or behind a proxy that shows one) still count.
+            // over many clients still count.
             if ($email !== '') {
                 $buckets[] = Limit::perMinute($busyHost ? 60 : 10)->by('email:'.$email);
             }
@@ -167,16 +168,21 @@ class FortifyServiceProvider extends ServiceProvider
             return $buckets;
         });
 
-        // One counter per form: buyers behind one address (a mobile carrier, an
-        // office) share it. The local and test hosts need headroom for browser runs.
-        $busyHost = app()->environment(['local', 'testing']);
-        $perMinute = static fn (int $times, string $key): Limit => Limit::perMinute($busyHost ? 60 : $times)->by($key);
+        // Counted per client, plus a ceiling for all guests behind one address
+        // (RateLimitClient). On a busy host the ceiling never bites before the
+        // client's own limit.
+        $guestForm = static fn (Request $request, int $times, int $perAddress): array => RateLimitClient::limits(
+            $request,
+            Limit::perMinute($busyHost ? 60 : $times),
+            $busyHost ? PHP_INT_MAX : $perAddress,
+        );
 
-        RateLimiter::for('register', static fn (Request $request): Limit => $perMinute(10, (string) $request->ip()));
-        RateLimiter::for('password-reset', static fn (Request $request): Limit => $perMinute(10, (string) $request->ip()));
+        RateLimiter::for('register', static fn (Request $request): array => $guestForm($request, 10, 60));
+        RateLimiter::for('password-reset', static fn (Request $request): array => $guestForm($request, 10, 60));
         RateLimiter::for('password-reset-link', static fn (Request $request): array => [
-            $perMinute(20, (string) $request->ip()),
-            $perMinute(5, Str::lower(RequestText::of($request, 'email')).'|'.$request->ip()),
+            ...$guestForm($request, 20, 60),
+            // On the address, not the client: a new session buys no more mails to one inbox.
+            Limit::perMinute($busyHost ? 60 : 5)->by(Str::lower(RequestText::of($request, 'email')).'|'.$request->ip()),
         ]);
 
         $this->throttleGuestAuthRoutes();

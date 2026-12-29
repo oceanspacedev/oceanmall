@@ -100,7 +100,8 @@ final class RateLimitClient
      */
     public static function webhookRecord(Request $request, string $record): string
     {
-        return 'record:'.$request->ip().':'.$record;
+        // MySQL finds the record whatever the case of its number.
+        return 'record:'.$request->ip().':'.Str::lower($record);
     }
 
     /**

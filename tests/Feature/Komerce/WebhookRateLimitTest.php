@@ -203,4 +203,18 @@ final class WebhookRateLimitTest extends TestCase
             'reference' => $historyId,
         ]);
     }
+
+    /** PostgreSQL refuses such text in a query: the call is still counted. */
+    public function test_a_number_no_record_can_have_counts_as_unverified(): void
+    {
+        config(['komerce.webhook_per_minute' => 4]);
+
+        foreach (['delivery' => 'order_no', 'qrisly' => 'history_id'] as $webhook => $field) {
+            foreach (["KOM\xFF1", "KOM\0001", 'KÓM1', str_repeat('K', 5000)] as $number) {
+                $this->assertNotContains($this->post(route('webhooks.komerce.'.$webhook), [$field => $number])->status(), [429, 500]);
+            }
+
+            $this->post(route('webhooks.komerce.'.$webhook), [$field => "KOM\xFF1"])->assertTooManyRequests();
+        }
+    }
 }

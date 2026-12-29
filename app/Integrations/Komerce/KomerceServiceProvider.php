@@ -33,6 +33,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Foundation\CachesRoutes;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -153,26 +154,29 @@ final class KomerceServiceProvider extends ServiceProvider
 
         // Delivery and QRISLY callbacks carry no signature: a call that names
         // a record of this store gets a counter for that record. Both lookups
-        // are indexed, as they run for every call.
-        RateLimiter::for('komerce-webhook-delivery', static function (Request $request) use ($limit): Limit {
+        // are indexed, as they run for every call. PostgreSQL answers text
+        // that is not UTF-8 with an error, which nothing would count.
+        $perRecord = static fn (Request $request, string $record, Builder $held): Limit => $limit(
+            preg_match('/^[\x21-\x7E]{1,120}$/D', $record) === 1 && $held->exists()
+                ? RateLimitClient::webhookRecord($request, $record)
+                : RateLimitClient::webhook($request, false),
+        );
+
+        RateLimiter::for('komerce-webhook-delivery', static function (Request $request) use ($perRecord): Limit {
             $orderNo = $request->input('order_no');
             $orderNo = is_string($orderNo) ? trim($orderNo) : '';
-            $known = $orderNo !== '' && OrderShipment::query()
-                ->whereIn('driver', KomerceShipments::DRIVERS)
-                ->where('external_reference', $orderNo)
-                ->exists();
 
-            return $limit($known ? RateLimitClient::webhookRecord($request, $orderNo) : RateLimitClient::webhook($request, false));
+            return $perRecord($request, $orderNo, OrderShipment::query()
+                ->whereIn('driver', KomerceShipments::DRIVERS)
+                ->where('external_reference', $orderNo));
         });
 
-        RateLimiter::for('komerce-webhook-qrisly', static function (Request $request) use ($limit): Limit {
+        RateLimiter::for('komerce-webhook-qrisly', static function (Request $request) use ($perRecord): Limit {
             $historyId = KomerceQrislyWebhookController::historyId($request);
-            $known = $historyId !== '' && PaymentTransaction::query()
-                ->where('driver', KomerceDriver::CODE)
-                ->where('reference', $historyId)
-                ->exists();
 
-            return $limit($known ? RateLimitClient::webhookRecord($request, $historyId) : RateLimitClient::webhook($request, false));
+            return $perRecord($request, $historyId, PaymentTransaction::query()
+                ->where('driver', KomerceDriver::CODE)
+                ->where('reference', $historyId));
         });
     }
 

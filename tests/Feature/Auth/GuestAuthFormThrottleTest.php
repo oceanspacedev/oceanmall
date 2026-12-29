@@ -10,8 +10,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * The registration and password reset forms are limited per address. The limit
- * was written down but reached no route: 70 posts in a few seconds all passed.
+ * The registration and password reset forms are limited per client
+ * (RateLimitClient). The limit was written down but reached no route: 70
+ * posts in a few seconds all passed.
  */
 final class GuestAuthFormThrottleTest extends TestCase
 {

@@ -10,6 +10,7 @@ use App\Support\FinanceReportService;
 use App\Support\OrderRefunds;
 use App\Support\OrderTotalSplit;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
 use Shopper\Core\Models\Discount;
@@ -25,6 +26,9 @@ class OrderSummary extends BaseOrderSummary
 
     public function render(): View
     {
+        // The order page asked only on its first load: an update replays this panel's snapshot.
+        abort_unless(Auth::user()?->isAdmin() || Gate::allows('read_orders'), 403);
+
         $this->order->loadMissing(['shippingOption.carrier', 'paymentMethod', 'items']);
 
         $shippingOption = $this->order->shippingOption;

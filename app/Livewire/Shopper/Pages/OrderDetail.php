@@ -29,6 +29,7 @@ use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
@@ -450,6 +451,9 @@ final class OrderDetail extends ShopperOrderDetail
     /** The page's own copy of Shopper's: only actions that apply are drawn, on a phone too. */
     public function render(): View
     {
+        // mount() asked only on the first load: an update replays the page's snapshot.
+        abort_unless(Auth::user()?->isAdmin() || Gate::allows('read_orders'), 403);
+
         $page = parent::render();
         $moreActions = [
             $this->startProcessingAction,

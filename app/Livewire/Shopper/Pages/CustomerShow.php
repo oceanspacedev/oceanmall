@@ -9,6 +9,8 @@ use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Mckenziearts\Icons\Untitledui\Enums\Untitledui;
 use Shopper\Livewire\Pages\Customers\Show;
 
@@ -55,6 +57,9 @@ class CustomerShow extends Show
 
     public function render(): View
     {
+        // mount() asked only on the first load: an update replays the page's snapshot.
+        abort_unless(Auth::user()?->isAdmin() || Gate::allows('read_customers'), 403);
+
         return view('livewire.shopper.pages.customer-show')
             ->title(__('shopper::forms.actions.show_label', ['label' => $this->account()->full_name]));
     }

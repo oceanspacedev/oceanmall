@@ -514,6 +514,8 @@ final class Fase3GovernanceFinanceTest extends TestCase
 
         $this->assertSame(40000, $reports->promoRoi(now()->subDay(), now())['summary']['net_margin']);
 
+        // The order page's panels ask for read_orders on every render.
+        $staff->givePermissionTo(Permission::query()->firstOrCreate(['name' => 'read_orders', 'guard_name' => 'web']));
         Livewire::actingAs($staff)
             ->test(OrderSummary::class, ['order' => $cancelled])
             ->assertViewHas('cogsTotal', 0)
@@ -796,6 +798,8 @@ final class Fase3GovernanceFinanceTest extends TestCase
 
         $this->assertSame(-$cogs, $reports->promoRoi(now()->subDay(), now())['summary']['net_margin']);
 
+        // The order page's panels ask for read_orders on every render.
+        $staff->givePermissionTo(Permission::query()->firstOrCreate(['name' => 'read_orders', 'guard_name' => 'web']));
         Livewire::actingAs($staff)
             ->test(OrderSummary::class, ['order' => $order])
             ->assertViewHas('cogsTotal', $cogs)

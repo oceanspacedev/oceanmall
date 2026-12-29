@@ -15,6 +15,7 @@ use App\Models\OrderReturnRequest;
 use App\Support\OrderRefunds;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Locked;
@@ -134,6 +135,9 @@ final class CsaOrderSync extends Component
 
     public function render(CsaSettings $settings, CsaPayloadBuilder $builder): View
     {
+        // The order page asked only on its first load: an update replays this panel's snapshot.
+        abort_unless(Auth::user()?->isAdmin() || Gate::allows('read_orders'), 403);
+
         $record = Schema::hasTable('csa_sync_records')
             ? CsaSyncRecord::query()
                 ->where('order_id', $this->order->id)

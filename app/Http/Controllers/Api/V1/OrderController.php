@@ -423,10 +423,11 @@ final class OrderController extends Controller
     public function track(Request $request, string $number, int $shipment): JsonResponse
     {
         $order = $this->ownedOrder($request, $number);
+        // A bare 404: firstOrFail()'s message names the model.
         $row = OrderShipment::query()
             ->where('order_id', $order->id)
             ->where('id', $shipment)
-            ->firstOrFail();
+            ->first() ?? abort(404);
 
         try {
             $asked = resolve(RefreshShipmentTracking::class)->handleForCustomer($row);
@@ -630,10 +631,11 @@ final class OrderController extends Controller
 
     private function ownedOrder(Request $request, string $number): Order
     {
+        // A bare 404, like a missing order: firstOrFail()'s message names the model.
         return Order::query()
             ->where('customer_id', $this->customer($request)->id)
             ->where('number', $number)
-            ->firstOrFail();
+            ->first() ?? abort(404);
     }
 
     private function customer(Request $request): User

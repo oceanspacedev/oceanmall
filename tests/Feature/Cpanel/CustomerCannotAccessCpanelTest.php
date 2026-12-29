@@ -212,9 +212,11 @@ final class CustomerCannotAccessCpanelTest extends TestCase
 
         Permission::query()->firstOrCreate(['name' => 'access_dashboard', 'guard_name' => 'web']);
         Permission::query()->firstOrCreate(['name' => 'browse_orders', 'guard_name' => 'web']);
+        Permission::query()->firstOrCreate(['name' => 'read_orders', 'guard_name' => 'web']);
 
+        // read_orders opens the order page and its panels; it moves no stock.
         $staff = User::factory()->create();
-        $staff->givePermissionTo(['access_dashboard', 'browse_orders']);
+        $staff->givePermissionTo(['access_dashboard', 'browse_orders', 'read_orders']);
 
         $order = Order::factory()->create([
             'currency_code' => 'IDR',

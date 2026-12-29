@@ -7,6 +7,8 @@ namespace Tests\Feature\Biteship;
 use App\Models\OrderShipment;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 
 final class BiteshipWebhookTest extends BiteshipTestCase
 {
@@ -86,14 +88,45 @@ final class BiteshipWebhookTest extends BiteshipTestCase
         $this->assertSame('labeled', $shipment->refresh()->status);
     }
 
+    public function test_forged_events_never_spend_the_budget_of_biteships_own(): void
+    {
+        $shipment = $this->registeredShipment();
+        $this->fakeProvider('picked');
+        RateLimiter::increment(md5('biteship-webhook'.'unverified:127.0.0.1'), amount: 299);
+
+        $this->postJson('/webhooks/biteship', $this->event(), ['X-Biteship-Secret' => 'wrong'])->assertUnauthorized();
+        $this->postJson('/webhooks/biteship', $this->event())->assertTooManyRequests();
+        $this->postJson('/webhooks/biteship', $this->event(), ['X-Biteship-Secret' => ['wrong', self::SECRET]])->assertTooManyRequests();
+        config()->set('biteship.webhook_secret', '');
+        $this->postJson('/webhooks/biteship', $this->event(), ['X-Biteship-Secret' => ''])->assertTooManyRequests();
+        config()->set('biteship.webhook_secret', self::SECRET);
+
+        $this->postJson('/webhooks/biteship', $this->event(), ['X-Biteship-Secret' => self::SECRET])
+            ->assertOk()
+            ->assertJsonPath('status', 'handled');
+        $this->assertSame('picked_up', $shipment->refresh()->status);
+    }
+
+    public function test_biteships_own_events_are_still_capped(): void
+    {
+        Http::fake();
+        RateLimiter::increment(md5('biteship-webhook'.'genuine:127.0.0.1'), amount: 299);
+        $unknown = $this->event(['order_id' => 'NOT-OURS']);
+
+        $this->postJson('/webhooks/biteship', $unknown, ['X-Biteship-Secret' => self::SECRET])->assertOk();
+        $this->postJson('/webhooks/biteship', $unknown, ['X-Biteship-Secret' => self::SECRET])->assertTooManyRequests();
+    }
+
     public function test_events_are_refused_while_no_secret_is_configured(): void
     {
         config()->set('biteship.webhook_secret', '');
         Http::fake();
+        Log::spy();
 
         $this->postJson('/webhooks/biteship', $this->event(), ['X-Biteship-Secret' => ''])->assertUnauthorized();
 
         Http::assertNothingSent();
+        Log::shouldHaveReceived('warning')->once()->withArgs(static fn (string $message): bool => str_contains($message, 'BITESHIP_WEBHOOK_SECRET'));
     }
 
     public function test_the_payload_is_a_signal_only_the_order_is_re_read_from_biteship(): void

@@ -6,6 +6,8 @@ namespace App\Livewire\Shopper;
 
 use Closure;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Shopper\Core\Models\Order;
 use Shopper\Livewire\Components\Orders\OrderCustomer as ShopperOrderCustomer;
 
@@ -37,6 +39,9 @@ final class OrderCustomer extends ShopperOrderCustomer
 
     public function render(): View
     {
+        // The order page asked only on its first load: an update replays this panel's snapshot.
+        abort_unless(Auth::user()?->isAdmin() || Gate::allows('read_orders'), 403);
+
         if (! $this->shippingAddressShownElsewhere()) {
             return parent::render();
         }

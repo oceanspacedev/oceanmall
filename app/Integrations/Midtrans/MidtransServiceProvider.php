@@ -6,8 +6,11 @@ namespace App\Integrations\Midtrans;
 
 use App\Integrations\Midtrans\Database\MidtransPaymentMethodSeeder;
 use App\Integrations\Midtrans\Exceptions\MidtransPaymentNeedsReview;
+use App\Integrations\Midtrans\Http\Controllers\MidtransNotificationController;
 use App\Integrations\Midtrans\Payment\MidtransDriver;
+use App\Integrations\Midtrans\Support\MidtransSignature;
 use App\Support\PaymentLogos;
+use App\Support\RateLimitClient;
 use Database\Seeders\PaymentMethodSeeder;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Debug\ExceptionHandler;
@@ -71,7 +74,9 @@ final class MidtransServiceProvider extends ServiceProvider
     {
         RateLimiter::for(
             'midtrans-webhook',
-            static fn (Request $request): Limit => Limit::perMinute(300)->by((string) $request->ip()),
+            static fn (Request $request): Limit => Limit::perMinute(300)->by(
+                RateLimitClient::webhook($request, MidtransSignature::verifies(MidtransNotificationController::payload($request))),
+            ),
         );
     }
 

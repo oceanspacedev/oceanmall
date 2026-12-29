@@ -68,9 +68,10 @@ final class Fase3GovernanceFinanceTest extends TestCase
         (new GranularPermissionsSeeder)->run();
         Permission::query()->firstOrCreate(['name' => 'access_dashboard', 'guard_name' => 'web']);
         Permission::query()->firstOrCreate(['name' => 'browse_orders', 'guard_name' => 'web']);
+        Permission::query()->firstOrCreate(['name' => 'read_orders', 'guard_name' => 'web']);
 
         $warehouseStaff = User::factory()->create(['email' => 'wh-sod@example.com']);
-        $warehouseStaff->givePermissionTo(['access_dashboard', 'browse_orders', 'orders.fulfill']);
+        $warehouseStaff->givePermissionTo(['access_dashboard', 'browse_orders', 'read_orders', 'orders.fulfill']);
 
         $this->assertTrue(Gate::forUser($warehouseStaff)->allows('manage-order-fulfillment'));
         $this->assertTrue(Gate::forUser($warehouseStaff)->denies('orders-mark-paid'));
@@ -514,6 +515,8 @@ final class Fase3GovernanceFinanceTest extends TestCase
 
         $this->assertSame(40000, $reports->promoRoi(now()->subDay(), now())['summary']['net_margin']);
 
+        // The order page's panels ask for read_orders on every render.
+        $staff->givePermissionTo(Permission::query()->firstOrCreate(['name' => 'read_orders', 'guard_name' => 'web']));
         Livewire::actingAs($staff)
             ->test(OrderSummary::class, ['order' => $cancelled])
             ->assertViewHas('cogsTotal', 0)
@@ -796,6 +799,8 @@ final class Fase3GovernanceFinanceTest extends TestCase
 
         $this->assertSame(-$cogs, $reports->promoRoi(now()->subDay(), now())['summary']['net_margin']);
 
+        // The order page's panels ask for read_orders on every render.
+        $staff->givePermissionTo(Permission::query()->firstOrCreate(['name' => 'read_orders', 'guard_name' => 'web']));
         Livewire::actingAs($staff)
             ->test(OrderSummary::class, ['order' => $order])
             ->assertViewHas('cogsTotal', $cogs)

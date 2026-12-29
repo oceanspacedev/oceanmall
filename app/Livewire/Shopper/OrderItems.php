@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper;
 
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Models\OrderItem;
 use Shopper\Livewire\Components\Orders\OrderItems as ShopperOrderItems;
@@ -18,6 +20,9 @@ final class OrderItems extends ShopperOrderItems
 {
     public function render(): View
     {
+        // The order page asked only on its first load: an update replays this panel's snapshot.
+        abort_unless(Auth::user()?->isAdmin() || Gate::allows('read_orders'), 403);
+
         $view = parent::render();
 
         if ($this->order->status === OrderStatus::Cancelled) { // @phpstan-ignore property.notFound

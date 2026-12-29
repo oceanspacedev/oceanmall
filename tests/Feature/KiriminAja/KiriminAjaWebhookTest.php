@@ -7,6 +7,7 @@ namespace Tests\Feature\KiriminAja;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
 /**
@@ -71,6 +72,32 @@ final class KiriminAjaWebhookTest extends TestCase
 
         $this->assertNull($shipment->refresh()->awb);
         Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'tracking'));
+    }
+
+    public function test_forged_callbacks_never_spend_the_budget_of_kiriminajas_own(): void
+    {
+        Http::fake([self::BASE_URL.'/api/mitra/tracking' => Http::response(self::trackingResponse('OM1-TEST', 'JNE0001', 105))]);
+        [, $shipment] = $this->paidShipment(['external_reference' => 'OM1-TEST']);
+        $payload = $this->payload('processed_packages', 'OM1-TEST', 'JNE0001');
+        RateLimiter::increment(md5('kiriminaja-webhook'.'unverified:127.0.0.1'), amount: 599);
+
+        $this->withToken('wrong-key')->postJson('/webhooks/kiriminaja', $payload)->assertUnauthorized();
+        $this->postJson('/webhooks/kiriminaja?token=guess', $payload)->assertTooManyRequests();
+        config()->set('kiriminaja.webhook_secret', 's3cret-token');
+        $this->postJson('/webhooks/kiriminaja?token[]=s3cret-token', $payload)->assertTooManyRequests();
+
+        $this->withToken(self::API_KEY)->postJson('/webhooks/kiriminaja', $payload)
+            ->assertOk()
+            ->assertJson(['status' => 'handled', 'handled' => 1]);
+        $this->assertSame('JNE0001', $shipment->refresh()->awb);
+    }
+
+    public function test_kiriminajas_own_callbacks_are_still_capped(): void
+    {
+        RateLimiter::increment(md5('kiriminaja-webhook'.'genuine:127.0.0.1'), amount: 599);
+
+        $this->withToken(self::API_KEY)->postJson('/webhooks/kiriminaja', ['method' => 'processed_packages'])->assertOk();
+        $this->withToken(self::API_KEY)->postJson('/webhooks/kiriminaja', ['method' => 'processed_packages'])->assertTooManyRequests();
     }
 
     public function test_the_url_token_is_accepted_when_a_secret_is_configured(): void

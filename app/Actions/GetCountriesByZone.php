@@ -19,10 +19,14 @@ final class GetCountriesByZone
     /** @var array<string, Collection<int, CountryByZoneData>> */
     private array $memo = [];
 
+    /** Every language's copy: the panel that changes a zone may run in another one than the shop (Shopper's SetLocale). */
     public static function flush(): void
     {
-        $locale = app()->getLocale();
-        Cache::forget(self::CACHE_KEY.'_'.$locale);
+        $locales = [app()->getLocale(), config('app.locale'), config('app.fallback_locale'), ...array_keys((array) config('shopper.admin.locales', []))];
+        foreach (array_unique(array_filter($locales, is_string(...))) as $locale) {
+            Cache::forget(self::CACHE_KEY.'_'.$locale);
+        }
+
         if (app()->resolved(self::class)) {
             app()->make(self::class)->clearMemo();
         }

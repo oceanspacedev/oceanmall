@@ -191,6 +191,34 @@ final class ForeignAndMissingRecordTest extends TestCase
         $this->getJson("/api/v1/orders/{$this->order->number}/payment-proofs/{$huge}")->assertNotFound();
     }
 
+    /** The app's answer named the model class ("No query results for model [...Order]"). */
+    public function test_the_app_answers_a_bare_404_for_a_strangers_order_or_parcel_and_a_missing_one(): void
+    {
+        Sanctum::actingAs($this->stranger);
+        foreach (['', '/cancel', '/sync-payment', "/shipments/{$this->shipment->id}/track"] as $path) {
+            $method = $path === '' ? 'GET' : 'POST';
+            $foreign = $this->json($method, "/api/v1/orders/{$this->order->number}{$path}");
+            $missing = $this->json($method, "/api/v1/orders/ORD-MISSING-1{$path}");
+
+            $foreign->assertNotFound();
+            $this->assertSame($foreign->getContent(), $missing->getContent(), "{$method} {$path}");
+            $this->assertStringNotContainsString('model', (string) $foreign->getContent(), "{$method} {$path}");
+        }
+
+        // The owner asks for another order's parcel.
+        $other = $this->ordersOf($this->stranger);
+        $otherShipment = $this->shipment->replicate()->fill(['order_id' => $other->id]);
+        $otherShipment->save();
+        Sanctum::actingAs($this->owner);
+        $foreign = $this->postJson("/api/v1/orders/{$this->order->number}/shipments/{$otherShipment->id}/track");
+        $missing = $this->postJson("/api/v1/orders/{$this->order->number}/shipments/999999/track");
+
+        $foreign->assertNotFound();
+        $this->assertSame($foreign->getContent(), $missing->getContent());
+        $this->assertStringNotContainsString('model', (string) $foreign->getContent());
+        $this->assertSame(OrderStatus::New, $this->order->fresh()->status);
+    }
+
     public function test_a_strangers_address_and_a_missing_one_get_the_same_404(): void
     {
         $address = Address::factory()->create(['user_id' => $this->owner->id, 'first_name' => 'Owner']);

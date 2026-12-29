@@ -131,9 +131,9 @@ final class AuthController extends Controller
                 ], 422);
             }
 
-            // Per account, whatever the IP: the caller already has the
+            // Per account, whatever the client: the caller already has the
             // password, so the six digits must not be guessable by volume
-            // (the route's own throttle is per IP). Same budget as the web.
+            // (the route's own throttle is per client). Same budget as the web.
             $attempts = 'api-two-factor:'.$user->getKey();
 
             if (RateLimiter::tooManyAttempts($attempts, self::TWO_FACTOR_ATTEMPTS)) {

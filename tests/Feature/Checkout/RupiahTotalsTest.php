@@ -57,6 +57,8 @@ final class RupiahTotalsTest extends TestCase
 
             foreach ($products->take(mt_rand(1, 5)) as $product) {
                 [$price, $quantity] = [mt_rand(1, 2_000_000), mt_rand(1, 10)];
+                // The order charges the catalog price: this cart's line price.
+                $product->prices()->updateOrCreate(['currency_id' => $currency->id], ['amount' => $price]);
                 $cart->lines()->create(['purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'quantity' => $quantity, 'unit_price_amount' => $price]);
                 $goods += $price * $quantity;
                 $discount += $coupon === DiscountType::Percentage ? intdiv(2 * $price * $quantity * $value + 100, 200) : 0;

@@ -29,6 +29,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
@@ -611,6 +612,9 @@ final class KomerceOrderShipping extends Component
 
     public function render(): View
     {
+        // The order page asked only on its first load: an update replays this panel's snapshot.
+        abort_unless(Auth::user()?->isAdmin() || Gate::allows('read_orders'), 403);
+
         $this->ensureShipmentsExist();
         $presenter = resolve(OrderShipmentOpsPresenter::class);
         $shipments = $presenter->shipments($this->order);

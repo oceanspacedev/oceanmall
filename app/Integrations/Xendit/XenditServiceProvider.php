@@ -10,6 +10,7 @@ use App\Integrations\Xendit\Exceptions\XenditPaidAfterCancellation;
 use App\Integrations\Xendit\Payment\XenditDriver;
 use App\Integrations\Xendit\Support\XenditChannels;
 use App\Support\PaymentLogos;
+use App\Support\RateLimitClient;
 use Database\Seeders\PaymentMethodSeeder;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Debug\ExceptionHandler;
@@ -71,7 +72,9 @@ final class XenditServiceProvider extends ServiceProvider
     {
         RateLimiter::for(
             'xendit-webhook',
-            static fn (Request $request): Limit => Limit::perMinute(300)->by((string) $request->ip()),
+            static fn (Request $request): Limit => Limit::perMinute(300)->by(
+                RateLimitClient::webhook($request, Xendit::acceptsCallbackToken($request->header('x-callback-token'))),
+            ),
         );
     }
 

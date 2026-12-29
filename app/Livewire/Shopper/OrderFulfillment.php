@@ -18,6 +18,7 @@ use App\Support\OrderShipmentOpsPresenter;
 use App\Support\StaffErrorText;
 use Filament\Notifications\Notification;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
 use RuntimeException;
@@ -231,6 +232,9 @@ final class OrderFulfillment extends ShopperFulfillment
 
     public function render(): View
     {
+        // The order page asked only on its first load: an update replays this panel's snapshot.
+        abort_unless(Auth::user()?->isAdmin() || Gate::allows('read_orders'), 403);
+
         $view = parent::render();
         $fulfiller = $this->fulfiller();
 

@@ -61,7 +61,7 @@ final class OrderNotes extends Component
     public function render(): View
     {
         $user = Auth::user();
-        abort_unless($user !== null && ($user->isAdmin() || Gate::allows('read_orders') || Gate::allows('browse_orders')), 403);
+        abort_unless($user !== null && ($user->isAdmin() || Gate::allows('read_orders')), 403);
 
         $entries = OrderNote::query()
             ->with('author')

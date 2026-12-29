@@ -316,7 +316,7 @@ final class OrderFinanceOpsPanel extends Component implements HasSchemas
     public function render(): View
     {
         $actor = $this->actor();
-        abort_unless($actor->isAdmin() || Gate::allows('read_orders') || Gate::allows('browse_orders'), 403);
+        abort_unless($actor->isAdmin() || Gate::allows('read_orders'), 403);
 
         return view('shopper.livewire.order-finance-ops-panel', [
             'disputes' => PaymentDispute::query()->where('order_id', $this->order->id)->latest('id')->get(),

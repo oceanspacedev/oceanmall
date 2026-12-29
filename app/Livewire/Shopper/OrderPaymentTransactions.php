@@ -108,7 +108,7 @@ final class OrderPaymentTransactions extends Component implements HasActions, Ha
     public function render(): View
     {
         $user = auth()->user();
-        abort_unless($user !== null && ($user->isAdmin() || Gate::allows('read_orders') || Gate::allows('browse_orders')), 403);
+        abort_unless($user !== null && ($user->isAdmin() || Gate::allows('read_orders')), 403);
 
         return view('shopper.livewire.order-payment-transactions', [
             'transactionsCount' => $this->order->paymentTransactions()->count(),

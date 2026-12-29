@@ -106,6 +106,31 @@ final class CustomerSuspensionTest extends TestCase
         $this->page($this->account('admin'))->assertActionHidden('suspend')->assertActionHidden('reactivate');
     }
 
+    public function test_a_staff_account_is_not_anonymized_here(): void
+    {
+        $admin = $this->account('admin');
+        $page = $this->page($admin)->assertActionVisible('anonymize')->mountAction('anonymize');
+
+        // The customer is also given a staff role while the dialog is open.
+        $this->customer->assignRole(config('shopper.admin.roles.manager'));
+        $page->callMountedAction();
+        // What a page opened before would send.
+        $this->page($admin)->assertActionHidden('anonymize')->call('mountAction', 'anonymize')->call('callMountedAction');
+
+        $this->customer->refresh();
+        $this->assertFalse($this->customer->isAnonymized());
+        $this->assertSame('pelanggan@example.com', $this->customer->email);
+    }
+
+    public function test_an_anonymized_account_is_not_anonymized_again(): void
+    {
+        $this->customer->update(['email' => $email = 'anonymized_1_abc@anonymized.local']);
+
+        $this->page($this->account('admin'))->assertActionHidden('anonymize')->call('mountAction', 'anonymize')->call('callMountedAction');
+
+        $this->assertSame($email, $this->customer->refresh()->email);
+    }
+
     private function page(User $staff): Testable
     {
         return Livewire::actingAs($staff)->test(config('shopper.components.customer.pages.customer-show'), ['user' => $this->customer->id]);

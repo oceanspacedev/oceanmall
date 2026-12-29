@@ -36,6 +36,18 @@ final class Xendit
     }
 
     /**
+     * The x-callback-token of a callback Xendit sent: what the driver accepts
+     * and the webhook's limiter counts as Xendit's own.
+     */
+    public static function acceptsCallbackToken(mixed $given): bool
+    {
+        $expected = self::callbackToken();
+        $given = is_array($given) ? ($given[0] ?? null) : $given;
+
+        return $expected !== '' && is_string($given) && hash_equals($expected, $given);
+    }
+
+    /**
      * 'test' / 'live' from the key prefix, null without a recognisable key.
      */
     public static function mode(): ?string

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Integrations\Midtrans\Support;
 
+use App\Integrations\Midtrans\Midtrans;
+
 /**
  * Midtrans HTTP notification signature:
  *
@@ -26,5 +28,19 @@ final class MidtransSignature
         }
 
         return hash_equals(self::expected($orderId, $statusCode, $grossAmount, $serverKey), strtolower(trim($signature)));
+    }
+
+    /**
+     * A notification signed with the store's server key: what the driver
+     * accepts and the webhook's limiter counts as Midtrans's own.
+     *
+     * @param  array<array-key, mixed>  $payload
+     */
+    public static function verifies(array $payload): bool
+    {
+        $field = static fn (string $key): string => is_scalar($payload[$key] ?? null) ? (string) $payload[$key] : '';
+        $signature = is_string($payload['signature_key'] ?? null) ? $payload['signature_key'] : '';
+
+        return self::isValid($field('order_id'), $field('status_code'), $field('gross_amount'), Midtrans::serverKey(), $signature);
     }
 }

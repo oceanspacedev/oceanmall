@@ -10,25 +10,30 @@ use App\Integrations\Komerce\Console\SimulateKomercePayment;
 use App\Integrations\Komerce\Database\KomerceCarrierSeeder;
 use App\Integrations\Komerce\Database\KomercePaymentMethodSeeder;
 use App\Integrations\Komerce\Exceptions\KomercePaidAfterCancellation;
+use App\Integrations\Komerce\Http\Controllers\KomerceQrislyWebhookController;
 use App\Integrations\Komerce\Jobs\CreateRajaOngkirDeliveryForShipment;
 use App\Integrations\Komerce\Observers\KomerceShipmentReferenceObserver;
 use App\Integrations\Komerce\Payment\KomerceDriver;
 use App\Integrations\Komerce\Shipping\KomerceShippingDriver;
 use App\Integrations\Komerce\Shipping\RajaOngkirDriver;
+use App\Integrations\Komerce\Support\KomerceCallbackSignature;
 use App\Integrations\Komerce\Support\KomerceCapabilities;
 use App\Integrations\Komerce\Support\KomerceCourierAssets;
 use App\Integrations\Komerce\Support\KomercePaymentLookupContext;
+use App\Integrations\Komerce\Support\KomerceShipments;
 use App\Integrations\Komerce\Support\KomerceTrackingContext;
 use App\Models\OrderShipment;
 use App\Support\CarrierLogos;
 use App\Support\PaymentLogos;
 use App\Support\ProviderQuotaRegistry;
+use App\Support\RateLimitClient;
 use Database\Seeders\CarrierSeeder;
 use Database\Seeders\PaymentMethodSeeder;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Foundation\CachesRoutes;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -36,6 +41,7 @@ use Illuminate\Support\ServiceProvider;
 use Psr\Log\LogLevel;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Payment\Facades\Payment;
+use Shopper\Payment\Models\PaymentTransaction;
 use Shopper\Shipping\Facades\Shipping;
 use Shopper\ShopperPanel;
 
@@ -53,6 +59,9 @@ use Shopper\ShopperPanel;
  */
 final class KomerceServiceProvider extends ServiceProvider
 {
+    /** A minute, for one parcel or QR payment: Komerce sends a few at most. */
+    private const int CALLS_PER_RECORD = 10;
+
     /** @var array<string, class-string> class name used by older releases => current class */
     public const LEGACY_CLASSES = [
         'App\Jobs\CreateRajaOngkirDeliveryForShipment' => CreateRajaOngkirDeliveryForShipment::class,
@@ -135,15 +144,43 @@ final class KomerceServiceProvider extends ServiceProvider
     /**
      * Each webhook has its own budget: a burst of delivery updates never
      * delays a paid callback, and the storefront's limits never count them.
+     * Calls that cannot be verified never spend the budget of Komerce's own.
      */
     private function registerRateLimiters(): void
     {
-        foreach (['payment', 'delivery', 'qrisly'] as $webhook) {
-            RateLimiter::for(
-                'komerce-webhook-'.$webhook,
-                static fn (Request $request): Limit => Limit::perMinute((int) config('komerce.webhook_per_minute'))->by((string) $request->ip()),
-            );
-        }
+        $limit = static fn (string $key): Limit => Limit::perMinute((int) config('komerce.webhook_per_minute'))->by($key);
+
+        RateLimiter::for('komerce-webhook-payment', static fn (Request $request): Limit => $limit(RateLimitClient::webhook(
+            $request,
+            KomerceCallbackSignature::verifies($request->getContent(), (string) $request->header('X-Callback-Api-Key', '')),
+        )));
+
+        // Delivery and QRISLY callbacks carry no signature: a call that names
+        // a record of this store gets a small counter for that record, and
+        // all records together the usual one, as each call is read back from
+        // Komerce. Both lookups are indexed, as they run for every call.
+        // PostgreSQL answers text that is not UTF-8 with an error, which
+        // nothing would count.
+        $perRecord = static fn (Request $request, string $record, Builder $held): array => preg_match('/^[\x21-\x7E]{1,120}$/D', $record) === 1 && $held->exists()
+            ? [Limit::perMinute(self::CALLS_PER_RECORD)->by(RateLimitClient::webhookRecord($request, $record)), $limit(RateLimitClient::webhookRecord($request))]
+            : [$limit(RateLimitClient::webhook($request, false))];
+
+        RateLimiter::for('komerce-webhook-delivery', static function (Request $request) use ($perRecord): array {
+            $orderNo = $request->input('order_no');
+            $orderNo = is_string($orderNo) ? trim($orderNo) : '';
+
+            return $perRecord($request, $orderNo, OrderShipment::query()
+                ->whereIn('driver', KomerceShipments::DRIVERS)
+                ->where('external_reference', $orderNo));
+        });
+
+        RateLimiter::for('komerce-webhook-qrisly', static function (Request $request) use ($perRecord): array {
+            $historyId = KomerceQrislyWebhookController::historyId($request);
+
+            return $perRecord($request, $historyId, PaymentTransaction::query()
+                ->where('driver', KomerceDriver::CODE)
+                ->where('reference', $historyId));
+        });
     }
 
     /**

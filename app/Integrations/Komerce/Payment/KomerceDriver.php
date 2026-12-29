@@ -461,9 +461,8 @@ final class KomerceDriver extends Driver implements CannotWithdrawCharges, Expir
             ?? $headers['X-Callback-Api-Key']
             ?? $headers['X-Callback-API-Key']
             ?? '');
-        $secret = (string) config('komerce.webhook_secret', '');
 
-        if ($rawBody === '' || ! KomerceCallbackSignature::isValid($rawBody, $secret, $signature)) {
+        if (! KomerceCallbackSignature::verifies($rawBody, $signature)) {
             throw PaymentException::webhookVerificationFailed($this->code());
         }
 

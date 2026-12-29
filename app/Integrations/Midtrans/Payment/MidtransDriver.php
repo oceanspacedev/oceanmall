@@ -364,14 +364,11 @@ final class MidtransDriver extends Driver implements ExpiresPayments, ProvidesPa
      */
     public function handleWebhook(array $payload, array $headers = []): WebhookResult
     {
-        $orderId = is_scalar($payload['order_id'] ?? null) ? (string) $payload['order_id'] : '';
-        $statusCode = is_scalar($payload['status_code'] ?? null) ? (string) $payload['status_code'] : '';
-        $grossAmount = is_scalar($payload['gross_amount'] ?? null) ? (string) $payload['gross_amount'] : '';
-        $signature = is_string($payload['signature_key'] ?? null) ? $payload['signature_key'] : '';
-
-        if (! MidtransSignature::isValid($orderId, $statusCode, $grossAmount, Midtrans::serverKey(), $signature)) {
+        if (! MidtransSignature::verifies($payload)) {
             throw PaymentException::webhookVerificationFailed($this->code());
         }
+
+        $orderId = (string) $payload['order_id'];
 
         $status = MidtransTransactionStatus::fromResponse($payload);
         $action = match ($status->state) {

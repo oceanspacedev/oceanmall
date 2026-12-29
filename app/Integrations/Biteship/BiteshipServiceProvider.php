@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Integrations\Biteship;
 
 use App\Integrations\Biteship\Database\BiteshipCarrierSeeder;
+use App\Integrations\Biteship\Http\Controllers\BiteshipWebhookController;
 use App\Integrations\Biteship\Shipping\BiteshipShippingDriver;
 use App\Integrations\Biteship\Support\BiteshipCouriers;
 use App\Support\CarrierLogos;
+use App\Support\RateLimitClient;
 use Database\Seeders\CarrierSeeder;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\CachesRoutes;
@@ -67,7 +69,7 @@ final class BiteshipServiceProvider extends ServiceProvider
     {
         RateLimiter::for(
             'biteship-webhook',
-            static fn (Request $request): Limit => Limit::perMinute(300)->by((string) $request->ip()),
+            static fn (Request $request): Limit => Limit::perMinute(300)->by(RateLimitClient::webhook($request, BiteshipWebhookController::authentic($request))),
         );
     }
 

@@ -24,6 +24,9 @@ use Shopper\Payment\Enum\TransactionType;
 use Shopper\Payment\Exceptions\PaymentException;
 use Shopper\Payment\Facades\Payment;
 use Shopper\Payment\Models\PaymentTransaction;
+use Stripe\Exception\SignatureVerificationException;
+use Stripe\Webhook;
+use UnexpectedValueException;
 
 /**
  * Stripe payment events. Accepted only while the Stripe driver is switched on
@@ -39,7 +42,7 @@ final class StripeWebhookController extends Controller
 
     public function __invoke(Request $request): JsonResponse
     {
-        if (! OperatorSwitch::switchedOn(OperatorSwitch::PAYMENT, self::DRIVER) || self::webhookSecret() === '') {
+        if (! self::accepting()) {
             Log::warning('Stripe webhook rejected: Stripe is switched off or has no webhook secret.', [
                 'ip' => $request->ip(),
             ]);
@@ -47,9 +50,9 @@ final class StripeWebhookController extends Controller
             return response()->json(['status' => 'disabled'], 404);
         }
 
-        $signature = $request->header('Stripe-Signature');
+        $signature = self::signature($request);
 
-        if (! is_string($signature) || trim($signature) === '') {
+        if ($signature === null) {
             Log::warning('Stripe webhook rejected: missing Stripe-Signature header.', [
                 'ip' => $request->ip(),
             ]);
@@ -376,6 +379,39 @@ final class StripeWebhookController extends Controller
         }
 
         return response()->json(['status' => 'unhandled_action']);
+    }
+
+    /**
+     * A call this endpoint passes to the driver, signed as the driver checks
+     * it: read by the webhook's limiter.
+     */
+    public static function authentic(Request $request): bool
+    {
+        $signature = self::signature($request);
+
+        if (! self::accepting() || $signature === null) {
+            return false;
+        }
+
+        try {
+            Webhook::constructEvent($request->getContent(), $signature, self::webhookSecret());
+        } catch (SignatureVerificationException|UnexpectedValueException) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static function accepting(): bool
+    {
+        return OperatorSwitch::switchedOn(OperatorSwitch::PAYMENT, self::DRIVER) && self::webhookSecret() !== '';
+    }
+
+    private static function signature(Request $request): ?string
+    {
+        $signature = $request->header('Stripe-Signature');
+
+        return is_string($signature) && trim($signature) !== '' ? $signature : null;
     }
 
     private static function refundedReference(Order $order, string $reference): bool

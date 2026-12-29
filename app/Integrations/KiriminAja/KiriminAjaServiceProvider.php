@@ -6,9 +6,11 @@ namespace App\Integrations\KiriminAja;
 
 use App\Integrations\KiriminAja\Console\SetKiriminAjaCallback;
 use App\Integrations\KiriminAja\Database\KiriminAjaCarrierSeeder;
+use App\Integrations\KiriminAja\Http\Controllers\KiriminAjaWebhookController;
 use App\Integrations\KiriminAja\Shipping\KiriminAjaDriver;
 use App\Integrations\KiriminAja\Support\KiriminAjaCouriers;
 use App\Support\CarrierLogos;
+use App\Support\RateLimitClient;
 use Database\Seeders\CarrierSeeder;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\CachesRoutes;
@@ -66,7 +68,7 @@ final class KiriminAjaServiceProvider extends ServiceProvider
     {
         RateLimiter::for(
             'kiriminaja-webhook',
-            static fn (Request $request): Limit => Limit::perMinute(600)->by((string) $request->ip()),
+            static fn (Request $request): Limit => Limit::perMinute(600)->by(RateLimitClient::webhook($request, KiriminAjaWebhookController::authentic($request))),
         );
     }
 

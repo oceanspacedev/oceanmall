@@ -10,6 +10,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Events\Orders\OrderPaid;
@@ -58,6 +59,33 @@ final class XenditWebhookTest extends TestCase
         Http::assertSentCount(1);
         Http::assertSent(static fn (Request $request): bool => $request->method() === 'GET'
             && $request->url() === 'https://api.xendit.co/v2/invoices/inv_1');
+    }
+
+    public function test_forged_callbacks_never_spend_the_budget_of_xendits_own(): void
+    {
+        $order = $this->xenditOrder('inv_1');
+        $this->putXenditInvoice('inv_1', ['status' => 'PAID', 'paid_amount' => 150000]);
+        RateLimiter::increment(md5('xendit-webhook'.'unverified:127.0.0.1'), amount: 299);
+
+        $this->postXenditCallback(['id' => 'inv_1', 'status' => 'PAID'], 'wrong-token')->assertUnauthorized();
+        $this->postXenditCallback(['id' => 'inv_1', 'status' => 'PAID'], null)->assertTooManyRequests();
+        $this->withHeaders(['x-callback-token' => ['wrong-token', 'callback-token']])
+            ->postJson('/webhooks/xendit/invoice', ['id' => 'inv_1', 'status' => 'PAID'])
+            ->assertTooManyRequests();
+        config()->set('xendit.callback_token', '');
+        $this->postXenditCallback(['id' => 'inv_1', 'status' => 'PAID'], '')->assertTooManyRequests();
+        config()->set('xendit.callback_token', 'callback-token');
+
+        $this->postXenditCallback(['id' => 'inv_1', 'status' => 'PAID'])->assertOk()->assertJsonPath('status', 'handled');
+        $this->assertSame(PaymentStatus::Paid, $order->refresh()->payment_status);
+    }
+
+    public function test_xendits_own_callbacks_are_still_capped(): void
+    {
+        RateLimiter::increment(md5('xendit-webhook'.'genuine:127.0.0.1'), amount: 299);
+
+        $this->postXenditCallback(['status' => 'PAID'])->assertOk()->assertJsonPath('status', 'ignored');
+        $this->postXenditCallback(['status' => 'PAID'])->assertTooManyRequests();
     }
 
     public function test_a_wrong_or_missing_callback_token_is_rejected_without_calling_xendit(): void

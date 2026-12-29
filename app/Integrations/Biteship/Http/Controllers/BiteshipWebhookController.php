@@ -41,7 +41,11 @@ final class BiteshipWebhookController extends Controller
             return response('', 200);
         }
 
-        if (! $this->authentic($request)) {
+        if (! self::authentic($request)) {
+            if (Biteship::webhookSecret() === '') {
+                Log::warning('Biteship webhook refused: BITESHIP_WEBHOOK_SECRET is not configured.');
+            }
+
             return response()->json(['status' => 'unauthorized'], 401);
         }
 
@@ -58,18 +62,14 @@ final class BiteshipWebhookController extends Controller
         return response()->json(['status' => $result]);
     }
 
-    private function authentic(Request $request): bool
+    /**
+     * Read by the webhook's limiter as well.
+     */
+    public static function authentic(Request $request): bool
     {
         $secret = Biteship::webhookSecret();
-
-        if ($secret === '') {
-            Log::warning('Biteship webhook refused: BITESHIP_WEBHOOK_SECRET is not configured.');
-
-            return false;
-        }
-
         $given = $request->header(Biteship::webhookHeader());
 
-        return is_string($given) && hash_equals($secret, $given);
+        return $secret !== '' && is_string($given) && hash_equals($secret, $given);
     }
 }

@@ -37,13 +37,7 @@ final class KomerceQrislyWebhookController extends Controller
             ?? ''
         )));
 
-        $historyId = trim((string) (
-            $request->input('data.history_id')
-            ?? $request->input('history_id')
-            ?? $request->input('data.qris_history_id')
-            ?? $request->input('qris_history_id')
-            ?? ''
-        ));
+        $historyId = self::historyId($request);
 
         $isSuccessEvent = $event === 'payment.success'
             || in_array($paymentStatus, ['paid', 'success', 'succeeded'], true);
@@ -61,5 +55,19 @@ final class KomerceQrislyWebhookController extends Controller
         }
 
         return response()->json($ack);
+    }
+
+    /**
+     * The QR payment a call names, '' for none: read by the webhook's
+     * limiter as well.
+     */
+    public static function historyId(Request $request): string
+    {
+        $id = $request->input('data.history_id')
+            ?? $request->input('history_id')
+            ?? $request->input('data.qris_history_id')
+            ?? $request->input('qris_history_id');
+
+        return is_scalar($id) ? trim((string) $id) : '';
     }
 }

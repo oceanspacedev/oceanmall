@@ -106,7 +106,10 @@ final class KiriminAjaWebhookController extends Controller
         return response()->json(['status' => $handled > 0 ? 'handled' : 'ignored', 'handled' => $handled]);
     }
 
-    private static function authentic(Request $request): bool
+    /**
+     * Read by the webhook's limiter as well.
+     */
+    public static function authentic(Request $request): bool
     {
         $key = KiriminAja::apiKey();
         $bearer = (string) $request->bearerToken();

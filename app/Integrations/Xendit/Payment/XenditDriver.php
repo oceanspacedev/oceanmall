@@ -334,11 +334,7 @@ final class XenditDriver extends Driver implements ExpiresPayments, ProvidesPaym
      */
     public function handleWebhook(array $payload, array $headers = []): WebhookResult
     {
-        $expected = Xendit::callbackToken();
-        $given = $headers['x-callback-token'] ?? null;
-        $given = is_array($given) ? ($given[0] ?? null) : $given;
-
-        if ($expected === '' || ! is_string($given) || ! hash_equals($expected, $given)) {
+        if (! Xendit::acceptsCallbackToken($headers['x-callback-token'] ?? null)) {
             throw PaymentException::webhookVerificationFailed($this->code());
         }
 

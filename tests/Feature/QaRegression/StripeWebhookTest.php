@@ -6,6 +6,7 @@ namespace Tests\Feature\QaRegression;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Testing\TestResponse;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -131,6 +132,39 @@ final class StripeWebhookTest extends TestCase
         $this->assertSame(PaymentStatus::Paid, $order->refresh()->payment_status);
     }
 
+    public function test_forged_events_never_spend_the_budget_of_stripes_own(): void
+    {
+        $this->configureStripe(enabled: true, secret: self::SECRET);
+        $order = $this->unpaidOrder('stripe', 'pi_qa_8', 'ORD-QA-1008');
+        RateLimiter::increment(md5('webhook-stripe'.'unverified:127.0.0.1'), amount: 299);
+
+        $this->forge('payment_intent.succeeded', 'pi_qa_8', 'whsec_attacker')->assertStatus(400);
+        $this->forge('payment_intent.succeeded', 'pi_qa_8', '')->assertTooManyRequests();
+        $this->call('POST', '/webhooks/stripe', [], [], [], ['CONTENT_TYPE' => 'application/json'], $this->eventBody('payment_intent.succeeded', 'pi_qa_8'))
+            ->assertTooManyRequests();
+        $this->forge('payment_intent.succeeded', 'pi_qa_8', self::SECRET, body: '{not json')->assertTooManyRequests();
+        $this->forge('payment_intent.succeeded', 'pi_qa_8', self::SECRET, timestamp: time() - 3600)->assertTooManyRequests();
+        $this->configureStripe(enabled: false, secret: self::SECRET);
+        $this->forge('payment_intent.succeeded', 'pi_qa_8', self::SECRET)->assertTooManyRequests();
+        $this->configureStripe(enabled: true, secret: null);
+        $this->forge('payment_intent.succeeded', 'pi_qa_8', '')->assertTooManyRequests();
+        $this->configureStripe(enabled: true, secret: self::SECRET);
+
+        $this->forge('payment_intent.succeeded', 'pi_qa_8', self::SECRET)
+            ->assertOk()
+            ->assertJsonPath('status', 'handled');
+        $this->assertSame(PaymentStatus::Paid, $order->refresh()->payment_status);
+    }
+
+    public function test_stripes_own_events_are_still_capped(): void
+    {
+        $this->configureStripe(enabled: true, secret: self::SECRET);
+        RateLimiter::increment(md5('webhook-stripe'.'genuine:127.0.0.1'), amount: 299);
+
+        $this->forge('payment_intent.succeeded', 'pi_unknown', self::SECRET)->assertNotFound()->assertJsonPath('status', 'no_transaction');
+        $this->forge('payment_intent.succeeded', 'pi_unknown', self::SECRET)->assertTooManyRequests();
+    }
+
     private function configureStripe(bool $enabled, ?string $secret): void
     {
         config()->set('shopper.payment.drivers.stripe.enabled', $enabled);
@@ -180,10 +214,10 @@ final class StripeWebhookTest extends TestCase
      * Posts an event signed exactly the way Stripe signs it, keyed by $secret
      * ('' is what an attacker can compute when no secret is configured).
      */
-    private function forge(string $type, string $intentId, string $secret): TestResponse
+    private function forge(string $type, string $intentId, string $secret, ?string $body = null, ?int $timestamp = null): TestResponse
     {
-        $body = $this->eventBody($type, $intentId);
-        $timestamp = time();
+        $body ??= $this->eventBody($type, $intentId);
+        $timestamp ??= time();
         $signature = hash_hmac('sha256', "{$timestamp}.{$body}", $secret);
 
         return $this->call('POST', '/webhooks/stripe', [], [], [], [

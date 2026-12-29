@@ -84,6 +84,26 @@ final class RateLimitClient
     }
 
     /**
+     * A webhook's counter for the address: calls its check accepts never
+     * share one with calls it refuses, so calls nobody can verify never use
+     * up the budget of the provider's own.
+     */
+    public static function webhook(Request $request, bool $genuine): string
+    {
+        return ($genuine ? 'genuine:' : 'unverified:').$request->ip();
+    }
+
+    /**
+     * For a webhook without a signature: a call that names $record, a record
+     * the store holds, has a counter of its own, so calls for one record
+     * never use up another's.
+     */
+    public static function webhookRecord(Request $request, string $record): string
+    {
+        return 'record:'.$request->ip().':'.$record;
+    }
+
+    /**
      * The account an email names, for a budget per account: '' when it names
      * none. MySQL's collation finds "admin@" for countless spellings outside
      * printable ASCII (accents, circled letters, invisible characters), so

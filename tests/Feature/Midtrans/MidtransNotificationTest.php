@@ -13,6 +13,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
@@ -75,6 +76,36 @@ final class MidtransNotificationTest extends TestCase
             ->assertJson(['status' => 'not_paid']);
 
         $this->assertSame(PaymentStatus::Pending, $order->refresh()->payment_status);
+    }
+
+    public function test_forged_notifications_never_spend_the_budget_of_midtranss_own(): void
+    {
+        $order = $this->initiatedOrder();
+        Http::fake([self::API.'ORD-2026-0001/status' => Http::response($this->statusBody('ORD-2026-0001', 'settlement'))]);
+        RateLimiter::increment(md5('midtrans-webhook'.'unverified:127.0.0.1'), amount: 299);
+        $body = $this->statusBody('ORD-2026-0001', 'settlement');
+
+        $this->postNotification($body, signature: str_repeat('a', 128))->assertUnauthorized();
+        $this->postNotification($body, signature: str_repeat('a', 128))->assertTooManyRequests();
+        $this->postJson('/webhooks/midtrans/notification', [...$body, 'signature_key' => [str_repeat('a', 128)]])->assertTooManyRequests();
+        $this->postJson('/webhooks/midtrans/notification', [...$body, 'order_id' => ['ORD-2026-0001']])->assertTooManyRequests();
+        $this->call('POST', '/webhooks/midtrans/notification', [], [], [], ['CONTENT_TYPE' => 'application/json'], '{not json')->assertTooManyRequests();
+        config()->set('midtrans.server_key', '');
+        $this->postNotification($body)->assertTooManyRequests();
+        config()->set('midtrans.server_key', self::SERVER_KEY);
+
+        $this->postNotification($body)->assertOk()->assertJson(['status' => 'handled']);
+        $this->assertSame(PaymentStatus::Paid, $order->refresh()->payment_status);
+    }
+
+    public function test_midtranss_own_notifications_are_still_capped(): void
+    {
+        Http::fake();
+        RateLimiter::increment(md5('midtrans-webhook'.'genuine:127.0.0.1'), amount: 299);
+        $unknown = $this->statusBody('ORD-UNKNOWN', 'settlement');
+
+        $this->postNotification($unknown)->assertOk();
+        $this->postNotification($unknown)->assertTooManyRequests();
     }
 
     public function test_an_invalid_signature_is_rejected_without_any_lookup(): void

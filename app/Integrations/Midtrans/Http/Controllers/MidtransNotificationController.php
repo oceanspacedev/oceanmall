@@ -30,14 +30,8 @@ final class MidtransNotificationController extends Controller
 {
     public function __invoke(Request $request, SyncMidtransPayment $sync): JsonResponse
     {
-        $payload = json_decode($request->getContent(), true);
-
-        if (! is_array($payload)) {
-            $payload = $request->all();
-        }
-
         try {
-            $result = Payment::driver(Midtrans::CODE)->handleWebhook($payload);
+            $result = Payment::driver(Midtrans::CODE)->handleWebhook(self::payload($request));
         } catch (PaymentException) {
             return response()->json(['status' => 'invalid_signature'], 401);
         }
@@ -55,5 +49,17 @@ final class MidtransNotificationController extends Controller
         }
 
         return response()->json(['status' => $verdict === SyncMidtransPayment::NO_ORDER ? 'ignored' : $verdict]);
+    }
+
+    /**
+     * The notification as sent, read by the webhook's limiter as well.
+     *
+     * @return array<array-key, mixed>
+     */
+    public static function payload(Request $request): array
+    {
+        $payload = json_decode($request->getContent(), true);
+
+        return is_array($payload) ? $payload : $request->all();
     }
 }

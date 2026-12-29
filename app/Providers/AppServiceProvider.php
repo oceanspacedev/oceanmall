@@ -10,6 +10,7 @@ use App\Actions\Shipping\MirrorManualShopperShipping;
 use App\Addons\Store\OceanMallStoreAddon;
 use App\Auth\ActiveAccountUserProvider;
 use App\Enums\OrderNotificationType;
+use App\Http\Controllers\StripeWebhookController;
 use App\Http\Middleware\AuthenticateShopperIdentity;
 use App\Http\Middleware\DispatchShopperForStaffOnly;
 use App\Http\Middleware\EnsureStaffHasTwoFactor;
@@ -595,7 +596,8 @@ class AppServiceProvider extends ServiceProvider
      * Named limiters, so routes never share a counter: unnamed `throttle:N,1`
      * keys only by user/IP, so a burst of searches used to lock the same
      * device out of login and password reset. Who is counted comes from
-     * RateLimitClient; only webhooks count per address.
+     * RateLimitClient; only webhooks count per address, genuine calls apart
+     * from those nobody verified (RateLimitClient::webhook()).
      */
     protected function configureRateLimits(): void
     {
@@ -651,7 +653,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('web-verify-email', static fn (Request $request): Limit => Limit::perMinute(6)->by(RateLimitClient::link($request)));
         RateLimiter::for('web-signed-invoice', static fn (Request $request): Limit => Limit::perMinute(30)->by(RateLimitClient::link($request)));
 
-        RateLimiter::for('webhook-stripe', static fn (Request $request): Limit => Limit::perMinute(300)->by((string) $request->ip()));
+        RateLimiter::for('webhook-stripe', static fn (Request $request): Limit => Limit::perMinute(300)->by(
+            RateLimitClient::webhook($request, StripeWebhookController::authentic($request)),
+        ));
 
         // The account has its own budget as well, so guesses at one account
         // spread over many clients still stop.

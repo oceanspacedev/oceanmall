@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Concerns\InteractsWithStorefrontMedia;
+use App\Stock\HasBundleStock;
 use App\Support\CatalogCache;
 use App\Support\SoldOut;
 use App\Traits\HasProductPricing;
@@ -17,6 +18,7 @@ use Shopper\Models\Product as Model;
 
 final class Product extends Model
 {
+    use HasBundleStock;
     use HasProductPricing;
     use InteractsWithStorefrontMedia;
 

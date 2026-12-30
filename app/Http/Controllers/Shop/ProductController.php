@@ -11,13 +11,13 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Stock\StockLevels;
 use App\Support\CatalogCache;
 use App\Support\CatalogPage;
 use App\Support\StorefrontSeo;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Shopper\Core\Models\InventoryHistory;
 
 final class ProductController extends Controller
 {
@@ -81,16 +81,11 @@ final class ProductController extends Controller
         $item = $data['product'];
         $variantOptions = $data['variantOptions'];
         $variants = $item['variants'];
-        // Match Shopper's loadCurrentStock without hydrating the variants on a cache hit.
-        $stock = InventoryHistory::query()
-            ->selectRaw('stockable_id, SUM(quantity) as aggregate')
-            ->where('stockable_type', $variants ? (new ProductVariant)->getMorphClass() : $product->getMorphClass())
-            ->whereIn('stockable_id', $variants ? array_column($variants, 'id') : [$product->id])
-            ->where('created_at', '<=', now())
-            ->groupBy('stockable_id')
-            ->pluck('aggregate', 'stockable_id')
-            ->map(static fn ($quantity): int => (int) $quantity)
-            ->all();
+        // As loadCurrentStock() reads it (a bundle's from its components), without hydrating the variants on a cache hit.
+        $stock = StockLevels::ofSkus(
+            $variants ? (new ProductVariant)->getMorphClass() : $product->getMorphClass(),
+            $variants ? array_column($variants, 'id') : [$product->id],
+        );
 
         if ($variants) {
             foreach ($variants as $index => $variant) {

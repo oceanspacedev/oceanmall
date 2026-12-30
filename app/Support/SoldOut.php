@@ -6,8 +6,10 @@ namespace App\Support;
 
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Stock\StockLevels;
+use App\Stock\StockRecipe;
+use App\Stock\StockRecipes;
 use Shopper\Core\Enum\ProductType;
-use Shopper\Core\Models\InventoryHistory;
 
 /**
  * Which products of a list nobody can order now, by the rule of the product
@@ -17,7 +19,8 @@ use Shopper\Core\Models\InventoryHistory;
 final class SoldOut
 {
     /**
-     * Three queries for the whole list, whatever columns it was loaded with.
+     * Four queries for the whole list, whatever columns it was loaded with
+     * (five or six when it holds a bundle).
      *
      * @param  iterable<Product>  $products
      * @return array<int, bool> Product id => sold out
@@ -35,16 +38,11 @@ final class SoldOut
         $productType = (new Product)->getMorphClass();
         $variantType = (new ProductVariant)->getMorphClass();
 
-        $stock = InventoryHistory::query()
-            ->toBase()
-            ->selectRaw('stockable_type, stockable_id, SUM(quantity) as aggregate')
-            ->where('created_at', '<=', now())
-            ->where(static fn ($query) => $query
-                ->where(static fn ($own) => $own->where('stockable_type', $productType)->whereIn('stockable_id', $ids))
-                ->orWhere(static fn ($own) => $own->where('stockable_type', $variantType)->whereIn('stockable_id', $variants->flatten()->pluck('id'))))
-            ->groupBy('stockable_type', 'stockable_id')
-            ->get()
-            ->mapWithKeys(static fn (object $row): array => [$row->stockable_type.':'.$row->stockable_id => (int) $row->aggregate]);
+        // Products by their own stock, variants by theirs: a bundle's is what its components make up.
+        $stock = StockLevels::totals(StockRecipes::forKeys([
+            ...array_map(static fn (int $id): string => StockRecipe::key($productType, $id), $ids),
+            ...$variants->flatten()->map(static fn (ProductVariant $variant): string => StockRecipe::key($variantType, (int) $variant->id))->all(),
+        ]));
 
         return $rows->mapWithKeys(static function (Product $product) use ($variants, $stock, $productType, $variantType): array {
             $own = $variants->get($product->id);

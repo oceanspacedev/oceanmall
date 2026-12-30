@@ -23,6 +23,8 @@ use Shopper\Core\Enum\ProductType;
  * takes theirs (App\Stock). One transaction: the bundle, its old and its new
  * components are held first (StockLock), so an order of the bundle never
  * takes components it no longer has, and two saves cannot nest bundles.
+ * The components are read again once held, so one deleted meanwhile is
+ * refused like one deleted before.
  */
 final class SaveBundle
 {
@@ -53,6 +55,8 @@ final class SaveBundle
             }
 
             $sku = $sku::query()->withoutEagerLoads()->find($sku->getKey()) ?? throw new BundleRefused(sprintf('SKU %s sudah dihapus. Muat ulang halaman.', self::label($sku)));
+            // Read again once held: a component deleted while the rows were waited for is gone now.
+            $parts = self::components($wanted);
 
             if ($wanted !== []) {
                 self::refuseUnsellable($sku, $parts);

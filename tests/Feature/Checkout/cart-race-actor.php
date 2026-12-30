@@ -25,6 +25,7 @@ declare(strict_types=1);
  *        php cart-race-actor.php web-post-add <product id> <session id> <quantity>   (POST /cart from that browser session, its cookie as a browser sends it)
  *        php cart-race-actor.php web-login <session id> <email> <password>   (POST /login from that browser session)
  *        php cart-race-actor.php app-remove-coupon <user id> <shown cart id>   (the app's DELETE /api/v1/cart/coupon)
+ *        php cart-race-actor.php save-bundle <variant id> <component variant id>   (staff make the variant a bundle of one of the other)
  */
 
 use App\Actions\Account\DeleteCustomerAccount;
@@ -32,8 +33,10 @@ use App\Actions\Cart\AddToCart;
 use App\Actions\Cart\ApplyCartCoupon;
 use App\Actions\Cart\ChangeCartLines;
 use App\Actions\Cart\RemoveCartCoupon;
+use App\Actions\Product\SaveBundle;
 use App\Models\CartCheckout;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
 use App\Support\CustomerCart;
 use Illuminate\Contracts\Console\Kernel;
@@ -189,6 +192,11 @@ try {
 
             return ['status' => $response->getStatusCode(), 'message' => $body['message'] ?? null];
         })(User::query()->findOrFail($id)),
+        'save-bundle' => (static function (ProductVariant $bundle) use ($subjectId): array {
+            resolve(SaveBundle::class)->handle($bundle, [['type' => 'variant', 'id' => (int) $subjectId, 'quantity' => 1]]);
+
+            return ['outcome' => 'saved'];
+        })(ProductVariant::query()->findOrFail($id)),
         'place-order' => (static function (User $user) use ($app, $subjectId): array {
             Sanctum::actingAs($user);
             $response = $app->make(HttpKernel::class)->handle(Request::create(

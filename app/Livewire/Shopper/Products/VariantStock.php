@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper\Products;
 
 use App\Livewire\Shopper\Forms\StockQuantity;
+use App\Stock\BundleContents;
+use App\Stock\BundleItem;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -24,6 +26,7 @@ class VariantStock extends \Shopper\Livewire\Components\Products\VariantStock
     {
         return Action::make('stock')
             ->authorize('edit_product_variants')
+            ->visible(fn (): bool => $this->bundleItems === [])
             ->label(__('shopper::forms.actions.update'))
             ->color('gray')
             ->icon(Untitledui::Package)
@@ -102,6 +105,18 @@ class VariantStock extends \Shopper\Livewire\Components\Products\VariantStock
                     ->success()
                     ->send();
             });
+    }
+
+    /**
+     * What the variant consists of when it is a bundle: its stock follows
+     * that, so the form has no stock to change.
+     *
+     * @return list<BundleItem>
+     */
+    #[Computed]
+    public function bundleItems(): array
+    {
+        return BundleContents::now($this->variant->getMorphClass(), [(int) $this->variant->id])[(int) $this->variant->id] ?? [];
     }
 
     /**

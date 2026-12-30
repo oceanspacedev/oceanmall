@@ -1,0 +1,359 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Product;
+
+use App\Livewire\Shopper\Bundles\BundleSkus;
+use App\Models\BundleComponent;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Stock\BundleChanged;
+use App\Stock\BundleRefused;
+use App\Support\StockLock;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/**
+ * Links bundles from a CSV (App\Actions\Product\BundleCsv): the rows of one
+ * sku_bundle become its contents, replacing what it held. All or nothing:
+ * one row staff must fix, or one bundle SaveBundle refuses, stores nothing.
+ *
+ * check() reads the file and tries every bundle it changes in a transaction
+ * it rolls back, so staff see every error and what the file changes before
+ * they confirm; apply() stores it while the store still is as check() read.
+ */
+final class ImportBundles
+{
+    public function check(string $csv): BundleImport
+    {
+        $plan = $this->plan($csv);
+
+        if ($plan instanceof BundleImport) {
+            return $plan;
+        }
+
+        return $this->result($plan, $this->save($plan['bundles'], null, commit: false), applied: false);
+    }
+
+    /** Stores nothing when the file or the store changed since check() gave $fingerprint. */
+    public function apply(string $csv, string $fingerprint, ?int $userId): BundleImport
+    {
+        $plan = $this->plan($csv);
+
+        if ($plan instanceof BundleImport || $plan['fingerprint'] !== $fingerprint) {
+            return $plan instanceof BundleImport ? $plan : $this->result($plan, [], applied: false);
+        }
+
+        $refusals = $this->save($plan['bundles'], $userId, commit: true);
+
+        return $this->result($plan, $refusals, applied: $refusals === []);
+    }
+
+    /**
+     * @return BundleImport|array{bundles: array<string, array{sku: Product|ProductVariant, label: string, rows: list<int>, components: list<array{type: string, id: int, quantity: int}>, status: 'new'|'changed'|'unchanged', own: int}>, fingerprint: string}
+     */
+    private function plan(string $csv): BundleImport|array
+    {
+        $read = BundleCsv::read($csv);
+
+        if ($read['error'] !== null) {
+            return new BundleImport([['rows' => [], 'message' => $read['error']]]);
+        }
+
+        $found = $this->skus(collect($read['rows'])->flatMap(static fn (array $row): array => [$row['bundle'], $row['component']]));
+        $errors = [];
+        $bundles = [];
+        $fail = static function (int $row, string $message) use (&$errors): void {
+            $errors[$message][] = $row;
+        };
+
+        foreach ($read['rows'] as $number => $row) {
+            $bundle = $this->resolve($row['bundle'], 'sku_bundle', $found, $number, $fail);
+            $component = $this->resolve($row['component'], 'sku_isi', $found, $number, $fail);
+            $quantity = preg_match('/^\d{1,9}$/', $row['quantity']) === 1 ? (int) $row['quantity'] : 0;
+
+            if ($quantity < 1 || $quantity > SaveBundle::MAX_QUANTITY) {
+                $fail($number, sprintf('jumlah harus bilangan bulat 1 sampai %d, bukan "%s".', SaveBundle::MAX_QUANTITY, $row['quantity']));
+            }
+
+            if ($bundle === null) {
+                continue;
+            }
+
+            $key = BundleSkus::key($bundle);
+            $bundles[$key] ??= ['sku' => $bundle, 'label' => $row['bundle'], 'rows' => [], 'components' => [], 'seen' => []];
+            $bundles[$key]['rows'][] = $number;
+
+            if ($component === null) {
+                continue;
+            }
+
+            $componentKey = BundleSkus::key($component);
+
+            if (isset($bundles[$key]['seen'][$componentKey])) {
+                $fail($number, sprintf('SKU isi "%s" sudah ada di baris %d untuk bundle "%s".', $row['component'], $bundles[$key]['seen'][$componentKey], $row['bundle']));
+
+                continue;
+            }
+
+            $bundles[$key]['seen'][$componentKey] = $number;
+            $bundles[$key]['components'][] = ['type' => $component->getMorphClass(), 'id' => (int) $component->getKey(), 'quantity' => $quantity];
+        }
+
+        foreach ($bundles as $bundle) {
+            if (count($bundle['seen']) > SaveBundle::MAX_COMPONENTS) {
+                foreach ($bundle['rows'] as $number) {
+                    $fail($number, sprintf('Bundle "%s" punya %d isi; paling banyak %d.', $bundle['label'], count($bundle['seen']), SaveBundle::MAX_COMPONENTS));
+                }
+            }
+        }
+
+        if ($errors !== []) {
+            return new BundleImport(self::errors($errors));
+        }
+
+        return $this->compare(array_map(static function (array $bundle): array {
+            unset($bundle['seen']);
+
+            return $bundle;
+        }, $bundles));
+    }
+
+    /**
+     * What each bundle holds now, and whether the file changes it.
+     *
+     * @param  array<string, array{sku: Product|ProductVariant, label: string, rows: list<int>, components: list<array{type: string, id: int, quantity: int}>}>  $bundles
+     */
+    private function compare(array $bundles): array
+    {
+        $current = BundleComponent::query()
+            ->toBase()
+            ->where(static function ($query) use ($bundles): void {
+                foreach (collect($bundles)->groupBy(static fn (array $bundle): string => $bundle['sku']->getMorphClass()) as $type => $ofType) {
+                    $query->orWhere(static fn ($held) => $held->where('bundle_type', $type)->whereIn('bundle_id', $ofType->map(static fn (array $bundle): int => (int) $bundle['sku']->getKey())->all()));
+                }
+            })
+            ->get(['bundle_type', 'bundle_id', 'component_type', 'component_id', 'quantity'])
+            ->groupBy(static fn (object $row): string => $row->bundle_type.':'.$row->bundle_id)
+            ->map(static fn (Collection $rows): array => $rows->map(static fn (object $row): array => [
+                'type' => (string) $row->component_type,
+                'id' => (int) $row->component_id,
+                'quantity' => (int) $row->quantity,
+            ])->all());
+
+        $own = collect($bundles)
+            ->reject(static fn (array $bundle, string $key): bool => $current->has($key))
+            ->groupBy(static fn (array $bundle): string => $bundle['sku']->getMorphClass())
+            ->flatMap(static fn (Collection $ofType, string $type): array => collect(BundleSkus::ownStocks($type, $ofType->map(static fn (array $bundle): int => (int) $bundle['sku']->getKey())->values()->all()))
+                ->mapWithKeys(static fn (int $units, int $id): array => [$type.':'.$id => $units])
+                ->all());
+
+        foreach ($bundles as $key => $bundle) {
+            $before = self::sorted($current->get($key, []));
+            $bundles[$key]['current'] = $before;
+            $bundles[$key]['own'] = (int) $own->get($key, 0);
+            $bundles[$key]['status'] = match (true) {
+                $before === [] => 'new',
+                $before === self::sorted($bundle['components']) => 'unchanged',
+                default => 'changed',
+            };
+        }
+
+        ksort($bundles);
+
+        return [
+            'bundles' => $bundles,
+            'fingerprint' => hash('sha256', (string) json_encode(array_map(static fn (array $bundle): array => [
+                $bundle['current'],
+                self::sorted($bundle['components']),
+                $bundle['own'],
+            ], $bundles))),
+        ];
+    }
+
+    /**
+     * Saves the bundles the file changes in one transaction, after holding
+     * every stock row they touch in one go (StockLock's order), so each
+     * SaveBundle finds its rows held already.
+     *
+     * @param  array<string, array{sku: Product|ProductVariant, rows: list<int>, components: list<array{type: string, id: int, quantity: int}>, current: list<array{type: string, id: int, quantity: int}>, status: string}>  $bundles
+     * @return list<array{rows: list<int>, message: string}> What SaveBundle refused; nothing is stored then
+     */
+    private function save(array $bundles, ?int $userId, bool $commit): array
+    {
+        $bundles = array_filter($bundles, static fn (array $bundle): bool => $bundle['status'] !== 'unchanged');
+
+        if ($bundles === []) {
+            return [];
+        }
+
+        $refusals = [];
+        DB::beginTransaction();
+
+        try {
+            StockLock::hold($this->stockRows($bundles));
+
+            foreach ($bundles as $bundle) {
+                try {
+                    resolve(SaveBundle::class)->handle($bundle['sku'], $bundle['components'], $userId);
+                } catch (BundleRefused $refused) {
+                    $refusals[] = ['rows' => $bundle['rows'], 'message' => $refused->getMessage()];
+                }
+            }
+        } catch (BundleChanged) {
+            // Another save changed one of these bundles while the rows were waited for.
+            DB::rollBack();
+
+            return [['rows' => [], 'message' => 'Isi salah satu bundle baru saja diubah orang lain. Impor berkasnya lagi.']];
+        } catch (Throwable $e) {
+            DB::rollBack();
+
+            throw $e;
+        }
+
+        if ($commit && $refusals === []) {
+            DB::commit();
+        } else {
+            DB::rollBack();
+        }
+
+        return $refusals;
+    }
+
+    /**
+     * The bundles, what they hold now and will hold, and the bundles that
+     * hold one of them.
+     *
+     * @param  array<string, array{sku: Product|ProductVariant, components: list<array{type: string, id: int}>, current: list<array{type: string, id: int}>}>  $bundles
+     * @return list<Model>
+     */
+    private function stockRows(array $bundles): array
+    {
+        $skus = collect($bundles)->flatMap(static fn (array $bundle): array => [
+            ['type' => $bundle['sku']->getMorphClass(), 'id' => (int) $bundle['sku']->getKey()],
+            ...$bundle['components'],
+            ...$bundle['current'],
+        ]);
+
+        $holders = BundleComponent::query()
+            ->toBase()
+            ->where(static function ($query) use ($bundles): void {
+                foreach (collect($bundles)->groupBy(static fn (array $bundle): string => $bundle['sku']->getMorphClass()) as $type => $ofType) {
+                    $query->orWhere(static fn ($held) => $held->where('component_type', $type)->whereIn('component_id', $ofType->map(static fn (array $bundle): int => (int) $bundle['sku']->getKey())->all()));
+                }
+            })
+            ->get(['bundle_type', 'bundle_id'])
+            ->map(static fn (object $row): array => ['type' => (string) $row->bundle_type, 'id' => (int) $row->bundle_id]);
+
+        return $skus->concat($holders)
+            ->unique(static fn (array $sku): string => $sku['type'].':'.$sku['id'])
+            ->map(static function (array $sku): Model {
+                $class = Relation::getMorphedModel($sku['type']) ?? $sku['type'];
+
+                return (new $class)->forceFill([(new $class)->getKeyName() => $sku['id']]);
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Every product and variant holding one of these SKUs, as stored: a SKU
+     * matches exactly, so "set-10" is not "SET-10" on any database.
+     *
+     * @param  Collection<int, string>  $skus
+     * @return array<string, list<Product|ProductVariant>>
+     */
+    private function skus(Collection $skus): array
+    {
+        $found = [];
+
+        foreach ($skus->filter()->unique()->chunk(500) as $chunk) {
+            $values = $chunk->values()->all();
+            $models = ProductVariant::query()->withoutEagerLoads()->with('product:id,name')->whereHas('product')->whereIn('sku', $values)->get()
+                ->concat(Product::query()->withoutEagerLoads()->withCount('variants')->whereIn('sku', $values)->get());
+
+            foreach ($models as $model) {
+                if (in_array($model->sku, $values, true)) {
+                    $found[$model->sku][] = $model;
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * @param  array<string, list<Product|ProductVariant>>  $found
+     * @param  callable(int, string): void  $fail
+     */
+    private function resolve(string $sku, string $column, array $found, int $row, callable $fail): Product|ProductVariant|null
+    {
+        $models = $found[$sku] ?? [];
+        $label = $column === 'sku_bundle' ? 'SKU bundle' : 'SKU isi';
+
+        if ($sku === '') {
+            $fail($row, "{$column} kosong.");
+        } elseif ($models === []) {
+            $fail($row, "{$label} \"{$sku}\" tidak ditemukan.");
+        } elseif (count($models) > 1) {
+            $fail($row, sprintf('SKU "%s" dipakai oleh lebih dari satu barang: %s.', $sku, implode(', ', array_map(BundleSkus::name(...), $models))));
+        } elseif ($models[0] instanceof Product && $models[0]->variants_count > 0) {
+            $fail($row, "SKU \"{$sku}\" milik produk yang punya varian. Pakai SKU variannya.");
+        } else {
+            return $models[0];
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array{bundles: array<string, array{label: string, sku: Product|ProductVariant, status: string, own: int}>, fingerprint: string}  $plan
+     * @param  list<array{rows: list<int>, message: string}>  $refusals
+     */
+    private function result(array $plan, array $refusals, bool $applied): BundleImport
+    {
+        $count = static fn (string $status): int => count(array_filter($plan['bundles'], static fn (array $bundle): bool => $bundle['status'] === $status));
+
+        return new BundleImport(
+            errors: self::errors(collect($refusals)->groupBy('message')->map(static fn (Collection $same): array => $same->flatMap->rows->all())->all()),
+            new: $count('new'),
+            changed: $count('changed'),
+            unchanged: $count('unchanged'),
+            cleared: collect($plan['bundles'])
+                ->filter(static fn (array $bundle): bool => $bundle['status'] === 'new' && $bundle['own'] !== 0)
+                ->map(static fn (array $bundle): array => ['sku' => $bundle['sku']->sku, 'name' => BundleSkus::name($bundle['sku']), 'units' => $bundle['own']])
+                ->values()
+                ->all(),
+            fingerprint: $plan['fingerprint'],
+            applied: $applied,
+        );
+    }
+
+    /**
+     * @param  array<string, list<int>>  $errors  message => rows
+     * @return list<array{rows: list<int>, message: string}>
+     */
+    private static function errors(array $errors): array
+    {
+        return collect($errors)
+            ->map(static fn (array $rows, string $message): array => ['rows' => collect($rows)->unique()->sort()->values()->all(), 'message' => $message])
+            ->sortBy(static fn (array $error): int => $error['rows'][0] ?? 0)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  list<array{type: string, id: int, quantity: int}>  $components
+     * @return list<array{type: string, id: int, quantity: int}>
+     */
+    private static function sorted(array $components): array
+    {
+        usort($components, static fn (array $a, array $b): int => [$a['type'], $a['id']] <=> [$b['type'], $b['id']]);
+
+        return $components;
+    }
+}

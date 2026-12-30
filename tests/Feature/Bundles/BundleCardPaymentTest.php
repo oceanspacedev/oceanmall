@@ -9,6 +9,7 @@ use App\DTO\CheckoutPurchase;
 use App\Models\Product;
 use App\Models\User;
 use App\Stock\BundleContents;
+use App\Stock\BundleItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -113,9 +114,9 @@ final class BundleCardPaymentTest extends TestCase
 
         $order = Order::query()->sole();
         $this->assertSame(PaymentStatus::Paid, $order->payment_status);
-        $this->assertSame(
-            [['type' => 'product', 'id' => $this->glass->id, 'name' => 'Tempered Glass', 'sku' => $this->glass->sku, 'quantity' => 2]],
-            json_decode((string) $order->items()->sole()->getAttribute(BundleContents::COLUMN), true),
+        $this->assertEquals(
+            [new BundleItem('product', $this->glass->id, 'Tempered Glass', $this->glass->sku, 2)],
+            BundleContents::stored($order->items()->sole()->getAttribute(BundleContents::COLUMN)),
         );
         $this->assertSame(8, $this->glass->fresh()->stock);
     }
@@ -148,10 +149,9 @@ final class BundleCardPaymentTest extends TestCase
 
         $purchase = CheckoutPurchase::of($cart, [], 70000);
 
-        $this->assertSame([
-            "product:{$this->set->id}:1:50000|product:{$this->glass->id}*2",
-            "product:{$plain->id}:1:20000",
-        ], $purchase->lines, 'A line that is no bundle reads as it always did.');
+        $lines = ["product:{$this->set->id}:1:50000|product:{$this->glass->id}*2", "product:{$plain->id}:1:20000"];
+        sort($lines);
+        $this->assertSame($lines, $purchase->lines, 'A line that is no bundle reads as it always did.');
 
         $order = Order::factory()->create(['customer_id' => $cart->customer_id, 'currency_code' => 'IDR']);
         $set = $this->item($order, $this->set, 50000);

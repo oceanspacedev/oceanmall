@@ -516,7 +516,8 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   quantity)`): a glass sold inside a bundle is not a glass sold. A cart's lines take from the stock in
   `StockPool::servingOrder()` (the most constrained first: bundles of several components, then one component × 2 or
   more, then plain SKUs and one component × 1 together, and last every line sold without stock; each group by line id)
-  and from the warehouses `StockPool::draw()` names (the default first, then the fullest, one alone when it can), in the
+  and from the warehouses `StockPool::draw()` takes from (the default first, then the fullest, one alone when it can; what
+  one warehouse owes is never taken off another), in the
   plan (`SuggestAllocation`, which still lists its lines in cart order) and the cart check (`CartStock`) alike: keep both
   on these two methods, or the cart and the courier pick disagree again. A line sold without stock (backorder) is never
   short and leaves the other lines every unit that is there: a glass sold alone next to a backorder bundle gets the last

@@ -58,13 +58,12 @@ final class CartStock
                 continue;
             }
 
-            $left = max(0, $stock->total($recipe));
+            // Each warehouse's units: one below zero takes nothing from another's.
+            $left = array_sum(array_column($stock->draw($recipe, (int) $line->quantity, $default), 1));
 
-            if ((int) $line->quantity > $left) {
+            if ($left < (int) $line->quantity) {
                 $shortages[(int) $line->id] = $left;
             }
-
-            $stock->takeWherever($recipe, (int) $line->quantity, $default);
         }
 
         return $shortages;

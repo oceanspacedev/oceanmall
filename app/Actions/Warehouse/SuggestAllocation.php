@@ -71,7 +71,6 @@ final readonly class SuggestAllocation
 
             foreach ($stock->draw($recipe, $remaining, $default) as [$inventoryId, $quantity]) {
                 $allocations[(int) $line->id][] = [$inventoryId, $quantity];
-                $stock->take($recipe, $inventoryId, $quantity);
                 $remaining -= $quantity;
             }
 

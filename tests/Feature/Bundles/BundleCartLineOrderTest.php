@@ -295,6 +295,39 @@ final class BundleCartLineOrderTest extends TestCase
     }
 
     /**
+     * An earlier backorder left Cirebon owing a glass. Bandung still ships
+     * its two: the cart counts them as the courier pick does, and never
+     * takes the debt of one warehouse off the stock of another.
+     *
+     * @param  list<array{0: string, 1: int}>  $lines
+     */
+    #[DataProvider('twinAndItsItemOrders')]
+    public function test_units_one_warehouse_owes_are_not_taken_off_another(array $lines): void
+    {
+        $this->stockIn($this->glass, $this->cirebon, -1);
+        $this->stockIn($this->glass, $this->bandung, 2);
+        $this->linkTwin();
+        $this->buyer();
+        $this->add($lines);
+
+        $this->assertSame([null, null], $this->stockLeft());
+        $this->pickCourier()->assertOk();
+        $this->placeOrder()->assertCreated();
+        $this->assertSame([-1, 0], $this->own($this->glass));
+    }
+
+    /**
+     * @return array<string, array{0: list<array{0: string, 1: int}>}>
+     */
+    public static function twinAndItsItemOrders(): array
+    {
+        return [
+            'twin first' => [[['twin', 1], ['glass', 1]]],
+            'glass first' => [[['glass', 1], ['twin', 1]]],
+        ];
+    }
+
+    /**
      * @return array<string, array{0: list<string>}>
      */
     public static function twinAndBundle(): array

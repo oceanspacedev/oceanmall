@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Stock;
 
 use App\Actions\Warehouse\SuggestAllocation;
+use App\Models\ProductVariant;
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Shopper\Cart\Models\CartLine;
@@ -32,8 +34,7 @@ final class StockPool
      * units in one warehouse and share a component, over several nearly
      * empty warehouses, may be refused although a fit exists (each takes
      * the warehouse the plan prefers); they are never oversold. In a cart
-     * without a bundle no two SKUs share units, so the order changes
-     * nothing there.
+     * without a bundle no two SKUs share units, so its lines go by id.
      *
      * @template TLine of CartLine
      *
@@ -43,21 +44,27 @@ final class StockPool
      */
     public static function servingOrder(Collection $lines, array $recipes): Collection
     {
-        $rank = static function (CartLine $line) use ($recipes): array {
+        $lines = $lines->sortBy(static fn (CartLine $line): int => (int) $line->getKey())->values();
+
+        if (array_filter($recipes, static fn (StockRecipe $recipe): bool => $recipe->bundle) === []) {
+            return $lines;
+        }
+
+        // sellsWithoutStock() asks a variant's product: read them all at once.
+        EloquentCollection::make($lines->pluck('purchasable')->whereInstanceOf(ProductVariant::class))->loadMissing('product');
+
+        return $lines->sortBy(static function (CartLine $line) use ($recipes): int {
             $sku = $line->purchasable;
             $recipe = $sku instanceof Model ? $recipes[StockRecipe::key($sku->getMorphClass(), (int) $sku->getKey())] ?? null : null;
-            $group = match (true) {
+
+            return match (true) {
                 $sku instanceof Model && SuggestAllocation::sellsWithoutStock($sku) => 3,
                 $recipe?->bundle !== true => 2,
                 count($recipe->units) > 1 => 0,
                 max($recipe->units) > 1 => 1,
                 default => 2,
             };
-
-            return [$group, (int) $line->getKey()];
-        };
-
-        return $lines->sort(static fn (CartLine $a, CartLine $b): int => $rank($a) <=> $rank($b))->values();
+        })->values();
     }
 
     /**
@@ -161,7 +168,7 @@ final class StockPool
      * The warehouses that give $sold units of the recipe now, as every plan
      * prefers them: the default one first, then the one with the most, then
      * by id; from one alone when it can give them all. Fewer than $sold in
-     * all when the stock is short. Takes nothing.
+     * all when the stock is short. They are taken from the pool.
      *
      * @return list<array{0: int, 1: int}> [warehouse id, units]
      */
@@ -179,42 +186,20 @@ final class StockPool
 
         uksort($available, static fn (int $a, int $b): int => [$b === $default, $available[$b], $a] <=> [$a === $default, $available[$a], $b]);
 
-        foreach ($available as $inventoryId => $units) {
-            if ($units >= $sold) {
-                return [[$inventoryId, $sold]];
-            }
-        }
-
+        $alone = array_filter($available, static fn (int $units): bool => $units >= $sold);
         $drawn = [];
 
-        foreach ($available as $inventoryId => $units) {
+        foreach ($alone === [] ? $available : $alone as $inventoryId => $units) {
             if ($sold <= 0) {
                 break;
             }
 
             $drawn[] = [$inventoryId, min($units, $sold)];
+            $this->take($recipe, $inventoryId, min($units, $sold));
             $sold -= $units;
         }
 
         return $drawn;
-    }
-
-    /**
-     * Takes $sold units of the recipe from the warehouses draw() names. What
-     * they lack is taken below zero from the default or the first warehouse
-     * for a plain SKU, whose total stays its ledger sum less what was sold,
-     * and not at all for a bundle.
-     */
-    public function takeWherever(StockRecipe $recipe, int $sold, ?int $default = null): void
-    {
-        foreach ($this->draw($recipe, $sold, $default) as [$inventoryId, $units]) {
-            $this->take($recipe, $inventoryId, $units);
-            $sold -= $units;
-        }
-
-        if ($sold > 0 && ! $recipe->bundle) {
-            $this->take($recipe, $default ?? $this->warehouses($recipe)[0] ?? 0, $sold);
-        }
     }
 
     /**

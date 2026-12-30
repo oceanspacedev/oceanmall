@@ -89,7 +89,7 @@ final class BundleContents
                 $items = self::stored($row->{self::COLUMN});
 
                 if ($items !== null && $items !== []) {
-                    $contents[(int) $row->order_id][self::skuKey((string) $row->product_type, (int) $row->product_id)] ??= $items;
+                    $contents[(int) $row->order_id][StockRecipe::key((string) $row->product_type, (int) $row->product_id)] ??= $items;
                 }
             });
 
@@ -140,12 +140,6 @@ final class BundleContents
             static fn (array $row): BundleItem => BundleItem::fromArray($row),
             array_filter($rows, is_array(...)),
         ));
-    }
-
-    /** "type:id" of an order item's SKU, with its morph alias. */
-    public static function skuKey(string $type, int $id): string
-    {
-        return Relation::getMorphAlias($type).':'.$id;
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper;
 
 use App\Stock\BundleContents;
+use App\Stock\StockRecipe;
 use App\Support\BundleContentsText;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -36,9 +37,9 @@ final class OrderItems extends ShopperOrderItems
 
         $sold = BundleContents::ofOrders([$this->order->id])[$this->order->id] ?? []; // @phpstan-ignore property.notFound
         $contents = $items
-            ->filter(static fn (OrderItem $item): bool => isset($sold[$item->product_type.':'.$item->product_id]))
+            ->filter(static fn (OrderItem $item): bool => isset($sold[StockRecipe::key((string) $item->product_type, (int) $item->product_id)]))
             ->mapWithKeys(static fn (OrderItem $item): array => [
-                $item->id => BundleContentsText::lines($sold[$item->product_type.':'.$item->product_id], (int) $item->quantity),
+                $item->id => BundleContentsText::lines($sold[StockRecipe::key((string) $item->product_type, (int) $item->product_id)], (int) $item->quantity),
             ])
             ->all();
 

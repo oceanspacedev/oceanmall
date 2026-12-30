@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Stock;
 
+use Illuminate\Database\Eloquent\Relations\Relation;
+
 /**
  * The stock one sold unit of a SKU takes: a plain SKU takes one of itself, a
  * bundle the units of its components. Callers do the same arithmetic for
@@ -45,9 +47,13 @@ final readonly class StockRecipe
         return new self(self::key($type, $id), $components, true);
     }
 
+    /**
+     * "type:id" with the type's morph alias: an older row or an import may
+     * name the SKU by its class, and it is the same SKU.
+     */
     public static function key(string $type, int $id): string
     {
-        return $type.':'.$id;
+        return Relation::getMorphAlias($type).':'.$id;
     }
 
     /**

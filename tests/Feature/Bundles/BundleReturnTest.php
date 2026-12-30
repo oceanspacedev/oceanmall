@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Bundles;
 
 use App\Actions\Cpanel\ProcessReturnRequest;
+use App\Models\ProductVariant;
 use App\Models\User;
 use App\Support\FinanceReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -86,6 +87,46 @@ final class BundleReturnTest extends TestCase
         $withdrawn = $this->ordered([[$this->bundle, 2], [$this->glass, 1]]);
         $this->postJson("/api/v1/orders/{$withdrawn->number}/cancel")->assertOk();
         $this->assertSame(0, $this->costOfGoods($withdrawn));
+    }
+
+    /**
+     * Older rows and imports may name an item's SKU by its class instead of
+     * its alias. It is the same SKU: one glass shipped from each warehouse
+     * comes back to Cirebon once, and a deleted bundle still credits its
+     * components once per warehouse.
+     */
+    public function test_an_item_that_names_its_sku_by_class_is_restocked_once_per_unit(): void
+    {
+        foreach ([$this->cirebon, $this->bandung] as $warehouse) {
+            $this->stockIn($this->glass, $warehouse, 1);
+            $this->stockIn($this->case, $warehouse, 1);
+        }
+        $glasses = $this->delivered($this->ordered([[$this->glass, 2]]));
+        $this->stockIn($this->glass, $this->cirebon, 1);
+        $this->stockIn($this->glass, $this->bandung, 1);
+        $this->linkBundle();
+        $bundles = $this->delivered($this->ordered([[$this->bundle, 2]]));
+        $this->bundle->delete();
+        $staff = User::factory()->create();
+
+        foreach ([$glasses, $bundles] as $order) {
+            $item = $order->items()->sole();
+            OrderItem::query()->whereKey($item->id)->update(['product_type' => $item->product_type === 'variant' ? ProductVariant::class : $item->product_type]);
+            $restock = fn () => resolve(ProcessReturnRequest::class)->restock($this->approvedReturn($order, [[$item->fresh(), 1]]), $staff, $this->cirebon->id);
+            $restock();
+            $refusal = null;
+
+            try {
+                $restock();
+            } catch (RuntimeException $e) {
+                $refusal = $e->getMessage();
+            }
+
+            $this->assertSame(__('Gudang ini hanya mengirim :units unit barang retur ini yang belum kembali. Pilih gudang yang mengirimnya.', ['units' => 0]), $refusal);
+        }
+
+        $this->assertSame([2, 0], $this->own($this->glass), 'One glass back from the glasses, one from a bundle.');
+        $this->assertSame([1, 0], $this->own($this->case));
     }
 
     private function deliveredOrderOfTwoBundlesAndAGlass(): Order

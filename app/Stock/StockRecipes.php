@@ -124,7 +124,7 @@ final class StockRecipes
                     $components[StockRecipe::key($component->type, $component->id)] = $component->quantity;
                 }
 
-                $sold[BundleContents::skuKey((string) $item->product_type, (int) $item->product_id)] ??= $components;
+                $sold[StockRecipe::key((string) $item->product_type, (int) $item->product_id)] ??= $components;
             });
 
         $recipes = [];

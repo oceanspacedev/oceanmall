@@ -11,6 +11,7 @@ use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
 use App\Stock\BundleContents;
 use App\Stock\BundleItem;
+use App\Stock\StockRecipe;
 use App\Support\BulkShipmentLabels;
 use App\Support\BundleContentsText;
 use App\Support\OrderDocumentPdf;
@@ -108,9 +109,9 @@ final class WarehouseDocsController extends Controller
         $contents = BundleContents::ofOrders([$order->id])[$order->id] ?? [];
 
         return $order->items
-            ->filter(static fn ($item): bool => isset($contents[$item->product_type.':'.$item->product_id]))
+            ->filter(static fn ($item): bool => isset($contents[StockRecipe::key((string) $item->product_type, (int) $item->product_id)]))
             ->mapWithKeys(static fn ($item): array => [
-                $item->id => BundleContentsText::lines($contents[$item->product_type.':'.$item->product_id], (int) $item->quantity),
+                $item->id => BundleContentsText::lines($contents[StockRecipe::key((string) $item->product_type, (int) $item->product_id)], (int) $item->quantity),
             ])
             ->all();
     }

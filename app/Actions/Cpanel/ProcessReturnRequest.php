@@ -521,7 +521,7 @@ final readonly class ProcessReturnRequest
     private static function restockedOf(OrderItem $orderItem, Order $order): Collection
     {
         return InventoryHistory::query()
-            ->where('stockable_type', (string) $orderItem->product_type)
+            ->where('stockable_type', Relation::getMorphAlias((string) $orderItem->product_type))
             ->where('stockable_id', (int) $orderItem->product_id)
             ->whereNull('bundle_id')
             ->where('event', self::RESTOCK_EVENT)

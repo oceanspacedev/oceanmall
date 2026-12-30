@@ -31,7 +31,9 @@ final readonly class SuggestAllocation
      * default first; a line sold without stock puts
      * what none can give on the default warehouse, and takes it from the
      * stock there all the same when its order reserves it, so a line after
-     * it sees what is left. The plan lists its lines in cart order.
+     * it sees what is left. A bundle that misses a component is never sold
+     * without stock (StockPool::incomplete()). The plan lists its lines in
+     * cart order.
      *
      * @param  array<string, mixed>  $destination
      */
@@ -81,7 +83,7 @@ final readonly class SuggestAllocation
                 $remaining -= $quantity;
             }
 
-            if ($remaining > 0 && self::sellsWithoutStock($purchasable)) {
+            if ($remaining > 0 && self::sellsWithoutStock($purchasable) && ! $stock->incomplete($recipe)) {
                 $fallbackInventory = $inventories->sortByDesc('is_default')->first();
 
                 if ($fallbackInventory instanceof Inventory) {

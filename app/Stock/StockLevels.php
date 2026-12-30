@@ -68,26 +68,37 @@ final class StockLevels
     }
 
     /**
-     * The stock of SKUs of one type now, with one query for their recipes.
+     * The bundles among the recipes that miss a component (StockPool::incomplete()):
+     * never sold without stock. No query without a bundle, else one per
+     * component type.
      *
-     * @param  iterable<int>  $ids
-     * @return array<int, int> id => stock
+     * @param  array<string, StockRecipe>  $recipes
+     * @return array<string, true> "type:id" of each such bundle
      */
-    public static function ofSkus(string $type, iterable $ids): array
+    public static function incomplete(array $recipes): array
     {
-        $keys = [];
+        $components = [];
 
-        foreach ($ids as $id) {
-            $keys[] = StockRecipe::key($type, (int) $id);
+        foreach ($recipes as $recipe) {
+            if ($recipe->bundle) {
+                $components += $recipe->units;
+            }
         }
 
-        $stock = [];
-
-        foreach (self::totals(StockRecipes::forKeys($keys)) as $key => $units) {
-            $stock[StockRecipe::split($key)[1]] = $units;
+        if ($components === []) {
+            return [];
         }
 
-        return $stock;
+        $existing = self::existing(array_keys($components));
+        $incomplete = [];
+
+        foreach ($recipes as $key => $recipe) {
+            if ($recipe->bundle && array_diff_key($recipe->units, $existing) !== []) {
+                $incomplete[$key] = true;
+            }
+        }
+
+        return $incomplete;
     }
 
     /**

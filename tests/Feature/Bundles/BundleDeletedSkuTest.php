@@ -68,6 +68,28 @@ final class BundleDeletedSkuTest extends TestCase
     }
 
     /**
+     * Backorder says staff will get the goods; nobody gets a SKU that no
+     * longer exists. The bundle is short in the cart with none left, and
+     * neither the courier pick nor place order sells it.
+     */
+    public function test_a_backorder_bundle_whose_component_was_deleted_is_not_sold(): void
+    {
+        ProductVariant::query()->whereKey($this->bundle->id)->update(['allow_backorder' => true]);
+        $this->stockIn($this->case, $this->cirebon, 1);
+        $this->linkBundle(glasses: 2);
+        $this->buyer();
+        $this->checkoutOf([[$this->bundle, 1]]);
+
+        $this->glass->delete();
+
+        $this->assertSame([0], array_column($this->getJson('/api/v1/cart')->assertOk()->json('data.lines'), 'stock_left'));
+        $this->placeOrder()->assertStatus(422);
+        $this->postJson('/api/v1/checkout/shipping-option', ['service_code' => (string) $this->courier->id])->assertStatus(422);
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame([1, 0], $this->own($this->case));
+    }
+
+    /**
      * @param  Closure(self): void  $change
      */
     #[DataProvider('changesOnceTheGlassIsGone')]

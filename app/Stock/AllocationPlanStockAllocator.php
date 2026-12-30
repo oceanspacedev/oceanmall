@@ -31,9 +31,10 @@ final readonly class AllocationPlanStockAllocator implements StockAllocator
      *
      * The SKUs take their planned units from each planned warehouse in the
      * order the plan served their lines (StockPool::servingOrder()), on a copy
-     * of the stock: a SKU sold without stock (backorder) takes them whatever
-     * is left, below zero; any other SKU that a planned warehouse cannot give
-     * in full refuses the order. So a line sold without stock that the plan
+     * of the stock: a SKU sold without stock (backorder, unless it is a
+     * bundle that misses a component) takes them whatever is left, below
+     * zero; any other SKU that a planned warehouse cannot give in full
+     * refuses the order. So a line sold without stock that the plan
      * served first leaves a line after it short, as the cart says
      * (CartStock), whichever line Shopper reserves first. SKUs that track no
      * stock are skipped, as Shopper skips them.
@@ -65,7 +66,7 @@ final readonly class AllocationPlanStockAllocator implements StockAllocator
         foreach (StockPool::servingOrder($lines, $recipes) as $line) {
             $sku = $line->purchasable;
             $key = StockRecipe::key($sku->getMorphClass(), (int) $sku->getKey());
-            $withoutStock = (bool) $sku->getAttribute('allow_backorder');
+            $withoutStock = (bool) $sku->getAttribute('allow_backorder') && ! $stock->incomplete($recipes[$key]);
 
             // Two lines of one SKU share its plan entries: they are taken once.
             foreach ($planned[$key] ?? [] as $inventoryId => $units) {

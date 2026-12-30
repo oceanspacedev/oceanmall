@@ -12,6 +12,8 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Stock\StockLevels;
+use App\Stock\StockRecipe;
+use App\Stock\StockRecipes;
 use App\Support\BuyerBundleItems;
 use App\Support\CatalogCache;
 use App\Support\CatalogPage;
@@ -83,24 +85,44 @@ final class ProductController extends Controller
         $variantOptions = $data['variantOptions'];
         $variants = $item['variants'];
         // As loadCurrentStock() reads it (a bundle's from its components), without hydrating the variants on a cache hit.
-        $stock = StockLevels::ofSkus(
-            $variants ? (new ProductVariant)->getMorphClass() : $product->getMorphClass(),
-            $variants ? array_column($variants, 'id') : [$product->id],
-        );
+        $type = $variants ? (new ProductVariant)->getMorphClass() : $product->getMorphClass();
+        $recipes = StockRecipes::forKeys(array_map(
+            static fn (int $id): string => StockRecipe::key($type, $id),
+            $variants ? array_column($variants, 'id') : [(int) $product->id],
+        ));
+        $totals = StockLevels::totals($recipes);
+        // A bundle that misses a component is not sold on backorder: nobody can get the goods.
+        $incomplete = StockLevels::incomplete($recipes);
+        $stock = [];
+
+        foreach ($totals as $key => $quantity) {
+            $stock[StockRecipe::split($key)[1]] = $quantity;
+        }
 
         if ($variants) {
             foreach ($variants as $index => $variant) {
                 $quantity = $stock[$variant['id']] ?? 0;
                 $item['variants'][$index]['stock'] = $quantity;
                 $item['variants'][$index]['real_stock'] = $quantity;
+
+                if (isset($incomplete[StockRecipe::key($type, (int) $variant['id'])])) {
+                    $item['variants'][$index]['allow_backorder'] = false;
+                }
             }
 
             if ($variantOptions !== null) {
-                $variantOptions = resolve(BuildVariantOptions::class)->withStock($variantOptions, $stock);
+                $variantOptions = resolve(BuildVariantOptions::class)->withStock($variantOptions, $stock, array_map(
+                    static fn (string $key): int => StockRecipe::split($key)[1],
+                    array_keys($incomplete),
+                ));
             }
         } else {
             $item['stock'] = $stock[$product->id] ?? 0;
             $item['real_stock'] = $item['stock'];
+
+            if ($incomplete !== []) {
+                $item['allow_backorder'] = false;
+            }
         }
 
         $user = request()->user();

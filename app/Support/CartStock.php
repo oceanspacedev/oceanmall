@@ -27,7 +27,8 @@ final class CartStock
      * warehouse first), on every database. A line sold without stock
      * (backorder) is never short, but takes its units all the same, below
      * zero in the default warehouse as its order will: a line after it sees
-     * what is left.
+     * what is left. A bundle that misses a component is never sold without
+     * stock: it is short with none left.
      *
      * @return array<int, int> Line id => units left (0 when sold out), only for lines that ask for more
      */
@@ -51,7 +52,7 @@ final class CartStock
         foreach (StockPool::servingOrder($lines, $recipes) as $line) {
             $recipe = $recipes[StockRecipe::key($line->purchasable->getMorphClass(), (int) $line->purchasable->getKey())];
 
-            if (SuggestAllocation::sellsWithoutStock($line->purchasable)) {
+            if (SuggestAllocation::sellsWithoutStock($line->purchasable) && ! $stock->incomplete($recipe)) {
                 $default ??= (int) Inventory::query()->orderByDesc('is_default')->orderBy('id')->value('id');
                 $stock->takeWherever($recipe, (int) $line->quantity, $default);
 

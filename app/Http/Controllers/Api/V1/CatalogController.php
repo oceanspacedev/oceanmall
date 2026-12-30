@@ -13,6 +13,9 @@ use App\Models\Category;
 use App\Models\Collection;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Stock\StockLevels;
+use App\Stock\StockRecipe;
+use App\Stock\StockRecipes;
 use App\Support\BuyerBundleItems;
 use App\Support\CatalogCache;
 use App\Support\CatalogFilter;
@@ -204,9 +207,16 @@ final class CatalogController extends Controller
             ProductVariant::loadCurrentStock($product->variants); // @phpstan-ignore argument.type
         }
 
+        // A bundle that misses a component is not sold on backorder: nobody can get the goods.
+        $incomplete = StockLevels::incomplete(StockRecipes::forModels($product->variants->isEmpty() ? [$product] : $product->variants));
+
+        if (isset($incomplete[StockRecipe::key($product->getMorphClass(), (int) $product->id)])) {
+            $payload['allow_backorder'] = false;
+        }
+
         $bundles = BuyerBundleItems::ofProduct($product);
         $payload['bundle_items'] = $bundles['product'];
-        $payload['variants'] = $product->variants->map(static function ($variant) use ($product, $bundles): array {
+        $payload['variants'] = $product->variants->map(static function ($variant) use ($product, $bundles, $incomplete): array {
             return [
                 'id' => $variant->id,
                 'sku' => $variant->sku,
@@ -214,7 +224,8 @@ final class CatalogController extends Controller
                 'price' => $variant->prices->first()?->amount,
                 'compare_price' => $variant->prices->first()?->compare_amount,
                 'stock' => self::availableStock($variant),
-                'allow_backorder' => (bool) ($variant->allow_backorder ?? $product->allow_backorder),
+                'allow_backorder' => (bool) ($variant->allow_backorder ?? $product->allow_backorder)
+                    && ! isset($incomplete[StockRecipe::key($variant->getMorphClass(), (int) $variant->id)]),
                 'bundle_items' => $bundles['variants'][$variant->id] ?? null,
                 // The variant's own photo (null = none); the app swaps the gallery to it on pick.
                 // Not `->thumbnail`: that falls back to the cpanel placeholder image.

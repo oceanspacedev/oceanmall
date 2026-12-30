@@ -47,11 +47,18 @@ final class BuildVariantOptions
         ];
     }
 
-    /** @param array<int, int> $stockById */
-    public function withStock(array $options, array $stockById): array
+    /**
+     * @param  array<int, int>  $stockById
+     * @param  list<int>  $notOnBackorder  Variants not sold without stock whatever their flag (a bundle that misses a component)
+     */
+    public function withStock(array $options, array $stockById, array $notOnBackorder = []): array
     {
         foreach ($options['variantMap'] as $index => $variant) {
             $options['variantMap'][$index]['stock'] = $stockById[$variant['id']] ?? 0;
+
+            if (in_array($variant['id'], $notOnBackorder, true)) {
+                $options['variantMap'][$index]['allow_backorder'] = false;
+            }
         }
 
         // Shopper's placeholder is an absolute URL on the current host.

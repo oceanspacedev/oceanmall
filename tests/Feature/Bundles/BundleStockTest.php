@@ -76,6 +76,29 @@ final class BundleStockTest extends TestCase
         $this->assertSame(0, $this->bundle->fresh()->stockInventory($this->cirebon->id));
     }
 
+    public function test_a_backorder_bundle_whose_component_was_deleted_shows_sold_out(): void
+    {
+        ProductVariant::query()->whereKey($this->bundle->id)->update(['allow_backorder' => true]);
+        $standard = Product::factory()->standard()->create(['name' => 'Paket Hemat', 'slug' => 'paket-hemat', 'is_visible' => true, 'published_at' => now()->subDay(), 'allow_backorder' => true]);
+        $this->linkBundle();
+        resolve(SaveBundle::class)->handle($standard, [['type' => 'variant', 'id' => $this->glass->id, 'quantity' => 2]]);
+        $sold = fn (): array => [
+            collect($this->getJson('/api/v1/catalog/products/set-iphone-17')->assertOk()->json('data.variants'))->firstWhere('id', $this->bundle->id)['allow_backorder'],
+            $this->getJson('/api/v1/catalog/products/paket-hemat')->assertOk()->json('data.allow_backorder'),
+            SoldOut::among([$standard])[$standard->id],
+        ];
+
+        $this->assertSame([true, true, false], $sold(), 'Sold without stock while staff can get the goods.');
+
+        $this->glass->delete();
+
+        $this->assertSame([false, false, true], $sold());
+        $this->get('/shop/set-iphone-17')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('product.variants', fn ($variants): bool => collect($variants)->firstWhere('id', $this->bundle->id)['allow_backorder'] === false)
+            ->where('variantOptions.variantMap', fn ($variants): bool => collect($variants)->firstWhere('id', $this->bundle->id)['allow_backorder'] === false));
+        $this->get('/shop/paket-hemat')->assertOk()->assertInertia(static fn (AssertableInertia $page) => $page->where('product.allow_backorder', false)->where('product.stock', 0));
+    }
+
     public function test_a_product_without_variants_can_be_a_bundle(): void
     {
         $standard = Product::factory()->standard()->create(['name' => 'Paket Hemat', 'slug' => 'paket-hemat', 'is_visible' => true, 'published_at' => now()->subDay()]);

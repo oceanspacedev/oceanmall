@@ -25,8 +25,8 @@ use Tests\TestCase;
 /**
  * A bundle is assembled at packing: the pick list counts the shelf SKUs it
  * consists of and says what to assemble for which order, the packing slip
- * lists a bundle line's contents. All of it as the order was sold (its
- * component stock rows), never as the bundle is linked now.
+ * and the order page list a bundle line's contents. All of it as the order
+ * was sold (its component stock rows), never as the bundle is linked now.
  */
 final class BundleWarehouseDocumentsTest extends TestCase
 {
@@ -197,6 +197,20 @@ final class BundleWarehouseDocumentsTest extends TestCase
         $this->assertSame(1, substr_count($pdf, '(Isi:)'));
         $this->assertStringContainsString("(4 \xD7 Case Clear \\(SET-19\\))", $pdf);
         $this->assertStringContainsString("(2 \xD7 TG Clear \\(SET-01\\))", $pdf);
+    }
+
+    public function test_the_order_page_lists_a_bundle_lines_contents(): void
+    {
+        $order = $this->order('ORD-PAGE');
+        $this->bundleLine($order, 3, Inventory::factory()->create());
+        $this->line($order, $this->glass, 1);
+
+        $page = $this->actingAs($this->admin)
+            ->get(route('shopper.orders.detail', $order))
+            ->assertOk()
+            ->assertSeeInOrder(['Set iPhone 17 / Bundle Case + TG', 'Isi:', '6 × Case Clear (SET-19)', '3 × TG Clear (SET-01)', 'Set iPhone 17 / TG Clear']);
+
+        $this->assertSame(1, substr_count((string) $page->getContent(), 'Isi:'));
     }
 
     /** @param  iterable<Order>  $orders */

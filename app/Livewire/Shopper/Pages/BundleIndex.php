@@ -20,6 +20,7 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
@@ -142,7 +143,8 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
             ->modalSubmitActionLabel('Simpan')
             ->schema(fn (): array => $this->bundleForm(null))
             ->action(function (array $data, Schema $schema): void {
-                $this->saveBundle($data['sku'] ?? null, $data, $schema);
+                // The picker offers SKUs that are no bundle.
+                $this->saveBundle($data['sku'] ?? null, $data, $schema, expected: []);
             });
     }
 
@@ -282,10 +284,13 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
                     ->get()
                     ->map(static fn (BundleComponent $row): array => ['sku' => $row->component_type.':'.$row->component_id, 'quantity' => $row->quantity])
                     ->all(),
+                'opened' => self::opened($record),
             ])
-            ->schema(fn (array $record): array => $this->bundleForm($record['__key']))
+            ->schema(fn (array $record): array => [...$this->bundleForm($record['__key']), Hidden::make('opened')])
             ->action(function (array $record, array $data, Schema $schema): void {
-                $this->saveBundle($record['__key'], $data, $schema);
+                $this->saveBundle($record['__key'], $data, $schema, self::expected($data) ?? throw ValidationException::withMessages([
+                    $schema->getStatePath().'.components' => 'Muat ulang halaman, lalu ubah isinya lagi.',
+                ]));
             });
     }
 
@@ -298,19 +303,22 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
             ->authorize(static fn (): bool => self::canEdit())
             ->requiresConfirmation()
             ->modalHeading(static fn (array $record): string => 'Lepas bundle '.$record['name'].'?')
-            ->modalDescription('SKU ini jadi SKU biasa lagi. Stoknya 0 sampai stoknya diisi di halaman produk.')
+            ->modalDescription(static fn (array $record): string => sprintf('Isinya sekarang %s. SKU ini jadi SKU biasa lagi. Stoknya 0 sampai stoknya diisi di halaman produk.', $record['contents']))
             ->modalSubmitActionLabel('Lepas bundle')
-            ->action(function (array $record): void {
+            ->fillForm(static fn (array $record): array => ['opened' => self::opened($record)])
+            ->schema([Hidden::make('opened')])
+            ->action(function (array $record, array $data): void {
                 $sku = BundleSkus::find($record['__key']);
+                $expected = self::expected($data);
 
-                if ($sku === null) {
-                    Notification::make()->title('SKU ini sudah tidak ada.')->danger()->send();
+                if ($sku === null || $expected === null) {
+                    Notification::make()->title($sku === null ? 'SKU ini sudah tidak ada.' : 'Muat ulang halaman, lalu lepas bundlenya lagi.')->danger()->send();
 
                     return;
                 }
 
                 try {
-                    resolve(SaveBundle::class)->handle($sku, [], Auth::id());
+                    resolve(SaveBundle::class)->handle($sku, [], Auth::id(), $expected);
                 } catch (BundleRefused $refused) {
                     Notification::make()->title('Bundle tidak dilepas.')->body($refused->getMessage())->danger()->send();
 
@@ -382,8 +390,11 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
         ];
     }
 
-    /** @param array<string, mixed> $data */
-    private function saveBundle(mixed $bundleKey, array $data, Schema $schema): void
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, int>  $expected  What the SKU held when the form opened (SaveBundle::held())
+     */
+    private function saveBundle(mixed $bundleKey, array $data, Schema $schema, array $expected): void
     {
         abort_unless(self::canEdit(), 403);
 
@@ -406,13 +417,48 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
         }
 
         try {
-            resolve(SaveBundle::class)->handle($sku, $components, Auth::id());
+            resolve(SaveBundle::class)->handle($sku, $components, Auth::id(), $expected);
         } catch (BundleRefused $refused) {
             throw ValidationException::withMessages([$schema->getStatePath().'.components' => $refused->getMessage()]);
         }
 
         $this->flushCachedTableRecords();
         Notification::make()->title('Isi bundle '.BundleSkus::name($sku).' disimpan.')->success()->send();
+    }
+
+    /**
+     * What the bundle of a row holds as its form opens, kept in the form: a
+     * save checks it against what it holds then (SaveBundle).
+     *
+     * @param  array{type: string, id: int}  $record
+     */
+    private static function opened(array $record): string
+    {
+        return (string) json_encode((object) SaveBundle::held($record['type'], (int) $record['id']));
+    }
+
+    /**
+     * The form's opened contents read back; null when the form has none
+     * that reads (a page from before it kept them).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, int>|null
+     */
+    private static function expected(array $data): ?array
+    {
+        $opened = json_decode(is_string($data['opened'] ?? null) ? $data['opened'] : '', true);
+
+        if (! is_array($opened)) {
+            return null;
+        }
+
+        foreach ($opened as $key => $units) {
+            if (BundleSkus::parse($key) === null || ! is_int($units)) {
+                return null;
+            }
+        }
+
+        return $opened;
     }
 
     /** What happens to the SKU's own stock once it is a bundle; nothing to say for a bundle already. */

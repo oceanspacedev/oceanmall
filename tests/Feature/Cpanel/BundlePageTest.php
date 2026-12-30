@@ -257,6 +257,62 @@ final class BundlePageTest extends TestCase
         $this->assertSame([], $this->contentsOf($bundle));
     }
 
+    public function test_a_form_opened_before_another_save_stores_nothing(): void
+    {
+        [$bundle, $case, $glass] = $this->iphoneSet();
+        resolve(SaveBundle::class)->handle($bundle, [['type' => 'variant', 'id' => $case->id, 'quantity' => 1]]);
+        $form = Livewire::actingAs($this->admin)
+            ->test(BundleIndex::class)
+            ->mountTableAction('edit', 'variant:'.$bundle->id)
+            ->fillForm(['components' => [['sku' => 'variant:'.$case->id, 'quantity' => 3]]]);
+
+        // Another staff member saves first.
+        resolve(SaveBundle::class)->handle($bundle, [['type' => 'variant', 'id' => $glass->id, 'quantity' => 1]]);
+
+        $form->callMountedTableAction()
+            ->assertHasTableActionErrors(['components'])
+            ->assertMountedActionModalSee('Isi paket SET-10 baru saja diubah orang lain. Muat ulang halaman.');
+
+        $this->assertSame([['variant', $glass->id, 1]], $this->contentsOf($bundle));
+    }
+
+    public function test_unlinking_a_bundle_changed_since_the_confirmation_opened_stores_nothing(): void
+    {
+        [$bundle, $case, $glass] = $this->iphoneSet();
+        resolve(SaveBundle::class)->handle($bundle, [['type' => 'variant', 'id' => $case->id, 'quantity' => 1]]);
+        $confirmation = Livewire::actingAs($this->admin)
+            ->test(BundleIndex::class)
+            ->mountTableAction('unlink', 'variant:'.$bundle->id)
+            ->assertMountedActionModalSee('1 × Case Clear');
+
+        resolve(SaveBundle::class)->handle($bundle, [['type' => 'variant', 'id' => $glass->id, 'quantity' => 2]]);
+
+        $confirmation->callMountedTableAction()
+            ->assertNotified('Bundle tidak dilepas.');
+
+        $this->assertSame([['variant', $glass->id, 2]], $this->contentsOf($bundle));
+    }
+
+    public function test_adding_a_bundle_for_a_sku_that_became_one_meanwhile_stores_nothing(): void
+    {
+        [$bundle, $case, $glass] = $this->iphoneSet();
+        $form = Livewire::actingAs($this->admin)
+            ->test(BundleIndex::class)
+            ->mountAction('create')
+            ->fillForm([
+                'sku' => 'variant:'.$bundle->id,
+                'components' => [['sku' => 'variant:'.$case->id, 'quantity' => 1]],
+            ]);
+
+        resolve(SaveBundle::class)->handle($bundle, [['type' => 'variant', 'id' => $glass->id, 'quantity' => 1]]);
+
+        $form->callMountedAction()
+            ->assertHasActionErrors(['components'])
+            ->assertMountedActionModalSee('Isi paket SET-10 baru saja diubah orang lain. Muat ulang halaman.');
+
+        $this->assertSame([['variant', $glass->id, 1]], $this->contentsOf($bundle));
+    }
+
     public function test_staff_who_only_see_products_change_nothing(): void
     {
         [$bundle, $case] = $this->iphoneSet();

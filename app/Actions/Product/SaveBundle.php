@@ -24,7 +24,9 @@ use Shopper\Core\Enum\ProductType;
  * components are held first (StockLock), so an order of the bundle never
  * takes components it no longer has, and two saves cannot nest bundles.
  * The components are read once held, so one deleted while the save waited
- * is refused like one deleted before.
+ * is refused like one deleted before. A form passes what the bundle held
+ * when staff opened it: when the bundle holds something else once held,
+ * another save came first and nothing is stored.
  */
 final class SaveBundle
 {
@@ -38,14 +40,15 @@ final class SaveBundle
     /**
      * @param  list<array{type: string, id: int, quantity: int}>  $components  Morph alias ("product", "variant"), id and units in one bundle; empty = the SKU is no bundle any more
      * @param  int|null  $userId  The staff member, named in the stock history
+     * @param  array<string, int>|null  $expected  What the SKU held when staff opened the form, as held() gave it ([] = it was no bundle); null = whatever it holds
      *
      * @throws BundleRefused Nothing was stored
      */
-    public function handle(Product|ProductVariant $sku, array $components, ?int $userId = null): void
+    public function handle(Product|ProductVariant $sku, array $components, ?int $userId = null, ?array $expected = null): void
     {
         $wanted = self::wanted($sku, $components);
 
-        DB::transaction(static function () use ($sku, $wanted, $userId): void {
+        DB::transaction(static function () use ($sku, $wanted, $userId, $expected): void {
             try {
                 StockLock::hold([$sku, ...self::rows($wanted)]);
             } catch (BundleChanged) {
@@ -54,6 +57,10 @@ final class SaveBundle
 
             // Read once held: a component deleted while the rows were waited for is gone now.
             $sku = $sku::query()->withoutEagerLoads()->find($sku->getKey()) ?? throw new BundleRefused(sprintf('SKU %s sudah dihapus. Muat ulang halaman.', self::label($sku)));
+
+            if ($expected !== null && self::held($sku->getMorphClass(), (int) $sku->getKey()) !== self::sorted($expected)) {
+                throw new BundleRefused(sprintf('Isi paket %s baru saja diubah orang lain. Muat ulang halaman.', self::label($sku)));
+            }
             $parts = self::components($wanted);
 
             if ($wanted !== []) {
@@ -129,6 +136,41 @@ final class SaveBundle
         }
 
         return $wanted;
+    }
+
+    /**
+     * What the SKU holds now: "type:id" => units in one bundle, empty for a
+     * SKU that is no bundle. A form keeps it from when it opened (handle()).
+     *
+     * @return array<string, int>
+     */
+    public static function held(string $type, int $id): array
+    {
+        return self::sorted(BundleComponent::query()
+            ->toBase()
+            ->where('bundle_type', $type)
+            ->where('bundle_id', $id)
+            ->get(['component_type', 'component_id', 'quantity'])
+            ->mapWithKeys(static fn (object $row): array => [StockRecipe::key((string) $row->component_type, (int) $row->component_id) => (int) $row->quantity])
+            ->all());
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $contents
+     * @return array<string, int>
+     */
+    private static function sorted(array $contents): array
+    {
+        $sorted = [];
+
+        foreach ($contents as $key => $units) {
+            [$type, $id] = StockRecipe::split((string) $key);
+            $sorted[StockRecipe::key($type, $id)] = (int) $units;
+        }
+
+        ksort($sorted, SORT_STRING);
+
+        return $sorted;
     }
 
     /**

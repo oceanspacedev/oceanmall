@@ -25,6 +25,7 @@ use App\Shipping\Contracts\NormalizesSelectedRates;
 use App\Shipping\ParcelQuote;
 use App\Shipping\PickedRateStatus;
 use App\Shipping\ShippingCapabilities;
+use App\Stock\BundleChanged;
 use App\Support\CartGone;
 use App\Support\CartLock;
 use App\Support\CartPricing;
@@ -272,6 +273,10 @@ final class CreateOrder
                     // The stock the plan counted on is gone (sold meanwhile or
                     // lowered by staff): nothing stays reserved, the order is refused.
                     abort(422, __('Some items in your cart are no longer in stock. Please update your cart and try again.'));
+                } catch (BundleChanged $changed) {
+                    // Staff changed a bundle's components while the order waited
+                    // for its stock rows: the rows held are not the ones it takes now.
+                    abort(422, $changed->getMessage());
                 } catch (DiscountLimitReachedException) {
                     // Another buyer took the coupon's last use between checkout
                     // and this order: the atomic reservation refused it and
@@ -1030,10 +1035,13 @@ final class CreateOrder
     /**
      * Holds the rows Shopper's LockingStockReserver locks for the cart's
      * lines (each purchasable that tracks inventory) in the store's stock
-     * lock order (StockLock). Shopper takes them line by line in cart order:
-     * two orders of the same products added in opposite orders, or an order
-     * and a staff allocation move, each held a row the other needed
-     * (PostgreSQL 40P01). Shopper's locks then re-lock rows held here.
+     * lock order (StockLock), with the components of each bundle among them.
+     * Shopper takes them line by line in cart order: two orders of the same
+     * products added in opposite orders, or an order and a staff allocation
+     * move, each held a row the other needed (PostgreSQL 40P01). Shopper's
+     * locks then re-lock rows held here.
+     *
+     * @throws BundleChanged
      */
     private function holdStockRows(Cart $cart): void
     {

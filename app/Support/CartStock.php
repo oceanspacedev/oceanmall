@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Actions\Warehouse\SuggestAllocation;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
-use Illuminate\Support\Collection;
+use App\Stock\StockPool;
+use App\Stock\StockRecipe;
+use App\Stock\StockRecipes;
 use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
 
@@ -24,28 +25,29 @@ final class CartStock
     {
         $cart->loadMissing('lines.purchasable');
 
-        // Copies: the stock read here must not travel to the page on the model.
-        $lines = $cart->lines
-            ->filter(static fn (CartLine $line): bool => $line->purchasable !== null && ! SuggestAllocation::sellsWithoutStock($line->purchasable))
-            ->map(static fn (CartLine $line): array => [$line, clone $line->purchasable]);
+        // Read here, never set on the purchasable: the stock must not travel to the page on the model.
+        $lines = $cart->lines->filter(static fn (CartLine $line): bool => $line->purchasable !== null && ! SuggestAllocation::sellsWithoutStock($line->purchasable));
 
-        $lines->map(static fn (array $entry): object => $entry[1])
-            ->groupBy(static fn (object $purchasable): string => $purchasable::class)
-            ->each(static fn (Collection $purchasables, string $class) => $class::loadCurrentStock(new EloquentCollection($purchasables->all())));
+        if ($lines->isEmpty()) {
+            return [];
+        }
 
-        $left = [];
+        $recipes = StockRecipes::forModels($lines->pluck('purchasable'));
+        $stock = StockPool::load($recipes);
         $shortages = [];
 
-        // Two lines of one product share its stock.
-        foreach ($lines as [$line, $purchasable]) {
-            $key = $purchasable::class.':'.$purchasable->getKey();
-            $left[$key] ??= max(0, (int) $purchasable->stock);
+        // Lines share stock units: two lines of one product, a bundle and its
+        // component sold on its own. The line added first is served first, as
+        // in the plan (SuggestAllocation), on every database.
+        foreach ($lines->sortBy('id') as $line) {
+            $recipe = $recipes[StockRecipe::key($line->purchasable->getMorphClass(), (int) $line->purchasable->getKey())];
+            $left = max(0, $stock->total($recipe));
 
-            if ((int) $line->quantity > $left[$key]) {
-                $shortages[(int) $line->id] = $left[$key];
+            if ((int) $line->quantity > $left) {
+                $shortages[(int) $line->id] = $left;
             }
 
-            $left[$key] = max(0, $left[$key] - (int) $line->quantity);
+            $stock->takeWherever($recipe, (int) $line->quantity);
         }
 
         return $shortages;

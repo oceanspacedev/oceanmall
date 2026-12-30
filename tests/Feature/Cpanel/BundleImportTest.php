@@ -258,6 +258,27 @@ final class BundleImportTest extends TestCase
         $this->assertSame(-5, $this->ownIn($owed, $this->inventory));
     }
 
+    /** Barcodes are SKUs: "0", "001" and "1", or "1E3" and "1000", are different SKUs. */
+    public function test_skus_that_look_like_numbers_are_matched_as_written(): void
+    {
+        $kit = $this->product('Paket Barcode', '8991');
+        $parts = array_map(fn (string $sku): Product => $this->product("Barang {$sku}", $sku), ['0', '001', '1', '1E3', '1000']);
+        $csv = "sku_bundle,sku_isi,jumlah\n".implode('', array_map(static fn (Product $part): string => "8991,{$part->sku},1\n", $parts));
+
+        $check = resolve(ImportBundles::class)->check($csv);
+
+        $this->assertSame([], $check->errors);
+        $this->assertTrue(resolve(ImportBundles::class)->apply($csv, $check->fingerprint, $this->admin->id)->applied);
+        $this->assertSame(
+            array_map(static fn (Product $part): array => ['product', $part->id, 1], $parts),
+            $this->contentsOf($kit),
+        );
+
+        $download = Livewire::actingAs($this->admin)->test(BundleIndex::class)->callAction('export');
+        $this->upload(base64_decode((string) data_get($download->effects, 'download.content')))
+            ->assertSee('Tidak ada yang berubah');
+    }
+
     public function test_staff_who_only_see_products_export_but_cannot_import(): void
     {
         Permission::query()->firstOrCreate(['name' => 'access_dashboard', 'guard_name' => 'web']);

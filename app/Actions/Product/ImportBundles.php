@@ -262,7 +262,9 @@ final class ImportBundles
 
     /**
      * Every product and variant holding one of these SKUs, as stored: a SKU
-     * matches exactly, so "set-10" is not "SET-10" on any database.
+     * matches exactly, so "set-10" is not "SET-10" on any database, and a
+     * barcode is text: "0", "001" and "1" are three SKUs ("1" stands as the
+     * key 1 in $found, which a lookup by "1" finds).
      *
      * @param  Collection<int, string>  $skus
      * @return array<string, list<Product|ProductVariant>>
@@ -271,7 +273,7 @@ final class ImportBundles
     {
         $found = [];
 
-        foreach ($skus->filter()->unique()->chunk(500) as $chunk) {
+        foreach ($skus->reject(static fn (string $sku): bool => $sku === '')->uniqueStrict()->chunk(500) as $chunk) {
             $values = $chunk->values()->all();
             $models = ProductVariant::query()->withoutEagerLoads()->with('product:id,name')->whereHas('product')->whereIn('sku', $values)->get()
                 ->concat(Product::query()->withoutEagerLoads()->withCount('variants')->whereIn('sku', $values)->get());

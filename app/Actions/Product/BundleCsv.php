@@ -50,7 +50,7 @@ final class BundleCsv
         fwrite($stream, $contents);
         rewind($stream);
 
-        $firstLine = strtok($contents, "\r\n") ?: '';
+        $firstLine = (string) strtok($contents, "\r\n");
         $delimiter = substr_count($firstLine, ';') > substr_count($firstLine, ',') ? ';' : ',';
         $header = array_map(static fn (?string $name): string => mb_strtolower(trim((string) $name)), fgetcsv($stream, null, $delimiter, '"', '') ?: []);
         $columns = [];

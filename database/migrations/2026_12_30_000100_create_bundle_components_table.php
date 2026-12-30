@@ -7,10 +7,17 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * SKUs sold as a bundle and what each consists of (App\Models\BundleComponent),
- * what an order line was made of when it was sold (bundle_contents), and
- * which stock movements were made by selling one. Expand-only: the previous
- * release reads none of it, and no SKU is a bundle until staff link it.
+ * SKUs sold as a bundle and what each consists of (App\Models\BundleComponent).
+ * The bundle migrations change one table each (this one, the stock history
+ * 000200, the order items 000300): an order takes those tables in its own
+ * order, and one migration altering two of them deadlocked with it on
+ * PostgreSQL. Each runs on its own and can be run again.
+ *
+ * Expand-only: the previous release reads none of it, and no SKU is a bundle
+ * until staff link it. Link the first bundle only once every worker of every
+ * copy (HTTP, queue, scheduler) runs this release: a worker of the previous
+ * one cancels a bundle order onto the bundle SKU's own stock and takes no
+ * component for a backorder bundle (docs/deployment.md, "Bundle").
  *
  * No foreign keys: a SKU deleted on one side must neither delete nor detach
  * the stock movements of the other.
@@ -31,28 +38,10 @@ return new class extends Migration
             $table->unique(['bundle_type', 'bundle_id', 'component_type', 'component_id'], 'bundle_components_unique');
             $table->index(['component_type', 'component_id'], 'bundle_components_component');
         });
-
-        Schema::table(shopper_table('inventory_histories'), static function (Blueprint $table): void {
-            $table->integer('bundle_units')->nullable();
-            $table->string('bundle_type', 50)->nullable();
-            $table->unsignedBigInteger('bundle_id')->nullable();
-        });
-
-        Schema::table(shopper_table('order_items'), static function (Blueprint $table): void {
-            $table->json('bundle_contents')->nullable();
-        });
     }
 
     public function down(): void
     {
-        Schema::table(shopper_table('order_items'), static function (Blueprint $table): void {
-            $table->dropColumn('bundle_contents');
-        });
-
-        Schema::table(shopper_table('inventory_histories'), static function (Blueprint $table): void {
-            $table->dropColumn(['bundle_units', 'bundle_type', 'bundle_id']);
-        });
-
         Schema::dropIfExists('bundle_components');
     }
 };

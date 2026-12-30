@@ -3,10 +3,18 @@
         <h4 class="text-sm leading-5 font-medium text-gray-900 dark:text-white">
             {{ __('shopper::pages/products.quantity_inventory') }}
         </h4>
-        <div class="ml-4 flex items-center">
-            {{ $this->stockAction }}
-        </div>
+        @if ($this->bundleItems === [])
+            <div class="ml-4 flex items-center">
+                {{ $this->stockAction }}
+            </div>
+        @endif
     </div>
+
+    @if ($this->bundleItems !== [])
+        <div class="mt-3 rounded-lg bg-gray-50 px-4 py-3 ring-1 ring-gray-950/5 dark:bg-white/5 dark:ring-white/10">
+            {{ \App\Livewire\Shopper\Products\BundleStockNote::render($variant, $this->bundleItems) }}
+        </div>
+    @endif
 
     <x-filament-actions::modals />
 

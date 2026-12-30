@@ -4,17 +4,22 @@ declare(strict_types=1);
 
 namespace App\Livewire\Shopper\Pages;
 
+use App\Actions\Product\BundleCsv;
+use App\Actions\Product\BundleImport;
+use App\Actions\Product\ImportBundles;
 use App\Actions\Product\SaveBundle;
 use App\Livewire\Shopper\Bundles\BundleList;
 use App\Livewire\Shopper\Bundles\BundleSkus;
 use App\Livewire\Shopper\NoMatch;
 use App\Models\BundleComponent;
 use App\Models\ProductVariant;
+use App\Stock\BundleItem;
 use App\Stock\BundleRefused;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
@@ -33,17 +38,23 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Mckenziearts\Icons\Untitledui\Enums\Untitledui;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Bundle SKUs and what each consists of. Staff who see products read it;
- * staff who edit products link, change and unlink bundles. Every change
- * goes through SaveBundle.
+ * staff who edit products link, change and unlink bundles, here or from a
+ * CSV. Every change goes through SaveBundle.
  */
 #[Layout('shopper::components.layouts.app')]
 final class BundleIndex extends Component implements HasActions, HasSchemas, HasTable
@@ -55,6 +66,10 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
     /** The stock forms of a bundle SKU link here with its SKU searched. */
     #[Url(as: 'cari')]
     public $tableSearch = '';
+
+    /** The CSV checked last, kept on the server until staff import or drop it. */
+    #[Locked]
+    public ?string $importKey = null;
 
     public function mount(): void
     {
@@ -109,7 +124,7 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
             ->recordActions([ActionGroup::make([$this->editAction(), $this->unlinkAction()])])
             ->emptyStateIcon(Untitledui::Package)
             ->emptyStateHeading(NoMatch::heading('Belum ada bundle'))
-            ->emptyStateDescription(NoMatch::description('Tambah bundle. Stok bundle lalu mengikuti stok isinya.'));
+            ->emptyStateDescription(NoMatch::description('Tambah bundle atau impor CSV. Stok bundle lalu mengikuti stok isinya.'));
     }
 
     public function createAction(): Action
@@ -128,6 +143,103 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
             });
     }
 
+    public function importAction(): Action
+    {
+        return Action::make('import')
+            ->label('Impor CSV')
+            ->icon(Untitledui::Upload)
+            ->color('gray')
+            ->authorize(static fn (): bool => self::canEdit())
+            ->modalHeading('Impor isi bundle')
+            ->modalDescription('Kolom sku_bundle, sku_isi dan jumlah, satu baris per isi; kolom lain diabaikan. Baris dengan sku_bundle yang sama menjadi isi bundle itu dan menggantikan isinya sekarang. Pisahkan dengan koma atau titik koma, paling banyak 5.000 baris. Sebelum menyimpan, ringkasannya tampil dulu.')
+            ->modalWidth(Width::TwoExtraLarge)
+            ->modalSubmitActionLabel('Periksa')
+            ->schema([
+                FileUpload::make('file')
+                    ->label('Berkas CSV')
+                    ->storeFiles(false)
+                    ->acceptedFileTypes(['text/csv', 'text/plain', 'application/csv', 'application/vnd.ms-excel', 'text/x-csv'])
+                    ->maxSize(2048)
+                    ->required(),
+            ])
+            ->action(function (array $data): void {
+                $file = is_array($data['file']) ? reset($data['file']) : $data['file'];
+                abort_unless($file instanceof TemporaryUploadedFile, 422);
+
+                $this->checkImport((string) $file->get());
+            });
+    }
+
+    public function exportAction(): Action
+    {
+        return Action::make('export')
+            ->label('Ekspor CSV')
+            ->icon(Untitledui::Download)
+            ->color('gray')
+            ->authorize(static fn (): bool => self::canBrowse())
+            ->action(static fn (): StreamedResponse => response()->streamDownload(
+                static function (): void {
+                    echo BundleCsv::write(self::exportRows());
+                },
+                'oceanmall-bundle-'.now()->format('Ymd').'.csv',
+                ['Content-Type' => 'text/csv; charset=UTF-8'],
+            ));
+    }
+
+    public function confirmImportAction(): Action
+    {
+        return Action::make('confirmImport')
+            ->label('Impor')
+            ->authorize(static fn (): bool => self::canEdit())
+            ->visible(fn (): bool => $this->importPreview?->failed() === false && self::changes($this->importPreview))
+            ->action(function (): void {
+                $checked = $this->checkedImport();
+
+                if ($checked === null) {
+                    $this->forgetImport();
+                    Notification::make()->title('Pemeriksaan berkas sudah kedaluwarsa. Unggah berkasnya lagi.')->warning()->send();
+
+                    return;
+                }
+
+                $result = resolve(ImportBundles::class)->apply($checked['csv'], $checked['result']->fingerprint, Auth::id());
+
+                if ($result->applied) {
+                    $this->forgetImport();
+                    $this->flushCachedTableRecords();
+                    Notification::make()
+                        ->title('Impor selesai.')
+                        ->body(sprintf('%d bundle baru, %d diubah, %d tidak berubah.', $result->new, $result->changed, $result->unchanged))
+                        ->success()
+                        ->send();
+
+                    return;
+                }
+
+                $this->keepImport($checked['csv'], $result);
+                Notification::make()
+                    ->title($result->failed() ? 'Tidak ada yang disimpan.' : 'Data berubah sejak diperiksa.')
+                    ->body($result->failed() ? 'Perbaiki berkasnya, lalu impor lagi.' : 'Periksa ringkasan yang baru, lalu impor lagi.')
+                    ->warning()
+                    ->send();
+            });
+    }
+
+    public function dropImportAction(): Action
+    {
+        return Action::make('dropImport')
+            ->label(fn (): string => $this->importPreview?->failed() === false && self::changes($this->importPreview) ? 'Batal' : 'Tutup')
+            ->color('gray')
+            ->action(fn () => $this->forgetImport());
+    }
+
+    /** The checked CSV's result, for the page. */
+    #[Computed]
+    public function importPreview(): ?BundleImport
+    {
+        return $this->checkedImport()['result'] ?? null;
+    }
+
     public function render(): View
     {
         return view('livewire.shopper.pages.bundle-index')->title('Bundle');
@@ -141,6 +253,11 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
     public static function canEdit(): bool
     {
         return Gate::allows('edit_products');
+    }
+
+    public static function changes(?BundleImport $result): bool
+    {
+        return $result !== null && $result->new + $result->changed > 0;
     }
 
     private function editAction(): Action
@@ -401,5 +518,68 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
         return $sku instanceof ProductVariant
             ? route('shopper.products.variant', ['product' => $sku->product_id, 'variant' => $sku->id])
             : route('shopper.products.edit', ['product' => $sku->id, 'tab' => 'inventory']);
+    }
+
+    /** @return iterable<list<string|int|null>> */
+    private static function exportRows(): iterable
+    {
+        foreach (BundleList::all() as $bundle) {
+            foreach ($bundle['items'] as $item) {
+                /** @var BundleItem $item */
+                yield [$bundle['sku'], $bundle['name'], $item->sku, $item->name, $item->quantity];
+            }
+        }
+    }
+
+    private function checkImport(string $csv): void
+    {
+        $this->importKey = (string) Str::uuid();
+        $this->keepImport($csv, resolve(ImportBundles::class)->check($csv));
+    }
+
+    private function keepImport(string $csv, BundleImport $result): void
+    {
+        Cache::put($this->importCacheKey(), [
+            'user' => Auth::id(),
+            'csv' => $csv,
+            'result' => [
+                'errors' => $result->errors,
+                'new' => $result->new,
+                'changed' => $result->changed,
+                'unchanged' => $result->unchanged,
+                'cleared' => $result->cleared,
+                'fingerprint' => $result->fingerprint,
+            ],
+        ], now()->addHour());
+
+        unset($this->importPreview);
+    }
+
+    /** @return array{csv: string, result: BundleImport}|null */
+    private function checkedImport(): ?array
+    {
+        if ($this->importKey === null) {
+            return null;
+        }
+
+        $checked = Cache::get($this->importCacheKey());
+
+        if (! is_array($checked) || ($checked['user'] ?? null) !== Auth::id()) {
+            return null;
+        }
+
+        return ['csv' => (string) $checked['csv'], 'result' => new BundleImport(...$checked['result'])];
+    }
+
+    private function forgetImport(): void
+    {
+        Cache::forget($this->importCacheKey());
+        $this->importKey = null;
+        unset($this->importPreview);
+    }
+
+    private function importCacheKey(): string
+    {
+        return 'cpanel.bundle-import.'.$this->importKey;
     }
 }

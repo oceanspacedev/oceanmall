@@ -78,7 +78,9 @@ final class BundlePageTest extends TestCase
             ->assertTableColumnFormattedStateSet('price', shopper_money_format(150000, 'IDR'), $key)
             ->assertTableColumnFormattedStateSet('contents_price', shopper_money_format(120000, 'IDR'), $key)
             ->assertSee('Bundle lebih mahal')
+            ->assertActionVisible('export')
             ->assertActionHidden('create')
+            ->assertActionHidden('import')
             ->assertTableActionHidden('edit', $key)
             ->assertTableActionHidden('unlink', $key);
     }
@@ -263,7 +265,9 @@ final class BundlePageTest extends TestCase
         // The buttons are not on the page, so as a forged request would.
         Livewire::actingAs($this->reader)
             ->test(BundleIndex::class)
+            ->assertSee('Ekspor CSV')
             ->assertDontSeeHtml("mountAction('create')")
+            ->assertDontSeeHtml("mountAction('import')")
             ->assertDontSee('Ubah isi')
             ->assertDontSee('Lepas bundle')
             ->call('mountAction', 'create')

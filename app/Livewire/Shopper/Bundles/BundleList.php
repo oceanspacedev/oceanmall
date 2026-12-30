@@ -18,9 +18,11 @@ use Illuminate\Database\Eloquent\Collection;
 final class BundleList
 {
     /**
-     * Bundles whose SKU still exists, by name.
+     * Bundles whose SKU still exists, by name; a variant whose product is in
+     * the trash too (trashed), which staff can still unlink. A product put
+     * in the trash is no bundle any more (HasBundleStock).
      *
-     * @return array<string, array{type: string, id: int, name: string, sku: ?string, items: non-empty-list<BundleItem>, sku_model: Product|ProductVariant}> "type:id" => bundle
+     * @return array<string, array{type: string, id: int, name: string, sku: ?string, items: non-empty-list<BundleItem>, sku_model: Product|ProductVariant, trashed: bool}> "type:id" => bundle
      */
     public static function all(): array
     {
@@ -32,7 +34,7 @@ final class BundleList
             ->map(static fn ($rows): array => $rows->pluck('bundle_id')->map(static fn (mixed $id): int => (int) $id)->all());
 
         $skus = collect()
-            ->concat(ProductVariant::query()->withoutEagerLoads()->with('product:id,name')->whereKey($ids->get('variant', []))->get())
+            ->concat(ProductVariant::query()->withoutEagerLoads()->with(['product' => static fn ($product) => $product->withTrashed()->select(['id', 'name', 'deleted_at'])])->whereKey($ids->get('variant', []))->get())
             ->concat(Product::query()->withoutEagerLoads()->whereKey($ids->get('product', []))->get());
 
         $contents = [
@@ -49,10 +51,24 @@ final class BundleList
                 'sku' => $sku->sku,
                 'items' => $contents[$sku->getMorphClass()][(int) $sku->getKey()],
                 'sku_model' => $sku,
+                'trashed' => self::trashed($sku),
             ])
             ->sortBy(static fn (array $bundle): string => mb_strtolower($bundle['name'].' '.$bundle['sku']))
             ->keyBy(static fn (array $bundle): string => $bundle['type'].':'.$bundle['id'])
             ->all();
+    }
+
+    /** A variant whose product is in the trash: only unlinked until the product is restored. */
+    public static function trashed(Product|ProductVariant $sku): bool
+    {
+        if ($sku instanceof Product) {
+            return false;
+        }
+
+        // A product loaded without the trashed ones reads as null: gone or trashed alike.
+        $product = $sku->relationLoaded('product') ? $sku->product : $sku->product()->withTrashed()->first();
+
+        return $product === null || $product->trashed();
     }
 
     /**

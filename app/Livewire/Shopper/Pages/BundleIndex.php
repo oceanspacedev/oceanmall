@@ -85,7 +85,7 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
                 TextColumn::make('name')
                     ->label('Bundle')
                     ->formatStateUsing(static fn (array $record): string => $record['title'])
-                    ->description(static fn (array $record): ?string => $record['product'])
+                    ->description(static fn (array $record): ?string => $record['trashed'] ? trim(($record['product'] ?? '').' · di sampah', ' ·') : $record['product'])
                     ->weight('medium')
                     ->wrap()
                     ->url(static fn (array $record): ?string => $record['url'])
@@ -273,8 +273,10 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
             ->color('gray')
             ->authorize(static fn (): bool => self::canEdit())
             ->modalHeading(static fn (array $record): string => 'Ubah isi '.$record['name'])
+            ->modalDescription(static fn (array $record): ?string => $record['trashed'] ? self::trashedNote($record) : null)
             ->modalWidth(Width::ThreeExtraLarge)
             ->modalSubmitActionLabel('Simpan')
+            ->modalSubmitAction(static fn (array $record): ?bool => $record['trashed'] ? false : null)
             ->fillForm(static fn (array $record): array => [
                 'sku' => $record['__key'],
                 'components' => BundleComponent::query()
@@ -286,7 +288,7 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
                     ->all(),
                 'opened' => self::opened($record),
             ])
-            ->schema(fn (array $record): array => [...$this->bundleForm($record['__key']), Hidden::make('opened')])
+            ->schema(fn (array $record): array => $record['trashed'] ? [] : [...$this->bundleForm($record['__key']), Hidden::make('opened')])
             ->action(function (array $record, array $data, Schema $schema): void {
                 $this->saveBundle($record['__key'], $data, $schema, self::expected($data) ?? throw ValidationException::withMessages([
                     $schema->getStatePath().'.components' => 'Muat ulang halaman, lalu ubah isinya lagi.',
@@ -308,7 +310,7 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
             ->fillForm(static fn (array $record): array => ['opened' => self::opened($record)])
             ->schema([Hidden::make('opened')])
             ->action(function (array $record, array $data): void {
-                $sku = BundleSkus::find($record['__key']);
+                $sku = BundleSkus::find($record['__key'], trashed: true);
                 $expected = self::expected($data);
 
                 if ($sku === null || $expected === null) {
@@ -427,6 +429,16 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
     }
 
     /**
+     * Said instead of the form for a bundle in the trash (SaveBundle refuses it too).
+     *
+     * @param  array{name: string, product: ?string}  $record
+     */
+    private static function trashedNote(array $record): string
+    {
+        return sprintf('Produk %s ada di sampah. Pulihkan produknya dulu, lalu ubah isi paketnya.', $record['product'] ?? $record['name']);
+    }
+
+    /**
      * What the bundle of a row holds as its form opens, kept in the form: a
      * save checks it against what it holds then (SaveBundle).
      *
@@ -541,7 +553,8 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
                 ...self::nameLines($bundle['sku_model'], $bundle['name']),
                 'sku' => $bundle['sku'],
                 'contents' => BundleList::contents($bundle['items']),
-                'url' => self::skuUrl($bundle['sku_model']),
+                'url' => $bundle['trashed'] ? null : self::skuUrl($bundle['sku_model']),
+                'trashed' => $bundle['trashed'],
                 ...$figures[$key],
             ])->all(),
             $bundles->count(),
@@ -572,7 +585,8 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
     /** @return iterable<list<string|int|null>> */
     private static function exportRows(): iterable
     {
-        foreach (BundleList::all() as $bundle) {
+        // A SKU in the trash is left out: an import could not read it back.
+        foreach (array_filter(BundleList::all(), static fn (array $bundle): bool => ! $bundle['trashed']) as $bundle) {
             foreach ($bundle['items'] as $item) {
                 /** @var BundleItem $item */
                 yield [$bundle['sku'], $bundle['name'], $item->sku, $item->name, $item->quantity];

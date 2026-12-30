@@ -36,12 +36,17 @@ final class BundleSkus
         return ['type' => $match[1], 'id' => (int) $match[2]];
     }
 
-    public static function find(mixed $key): Product|ProductVariant|null
+    /**
+     * @param  bool  $trashed  Also a variant whose product is in the trash (a bundle staff unlink)
+     */
+    public static function find(mixed $key, bool $trashed = false): Product|ProductVariant|null
     {
         $parsed = self::parse($key);
 
         return match ($parsed['type'] ?? null) {
-            'variant' => self::variants()->find($parsed['id']),
+            'variant' => $trashed
+                ? ProductVariant::query()->withoutEagerLoads()->with(['product' => static fn ($product) => $product->withTrashed()->select(['id', 'name', 'deleted_at'])])->find($parsed['id'])
+                : self::variants()->find($parsed['id']),
             'product' => self::products()->find($parsed['id']),
             default => null,
         };

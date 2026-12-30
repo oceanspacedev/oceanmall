@@ -56,7 +56,7 @@ final class SaveBundle
             }
 
             // Read once held: a component deleted while the rows were waited for is gone now.
-            $sku = $sku::query()->withoutEagerLoads()->find($sku->getKey()) ?? throw new BundleRefused(sprintf('SKU %s sudah dihapus. Muat ulang halaman.', self::label($sku)));
+            $sku = self::reread($sku) ?? throw new BundleRefused(sprintf('SKU %s sudah dihapus. Muat ulang halaman.', self::label($sku)));
 
             if ($expected !== null && self::held($sku->getMorphClass(), (int) $sku->getKey()) !== self::sorted($expected)) {
                 throw new BundleRefused(sprintf('Isi paket %s baru saja diubah orang lain. Muat ulang halaman.', self::label($sku)));
@@ -64,6 +64,7 @@ final class SaveBundle
             $parts = self::components($wanted);
 
             if ($wanted !== []) {
+                self::refuseTrashed($sku);
                 self::refuseUnsellable($sku, $parts);
                 self::refuseNesting($sku, $parts);
             }
@@ -219,6 +220,32 @@ final class SaveBundle
         }
 
         return $found;
+    }
+
+    /**
+     * The SKU as stored once held; a variant whose product is in the trash
+     * included, so such a bundle can still be unlinked.
+     */
+    private static function reread(Product|ProductVariant $sku): Product|ProductVariant|null
+    {
+        return $sku instanceof Product
+            ? Product::query()->withoutEagerLoads()->find($sku->getKey())
+            : ProductVariant::query()->withoutEagerLoads()->with(['product' => static fn ($product) => $product->withTrashed()])->find($sku->getKey());
+    }
+
+    /**
+     * A variant whose product is in the trash takes no contents: staff
+     * restore the product first.
+     *
+     * @throws BundleRefused
+     */
+    private static function refuseTrashed(Product|ProductVariant $sku): void
+    {
+        if ($sku instanceof Product || $sku->product?->trashed() === false) {
+            return;
+        }
+
+        throw new BundleRefused(sprintf('Produk %s ada di sampah. Pulihkan produknya dulu, lalu ubah isi paketnya.', $sku->product === null ? self::label($sku) : (string) $sku->product->name));
     }
 
     /**

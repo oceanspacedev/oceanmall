@@ -313,6 +313,49 @@ final class BundlePageTest extends TestCase
         $this->assertSame([['variant', $glass->id, 1]], $this->contentsOf($bundle));
     }
 
+    /**
+     * The listing of a bundle variant goes to the trash: the bundle stays on
+     * the page and can be unlinked, which frees its component; its contents
+     * change only once the product is restored, and the export leaves it
+     * out, as an import could not read it back.
+     */
+    public function test_a_bundle_whose_listing_is_trashed_stays_listed_and_can_be_unlinked(): void
+    {
+        [$bundle] = $this->iphoneSet();
+        $charger = $this->product('Charger 20W', 'CHG-20');
+        $cable = $this->product('Kabel', 'KBL-1');
+        resolve(SaveBundle::class)->handle($bundle, [['type' => 'product', 'id' => $charger->id, 'quantity' => 1]]);
+        $bundle->product->delete();
+        $key = 'variant:'.$bundle->id;
+
+        $page = Livewire::actingAs($this->admin)
+            ->test(BundleIndex::class)
+            ->assertCanSeeTableRecords([$key])
+            ->assertTableColumnStateSet('contents', '1 × Charger 20W', $key)
+            ->mountTableAction('edit', $key)
+            ->assertMountedActionModalSee('Produk Set iPhone 17 ada di sampah. Pulihkan produknya dulu, lalu ubah isi paketnya.');
+
+        try {
+            resolve(SaveBundle::class)->handle($bundle, [['type' => 'product', 'id' => $cable->id, 'quantity' => 1]]);
+            $this->fail('A bundle whose listing is trashed is not changed.');
+        } catch (BundleRefused $refused) {
+            $this->assertSame('Produk Set iPhone 17 ada di sampah. Pulihkan produknya dulu, lalu ubah isi paketnya.', $refused->getMessage());
+        }
+
+        $download = Livewire::actingAs($this->admin)->test(BundleIndex::class)->callAction('export');
+        $this->assertStringNotContainsString('SET-10', base64_decode((string) data_get($download->effects, 'download.content')));
+
+        Livewire::actingAs($this->admin)
+            ->test(BundleIndex::class)
+            ->mountTableAction('unlink', $key)
+            ->callMountedTableAction()
+            ->assertNotified('Set iPhone 17 / Bundle Case + TG sekarang SKU biasa.');
+
+        $this->assertSame([], $this->contentsOf($bundle));
+        resolve(SaveBundle::class)->handle($charger, [['type' => 'product', 'id' => $cable->id, 'quantity' => 1]]);
+        $this->assertSame([['product', $cable->id, 1]], $this->contentsOf($charger));
+    }
+
     public function test_staff_who_only_see_products_change_nothing(): void
     {
         [$bundle, $case] = $this->iphoneSet();

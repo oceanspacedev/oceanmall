@@ -41,7 +41,7 @@ export function pickedBundleLines(
   return bundleLines(variants.find((variant) => variant.id === variantId)?.bundle_items);
 }
 
-/** What a screen reader says for the contents: "isi paket: 1 Case Clear, 2 Tempered Glass". */
+/** What a screen reader says for the contents: "isi per paket: 1 Case Clear, 2 Tempered Glass". */
 export function bundleSpeech(lines: readonly string[]): string {
-  return lines.length === 0 ? '' : `isi paket: ${lines.join(', ').replaceAll(' × ', ' ')}`;
+  return lines.length === 0 ? '' : `isi per paket: ${lines.join(', ').replaceAll(' × ', ' ')}`;
 }

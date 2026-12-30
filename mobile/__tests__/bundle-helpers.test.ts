@@ -68,7 +68,7 @@ describe('bundle-helpers: bundleSpeech', () => {
   it('reads the lines without the multiplication sign', () => {
     assert.equal(
       bundleSpeech(['1 × Case Clear', '2 × Tempered Glass']),
-      'isi paket: 1 Case Clear, 2 Tempered Glass'
+      'isi per paket: 1 Case Clear, 2 Tempered Glass'
     );
     assert.equal(bundleSpeech([]), '');
   });

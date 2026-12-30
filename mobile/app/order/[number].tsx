@@ -1190,7 +1190,9 @@ export default function OrderScreen() {
                     </Text>
                     {contents.length > 0 ? (
                       <View className="mt-2 gap-0.5">
-                        <Text className="font-medium text-xs text-muted-foreground">Isi paket</Text>
+                        <Text className="font-medium text-xs text-muted-foreground">
+                          Isi per paket
+                        </Text>
                         {contents.map((line, lineIndex) => (
                           <Text key={`${line}-${lineIndex}`} className="text-xs text-foreground">
                             {line}

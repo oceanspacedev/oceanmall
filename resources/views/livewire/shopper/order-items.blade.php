@@ -1,4 +1,4 @@
-{{-- Shopper's order-items: the product's name is written out in full. --}}
+{{-- Shopper's order-items: the product's name is written out in full, a bundle's contents under it. --}}
 <div>
     <div class="flex items-center justify-between gap-2">
         <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
@@ -20,16 +20,29 @@
 
     <ul class="mt-2 divide-y divide-gray-100 dark:divide-white/5">
         @foreach ($items as $item)
-            <li class="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between" wire:key="order-item-{{ $item->id }}">
-                <div class="flex min-w-0 flex-1 items-center gap-2">
+            @php($listed = isset($contents[$item->id]))
+            <li @class(['flex flex-col gap-2 py-3 sm:flex-row sm:justify-between', 'sm:items-start' => $listed, 'sm:items-center' => ! $listed]) wire:key="order-item-{{ $item->id }}">
+                <div @class(['flex min-w-0 flex-1 gap-2', 'items-start' => $listed, 'items-center' => ! $listed])>
                     <img
                         class="size-6 shrink-0 rounded object-cover"
                         src="{{ $item->product?->getFirstMediaUrl(config('shopper.media.storage.thumbnail_collection')) ?? shopper_fallback_url() }}"
                         alt="{{ $item->name }}"
                     />
-                    <p class="min-w-0 text-sm break-words text-gray-900 dark:text-white">
-                        {{ $item->name }}
-                    </p>
+                    <div class="min-w-0">
+                        <p class="text-sm break-words text-gray-900 dark:text-white">
+                            {{ $item->name }}
+                        </p>
+                        @if ($listed)
+                            <div class="mt-1 flex gap-1 text-xs text-gray-500 dark:text-gray-400">
+                                <span class="shrink-0">Isi:</span>
+                                <ul class="min-w-0 break-words">
+                                    @foreach ($contents[$item->id] as $component)
+                                        <li>{{ $component }}</li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @endif
+                    </div>
                     <span class="shrink-0 text-xs whitespace-nowrap text-gray-500 dark:text-gray-400">
                         &times; {{ $item->quantity }}
                     </span>

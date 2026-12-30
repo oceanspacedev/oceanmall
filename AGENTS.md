@@ -387,7 +387,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   again until the session expires).
   `NotifyOrderCustomer` is best effort and runs after commit: it never throws into its caller.
   A confirm-first card attempt (`App\Payment\ConfirmFirstAttempt`) freezes its `CheckoutPurchase`
-  (cart id, lines, unit prices, coupon, address, rates, total, payment method) when prepared; the method
+  (cart id, lines, unit prices, what each bundle line holds, coupon, address, rates, total, payment method) when prepared; the method
   is remembered in the session only once that preparation succeeded. The return holds the frozen cart
   by its id (never the session's cart, never a new one) and checks the frozen purchase again under that
   hold: a cart ordered, changed or deleted meanwhile is refused and the card paid back. Its return writes

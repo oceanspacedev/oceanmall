@@ -109,14 +109,14 @@ final class PickListTest extends TestCase
             ['inventory_id' => $jakarta->id, 'name' => 'Gudang Jakarta (JKT)', 'items' => [
                 ['name' => 'Barang SKU-SHIRT', 'sku' => 'SKU-SHIRT', 'qty' => 6, 'orders' => ['ORD-SPLIT', 'ORD-OTHER']],
                 ['name' => 'Barang SKU-CAP', 'sku' => 'SKU-CAP', 'qty' => 1, 'orders' => ['ORD-SPLIT']],
-            ]],
+            ], 'bundles' => []],
             ['inventory_id' => $surabaya->id, 'name' => 'Gudang Surabaya (SBY)', 'items' => [
                 ['name' => 'Barang SKU-SHIRT', 'sku' => 'SKU-SHIRT', 'qty' => 1, 'orders' => ['ORD-SPLIT']],
                 ['name' => 'Barang SKU-CAP', 'sku' => 'SKU-CAP', 'qty' => 1, 'orders' => ['ORD-SPLIT']],
-            ]],
+            ], 'bundles' => []],
             ['inventory_id' => null, 'name' => 'Gudang belum ditentukan', 'items' => [
                 ['name' => 'Barang SKU-LOOSE', 'sku' => 'SKU-LOOSE', 'qty' => 2, 'orders' => ['ORD-SPLIT']],
-            ]],
+            ], 'bundles' => []],
         ], $response->viewData('warehouses'));
     }
 
@@ -135,7 +135,7 @@ final class PickListTest extends TestCase
         $this->assertSame([
             ['inventory_id' => $surabaya->id, 'name' => 'Gudang Surabaya (SBY)', 'items' => [
                 ['name' => 'Barang SKU-SHIRT', 'sku' => 'SKU-SHIRT', 'qty' => 1, 'orders' => ['ORD-SPLIT']],
-            ]],
+            ], 'bundles' => []],
         ], $this->pickList($order));
     }
 
@@ -167,7 +167,7 @@ final class PickListTest extends TestCase
         $this->assertSame([
             ['inventory_id' => $jakarta->id, 'name' => 'Gudang Jakarta (JKT)', 'items' => [
                 ['name' => 'Barang SKU-SHIRT', 'sku' => 'SKU-SHIRT', 'qty' => 1, 'orders' => ['ORD-BOOKED']],
-            ]],
+            ], 'bundles' => []],
         ], $this->pickList($order));
     }
 
@@ -190,7 +190,7 @@ final class PickListTest extends TestCase
         $this->assertSame([
             ['inventory_id' => $jakarta->id, 'name' => 'Gudang Jakarta (JKT)', 'items' => [
                 ['name' => 'Barang SKU-SHIRT', 'sku' => 'SKU-SHIRT', 'qty' => 1, 'orders' => ['ORD-SYNCED']],
-            ]],
+            ], 'bundles' => []],
         ], $this->pickList($order));
 
         $parcel->update(['status' => 'picked_up']);
@@ -208,7 +208,7 @@ final class PickListTest extends TestCase
         $this->assertSame([
             ['inventory_id' => null, 'name' => 'Gudang belum ditentukan', 'items' => [
                 ['name' => 'Barang SKU-SHIRT', 'sku' => 'SKU-SHIRT', 'qty' => 5, 'orders' => ['ORD-TWO-LINES']],
-            ]],
+            ], 'bundles' => []],
         ], $this->pickList($order));
     }
 
@@ -227,7 +227,7 @@ final class PickListTest extends TestCase
         $this->assertSame([
             ['inventory_id' => null, 'name' => 'Gudang belum ditentukan', 'items' => [
                 ['name' => 'Barang SKU-WAITING', 'sku' => 'SKU-WAITING', 'qty' => 1, 'orders' => ['ORD-PARTIAL']],
-            ]],
+            ], 'bundles' => []],
         ], $this->pickList($order));
     }
 
@@ -250,7 +250,7 @@ final class PickListTest extends TestCase
         $this->assertSame([
             ['inventory_id' => $jakarta->id, 'name' => 'Gudang Jakarta (JKT)', 'items' => [
                 ['name' => 'Barang SKU-SHIRT', 'sku' => 'SKU-SHIRT', 'qty' => 2, 'orders' => ['ORD-MIXED']],
-            ]],
+            ], 'bundles' => []],
         ], $this->pickList($order));
     }
 
@@ -268,7 +268,7 @@ final class PickListTest extends TestCase
         $this->assertSame([
             ['inventory_id' => null, 'name' => 'Gudang belum ditentukan', 'items' => [
                 ['name' => 'Barang SKU-LABEL', 'sku' => 'SKU-LABEL', 'qty' => 1, 'orders' => ['ORD-LABEL']],
-            ]],
+            ], 'bundles' => []],
         ], $this->pickList($order));
     }
 

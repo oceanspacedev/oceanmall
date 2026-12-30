@@ -91,6 +91,7 @@ use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Filesystem\FilesystemManager;
 use Illuminate\Foundation\Application;
@@ -126,6 +127,7 @@ use Shopper\Core\Events\Orders\OrderShipped;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Inventory;
+use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderRefund;
 use Shopper\Core\Models\OrderShipping;
@@ -284,6 +286,9 @@ class AppServiceProvider extends ServiceProvider
         OrderShipment::observe(OrderShipmentObserver::class);
         Inventory::observe(InventoryObserver::class);
         OrderShipping::observe(ShopperOrderShippingObserver::class);
+
+        // The bundle a component's stock row moved for (StockMovements; StockHistory names it).
+        InventoryHistory::resolveRelationUsing('bundle', static fn (InventoryHistory $row): MorphTo => $row->morphTo('bundle', 'bundle_type', 'bundle_id'));
 
         // The code of the order's storefront links (account/orders/{order:public_id}).
         Order::creating(static function (Order $order): void {

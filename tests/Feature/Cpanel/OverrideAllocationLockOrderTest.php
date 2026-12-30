@@ -93,7 +93,9 @@ final class OverrideAllocationLockOrderTest extends TestCase
 
         $products = $this->lockOf($statements, shopper_table('products'));
         $variants = $this->lockOf($statements, shopper_table('product_variants'));
-        $stockRead = collect($statements)->search(static fn (array $statement): bool => str_contains($statement[0], 'from "'.shopper_table('inventory_histories').'"'));
+        // A stock read sums quantities; reading which components the order took for a bundle (its recipe) is none.
+        $stockRead = collect($statements)->search(static fn (array $statement): bool => str_contains($statement[0], 'from "'.shopper_table('inventory_histories').'"')
+            && (stripos($statement[0], 'sum(') !== false || str_starts_with($statement[0], 'select "quantity"')));
 
         $this->assertIsInt($products, 'The move held its products in one statement.');
         $this->assertIsInt($variants, 'The move held its variants in one statement.');

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Livewire\Shopper\Products;
 
 use App\Actions\Cpanel\ProcessReturnRequest;
+use App\Actions\Product\SaveBundle;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
 use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
 
@@ -30,8 +32,8 @@ final class StockHistory
 
     private const string OVERRIDE_DEBIT_NOTE = 'Debit stock at destination inventory after allocation override';
 
-    /** @var list<string> */
-    public const array RELATIONS = ['inventory', 'user.roles', 'user.permissions', 'reference'];
+    /** @var list<string> `bundle`: the bundle a component's row moved for (AppServiceProvider) */
+    public const array RELATIONS = ['inventory', 'user.roles', 'user.permissions', 'reference', 'bundle'];
 
     public static function event(InventoryHistory $row): string
     {
@@ -44,6 +46,7 @@ final class StockHistory
             ProcessReturnRequest::RESTOCK_EVENT => 'Retur masuk stok',
             'allocation_override_restore' => 'Pindah gudang: stok kembali',
             'allocation_override_debit' => 'Pindah gudang: stok dipakai',
+            SaveBundle::OWN_STOCK_CLEARED_EVENT => 'Stok sendiri dikosongkan: jadi paket',
             default => null,
         };
 
@@ -60,7 +63,25 @@ final class StockHistory
         return $event !== '' ? $event : '-';
     }
 
+    /**
+     * A component's row also says which bundle it was sold in (App\Stock\StockMovements).
+     */
     public static function note(InventoryHistory $row): ?string
+    {
+        $note = self::ownNote($row);
+
+        if ($row->getAttribute('bundle_id') === null) {
+            return $note;
+        }
+
+        $bundle = $row->getRelationValue('bundle');
+        $sku = $bundle instanceof Model ? trim((string) ($bundle->getAttribute('sku') ?: $bundle->getAttribute('name'))) : '';
+        $sold = $sku !== '' ? 'Isi paket '.$sku : 'Isi paket yang sudah dihapus';
+
+        return $note !== null ? $note.' ('.lcfirst($sold).')' : $sold;
+    }
+
+    private static function ownNote(InventoryHistory $row): ?string
     {
         $description = trim((string) $row->description);
         $order = $row->reference instanceof Order ? 'Pesanan '.$row->reference->number : null;
@@ -81,11 +102,17 @@ final class StockHistory
     }
 
     /**
-     * Stock moves by its own sign: "+3" in, "-1" out.
+     * Stock moves by its own sign: "+3" in, "-1" out. A bundle's row moves
+     * none of its own stock: it shows the bundles moved, its components' rows
+     * the units they gave.
      */
     public static function movement(InventoryHistory $row): string
     {
-        return $row->quantity > 0 ? '+'.$row->quantity : (string) $row->quantity;
+        $bundles = $row->getAttribute('bundle_id') === null ? $row->getAttribute('bundle_units') : null;
+        $quantity = $bundles !== null ? (int) $bundles : (int) $row->quantity;
+        $movement = $quantity > 0 ? '+'.$quantity : (string) $quantity;
+
+        return $bundles !== null ? $movement.' paket' : $movement;
     }
 
     /**

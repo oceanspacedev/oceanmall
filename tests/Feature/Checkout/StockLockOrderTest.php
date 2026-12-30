@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Checkout;
 
+use App\Actions\Product\SaveBundle;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
@@ -37,6 +38,7 @@ use Tests\TestCase;
  *
  * Before, the order locked by table name: sh_product_variants before
  * sh_products, the reverse of a staff move of a product and then a variant.
+ * A bundle's components are held in the same pass (App\Stock).
  */
 final class StockLockOrderTest extends TestCase
 {
@@ -110,6 +112,41 @@ final class StockLockOrderTest extends TestCase
         $this->assertLessThan($reserve, $variants, 'Both are held before the first reservation.');
         $this->assertSame([$lamp->id], array_map(intval(...), $statements[$products][1]));
         $this->assertSame([$black->id], array_map(intval(...), $statements[$variants][1]));
+    }
+
+    /**
+     * A bundle's stock is its components': their rows come with it, in the
+     * same one pass (products by id, then variants by id), before Shopper
+     * reserves the bundle and takes their stock.
+     */
+    public function test_an_order_holds_a_bundles_components_with_it_in_one_pass(): void
+    {
+        $lamp = $this->stockedProduct();
+        $bundle = Product::factory()->standard()->create(['published_at' => now()->subDay(), 'weight_value' => 0.5, 'weight_unit' => 'kg']);
+        Price::query()->create(['priceable_type' => $bundle->getMorphClass(), 'priceable_id' => $bundle->id, 'amount' => 90000, 'currency_id' => $this->currency->id]);
+        $bulb = $this->stockedProduct();
+        $phone = $this->stockedProduct();
+        $cable = ProductVariant::query()->create(['product_id' => $phone->id, 'name' => 'Kabel', 'sku' => 'PH-CBL', 'weight_value' => 0.1, 'weight_unit' => 'kg']);
+        $cable->mutateStock($this->inventory->id, 10);
+        resolve(SaveBundle::class)->handle($bundle, [
+            ['type' => $cable->getMorphClass(), 'id' => $cable->id, 'quantity' => 2],
+            ['type' => $bulb->getMorphClass(), 'id' => $bulb->id, 'quantity' => 1],
+        ]);
+
+        $statements = $this->placeOrderOf([['product_id' => $bundle->id], ['product_id' => $lamp->id]]);
+
+        $products = $this->lockOf($statements, shopper_table('products'));
+        $variants = $this->lockOf($statements, shopper_table('product_variants'));
+        $reserve = $this->firstReservation($statements);
+
+        $this->assertIsInt($products, 'The order held its products in one statement.');
+        $this->assertIsInt($variants, 'The order held the bundle\'s variant in one statement.');
+        $this->assertSame([$lamp->id, $bundle->id, $bulb->id], array_map(intval(...), $statements[$products][1]), 'The bundle\'s product component is held with the products, lowest id first.');
+        $this->assertSame([$cable->id], array_map(intval(...), $statements[$variants][1]));
+        $this->assertLessThan($variants, $products);
+        $this->assertLessThan($reserve, $variants, 'Every row is held before the first reservation.');
+        $this->assertSame(8, $cable->fresh()->stock, 'The bundle took two cables.');
+        $this->assertSame(9, $bulb->fresh()->stock);
     }
 
     /**

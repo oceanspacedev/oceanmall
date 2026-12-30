@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Cpanel;
 
 use App\Actions\Product\BundleCsv;
+use App\Actions\Product\ImportBundles;
 use App\Actions\Product\SaveBundle;
 use App\Livewire\Shopper\Pages\BundleIndex;
 use App\Models\BundleComponent;
@@ -19,6 +20,7 @@ use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Shopper\Core\Enum\ProductType;
 use Shopper\Core\Models\Inventory;
+use Shopper\Core\Models\InventoryHistory;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
@@ -231,6 +233,31 @@ final class BundleImportTest extends TestCase
         $this->assertSame("'62", BundleCsv::value("'62"), 'An apostrophe staff typed before a digit stays.');
     }
 
+    /**
+     * Linking clears a SKU's own units only where a warehouse holds some: a
+     * warehouse below zero keeps what orders owe it. The summary lists and
+     * adds up exactly what the import clears.
+     */
+    public function test_the_summary_adds_up_only_the_own_units_the_import_clears(): void
+    {
+        $second = Inventory::factory()->create(['is_default' => false]);
+        $counted = $this->product('Paket A', 'PKT-A');
+        $owed = $this->product('Paket B', 'PKT-B');
+        $part = $this->product('Charger 20W', 'CHG-20');
+        $counted->mutateStock($this->inventory->id, 5);
+        $counted->decreaseStock($second->id, 2);
+        $owed->decreaseStock($this->inventory->id, 5);
+        $csv = "sku_bundle,sku_isi,jumlah\nPKT-A,CHG-20,1\nPKT-B,CHG-20,1\n";
+
+        $check = resolve(ImportBundles::class)->check($csv);
+
+        $this->assertSame([['sku' => 'PKT-A', 'name' => 'Paket A', 'units' => 5]], $check->cleared);
+        $this->assertSame(5, $check->clearedUnits());
+        $this->assertTrue(resolve(ImportBundles::class)->apply($csv, $check->fingerprint, $this->admin->id)->applied);
+        $this->assertSame([0, -2], [$this->ownIn($counted, $this->inventory), $this->ownIn($counted, $second)]);
+        $this->assertSame(-5, $this->ownIn($owed, $this->inventory));
+    }
+
     public function test_staff_who_only_see_products_export_but_cannot_import(): void
     {
         Permission::query()->firstOrCreate(['name' => 'access_dashboard', 'guard_name' => 'web']);
@@ -268,6 +295,16 @@ final class BundleImportTest extends TestCase
     private function product(string $name, string $sku): Product
     {
         return Product::factory()->create(['name' => $name, 'sku' => $sku, 'type' => ProductType::Standard]);
+    }
+
+    /** The SKU's own ledger in the warehouse, whatever it is linked to. */
+    private function ownIn(Model $sku, Inventory $warehouse): int
+    {
+        return (int) InventoryHistory::query()
+            ->where('stockable_type', $sku->getMorphClass())
+            ->where('stockable_id', $sku->getKey())
+            ->where('inventory_id', $warehouse->id)
+            ->sum('quantity');
     }
 
     /** @return list<array{0: string, 1: int, 2: int}> */

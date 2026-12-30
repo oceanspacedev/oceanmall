@@ -61,6 +61,35 @@ final class SaveBundleTest extends TestCase
     }
 
     /**
+     * A SKU sold on backorder is linked while an order holds two units it
+     * does not have (-2). Only stock above zero is cleared: the -2 stays,
+     * hidden while the SKU is a bundle, and the order's cancel brings it
+     * back to 0. Plain again, the SKU sells nothing that never existed.
+     */
+    public function test_a_sku_linked_below_zero_keeps_what_it_owes_until_the_order_gives_it_back(): void
+    {
+        ProductVariant::query()->whereKey($this->bundle->id)->update(['allow_backorder' => true]);
+        $order = $this->ordered([[$this->bundle, 2]]);
+        $this->stockIn($this->bundle, $this->bandung, 3);
+        $this->assertSame([-2, 3], $this->own($this->bundle));
+
+        $this->linkBundle();
+
+        $this->assertSame([-2, 0], $this->own($this->bundle), 'Bandung is cleared, Cirebon still owes the order its units.');
+        $this->assertEqualsCanonicalizing(
+            [[$this->bandung->id, -3]],
+            InventoryHistory::query()->where('event', SaveBundle::OWN_STOCK_CLEARED_EVENT)->get()->map(static fn (InventoryHistory $row): array => [(int) $row->inventory_id, (int) $row->quantity])->all(),
+        );
+
+        $this->postJson("/api/v1/orders/{$order->number}/cancel")->assertOk();
+        resolve(SaveBundle::class)->handle($this->bundle, []);
+        ProductVariant::query()->whereKey($this->bundle->id)->update(['allow_backorder' => false]);
+
+        $this->assertSame([0, 0], $this->own($this->bundle));
+        $this->assertSame(0, $this->bundle->fresh()->stock);
+    }
+
+    /**
      * @return array<string, array{0: Closure(self): array{0: Product|ProductVariant, 1: list<array{type: string, id: int, quantity: int}>}, 1: string}>
      */
     public static function refusals(): array

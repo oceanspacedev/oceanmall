@@ -8,8 +8,9 @@ use App\Models\BundleComponent;
 use App\Models\Price;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Stock\StockLevels;
+use App\Stock\StockRecipe;
 use Illuminate\Database\Eloquent\Builder;
-use Shopper\Core\Models\InventoryHistory;
 
 /**
  * The SKUs staff link on the Bundle page: a variant, or a product without
@@ -117,8 +118,8 @@ final class BundleSkus
     }
 
     /**
-     * The SKU's own ledger: what it holds as a plain SKU, and what becoming
-     * a bundle clears.
+     * What saving the SKU as a bundle clears of its own ledger: its units in
+     * each warehouse above zero (SaveBundle).
      */
     public static function ownStock(Product|ProductVariant $sku): int
     {
@@ -127,24 +128,21 @@ final class BundleSkus
 
     /**
      * @param  list<int>  $ids
-     * @return array<int, int> id => own stock, ids without stock left out
+     * @return array<int, int> id => own units a save as a bundle clears, ids with none left out
      */
     public static function ownStocks(string $type, array $ids): array
     {
-        if ($ids === []) {
-            return [];
+        $cleared = [];
+
+        foreach (StockLevels::sums(array_map(static fn (int $id): string => StockRecipe::key($type, $id), array_values(array_unique($ids)))) as $key => $warehouses) {
+            $units = array_sum(array_filter($warehouses, static fn (int $units): bool => $units > 0));
+
+            if ($units > 0) {
+                $cleared[StockRecipe::split($key)[1]] = $units;
+            }
         }
 
-        return InventoryHistory::query()
-            ->toBase()
-            ->selectRaw('stockable_id, sum(quantity) as aggregate')
-            ->where('stockable_type', $type)
-            ->whereIn('stockable_id', array_values(array_unique($ids)))
-            ->groupBy('stockable_id')
-            ->pluck('aggregate', 'stockable_id')
-            ->mapWithKeys(static fn (mixed $sum, int|string $id): array => [(int) $id => (int) $sum])
-            ->filter()
-            ->all();
+        return $cleared;
     }
 
     /**

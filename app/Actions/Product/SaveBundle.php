@@ -254,15 +254,18 @@ final class SaveBundle
 
     /**
      * A bundle sells only its components' stock: what it held of its own
-     * goes, one row per warehouse that brings it to 0. Staff count it again
-     * and enter it if the SKU becomes plain later.
+     * goes, one row per warehouse above zero that brings it to 0. Staff count
+     * it again and enter it if the SKU becomes plain later. A warehouse below
+     * zero (orders sold on backorder hold units it never had) keeps what it
+     * owes, hidden while the SKU is a bundle: those orders' cancels bring it
+     * back to 0, and no unit is made up that never existed.
      */
     private static function clearOwnStock(Product|ProductVariant $sku, ?int $userId): void
     {
         $own = StockLevels::sums([StockRecipe::key($sku->getMorphClass(), (int) $sku->getKey())]);
 
         foreach (reset($own) ?: [] as $inventoryId => $units) {
-            if ($units === 0) {
+            if ($units <= 0) {
                 continue;
             }
 

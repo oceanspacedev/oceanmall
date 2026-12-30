@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Carbon;
 use Shopper\Core\Models\InventoryHistory;
+use Shopper\Core\Models\ProductVariant;
 
 /**
  * Stock as it stands, read without a lock, for any number of SKUs in a fixed
@@ -18,7 +19,8 @@ use Shopper\Core\Models\InventoryHistory;
  * components there make up; its total is the sum of those per warehouse,
  * never what the components' totals would make up (a case in one warehouse
  * and its glass in another make no bundle). A component that no longer
- * exists (variants are deleted, products trashed) counts 0.
+ * exists (variants are deleted, products trashed, with their variants)
+ * counts 0.
  *
  * Inside a transaction, read only stock whose product and variant rows the
  * transaction holds (StockLock): the read then sees every committed movement
@@ -135,10 +137,11 @@ final class StockLevels
     }
 
     /**
-     * The units that exist: a product not trashed, a variant not deleted.
+     * The units that exist: a product not trashed, a variant not deleted
+     * whose product is not trashed (staff cannot open it to count its stock).
      *
      * @param  list<string>  $units  "type:id"
-     * @param  bool  $trashed  Whether a trashed product counts (staff may restore it)
+     * @param  bool  $trashed  Whether a trashed product, and a variant of one, counts (staff may restore it)
      * @return array<string, true>
      */
     public static function existing(array $units, bool $trashed = false): array
@@ -166,6 +169,8 @@ final class StockLevels
 
             if ($trashed) {
                 $query->withoutGlobalScope(SoftDeletingScope::class);
+            } elseif ($model instanceof ProductVariant) {
+                $query->whereHas('product');
             }
 
             foreach ($query->whereKey(array_values($ids))->pluck($model->getKeyName()) as $id) {

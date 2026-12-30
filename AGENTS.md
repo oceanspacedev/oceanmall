@@ -480,7 +480,8 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   reads the components again once held (one deleted while it waited is refused like one deleted before),
   refuses a bundle in a bundle either way, and books the SKU's own stock out per warehouse with event
   `bundle_own_stock_cleared`). Its stock is, per warehouse, the lowest `intdiv(component stock, quantity)`, added up
-  over warehouses (one warehouse never lends to another; a deleted component counts 0). Read stock only through the
+  over warehouses (one warehouse never lends to another; a deleted component counts 0, and so does a variant whose
+  product is trashed, which `SaveBundle` refuses as a component like a deleted one). Read stock only through the
   model (`HasBundleStock` on Product and ProductVariant: `getStock()`, `stockInventory()`, `loadCurrentStock()`) or
   `App\Stock\StockLevels` / `StockPool` (several SKUs, one recipe query plus one sums query per batch), never with a
   `SUM(quantity)` of a SKU's own history rows. An order's movement of a bundle (`createStockMutation()` with the order as
@@ -494,8 +495,8 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   (`StockRecipes::forOrder()` / `ofOrder()`; only a SKU the order has no item of moves with today's recipe) and what
   orders show (`BundleContents::ofOrders()`), never the stock rows (Shopper deletes a deleted SKU's rows) nor today's
   links: cancel, return restock and staff moves move what the order took, also after the recipe changed, the SKU went
-  back to plain or a SKU was deleted. A component deleted for good gets no row; a trashed product does (staff may
-  restore it); a staff move of a bundle whose component is gone is refused like a deleted SKU's. The account order
+  back to plain or a SKU was deleted. A component deleted for good gets no row; a trashed product, or a variant of
+  one, does (staff may restore it); a staff move of a bundle whose component is gone is refused like a deleted SKU's. The account order
   pages hide the column (buyers read `bundle_items`). `HasBundleStock::clearStock()` keeps a deleted SKU's bundle rows
   (quantity 0), so its returns and finance still count. A SKU's own units, returned / restocked / sold counts and
   finance included, are its rows with `bundle_id` null summed as `StockMovements::OWN_UNITS` (`coalesce(bundle_units,

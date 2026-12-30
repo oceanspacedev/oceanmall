@@ -16,7 +16,8 @@ use Shopper\Core\Models\Order;
  * also once the bundle SKU is deleted (HasBundleStock::clearStock() keeps
  * such rows); each component's row moves the component's stock and names the
  * bundle it moved for. A component deleted for good gets no row: it has no
- * stock left to move. A trashed product does: staff may restore it.
+ * stock left to move. A trashed product, or a variant of one, does: staff
+ * may restore it.
  *
  * "What the order moved of SKU K itself" is K's rows without a bundle_id,
  * summing coalesce(bundle_units, quantity) (OWN_UNITS).

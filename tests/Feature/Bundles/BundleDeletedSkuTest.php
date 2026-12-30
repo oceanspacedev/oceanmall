@@ -6,10 +6,12 @@ namespace Tests\Feature\Bundles;
 
 use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Actions\Product\SaveBundle;
+use App\Models\BundleComponent;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Stock\BundleContents;
+use App\Stock\BundleRefused;
 use App\Support\FinanceReportService;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -20,6 +22,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Enum\ProductType;
 use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
 use Spatie\Permission\Models\Role;
@@ -221,6 +224,41 @@ final class BundleDeletedSkuTest extends TestCase
 
         $this->expectExceptionMessage(__('Barang retur ini melebihi yang diterima pelanggan: tinggal :units unit yang bisa dikembalikan ke stok.', ['units' => 0]));
         $restock($this->bandung->id);
+    }
+
+    public function test_a_component_whose_listing_is_trashed_counts_as_deleted_until_restored(): void
+    {
+        $glasses = Product::factory()->create(['name' => 'Tempered Glass', 'type' => ProductType::Variant]);
+        $this->glass->update(['product_id' => $glasses->id]);
+        $this->stockIn($this->case, $this->cirebon, 5);
+        $this->stockIn($this->glass, $this->cirebon, 5);
+        $this->linkBundle();
+        $order = $this->ordered([[$this->bundle, 1]]);
+        $links = BundleComponent::query()->orderBy('id')->get(['component_type', 'component_id', 'quantity'])->toArray();
+
+        // Shopper keeps the stock of a trashed listing's variants.
+        $glasses->delete();
+
+        $this->assertSame([4, 0], $this->own($this->glass));
+        $this->assertSame(0, $this->bundle->fresh()->stock, 'Staff can no longer open the glass to count it.');
+
+        $refusal = null;
+
+        try {
+            resolve(SaveBundle::class)->handle($this->bundle, [['type' => 'variant', 'id' => $this->glass->id, 'quantity' => 2]]);
+        } catch (BundleRefused $e) {
+            $refusal = $e->getMessage();
+        }
+
+        $this->assertSame('Ada barang isi paket yang sudah dihapus. Muat ulang halaman.', $refusal);
+        $this->assertSame($links, BundleComponent::query()->orderBy('id')->get(['component_type', 'component_id', 'quantity'])->toArray(), 'Nothing was stored.');
+
+        $this->postJson("/api/v1/orders/{$order->number}/cancel")->assertOk();
+
+        $this->assertSame([5, 0], $this->own($this->glass), 'The glass the order took is back.');
+        $this->assertSame([5, 0], $this->own($this->case));
+        $glasses->restore();
+        $this->assertSame(5, $this->bundle->fresh()->stock);
     }
 
     /**

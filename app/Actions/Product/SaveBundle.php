@@ -154,7 +154,8 @@ final class SaveBundle
             $found[StockRecipe::key('product', (int) $product->id)] = $product;
         }
 
-        foreach (ProductVariant::query()->withoutEagerLoads()->whereKey($ids['variant'])->get() as $variant) {
+        // A variant whose product is trashed counts as deleted, as in its stock (StockLevels::existing()).
+        foreach (ProductVariant::query()->withoutEagerLoads()->whereHas('product')->whereKey($ids['variant'])->get() as $variant) {
             $found[StockRecipe::key('variant', (int) $variant->id)] = $variant;
         }
 

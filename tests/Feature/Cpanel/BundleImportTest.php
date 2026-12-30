@@ -313,6 +313,27 @@ final class BundleImportTest extends TestCase
         $this->assertSame(0, BundleComponent::query()->count());
     }
 
+    /** A product sold through its variants is no SKU of its own: the variant that carries the same SKU is meant. */
+    public function test_a_listing_that_carries_its_variants_sku_is_no_second_holder(): void
+    {
+        $listing = Product::factory()->create(['name' => 'Kaos', 'sku' => 'KAOS-H', 'type' => ProductType::Variant]);
+        $black = ProductVariant::query()->create(['product_id' => $listing->id, 'name' => 'Hitam', 'sku' => 'KAOS-H']);
+        $charger = $this->product('Charger 20W', 'CHG-20');
+        $shirt = Product::factory()->create(['name' => 'Kemeja', 'sku' => 'KMJ', 'type' => ProductType::Variant]);
+        ProductVariant::query()->create(['product_id' => $shirt->id, 'name' => 'Putih', 'sku' => 'KMJ-P']);
+        $csv = "sku_bundle,sku_isi,jumlah\nKAOS-H,CHG-20,1\n";
+
+        $check = resolve(ImportBundles::class)->check($csv);
+
+        $this->assertSame([], $check->errors);
+        $this->assertTrue(resolve(ImportBundles::class)->apply($csv, $check->fingerprint, $this->admin->id)->applied);
+        $this->assertSame([['product', $charger->id, 1]], $this->contentsOf($black));
+        $this->assertSame(
+            [['rows' => [2], 'message' => 'SKU "KMJ" milik produk yang punya varian. Pakai SKU variannya.']],
+            resolve(ImportBundles::class)->check("sku_bundle,sku_isi,jumlah\nKMJ,CHG-20,1\n")->errors,
+        );
+    }
+
     public function test_staff_who_only_see_products_export_but_cannot_import(): void
     {
         Permission::query()->firstOrCreate(['name' => 'access_dashboard', 'guard_name' => 'web']);

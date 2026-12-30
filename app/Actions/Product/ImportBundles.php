@@ -328,6 +328,12 @@ final class ImportBundles
         $models = $found[$sku] ?? [];
         $label = $column === 'sku_bundle' ? 'SKU bundle' : 'SKU isi';
 
+        // A product sold through its variants is no SKU of its own: when it
+        // carries the SKU of a variant, the variant is meant.
+        if (array_filter($models, static fn (Model $model): bool => $model instanceof ProductVariant) !== []) {
+            $models = array_values(array_filter($models, static fn (Model $model): bool => ! ($model instanceof Product && $model->variants_count > 0)));
+        }
+
         if ($sku === '') {
             $fail($row, "{$column} kosong.");
         } elseif ($models === []) {

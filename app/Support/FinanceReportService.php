@@ -7,6 +7,7 @@ namespace App\Support;
 use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Models\OrderShipment;
 use App\Shipping\ShipmentMetadata;
+use App\Stock\StockMovements;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -353,11 +354,16 @@ final class FinanceReportService
             }
         }
 
+        // Each SKU by its own rows (a bundle's count its bundles): the units a
+        // bundle took of its components are the bundle's, not theirs.
+        $units = StockMovements::OWN_UNITS;
+
         foreach (array_chunk(array_keys($sold), 1000) as $ids) {
             InventoryHistory::query()
-                ->selectRaw('reference_id, stockable_type, stockable_id, SUM(quantity) as quantity, SUM(CASE WHEN event = ? THEN quantity ELSE 0 END) as returned', [ProcessReturnRequest::RESTOCK_EVENT])
+                ->selectRaw("reference_id, stockable_type, stockable_id, SUM({$units}) as quantity, SUM(CASE WHEN event = ? THEN {$units} ELSE 0 END) as returned", [ProcessReturnRequest::RESTOCK_EVENT])
                 ->where('reference_type', (new Order)->getMorphClass())
                 ->whereIn('reference_id', $ids)
+                ->whereNull('bundle_id')
                 ->groupBy('reference_id', 'stockable_type', 'stockable_id')
                 ->toBase()
                 ->get()

@@ -157,6 +157,25 @@ final class BundleDeletedSkuTest extends TestCase
         $this->assertSame($item->id, $order->items()->sole()->id);
     }
 
+    public function test_a_staff_move_after_the_only_component_was_deleted_is_refused(): void
+    {
+        $this->stockIn($this->privacy, $this->bandung, 9);
+        $order = $this->orderOfABundleWhoseGlassIsDeleted(withCase: false, bandung: true);
+        resolve(SaveBundle::class)->handle($this->bundle, [['type' => 'variant', 'id' => $this->privacy->id, 'quantity' => 1]]);
+        $rows = InventoryHistory::query()->count();
+        $refusal = null;
+
+        try {
+            $this->staffMove()->handle($order, [$this->move($order, $this->bundle->id, 1)], User::factory()->create());
+        } catch (ValidationException $e) {
+            $refusal = $e->errors();
+        }
+
+        $this->assertSame(['purchasable' => [__('Unable to find the allocated product.')]], $refusal, 'The order never held a privacy glass to move.');
+        $this->assertSame($rows, InventoryHistory::query()->count(), 'Nothing was written.');
+        $this->assertSame([9, 9], $this->own($this->privacy));
+    }
+
     public function test_a_restock_after_the_only_component_was_deleted_gives_back_only_what_the_order_took(): void
     {
         $order = $this->delivered($this->orderOfABundleWhoseGlassIsDeleted(withCase: false));

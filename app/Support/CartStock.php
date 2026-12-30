@@ -19,6 +19,10 @@ use Shopper\Cart\Models\CartLine;
 final class CartStock
 {
     /**
+     * Lines share stock units: two lines of one product, a bundle and its
+     * component sold on its own. They take from the stock in the plan's order
+     * (StockPool::servingOrder(): bundles first), on every database.
+     *
      * @return array<int, int> Line id => units left (0 when sold out), only for lines that ask for more
      */
     public static function shortages(Cart $cart): array
@@ -36,10 +40,7 @@ final class CartStock
         $stock = StockPool::load($recipes);
         $shortages = [];
 
-        // Lines share stock units: two lines of one product, a bundle and its
-        // component sold on its own. The line added first is served first, as
-        // in the plan (SuggestAllocation), on every database.
-        foreach ($lines->sortBy('id') as $line) {
+        foreach (StockPool::servingOrder($lines, $recipes) as $line) {
             $recipe = $recipes[StockRecipe::key($line->purchasable->getMorphClass(), (int) $line->purchasable->getKey())];
             $left = max(0, $stock->total($recipe));
 

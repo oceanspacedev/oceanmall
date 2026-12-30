@@ -26,6 +26,9 @@ use App\Shipping\ParcelQuote;
 use App\Shipping\PickedRateStatus;
 use App\Shipping\ShippingCapabilities;
 use App\Stock\BundleChanged;
+use App\Stock\StockPool;
+use App\Stock\StockRecipe;
+use App\Stock\StockRecipes;
 use App\Support\CartGone;
 use App\Support\CartLock;
 use App\Support\CartPricing;
@@ -229,7 +232,7 @@ final class CreateOrder
                     $this->holdStockRows($cart);
 
                     $context = resolve(CheckoutAllocationContext::class);
-                    $context->set($allocationPlan);
+                    $context->set($allocationPlan, $this->servingOrder($cart));
 
                     try {
                         $order = resolve(CreateOrderFromCartAction::class)->execute($cart);
@@ -1048,6 +1051,21 @@ final class CreateOrder
         StockLock::hold($cart->loadMissing('lines.purchasable')->lines
             ->map(static fn (CartLine $line): mixed => $line->purchasable)
             ->filter(static fn (mixed $purchasable): bool => $purchasable instanceof Model && $purchasable instanceof Stockable && $purchasable->tracksInventory()));
+    }
+
+    /**
+     * The cart's SKUs in the order the plan served them
+     * (StockPool::servingOrder()), read under the rows holdStockRows() holds.
+     *
+     * @return list<string> "type:id"
+     */
+    private function servingOrder(Cart $cart): array
+    {
+        $lines = $cart->loadMissing('lines.purchasable')->lines->filter(static fn (CartLine $line): bool => $line->purchasable instanceof Model);
+
+        return StockPool::servingOrder($lines, StockRecipes::forModels($lines->pluck('purchasable')))
+            ->map(static fn (CartLine $line): string => StockRecipe::key($line->purchasable->getMorphClass(), (int) $line->purchasable->getKey()))
+            ->all();
     }
 
     /**

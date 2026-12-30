@@ -1,0 +1,185 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Bundles;
+
+use App\Models\ProductVariant;
+use App\Stock\StockRecipes;
+use Closure;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Assert;
+use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Shopper\Core\Models\InventoryHistory;
+use Shopper\Core\Models\Order;
+use Tests\TestCase;
+
+/**
+ * A cart with a bundle and one of its components sold on its own. A plain
+ * SKU may ship from any warehouse, a bundle's units all from one: the plan
+ * and the cart's stock check serve the bundle first, so the answer never
+ * depends on which line the buyer added first.
+ */
+final class BundleCartLineOrderTest extends TestCase
+{
+    use BundleStore;
+    use RefreshDatabase;
+
+    /**
+     * @return array<string, array{0: Closure(self): void, 1: list<array{0: string, 1: int}>}>
+     */
+    public static function cartsThatFit(): array
+    {
+        $bundleInCirebon = static function (self $test): void {
+            $test->stockIn($test->case, $test->cirebon, 1);
+            $test->stockIn($test->glass, $test->cirebon, 1);
+            $test->stockIn($test->glass, $test->bandung, 2);
+            $test->linkBundle();
+        };
+        $bundleInBandung = static function (self $test): void {
+            $test->stockIn($test->glass, $test->cirebon, 1);
+            $test->stockIn($test->case, $test->bandung, 1);
+            $test->stockIn($test->glass, $test->bandung, 2);
+            $test->linkBundle(glasses: 2);
+        };
+        $twoBundlesInCirebon = static function (self $test): void {
+            $test->stockIn($test->case, $test->cirebon, 2);
+            $test->stockIn($test->glass, $test->cirebon, 2);
+            $test->stockIn($test->glass, $test->bandung, 5);
+            $test->linkBundle();
+        };
+        $caseInBandung = static function (self $test): void {
+            $test->stockIn($test->case, $test->cirebon, 1);
+            $test->stockIn($test->glass, $test->cirebon, 1);
+            $test->stockIn($test->case, $test->bandung, 1);
+            $test->linkBundle();
+        };
+
+        return [
+            'bundle in Cirebon, glass first' => [$bundleInCirebon, [['glass', 1], ['bundle', 1]]],
+            'bundle in Cirebon, bundle first' => [$bundleInCirebon, [['bundle', 1], ['glass', 1]]],
+            'bundle in Bandung, glass first' => [$bundleInBandung, [['glass', 1], ['bundle', 1]]],
+            'bundle in Bandung, bundle first' => [$bundleInBandung, [['bundle', 1], ['glass', 1]]],
+            'two bundles in Cirebon, a glass in Bandung, glass first' => [$twoBundlesInCirebon, [['glass', 1], ['bundle', 2]]],
+            'bundle in Cirebon, a case in Bandung, case first' => [$caseInBandung, [['case', 1], ['bundle', 1]]],
+        ];
+    }
+
+    /**
+     * @param  Closure(self): void  $stock
+     * @param  list<array{0: string, 1: int}>  $lines
+     */
+    #[DataProvider('cartsThatFit')]
+    public function test_a_cart_that_fits_is_ordered_whatever_line_was_added_first(Closure $stock, array $lines): void
+    {
+        $this->withoutVite();
+        $stock($this);
+        $buyer = $this->buyer();
+        $this->add($lines);
+
+        $this->assertSame(array_fill(0, count($lines), null), $this->stockLeft(), 'The app shows no shortage.');
+        $this->actingAs($buyer, 'web')->get(route('shop.cart'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('shortages', []));
+        Sanctum::actingAs($buyer);
+        $this->pickCourier()->assertOk();
+        $this->placeOrder()->assertCreated();
+
+        $taken = [];
+
+        foreach ($lines as [$sku, $quantity]) {
+            foreach (StockRecipes::of($this->{$sku})->take($quantity) as $unit => $units) {
+                $taken[$unit] = ($taken[$unit] ?? 0) + $units;
+            }
+        }
+
+        foreach ([$this->case, $this->glass] as $unit) {
+            $own = $this->own($unit);
+            $this->assertGreaterThanOrEqual(0, min($own), 'No warehouse went below zero.');
+            $this->assertSame((int) $unit->fresh()->stock, array_sum($own));
+            $this->assertSame($taken['variant:'.$unit->id] ?? 0, $this->stockedIn($unit) - array_sum($own), 'The order took exactly what it sold.');
+        }
+    }
+
+    public function test_a_real_shortage_still_names_its_line(): void
+    {
+        $this->stockIn($this->case, $this->cirebon, 1);
+        $this->stockIn($this->glass, $this->cirebon, 1);
+        $this->stockIn($this->glass, $this->bandung, 1);
+        $this->linkBundle();
+        $this->buyer();
+        $this->add([['glass', 2], ['bundle', 1]]);
+
+        $this->assertSame([1, null], $this->stockLeft(), 'One glass is left beside the bundle.');
+        $this->pickCourier()->assertStatus(422);
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    /**
+     * @return array<string, array{0: list<array{0: string, 1: int}>}>
+     */
+    public static function bothLineOrders(): array
+    {
+        return [
+            'bundle first' => [[['bundle', 1], ['glass', 1]]],
+            'glass first' => [[['glass', 1], ['bundle', 1]]],
+        ];
+    }
+
+    /**
+     * A plain SKU sold without stock stays sellable next to a bundle that
+     * takes its units first.
+     *
+     * @param  list<array{0: string, 1: int}>  $lines
+     */
+    #[DataProvider('bothLineOrders')]
+    public function test_a_backorder_glass_next_to_the_bundle_is_never_short(array $lines): void
+    {
+        $this->stockIn($this->case, $this->cirebon, 1);
+        $this->stockIn($this->glass, $this->cirebon, 1);
+        $this->linkBundle();
+        ProductVariant::query()->whereKey($this->glass->id)->update(['allow_backorder' => true]);
+        $this->buyer();
+        $this->add($lines);
+
+        $this->assertSame([null, null], $this->stockLeft());
+        $this->pickCourier()->assertOk();
+        $this->placeOrder()->assertCreated();
+        $this->assertSame([0, 0], $this->own($this->case));
+        $this->assertSame([-1, 0], $this->own($this->glass), 'One glass in the bundle, one sold below zero.');
+    }
+
+    /** @param  list<array{0: string, 1: int}>  $lines  "case", "glass" or "bundle", in the order the buyer adds them */
+    private function add(array $lines): void
+    {
+        foreach ($lines as [$sku, $quantity]) {
+            $this->postJson('/api/v1/cart/items', ['product_id' => $this->listing->id, 'variant_id' => $this->{$sku}->id, 'quantity' => $quantity])->assertOk();
+        }
+    }
+
+    /** @return list<int|null> stock_left of each line, in the order they were added */
+    private function stockLeft(): array
+    {
+        return collect($this->getJson('/api/v1/cart')->assertOk()->json('data.lines'))->sortBy('id')->pluck('stock_left')->values()->all();
+    }
+
+    private function pickCourier(): TestResponse
+    {
+        $this->postJson('/api/v1/checkout/shipping-address', [
+            'first_name' => 'Budi', 'last_name' => 'Santoso', 'street_address' => 'Jl. Merdeka 1',
+            'postal_code' => '45153', 'city' => 'Cirebon', 'state' => 'Jawa Barat', 'phone_number' => '081234567890',
+        ])->assertOk();
+
+        return $this->postJson('/api/v1/checkout/shipping-option', ['service_code' => (string) $this->courier->id]);
+    }
+
+    /** Units staff counted in, over both warehouses. */
+    private function stockedIn(ProductVariant $sku): int
+    {
+        return (int) InventoryHistory::query()
+            ->where('stockable_type', $sku->getMorphClass())
+            ->where('stockable_id', $sku->id)
+            ->whereNull('reference_type')
+            ->sum('quantity');
+    }
+}

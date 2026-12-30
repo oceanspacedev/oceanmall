@@ -498,7 +498,13 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   pages hide the column (buyers read `bundle_items`). `HasBundleStock::clearStock()` keeps a deleted SKU's bundle rows
   (quantity 0), so its returns and finance still count. A SKU's own units, returned / restocked / sold counts and
   finance included, are its rows with `bundle_id` null summed as `StockMovements::OWN_UNITS` (`coalesce(bundle_units,
-  quantity)`): a glass sold inside a bundle is not a glass sold. `StockLock::hold($rows, $order)` takes the
+  quantity)`): a glass sold inside a bundle is not a glass sold. A cart's lines take from the stock in
+  `StockPool::servingOrder()` (bundle lines first, then plain lines, each by line id: a bundle's units ship from one
+  warehouse, a plain SKU's from any) in the plan (`SuggestAllocation`, which still lists its lines in cart order) and
+  the cart check (`CartStock`); Shopper reserves in the order the database returns the lines, so
+  `AllocationPlanStockAllocator` adds back what a line sold without stock that the plan served later reserved
+  (`CheckoutAllocationContext::lentAfter()`). Exact with at most one bundle among lines sharing a component; several
+  such bundles over nearly empty warehouses may be refused, never oversold. `StockLock::hold($rows, $order)` takes the
   components' rows in the same ordered pass and reads the recipes again once held: a recipe changed meanwhile throws
   `App\Stock\BundleChanged` (422 at place order, a `stock` error on a staff move) (`tests/Feature/Bundles/*`,
   `StockLockOrderTest`, race replay `BundleLastGlassPostgresTest`).

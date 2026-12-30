@@ -39,6 +39,13 @@ final readonly class AllocationPlanStockAllocator implements StockAllocator
      * (CheckoutAllocationContext counts it), so the plan is reserved once,
      * not once per line.
      *
+     * Shopper takes the lines in the order the database returns them; the
+     * plan served bundles first (StockPool::servingOrder()). A line sold
+     * without stock that Shopper reserved earlier but the plan served later
+     * does not count against this one: its units are added back here, so a
+     * backorder glass reserved before the bundle that holds the last glass
+     * goes below zero instead of leaving the bundle short.
+     *
      * @return array<int, StockAllocation>
      */
     public function allocate(Stockable $product, int $quantity): array
@@ -51,6 +58,7 @@ final readonly class AllocationPlanStockAllocator implements StockAllocator
 
         $morphClass = $product->getMorphClass();
         $productId = (int) $product->getKey();
+        $sku = StockRecipe::key($morphClass, $productId);
 
         $backorder = (bool) $product->getAttribute('allow_backorder');
         $planned = false;
@@ -73,7 +81,7 @@ final readonly class AllocationPlanStockAllocator implements StockAllocator
                 }
 
                 $inventoryId = $shipmentDraft->inventory_id;
-                $available = $product->stockInventory($inventoryId) - ($taken[$inventoryId] ?? 0);
+                $available = $this->stockFor($product, $sku, $inventoryId) - ($taken[$inventoryId] ?? 0);
                 $allocatable = $backorder
                     ? min($left, $wanted)
                     : min($left, $wanted, max(0, $available));
@@ -83,6 +91,10 @@ final readonly class AllocationPlanStockAllocator implements StockAllocator
                     $taken[$inventoryId] = ($taken[$inventoryId] ?? 0) + $allocatable;
                     $this->context->take($shipmentIndex, $lineIndex, $allocatable);
                     $wanted -= $allocatable;
+
+                    if ($backorder) {
+                        $this->context->lend($inventoryId, $sku, $allocatable);
+                    }
                 }
             }
         }
@@ -95,5 +107,28 @@ final readonly class AllocationPlanStockAllocator implements StockAllocator
         }
 
         return $this->fallback->allocate($product, $quantity);
+    }
+
+    /**
+     * The SKU's stock in the warehouse as the plan saw it when it served the
+     * SKU: what lines sold without stock that it served later have reserved
+     * since is added back.
+     */
+    private function stockFor(Model&Stockable $product, string $sku, int $inventoryId): int
+    {
+        $lent = $this->context->lentAfter($sku, $inventoryId);
+
+        if ($lent === []) {
+            return $product->stockInventory($inventoryId);
+        }
+
+        $recipes = StockRecipes::forKeys([$sku, ...array_keys($lent)]);
+        $stock = StockPool::load([$sku => $recipes[$sku]], [$inventoryId]);
+
+        foreach ($lent as $other => $units) {
+            $stock->give($recipes[$other], $inventoryId, $units);
+        }
+
+        return $stock->in($recipes[$sku], $inventoryId);
     }
 }

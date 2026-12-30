@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Stock;
 
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
+use Shopper\Cart\Models\CartLine;
 
 /**
  * Stock per warehouse and stock unit, that lines of one cart or one staff
@@ -13,6 +16,38 @@ use DateTimeInterface;
  */
 final class StockPool
 {
+    /**
+     * The order a cart's lines take from the pool in, the same for the plan
+     * (SuggestAllocation) and the cart's stock check (CartStock): bundle
+     * lines first, then plain lines, each group by line id. A plain SKU's
+     * units may come from any warehouse, a bundle's must all be in one, so a
+     * bundle served first takes the warehouse that can make it and a plain
+     * line takes what is left anywhere. With at most one bundle among the
+     * lines that share a component, this finds a fit whenever one exists, in
+     * whatever order the lines were added. Not solved: several bundles that
+     * share a component over several nearly empty warehouses may be refused
+     * although a fit exists (each takes the warehouse that gives it the
+     * most); they are never oversold. A cart without a bundle keeps its line
+     * order.
+     *
+     * @template TLine of CartLine
+     *
+     * @param  Collection<int, TLine>  $lines  With their purchasable
+     * @param  array<string, StockRecipe>  $recipes  "type:id" => recipe (StockRecipes)
+     * @return Collection<int, TLine>
+     */
+    public static function servingOrder(Collection $lines, array $recipes): Collection
+    {
+        $rank = static function (CartLine $line) use ($recipes): array {
+            $sku = $line->purchasable;
+            $recipe = $sku instanceof Model ? $recipes[StockRecipe::key($sku->getMorphClass(), (int) $sku->getKey())] ?? null : null;
+
+            return [$recipe?->bundle === true ? 0 : 1, (int) $line->getKey()];
+        };
+
+        return $lines->sort(static fn (CartLine $a, CartLine $b): int => $rank($a) <=> $rank($b))->values();
+    }
+
     /**
      * @param  array<string, array<int, int>>  $stock  "type:id" of each unit => warehouse id => units
      */

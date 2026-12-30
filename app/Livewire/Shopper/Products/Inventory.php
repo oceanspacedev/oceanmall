@@ -6,6 +6,8 @@ namespace App\Livewire\Shopper\Products;
 
 use App\Livewire\Shopper\Forms\StockQuantity;
 use App\Livewire\Shopper\SchemaFields;
+use App\Stock\BundleContents;
+use App\Stock\BundleItem;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -16,7 +18,9 @@ use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Computed;
 use Mckenziearts\Icons\Untitledui\Enums\Untitledui;
 use Shopper\Core\Models\InventoryHistory;
 
@@ -33,9 +37,23 @@ class Inventory extends \Shopper\Livewire\Components\Products\Form\Inventory
         return $schema;
     }
 
+    /**
+     * What the product consists of when it is a bundle: its stock follows
+     * that, so the form has no stock to change.
+     *
+     * @return list<BundleItem>
+     */
+    #[Computed]
+    public function bundleItems(): array
+    {
+        return BundleContents::now($this->product->getMorphClass(), [(int) $this->product->id])[(int) $this->product->id] ?? [];
+    }
+
     public function table(Table $table): Table
     {
         return $table
+            ->heading(fn (): ?string => $this->bundleItems === [] ? null : 'Stok mengikuti isi bundle')
+            ->description(fn (): ?Htmlable => $this->bundleItems === [] ? null : BundleStockNote::render($this->product, $this->bundleItems))
             ->query(
                 InventoryHistory::with(['stockable', ...StockHistory::RELATIONS])
                     ->where('stockable_id', $this->product->id)
@@ -73,6 +91,7 @@ class Inventory extends \Shopper\Livewire\Components\Products\Form\Inventory
             ->headerActions([
                 Action::make('stock')
                     ->authorize('edit_products')
+                    ->visible(fn (): bool => $this->bundleItems === [])
                     ->label(__('shopper::forms.label.add_stock'))
                     ->icon(Untitledui::Package)
                     ->color('gray')

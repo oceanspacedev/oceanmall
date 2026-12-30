@@ -475,6 +475,26 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   returns counted) and restock cap a product at those units less what was already returned / restocked,
   and an explicit warehouse is capped at what IT shipped and has not had back. An order whose parcels
   list no lines (legacy) falls back to the ordered quantity (`ReturnableQuantityTest`).
+- **A bundle SKU has no stock of its own: it sells what its components make up** (`bundle_components`,
+  written only by `App\Actions\Product\SaveBundle`, which holds the SKU and every component through `StockLock`,
+  refuses a bundle in a bundle either way, and books the SKU's own stock out per warehouse with event
+  `bundle_own_stock_cleared`). Its stock is, per warehouse, the lowest `intdiv(component stock, quantity)`, added up
+  over warehouses (one warehouse never lends to another; a deleted component counts 0). Read stock only through the
+  model (`HasBundleStock` on Product and ProductVariant: `getStock()`, `stockInventory()`, `loadCurrentStock()`) or
+  `App\Stock\StockLevels` / `StockPool` (several SKUs, one recipe query plus one sums query per batch), never with a
+  `SUM(quantity)` of a SKU's own history rows. An order's movement of a bundle (`createStockMutation()` with the order as
+  reference, so Shopper's reserver, `ReleaseOrderShipmentStock` and staff moves alike) writes a bundle row (quantity 0,
+  `bundle_units` ±N) and a component row per component (quantity ±N×q, `bundle_units` ±N, `bundle_type` / `bundle_id`
+  naming the bundle); any other mutation of a bundle throws a LogicException (a bundle's stock is never typed in). What
+  an order took is read from those rows, never from today's recipe (`StockRecipes::forOrder()` / `ofOrder()`; an order
+  placed before the SKU became a bundle has plain rows and gives back the SKU's own units): cancel, return restock and
+  staff moves give back what it took, also after the recipe changed, the SKU went back to plain or was deleted
+  (`StockMovements::bundle()` writes for a deleted bundle). A SKU's own units, returned / restocked / sold counts and
+  finance included, are its rows with `bundle_id` null summed as `StockMovements::OWN_UNITS` (`coalesce(bundle_units,
+  quantity)`): a glass sold inside a bundle is not a glass sold. `StockLock::hold($rows, $order)` takes the
+  components' rows in the same ordered pass and reads the recipes again once held: a recipe changed meanwhile throws
+  `App\Stock\BundleChanged` (422 at place order, a `stock` error on a staff move) (`tests/Feature/Bundles/*`,
+  `StockLockOrderTest`, race replay `BundleLastGlassPostgresTest`).
 - **Order money rules added by the QA fixes.** `orders:expire-unpaid` also cancels (a day after
   creation) unpaid orders with NO payment transaction whose method belongs to an expiring driver;
   `PaymentMethodCatalog::amountOutOfRange()` is checked by web and API before an order exists;

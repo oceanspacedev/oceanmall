@@ -21,6 +21,7 @@ import {
   type ProductReview,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { pickedBundleLines } from '@/lib/bundle-helpers';
 import { useCart } from '@/lib/cart';
 import { buyNowBody, buyNowRefusalReloadsCart } from '@/lib/checkout-helpers';
 import { WEB_URL } from '@/lib/config';
@@ -324,6 +325,7 @@ export default function ProductScreen() {
     : Math.max(1, Math.min(MAX_LINE_QUANTITY, stock ?? MAX_LINE_QUANTITY));
   const atMaxQty = !soldOut && !allowBackorder && qty >= maxQty;
   const reviews = product.reviews;
+  const bundleLines = pickedBundleLines(product, variantId);
 
   function pickOptionValue(attrId: number, valueId: number) {
     const next = { ...selectedOptions, [attrId]: valueId };
@@ -606,6 +608,19 @@ export default function ProductScreen() {
                     </Pressable>
                   );
                 })}
+              </View>
+            </Section>
+          ) : null}
+
+          {/* What the picked bundle SKU consists of */}
+          {bundleLines.length > 0 ? (
+            <Section title="Isi paket">
+              <View className="gap-1.5">
+                {bundleLines.map((line, index) => (
+                  <Text key={`${line}-${index}`} className="text-sm text-foreground">
+                    {line}
+                  </Text>
+                ))}
               </View>
             </Section>
           ) : null}

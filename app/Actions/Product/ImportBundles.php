@@ -24,7 +24,10 @@ use Throwable;
  *
  * check() reads the file and tries every bundle it changes in a transaction
  * it rolls back, so staff see every error and what the file changes before
- * they confirm; apply() stores it while the store still is as check() read.
+ * they confirm; apply() stores it while the store still is as check() read,
+ * compared again once every row it touches is held. The file is judged by
+ * the store it leaves: the bundles it changes lose their links first, then
+ * each is saved, so a SKU taken out of one bundle may become one itself.
  */
 final class ImportBundles
 {
@@ -32,14 +35,13 @@ final class ImportBundles
     {
         $plan = $this->plan($csv);
 
-        if ($plan instanceof BundleImport) {
-            return $plan;
-        }
-
-        return $this->result($plan, $this->save($plan['bundles'], null, commit: false), applied: false);
+        return $plan instanceof BundleImport ? $plan : $this->save($plan, null, commit: false);
     }
 
-    /** Stores nothing when the file or the store changed since check() gave $fingerprint. */
+    /**
+     * Stores nothing when the file or the store changed since check() gave
+     * $fingerprint: the result is then the summary as the store is now.
+     */
     public function apply(string $csv, string $fingerprint, ?int $userId): BundleImport
     {
         $plan = $this->plan($csv);
@@ -48,9 +50,7 @@ final class ImportBundles
             return $plan instanceof BundleImport ? $plan : $this->result($plan, [], applied: false);
         }
 
-        $refusals = $this->save($plan['bundles'], $userId, commit: true);
-
-        return $this->result($plan, $refusals, applied: $refusals === []);
+        return $this->save($plan, $userId, commit: true);
     }
 
     /**
@@ -145,22 +145,28 @@ final class ImportBundles
                 'quantity' => (int) $row->quantity,
             ])->all());
 
+        foreach ($bundles as $key => $bundle) {
+            $before = self::sorted($current->get($key, []));
+            $bundles[$key]['current'] = $before;
+            $bundles[$key]['status'] = match (true) {
+                $before === [] => 'new',
+                $before === self::sorted($bundle['components']) => 'unchanged',
+                default => 'changed',
+            };
+        }
+
+        // Every save clears the SKU's own units above zero (SaveBundle), a
+        // bundle's too: an order placed before it was linked and cancelled
+        // after gave its units back to the SKU itself.
         $own = collect($bundles)
-            ->reject(static fn (array $bundle, string $key): bool => $current->has($key))
+            ->reject(static fn (array $bundle): bool => $bundle['status'] === 'unchanged')
             ->groupBy(static fn (array $bundle): string => $bundle['sku']->getMorphClass())
             ->flatMap(static fn (Collection $ofType, string $type): array => collect(BundleSkus::ownStocks($type, $ofType->map(static fn (array $bundle): int => (int) $bundle['sku']->getKey())->values()->all()))
                 ->mapWithKeys(static fn (int $units, int $id): array => [$type.':'.$id => $units])
                 ->all());
 
         foreach ($bundles as $key => $bundle) {
-            $before = self::sorted($current->get($key, []));
-            $bundles[$key]['current'] = $before;
             $bundles[$key]['own'] = (int) $own->get($key, 0);
-            $bundles[$key]['status'] = match (true) {
-                $before === [] => 'new',
-                $before === self::sorted($bundle['components']) => 'unchanged',
-                default => 'changed',
-            };
         }
 
         ksort($bundles);
@@ -178,17 +184,20 @@ final class ImportBundles
     /**
      * Saves the bundles the file changes in one transaction, after holding
      * every stock row they touch in one go (StockLock's order), so each
-     * SaveBundle finds its rows held already.
+     * SaveBundle finds its rows held already. Once held, the store is read
+     * again: when it is not what the plan read (an order took own units, a
+     * bundle changed), nothing is stored and the result is the summary as
+     * the store is now. Then the bundles lose their links, so each save
+     * judges the store as the file leaves it, and each is saved.
      *
-     * @param  array<string, array{sku: Product|ProductVariant, rows: list<int>, components: list<array{type: string, id: int, quantity: int}>, current: list<array{type: string, id: int, quantity: int}>, status: string}>  $bundles
-     * @return list<array{rows: list<int>, message: string}> What SaveBundle refused; nothing is stored then
+     * @param  array{bundles: array<string, array{sku: Product|ProductVariant, label: string, rows: list<int>, components: list<array{type: string, id: int, quantity: int}>, current: list<array{type: string, id: int, quantity: int}>, status: string, own: int}>, fingerprint: string}  $plan
      */
-    private function save(array $bundles, ?int $userId, bool $commit): array
+    private function save(array $plan, ?int $userId, bool $commit): BundleImport
     {
-        $bundles = array_filter($bundles, static fn (array $bundle): bool => $bundle['status'] !== 'unchanged');
+        $bundles = array_filter($plan['bundles'], static fn (array $bundle): bool => $bundle['status'] !== 'unchanged');
 
         if ($bundles === []) {
-            return [];
+            return $this->result($plan, [], applied: $commit);
         }
 
         $refusals = [];
@@ -196,6 +205,15 @@ final class ImportBundles
 
         try {
             StockLock::hold($this->stockRows($bundles));
+            $held = $this->compare($plan['bundles']);
+
+            if ($held['fingerprint'] !== $plan['fingerprint']) {
+                DB::rollBack();
+
+                return $this->result($held, [], applied: false);
+            }
+
+            $this->unlink($bundles);
 
             foreach ($bundles as $bundle) {
                 try {
@@ -205,23 +223,36 @@ final class ImportBundles
                 }
             }
         } catch (BundleChanged) {
-            // Another save changed one of these bundles while the rows were waited for.
+            // A bundle changed while its rows were waited for.
             DB::rollBack();
 
-            return [['rows' => [], 'message' => 'Isi salah satu bundle baru saja diubah orang lain. Impor berkasnya lagi.']];
+            return $this->result($this->compare($plan['bundles']), [], applied: false);
         } catch (Throwable $e) {
             DB::rollBack();
 
             throw $e;
         }
 
-        if ($commit && $refusals === []) {
-            DB::commit();
-        } else {
-            DB::rollBack();
-        }
+        $applied = $commit && $refusals === [];
+        $applied ? DB::commit() : DB::rollBack();
 
-        return $refusals;
+        return $this->result($plan, $refusals, applied: $applied);
+    }
+
+    /**
+     * Drops the links of the bundles the file changes, inside save()'s
+     * transaction once their rows are held.
+     *
+     * @param  array<string, array{sku: Product|ProductVariant}>  $bundles
+     */
+    private function unlink(array $bundles): void
+    {
+        foreach (collect($bundles)->groupBy(static fn (array $bundle): string => $bundle['sku']->getMorphClass()) as $type => $ofType) {
+            BundleComponent::query()
+                ->where('bundle_type', $type)
+                ->whereIn('bundle_id', $ofType->map(static fn (array $bundle): int => (int) $bundle['sku']->getKey())->all())
+                ->delete();
+        }
     }
 
     /**
@@ -326,7 +357,7 @@ final class ImportBundles
             changed: $count('changed'),
             unchanged: $count('unchanged'),
             cleared: collect($plan['bundles'])
-                ->filter(static fn (array $bundle): bool => $bundle['status'] === 'new' && $bundle['own'] !== 0)
+                ->filter(static fn (array $bundle): bool => $bundle['status'] !== 'unchanged' && $bundle['own'] > 0)
                 ->map(static fn (array $bundle): array => ['sku' => $bundle['sku']->sku, 'name' => BundleSkus::name($bundle['sku']), 'units' => $bundle['own']])
                 ->values()
                 ->all(),

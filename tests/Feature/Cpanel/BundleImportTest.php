@@ -279,6 +279,40 @@ final class BundleImportTest extends TestCase
             ->assertSee('Tidak ada yang berubah');
     }
 
+    /**
+     * The file is judged by the store it leaves: SET-19 comes out of SET-30
+     * and becomes a bundle itself, which is valid once both are saved,
+     * whichever of them is saved first.
+     */
+    public function test_a_file_that_takes_a_sku_out_of_a_bundle_and_makes_it_one_is_imported(): void
+    {
+        [, $case, $glass] = $this->iphoneSet();
+        $set = ProductVariant::query()->create(['product_id' => $case->product_id, 'name' => 'Bundle Case', 'sku' => 'SET-30']);
+        resolve(SaveBundle::class)->handle($set, [['type' => 'variant', 'id' => $case->id, 'quantity' => 1]]);
+        $csv = "sku_bundle,sku_isi,jumlah\nSET-30,SET-20,1\nSET-19,SET-20,1\n";
+
+        $check = resolve(ImportBundles::class)->check($csv);
+
+        $this->assertSame([], $check->errors);
+        $this->assertTrue(resolve(ImportBundles::class)->apply($csv, $check->fingerprint, $this->admin->id)->applied);
+        $this->assertSame([['variant', $glass->id, 1]], $this->contentsOf($set));
+        $this->assertSame([['variant', $glass->id, 1]], $this->contentsOf($case));
+    }
+
+    public function test_a_file_that_nests_bundles_is_refused_whatever_its_order(): void
+    {
+        [$set, $case, $glass] = $this->iphoneSet();
+
+        foreach (["SET-10,SET-19,1\nSET-19,SET-20,1\n", "SET-19,SET-20,1\nSET-10,SET-19,1\n"] as $rows) {
+            $check = resolve(ImportBundles::class)->check("sku_bundle,sku_isi,jumlah\n".$rows);
+
+            $this->assertTrue($check->failed(), $rows);
+            $this->assertStringContainsString('SKU SET-19 sudah menjadi', implode(' ', array_column($check->errors, 'message')), $rows);
+        }
+
+        $this->assertSame(0, BundleComponent::query()->count());
+    }
+
     public function test_staff_who_only_see_products_export_but_cannot_import(): void
     {
         Permission::query()->firstOrCreate(['name' => 'access_dashboard', 'guard_name' => 'web']);

@@ -19,6 +19,7 @@ use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShipmentTimeline;
 use App\Shipping\ShippingCapabilities;
+use App\Support\BuyerBundleItems;
 use App\Support\CarrierLogos;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\OrderPaymentType;
@@ -139,7 +140,9 @@ final class OrderController extends Controller
             Product::class => ['media'],
         ]);
         $presenter = resolve(CustomerCatalogPresenter::class);
+        $bundles = BuyerBundleItems::ofOrder($order);
         foreach ($order->items as $item) {
+            $item->setAttribute('bundle_items', $bundles[(int) $item->id] ?? null);
             $thumb = $presenter->purchasableThumbnail($item->product);
             if (! is_string($thumb) || $thumb === '') {
                 $thumb = $item->product?->images[0]['url'] ?? $item->product?->product?->images[0]['url'] ?? null;

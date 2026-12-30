@@ -11,6 +11,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Support\BuyerBundleItems;
 use App\Support\CatalogCache;
 use App\Support\CatalogPage;
 use App\Support\StorefrontSeo;
@@ -157,8 +158,15 @@ final class ProductController extends Controller
             );
         }
 
+        $item = $product->toArray();
+        $bundles = BuyerBundleItems::ofProduct($product);
+        $item['bundle_items'] = $bundles['product'];
+        foreach ($item['variants'] as $index => $variant) {
+            $item['variants'][$index]['bundle_items'] = $bundles['variants'][$variant['id']] ?? null;
+        }
+
         return [
-            'product' => $product->toArray(),
+            'product' => $item,
             'variantOptions' => $product->variants->isNotEmpty() && $product->canUseVariants()
                 ? resolve(BuildVariantOptions::class)->structure($product)
                 : null,

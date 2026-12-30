@@ -13,6 +13,7 @@ use App\Models\Category;
 use App\Models\Collection;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Support\BuyerBundleItems;
 use App\Support\CatalogCache;
 use App\Support\CatalogFilter;
 use App\Support\CustomerCatalogPresenter;
@@ -203,7 +204,9 @@ final class CatalogController extends Controller
             ProductVariant::loadCurrentStock($product->variants); // @phpstan-ignore argument.type
         }
 
-        $payload['variants'] = $product->variants->map(static function ($variant) use ($product): array {
+        $bundles = BuyerBundleItems::ofProduct($product);
+        $payload['bundle_items'] = $bundles['product'];
+        $payload['variants'] = $product->variants->map(static function ($variant) use ($product, $bundles): array {
             return [
                 'id' => $variant->id,
                 'sku' => $variant->sku,
@@ -212,6 +215,7 @@ final class CatalogController extends Controller
                 'compare_price' => $variant->prices->first()?->compare_amount,
                 'stock' => self::availableStock($variant),
                 'allow_backorder' => (bool) ($variant->allow_backorder ?? $product->allow_backorder),
+                'bundle_items' => $bundles['variants'][$variant->id] ?? null,
                 // The variant's own photo (null = none); the app swaps the gallery to it on pick.
                 // Not `->thumbnail`: that falls back to the cpanel placeholder image.
                 'thumbnail' => $variant->getFirstMedia(

@@ -234,7 +234,7 @@ final class CreateOrder
                     AllocationPlanStockAllocator::check($allocationPlan, $cart->lines, $recipes);
 
                     $context = resolve(CheckoutAllocationContext::class);
-                    $context->set($allocationPlan);
+                    $context->set($allocationPlan, $recipes);
 
                     try {
                         $order = resolve(CreateOrderFromCartAction::class)->execute($cart);

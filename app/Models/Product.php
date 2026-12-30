@@ -11,6 +11,7 @@ use App\Support\SoldOut;
 use App\Traits\HasProductPricing;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute as LaravelAttribute;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Price;
@@ -76,6 +77,20 @@ final class Product extends Model
                 }
             }
         }
+    }
+
+    /**
+     * Shopper adds the variants' stock up when the accessor is made, and
+     * Eloquent makes every accessor of the class once, on the first
+     * product it serializes: a page of cards read each variant's stock (a
+     * bundle's recipe query among it) for a figure no page shows. Ours
+     * adds up only when it is read.
+     */
+    protected function variantsStock(): LaravelAttribute
+    {
+        return LaravelAttribute::get(fn (): int => (int) $this->variants->sum(
+            static fn (ProductVariant $variant): int => (int) $variant->stock,
+        ));
     }
 
     /** @param  Builder<self>  $query */

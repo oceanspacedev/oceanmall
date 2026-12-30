@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Stock;
 
 use App\Models\BundleComponent;
+use App\Support\CheckoutAllocationContext;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -96,7 +97,7 @@ trait HasBundleStock
 
     public function getStock(string|DateTimeInterface|null $date = null): int
     {
-        $recipe = StockRecipes::of($this);
+        $recipe = $this->recipeNow();
 
         if (! $recipe->bundle) {
             return parent::getStock($date);
@@ -112,7 +113,7 @@ trait HasBundleStock
      */
     public function stockInventory(int $inventoryId, ?string $date = null): int
     {
-        $recipe = StockRecipes::of($this);
+        $recipe = $this->recipeNow();
 
         if (! $recipe->bundle) {
             return parent::stockInventory($inventoryId, $date);
@@ -136,13 +137,25 @@ trait HasBundleStock
         ?Model $reference = null,
     ): InventoryHistory {
         $recipe = $reference instanceof Order
-            ? StockRecipes::ofOrder($reference, $this->getMorphClass(), (int) $this->getKey())
-            : StockRecipes::of($this);
+            ? resolve(CheckoutAllocationContext::class)->recipeOfOrder((int) $reference->getKey(), $this->stockKey())
+                ?? StockRecipes::ofOrder($reference, $this->getMorphClass(), (int) $this->getKey())
+            : $this->recipeNow();
 
         if (! $recipe->bundle) {
             return parent::createStockMutation($quantity, $inventoryId, $oldQuantity, $event, $description, $userId, $reference);
         }
 
         return StockMovements::bundle($recipe, $quantity, $inventoryId, $oldQuantity, $event, $description, $userId, $reference);
+    }
+
+    /** The SKU's recipe now: as the order being written holds it (CheckoutAllocationContext), else as linked. */
+    private function recipeNow(): StockRecipe
+    {
+        return resolve(CheckoutAllocationContext::class)->recipe($this->stockKey()) ?? StockRecipes::of($this);
+    }
+
+    private function stockKey(): string
+    {
+        return StockRecipe::key($this->getMorphClass(), (int) $this->getKey());
     }
 }

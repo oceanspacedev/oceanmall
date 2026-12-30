@@ -7,6 +7,7 @@ namespace App\Stock;
 use App\Models\BundleComponent;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Support\CheckoutAllocationContext;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection;
 use Shopper\Core\Models\OrderItem;
@@ -101,6 +102,8 @@ final class BundleContents
      * names it already. Shopper creates the item inside the order's
      * transaction, which holds the SKU and its components (StockLock), right
      * before it reserves the item's stock: the item and its stock rows agree.
+     * The contents come from the held recipes (CheckoutAllocationContext),
+     * read once for the whole order.
      */
     public static function stamp(OrderItem $item): void
     {
@@ -118,7 +121,11 @@ final class BundleContents
         }
 
         $id = (int) $item->getAttribute('product_id');
-        $items = self::now(Relation::getMorphAlias((string) $item->getAttribute('product_type')), [$id])[$id] ?? null;
+        $type = Relation::getMorphAlias((string) $item->getAttribute('product_type'));
+        $context = resolve(CheckoutAllocationContext::class);
+        $items = $context->writes((int) $item->getAttribute('order_id'), StockRecipe::key($type, $id))
+            ? $context->contents(StockRecipe::key($type, $id))
+            : self::now($type, [$id])[$id] ?? null;
 
         $item->setAttribute(self::COLUMN, $items === null ? null : self::column($items));
     }

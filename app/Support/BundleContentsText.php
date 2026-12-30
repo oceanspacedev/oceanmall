@@ -19,4 +19,16 @@ final class BundleContentsText
 
         return ($item->quantity * $units).' × '.$item->name.$sku;
     }
+
+    /**
+     * One line per component: real names run to 70 characters, and joined
+     * by commas they read as one paragraph.
+     *
+     * @param  list<BundleItem>  $items
+     * @return list<string>
+     */
+    public static function lines(array $items, int $units): array
+    {
+        return array_map(static fn (BundleItem $item): string => self::item($item, $units), $items);
+    }
 }

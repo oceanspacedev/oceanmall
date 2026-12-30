@@ -419,8 +419,9 @@ final class OrderDocumentPdf
 
     /**
      * @param  list<array<string, mixed>>  $shipments
+     * @param  array<int, list<string>>  $contents  order item id => what a bundle line holds, per component
      */
-    public static function packingSlip(Order $order, array $shipments = []): string
+    public static function packingSlip(Order $order, array $shipments = [], array $contents = []): string
     {
         $pdf = (new SimplePdfWriter)->addPage(SimplePdfWriter::A4_WIDTH, SimplePdfWriter::A4_HEIGHT);
         $left = 36.0;
@@ -455,6 +456,7 @@ final class OrderDocumentPdf
         $colSku = 120.0;
         $colQty = 60.0;
         $colCheck = $contentWidth - $colItem - $colSku - $colQty;
+        $contentIndent = 18.0;
 
         $drawHeader = static function (float $top) use ($pdf, $left, $right, $colItem, $colSku, $colQty): float {
             $pdf->rect($left, $top, $right - $left, 20.0, self::SURFACE_GRAY, self::BORDER_GRAY, 0.6);
@@ -474,8 +476,12 @@ final class OrderDocumentPdf
 
         foreach ($order->items as $item) {
             $nameLines = $pdf->wrapText((string) $item->name, $colItem - 10.0, 9.0);
+            $contentLines = [];
+            foreach ($contents[$item->id] ?? [] as $component) {
+                array_push($contentLines, ...$pdf->wrapText($component, $colItem - 10.0 - $contentIndent, 8.5));
+            }
             $skuLines = $pdf->wrapText((string) ($item->sku ?: '-'), $colSku - 8.0, 9.0);
-            $rowH = (max(count($nameLines), count($skuLines), 1) * 12.0) + 8.0;
+            $rowH = (max(count($nameLines), count($skuLines), 1) * 12.0) + (count($contentLines) * 11.0) + 8.0;
 
             if ($y + $rowH > SimplePdfWriter::A4_HEIGHT - 40.0) {
                 $pdf->addPage(SimplePdfWriter::A4_WIDTH, SimplePdfWriter::A4_HEIGHT);
@@ -486,6 +492,13 @@ final class OrderDocumentPdf
             $x = $left + 6.0;
             foreach ($nameLines as $i => $line) {
                 $pdf->text($x, $y + 4.5 + ($i * 12.0), $line, 9.0);
+            }
+            $contentTop = $y + 5.5 + (count($nameLines) * 12.0);
+            if ($contentLines !== []) {
+                $pdf->text($x, $contentTop, 'Isi:', 8.5);
+            }
+            foreach ($contentLines as $i => $line) {
+                $pdf->text($x + $contentIndent, $contentTop + ($i * 11.0), $line, 8.5);
             }
             $x += $colItem;
             foreach ($skuLines as $i => $line) {

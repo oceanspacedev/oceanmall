@@ -41,7 +41,19 @@
     <tbody>
         @foreach ($order->items as $item)
             <tr>
-                <td>{{ $item->name }}</td>
+                <td>
+                    {{ $item->name }}
+                    @isset ($contents[$item->id])
+                        <div style="display:flex; gap:4px; font-size:12px; margin-top:4px;">
+                            <span>Isi:</span>
+                            <div>
+                                @foreach ($contents[$item->id] as $component)
+                                    <div>{{ $component }}</div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endisset
+                </td>
                 <td>{{ $item->sku ?: '-' }}</td>
                 <td style="text-align:center; font-weight:bold;">{{ $item->quantity }}</td>
                 <td style="width:60px;">[  ]</td>

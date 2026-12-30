@@ -75,12 +75,13 @@ final class WarehouseDocsController extends Controller
 
         $order->loadMissing(['items', 'shippingAddress', 'customer']);
         $shipments = $presenter->shipments($order);
+        $contents = $this->contentsByItem($order);
 
         if ($request->boolean('download')) {
             $safeNumber = preg_replace('/[^A-Za-z0-9._-]+/', '-', trim((string) $order->number)) ?: (string) $order->id;
 
             return response(
-                OrderDocumentPdf::packingSlip($order, $shipments),
+                OrderDocumentPdf::packingSlip($order, $shipments, $contents),
                 200,
                 [
                     'Content-Type' => 'application/pdf',
@@ -92,7 +93,26 @@ final class WarehouseDocsController extends Controller
         return view('shopper.shipping.packing-slip', [
             'order' => $order,
             'shipments' => $shipments,
+            'contents' => $contents,
         ]);
+    }
+
+    /**
+     * What the packer puts in for each bundle line, as the order was sold:
+     * "2 × Case Clear (SET-19)" per component, times the line's units.
+     *
+     * @return array<int, list<string>> order item id => contents
+     */
+    private function contentsByItem(Order $order): array
+    {
+        $contents = BundleContents::ofOrders([$order->id])[$order->id] ?? [];
+
+        return $order->items
+            ->filter(static fn ($item): bool => isset($contents[$item->product_type.':'.$item->product_id]))
+            ->mapWithKeys(static fn ($item): array => [
+                $item->id => BundleContentsText::lines($contents[$item->product_type.':'.$item->product_id], (int) $item->quantity),
+            ])
+            ->all();
     }
 
     public function bulkLabels(Request $request, BulkShipmentLabels $bulkLabels): View|Response

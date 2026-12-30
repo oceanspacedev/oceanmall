@@ -343,7 +343,7 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
                 ->status(static fn (Get $get): string => str_starts_with((string) self::stockNote($chosen($get)), 'Stok sendiri') ? 'warning' : 'info'),
             Repeater::make('components')
                 ->label('Isi bundle')
-                ->helperText('1 sampai 10 SKU, masing-masing dengan jumlahnya dalam satu bundle.')
+                ->helperText(sprintf('1 sampai %d SKU, masing-masing dengan jumlahnya dalam satu bundle.', SaveBundle::MAX_COMPONENTS))
                 ->schema([
                     Select::make('sku')
                         ->label('SKU isi')
@@ -357,7 +357,7 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
                         ->label('Jumlah')
                         ->integer()
                         ->minValue(1)
-                        ->maxValue(99)
+                        ->maxValue(SaveBundle::MAX_QUANTITY)
                         ->default(1)
                         ->required()
                         ->live(onBlur: true),
@@ -367,7 +367,7 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
                     TableColumn::make('Jumlah')->markAsRequired()->width('8rem'),
                 ])
                 ->minItems(1)
-                ->maxItems(10)
+                ->maxItems(SaveBundle::MAX_COMPONENTS)
                 ->defaultItems(1)
                 ->reorderable(false)
                 ->addActionLabel('Tambah isi')

@@ -86,7 +86,7 @@
                                 {{ \App\Livewire\Shopper\Products\StockHistory::staff($history) ?? '-' }}
                             </x-shopper::tables.table-cell>
                             <x-shopper::tables.table-cell class="text-right">
-                                <x-filament::badge size="sm" :color="$history->quantity < 0 ? 'danger' : 'success'">
+                                <x-filament::badge size="sm" :color="str_starts_with(\App\Livewire\Shopper\Products\StockHistory::movement($history), '-') ? 'danger' : 'success'">
                                     {{ \App\Livewire\Shopper\Products\StockHistory::movement($history) }}
                                 </x-filament::badge>
                             </x-shopper::tables.table-cell>

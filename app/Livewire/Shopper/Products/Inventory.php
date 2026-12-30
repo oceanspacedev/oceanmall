@@ -80,11 +80,13 @@ class Inventory extends \Shopper\Livewire\Components\Products\Form\Inventory
                 TextColumn::make('quantity')
                     ->label(__('shopper::pages/products.inventory.movement'))
                     ->formatStateUsing(static fn (InventoryHistory $record): string => StockHistory::movement($record))
-                    ->color(static fn (InventoryHistory $record): string => $record->quantity < 0 ? 'danger' : 'success')
+                    ->color(static fn (InventoryHistory $record): string => str_starts_with(StockHistory::movement($record), '-') ? 'danger' : 'success')
                     ->alignRight()
                     ->summarize([
+                        // A bundle's own rows move no stock: their sum is 0, whatever it can sell.
                         Sum::make()
                             ->label(__('shopper::words.total'))
+                            ->visible(fn (): bool => $this->bundleItems === [])
                             ->numeric(),
                     ]),
             ])

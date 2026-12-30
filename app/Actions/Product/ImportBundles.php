@@ -8,6 +8,7 @@ use App\Livewire\Shopper\Bundles\BundleSkus;
 use App\Models\BundleComponent;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Stock\BundleChanged;
 use App\Stock\BundleRefused;
 use App\Support\StockLock;
 use Illuminate\Database\Eloquent\Model;
@@ -27,10 +28,6 @@ use Throwable;
  */
 final class ImportBundles
 {
-    private const int MAX_COMPONENTS = 10;
-
-    private const int MAX_QUANTITY = 99;
-
     public function check(string $csv): BundleImport
     {
         $plan = $this->plan($csv);
@@ -79,8 +76,8 @@ final class ImportBundles
             $component = $this->resolve($row['component'], 'sku_isi', $found, $number, $fail);
             $quantity = preg_match('/^\d{1,9}$/', $row['quantity']) === 1 ? (int) $row['quantity'] : 0;
 
-            if ($quantity < 1 || $quantity > self::MAX_QUANTITY) {
-                $fail($number, sprintf('jumlah harus bilangan bulat 1 sampai %d, bukan "%s".', self::MAX_QUANTITY, $row['quantity']));
+            if ($quantity < 1 || $quantity > SaveBundle::MAX_QUANTITY) {
+                $fail($number, sprintf('jumlah harus bilangan bulat 1 sampai %d, bukan "%s".', SaveBundle::MAX_QUANTITY, $row['quantity']));
             }
 
             if ($bundle === null) {
@@ -108,9 +105,9 @@ final class ImportBundles
         }
 
         foreach ($bundles as $bundle) {
-            if (count($bundle['seen']) > self::MAX_COMPONENTS) {
+            if (count($bundle['seen']) > SaveBundle::MAX_COMPONENTS) {
                 foreach ($bundle['rows'] as $number) {
-                    $fail($number, sprintf('Bundle "%s" punya %d isi; paling banyak %d.', $bundle['label'], count($bundle['seen']), self::MAX_COMPONENTS));
+                    $fail($number, sprintf('Bundle "%s" punya %d isi; paling banyak %d.', $bundle['label'], count($bundle['seen']), SaveBundle::MAX_COMPONENTS));
                 }
             }
         }
@@ -207,6 +204,11 @@ final class ImportBundles
                     $refusals[] = ['rows' => $bundle['rows'], 'message' => $refused->getMessage()];
                 }
             }
+        } catch (BundleChanged) {
+            // Another save changed one of these bundles while the rows were waited for.
+            DB::rollBack();
+
+            return [['rows' => [], 'message' => 'Isi salah satu bundle baru saja diubah orang lain. Impor berkasnya lagi.']];
         } catch (Throwable $e) {
             DB::rollBack();
 

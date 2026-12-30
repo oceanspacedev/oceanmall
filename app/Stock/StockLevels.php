@@ -7,6 +7,7 @@ namespace App\Stock;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Carbon;
 use Shopper\Core\Models\InventoryHistory;
 
@@ -137,9 +138,10 @@ final class StockLevels
      * The units that exist: a product not trashed, a variant not deleted.
      *
      * @param  list<string>  $units  "type:id"
+     * @param  bool  $trashed  Whether a trashed product counts (staff may restore it)
      * @return array<string, true>
      */
-    public static function existing(array $units): array
+    public static function existing(array $units, bool $trashed = false): array
     {
         $byType = [];
 
@@ -160,7 +162,13 @@ final class StockLevels
             /** @var Model $model */
             $model = new $class;
 
-            foreach ($model->newQuery()->withoutEagerLoads()->whereKey(array_values($ids))->pluck($model->getKeyName()) as $id) {
+            $query = $model->newQuery()->withoutEagerLoads();
+
+            if ($trashed) {
+                $query->withoutGlobalScope(SoftDeletingScope::class);
+            }
+
+            foreach ($query->whereKey(array_values($ids))->pluck($model->getKeyName()) as $id) {
                 $existing[StockRecipe::key($type, (int) $id)] = true;
             }
         }

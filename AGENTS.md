@@ -485,11 +485,18 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `SUM(quantity)` of a SKU's own history rows. An order's movement of a bundle (`createStockMutation()` with the order as
   reference, so Shopper's reserver, `ReleaseOrderShipmentStock` and staff moves alike) writes a bundle row (quantity 0,
   `bundle_units` ±N) and a component row per component (quantity ±N×q, `bundle_units` ±N, `bundle_type` / `bundle_id`
-  naming the bundle); any other mutation of a bundle throws a LogicException (a bundle's stock is never typed in). What
-  an order took is read from those rows, never from today's recipe (`StockRecipes::forOrder()` / `ofOrder()`; an order
-  placed before the SKU became a bundle has plain rows and gives back the SKU's own units): cancel, return restock and
-  staff moves give back what it took, also after the recipe changed, the SKU went back to plain or was deleted
-  (`StockMovements::bundle()` writes for a deleted bundle). A SKU's own units, returned / restocked / sold counts and
+  naming the bundle); any other mutation of a bundle throws a LogicException (a bundle's stock is never typed in).
+  **The order line says what it was made of:** `sh_order_items.bundle_contents` (JSON list of `App\Stock\BundleItem`:
+  type, id, name and SKU as sold, quantity; null = sold as the SKU itself) is written when the item is created
+  (`BundleContents::stamp()`, an `OrderItem::creating` listener; a value given is kept), inside the order transaction
+  that holds the SKU and its components, right before Shopper reserves its stock. It is the order's recipe
+  (`StockRecipes::forOrder()` / `ofOrder()`; only a SKU the order has no item of moves with today's recipe) and what
+  orders show (`BundleContents::ofOrders()`), never the stock rows (Shopper deletes a deleted SKU's rows) nor today's
+  links: cancel, return restock and staff moves move what the order took, also after the recipe changed, the SKU went
+  back to plain or a SKU was deleted. A component deleted for good gets no row; a trashed product does (staff may
+  restore it); a staff move of a bundle whose component is gone is refused like a deleted SKU's. The account order
+  pages hide the column (buyers read `bundle_items`). `HasBundleStock::clearStock()` keeps a deleted SKU's bundle rows
+  (quantity 0), so its returns and finance still count. A SKU's own units, returned / restocked / sold counts and
   finance included, are its rows with `bundle_id` null summed as `StockMovements::OWN_UNITS` (`coalesce(bundle_units,
   quantity)`): a glass sold inside a bundle is not a glass sold. `StockLock::hold($rows, $order)` takes the
   components' rows in the same ordered pass and reads the recipes again once held: a recipe changed meanwhile throws

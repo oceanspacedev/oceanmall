@@ -6,15 +6,15 @@ namespace App\Stock;
 
 use App\Models\BundleComponent;
 use Illuminate\Database\Eloquent\Model;
-use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderItem;
 
 /**
  * Reads recipes: the one place that knows which stock a SKU's sale takes.
- * Now: the components staff linked (bundle_components). For an order: the
- * components its stock rows took (StockMovements), whatever staff linked
- * since, so a cancel, return or staff move of an older order moves what that
- * order took.
+ * Now: the components staff linked (bundle_components). For an order: what
+ * its items say they were made of (BundleContents::COLUMN), whatever staff
+ * linked or deleted since, so a cancel, return or staff move of an older
+ * order moves what that order took.
  */
 final class StockRecipes
 {
@@ -94,72 +94,52 @@ final class StockRecipes
     }
 
     /**
-     * The recipe each SKU's stock moves with for this order: the components
-     * the order's rows took of it; the SKU itself when the order moved the
-     * SKU's own stock (it was sold before the SKU became a bundle, so no
-     * component was ever taken for it); else, for its first movement, the
-     * recipe now.
+     * The recipe each SKU's stock moves with for this order: what the order's
+     * item of the SKU says it was made of (BundleContents::COLUMN; none = the
+     * SKU itself, also when it became a bundle after the sale). Only a SKU
+     * the order has no item of moves with its recipe now.
      *
      * @param  iterable<string>  $keys  "type:id"
      * @return array<string, StockRecipe>
      */
     public static function forOrder(Order $order, iterable $keys): array
     {
-        $byType = [];
+        $keys = collect($keys)->unique()->values();
 
-        foreach ($keys as $key) {
-            [$type, $id] = StockRecipe::split($key);
-            $byType[$type][$id] = $id;
-        }
-
-        if ($byType === []) {
+        if ($keys->isEmpty()) {
             return [];
         }
 
-        $components = [];
-        $plain = [];
+        $sold = [];
 
-        InventoryHistory::query()
+        OrderItem::query()
             ->toBase()
-            ->where('reference_type', $order->getMorphClass())
-            ->where('reference_id', $order->getKey())
-            ->where(static function ($query) use ($byType): void {
-                foreach ($byType as $type => $ids) {
-                    $query->orWhere(static fn ($taken) => $taken->where('bundle_type', $type)->whereIn('bundle_id', array_values($ids)))
-                        ->orWhere(static fn ($own) => $own->where('stockable_type', $type)->whereIn('stockable_id', array_values($ids))->whereNull('bundle_id')->whereNull('bundle_units'));
-                }
-            })
+            ->where('order_id', $order->getKey())
             ->orderBy('id')
-            ->get(['stockable_type', 'stockable_id', 'quantity', 'bundle_type', 'bundle_id', 'bundle_units'])
-            ->each(static function (object $row) use (&$components, &$plain): void {
-                if ($row->bundle_id === null) {
-                    $plain[StockRecipe::key((string) $row->stockable_type, (int) $row->stockable_id)] = true;
+            ->get(['product_type', 'product_id', BundleContents::COLUMN])
+            ->each(static function (object $item) use (&$sold): void {
+                $components = [];
 
-                    return;
+                foreach (BundleContents::stored($item->{BundleContents::COLUMN}) ?? [] as $component) {
+                    $components[StockRecipe::key($component->type, $component->id)] = $component->quantity;
                 }
 
-                $units = abs((int) $row->bundle_units);
-
-                if ($units > 0) {
-                    $components[StockRecipe::key((string) $row->bundle_type, (int) $row->bundle_id)][StockRecipe::key((string) $row->stockable_type, (int) $row->stockable_id)] ??= intdiv(abs((int) $row->quantity), $units);
-                }
+                $sold[BundleContents::skuKey((string) $item->product_type, (int) $item->product_id)] ??= $components;
             });
 
         $recipes = [];
-        $firstMovement = [];
+        $notSold = [];
 
-        foreach ($byType as $type => $ids) {
-            foreach ($ids as $id) {
-                $key = StockRecipe::key($type, $id);
+        foreach ($keys as $key) {
+            [$type, $id] = StockRecipe::split($key);
 
-                match (true) {
-                    isset($components[$key]) => $recipes[$key] = StockRecipe::of($type, $id, $components[$key]),
-                    isset($plain[$key]) => $recipes[$key] = StockRecipe::plain($type, $id),
-                    default => $firstMovement[] = $key,
-                };
+            if (array_key_exists($key, $sold)) {
+                $recipes[$key] = StockRecipe::of($type, $id, $sold[$key]);
+            } else {
+                $notSold[] = $key;
             }
         }
 
-        return $recipes + self::forKeys($firstMovement);
+        return $recipes + self::forKeys($notSold);
     }
 }

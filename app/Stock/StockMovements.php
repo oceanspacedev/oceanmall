@@ -10,11 +10,13 @@ use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
 
 /**
- * Writes an order's movement of a bundle's stock. The bundle's row records the
- * bundles moved (bundle_units) and moves none of its own stock (quantity 0);
- * each component's row moves the component's stock and names the bundle it
- * moved for. The component rows are also the order's recipe
- * (StockRecipes::forOrder(), BundleContents::ofOrders()).
+ * Writes an order's movement of a bundle's stock, with the recipe the order
+ * sold it with (StockRecipes::forOrder()). The bundle's row records the
+ * bundles moved (bundle_units) and moves none of its own stock (quantity 0),
+ * also once the bundle SKU is deleted (HasBundleStock::clearStock() keeps
+ * such rows); each component's row moves the component's stock and names the
+ * bundle it moved for. A component deleted for good gets no row: it has no
+ * stock left to move. A trashed product does: staff may restore it.
  *
  * "What the order moved of SKU K itself" is K's rows without a bundle_id,
  * summing coalesce(bundle_units, quantity) (OWN_UNITS).
@@ -66,12 +68,17 @@ final class StockMovements
             'old_quantity' => $oldQuantity,
         ]);
 
-        // Nothing moved: no component row, so none reads as the order's recipe.
         if ($quantity === 0) {
             return $row;
         }
 
+        $stored = StockLevels::existing(array_keys($recipe->units), trashed: true);
+
         foreach ($recipe->take($quantity) as $unit => $units) {
+            if (! isset($stored[$unit])) {
+                continue;
+            }
+
             [$componentType, $componentId] = StockRecipe::split($unit);
 
             InventoryHistory::query()->create([

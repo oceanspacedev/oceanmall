@@ -5,14 +5,11 @@ declare(strict_types=1);
 namespace Tests\Feature\Bundles;
 
 use App\Actions\Cpanel\ProcessReturnRequest;
-use App\Models\OrderReturnRequest;
-use App\Models\OrderShipment;
 use App\Models\User;
 use App\Support\FinanceReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use RuntimeException;
 use Shopper\Core\Enum\OrderStatus;
-use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
@@ -101,14 +98,7 @@ final class BundleReturnTest extends TestCase
         $this->assertSame([18, 0], $this->own($this->case));
         $this->assertSame([7, 0], $this->own($this->glass));
 
-        OrderShipment::query()->where('order_id', $order->id)->update(['status' => 'delivered']);
-        Order::query()->whereKey($order->id)->update([
-            'status' => OrderStatus::Completed->value,
-            'payment_status' => PaymentStatus::Paid->value,
-            'shipping_status' => ShippingStatus::Delivered->value,
-        ]);
-
-        return $order->refresh();
+        return $this->delivered($order);
     }
 
     /** @return array{0: OrderItem, 1: OrderItem} the bundle's line, the glass's line */
@@ -117,20 +107,6 @@ final class BundleReturnTest extends TestCase
         $items = $order->items()->get()->keyBy('product_id');
 
         return [$items[$this->bundle->id], $items[$this->glass->id]];
-    }
-
-    /**
-     * @param  list<array{0: OrderItem, 1: int}>  $items
-     */
-    private function approvedReturn(Order $order, array $items): OrderReturnRequest
-    {
-        return OrderReturnRequest::query()->create([
-            'order_id' => $order->id,
-            'user_id' => $order->customer_id,
-            'status' => OrderReturnRequest::STATUS_APPROVED,
-            'reason' => 'damaged',
-            'items' => array_map(static fn (array $entry): array => ['order_item_id' => $entry[0]->id, 'qty' => $entry[1]], $items),
-        ]);
     }
 
     private function costOfGoods(Order $order): int

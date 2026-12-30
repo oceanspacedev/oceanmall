@@ -18,6 +18,7 @@ use App\Shipping\ShipmentFulfillment;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
 use App\Stock\BundleChanged;
+use App\Stock\StockLevels;
 use App\Stock\StockPool;
 use App\Stock\StockRecipe;
 use App\Stock\StockRecipes;
@@ -316,13 +317,22 @@ final class OverrideAllocation
      * destination goes below zero, also mid-way (cyclic moves like C->B then
      * B->A must not drive B negative). A bundle's units are the components
      * the order took for it, so a bundle and its component moved together
-     * take from the same units.
+     * take from the same units. A bundle the order sold with a component
+     * deleted since cannot move, as a deleted SKU cannot (purchasable()).
      *
      * @param  list<array{purchasable_type: string, purchasable_id: int, qty: int, from_inventory_id: int, to_inventory_id: int}>  $moves
      */
     private function ensureDestinationStock(Order $order, array $moves): void
     {
         $recipes = StockRecipes::forOrder($order, array_map(static fn (array $move): string => StockRecipe::key($move['purchasable_type'], $move['purchasable_id']), $moves));
+        $components = array_keys(array_merge(...array_map(static fn (StockRecipe $recipe): array => $recipe->bundle ? $recipe->units : [], array_values($recipes))));
+
+        if (count(StockLevels::existing($components)) < count($components)) {
+            throw ValidationException::withMessages([
+                'purchasable' => __('Unable to find the allocated product.'),
+            ]);
+        }
+
         $warehouses = array_values(array_unique([...array_column($moves, 'from_inventory_id'), ...array_column($moves, 'to_inventory_id')]));
         $stock = StockPool::load($recipes, $warehouses);
 

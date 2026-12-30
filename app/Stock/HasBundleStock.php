@@ -35,6 +35,33 @@ trait HasBundleStock
     }
 
     /**
+     * Shopper's clearStock() (a SKU deleted, or its stock entered anew),
+     * except that the SKU's bundle rows stay: they move no stock (quantity 0)
+     * and say what each order sold and got back of the SKU as a bundle
+     * (StockMovements::OWN_UNITS), which returns and the finance report read
+     * after the SKU is gone.
+     */
+    public function clearStock(
+        ?int $inventoryId = null,
+        ?int $newQuantity = null,
+        int $oldQuantity = 0,
+        ?string $event = null,
+        ?string $description = null,
+        ?int $userId = null,
+        ?Model $reference = null,
+    ): bool {
+        $this->inventoryHistories()
+            ->where(static fn ($rows) => $rows->whereNull('bundle_units')->orWhereNotNull('bundle_id'))
+            ->delete();
+
+        if ($inventoryId && $newQuantity) {
+            $this->createStockMutation($newQuantity, $inventoryId, $oldQuantity, $event, $description, $userId, $reference);
+        }
+
+        return true;
+    }
+
+    /**
      * @param  Collection<int, Model>  $models
      */
     public static function loadCurrentStock(Collection $models): void

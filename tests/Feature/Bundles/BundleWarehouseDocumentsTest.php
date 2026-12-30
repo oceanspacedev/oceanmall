@@ -9,6 +9,7 @@ use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
+use App\Stock\BundleContents;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
@@ -16,7 +17,6 @@ use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ProductType;
 use Shopper\Core\Models\Inventory;
-use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
 use Spatie\Permission\Models\Role;
@@ -26,7 +26,8 @@ use Tests\TestCase;
  * A bundle is assembled at packing: the pick list counts the shelf SKUs it
  * consists of and says what to assemble for which order, the packing slip
  * and the order page list a bundle line's contents. All of it as the order
- * was sold (its component stock rows), never as the bundle is linked now.
+ * was sold (what its items say they were made of), never as the bundle is
+ * linked now.
  */
 final class BundleWarehouseDocumentsTest extends TestCase
 {
@@ -59,7 +60,7 @@ final class BundleWarehouseDocumentsTest extends TestCase
     {
         $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
         $bundleOrder = $this->order('ORD-BUNDLE');
-        $this->parcel($bundleOrder, $jakarta, [[$this->bundleLine($bundleOrder, 2, $jakarta), 2]]);
+        $this->parcel($bundleOrder, $jakarta, [[$this->bundleLine($bundleOrder, 2), 2]]);
         $single = $this->order('ORD-SINGLE');
         $this->parcel($single, $jakarta, [[$this->line($single, $this->case, 1), 1]]);
 
@@ -87,9 +88,9 @@ final class BundleWarehouseDocumentsTest extends TestCase
         $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
         $surabaya = Inventory::factory()->create(['name' => 'Gudang Surabaya', 'code' => 'SBY']);
         $first = $this->order('ORD-JKT');
-        $this->parcel($first, $jakarta, [[$this->bundleLine($first, 1, $jakarta), 1]]);
+        $this->parcel($first, $jakarta, [[$this->bundleLine($first, 1), 1]]);
         $second = $this->order('ORD-SBY');
-        $this->parcel($second, $surabaya, [[$this->bundleLine($second, 3, $surabaya), 3]]);
+        $this->parcel($second, $surabaya, [[$this->bundleLine($second, 3), 3]]);
 
         $warehouses = $this->pickList([$first, $second])->viewData('warehouses');
 
@@ -133,8 +134,7 @@ final class BundleWarehouseDocumentsTest extends TestCase
         $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
         $alias = ProductVariant::query()->create(['product_id' => $this->case->product_id, 'name' => 'Case Clear (promo)', 'sku' => 'SET-19P']);
         $order = $this->order('ORD-ALIAS');
-        $item = $this->line($order, $alias, 2);
-        $this->componentRow($order, $alias, $this->case, units: 2, perUnit: 1, inventory: $jakarta);
+        $item = $this->line($order, $alias, 2, [[$this->case, 1]]);
         $this->parcel($order, $jakarta, [[$item, 2]]);
 
         $this->assertSame([
@@ -149,7 +149,7 @@ final class BundleWarehouseDocumentsTest extends TestCase
         $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
         $orders = collect(range(1, 4))->map(function (int $n) use ($jakarta): Order {
             $order = $this->order('ORD-Q'.$n);
-            $this->parcel($order, $jakarta, [[$this->bundleLine($order, 1, $jakarta), 1]]);
+            $this->parcel($order, $jakarta, [[$this->bundleLine($order, 1), 1]]);
 
             return $order;
         });
@@ -182,7 +182,7 @@ final class BundleWarehouseDocumentsTest extends TestCase
     {
         $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
         $order = $this->order('ORD-SLIP');
-        $this->bundleLine($order, 2, $jakarta);
+        $this->bundleLine($order, 2);
         $this->line($order, $this->glass, 1);
 
         $this->actingAs($this->admin)
@@ -202,7 +202,7 @@ final class BundleWarehouseDocumentsTest extends TestCase
     public function test_the_order_page_lists_a_bundle_lines_contents(): void
     {
         $order = $this->order('ORD-PAGE');
-        $this->bundleLine($order, 3, Inventory::factory()->create());
+        $this->bundleLine($order, 3);
         $this->line($order, $this->glass, 1);
 
         $page = $this->actingAs($this->admin)
@@ -235,7 +235,10 @@ final class BundleWarehouseDocumentsTest extends TestCase
         ]);
     }
 
-    private function line(Order $order, ProductVariant $sku, int $quantity): OrderItem
+    /**
+     * @param  list<array{0: ProductVariant, 1: int}>|null  $contents  What one unit was made of when it was sold; null = as linked then
+     */
+    private function line(Order $order, ProductVariant $sku, int $quantity, ?array $contents = null): OrderItem
     {
         return OrderItem::query()->create([
             'order_id' => $order->id,
@@ -245,26 +248,16 @@ final class BundleWarehouseDocumentsTest extends TestCase
             'product_id' => $sku->id,
             'quantity' => $quantity,
             'unit_price_amount' => 50000,
+            ...($contents === null ? [] : [BundleContents::COLUMN => array_map(static fn (array $component): array => [
+                'type' => 'variant', 'id' => $component[0]->id, 'name' => $component[0]->name, 'sku' => $component[0]->sku, 'quantity' => $component[1],
+            ], $contents)]),
         ]);
     }
 
-    /** A line of the bundle, with the component stock the order took for it: 2 cases and 1 glass a bundle. */
-    private function bundleLine(Order $order, int $units, Inventory $inventory): OrderItem
+    /** A line of the bundle as it was sold: 2 cases and 1 glass a bundle. */
+    private function bundleLine(Order $order, int $units): OrderItem
     {
-        $item = $this->line($order, $this->bundle, $units);
-        $this->componentRow($order, $this->bundle, $this->case, $units, 2, $inventory);
-        $this->componentRow($order, $this->bundle, $this->glass, $units, 1, $inventory);
-
-        return $item;
-    }
-
-    private function componentRow(Order $order, ProductVariant $bundle, ProductVariant $component, int $units, int $perUnit, Inventory $inventory): void
-    {
-        InventoryHistory::query()->forceCreate([
-            'stockable_type' => 'variant', 'stockable_id' => $component->id, 'inventory_id' => $inventory->id,
-            'quantity' => -$units * $perUnit, 'bundle_units' => -$units, 'bundle_type' => 'variant', 'bundle_id' => $bundle->id,
-            'reference_type' => $order->getMorphClass(), 'reference_id' => $order->id,
-        ]);
+        return $this->line($order, $this->bundle, $units, [[$this->case, 2], [$this->glass, 1]]);
     }
 
     /** @param  list<array{OrderItem, int}>  $lines */

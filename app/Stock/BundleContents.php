@@ -7,16 +7,29 @@ namespace App\Stock;
 use App\Models\BundleComponent;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection;
-use Shopper\Core\Models\InventoryHistory;
-use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderItem;
 
 /**
  * What bundles consist of, for people to read: product pages, orders, pick
  * lists and the admin. A fixed number of queries for any number of SKUs.
+ *
+ * Names are composed when the contents are read from the links (now()): a
+ * variant of the bundle's own product without the product name, any other
+ * variant as "Product / Variant". An order item stores what now() gave when
+ * it was sold (COLUMN), so an order reads the names and SKUs it was sold
+ * with, also of SKUs renamed or deleted since.
  */
 final class BundleContents
 {
+    /**
+     * The order item column with what the line was made of when it was sold:
+     * a JSON list of BundleItem::toArray(); null when the SKU was sold as
+     * itself. It is also the order's recipe for the SKU (StockRecipes).
+     */
+    public const string COLUMN = 'bundle_contents';
+
     /**
      * The contents as staff linked them now; no entry for a SKU that is no
      * bundle.
@@ -51,7 +64,7 @@ final class BundleContents
 
     /**
      * The contents each order's bundles were sold with, whatever staff
-     * linked since: read from the stock the order took from the components.
+     * linked, renamed or deleted since: read from the order items (COLUMN).
      *
      * @param  iterable<int>  $orderIds
      * @return array<int, array<string, non-empty-list<BundleItem>>> order id => "type:id" of the sold SKU => contents
@@ -64,30 +77,75 @@ final class BundleContents
             return [];
         }
 
-        $rows = InventoryHistory::query()
-            ->toBase()
-            ->where('reference_type', (new Order)->getMorphClass())
-            ->whereIn('reference_id', $orderIds)
-            ->whereNotNull('bundle_id')
-            ->orderBy('id')
-            ->get(['reference_id', 'stockable_type', 'stockable_id', 'quantity', 'bundle_type', 'bundle_id', 'bundle_units'])
-            ->unique(static fn (object $row): string => implode(':', [$row->reference_id, $row->bundle_type, $row->bundle_id, $row->stockable_type, $row->stockable_id]))
-            ->map(static fn (object $row): array => [
-                'group' => $row->reference_id.'|'.$row->bundle_type.':'.$row->bundle_id,
-                'bundle' => $row->bundle_type.':'.$row->bundle_id,
-                'type' => (string) $row->stockable_type,
-                'id' => (int) $row->stockable_id,
-                'quantity' => intdiv((int) $row->quantity, (int) $row->bundle_units),
-            ]);
-
         $contents = [];
 
-        foreach (self::named($rows) as $group => $items) {
-            [$orderId, $bundle] = explode('|', (string) $group);
-            $contents[(int) $orderId][$bundle] = $items;
-        }
+        OrderItem::query()
+            ->toBase()
+            ->whereIn('order_id', $orderIds)
+            ->whereNotNull(self::COLUMN)
+            ->orderBy('id')
+            ->get(['order_id', 'product_type', 'product_id', self::COLUMN])
+            ->each(static function (object $row) use (&$contents): void {
+                $items = self::stored($row->{self::COLUMN});
+
+                if ($items !== null && $items !== []) {
+                    $contents[(int) $row->order_id][self::skuKey((string) $row->product_type, (int) $row->product_id)] ??= $items;
+                }
+            });
 
         return $contents;
+    }
+
+    /**
+     * Writes on a new order item what its SKU is made of now, unless the item
+     * names it already. Shopper creates the item inside the order's
+     * transaction, which holds the SKU and its components (StockLock), right
+     * before it reserves the item's stock: the item and its stock rows agree.
+     */
+    public static function stamp(OrderItem $item): void
+    {
+        if (array_key_exists(self::COLUMN, $item->getAttributes())) {
+            $given = $item->getAttribute(self::COLUMN);
+
+            if (is_array($given)) {
+                $item->setAttribute(self::COLUMN, self::column(array_map(
+                    static fn (BundleItem|array $component): BundleItem => $component instanceof BundleItem ? $component : BundleItem::fromArray($component),
+                    array_values($given),
+                )));
+            }
+
+            return;
+        }
+
+        $id = (int) $item->getAttribute('product_id');
+        $items = self::now(Relation::getMorphAlias((string) $item->getAttribute('product_type')), [$id])[$id] ?? null;
+
+        $item->setAttribute(self::COLUMN, $items === null ? null : self::column($items));
+    }
+
+    /**
+     * An order item's COLUMN as read from the database.
+     *
+     * @return list<BundleItem>|null null: the SKU was sold as itself
+     */
+    public static function stored(mixed $column): ?array
+    {
+        $rows = is_string($column) ? json_decode($column, true) : $column;
+
+        if (! is_array($rows)) {
+            return null;
+        }
+
+        return array_values(array_map(
+            static fn (array $row): BundleItem => BundleItem::fromArray($row),
+            array_filter($rows, is_array(...)),
+        ));
+    }
+
+    /** "type:id" of an order item's SKU, with its morph alias. */
+    public static function skuKey(string $type, int $id): string
+    {
+        return Relation::getMorphAlias($type).':'.$id;
     }
 
     /**
@@ -99,6 +157,12 @@ final class BundleContents
     public static function isSameItem(array $items): bool
     {
         return count($items) === 1 && $items[0]->quantity === 1;
+    }
+
+    /** @param  list<BundleItem>  $items */
+    private static function column(array $items): string
+    {
+        return json_encode(array_map(static fn (BundleItem $item): array => $item->toArray(), $items), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     }
 
     /**

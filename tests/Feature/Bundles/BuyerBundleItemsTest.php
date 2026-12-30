@@ -8,6 +8,7 @@ use App\Actions\Product\SaveBundle;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
+use App\Stock\BundleContents;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -16,8 +17,6 @@ use Laravel\Sanctum\Sanctum;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ProductType;
-use Shopper\Core\Models\Inventory;
-use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
 use Tests\TestCase;
@@ -155,7 +154,7 @@ final class BuyerBundleItemsTest extends TestCase
 
     public function test_an_item_sold_before_its_sku_became_a_bundle_shows_no_contents(): void
     {
-        [$customer, $order, $items] = $this->soldOrder(withComponentRows: false);
+        [$customer, $order, $items] = $this->soldOrder(soldAsBundles: false);
 
         Sanctum::actingAs($customer);
         $shown = collect($this->getJson('/api/v1/orders/'.$order->number)->assertOk()->json('data.items'))->keyBy('id');
@@ -177,7 +176,7 @@ final class BuyerBundleItemsTest extends TestCase
     }
 
     /** @return array{0: User, 1: Order, 2: array{bundle: OrderItem, plain: OrderItem, alias: OrderItem}} */
-    private function soldOrder(bool $withComponentRows = true): array
+    private function soldOrder(bool $soldAsBundles = true): array
     {
         $customer = User::factory()->create();
         $order = Order::factory()->create([
@@ -188,30 +187,20 @@ final class BuyerBundleItemsTest extends TestCase
         ]);
 
         return [$customer, $order, [
-            'bundle' => $this->sell($order, $this->bundle, 2, $withComponentRows ? [[$this->case, 1], [$this->glass, 2]] : []),
-            'plain' => $this->sell($order, $this->case, 1, []),
-            'alias' => $this->sell($order, $this->alias, 1, $withComponentRows ? [[$this->case, 1]] : []),
+            'bundle' => $this->sell($order, $this->bundle, 2, $soldAsBundles ? [[$this->case, 1], [$this->glass, 2]] : null),
+            'plain' => $this->sell($order, $this->case, 1, null),
+            'alias' => $this->sell($order, $this->alias, 1, $soldAsBundles ? [[$this->case, 1]] : null),
         ]];
     }
 
     /**
-     * The order item and, as the stock core writes them, one stock row per
-     * component naming the bundle it moved for.
+     * The order item with what it was made of when it was sold, as the order
+     * writes it (BundleContents::COLUMN); null = sold as the SKU itself.
      *
-     * @param  list<array{0: Product|ProductVariant, 1: int}>  $components
+     * @param  list<array{0: Product|ProductVariant, 1: int}>|null  $components
      */
-    private function sell(Order $order, ProductVariant $sku, int $units, array $components): OrderItem
+    private function sell(Order $order, ProductVariant $sku, int $units, ?array $components): OrderItem
     {
-        $inventory = Inventory::query()->first() ?? Inventory::factory()->create();
-
-        foreach ($components as [$component, $quantity]) {
-            InventoryHistory::query()->forceCreate([
-                'stockable_type' => $component->getMorphClass(), 'stockable_id' => $component->id, 'inventory_id' => $inventory->id,
-                'quantity' => -$units * $quantity, 'bundle_units' => -$units, 'bundle_type' => $sku->getMorphClass(), 'bundle_id' => $sku->id,
-                'reference_type' => $order->getMorphClass(), 'reference_id' => $order->id,
-            ]);
-        }
-
         return OrderItem::query()->create([
             'order_id' => $order->id,
             'name' => $sku->name,
@@ -220,6 +209,9 @@ final class BuyerBundleItemsTest extends TestCase
             'product_id' => $sku->id,
             'quantity' => $units,
             'unit_price_amount' => 150000,
+            BundleContents::COLUMN => $components === null ? null : array_map(static fn (array $component): array => [
+                'type' => $component[0]->getMorphClass(), 'id' => $component[0]->id, 'name' => $component[0]->name, 'sku' => $component[0]->sku, 'quantity' => $component[1],
+            ], $components),
         ]);
     }
 

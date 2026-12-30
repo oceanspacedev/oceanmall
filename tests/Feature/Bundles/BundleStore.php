@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Bundles;
 
+use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Product\SaveBundle;
+use App\Actions\Warehouse\OverrideAllocation;
+use App\Models\OrderReturnRequest;
+use App\Models\OrderShipment;
+use App\Models\OrderShipmentLine;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
@@ -12,7 +17,10 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
+use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Enum\ProductType;
+use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Carrier;
 use Shopper\Core\Models\CarrierOption;
 use Shopper\Core\Models\Country;
@@ -20,6 +28,7 @@ use Shopper\Core\Models\Currency;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderItem;
 use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Price;
 use Shopper\Core\Models\Setting;
@@ -167,5 +176,65 @@ trait BundleStore
         $this->placeOrder()->assertCreated();
 
         return Order::query()->latest('id')->firstOrFail();
+    }
+
+    /** The order's parcels reached the buyer: the order is completed and paid. */
+    protected function delivered(Order $order): Order
+    {
+        OrderShipment::query()->where('order_id', $order->id)->update(['status' => 'delivered']);
+        Order::query()->whereKey($order->id)->update([
+            'status' => OrderStatus::Completed->value,
+            'payment_status' => PaymentStatus::Paid->value,
+            'shipping_status' => ShippingStatus::Delivered->value,
+        ]);
+
+        return $order->refresh();
+    }
+
+    /**
+     * @param  list<array{0: OrderItem, 1: int}>  $items
+     */
+    protected function approvedReturn(Order $order, array $items): OrderReturnRequest
+    {
+        return OrderReturnRequest::query()->create([
+            'order_id' => $order->id,
+            'user_id' => $order->customer_id,
+            'status' => OrderReturnRequest::STATUS_APPROVED,
+            'reason' => 'damaged',
+            'items' => array_map(static fn (array $entry): array => ['order_item_id' => $entry[0]->id, 'qty' => $entry[1]], $items),
+        ]);
+    }
+
+    /** The staff move, with the courier re-quoting each parcel it changes. */
+    protected function staffMove(): OverrideAllocation
+    {
+        $this->app->instance(FetchDeliveryRates::class, new class
+        {
+            /** @return list<array<string, mixed>> */
+            public function handle(): array
+            {
+                return [['carrier_code' => 'jne', 'carrier_name' => 'JNE', 'service_code' => 'REG', 'service_name' => 'REG', 'amount' => 15000, 'currency' => 'IDR']];
+            }
+        });
+
+        return resolve(OverrideAllocation::class);
+    }
+
+    /**
+     * Moves $qty units of the SKU's parcel line from Cirebon to Bandung.
+     *
+     * @return array<string, int>
+     */
+    protected function move(Order $order, int $variantId, int $qty): array
+    {
+        $line = OrderShipmentLine::query()
+            ->whereIn('order_shipment_id', OrderShipment::query()->where('order_id', $order->id)->select('id'))
+            ->where('purchasable_id', $variantId)
+            ->sole();
+
+        return [
+            'shipment_line_id' => $line->id, 'purchasable_type' => $line->purchasable_type, 'purchasable_id' => $variantId,
+            'qty' => $qty, 'from_inventory_id' => $this->cirebon->id, 'to_inventory_id' => $this->bandung->id,
+        ];
     }
 }

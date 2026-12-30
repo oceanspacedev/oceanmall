@@ -12,9 +12,8 @@ use App\Stock\BundleItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Shopper\Core\Enum\ProductType;
-use Shopper\Core\Models\Inventory;
-use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderItem;
 use Tests\TestCase;
 
 final class BundleContentsTest extends TestCase
@@ -42,22 +41,52 @@ final class BundleContentsTest extends TestCase
         $this->assertFalse(BundleContents::isSameItem($contents[$bundle->id]));
     }
 
-    public function test_an_order_keeps_the_contents_it_was_sold_with(): void
+    public function test_an_order_keeps_the_contents_and_names_it_was_sold_with(): void
     {
         [$bundle, $case, $charger] = $this->skus();
+        resolve(SaveBundle::class)->handle($bundle, [['type' => 'variant', 'id' => $case->id, 'quantity' => 3]]);
         $order = Order::factory()->create();
-        $inventory = Inventory::factory()->create();
-        InventoryHistory::query()->forceCreate([
-            'stockable_type' => 'variant', 'stockable_id' => $case->id, 'inventory_id' => $inventory->id,
-            'quantity' => -6, 'bundle_units' => -2, 'bundle_type' => 'variant', 'bundle_id' => $bundle->id,
-            'reference_type' => $order->getMorphClass(), 'reference_id' => $order->id,
-        ]);
+        $this->item($order, $bundle);
+
+        // Staff link it anew, rename the case, then delete it.
         resolve(SaveBundle::class)->handle($bundle, [['type' => 'product', 'id' => $charger->id, 'quantity' => 1]]);
+        $case->update(['name' => 'Case Bening']);
+        $case->delete();
 
-        $contents = BundleContents::ofOrders([$order->id])[$order->id]['variant:'.$bundle->id];
+        $this->assertEquals(
+            [$order->id => ['variant:'.$bundle->id => [new BundleItem('variant', $case->id, 'Case Clear', 'SET-19', 3)]]],
+            BundleContents::ofOrders([$order->id]),
+        );
+    }
 
-        $this->assertCount(1, $contents);
-        $this->assertSame(['name' => 'Case Clear', 'quantity' => 3], $contents[0]->toBuyer());
+    public function test_an_order_item_stores_what_its_sku_is_made_of_unless_it_is_given(): void
+    {
+        [$bundle, $case, $charger] = $this->skus();
+        resolve(SaveBundle::class)->handle($bundle, [
+            ['type' => 'variant', 'id' => $case->id, 'quantity' => 1],
+            ['type' => 'product', 'id' => $charger->id, 'quantity' => 2],
+        ]);
+        $order = Order::factory()->create();
+
+        $bundleItem = $this->item($order, $bundle);
+        $plainItem = $this->item($order, $case);
+        $given = $this->item($order, $bundle, [BundleContents::COLUMN => null]);
+
+        $this->assertEquals(
+            [new BundleItem('variant', $case->id, 'Case Clear', 'SET-19', 1), new BundleItem('product', $charger->id, 'Charger 20W', 'CHG-20', 2)],
+            BundleContents::stored($bundleItem->fresh()->getAttribute(BundleContents::COLUMN)),
+        );
+        $this->assertNull($plainItem->fresh()->getAttribute(BundleContents::COLUMN));
+        $this->assertNull($given->fresh()->getAttribute(BundleContents::COLUMN), 'A value given is kept, also null.');
+    }
+
+    /** @param  array<string, mixed>  $attributes */
+    private function item(Order $order, ProductVariant $sku, array $attributes = []): OrderItem
+    {
+        return OrderItem::query()->create([
+            'order_id' => $order->id, 'name' => $sku->name, 'sku' => $sku->sku, 'product_type' => 'variant',
+            'product_id' => $sku->id, 'quantity' => 2, 'unit_price_amount' => 70000, ...$attributes,
+        ]);
     }
 
     /** @return array{0: ProductVariant, 1: ProductVariant, 2: Product} */

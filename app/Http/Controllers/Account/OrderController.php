@@ -19,6 +19,7 @@ use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShipmentTimeline;
 use App\Shipping\ShippingCapabilities;
+use App\Stock\BundleContents;
 use App\Support\BuyerBundleItems;
 use App\Support\CarrierLogos;
 use App\Support\CustomerCatalogPresenter;
@@ -42,11 +43,13 @@ final class OrderController extends Controller
 
     /**
      * Inertia serialises the model as-is: drop what only staff may see, such
-     * as the store's unit cost of each item and the settlement figures.
+     * as the store's unit cost of each item and the settlement figures. A
+     * bundle line's stored contents name SKUs and ids: buyers read
+     * `bundle_items` instead.
      */
     private static function forCustomer(Order $order): Order
     {
-        $order->items->each->makeHidden(['unit_cost_amount']);
+        $order->items->each->makeHidden(['unit_cost_amount', BundleContents::COLUMN]);
 
         return $order->makeHidden(self::STAFF_ORDER_FIELDS);
     }

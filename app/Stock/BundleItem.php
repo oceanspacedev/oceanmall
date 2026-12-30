@@ -22,4 +22,22 @@ final readonly class BundleItem
     {
         return ['name' => $this->name, 'quantity' => $this->quantity];
     }
+
+    /** @return array{type: string, id: int, name: string, sku: string|null, quantity: int} As an order item stores it (BundleContents::COLUMN) */
+    public function toArray(): array
+    {
+        return ['type' => $this->type, 'id' => $this->id, 'name' => $this->name, 'sku' => $this->sku, 'quantity' => $this->quantity];
+    }
+
+    /** @param  array<string, mixed>  $stored  toArray() as read back: object keys in any order */
+    public static function fromArray(array $stored): self
+    {
+        return new self(
+            (string) ($stored['type'] ?? ''),
+            (int) ($stored['id'] ?? 0),
+            (string) ($stored['name'] ?? ''),
+            isset($stored['sku']) ? (string) $stored['sku'] : null,
+            (int) ($stored['quantity'] ?? 0),
+        );
+    }
 }

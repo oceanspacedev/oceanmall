@@ -4,14 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Bundles;
 
-use App\Actions\Checkout\FetchDeliveryRates;
-use App\Actions\Warehouse\OverrideAllocation;
 use App\Models\OrderShipment;
-use App\Models\OrderShipmentLine;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
-use Shopper\Core\Models\Order;
 use Tests\TestCase;
 
 /**
@@ -72,36 +68,5 @@ final class BundleStaffMoveTest extends TestCase
         $this->staffMove()->handle($order, [$moves[0]], User::factory()->create());
         $this->assertSame([20, 4], $this->own($this->case));
         $this->assertSame([9, 0], $this->own($this->glass));
-    }
-
-    /** The staff move, with the courier re-quoting each parcel it changes. */
-    private function staffMove(): OverrideAllocation
-    {
-        $this->app->instance(FetchDeliveryRates::class, new class
-        {
-            /** @return list<array<string, mixed>> */
-            public function handle(): array
-            {
-                return [['carrier_code' => 'jne', 'carrier_name' => 'JNE', 'service_code' => 'REG', 'service_name' => 'REG', 'amount' => 15000, 'currency' => 'IDR']];
-            }
-        });
-
-        return resolve(OverrideAllocation::class);
-    }
-
-    /**
-     * @return array<string, int>
-     */
-    private function move(Order $order, int $variantId, int $qty): array
-    {
-        $line = OrderShipmentLine::query()
-            ->whereIn('order_shipment_id', OrderShipment::query()->where('order_id', $order->id)->select('id'))
-            ->where('purchasable_id', $variantId)
-            ->sole();
-
-        return [
-            'shipment_line_id' => $line->id, 'purchasable_type' => $line->purchasable_type, 'purchasable_id' => $variantId,
-            'qty' => $qty, 'from_inventory_id' => $this->cirebon->id, 'to_inventory_id' => $this->bandung->id,
-        ];
     }
 }

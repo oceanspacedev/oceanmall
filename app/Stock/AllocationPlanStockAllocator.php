@@ -29,15 +29,13 @@ final readonly class AllocationPlanStockAllocator implements StockAllocator
      * ($recipes, as read then). The plan was made at the shipping step and
      * can be stale (the last unit sold meanwhile, staff lowered the stock).
      *
-     * The SKUs take their planned units from each planned warehouse in the
-     * order the plan served their lines (StockPool::servingOrder()), on a copy
-     * of the stock: a SKU sold without stock (backorder, unless it is a
-     * bundle that misses a component) takes them whatever is left, below
-     * zero; any other SKU that a planned warehouse cannot give in full
-     * refuses the order. So a line sold without stock that the plan
-     * served first leaves a line after it short, as the cart says
-     * (CartStock), whichever line Shopper reserves first. SKUs that track no
-     * stock are skipped, as Shopper skips them.
+     * Every planned warehouse must hold the planned units of all SKUs that
+     * share them together (a bundle and its component), or the order is
+     * refused. A SKU sold without stock is not asked and takes nothing from
+     * the others: it goes below zero (backorder, unless it is a bundle that
+     * misses a component). So the answer is the same in whatever order the
+     * lines stand. SKUs that track no stock are skipped, as Shopper skips
+     * them.
      *
      * @param  Collection<int, CartLine>  $lines  With their purchasable as read once held
      * @param  array<string, StockRecipe>  $recipes  "type:id" of each SKU whose stock the order moves => its recipe (StockLock::hold())
@@ -56,27 +54,29 @@ final readonly class AllocationPlanStockAllocator implements StockAllocator
             }
         }
 
-        $lines = $lines->filter(static fn (CartLine $line): bool => $line->purchasable instanceof Model
-            && isset($recipes[StockRecipe::key($line->purchasable->getMorphClass(), (int) $line->purchasable->getKey())]));
         $stock = StockPool::load($recipes, array_values(array_unique(array_map(
             static fn ($shipment): int => $shipment->inventory_id,
             $plan->shipments,
         ))));
 
-        foreach (StockPool::servingOrder($lines, $recipes) as $line) {
+        foreach ($lines as $line) {
             $sku = $line->purchasable;
-            $key = StockRecipe::key($sku->getMorphClass(), (int) $sku->getKey());
-            $withoutStock = (bool) $sku->getAttribute('allow_backorder') && ! $stock->incomplete($recipes[$key]);
+            $key = $sku instanceof Model ? StockRecipe::key($sku->getMorphClass(), (int) $sku->getKey()) : '';
+            $recipe = $recipes[$key] ?? null;
+
+            if ($recipe === null || ((bool) $sku->getAttribute('allow_backorder') && ! $stock->incomplete($recipe))) {
+                continue;
+            }
 
             // Two lines of one SKU share its plan entries: they are taken once.
             foreach ($planned[$key] ?? [] as $inventoryId => $units) {
-                $available = $stock->in($recipes[$key], $inventoryId);
+                $available = $stock->in($recipe, $inventoryId);
 
-                if (! $withoutStock && $available < $units) {
+                if ($available < $units) {
                     throw new InsufficientStockException($sku, max(0, $available), $units);
                 }
 
-                $stock->take($recipes[$key], $inventoryId, $units);
+                $stock->take($recipe, $inventoryId, $units);
             }
 
             unset($planned[$key]);

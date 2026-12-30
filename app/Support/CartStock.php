@@ -22,13 +22,12 @@ final class CartStock
 {
     /**
      * Lines share stock units: two lines of one product, a bundle and its
-     * component sold on its own. They take from the stock in the plan's order
-     * (StockPool::servingOrder(): the lines that need the most in one
-     * warehouse first), on every database. A line sold without stock
-     * (backorder) is never short, but takes its units all the same, below
-     * zero in the default warehouse as its order will: a line after it sees
-     * what is left. A bundle that misses a component is never sold without
-     * stock: it is short with none left.
+     * component sold on its own. They take from the stock as the plan does,
+     * in its order (StockPool::servingOrder()) and from its warehouses
+     * (StockPool::draw()), so the cart and the courier pick agree. A line
+     * sold without stock (backorder) is never short and, coming last, leaves
+     * the other lines what there is. A bundle that misses a component is
+     * never sold without stock: it is short with none left.
      *
      * @return array<int, int> Line id => units left (0 when sold out), only for lines that ask for more
      */
@@ -47,15 +46,15 @@ final class CartStock
         $recipes = StockRecipes::forModels($lines->pluck('purchasable'));
         $stock = StockPool::load($recipes);
         $shortages = [];
-        $default = null;
+        // Which warehouse a line takes from matters only when a bundle shares its units.
+        $default = array_filter($recipes, static fn (StockRecipe $recipe): bool => $recipe->bundle) === []
+            ? null
+            : Inventory::query()->where('is_default', true)->orderBy('id')->value('id');
 
         foreach (StockPool::servingOrder($lines, $recipes) as $line) {
             $recipe = $recipes[StockRecipe::key($line->purchasable->getMorphClass(), (int) $line->purchasable->getKey())];
 
             if (SuggestAllocation::sellsWithoutStock($line->purchasable) && ! $stock->incomplete($recipe)) {
-                $default ??= (int) Inventory::query()->orderByDesc('is_default')->orderBy('id')->value('id');
-                $stock->takeWherever($recipe, (int) $line->quantity, $default);
-
                 continue;
             }
 
@@ -65,7 +64,7 @@ final class CartStock
                 $shortages[(int) $line->id] = $left;
             }
 
-            $stock->takeWherever($recipe, (int) $line->quantity);
+            $stock->takeWherever($recipe, (int) $line->quantity, $default);
         }
 
         return $shortages;

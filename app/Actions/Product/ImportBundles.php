@@ -215,9 +215,10 @@ final class ImportBundles
 
             $this->unlink($bundles);
 
-            foreach ($bundles as $bundle) {
+            foreach ($bundles as $key => $bundle) {
                 try {
-                    resolve(SaveBundle::class)->handle($bundle['sku'], $bundle['components'], $userId);
+                    // What went, not what was read: a cancelled order can give the SKU units back in between.
+                    $plan['bundles'][$key]['own'] = resolve(SaveBundle::class)->handle($bundle['sku'], $bundle['components'], $userId);
                 } catch (BundleRefused $refused) {
                     $refusals[] = ['rows' => $bundle['rows'], 'message' => $refused->getMessage()];
                 }

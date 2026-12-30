@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature\Bundles;
 
 use App\Actions\Product\ImportBundles;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -40,6 +42,34 @@ final class BundleImportOwnStockTest extends TestCase
 
         $this->assertTrue($applied->applied);
         $this->assertSame($check->cleared, $applied->cleared);
+        $this->assertSame([0, 0], $this->own($this->bundle));
+    }
+
+    /**
+     * The cancel lands while the import saves, after it compared the store
+     * with the summary: its units are cleared too, and the result names what
+     * was cleared.
+     */
+    public function test_the_result_names_the_units_that_were_cleared_not_those_of_the_summary(): void
+    {
+        $this->stockIn($this->bundle, $this->cirebon, 10);
+        $order = $this->ordered([[$this->bundle, 3]]);
+        $csv = "sku_bundle,sku_isi,jumlah\nSET-10,SET-19,1\nSET-10,SET-27,1\n";
+        $check = resolve(ImportBundles::class)->check($csv);
+        $this->assertSame(7, $check->clearedUnits());
+        $cancelled = false;
+        DB::listen(function (QueryExecuted $query) use (&$cancelled, $order): void {
+            if (! $cancelled && str_starts_with($query->sql, 'delete from "bundle_components"')) {
+                $cancelled = true;
+                $this->bundle->mutateStock($this->cirebon->id, 3, event: 'payment_expired', reference: $order);
+            }
+        });
+
+        $applied = resolve(ImportBundles::class)->apply($csv, $check->fingerprint, null);
+
+        $this->assertTrue($cancelled);
+        $this->assertTrue($applied->applied);
+        $this->assertSame(10, $applied->clearedUnits());
         $this->assertSame([0, 0], $this->own($this->bundle));
     }
 }

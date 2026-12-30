@@ -18,10 +18,12 @@ use Shopper\Core\Models\Order;
 use Tests\TestCase;
 
 /**
- * A cart with a bundle and one of its components sold on its own. A plain
- * SKU may ship from any warehouse, a bundle's units all from one: the plan
- * and the cart's stock check serve the bundle first, so the answer never
- * depends on which line the buyer added first.
+ * A cart whose lines share a component's units. A plain SKU may ship from
+ * any warehouse, a bundle's units all from one, and a line sold without
+ * stock needs none that is there: the plan and the cart's stock check serve
+ * the bundle first and the line sold without stock last, from the same
+ * warehouses, so they agree and the answer never depends on which line the
+ * buyer added first.
  */
 final class BundleCartLineOrderTest extends TestCase
 {
@@ -130,31 +132,54 @@ final class BundleCartLineOrderTest extends TestCase
     }
 
     /**
-     * The bundle sells without stock (backorder) and is never short, but its
-     * order takes its glasses all the same: the glass sold alone is short.
+     * The bundle sells without stock (backorder), so the one glass that is
+     * there goes to the buyer of the glass alone; the bundle's own two are
+     * owed.
      *
      * @param  list<array{0: string, 1: int}>  $lines
      */
     #[DataProvider('bothLineOrders')]
-    public function test_a_backorder_bundle_takes_its_glasses_before_the_glass_sold_alone(array $lines): void
+    public function test_a_backorder_bundle_leaves_the_last_glass_to_the_glass_sold_alone(array $lines): void
     {
         $this->stockIn($this->case, $this->cirebon, 5);
         $this->stockIn($this->glass, $this->cirebon, 1);
         $this->linkBundle(glasses: 2);
-        ProductVariant::query()->whereKey($this->bundle->id)->update(['allow_backorder' => true]);
+        $this->sellWithoutStock($this->bundle);
         $this->buyer();
         $this->add($lines);
 
-        $left = array_combine(array_column($lines, 0), $this->stockLeft());
-        $this->assertSame(['bundle' => null, 'glass' => 0], [...['bundle' => null, 'glass' => null], ...$left]);
-        $this->pickCourier()->assertStatus(422);
-        $this->assertSame(0, Order::query()->count());
-        $this->assertSame([1, 0], $this->own($this->glass));
+        $this->assertSame([null, null], $this->stockLeft());
+        $this->pickCourier()->assertOk();
+        $this->placeOrder()->assertCreated();
+        $this->assertSame([4, 0], $this->own($this->case));
+        $this->assertSame([-2, 0], $this->own($this->glass), 'One glass sold alone, two owed to the bundle.');
     }
 
     /**
-     * A plain SKU sold without stock stays sellable next to a bundle that
-     * takes its units first.
+     * The default warehouse holds nothing: the glasses sold alone ship from
+     * Bandung, and the bundle sold without stock is owed in Cirebon.
+     *
+     * @param  list<array{0: string, 1: int}>  $lines
+     */
+    #[DataProvider('bothLineOrders')]
+    public function test_a_backorder_bundle_leaves_the_glasses_of_another_warehouse(array $lines): void
+    {
+        $this->stockIn($this->glass, $this->bandung, 1);
+        $this->linkBundle(glasses: 2);
+        $this->sellWithoutStock($this->bundle);
+        $this->buyer();
+        $this->add($lines);
+
+        $this->assertSame([null, null], $this->stockLeft());
+        $this->pickCourier()->assertOk();
+        $this->placeOrder()->assertCreated();
+        $this->assertSame([-1, 0], $this->own($this->case));
+        $this->assertSame([-2, 0], $this->own($this->glass));
+    }
+
+    /**
+     * The other way round: the glass sells without stock, the bundle gets
+     * the one that is there.
      *
      * @param  list<array{0: string, 1: int}>  $lines
      */
@@ -164,7 +189,7 @@ final class BundleCartLineOrderTest extends TestCase
         $this->stockIn($this->case, $this->cirebon, 1);
         $this->stockIn($this->glass, $this->cirebon, 1);
         $this->linkBundle();
-        ProductVariant::query()->whereKey($this->glass->id)->update(['allow_backorder' => true]);
+        $this->sellWithoutStock($this->glass);
         $this->buyer();
         $this->add($lines);
 
@@ -176,32 +201,97 @@ final class BundleCartLineOrderTest extends TestCase
     }
 
     /**
-     * The plan was made with three glasses; two were sold meanwhile. The
-     * backorder bundle still takes its two glasses before the glass sold
-     * alone, so the glass is short: the cart says so and the order is
-     * refused, whichever line the buyer added first.
+     * The plan was made with three glasses; two were sold meanwhile. The one
+     * left is enough for the glass sold alone, and the bundle needs none.
+     * Once it is sold too the glass is short: the cart says so and the order
+     * is refused. Whichever line the buyer added first.
      *
      * @param  list<array{0: string, 1: int}>  $lines
      */
     #[DataProvider('bothLineOrders')]
-    public function test_stock_sold_after_the_courier_pick_refuses_the_order_the_cart_calls_short(array $lines): void
+    public function test_stock_sold_after_the_courier_pick_refuses_only_the_order_the_cart_calls_short(array $lines): void
     {
         $this->stockIn($this->case, $this->cirebon, 1);
         $this->stockIn($this->glass, $this->cirebon, 3);
         $this->linkBundle(glasses: 2);
-        ProductVariant::query()->whereKey($this->bundle->id)->update(['allow_backorder' => true]);
+        $this->sellWithoutStock($this->bundle);
         $this->buyer();
         $this->add($lines);
         $this->pickCourier()->assertOk();
 
-        $this->glass->decreaseStock($this->cirebon->id, 2);
+        $this->glass->decreaseStock($this->cirebon->id, 3);
 
         $left = array_combine(array_column($lines, 0), $this->stockLeft());
         $this->assertSame(['bundle' => null, 'glass' => 0], [...['bundle' => null, 'glass' => null], ...$left]);
         $this->placeOrder()->assertStatus(422);
         $this->assertSame(0, Order::query()->count());
-        $this->assertSame([1, 0], $this->own($this->glass), 'Nothing was reserved.');
+        $this->assertSame([0, 0], $this->own($this->glass), 'Nothing was reserved.');
         $this->assertSame([1, 0], $this->own($this->case));
+
+        $this->stockIn($this->glass, $this->cirebon, 1);
+
+        $this->assertSame([null, null], $this->stockLeft());
+        $this->placeOrder()->assertCreated();
+        $this->assertSame([-2, 0], $this->own($this->glass));
+        $this->assertSame([0, 0], $this->own($this->case));
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: list<array{0: string, 1: int}>}>
+     */
+    public static function twinAndItsItem(): array
+    {
+        return [
+            'twin without stock, twin first' => ['twin', [['twin', 1], ['glass', 1]]],
+            'twin without stock, glass first' => ['twin', [['glass', 1], ['twin', 1]]],
+            'glass without stock, twin first' => ['glass', [['twin', 1], ['glass', 1]]],
+            'glass without stock, glass first' => ['glass', [['glass', 1], ['twin', 1]]],
+        ];
+    }
+
+    /**
+     * Two SKUs of one glass, one of them sold without stock: the glass that
+     * is there goes to the other.
+     *
+     * @param  list<array{0: string, 1: int}>  $lines
+     */
+    #[DataProvider('twinAndItsItem')]
+    public function test_a_second_sku_and_its_item_do_not_compete_when_one_sells_without_stock(string $withoutStock, array $lines): void
+    {
+        $this->stockIn($this->glass, $this->cirebon, 1);
+        $this->linkTwin();
+        $this->sellWithoutStock($this->{$withoutStock});
+        $this->buyer();
+        $this->add($lines);
+
+        $this->assertSame([null, null], $this->stockLeft());
+        $this->pickCourier()->assertOk();
+        $this->placeOrder()->assertCreated();
+        $this->assertSame([-1, 0], $this->own($this->glass));
+    }
+
+    /**
+     * Two lines that each need several units in one warehouse: the bundle
+     * can be made in both, and takes the default one although Bandung has
+     * more, so Bandung keeps the two glasses of the second line. The cart
+     * takes from the same warehouses as the plan.
+     */
+    public function test_the_cart_takes_from_the_warehouses_the_plan_takes_from(): void
+    {
+        $this->stockIn($this->case, $this->cirebon, 1);
+        $this->stockIn($this->case, $this->bandung, 2);
+        $this->stockIn($this->glass, $this->cirebon, 1);
+        $this->stockIn($this->glass, $this->bandung, 2);
+        $this->linkBundle();
+        $this->linkTwin(glasses: 2);
+        $this->buyer();
+        $this->add([['twin', 1], ['bundle', 1]]);
+
+        $this->assertSame([null, null], $this->stockLeft());
+        $this->pickCourier()->assertOk();
+        $this->placeOrder()->assertCreated();
+        $this->assertSame([0, 0], $this->own($this->glass));
+        $this->assertSame([0, 2], $this->own($this->case));
     }
 
     /**
@@ -230,8 +320,7 @@ final class BundleCartLineOrderTest extends TestCase
         $this->stockIn($this->glass, $this->bandung, 2);
         $this->stockIn($this->case, $this->cirebon, 1);
         $this->linkBundle();
-        $this->twin = $this->variant('Tempered Glass (kode lama)', 'GG', 30000, 10000);
-        resolve(SaveBundle::class)->handle($this->twin, [['type' => 'variant', 'id' => $this->glass->id, 'quantity' => 1]]);
+        $this->linkTwin();
         $this->buyer();
         $this->add(array_map(static fn (string $sku): array => [$sku, 1], $lines));
 
@@ -240,6 +329,18 @@ final class BundleCartLineOrderTest extends TestCase
         $this->placeOrder()->assertCreated();
         $this->assertSame([0, 0], $this->own($this->case));
         $this->assertSame([0, 1], $this->own($this->glass), 'The bundle took the glass in Cirebon, the twin one in Bandung.');
+    }
+
+    /** A second SKU made of the glass alone. */
+    private function linkTwin(int $glasses = 1): void
+    {
+        $this->twin = $this->variant('Tempered Glass (kode lama)', 'GG', 30000, 10000);
+        resolve(SaveBundle::class)->handle($this->twin, [['type' => 'variant', 'id' => $this->glass->id, 'quantity' => $glasses]]);
+    }
+
+    private function sellWithoutStock(ProductVariant $sku): void
+    {
+        ProductVariant::query()->whereKey($sku->id)->update(['allow_backorder' => true]);
     }
 
     /** @param  list<array{0: string, 1: int}>  $lines  "case", "glass", "bundle" or "twin", in the order the buyer adds them */

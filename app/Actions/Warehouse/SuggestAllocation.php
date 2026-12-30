@@ -26,14 +26,12 @@ final readonly class SuggestAllocation
 {
     /**
      * The warehouses each line ships from. Lines take from the stock in turn
-     * (StockPool::servingOrder(): the lines that need the most in one
-     * warehouse first), each from one warehouse if one can give it all, the
-     * default first; a line sold without stock puts
-     * what none can give on the default warehouse, and takes it from the
-     * stock there all the same when its order reserves it, so a line after
-     * it sees what is left. A bundle that misses a component is never sold
-     * without stock (StockPool::incomplete()). The plan lists its lines in
-     * cart order.
+     * (StockPool::servingOrder()), each from one warehouse if one can give it
+     * all, the default first (StockPool::draw()). A line sold without stock
+     * comes last and puts what none can give on the default warehouse, below
+     * zero when its order reserves it. A bundle that misses a component is
+     * never sold without stock (StockPool::incomplete()). The plan lists its
+     * lines in cart order.
      *
      * @param  array<string, mixed>  $destination
      */
@@ -62,6 +60,7 @@ final readonly class SuggestAllocation
         // inside the web card return's transaction, made that return and
         // another order wait on each other (PostgreSQL 40P01).
         $stock = StockPool::load($recipes, $inventories->modelKeys());
+        $default = $inventories->firstWhere('is_default', true)?->id;
         /** @var array<int, list<array{0: int, 1: int}>> $allocations line id => [inventory id, units] */
         $allocations = [];
 
@@ -69,17 +68,10 @@ final readonly class SuggestAllocation
             $purchasable = $line->purchasable;
             $remaining = (int) $line->quantity;
             $recipe = $recipes[StockRecipe::key($purchasable->getMorphClass(), (int) $purchasable->getKey())];
-            $candidates = $this->candidates($inventories, $recipe, $stock);
-            $fullCandidate = $this->firstFullCandidate($candidates, $remaining);
 
-            foreach ($fullCandidate !== null ? [$fullCandidate] : $candidates as $candidate) {
-                if ($remaining <= 0) {
-                    break;
-                }
-
-                $quantity = min($candidate['available'], $remaining);
-                $allocations[(int) $line->id][] = [(int) $candidate['inventory']->id, $quantity];
-                $stock->take($recipe, (int) $candidate['inventory']->id, $quantity);
+            foreach ($stock->draw($recipe, $remaining, $default) as [$inventoryId, $quantity]) {
+                $allocations[(int) $line->id][] = [$inventoryId, $quantity];
+                $stock->take($recipe, $inventoryId, $quantity);
                 $remaining -= $quantity;
             }
 
@@ -168,66 +160,6 @@ final readonly class SuggestAllocation
         }
 
         return $query->orderBy('id')->get();
-    }
-
-    /**
-     * The warehouses that can give the recipe now, each with the units it can
-     * give. A bundle's units ship from one warehouse: each of its components
-     * is taken where the bundle is.
-     *
-     * @param  Collection<int, Inventory>  $inventories
-     * @return list<array{inventory: Inventory, available: int}>
-     */
-    private function candidates(Collection $inventories, StockRecipe $recipe, StockPool $stock): array
-    {
-        $candidates = [];
-
-        foreach ($inventories as $inventory) {
-            $available = $stock->in($recipe, (int) $inventory->id);
-
-            if ($available > 0) {
-                $candidates[] = [
-                    'inventory' => $inventory,
-                    'available' => $available,
-                ];
-            }
-        }
-
-        usort(
-            $candidates,
-            static function (array $left, array $right): int {
-                $defaultComparison = (int) $right['inventory']->is_default <=> (int) $left['inventory']->is_default;
-
-                if ($defaultComparison !== 0) {
-                    return $defaultComparison;
-                }
-
-                $stockComparison = $right['available'] <=> $left['available'];
-
-                if ($stockComparison !== 0) {
-                    return $stockComparison;
-                }
-
-                return $left['inventory']->id <=> $right['inventory']->id;
-            },
-        );
-
-        return $candidates;
-    }
-
-    /**
-     * @param  list<array{inventory: Inventory, available: int}>  $candidates
-     * @return array{inventory: Inventory, available: int}|null
-     */
-    private function firstFullCandidate(array $candidates, int $quantity): ?array
-    {
-        foreach ($candidates as $candidate) {
-            if ($candidate['available'] >= $quantity) {
-                return $candidate;
-            }
-        }
-
-        return null;
     }
 
     /**

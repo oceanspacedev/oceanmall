@@ -515,13 +515,15 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   finance included, are its rows with `bundle_id` null summed as `StockMovements::OWN_UNITS` (`coalesce(bundle_units,
   quantity)`): a glass sold inside a bundle is not a glass sold. A cart's lines take from the stock in
   `StockPool::servingOrder()` (the most constrained first: bundles of several components, then one component × 2 or
-  more, then plain SKUs and one component × 1 together, each group by line id; a bundle's units ship from one
-  warehouse, a plain SKU's or a single-component SKU's from any) in the plan (`SuggestAllocation`, which still lists
-  its lines in cart order) and the cart check (`CartStock`). A line sold without stock (backorder) is never short, but
-  takes its units from that stock all the same, below zero in the default warehouse, as its order will: a glass sold
-  alone after a backorder bundle that holds the last glass is short. Place order checks the whole plan once, in that
-  order, against the stock under the held rows before Shopper reserves anything (`AllocationPlanStockAllocator::check()`,
-  `InsufficientStockException` as before), and the allocator then hands out the plan's quantities without reading
+  more, then plain SKUs and one component × 1 together, and last every line sold without stock; each group by line id)
+  and from the warehouses `StockPool::draw()` names (the default first, then the fullest, one alone when it can), in the
+  plan (`SuggestAllocation`, which still lists its lines in cart order) and the cart check (`CartStock`) alike: keep both
+  on these two methods, or the cart and the courier pick disagree again. A line sold without stock (backorder) is never
+  short and leaves the other lines every unit that is there: a glass sold alone next to a backorder bundle gets the last
+  glass, and the bundle's own go below zero. Place order checks the whole plan once against the stock under the held
+  rows before Shopper reserves anything (`AllocationPlanStockAllocator::check()`, `InsufficientStockException` as
+  before; a backorder SKU is not asked and takes nothing there, so the order of the lines never matters), and the
+  allocator then hands out the plan's quantities without reading
   stock; the recipes `StockLock` held stay in the order's scoped `CheckoutAllocationContext` for the item stamp, the
   reservation and its movements, and nowhere outside that transaction. Exact with at most one bundle among lines
   sharing a component; several such bundles over nearly empty warehouses may be refused, never oversold.

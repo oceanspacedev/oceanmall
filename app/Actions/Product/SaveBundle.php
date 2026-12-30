@@ -41,14 +41,15 @@ final class SaveBundle
      * @param  list<array{type: string, id: int, quantity: int}>  $components  Morph alias ("product", "variant"), id and units in one bundle; empty = the SKU is no bundle any more
      * @param  int|null  $userId  The staff member, named in the stock history
      * @param  array<string, int>|null  $expected  What the SKU held when staff opened the form, as held() gave it ([] = it was no bundle); null = whatever it holds
+     * @return int The SKU's own units that were booked out
      *
      * @throws BundleRefused Nothing was stored
      */
-    public function handle(Product|ProductVariant $sku, array $components, ?int $userId = null, ?array $expected = null): void
+    public function handle(Product|ProductVariant $sku, array $components, ?int $userId = null, ?array $expected = null): int
     {
         $wanted = self::wanted($sku, $components);
 
-        DB::transaction(static function () use ($sku, $wanted, $userId, $expected): void {
+        return DB::transaction(static function () use ($sku, $wanted, $userId, $expected): int {
             try {
                 StockLock::hold([$sku, ...self::rows($wanted)]);
             } catch (BundleChanged) {
@@ -86,11 +87,9 @@ final class SaveBundle
                 ]);
             }
 
-            if ($wanted !== []) {
-                self::clearOwnStock($sku, $userId);
-            }
-
             DB::afterCommit(static fn () => CatalogCache::bump(CatalogCache::CATALOG));
+
+            return $wanted === [] ? 0 : self::clearOwnStock($sku, $userId);
         });
     }
 
@@ -328,9 +327,12 @@ final class SaveBundle
      * zero (orders sold on backorder hold units it never had) keeps what it
      * owes, hidden while the SKU is a bundle: those orders' cancels bring it
      * back to 0, and no unit is made up that never existed.
+     *
+     * @return int The units that went
      */
-    private static function clearOwnStock(Product|ProductVariant $sku, ?int $userId): void
+    private static function clearOwnStock(Product|ProductVariant $sku, ?int $userId): int
     {
+        $cleared = 0;
         $own = StockLevels::sums([StockRecipe::key($sku->getMorphClass(), (int) $sku->getKey())]);
 
         foreach (reset($own) ?: [] as $inventoryId => $units) {
@@ -347,7 +349,10 @@ final class SaveBundle
                 'inventory_id' => $inventoryId,
                 'user_id' => $userId,
             ]);
+            $cleared += $units;
         }
+
+        return $cleared;
     }
 
     private static function hasVariants(Product $product): bool

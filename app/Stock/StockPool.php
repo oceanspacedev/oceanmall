@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Stock;
 
+use App\Actions\Warehouse\SuggestAllocation;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -18,20 +19,21 @@ final class StockPool
 {
     /**
      * The order a cart's lines take from the pool in, the same for the plan
-     * (SuggestAllocation), the cart's stock check (CartStock) and the order's
-     * check of the plan (AllocationPlanStockAllocator::check()): the lines
-     * that need the most in one warehouse first. A bundle of several
-     * components needs them all in one warehouse, then a bundle of one
-     * component twice or more needs those units in one; a plain SKU and a
-     * second SKU for one item (one component, once) take a unit wherever
-     * there is one. Each group goes by line id. So the bundle takes a
-     * warehouse that can make it before a line that could have shipped from
-     * anywhere empties it, in whatever order the lines were added. Not
-     * solved: two or more lines that each need several units in one
-     * warehouse and share a component, over several nearly empty
-     * warehouses, may be refused although a fit exists (each takes the
-     * warehouse the plan prefers); they are never oversold. A cart without a
-     * bundle keeps its line order.
+     * (SuggestAllocation) and the cart's stock check (CartStock). Lines sold
+     * without stock come last: they need no unit that is there, so they
+     * leave them all to the other lines. Before them the lines that need the
+     * most in one warehouse: a bundle of several components needs them all in
+     * one, then a bundle of one component twice or more needs those units in
+     * one; a plain SKU and a second SKU for one item (one component, once)
+     * take a unit wherever there is one. Each group goes by line id. So the
+     * bundle takes a warehouse that can make it before a line that could
+     * have shipped from anywhere empties it, in whatever order the lines
+     * were added. Not solved: two or more lines that each need several
+     * units in one warehouse and share a component, over several nearly
+     * empty warehouses, may be refused although a fit exists (each takes
+     * the warehouse the plan prefers); they are never oversold. In a cart
+     * without a bundle no two SKUs share units, so the order changes
+     * nothing there.
      *
      * @template TLine of CartLine
      *
@@ -45,6 +47,7 @@ final class StockPool
             $sku = $line->purchasable;
             $recipe = $sku instanceof Model ? $recipes[StockRecipe::key($sku->getMorphClass(), (int) $sku->getKey())] ?? null : null;
             $group = match (true) {
+                $sku instanceof Model && SuggestAllocation::sellsWithoutStock($sku) => 3,
                 $recipe?->bundle !== true => 2,
                 count($recipe->units) > 1 => 0,
                 max($recipe->units) > 1 => 1,
@@ -155,56 +158,62 @@ final class StockPool
     }
 
     /**
-     * Takes $sold units of the recipe from the warehouses that give the most
-     * first. What none can give is taken from $rest, below zero, for a line
-     * sold without stock (its order reserves the units all the same); else a
-     * plain SKU's from its first warehouse (its total stays its ledger sum
-     * less what was sold) and a bundle's from none.
+     * The warehouses that give $sold units of the recipe now, as every plan
+     * prefers them: the default one first, then the one with the most, then
+     * by id; from one alone when it can give them all. Fewer than $sold in
+     * all when the stock is short. Takes nothing.
+     *
+     * @return list<array{0: int, 1: int}> [warehouse id, units]
      */
-    public function takeWherever(StockRecipe $recipe, int $sold, ?int $rest = null): void
+    public function draw(StockRecipe $recipe, int $sold, ?int $default = null): array
     {
-        if (! $recipe->bundle) {
-            $this->takeWhereverPlain($recipe, $sold, $rest);
+        $available = [];
 
-            return;
-        }
+        foreach ($this->warehouses($recipe) as $inventoryId) {
+            $units = $this->in($recipe, $inventoryId);
 
-        $warehouses = $this->warehouses($recipe);
-        usort($warehouses, fn (int $a, int $b): int => [$this->in($recipe, $b), $a] <=> [$this->in($recipe, $a), $b]);
-
-        foreach ($warehouses as $inventoryId) {
-            $taken = min($sold, $this->in($recipe, $inventoryId));
-
-            if ($taken > 0) {
-                $this->take($recipe, $inventoryId, $taken);
-                $sold -= $taken;
+            if ($units > 0) {
+                $available[$inventoryId] = $units;
             }
         }
 
-        if ($sold > 0 && $rest !== null) {
-            $this->take($recipe, $rest, $sold);
+        uksort($available, static fn (int $a, int $b): int => [$b === $default, $available[$b], $a] <=> [$a === $default, $available[$a], $b]);
+
+        foreach ($available as $inventoryId => $units) {
+            if ($units >= $sold) {
+                return [[$inventoryId, $sold]];
+            }
         }
+
+        $drawn = [];
+
+        foreach ($available as $inventoryId => $units) {
+            if ($sold <= 0) {
+                break;
+            }
+
+            $drawn[] = [$inventoryId, min($units, $sold)];
+            $sold -= $units;
+        }
+
+        return $drawn;
     }
 
     /**
-     * A plain SKU: from the warehouses with stock, the rest from $rest or the
-     * first warehouse, so its total stays its ledger sum less what was sold.
+     * Takes $sold units of the recipe from the warehouses draw() names. What
+     * they lack is taken below zero from the default or the first warehouse
+     * for a plain SKU, whose total stays its ledger sum less what was sold,
+     * and not at all for a bundle.
      */
-    private function takeWhereverPlain(StockRecipe $recipe, int $sold, ?int $rest): void
+    public function takeWherever(StockRecipe $recipe, int $sold, ?int $default = null): void
     {
-        $unit = (string) array_key_first($recipe->units);
-        $warehouses = $this->stock[$unit] ?? [];
-        arsort($warehouses);
-
-        foreach ($warehouses as $inventoryId => $units) {
-            $taken = min($sold, max(0, $units));
-            $this->stock[$unit][$inventoryId] -= $taken;
-            $sold -= $taken;
+        foreach ($this->draw($recipe, $sold, $default) as [$inventoryId, $units]) {
+            $this->take($recipe, $inventoryId, $units);
+            $sold -= $units;
         }
 
-        if ($sold > 0) {
-            $first = $rest ?? array_key_first($this->stock[$unit] ?? []) ?? 0;
-            $this->stock[$unit][$first] = ($this->stock[$unit][$first] ?? 0) - $sold;
+        if ($sold > 0 && ! $recipe->bundle) {
+            $this->take($recipe, $default ?? $this->warehouses($recipe)[0] ?? 0, $sold);
         }
     }
 

@@ -44,10 +44,12 @@ final class StockLock
      * the order took them ($order: a staff move of its lines).
      *
      * @param  iterable<Model>  $rows
+     * @return array<string, StockRecipe> "type:id" of each product and variant among the rows => its recipe as
+     *                                    read once held, which stays so until the transaction ends
      *
      * @throws BundleChanged A bundle's components changed while the rows were waited for
      */
-    public static function hold(iterable $rows, ?Order $order = null): void
+    public static function hold(iterable $rows, ?Order $order = null): array
     {
         if (DB::transactionLevel() < 1) {
             throw new LogicException('StockLock::hold() runs inside the transaction it serializes.');
@@ -88,11 +90,15 @@ final class StockLock
                     ->pluck($model->getKeyName());
             });
 
-        foreach (self::recipes($skus->keys()->all(), $order) as $key => $now) {
+        $held = self::recipes($skus->keys()->all(), $order);
+
+        foreach ($held as $key => $now) {
             if (! $now->equals($recipes[$key])) {
                 throw new BundleChanged($skus[$key]);
             }
         }
+
+        return $held;
     }
 
     /**

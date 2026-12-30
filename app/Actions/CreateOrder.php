@@ -25,10 +25,9 @@ use App\Shipping\Contracts\NormalizesSelectedRates;
 use App\Shipping\ParcelQuote;
 use App\Shipping\PickedRateStatus;
 use App\Shipping\ShippingCapabilities;
+use App\Stock\AllocationPlanStockAllocator;
 use App\Stock\BundleChanged;
-use App\Stock\StockPool;
 use App\Stock\StockRecipe;
-use App\Stock\StockRecipes;
 use App\Support\CartGone;
 use App\Support\CartLock;
 use App\Support\CartPricing;
@@ -228,11 +227,14 @@ final class CreateOrder
 
                     // Shopper reserves the stock line by line in cart order,
                     // locking each product row: every row it will lock is held
-                    // here first, in one order for every checkout.
-                    $this->holdStockRows($cart);
+                    // here first, in one order for every checkout. The plan is
+                    // checked against the stock once, as a whole, under those
+                    // rows; Shopper then reserves what it says.
+                    $recipes = $this->holdStockRows($cart);
+                    AllocationPlanStockAllocator::check($allocationPlan, $cart->lines, $recipes);
 
                     $context = resolve(CheckoutAllocationContext::class);
-                    $context->set($allocationPlan, $this->servingOrder($cart));
+                    $context->set($allocationPlan);
 
                     try {
                         $order = resolve(CreateOrderFromCartAction::class)->execute($cart);
@@ -1042,30 +1044,21 @@ final class CreateOrder
      * Shopper takes them line by line in cart order: two orders of the same
      * products added in opposite orders, or an order and a staff allocation
      * move, each held a row the other needed (PostgreSQL 40P01). Shopper's
-     * locks then re-lock rows held here.
+     * locks then re-lock rows held here. The lines' purchasables are read
+     * again once held: their backorder flag is the one the order runs with.
+     *
+     * @return array<string, StockRecipe> "type:id" of each SKU whose stock the order moves => its recipe
      *
      * @throws BundleChanged
      */
-    private function holdStockRows(Cart $cart): void
+    private function holdStockRows(Cart $cart): array
     {
-        StockLock::hold($cart->loadMissing('lines.purchasable')->lines
+        $recipes = StockLock::hold($cart->loadMissing('lines.purchasable')->lines
             ->map(static fn (CartLine $line): mixed => $line->purchasable)
             ->filter(static fn (mixed $purchasable): bool => $purchasable instanceof Model && $purchasable instanceof Stockable && $purchasable->tracksInventory()));
-    }
+        $cart->lines->load('purchasable');
 
-    /**
-     * The cart's SKUs in the order the plan served them
-     * (StockPool::servingOrder()), read under the rows holdStockRows() holds.
-     *
-     * @return list<string> "type:id"
-     */
-    private function servingOrder(Cart $cart): array
-    {
-        $lines = $cart->loadMissing('lines.purchasable')->lines->filter(static fn (CartLine $line): bool => $line->purchasable instanceof Model);
-
-        return StockPool::servingOrder($lines, StockRecipes::forModels($lines->pluck('purchasable')))
-            ->map(static fn (CartLine $line): string => StockRecipe::key($line->purchasable->getMorphClass(), (int) $line->purchasable->getKey()))
-            ->all();
+        return $recipes;
     }
 
     /**

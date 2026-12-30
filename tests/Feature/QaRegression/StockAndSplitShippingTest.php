@@ -11,8 +11,6 @@ use App\DTO\ShipmentDraft;
 use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Models\User;
-use App\Stock\AllocationPlanStockAllocator;
-use App\Support\CheckoutAllocationContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -30,7 +28,6 @@ use Shopper\Core\Models\PaymentMethod;
 use Shopper\Core\Models\Price;
 use Shopper\Core\Models\Setting;
 use Shopper\Core\Models\Zone;
-use Shopper\Core\Stock\StockAllocation;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -174,30 +171,22 @@ final class StockAndSplitShippingTest extends TestCase
 
     public function test_planned_allocations_never_exceed_the_stock_of_their_warehouse(): void
     {
-        $product = $this->product(stock: 1);
+        $product = $this->product(stock: 3);
         $product->mutateStock($this->second->id, 5);
+        $user = User::factory()->create(['email' => 'planned-warehouse@example.com']);
+        $this->webCheckoutUpToPayment($user, [$product], qty: 3);
 
-        $context = resolve(CheckoutAllocationContext::class);
-        $context->set(new AllocationPlan([
-            new ShipmentDraft($this->inventory->id, [
-                ['purchasable_type' => $product->getMorphClass(), 'purchasable_id' => $product->id, 'qty' => 3],
-            ]),
-        ]));
+        // The plan ships the three from the default warehouse; two of them
+        // are sold meanwhile. The second warehouse still holds five, but the
+        // customer was never quoted shipping from it.
+        $product->mutateStock($this->inventory->id, -2);
 
-        $allocator = resolve(AllocationPlanStockAllocator::class);
-        $allocations = $allocator->allocate($product, 3);
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->payment->id, 'expected_total' => $this->checkoutTotal()])
+            ->assertSessionHasErrors('order');
 
-        $this->assertSame(
-            [[$this->inventory->id, 1]],
-            array_map(static fn (StockAllocation $a): array => [$a->inventoryId, $a->quantity], $allocations),
-        );
-
-        // Sold out in the planned warehouse: nothing, not another warehouse
-        // the customer was never quoted shipping from.
-        $product->mutateStock($this->inventory->id, -1);
-        $this->assertSame([], $allocator->allocate($product, 3));
-
-        $context->clear();
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(1, $product->fresh()->stockInventory($this->inventory->id));
+        $this->assertSame(5, $product->fresh()->stockInventory($this->second->id));
     }
 
     public function test_app_split_cart_charges_shipping_for_every_package(): void

@@ -176,6 +176,35 @@ final class BundleCartLineOrderTest extends TestCase
     }
 
     /**
+     * The plan was made with three glasses; two were sold meanwhile. The
+     * backorder bundle still takes its two glasses before the glass sold
+     * alone, so the glass is short: the cart says so and the order is
+     * refused, whichever line the buyer added first.
+     *
+     * @param  list<array{0: string, 1: int}>  $lines
+     */
+    #[DataProvider('bothLineOrders')]
+    public function test_stock_sold_after_the_courier_pick_refuses_the_order_the_cart_calls_short(array $lines): void
+    {
+        $this->stockIn($this->case, $this->cirebon, 1);
+        $this->stockIn($this->glass, $this->cirebon, 3);
+        $this->linkBundle(glasses: 2);
+        ProductVariant::query()->whereKey($this->bundle->id)->update(['allow_backorder' => true]);
+        $this->buyer();
+        $this->add($lines);
+        $this->pickCourier()->assertOk();
+
+        $this->glass->decreaseStock($this->cirebon->id, 2);
+
+        $left = array_combine(array_column($lines, 0), $this->stockLeft());
+        $this->assertSame(['bundle' => null, 'glass' => 0], [...['bundle' => null, 'glass' => null], ...$left]);
+        $this->placeOrder()->assertStatus(422);
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame([1, 0], $this->own($this->glass), 'Nothing was reserved.');
+        $this->assertSame([1, 0], $this->own($this->case));
+    }
+
+    /**
      * @return array<string, array{0: list<string>}>
      */
     public static function twinAndBundle(): array

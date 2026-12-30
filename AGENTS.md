@@ -478,13 +478,26 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
 - **A bundle SKU has no stock of its own: it sells what its components make up** (`bundle_components`,
   written only by `App\Actions\Product\SaveBundle`, which holds the SKU and every component through `StockLock`,
   reads the components only once held (one deleted while it waited is refused like one deleted before),
-  refuses a bundle in a bundle either way, and books the SKU's own stock out per warehouse with event
-  `bundle_own_stock_cleared`). Its stock is, per warehouse, the lowest `intdiv(component stock, quantity)`, added up
+  refuses a bundle in a bundle either way, and books the SKU's own units out per warehouse above zero with event
+  `bundle_own_stock_cleared` (a warehouse below zero keeps what backorder orders owe it, hidden while it is a bundle:
+  their cancels bring it back to 0). Given what a form opened with (`SaveBundle::held()`), it stores nothing when the
+  bundle holds something else once held ("Isi paket ... baru saja diubah orang lain"): the edit form, unlink and
+  "Tambah bundle" pass it. `ImportBundles` compares what it checked with the store again once every row is held
+  (an order that took own units meanwhile: nothing stored, the summary shown again), lists every SKU whose own units
+  it clears, a bundle's too, and drops the links of all bundles a file changes before saving each, so a file is judged
+  as it leaves the store (nesting is still refused); SKUs are text ("0", "001", "1E3"). A variant whose product is in
+  the trash stays a bundle: listed and unlinkable, not editable until the product is restored, left out of the
+  export; a product put in the trash loses its links (`HasBundleStock`). Its stock is, per warehouse, the lowest
+  `intdiv(component stock, quantity)`, added up
   over warehouses (one warehouse never lends to another; a deleted component counts 0, and so does a variant whose
-  product is trashed, which `SaveBundle` refuses as a component like a deleted one). Read stock only through the
+  product is trashed, which `SaveBundle` refuses as a component like a deleted one). A bundle with a component gone
+  (`StockLevels::incomplete()`) is never sold without stock: the cart calls it short, courier pick and place order
+  refuse it, product pages, lists and the API show it sold out. Read stock only through the
   model (`HasBundleStock` on Product and ProductVariant: `getStock()`, `stockInventory()`, `loadCurrentStock()`) or
   `App\Stock\StockLevels` / `StockPool` (several SKUs, one recipe query plus one sums query per batch), never with a
-  `SUM(quantity)` of a SKU's own history rows. An order's movement of a bundle (`createStockMutation()` with the order as
+  `SUM(quantity)` of a SKU's own history rows; a page or an order reads the recipes once, not per product or line
+  (`BundleRecipeReadsTest`; our `Product::variantsStock()` adds up only when read). A stored type is read through
+  `Relation::getMorphAlias()` (`StockRecipe::key()`): a class name and its alias are one SKU. An order's movement of a bundle (`createStockMutation()` with the order as
   reference, so Shopper's reserver, `ReleaseOrderShipmentStock` and staff moves alike) writes a bundle row (quantity 0,
   `bundle_units` ±N) and a component row per component (quantity ±N×q, `bundle_units` ±N, `bundle_type` / `bundle_id`
   naming the bundle); any other mutation of a bundle throws a LogicException (a bundle's stock is never typed in).
@@ -501,17 +514,24 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   (quantity 0), so its returns and finance still count. A SKU's own units, returned / restocked / sold counts and
   finance included, are its rows with `bundle_id` null summed as `StockMovements::OWN_UNITS` (`coalesce(bundle_units,
   quantity)`): a glass sold inside a bundle is not a glass sold. A cart's lines take from the stock in
-  `StockPool::servingOrder()` (bundle lines first, then plain lines, each by line id: a bundle's units ship from one
-  warehouse, a plain SKU's from any) in the plan (`SuggestAllocation`, which still lists its lines in cart order) and
-  the cart check (`CartStock`). A line sold without stock (backorder) is never short, but takes its units from that
-  stock all the same, below zero in the default warehouse, as its order will: a glass sold alone after a backorder
-  bundle that holds the last glass is short. Shopper reserves in the order the database returns the lines, so
-  `AllocationPlanStockAllocator` adds back what a line sold without stock that the plan served later reserved
-  (`CheckoutAllocationContext::lentAfter()`). Exact with at most one bundle among lines sharing a component; several
-  such bundles over nearly empty warehouses may be refused, never oversold. `StockLock::hold($rows, $order)` takes the
-  components' rows in the same ordered pass and reads the recipes again once held: a recipe changed meanwhile throws
-  `App\Stock\BundleChanged` (422 at place order, a `stock` error on a staff move) (`tests/Feature/Bundles/*`,
-  `StockLockOrderTest`, race replay `BundleLastGlassPostgresTest`).
+  `StockPool::servingOrder()` (the most constrained first: bundles of several components, then one component × 2 or
+  more, then plain SKUs and one component × 1 together, each group by line id; a bundle's units ship from one
+  warehouse, a plain SKU's or a single-component SKU's from any) in the plan (`SuggestAllocation`, which still lists
+  its lines in cart order) and the cart check (`CartStock`). A line sold without stock (backorder) is never short, but
+  takes its units from that stock all the same, below zero in the default warehouse, as its order will: a glass sold
+  alone after a backorder bundle that holds the last glass is short. Place order checks the whole plan once, in that
+  order, against the stock under the held rows before Shopper reserves anything (`AllocationPlanStockAllocator::check()`,
+  `InsufficientStockException` as before), and the allocator then hands out the plan's quantities without reading
+  stock; the recipes `StockLock` held stay in the order's scoped `CheckoutAllocationContext` for the item stamp, the
+  reservation and its movements, and nowhere outside that transaction. Exact with at most one bundle among lines
+  sharing a component; several such bundles over nearly empty warehouses may be refused, never oversold.
+  `StockLock::hold($rows, $order)` takes the
+  components' rows in the same ordered pass and reads the recipes again once held (and returns them): a recipe changed
+  meanwhile throws `App\Stock\BundleChanged` (422 at place order, a `stock` error on a staff move). The bundle
+  migrations change one table each (`2026_12_30_000100`–`000300`); link the first bundle only once every worker of
+  every copy runs this release (`docs/deployment.md` 7.D, also how to roll back) (`tests/Feature/Bundles/*`,
+  `tests/Feature/Cpanel/Bundle*`, `StockLockOrderTest`, race replays `BundleLastGlassPostgresTest`,
+  `BundleImportDuringOrderPostgresTest`).
 - **Order money rules added by the QA fixes.** `orders:expire-unpaid` also cancels (a day after
   creation) unpaid orders with NO payment transaction whose method belongs to an expiring driver;
   `PaymentMethodCatalog::amountOutOfRange()` is checked by web and API before an order exists;

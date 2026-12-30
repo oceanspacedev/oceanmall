@@ -23,8 +23,8 @@ use Shopper\Core\Enum\ProductType;
  * takes theirs (App\Stock). One transaction: the bundle, its old and its new
  * components are held first (StockLock), so an order of the bundle never
  * takes components it no longer has, and two saves cannot nest bundles.
- * The components are read again once held, so one deleted meanwhile is
- * refused like one deleted before.
+ * The components are read once held, so one deleted while the save waited
+ * is refused like one deleted before.
  */
 final class SaveBundle
 {
@@ -46,16 +46,14 @@ final class SaveBundle
         $wanted = self::wanted($sku, $components);
 
         DB::transaction(static function () use ($sku, $wanted, $userId): void {
-            $parts = self::components($wanted);
-
             try {
-                StockLock::hold([$sku, ...array_values($parts)]);
+                StockLock::hold([$sku, ...self::rows($wanted)]);
             } catch (BundleChanged) {
                 throw new BundleRefused(sprintf('Isi paket %s baru saja diubah orang lain. Muat ulang halaman.', self::label($sku)));
             }
 
+            // Read once held: a component deleted while the rows were waited for is gone now.
             $sku = $sku::query()->withoutEagerLoads()->find($sku->getKey()) ?? throw new BundleRefused(sprintf('SKU %s sudah dihapus. Muat ulang halaman.', self::label($sku)));
-            // Read again once held: a component deleted while the rows were waited for is gone now.
             $parts = self::components($wanted);
 
             if ($wanted !== []) {
@@ -131,6 +129,21 @@ final class SaveBundle
         }
 
         return $wanted;
+    }
+
+    /**
+     * The components' rows for StockLock, by key: they are read once held.
+     *
+     * @param  array<string, int>  $wanted
+     * @return list<Product|ProductVariant>
+     */
+    private static function rows(array $wanted): array
+    {
+        return array_map(static function (string $key): Product|ProductVariant {
+            [$type, $id] = StockRecipe::split($key);
+
+            return ($type === 'product' ? new Product : new ProductVariant)->forceFill(['id' => $id]);
+        }, array_keys($wanted));
     }
 
     /**

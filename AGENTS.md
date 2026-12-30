@@ -477,7 +477,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   list no lines (legacy) falls back to the ordered quantity (`ReturnableQuantityTest`).
 - **A bundle SKU has no stock of its own: it sells what its components make up** (`bundle_components`,
   written only by `App\Actions\Product\SaveBundle`, which holds the SKU and every component through `StockLock`,
-  reads the components again once held (one deleted while it waited is refused like one deleted before),
+  reads the components only once held (one deleted while it waited is refused like one deleted before),
   refuses a bundle in a bundle either way, and books the SKU's own stock out per warehouse with event
   `bundle_own_stock_cleared`). Its stock is, per warehouse, the lowest `intdiv(component stock, quantity)`, added up
   over warehouses (one warehouse never lends to another; a deleted component counts 0, and so does a variant whose

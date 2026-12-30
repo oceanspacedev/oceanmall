@@ -88,17 +88,20 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
                     ->weight('medium')
                     ->wrap()
                     ->url(static fn (array $record): ?string => $record['url'])
-                    ->extraCellAttributes(['style' => 'min-width: 14rem;'])
+                    ->extraCellAttributes(['style' => 'min-width: 12rem;'])
                     ->sortable(),
                 TextColumn::make('sku')
                     ->label('SKU')
                     ->placeholder('-')
+                    // Real SKUs run to 30 characters: on one line they push the prices off a laptop's screen.
+                    ->wrap()
+                    ->extraCellAttributes(['style' => 'min-width: 9rem;'])
                     ->sortable(),
                 TextColumn::make('contents')
                     ->label('Isi')
                     ->formatStateUsing(static fn (string $state): string => str_replace(' × ', "\u{00A0}×\u{00A0}", $state))
                     ->wrap()
-                    ->extraCellAttributes(['style' => 'min-width: 14rem;']),
+                    ->extraCellAttributes(['style' => 'min-width: 12rem;']),
                 TextColumn::make('stock')
                     ->label('Stok')
                     ->numeric()

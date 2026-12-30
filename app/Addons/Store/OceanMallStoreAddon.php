@@ -23,6 +23,7 @@ use App\Livewire\Shopper\OrderNotes;
 use App\Livewire\Shopper\OrderPaymentTransactions;
 use App\Livewire\Shopper\OrderSummary;
 use App\Livewire\Shopper\Pages\AllocationOverrideLogs;
+use App\Livewire\Shopper\Pages\BundleIndex;
 use App\Livewire\Shopper\Pages\FinanceReports;
 use App\Livewire\Shopper\Pages\ManualPaymentProofs;
 use App\Livewire\Shopper\Pages\OrderReturns;
@@ -154,6 +155,7 @@ final class OceanMallStoreAddon extends BaseAddon
             Route::get('orders/disputes', PaymentDisputes::class)->name('orders.disputes');
             Route::get('orders/allocation-logs', AllocationOverrideLogs::class)->name('orders.allocation-logs');
             Route::get('reports/finance', FinanceReports::class)->name('reports.finance');
+            Route::get('products/bundles', BundleIndex::class)->name('products.bundles');
         });
 
         // Without it, staff who must set up a second factor see every menu

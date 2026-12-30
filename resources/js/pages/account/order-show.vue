@@ -1260,16 +1260,6 @@ function submitReturn(): void {
                             >
                                 SKU {{ item.sku }}
                             </p>
-                            <div
-                                v-if="item.bundle_items?.length"
-                                class="mt-2 text-xs text-muted-foreground"
-                            >
-                                <p class="text-foreground">Isi per paket</p>
-                                <BundleItems
-                                    :items="item.bundle_items"
-                                    class="mt-1"
-                                />
-                            </div>
                             <p
                                 class="mt-1 text-sm text-muted-foreground tabular-nums"
                             >
@@ -1292,6 +1282,17 @@ function submitReturn(): void {
                                 )
                             }}
                         </p>
+                        <!-- Full width under the item, in line with its name: a long component name gets room. -->
+                        <div
+                            v-if="item.bundle_items?.length"
+                            class="basis-full pl-19 text-xs text-muted-foreground"
+                        >
+                            <p class="text-foreground">Isi per paket</p>
+                            <BundleItems
+                                :items="item.bundle_items"
+                                class="mt-1"
+                            />
+                        </div>
                     </li>
                 </ul>
             </CardContent>

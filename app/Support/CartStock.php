@@ -10,6 +10,8 @@ use App\Stock\StockRecipe;
 use App\Stock\StockRecipes;
 use Shopper\Cart\Models\Cart;
 use Shopper\Cart\Models\CartLine;
+use Shopper\Core\Models\Contracts\Stockable;
+use Shopper\Core\Models\Inventory;
 
 /**
  * Lines a cart asks more of than is in stock now. Adding and changing a line
@@ -21,7 +23,10 @@ final class CartStock
     /**
      * Lines share stock units: two lines of one product, a bundle and its
      * component sold on its own. They take from the stock in the plan's order
-     * (StockPool::servingOrder(): bundles first), on every database.
+     * (StockPool::servingOrder(): bundles first), on every database. A line
+     * sold without stock (backorder) is never short, but takes its units all
+     * the same, below zero in the default warehouse as its order will: a line
+     * after it sees what is left.
      *
      * @return array<int, int> Line id => units left (0 when sold out), only for lines that ask for more
      */
@@ -29,8 +34,9 @@ final class CartStock
     {
         $cart->loadMissing('lines.purchasable');
 
-        // Read here, never set on the purchasable: the stock must not travel to the page on the model.
-        $lines = $cart->lines->filter(static fn (CartLine $line): bool => $line->purchasable !== null && ! SuggestAllocation::sellsWithoutStock($line->purchasable));
+        // The lines an order reserves stock for. Read here, never set on the
+        // purchasable: the stock must not travel to the page on the model.
+        $lines = $cart->lines->filter(static fn (CartLine $line): bool => $line->purchasable instanceof Stockable && $line->purchasable->tracksInventory());
 
         if ($lines->isEmpty()) {
             return [];
@@ -39,9 +45,18 @@ final class CartStock
         $recipes = StockRecipes::forModels($lines->pluck('purchasable'));
         $stock = StockPool::load($recipes);
         $shortages = [];
+        $default = null;
 
         foreach (StockPool::servingOrder($lines, $recipes) as $line) {
             $recipe = $recipes[StockRecipe::key($line->purchasable->getMorphClass(), (int) $line->purchasable->getKey())];
+
+            if (SuggestAllocation::sellsWithoutStock($line->purchasable)) {
+                $default ??= (int) Inventory::query()->orderByDesc('is_default')->orderBy('id')->value('id');
+                $stock->takeWherever($recipe, (int) $line->quantity, $default);
+
+                continue;
+            }
+
             $left = max(0, $stock->total($recipe));
 
             if ((int) $line->quantity > $left) {

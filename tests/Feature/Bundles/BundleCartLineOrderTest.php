@@ -127,6 +127,29 @@ final class BundleCartLineOrderTest extends TestCase
     }
 
     /**
+     * The bundle sells without stock (backorder) and is never short, but its
+     * order takes its glasses all the same: the glass sold alone is short.
+     *
+     * @param  list<array{0: string, 1: int}>  $lines
+     */
+    #[DataProvider('bothLineOrders')]
+    public function test_a_backorder_bundle_takes_its_glasses_before_the_glass_sold_alone(array $lines): void
+    {
+        $this->stockIn($this->case, $this->cirebon, 5);
+        $this->stockIn($this->glass, $this->cirebon, 1);
+        $this->linkBundle(glasses: 2);
+        ProductVariant::query()->whereKey($this->bundle->id)->update(['allow_backorder' => true]);
+        $this->buyer();
+        $this->add($lines);
+
+        $left = array_combine(array_column($lines, 0), $this->stockLeft());
+        $this->assertSame(['bundle' => null, 'glass' => 0], [...['bundle' => null, 'glass' => null], ...$left]);
+        $this->pickCourier()->assertStatus(422);
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame([1, 0], $this->own($this->glass));
+    }
+
+    /**
      * A plain SKU sold without stock stays sellable next to a bundle that
      * takes its units first.
      *

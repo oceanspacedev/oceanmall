@@ -501,7 +501,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   quantity)`): a glass sold inside a bundle is not a glass sold. A cart's lines take from the stock in
   `StockPool::servingOrder()` (bundle lines first, then plain lines, each by line id: a bundle's units ship from one
   warehouse, a plain SKU's from any) in the plan (`SuggestAllocation`, which still lists its lines in cart order) and
-  the cart check (`CartStock`); Shopper reserves in the order the database returns the lines, so
+  the cart check (`CartStock`). A line sold without stock (backorder) is never short, but takes its units from that
+  stock all the same, below zero in the default warehouse, as its order will: a glass sold alone after a backorder
+  bundle that holds the last glass is short. Shopper reserves in the order the database returns the lines, so
   `AllocationPlanStockAllocator` adds back what a line sold without stock that the plan served later reserved
   (`CheckoutAllocationContext::lentAfter()`). Exact with at most one bundle among lines sharing a component; several
   such bundles over nearly empty warehouses may be refused, never oversold. `StockLock::hold($rows, $order)` takes the

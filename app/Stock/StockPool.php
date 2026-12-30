@@ -140,12 +140,15 @@ final class StockPool
 
     /**
      * Takes $sold units of the recipe from the warehouses that give the most
-     * first; what none can give is taken from none.
+     * first. What none can give is taken from $rest, below zero, for a line
+     * sold without stock (its order reserves the units all the same); else a
+     * plain SKU's from its first warehouse (its total stays its ledger sum
+     * less what was sold) and a bundle's from none.
      */
-    public function takeWherever(StockRecipe $recipe, int $sold): void
+    public function takeWherever(StockRecipe $recipe, int $sold, ?int $rest = null): void
     {
         if (! $recipe->bundle) {
-            $this->takeWhereverPlain($recipe, $sold);
+            $this->takeWhereverPlain($recipe, $sold, $rest);
 
             return;
         }
@@ -161,13 +164,17 @@ final class StockPool
                 $sold -= $taken;
             }
         }
+
+        if ($sold > 0 && $rest !== null) {
+            $this->take($recipe, $rest, $sold);
+        }
     }
 
     /**
-     * A plain SKU: from the warehouses with stock, the rest from the first
-     * warehouse, so its total stays its ledger sum less what was sold.
+     * A plain SKU: from the warehouses with stock, the rest from $rest or the
+     * first warehouse, so its total stays its ledger sum less what was sold.
      */
-    private function takeWhereverPlain(StockRecipe $recipe, int $sold): void
+    private function takeWhereverPlain(StockRecipe $recipe, int $sold, ?int $rest): void
     {
         $unit = (string) array_key_first($recipe->units);
         $warehouses = $this->stock[$unit] ?? [];
@@ -180,7 +187,7 @@ final class StockPool
         }
 
         if ($sold > 0) {
-            $first = array_key_first($this->stock[$unit] ?? []) ?? 0;
+            $first = $rest ?? array_key_first($this->stock[$unit] ?? []) ?? 0;
             $this->stock[$unit][$first] = ($this->stock[$unit][$first] ?? 0) - $sold;
         }
     }

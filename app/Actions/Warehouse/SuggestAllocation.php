@@ -26,8 +26,9 @@ final readonly class SuggestAllocation
 {
     /**
      * The warehouses each line ships from. Lines take from the stock in turn
-     * (StockPool::servingOrder(): bundles first), each from one warehouse if
-     * one can give it all, the default first; a line sold without stock puts
+     * (StockPool::servingOrder(): the lines that need the most in one
+     * warehouse first), each from one warehouse if one can give it all, the
+     * default first; a line sold without stock puts
      * what none can give on the default warehouse, and takes it from the
      * stock there all the same when its order reserves it, so a line after
      * it sees what is left. The plan lists its lines in cart order.

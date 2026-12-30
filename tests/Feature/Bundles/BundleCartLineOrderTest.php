@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Bundles;
 
+use App\Actions\Product\SaveBundle;
 use App\Models\ProductVariant;
 use App\Stock\StockRecipes;
 use Closure;
@@ -26,6 +27,8 @@ final class BundleCartLineOrderTest extends TestCase
 {
     use BundleStore;
     use RefreshDatabase;
+
+    private ProductVariant $twin;
 
     /**
      * @return array<string, array{0: Closure(self): void, 1: list<array{0: string, 1: int}>}>
@@ -172,7 +175,45 @@ final class BundleCartLineOrderTest extends TestCase
         $this->assertSame([-1, 0], $this->own($this->glass), 'One glass in the bundle, one sold below zero.');
     }
 
-    /** @param  list<array{0: string, 1: int}>  $lines  "case", "glass" or "bundle", in the order the buyer adds them */
+    /**
+     * @return array<string, array{0: list<string>}>
+     */
+    public static function twinAndBundle(): array
+    {
+        return [
+            'twin first' => [['twin', 'bundle']],
+            'bundle first' => [['bundle', 'twin']],
+        ];
+    }
+
+    /**
+     * A second SKU for the glass (one glass, once) may take any glass; the
+     * bundle needs its case and glass in one warehouse. The bundle takes
+     * Cirebon, the only warehouse that makes it, and the twin a glass in
+     * Bandung, whichever line was added first.
+     *
+     * @param  list<string>  $lines
+     */
+    #[DataProvider('twinAndBundle')]
+    public function test_a_second_sku_for_a_component_leaves_the_bundle_its_warehouse(array $lines): void
+    {
+        $this->stockIn($this->glass, $this->cirebon, 1);
+        $this->stockIn($this->glass, $this->bandung, 2);
+        $this->stockIn($this->case, $this->cirebon, 1);
+        $this->linkBundle();
+        $this->twin = $this->variant('Tempered Glass (kode lama)', 'GG', 30000, 10000);
+        resolve(SaveBundle::class)->handle($this->twin, [['type' => 'variant', 'id' => $this->glass->id, 'quantity' => 1]]);
+        $this->buyer();
+        $this->add(array_map(static fn (string $sku): array => [$sku, 1], $lines));
+
+        $this->assertSame([null, null], $this->stockLeft());
+        $this->pickCourier()->assertOk();
+        $this->placeOrder()->assertCreated();
+        $this->assertSame([0, 0], $this->own($this->case));
+        $this->assertSame([0, 1], $this->own($this->glass), 'The bundle took the glass in Cirebon, the twin one in Bandung.');
+    }
+
+    /** @param  list<array{0: string, 1: int}>  $lines  "case", "glass", "bundle" or "twin", in the order the buyer adds them */
     private function add(array $lines): void
     {
         foreach ($lines as [$sku, $quantity]) {

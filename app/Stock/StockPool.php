@@ -18,17 +18,20 @@ final class StockPool
 {
     /**
      * The order a cart's lines take from the pool in, the same for the plan
-     * (SuggestAllocation) and the cart's stock check (CartStock): bundle
-     * lines first, then plain lines, each group by line id. A plain SKU's
-     * units may come from any warehouse, a bundle's must all be in one, so a
-     * bundle served first takes the warehouse that can make it and a plain
-     * line takes what is left anywhere. With at most one bundle among the
-     * lines that share a component, this finds a fit whenever one exists, in
-     * whatever order the lines were added. Not solved: several bundles that
-     * share a component over several nearly empty warehouses may be refused
-     * although a fit exists (each takes the warehouse that gives it the
-     * most); they are never oversold. A cart without a bundle keeps its line
-     * order.
+     * (SuggestAllocation), the cart's stock check (CartStock) and the order's
+     * check of the plan (AllocationPlanStockAllocator::check()): the lines
+     * that need the most in one warehouse first. A bundle of several
+     * components needs them all in one warehouse, then a bundle of one
+     * component twice or more needs those units in one; a plain SKU and a
+     * second SKU for one item (one component, once) take a unit wherever
+     * there is one. Each group goes by line id. So the bundle takes a
+     * warehouse that can make it before a line that could have shipped from
+     * anywhere empties it, in whatever order the lines were added. Not
+     * solved: two or more lines that each need several units in one
+     * warehouse and share a component, over several nearly empty
+     * warehouses, may be refused although a fit exists (each takes the
+     * warehouse the plan prefers); they are never oversold. A cart without a
+     * bundle keeps its line order.
      *
      * @template TLine of CartLine
      *
@@ -41,8 +44,14 @@ final class StockPool
         $rank = static function (CartLine $line) use ($recipes): array {
             $sku = $line->purchasable;
             $recipe = $sku instanceof Model ? $recipes[StockRecipe::key($sku->getMorphClass(), (int) $sku->getKey())] ?? null : null;
+            $group = match (true) {
+                $recipe?->bundle !== true => 2,
+                count($recipe->units) > 1 => 0,
+                max($recipe->units) > 1 => 1,
+                default => 2,
+            };
 
-            return [$recipe?->bundle === true ? 0 : 1, (int) $line->getKey()];
+            return [$group, (int) $line->getKey()];
         };
 
         return $lines->sort(static fn (CartLine $a, CartLine $b): int => $rank($a) <=> $rank($b))->values();

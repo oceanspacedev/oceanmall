@@ -23,10 +23,11 @@ final class CartStock
     /**
      * Lines share stock units: two lines of one product, a bundle and its
      * component sold on its own. They take from the stock in the plan's order
-     * (StockPool::servingOrder(): bundles first), on every database. A line
-     * sold without stock (backorder) is never short, but takes its units all
-     * the same, below zero in the default warehouse as its order will: a line
-     * after it sees what is left.
+     * (StockPool::servingOrder(): the lines that need the most in one
+     * warehouse first), on every database. A line sold without stock
+     * (backorder) is never short, but takes its units all the same, below
+     * zero in the default warehouse as its order will: a line after it sees
+     * what is left.
      *
      * @return array<int, int> Line id => units left (0 when sold out), only for lines that ask for more
      */

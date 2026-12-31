@@ -26,6 +26,7 @@ use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShipmentTimeline;
 use App\Shipping\ShippingCapabilities;
+use App\Support\BuyerBundleItems;
 use App\Support\CarrierLogos;
 use App\Support\CustomerCatalogPresenter;
 use App\Support\OrderPaymentType;
@@ -304,6 +305,7 @@ final class OrderController extends Controller
         // What a new return could still claim, per line: the form offers only that.
         $returnable = resolve(SubmitReturnRequest::class)->returnable($order);
         $unusablePayments = OrderRefunds::unusablePayments($order);
+        $bundles = BuyerBundleItems::ofOrder($order);
 
         return response()->json([
             'data' => [
@@ -315,7 +317,7 @@ final class OrderController extends Controller
                 'unusable_payment' => collect($unusablePayments)->firstWhere('currency', strtoupper((string) $order->currency_code))['amount'] ?? 0,
                 'unusable_payments' => $unusablePayments,
                 'server_time' => now()->toIso8601String(),
-                'items' => $order->items->map(static function ($item) use ($presenter, $reviewedProductIds, $returnable): array {
+                'items' => $order->items->map(static function ($item) use ($presenter, $reviewedProductIds, $returnable, $bundles): array {
                     $parentId = $item->product instanceof ProductVariant
                         ? (int) $item->product->product_id
                         : (int) ($item->product?->id ?? ($item->product_type === 'product' ? $item->product_id : 0));
@@ -330,6 +332,7 @@ final class OrderController extends Controller
                         'thumbnail' => $presenter->purchasableThumbnail($item->product),
                         'slug' => $presenter->purchasableSlug($item->product),
                         'reviewed' => $parentId > 0 && in_array($parentId, $reviewedProductIds, true),
+                        'bundle_items' => $bundles[(int) $item->id] ?? null,
                     ];
                 })->values()->all(),
                 'shipping_address' => $this->shippingAddressPayload($order),

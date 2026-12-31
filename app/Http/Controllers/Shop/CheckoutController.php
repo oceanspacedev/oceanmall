@@ -1055,7 +1055,7 @@ final class CheckoutController extends Controller
 
                 $order = resolve(CreateOrder::class)->handle((array) $attempt->purchase?->checkout, $cart, $attempt->amount, CheckoutSession::ended(...));
 
-                abort_unless($attempt->purchase?->linesMatch($order) === true, 422, __('Harga barang berubah setelah pembayaran kartu ini disiapkan.'));
+                abort_unless($attempt->purchase?->linesMatch($order) === true, 422, __('Harga atau isi barang berubah setelah pembayaran kartu ini disiapkan.'));
 
                 // Refused by the unique key when another return decided the
                 // payment first: then no order is committed or attached.

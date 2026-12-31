@@ -387,7 +387,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   again until the session expires).
   `NotifyOrderCustomer` is best effort and runs after commit: it never throws into its caller.
   A confirm-first card attempt (`App\Payment\ConfirmFirstAttempt`) freezes its `CheckoutPurchase`
-  (cart id, lines, unit prices, coupon, address, rates, total, payment method) when prepared; the method
+  (cart id, lines, unit prices, what each bundle line holds, coupon, address, rates, total, payment method) when prepared; the method
   is remembered in the session only once that preparation succeeded. The return holds the frozen cart
   by its id (never the session's cart, never a new one) and checks the frozen purchase again under that
   hold: a cart ordered, changed or deleted meanwhile is refused and the card paid back. Its return writes
@@ -475,6 +475,66 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   returns counted) and restock cap a product at those units less what was already returned / restocked,
   and an explicit warehouse is capped at what IT shipped and has not had back. An order whose parcels
   list no lines (legacy) falls back to the ordered quantity (`ReturnableQuantityTest`).
+- **A bundle SKU has no stock of its own: it sells what its components make up** (`bundle_components`,
+  written only by `App\Actions\Product\SaveBundle`, which holds the SKU and every component through `StockLock`,
+  reads the components only once held (one deleted while it waited is refused like one deleted before),
+  refuses a bundle in a bundle either way, and books the SKU's own units out per warehouse above zero with event
+  `bundle_own_stock_cleared` (a warehouse below zero keeps what backorder orders owe it, hidden while it is a bundle:
+  their cancels bring it back to 0). Given what a form opened with (`SaveBundle::held()`), it stores nothing when the
+  bundle holds something else once held ("Isi paket ... baru saja diubah orang lain"): the edit form, unlink and
+  "Tambah bundle" pass it. `ImportBundles` compares what it checked with the store again once every row is held
+  (an order that took own units meanwhile: nothing stored, the summary shown again), lists every SKU whose own units
+  it clears, a bundle's too, and drops the links of all bundles a file changes before saving each, so a file is judged
+  as it leaves the store (nesting is still refused); SKUs are text ("0", "001", "1E3"). A variant whose product is in
+  the trash stays a bundle: listed and unlinkable, not editable until the product is restored, left out of the
+  export; a product put in the trash loses its links (`HasBundleStock`). Its stock is, per warehouse, the lowest
+  `intdiv(component stock, quantity)`, added up
+  over warehouses (one warehouse never lends to another; a deleted component counts 0, and so does a variant whose
+  product is trashed, which `SaveBundle` refuses as a component like a deleted one). A bundle with a component gone
+  (`StockLevels::incomplete()`) is never sold without stock: the cart calls it short, courier pick and place order
+  refuse it, product pages, lists and the API show it sold out. Read stock only through the
+  model (`HasBundleStock` on Product and ProductVariant: `getStock()`, `stockInventory()`, `loadCurrentStock()`) or
+  `App\Stock\StockLevels` / `StockPool` (several SKUs, one recipe query plus one sums query per batch), never with a
+  `SUM(quantity)` of a SKU's own history rows; a page or an order reads the recipes once, not per product or line
+  (`BundleRecipeReadsTest`; our `Product::variantsStock()` adds up only when read). A stored type is read through
+  `Relation::getMorphAlias()` (`StockRecipe::key()`): a class name and its alias are one SKU. An order's movement of a bundle (`createStockMutation()` with the order as
+  reference, so Shopper's reserver, `ReleaseOrderShipmentStock` and staff moves alike) writes a bundle row (quantity 0,
+  `bundle_units` ±N) and a component row per component (quantity ±N×q, `bundle_units` ±N, `bundle_type` / `bundle_id`
+  naming the bundle); any other mutation of a bundle throws a LogicException (a bundle's stock is never typed in).
+  **The order line says what it was made of:** `sh_order_items.bundle_contents` (JSON list of `App\Stock\BundleItem`:
+  type, id, name and SKU as sold, quantity; null = sold as the SKU itself) is written when the item is created
+  (`BundleContents::stamp()`, an `OrderItem::creating` listener; a value given is kept), inside the order transaction
+  that holds the SKU and its components, right before Shopper reserves its stock. It is the order's recipe
+  (`StockRecipes::forOrder()` / `ofOrder()`; only a SKU the order has no item of moves with today's recipe) and what
+  orders show (`BundleContents::ofOrders()`), never the stock rows (Shopper deletes a deleted SKU's rows) nor today's
+  links: cancel, return restock and staff moves move what the order took, also after the recipe changed, the SKU went
+  back to plain or a SKU was deleted. A component deleted for good gets no row; a trashed product, or a variant of
+  one, does (staff may restore it); a staff move of a bundle whose component is gone is refused like a deleted SKU's. The account order
+  pages hide the column (buyers read `bundle_items`). `HasBundleStock::clearStock()` keeps a deleted SKU's bundle rows
+  (quantity 0), so its returns and finance still count. A SKU's own units, returned / restocked / sold counts and
+  finance included, are its rows with `bundle_id` null summed as `StockMovements::OWN_UNITS` (`coalesce(bundle_units,
+  quantity)`): a glass sold inside a bundle is not a glass sold. A cart's lines take from the stock in
+  `StockPool::servingOrder()` (the most constrained first: bundles of several components, then one component × 2 or
+  more, then plain SKUs and one component × 1 together, and last every line sold without stock; each group by line id)
+  and from the warehouses `StockPool::draw()` takes from (the default first, then the fullest, one alone when it can; what
+  one warehouse owes is never taken off another), in the
+  plan (`SuggestAllocation`, which still lists its lines in cart order) and the cart check (`CartStock`) alike: keep both
+  on these two methods, or the cart and the courier pick disagree again. A line sold without stock (backorder) is never
+  short and leaves the other lines every unit that is there: a glass sold alone next to a backorder bundle gets the last
+  glass, and the bundle's own go below zero. Place order checks the whole plan once against the stock under the held
+  rows before Shopper reserves anything (`AllocationPlanStockAllocator::check()`, `InsufficientStockException` as
+  before; a backorder SKU is not asked and takes nothing there, so the order of the lines never matters), and the
+  allocator then hands out the plan's quantities without reading
+  stock; the recipes `StockLock` held stay in the order's scoped `CheckoutAllocationContext` for the item stamp, the
+  reservation and its movements, and nowhere outside that transaction. Exact with at most one bundle among lines
+  sharing a component; several such bundles over nearly empty warehouses may be refused, never oversold.
+  `StockLock::hold($rows, $order)` takes the
+  components' rows in the same ordered pass and reads the recipes again once held (and returns them): a recipe changed
+  meanwhile throws `App\Stock\BundleChanged` (422 at place order, a `stock` error on a staff move). The bundle
+  migrations change one table each (`2026_12_30_000100`–`000300`); link the first bundle only once every worker of
+  every copy runs this release (`docs/deployment.md` 7.D, also how to roll back) (`tests/Feature/Bundles/*`,
+  `tests/Feature/Cpanel/Bundle*`, `StockLockOrderTest`, race replays `BundleLastGlassPostgresTest`,
+  `BundleImportDuringOrderPostgresTest`).
 - **Order money rules added by the QA fixes.** `orders:expire-unpaid` also cancels (a day after
   creation) unpaid orders with NO payment transaction whose method belongs to an expiring driver;
   `PaymentMethodCatalog::amountOutOfRange()` is checked by web and API before an order exists;

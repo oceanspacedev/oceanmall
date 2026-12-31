@@ -11,13 +11,16 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Stock\StockLevels;
+use App\Stock\StockRecipe;
+use App\Stock\StockRecipes;
+use App\Support\BuyerBundleItems;
 use App\Support\CatalogCache;
 use App\Support\CatalogPage;
 use App\Support\StorefrontSeo;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Shopper\Core\Models\InventoryHistory;
 
 final class ProductController extends Controller
 {
@@ -81,30 +84,45 @@ final class ProductController extends Controller
         $item = $data['product'];
         $variantOptions = $data['variantOptions'];
         $variants = $item['variants'];
-        // Match Shopper's loadCurrentStock without hydrating the variants on a cache hit.
-        $stock = InventoryHistory::query()
-            ->selectRaw('stockable_id, SUM(quantity) as aggregate')
-            ->where('stockable_type', $variants ? (new ProductVariant)->getMorphClass() : $product->getMorphClass())
-            ->whereIn('stockable_id', $variants ? array_column($variants, 'id') : [$product->id])
-            ->where('created_at', '<=', now())
-            ->groupBy('stockable_id')
-            ->pluck('aggregate', 'stockable_id')
-            ->map(static fn ($quantity): int => (int) $quantity)
-            ->all();
+        // As loadCurrentStock() reads it (a bundle's from its components), without hydrating the variants on a cache hit.
+        $type = $variants ? (new ProductVariant)->getMorphClass() : $product->getMorphClass();
+        $recipes = StockRecipes::forKeys(array_map(
+            static fn (int $id): string => StockRecipe::key($type, $id),
+            $variants ? array_column($variants, 'id') : [(int) $product->id],
+        ));
+        $totals = StockLevels::totals($recipes);
+        // A bundle that misses a component is not sold on backorder: nobody can get the goods.
+        $incomplete = StockLevels::incomplete($recipes);
+        $stock = [];
+
+        foreach ($totals as $key => $quantity) {
+            $stock[StockRecipe::split($key)[1]] = $quantity;
+        }
 
         if ($variants) {
             foreach ($variants as $index => $variant) {
                 $quantity = $stock[$variant['id']] ?? 0;
                 $item['variants'][$index]['stock'] = $quantity;
                 $item['variants'][$index]['real_stock'] = $quantity;
+
+                if (isset($incomplete[StockRecipe::key($type, (int) $variant['id'])])) {
+                    $item['variants'][$index]['allow_backorder'] = false;
+                }
             }
 
             if ($variantOptions !== null) {
-                $variantOptions = resolve(BuildVariantOptions::class)->withStock($variantOptions, $stock);
+                $variantOptions = resolve(BuildVariantOptions::class)->withStock($variantOptions, $stock, array_map(
+                    static fn (string $key): int => StockRecipe::split($key)[1],
+                    array_keys($incomplete),
+                ));
             }
         } else {
             $item['stock'] = $stock[$product->id] ?? 0;
             $item['real_stock'] = $item['stock'];
+
+            if ($incomplete !== []) {
+                $item['allow_backorder'] = false;
+            }
         }
 
         $user = request()->user();
@@ -157,8 +175,15 @@ final class ProductController extends Controller
             );
         }
 
+        $item = $product->toArray();
+        $bundles = BuyerBundleItems::ofProduct($product);
+        $item['bundle_items'] = $bundles['product'];
+        foreach ($item['variants'] as $index => $variant) {
+            $item['variants'][$index]['bundle_items'] = $bundles['variants'][$variant['id']] ?? null;
+        }
+
         return [
-            'product' => $product->toArray(),
+            'product' => $item,
             'variantOptions' => $product->variants->isNotEmpty() && $product->canUseVariants()
                 ? resolve(BuildVariantOptions::class)->structure($product)
                 : null,

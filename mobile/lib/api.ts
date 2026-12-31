@@ -1,3 +1,4 @@
+import type { BundleItems } from '@/lib/bundle-helpers';
 import { findPlacedOrderWith } from '@/lib/checkout-helpers';
 import { API_URL } from '@/lib/config';
 import { parseApiDate } from '@/lib/format';
@@ -467,7 +468,11 @@ export type Product = {
     allow_backorder?: boolean;
     /** The variant's own photo URL; null/absent = none, keep the product gallery. */
     thumbnail?: string | null;
+    /** What this bundle SKU consists of; null = no bundle, absent = server before bundles. */
+    bundle_items?: BundleItems;
   }[];
+  /** A product without variants: what it consists of when it is a bundle (see the variant's). */
+  bundle_items?: BundleItems;
   /** Product detail only; null for variant products or untracked stock. */
   stock?: number | null;
   /** Social proof; rendered only when the backend sends it. */
@@ -890,6 +895,8 @@ export type OrderDetail = OrderSummary & {
     thumbnail?: string | null;
     slug?: string | null;
     reviewed?: boolean;
+    /** What the bundle was sold with; null = no bundle, absent = server before bundles. */
+    bundle_items?: BundleItems;
   }[];
   shipping_address?: {
     name: string;

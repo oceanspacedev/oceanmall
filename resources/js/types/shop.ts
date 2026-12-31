@@ -55,14 +55,27 @@ export type Collection = BaseCollection &
         products_count?: number;
     };
 
+/** One SKU inside a bundle: its name and the units of it in one bundle. */
+export type BundleItem = {
+    name: string;
+    quantity: number;
+};
+
+/** Null when the SKU is no bundle. */
+type WithBundleItems = {
+    bundle_items?: BundleItem[] | null;
+};
+
 export type ProductVariant = Omit<BaseProductVariant, 'thumbnail' | 'images'> &
-    WithStorefrontMedia;
+    WithStorefrontMedia &
+    WithBundleItems;
 
 export type Product = Omit<
     BaseProduct,
     'variants' | 'related_products' | 'thumbnail' | 'images'
 > &
-    WithStorefrontMedia & {
+    WithStorefrontMedia &
+    WithBundleItems & {
         variants?: ProductVariant[];
         related_products?: Product[];
         /** On a catalogue card: nothing of it can be ordered now. */
@@ -114,9 +127,10 @@ export type Cart = BaseCart & {
     lines: CartLine[];
 };
 
-export type OrderItem = BaseOrderItem & {
-    product: Product | ProductVariant | null;
-};
+export type OrderItem = BaseOrderItem &
+    WithBundleItems & {
+        product: Product | ProductVariant | null;
+    };
 
 export type Order = Omit<
     BaseOrder,

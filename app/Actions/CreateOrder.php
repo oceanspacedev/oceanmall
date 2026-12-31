@@ -25,6 +25,9 @@ use App\Shipping\Contracts\NormalizesSelectedRates;
 use App\Shipping\ParcelQuote;
 use App\Shipping\PickedRateStatus;
 use App\Shipping\ShippingCapabilities;
+use App\Stock\AllocationPlanStockAllocator;
+use App\Stock\BundleChanged;
+use App\Stock\StockRecipe;
 use App\Support\CartGone;
 use App\Support\CartLock;
 use App\Support\CartPricing;
@@ -224,11 +227,14 @@ final class CreateOrder
 
                     // Shopper reserves the stock line by line in cart order,
                     // locking each product row: every row it will lock is held
-                    // here first, in one order for every checkout.
-                    $this->holdStockRows($cart);
+                    // here first, in one order for every checkout. The plan is
+                    // checked against the stock once, as a whole, under those
+                    // rows; Shopper then reserves what it says.
+                    $recipes = $this->holdStockRows($cart);
+                    AllocationPlanStockAllocator::check($allocationPlan, $cart->lines, $recipes);
 
                     $context = resolve(CheckoutAllocationContext::class);
-                    $context->set($allocationPlan);
+                    $context->set($allocationPlan, $recipes);
 
                     try {
                         $order = resolve(CreateOrderFromCartAction::class)->execute($cart);
@@ -272,6 +278,10 @@ final class CreateOrder
                     // The stock the plan counted on is gone (sold meanwhile or
                     // lowered by staff): nothing stays reserved, the order is refused.
                     abort(422, __('Some items in your cart are no longer in stock. Please update your cart and try again.'));
+                } catch (BundleChanged $changed) {
+                    // Staff changed a bundle's components while the order waited
+                    // for its stock rows: the rows held are not the ones it takes now.
+                    abort(422, $changed->getMessage());
                 } catch (DiscountLimitReachedException) {
                     // Another buyer took the coupon's last use between checkout
                     // and this order: the atomic reservation refused it and
@@ -1030,16 +1040,25 @@ final class CreateOrder
     /**
      * Holds the rows Shopper's LockingStockReserver locks for the cart's
      * lines (each purchasable that tracks inventory) in the store's stock
-     * lock order (StockLock). Shopper takes them line by line in cart order:
-     * two orders of the same products added in opposite orders, or an order
-     * and a staff allocation move, each held a row the other needed
-     * (PostgreSQL 40P01). Shopper's locks then re-lock rows held here.
+     * lock order (StockLock), with the components of each bundle among them.
+     * Shopper takes them line by line in cart order: two orders of the same
+     * products added in opposite orders, or an order and a staff allocation
+     * move, each held a row the other needed (PostgreSQL 40P01). Shopper's
+     * locks then re-lock rows held here. The lines' purchasables are read
+     * again once held: their backorder flag is the one the order runs with.
+     *
+     * @return array<string, StockRecipe> "type:id" of each SKU whose stock the order moves => its recipe
+     *
+     * @throws BundleChanged
      */
-    private function holdStockRows(Cart $cart): void
+    private function holdStockRows(Cart $cart): array
     {
-        StockLock::hold($cart->loadMissing('lines.purchasable')->lines
+        $recipes = StockLock::hold($cart->loadMissing('lines.purchasable')->lines
             ->map(static fn (CartLine $line): mixed => $line->purchasable)
             ->filter(static fn (mixed $purchasable): bool => $purchasable instanceof Model && $purchasable instanceof Stockable && $purchasable->tracksInventory()));
+        $cart->lines->load('purchasable');
+
+        return $recipes;
     }
 
     /**

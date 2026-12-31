@@ -10,6 +10,9 @@ use App\Enums\OrderNotificationType;
 use App\Models\OrderNote;
 use App\Models\OrderReturnRequest;
 use App\Models\User;
+use App\Stock\StockMovements;
+use App\Stock\StockRecipe;
+use App\Stock\StockRecipes;
 use App\Support\DeliveredUnits;
 use App\Support\OrderRefunds;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,6 +24,7 @@ use RuntimeException;
 use Shopper\Core\Enum\OrderRefundStatus;
 use Shopper\Core\Enum\ShippingStatus;
 use Shopper\Core\Models\Inventory;
+use Shopper\Core\Models\InventoryHistory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
 use Shopper\Core\Models\OrderRefund;
@@ -117,18 +121,16 @@ final readonly class ProcessReturnRequest
             // Planned whole before any unit is credited: a refusal credits nothing.
             $credited = [];
 
-            foreach (self::restockPlan($locked, $order, $inventoryId, $split) as [$purchasable, $credits]) {
+            foreach (self::restockPlan($locked, $order, $inventoryId, $split) as [$purchasable, $deletedBundle, $credits]) {
                 foreach ($credits as $targetInventory => $qty) {
                     $credited[$targetInventory] = ($credited[$targetInventory] ?? 0) + $qty;
-                    $purchasable->mutateStock(
-                        $targetInventory,
-                        $qty,
-                        $qty,
-                        self::RESTOCK_EVENT,
-                        sprintf('Restock retur RMA #%d', $locked->id),
-                        $actor->id,
-                        $order,
-                    );
+                    $description = sprintf('Restock retur RMA #%d', $locked->id);
+
+                    if ($purchasable instanceof Model) {
+                        $purchasable->mutateStock($targetInventory, $qty, $qty, self::RESTOCK_EVENT, $description, $actor->id, $order);
+                    } else {
+                        StockMovements::bundle($deletedBundle, $qty, $targetInventory, $qty, self::RESTOCK_EVENT, $description, $actor->id, $order);
+                    }
                 }
             }
 
@@ -195,13 +197,12 @@ final readonly class ProcessReturnRequest
 
         foreach (self::returnedProducts($return, $order) as $key => [$orderItem, $qty]) {
             $shipped = $delivered->byWarehouse($key);
-            $purchasable = self::resolvePurchasable($orderItem->product_type, (int) $orderItem->product_id);
 
-            if ($shipped === null || ! $purchasable instanceof Model || ! method_exists($purchasable, 'inventoryHistories')) {
+            if ($shipped === null || self::restockable($orderItem, $order) === null) {
                 continue;
             }
 
-            $left = self::unitsLeft($shipped, self::restockedOf($purchasable, $order));
+            $left = self::unitsLeft($shipped, self::restockedOf($orderItem, $order));
 
             if (count($left) > 1) {
                 $products[] = ['item_id' => (int) $orderItem->id, 'name' => (string) $orderItem->name, 'qty' => $qty, 'warehouses' => $left];
@@ -395,7 +396,7 @@ final readonly class ProcessReturnRequest
      *     warehouse, or staff choose when it has several.
      *
      * @param  array<int, array<int, int>>  $split  Order item id => [inventory id => units]
-     * @return list<array{0: Model, 1: array<int, int>}>
+     * @return list<array{0: Model|null, 1: StockRecipe|null, 2: array<int, int>}> the SKU, else the deleted bundle's recipe for this order, and the credits
      *
      * @throws RuntimeException More than was delivered, a split that does not hold, or the origin is ambiguous: nothing is credited
      */
@@ -406,17 +407,40 @@ final readonly class ProcessReturnRequest
         $plan = [];
 
         foreach (self::returnedProducts($return, $order) as $key => [$orderItem, $qty]) {
-            $purchasable = self::resolvePurchasable($orderItem->product_type, (int) $orderItem->product_id);
+            $restockable = self::restockable($orderItem, $order);
 
-            // A product deleted since is not put back.
-            if ($purchasable === null || ! method_exists($purchasable, 'mutateStock') || ! method_exists($purchasable, 'inventoryHistories')) {
+            if ($restockable === null) {
                 continue;
             }
 
-            $plan[] = [$purchasable, self::origin($purchasable, $order, $delivered->units($key), $delivered->byWarehouse($key), $qty, $inventoryId, $splits[$key] ?? null, $splits !== [])];
+            $plan[] = [...$restockable, self::origin($orderItem, $order, $delivered->units($key), $delivered->byWarehouse($key), $qty, $inventoryId, $splits[$key] ?? null, $splits !== [])];
         }
 
         return $plan;
+    }
+
+    /**
+     * What takes the returned units of the line's SKU back into stock: the
+     * SKU; for a bundle deleted since, the components the order took for it
+     * (they are still sold); nothing for a plain SKU deleted since.
+     *
+     * @return array{0: Model|null, 1: StockRecipe|null}|null
+     */
+    private static function restockable(OrderItem $orderItem, Order $order): ?array
+    {
+        $purchasable = self::resolvePurchasable($orderItem->product_type, (int) $orderItem->product_id);
+
+        if ($purchasable !== null && method_exists($purchasable, 'mutateStock')) {
+            return [$purchasable, null];
+        }
+
+        if (! is_string($orderItem->product_type) || $orderItem->product_type === '' || (int) $orderItem->product_id <= 0) {
+            return null;
+        }
+
+        $recipe = StockRecipes::ofOrder($order, $orderItem->product_type, (int) $orderItem->product_id);
+
+        return $recipe->bundle ? [null, $recipe] : null;
     }
 
     /**
@@ -488,18 +512,23 @@ final readonly class ProcessReturnRequest
     }
 
     /**
-     * Units earlier returns of this order already put back, per warehouse.
+     * Units of the line's SKU earlier returns of this order already put back,
+     * per warehouse: the SKU's own rows (a bundle's counts its bundles), not
+     * the units a bundle of the order gave back to it as a component.
      *
      * @return Collection<int, int>
      */
-    private static function restockedOf(Model $purchasable, Order $order): Collection
+    private static function restockedOf(OrderItem $orderItem, Order $order): Collection
     {
-        return $purchasable->inventoryHistories()
+        return InventoryHistory::query()
+            ->where('stockable_type', Relation::getMorphAlias((string) $orderItem->product_type))
+            ->where('stockable_id', (int) $orderItem->product_id)
+            ->whereNull('bundle_id')
             ->where('event', self::RESTOCK_EVENT)
             ->where('reference_type', $order->getMorphClass())
             ->where('reference_id', $order->getKey())
             ->groupBy('inventory_id')
-            ->selectRaw('inventory_id, sum(quantity) as units')
+            ->selectRaw('inventory_id, sum('.StockMovements::OWN_UNITS.') as units')
             ->pluck('units', 'inventory_id')
             ->map(static fn (mixed $units): int => (int) $units);
     }
@@ -533,9 +562,9 @@ final readonly class ProcessReturnRequest
      *
      * @throws RuntimeException
      */
-    private static function origin(Model $purchasable, Order $order, int $delivered, ?array $shipped, int $qty, ?int $inventoryId, ?array $split, bool $splitEntered = false): array
+    private static function origin(OrderItem $orderItem, Order $order, int $delivered, ?array $shipped, int $qty, ?int $inventoryId, ?array $split, bool $splitEntered = false): array
     {
-        $restocked = self::restockedOf($purchasable, $order);
+        $restocked = self::restockedOf($orderItem, $order);
         $returnable = $delivered - (int) $restocked->sum();
 
         if ($qty > $returnable) {

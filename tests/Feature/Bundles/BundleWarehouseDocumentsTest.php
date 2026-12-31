@@ -1,0 +1,274 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Bundles;
+
+use App\Actions\Product\SaveBundle;
+use App\Models\OrderShipment;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\User;
+use App\Stock\BundleContents;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
+use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Core\Enum\ProductType;
+use Shopper\Core\Models\Inventory;
+use Shopper\Core\Models\Order;
+use Shopper\Core\Models\OrderItem;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+/**
+ * A bundle is assembled at packing: the pick list counts the shelf SKUs it
+ * consists of and says what to assemble for which order, the packing slip
+ * and the order page list a bundle line's contents. All of it as the order
+ * was sold (what its items say they were made of), never as the bundle is
+ * linked now.
+ */
+final class BundleWarehouseDocumentsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private ProductVariant $bundle;
+
+    private ProductVariant $case;
+
+    private ProductVariant $glass;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->configureShopperCpanel();
+        Role::query()->firstOrCreate(['name' => config('shopper.admin.roles.admin'), 'guard_name' => 'web']);
+        $this->admin = User::factory()->create();
+        $this->admin->assignRole(config('shopper.admin.roles.admin'));
+
+        $listing = Product::factory()->create(['name' => 'Set iPhone 17', 'type' => ProductType::Variant]);
+        $this->bundle = ProductVariant::query()->create(['product_id' => $listing->id, 'name' => 'Bundle Case + TG', 'sku' => 'SET-10']);
+        $this->case = ProductVariant::query()->create(['product_id' => $listing->id, 'name' => 'Case Clear', 'sku' => 'SET-19']);
+        $this->glass = ProductVariant::query()->create(['product_id' => $listing->id, 'name' => 'TG Clear', 'sku' => 'SET-01']);
+    }
+
+    public function test_a_bundle_and_the_same_component_sold_alone_add_up_on_the_pick_list(): void
+    {
+        $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
+        $bundleOrder = $this->order('ORD-BUNDLE');
+        $this->parcel($bundleOrder, $jakarta, [[$this->bundleLine($bundleOrder, 2), 2]]);
+        $single = $this->order('ORD-SINGLE');
+        $this->parcel($single, $jakarta, [[$this->line($single, $this->case, 1), 1]]);
+
+        $this->assertSame([
+            ['inventory_id' => $jakarta->id, 'name' => 'Gudang Jakarta (JKT)', 'items' => [
+                ['name' => 'Set iPhone 17 / Case Clear', 'sku' => 'SET-19', 'qty' => 5, 'orders' => ['ORD-BUNDLE', 'ORD-SINGLE']],
+                ['name' => 'Set iPhone 17 / TG Clear', 'sku' => 'SET-01', 'qty' => 2, 'orders' => ['ORD-BUNDLE']],
+            ], 'bundles' => [
+                ['name' => 'Set iPhone 17 / Bundle Case + TG', 'sku' => 'SET-10', 'qty' => 2, 'contents' => ['2 × Case Clear (SET-19)', '1 × TG Clear (SET-01)'], 'orders' => ['ORD-BUNDLE']],
+            ]],
+        ], $this->pickList([$bundleOrder, $single])->viewData('warehouses'));
+
+        $this->pickList([$bundleOrder, $single])
+            ->assertSeeInOrder(['SET-19', 'Set iPhone 17 / Case Clear', '5', 'ORD-BUNDLE, ORD-SINGLE'])
+            ->assertSeeInOrder(['Rakit paket', 'SET-10', 'Set iPhone 17 / Bundle Case + TG', '2 × Case Clear (SET-19)', '1 × TG Clear (SET-01)', '2', 'ORD-BUNDLE']);
+
+        $pdf = $this->pickList([$bundleOrder, $single], download: true)->assertHeader('Content-Type', 'application/pdf')->getContent();
+        $this->assertStringContainsString('(Set iPhone 17 / Case Clear)', $pdf);
+        $this->assertStringContainsString('(Rakit paket)', $pdf);
+        $this->assertStringContainsString("(2 \xD7 Case Clear \\(SET-19\\))", $pdf);
+    }
+
+    public function test_two_warehouses_pick_and_assemble_apart(): void
+    {
+        $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
+        $surabaya = Inventory::factory()->create(['name' => 'Gudang Surabaya', 'code' => 'SBY']);
+        $first = $this->order('ORD-JKT');
+        $this->parcel($first, $jakarta, [[$this->bundleLine($first, 1), 1]]);
+        $second = $this->order('ORD-SBY');
+        $this->parcel($second, $surabaya, [[$this->bundleLine($second, 3), 3]]);
+
+        $warehouses = $this->pickList([$first, $second])->viewData('warehouses');
+
+        $this->assertSame(
+            [
+                [$jakarta->id, [['SET-19', 2], ['SET-01', 1]], [['SET-10', 1, ['ORD-JKT']]]],
+                [$surabaya->id, [['SET-19', 6], ['SET-01', 3]], [['SET-10', 3, ['ORD-SBY']]]],
+            ],
+            array_map(static fn (array $w): array => [
+                $w['inventory_id'],
+                array_map(static fn (array $item): array => [$item['sku'], $item['qty']], $w['items']),
+                array_map(static fn (array $bundle): array => [$bundle['sku'], $bundle['qty'], $bundle['orders']], $w['bundles']),
+            ], $warehouses),
+        );
+    }
+
+    public function test_an_order_placed_before_its_sku_became_a_bundle_picks_the_sku_itself(): void
+    {
+        $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
+        $order = $this->order('ORD-BEFORE');
+        $this->parcel($order, $jakarta, [[$this->line($order, $this->bundle, 2), 2]]);
+        resolve(SaveBundle::class)->handle($this->bundle, [
+            ['type' => 'variant', 'id' => $this->case->id, 'quantity' => 2],
+            ['type' => 'variant', 'id' => $this->glass->id, 'quantity' => 1],
+        ]);
+
+        $this->assertSame([
+            ['inventory_id' => $jakarta->id, 'name' => 'Gudang Jakarta (JKT)', 'items' => [
+                ['name' => 'Set iPhone 17 / Bundle Case + TG', 'sku' => 'SET-10', 'qty' => 2, 'orders' => ['ORD-BEFORE']],
+            ], 'bundles' => []],
+        ], $this->pickList([$order])->viewData('warehouses'));
+
+        $this->actingAs($this->admin)
+            ->get(route('shopper.orders.warehouse.packing-slip', $order))
+            ->assertOk()
+            ->assertDontSee('Isi:');
+    }
+
+    public function test_a_sku_that_shares_another_skus_stock_is_picked_under_that_sku_without_assembly(): void
+    {
+        $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
+        $alias = ProductVariant::query()->create(['product_id' => $this->case->product_id, 'name' => 'Case Clear (promo)', 'sku' => 'SET-19P']);
+        $order = $this->order('ORD-ALIAS');
+        $item = $this->line($order, $alias, 2, [[$this->case, 1]]);
+        $this->parcel($order, $jakarta, [[$item, 2]]);
+
+        $this->assertSame([
+            ['inventory_id' => $jakarta->id, 'name' => 'Gudang Jakarta (JKT)', 'items' => [
+                ['name' => 'Set iPhone 17 / Case Clear', 'sku' => 'SET-19', 'qty' => 2, 'orders' => ['ORD-ALIAS']],
+            ], 'bundles' => []],
+        ], $this->pickList([$order])->viewData('warehouses'));
+    }
+
+    public function test_the_pick_list_reads_the_contents_of_any_number_of_orders_in_the_same_queries(): void
+    {
+        $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
+        $orders = collect(range(1, 4))->map(function (int $n) use ($jakarta): Order {
+            $order = $this->order('ORD-Q'.$n);
+            $this->parcel($order, $jakarta, [[$this->bundleLine($order, 1), 1]]);
+
+            return $order;
+        });
+        $plain = collect(range(1, 4))->map(function (int $n) use ($jakarta): Order {
+            $order = $this->order('ORD-P'.$n);
+            $this->parcel($order, $jakarta, [[$this->line($order, $this->case, 1), 1]]);
+
+            return $order;
+        });
+
+        $count = function (iterable $orders): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->pickList($orders);
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+
+        $this->pickList($plain); // Roles and permissions are read once.
+
+        // Whatever the list asks per order anyway, bundles add the same few queries for one order or four.
+        $this->assertSame(
+            $count($orders->take(1)) - $count($plain->take(1)),
+            $count($orders) - $count($plain),
+        );
+    }
+
+    public function test_the_packing_slip_lists_a_bundle_lines_contents_times_its_units(): void
+    {
+        $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
+        $order = $this->order('ORD-SLIP');
+        $this->bundleLine($order, 2);
+        $this->line($order, $this->glass, 1);
+
+        $this->actingAs($this->admin)
+            ->get(route('shopper.orders.warehouse.packing-slip', $order))
+            ->assertOk()
+            ->assertSeeInOrder(['Set iPhone 17 / Bundle Case + TG', 'Isi:', '4 × Case Clear (SET-19)', '2 × TG Clear (SET-01)', 'SET-10', 'Set iPhone 17 / TG Clear', 'SET-01']);
+
+        $pdf = $this->actingAs($this->admin)
+            ->get(route('shopper.orders.warehouse.packing-slip', ['order' => $order, 'download' => 1]))
+            ->assertOk()
+            ->getContent();
+        $this->assertSame(1, substr_count($pdf, '(Isi:)'));
+        $this->assertStringContainsString("(4 \xD7 Case Clear \\(SET-19\\))", $pdf);
+        $this->assertStringContainsString("(2 \xD7 TG Clear \\(SET-01\\))", $pdf);
+    }
+
+    public function test_the_order_page_lists_a_bundle_lines_contents(): void
+    {
+        $order = $this->order('ORD-PAGE');
+        $this->bundleLine($order, 3);
+        $this->line($order, $this->glass, 1);
+
+        $page = $this->actingAs($this->admin)
+            ->get(route('shopper.orders.detail', $order))
+            ->assertOk()
+            ->assertSeeInOrder(['Set iPhone 17 / Bundle Case + TG', 'Isi:', '6 × Case Clear (SET-19)', '3 × TG Clear (SET-01)', 'Set iPhone 17 / TG Clear']);
+
+        $this->assertSame(1, substr_count((string) $page->getContent(), 'Isi:'));
+    }
+
+    /** @param  iterable<Order>  $orders */
+    private function pickList(iterable $orders, bool $download = false): TestResponse
+    {
+        return $this->actingAs($this->admin)
+            ->get(route('shopper.orders.warehouse.pick-list', array_filter([
+                'orders' => collect($orders)->pluck('id')->implode(','),
+                'download' => $download ? 1 : null,
+            ])))
+            ->assertOk();
+    }
+
+    private function order(string $number): Order
+    {
+        return Order::factory()->create([
+            'number' => $number,
+            'currency_code' => 'IDR',
+            'status' => OrderStatus::Processing,
+            'payment_status' => PaymentStatus::Paid,
+            'payment_method_id' => null,
+        ]);
+    }
+
+    /**
+     * @param  list<array{0: ProductVariant, 1: int}>|null  $contents  What one unit was made of when it was sold; null = as linked then
+     */
+    private function line(Order $order, ProductVariant $sku, int $quantity, ?array $contents = null): OrderItem
+    {
+        return OrderItem::query()->create([
+            'order_id' => $order->id,
+            'name' => 'Set iPhone 17 / '.$sku->name,
+            'sku' => $sku->sku,
+            'product_type' => 'variant',
+            'product_id' => $sku->id,
+            'quantity' => $quantity,
+            'unit_price_amount' => 50000,
+            ...($contents === null ? [] : [BundleContents::COLUMN => array_map(static fn (array $component): array => [
+                'type' => 'variant', 'id' => $component[0]->id, 'name' => $component[0]->name, 'sku' => $component[0]->sku, 'quantity' => $component[1],
+            ], $contents)]),
+        ]);
+    }
+
+    /** A line of the bundle as it was sold: 2 cases and 1 glass a bundle. */
+    private function bundleLine(Order $order, int $units): OrderItem
+    {
+        return $this->line($order, $this->bundle, $units, [[$this->case, 2], [$this->glass, 1]]);
+    }
+
+    /** @param  list<array{OrderItem, int}>  $lines */
+    private function parcel(Order $order, Inventory $inventory, array $lines): OrderShipment
+    {
+        $shipment = OrderShipment::query()->create(['order_id' => $order->id, 'inventory_id' => $inventory->id, 'status' => 'pending']);
+
+        foreach ($lines as [$item, $qty]) {
+            $shipment->lines()->create(['purchasable_type' => $item->product_type, 'purchasable_id' => $item->product_id, 'qty' => $qty]);
+        }
+
+        return $shipment;
+    }
+}

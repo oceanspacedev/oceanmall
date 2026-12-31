@@ -13,6 +13,9 @@
         table { width: 100%; border-collapse: collapse; margin-top: 12px; }
         th, td { border: 1px solid #d1d5db; padding: 8px; text-align: left; }
         th { background: #f3f4f6; }
+        h3 { font-size: 13px; margin: 14px 0 0; }
+        .note { color: #4b5563; font-size: 12px; margin: 2px 0 0; }
+        .contents { margin: 4px 0 0; padding-left: 16px; }
         @media print { .no-print { display: none; } }
     </style>
 </head>
@@ -50,6 +53,39 @@
             @endforeach
         </tbody>
     </table>
+    @if ($warehouse['bundles'] !== [])
+        <h3>Rakit paket</h3>
+        <p class="note">Barang di atas sudah termasuk isi paket ini. Rakit sebelum dikemas.</p>
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>SKU Paket</th>
+                    <th>Paket dan isi per paket</th>
+                    <th style="text-align:center;">Rakit</th>
+                    <th>Nomor Pesanan</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($warehouse['bundles'] as $idx => $bundle)
+                    <tr>
+                        <td>{{ $idx + 1 }}</td>
+                        <td>{{ $bundle['sku'] }}</td>
+                        <td>
+                            {{ $bundle['name'] }}
+                            <ul class="contents">
+                                @foreach ($bundle['contents'] as $component)
+                                    <li>{{ $component }}</li>
+                                @endforeach
+                            </ul>
+                        </td>
+                        <td style="text-align:center; font-weight:bold;">{{ $bundle['qty'] }}</td>
+                        <td>{{ implode(', ', array_unique($bundle['orders'])) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
 @empty
     <p>Tidak ada barang yang siap diambil.</p>
 @endforelse

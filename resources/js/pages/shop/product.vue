@@ -4,6 +4,7 @@ import { BadgeCheck } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 import AuthTextField from '@/components/auth/auth-text-field.vue';
 import AppPageHeader from '@/components/shop/app-page-header.vue';
+import BundleItems from '@/components/shop/bundle-items.vue';
 import Card from '@/components/shop/card.vue';
 import Container from '@/components/shop/container.vue';
 import PriceDisplay from '@/components/shop/price-display.vue';
@@ -271,6 +272,14 @@ const selectedVariant = computed(() =>
               (v) => v.id === selectedVariantId.value,
           ) ?? null)
         : null,
+);
+
+// What one unit of the SKU picked now consists of; none before a variant is picked.
+const bundleItems = computed(
+    () =>
+        (anyVariants.value
+            ? selectedVariant.value?.bundle_items
+            : props.product.bundle_items) ?? [],
 );
 
 // Before a variant is chosen, show the lowest variant price (same rule as
@@ -615,6 +624,16 @@ return;
                             {{ v.name }}
                         </ToggleGroupItem>
                     </ToggleGroup>
+                </div>
+
+                <div v-if="bundleItems.length" class="mt-6 flex flex-col gap-2">
+                    <h2 class="text-sm leading-none font-medium text-foreground">
+                        Isi paket
+                    </h2>
+                    <BundleItems
+                        :items="bundleItems"
+                        class="text-sm text-muted-foreground"
+                    />
                 </div>
 
                 <div class="mt-6 hidden items-center gap-3 lg:flex">

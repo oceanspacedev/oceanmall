@@ -6,9 +6,14 @@ namespace App\Http\Controllers\Cpanel;
 
 use App\Http\Controllers\Controller;
 use App\Models\OrderShipment;
+use App\Models\ProductVariant;
 use App\Shipping\ParcelHandover;
 use App\Shipping\ShipmentMetadata;
+use App\Stock\BundleContents;
+use App\Stock\BundleItem;
+use App\Stock\StockRecipe;
 use App\Support\BulkShipmentLabels;
+use App\Support\BundleContentsText;
 use App\Support\OrderDocumentPdf;
 use App\Support\OrderPaymentType;
 use App\Support\OrderShipmentOpsPresenter;
@@ -71,12 +76,13 @@ final class WarehouseDocsController extends Controller
 
         $order->loadMissing(['items', 'shippingAddress', 'customer']);
         $shipments = $presenter->shipments($order);
+        $contents = $this->contentsByItem($order);
 
         if ($request->boolean('download')) {
             $safeNumber = preg_replace('/[^A-Za-z0-9._-]+/', '-', trim((string) $order->number)) ?: (string) $order->id;
 
             return response(
-                OrderDocumentPdf::packingSlip($order, $shipments),
+                OrderDocumentPdf::packingSlip($order, $shipments, $contents),
                 200,
                 [
                     'Content-Type' => 'application/pdf',
@@ -88,7 +94,26 @@ final class WarehouseDocsController extends Controller
         return view('shopper.shipping.packing-slip', [
             'order' => $order,
             'shipments' => $shipments,
+            'contents' => $contents,
         ]);
+    }
+
+    /**
+     * What the packer puts in for each bundle line, as the order was sold:
+     * "2 × Case Clear (SET-19)" per component, times the line's units.
+     *
+     * @return array<int, list<string>> order item id => contents
+     */
+    private function contentsByItem(Order $order): array
+    {
+        $contents = BundleContents::ofOrders([$order->id])[$order->id] ?? [];
+
+        return $order->items
+            ->filter(static fn ($item): bool => isset($contents[StockRecipe::key((string) $item->product_type, (int) $item->product_id)]))
+            ->mapWithKeys(static fn ($item): array => [
+                $item->id => BundleContentsText::lines($contents[StockRecipe::key((string) $item->product_type, (int) $item->product_id)], (int) $item->quantity),
+            ])
+            ->all();
     }
 
     public function bulkLabels(Request $request, BulkShipmentLabels $bulkLabels): View|Response
@@ -139,8 +164,14 @@ final class WarehouseDocsController extends Controller
      * carried. Those of a cancelled parcel stand apart once part of the order
      * was refunded: they may be what was refunded, or still have to ship.
      *
+     * A bundle is picked as its components, added to the same SKU picked for
+     * other orders, and listed again under "bundles": how many to assemble,
+     * from what (per bundle) and for which orders. All of it is read from
+     * what each order was sold with (BundleContents::ofOrders()), so an order
+     * placed before its SKU became a bundle picks that SKU itself.
+     *
      * @param  Collection<int, Order>  $orders
-     * @return list<array{inventory_id: int|null, name: string, items: list<array{name: string, sku: string, qty: int, orders: list<string>}>}>
+     * @return list<array{inventory_id: int|null, name: string, items: list<array{name: string, sku: string, qty: int, orders: list<string>}>, bundles: list<array{name: string, sku: string, qty: int, contents: list<string>, orders: list<string>}>}>
      */
     private function pickListByWarehouse(Collection $orders): array
     {
@@ -188,7 +219,7 @@ final class WarehouseDocsController extends Controller
                     $key = $line->purchasable_type.':'.$line->purchasable_id;
 
                     if ($itemsByKey->has($key)) {
-                        $picks[] = [$shipment->inventory, $itemsByKey->get($key), (int) $line->qty, (string) $order->number];
+                        $picks[] = [$shipment->inventory, $itemsByKey->get($key), (int) $line->qty, $order];
                     }
                 }
             }
@@ -205,18 +236,21 @@ final class WarehouseDocsController extends Controller
 
                 foreach (['check' => $check, 'unassigned' => $qty - $check] as $group => $units) {
                     if ($units > 0) {
-                        $unassigned[] = [$group, $itemsByKey->get($key), $units, (string) $order->number];
+                        $unassigned[] = [$group, $itemsByKey->get($key), $units, $order];
                     }
                 }
             }
         }
 
+        $contents = BundleContents::ofOrders($orders->modelKeys());
+        $shelfNames = $this->shelfNames($contents);
         $warehouses = [];
 
-        foreach ([...$picks, ...$unassigned] as [$place, $item, $qty, $orderNumber]) {
+        foreach ([...$picks, ...$unassigned] as [$place, $item, $qty, $order]) {
             $inventory = $place instanceof Inventory ? $place : null;
             $group = $inventory?->id ?? (is_string($place) ? $place : 'unassigned');
             $key = $item->product_type.':'.$item->product_id;
+            $number = (string) $order->number;
             $warehouses[$group] ??= [
                 'inventory_id' => $inventory?->id,
                 'name' => match (true) {
@@ -225,16 +259,82 @@ final class WarehouseDocsController extends Controller
                     default => 'Gudang belum ditentukan',
                 },
                 'items' => [],
+                'bundles' => [],
             ];
-            $warehouses[$group]['items'][$key] ??= ['name' => (string) $item->name, 'sku' => $item->sku ?: '-', 'qty' => 0, 'orders' => []];
-            $warehouses[$group]['items'][$key]['qty'] += $qty;
-            $warehouses[$group]['items'][$key]['orders'][] = $orderNumber;
+            $bundle = $contents[$order->id][$key] ?? null;
+
+            // The picker takes what is on the shelf: a bundle's components, as many as its units hold.
+            $shelf = $bundle === null
+                ? [[$key, (string) $item->name, $item->sku, $qty]]
+                : array_map(static fn (BundleItem $component): array => [
+                    $component->type.':'.$component->id,
+                    $shelfNames[$component->type.':'.$component->id] ?? $component->name,
+                    $component->sku,
+                    $qty * $component->quantity,
+                ], $bundle);
+
+            foreach ($shelf as [$shelfKey, $name, $sku, $units]) {
+                $warehouses[$group]['items'][$shelfKey] ??= ['name' => $name, 'sku' => $sku ?: '-', 'qty' => 0, 'orders' => []];
+                $warehouses[$group]['items'][$shelfKey]['qty'] += $units;
+                $warehouses[$group]['items'][$shelfKey]['orders'][] = $number;
+            }
+
+            if ($bundle === null || BundleContents::isSameItem($bundle)) {
+                continue;
+            }
+
+            // A bundle whose contents changed between two orders is assembled apart.
+            $recipe = $key.'='.implode(',', array_map(static fn (BundleItem $component): string => $component->type.':'.$component->id.'x'.$component->quantity, $bundle));
+            $warehouses[$group]['bundles'][$recipe] ??= [
+                'name' => (string) $item->name,
+                'sku' => $item->sku ?: '-',
+                'qty' => 0,
+                'contents' => array_map(static fn (BundleItem $component): string => BundleContentsText::item($component), $bundle),
+                'orders' => [],
+            ];
+            $warehouses[$group]['bundles'][$recipe]['qty'] += $qty;
+            $warehouses[$group]['bundles'][$recipe]['orders'][] = $number;
         }
 
         return array_values(array_map(
-            static fn (array $warehouse): array => [...$warehouse, 'items' => array_values($warehouse['items'])],
+            static fn (array $warehouse): array => [
+                ...$warehouse,
+                'items' => array_values($warehouse['items']),
+                'bundles' => array_values($warehouse['bundles']),
+            ],
             $warehouses,
         ));
+    }
+
+    /**
+     * The name a picker finds a component under on the shelf, as an order
+     * line of it reads ("Product / Variant"). The contents leave out the
+     * product name of a variant of the bundle's own listing.
+     *
+     * @param  array<int, array<string, list<BundleItem>>>  $contents
+     * @return array<string, string> "variant:id" => name
+     */
+    private function shelfNames(array $contents): array
+    {
+        $variantIds = collect($contents)->flatten()
+            ->filter(static fn (BundleItem $component): bool => $component->type === 'variant')
+            ->map(static fn (BundleItem $component): int => $component->id)
+            ->unique()
+            ->values();
+
+        if ($variantIds->isEmpty()) {
+            return [];
+        }
+
+        return ProductVariant::query()
+            ->withoutEagerLoads()
+            ->with(['product' => static fn ($query) => $query->withTrashed()->withoutEagerLoads()->select(['id', 'name'])])
+            ->whereKey($variantIds)
+            ->get(['id', 'name', 'product_id'])
+            ->mapWithKeys(static fn (ProductVariant $variant): array => [
+                'variant:'.$variant->id => filled($variant->product?->name) ? $variant->product->name.' / '.$variant->name : (string) $variant->name,
+            ])
+            ->all();
     }
 
     /**

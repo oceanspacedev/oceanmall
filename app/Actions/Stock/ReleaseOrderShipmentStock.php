@@ -6,6 +6,8 @@ namespace App\Actions\Stock;
 
 use App\Models\OrderShipment;
 use App\Shipping\ReservedUnits;
+use App\Stock\StockMovements;
+use App\Stock\StockRecipes;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
@@ -13,6 +15,10 @@ use Shopper\Core\Models\Order;
 
 final class ReleaseOrderShipmentStock
 {
+    private const string EVENT = 'payment_expired';
+
+    private const string DESCRIPTION = 'Release stock after unpaid order expired or was cancelled';
+
     /**
      * Gives the units the parcels named hold back to the warehouses they were
      * reserved in (ReservedUnits::heldBy()), once per parcel. Callers name
@@ -126,18 +132,18 @@ final class ReleaseOrderShipmentStock
         /** @var Model|null $purchasable also one deleted meanwhile, which staff may restore */
         $purchasable = $class::query()->withoutGlobalScope(SoftDeletingScope::class)->find((int) $id);
 
-        if ($purchasable === null || ! method_exists($purchasable, 'mutateStock')) {
+        if ($purchasable !== null && method_exists($purchasable, 'mutateStock')) {
+            $purchasable->mutateStock($inventoryId, $units, 0, self::EVENT, self::DESCRIPTION, null, $order);
+
             return;
         }
 
-        $purchasable->mutateStock(
-            $inventoryId,
-            $units,
-            0,
-            'payment_expired',
-            'Release stock after unpaid order expired or was cancelled',
-            null,
-            $order,
-        );
+        // A bundle deleted since (a variant is deleted for good): its
+        // components still get back what the order took of them.
+        $recipe = StockRecipes::ofOrder($order, $type, (int) $id);
+
+        if ($recipe->bundle) {
+            StockMovements::bundle($recipe, $units, $inventoryId, 0, self::EVENT, self::DESCRIPTION, null, $order);
+        }
     }
 }

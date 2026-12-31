@@ -10,9 +10,11 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Shipping\InventoryOrigins;
 use App\Shipping\ShippingCapabilities;
+use App\Stock\StockPool;
+use App\Stock\StockRecipe;
+use App\Stock\StockRecipes;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
@@ -23,21 +25,22 @@ use Shopper\Core\Models\Inventory;
 final readonly class SuggestAllocation
 {
     /**
+     * The warehouses each line ships from. Lines take from the stock in turn
+     * (StockPool::servingOrder()), each from one warehouse if one can give it
+     * all, the default first (StockPool::draw()). A line sold without stock
+     * comes last and puts what none can give on the default warehouse, below
+     * zero when its order reserves it. A bundle that misses a component is
+     * never sold without stock (StockPool::incomplete()). The plan lists its
+     * lines in cart order.
+     *
      * @param  array<string, mixed>  $destination
      */
     public function handle(Cart $cart, array $destination): AllocationPlan
     {
         $cart->loadMissing('lines.purchasable');
 
-        $shipments = [];
-        $shipmentOrder = [];
-        $inventories = $this->eligibleInventories();
-        $remainingStock = $this->preloadRemainingStock($inventories, $cart);
-
-        foreach ($cart->lines->sortBy('id') as $line) {
-            $purchasable = $line->purchasable;
-
-            if (! $purchasable instanceof Model) {
+        foreach ($cart->lines as $line) {
+            if (! $line->purchasable instanceof Model) {
                 throw new RuntimeException(sprintf(
                     'Cart line [%s] is missing purchasable [%s:%s].',
                     (string) $line->getKey(),
@@ -45,40 +48,57 @@ final readonly class SuggestAllocation
                     (string) $line->purchasable_id,
                 ));
             }
+        }
 
+        $inventories = $this->eligibleInventories();
+        $recipes = StockRecipes::forModels($cart->lines->pluck('purchasable'));
+        // Per stock unit: a bundle and its component sold on their own take
+        // from the same units. Read without a row lock, also inside a
+        // transaction: a plan only suggests. The order's reservation locks the
+        // product rows and allocates only what each warehouse holds then
+        // (AllocationPlanStockAllocator). History rows locked here first,
+        // inside the web card return's transaction, made that return and
+        // another order wait on each other (PostgreSQL 40P01).
+        $stock = StockPool::load($recipes, $inventories->modelKeys());
+        $default = $inventories->firstWhere('is_default', true)?->id;
+        /** @var array<int, list<array{0: int, 1: int}>> $allocations line id => [inventory id, units] */
+        $allocations = [];
+
+        foreach (StockPool::servingOrder($cart->lines, $recipes) as $line) {
+            $purchasable = $line->purchasable;
             $remaining = (int) $line->quantity;
-            $candidates = $this->candidates($inventories, $purchasable, $remainingStock);
-            $allocated = 0;
-            $fullCandidate = $this->firstFullCandidate($candidates, $remaining);
+            $recipe = $recipes[StockRecipe::key($purchasable->getMorphClass(), (int) $purchasable->getKey())];
 
-            if ($fullCandidate !== null) {
-                $allocated += $this->addShipmentLine($shipments, $shipmentOrder, $fullCandidate['inventory']->id, $purchasable, $remaining);
-                $this->depleteRemainingStock($remainingStock, $fullCandidate['inventory']->id, $purchasable, $remaining);
-                $remaining = 0;
-            } else {
-                foreach ($candidates as $candidate) {
-                    if ($remaining <= 0) {
-                        break;
-                    }
-
-                    $quantity = min($candidate['available'], $remaining);
-                    $allocated += $this->addShipmentLine($shipments, $shipmentOrder, $candidate['inventory']->id, $purchasable, $quantity);
-                    $this->depleteRemainingStock($remainingStock, $candidate['inventory']->id, $purchasable, $quantity);
-                    $remaining -= $quantity;
-                }
+            foreach ($stock->draw($recipe, $remaining, $default) as [$inventoryId, $quantity]) {
+                $allocations[(int) $line->id][] = [$inventoryId, $quantity];
+                $remaining -= $quantity;
             }
 
-            if ($remaining > 0 && self::sellsWithoutStock($purchasable)) {
+            if ($remaining > 0 && self::sellsWithoutStock($purchasable) && ! $stock->incomplete($recipe)) {
                 $fallbackInventory = $inventories->sortByDesc('is_default')->first();
 
                 if ($fallbackInventory instanceof Inventory) {
-                    $allocated += $this->addShipmentLine($shipments, $shipmentOrder, $fallbackInventory->id, $purchasable, $remaining);
+                    $allocations[(int) $line->id][] = [(int) $fallbackInventory->id, $remaining];
+
+                    if ($purchasable instanceof Stockable && $purchasable->tracksInventory()) {
+                        $stock->take($recipe, (int) $fallbackInventory->id, $remaining);
+                    }
+
                     $remaining = 0;
                 }
             }
 
             if ($remaining > 0) {
-                throw new InsufficientStockException($purchasable, $allocated, (int) $line->quantity);
+                throw new InsufficientStockException($purchasable, (int) $line->quantity - $remaining, (int) $line->quantity);
+            }
+        }
+
+        $shipments = [];
+        $shipmentOrder = [];
+
+        foreach ($cart->lines->sortBy('id') as $line) {
+            foreach ($allocations[(int) $line->id] ?? [] as [$inventoryId, $quantity]) {
+                $this->addShipmentLine($shipments, $shipmentOrder, $inventoryId, $line->purchasable, $quantity);
             }
         }
 
@@ -142,185 +162,11 @@ final readonly class SuggestAllocation
     }
 
     /**
-     * @param  Collection<int, Inventory>  $inventories
-     * @param  array<string, int>  $remainingStock
-     * @return list<array{inventory: Inventory, available: int}>
-     */
-    private function candidates(Collection $inventories, Model $purchasable, array &$remainingStock): array
-    {
-        $candidates = [];
-
-        foreach ($inventories as $inventory) {
-            $available = $this->remainingAvailable($remainingStock, $inventory->id, $purchasable);
-
-            if ($available > 0) {
-                $candidates[] = [
-                    'inventory' => $inventory,
-                    'available' => $available,
-                ];
-            }
-        }
-
-        usort(
-            $candidates,
-            static function (array $left, array $right): int {
-                $defaultComparison = (int) $right['inventory']->is_default <=> (int) $left['inventory']->is_default;
-
-                if ($defaultComparison !== 0) {
-                    return $defaultComparison;
-                }
-
-                $stockComparison = $right['available'] <=> $left['available'];
-
-                if ($stockComparison !== 0) {
-                    return $stockComparison;
-                }
-
-                return $left['inventory']->id <=> $right['inventory']->id;
-            },
-        );
-
-        return $candidates;
-    }
-
-    /**
-     * Batch-read warehouse stock for every (purchasable, inventory) pair in
-     * one unlocked GROUP BY query instead of N_lines * N_warehouses queries.
-     *
-     * @param  Collection<int, Inventory>  $inventories
-     * @return array<string, int>
-     */
-    private function preloadRemainingStock(Collection $inventories, Cart $cart): array
-    {
-        $inventoryIds = $inventories->pluck('id')->map(static fn ($id): int => (int) $id)->values()->all();
-        if ($inventoryIds === [] || $cart->lines->isEmpty()) {
-            return [];
-        }
-
-        $byType = [];
-        $keys = [];
-        foreach ($cart->lines as $line) {
-            $purchasable = $line->purchasable;
-            if (! $purchasable instanceof Model) {
-                continue;
-            }
-            $type = $purchasable->getMorphClass();
-            $id = (int) $purchasable->getKey();
-            $byType[$type][$id] = true;
-            foreach ($inventoryIds as $invId) {
-                $keys[$this->remainingStockKey($invId, $purchasable)] = 0;
-            }
-        }
-
-        if ($byType === []) {
-            return [];
-        }
-
-        $cutoff = now()->format('Y-m-d H:i:s');
-        $rows = DB::table(shopper_table('inventory_histories'))
-            ->selectRaw('inventory_id, stockable_type, stockable_id, SUM(quantity) as aggregate')
-            ->where('created_at', '<=', $cutoff)
-            ->whereIn('inventory_id', $inventoryIds)
-            ->where(static function ($query) use ($byType): void {
-                foreach ($byType as $type => $ids) {
-                    $query->orWhere(static function ($sub) use ($type, $ids): void {
-                        $sub->where('stockable_type', $type)
-                            ->whereIn('stockable_id', array_keys($ids));
-                    });
-                }
-            })
-            ->groupBy('inventory_id', 'stockable_type', 'stockable_id')
-            ->get();
-
-        foreach ($rows as $row) {
-            $key = implode(':', [
-                (int) $row->inventory_id,
-                (string) $row->stockable_type,
-                (string) $row->stockable_id,
-            ]);
-            $keys[$key] = (int) $row->aggregate;
-        }
-
-        return $keys;
-    }
-
-    /**
-     * @param  array<string, int>  $remainingStock
-     */
-    private function remainingAvailable(array &$remainingStock, int $inventoryId, Model $purchasable): int
-    {
-        $key = $this->remainingStockKey($inventoryId, $purchasable);
-
-        if (! array_key_exists($key, $remainingStock)) {
-            $remainingStock[$key] = $this->stockAt($purchasable, $inventoryId);
-        }
-
-        return $remainingStock[$key];
-    }
-
-    /**
-     * The warehouse's stock of the purchasable, read without a row lock also
-     * inside a transaction (Shopper's stockInventory() locks the history rows
-     * there). A plan only suggests: the order's reservation locks the product
-     * row and then its history rows (LockingStockReserver) and allocates only
-     * what the warehouse holds then (AllocationPlanStockAllocator). History
-     * rows locked here first, inside the web card return's transaction, made
-     * that return and another order wait on each other (PostgreSQL 40P01).
-     */
-    private function stockAt(Model $purchasable, int $inventoryId): int
-    {
-        return (int) $purchasable->inventoryHistories()
-            ->where('created_at', '<=', now()->format('Y-m-d H:i:s'))
-            ->where('inventory_id', $inventoryId)
-            ->sum('quantity');
-    }
-
-    /**
-     * @param  array<string, int>  $remainingStock
-     */
-    private function depleteRemainingStock(array &$remainingStock, int $inventoryId, Model $purchasable, int $quantity): void
-    {
-        if ($quantity <= 0) {
-            return;
-        }
-
-        $remainingStock[$this->remainingStockKey($inventoryId, $purchasable)] -= $quantity;
-    }
-
-    private function remainingStockKey(int $inventoryId, Model $purchasable): string
-    {
-        return implode(':', [
-            $inventoryId,
-            $purchasable->getMorphClass(),
-            (string) $purchasable->getKey(),
-        ]);
-    }
-
-    /**
-     * @param  list<array{inventory: Inventory, available: int}>  $candidates
-     * @return array{inventory: Inventory, available: int}|null
-     */
-    private function firstFullCandidate(array $candidates, int $quantity): ?array
-    {
-        foreach ($candidates as $candidate) {
-            if ($candidate['available'] >= $quantity) {
-                return $candidate;
-            }
-        }
-
-        return null;
-    }
-
-    /**
      * @param  array<int, list<array{purchasable_type: string, purchasable_id: int, qty: int}>>  $shipments
      * @param  list<int>  $shipmentOrder
      */
-    private function addShipmentLine(array &$shipments, array &$shipmentOrder, int $inventoryId, Model $purchasable, int $quantity): int
+    private function addShipmentLine(array &$shipments, array &$shipmentOrder, int $inventoryId, Model $purchasable, int $quantity): void
     {
-        if ($quantity <= 0) {
-            return 0;
-        }
-
         if (! array_key_exists($inventoryId, $shipments)) {
             $shipments[$inventoryId] = [];
             $shipmentOrder[] = $inventoryId;
@@ -331,7 +177,5 @@ final readonly class SuggestAllocation
             'purchasable_id' => (int) $purchasable->getKey(),
             'qty' => $quantity,
         ];
-
-        return $quantity;
     }
 }

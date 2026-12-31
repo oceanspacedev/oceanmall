@@ -36,6 +36,7 @@ import {
 } from '@/lib/api';
 import { announce } from '@/lib/a11y';
 import { useAuth } from '@/lib/auth';
+import { bundleLines, bundleSpeech } from '@/lib/bundle-helpers';
 import { courierLabel, streetLine } from '@/lib/checkout-helpers';
 import { confirmAlert } from '@/lib/confirm';
 import { TimeoutError, useReloadOnReconnect } from '@/lib/network';
@@ -1174,6 +1175,7 @@ export default function OrderScreen() {
           {/* Items */}
           <Section title="Barang">
             {order.items.map((item, index) => {
+              const contents = bundleLines(item.bundle_items);
               const row = (
                 <View className="flex-row gap-3">
                   <ProductImage uri={mediaUrl(item.thumbnail)} width={64} height={64} radius={8} />
@@ -1186,6 +1188,18 @@ export default function OrderScreen() {
                       className="mt-1 text-xs text-muted-foreground">
                       {item.quantity} × {formatMoney(item.unit_price, order.currency)}
                     </Text>
+                    {contents.length > 0 ? (
+                      <View className="mt-2 gap-0.5">
+                        <Text className="font-medium text-xs text-muted-foreground">
+                          Isi per paket
+                        </Text>
+                        {contents.map((line, lineIndex) => (
+                          <Text key={`${line}-${lineIndex}`} className="text-xs text-foreground">
+                            {line}
+                          </Text>
+                        ))}
+                      </View>
+                    ) : null}
                   </View>
                   <Text style={{ fontVariant: ['tabular-nums'] }} className="font-semibold text-sm">
                     {formatMoney(item.unit_price * item.quantity, order.currency)}
@@ -1199,7 +1213,12 @@ export default function OrderScreen() {
                     <Link href={`/product/${slug}`} asChild>
                       <Pressable
                         accessibilityRole="link"
-                        accessibilityLabel={`${item.name}, ${item.quantity} barang`}
+                        accessibilityLabel={[
+                          `${item.name}, ${item.quantity} barang`,
+                          bundleSpeech(contents),
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}
                         android_ripple={ripple.row}
                         className="active:opacity-80">
                         {row}

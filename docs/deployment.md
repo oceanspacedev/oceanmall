@@ -468,3 +468,9 @@ php artisan tinker --execute="(require database_path('migrations/2026_12_25_0001
 ```
 
 Referensi yang sempat melunasi dua pesanan karena beda tanda baca dicatat di log dengan prefix `payment_claims punctuation backfill:`; cocokkan dengan mutasi rekening.
+
+### D. Bundle SKU (`2026_12_30_000100` – `000300`)
+
+Tiga migrasi expand-only, satu tabel masing-masing: `bundle_components`, tiga kolom `bundle_*` di `sh_inventory_histories`, dan `bundle_contents` di `sh_order_items`. Rilis lama tidak membaca satu pun, jadi migrasi boleh jalan saat pesanan masuk; migrasi yang gagal bisa dijalankan lagi. **Urutannya:** `php artisan migrate --force` → ganti setiap worker di setiap salinan (HTTP/Octane, PHP-FPM, queue worker, scheduler) → baru tautkan bundle pertama (halaman Bundle atau impor CSV). Selama satu worker rilis lama masih jalan, bundle merusak stok: rilis lama yang membatalkan pesanan bundle mengembalikan unitnya ke stok SKU bundle itu sendiri, sehingga isinya tidak pernah kembali, dan rilis lama yang menerima pesanan bundle backorder tidak mengambil isi apa pun.
+
+**Sebelum rollback ke rilis sebelumnya:** (1) ekspor CSV di halaman Bundle dan simpan, karena `migrate:rollback` menghapus tautan dan catatan isi setiap pesanan; (2) batalkan di rilis ini pesanan terbuka berisi bundle yang memang harus batal, karena setelah rollback pembatalannya mengembalikan unit ke SKU bundle, bukan ke isinya; (3) lepas setiap bundle; (4) hitung stok fisik SKU bundle dan isinya, lalu isi stok SKU bundle di halaman produk (stok sendirinya dikosongkan saat ditautkan, jadi 0 setelah dilepas). Baru setelah itu rollback dengan `php artisan migrate:rollback --step=3 --force` dan jalankan rilis lama. Setelah naik lagi ke rilis ini, impor CSV yang disimpan.

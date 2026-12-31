@@ -49,6 +49,18 @@ final class OceanMallStoreSidebar extends AbstractAdminSidebar
             });
         });
 
+        $canBrowseProducts = (bool) ($this->user !== null && Gate::forUser($this->user)->allows('browse_products'));
+        $menu->group(__('shopper::layout.sidebar.catalog'), function (Group $group) use ($canBrowseProducts): void {
+            $group->item(__('shopper::pages/products.menu'), function (Item $item) use ($canBrowseProducts): void {
+                $item->item('Bundle', function (Item $sub) use ($canBrowseProducts): void {
+                    $sub->weight(0);
+                    $sub->setAuthorized($canBrowseProducts);
+                    $sub->useSpa();
+                    $sub->route('shopper.products.bundles');
+                });
+            });
+        });
+
         $canViewFinance = (bool) ($this->user !== null && Gate::forUser($this->user)->allows('finance-dashboard'));
         $menu->group('Laporan', function (Group $group) use ($canViewFinance): void {
             $group->weight(15);

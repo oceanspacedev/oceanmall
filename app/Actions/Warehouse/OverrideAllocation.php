@@ -17,6 +17,11 @@ use App\Shipping\SelectedRate;
 use App\Shipping\ShipmentFulfillment;
 use App\Shipping\ShipmentMetadata;
 use App\Shipping\ShippingCapabilities;
+use App\Stock\BundleChanged;
+use App\Stock\StockLevels;
+use App\Stock\StockPool;
+use App\Stock\StockRecipe;
+use App\Stock\StockRecipes;
 use App\Support\ShipmentItemValue;
 use App\Support\StockLock;
 use Illuminate\Database\Eloquent\Model;
@@ -68,10 +73,16 @@ final class OverrideAllocation
             $affectedShipmentIds = $this->affectedShipmentIds($order, $normalizedMoves);
 
             $this->ensureShipmentsCanBeChanged($affectedShipmentIds, $sourceShipmentIds, $notBooked);
-            // Every moved row at once, in the store's stock lock order, before
-            // any stock is read: an order of the same goods waits at the
-            // first one holding none (StockLock).
-            StockLock::hold(array_map(fn (array $move): Model => $this->purchasable($move['purchasable_type'], $move['purchasable_id']), $normalizedMoves));
+            // Every moved row at once, with the components the order took
+            // for each bundle, in the store's stock lock order, before any
+            // stock is read: an order of the same goods waits at the first
+            // one holding none (StockLock).
+            try {
+                StockLock::hold(array_map(fn (array $move): Model => $this->purchasable($move['purchasable_type'], $move['purchasable_id']), $normalizedMoves), $order);
+            } catch (BundleChanged $changed) {
+                throw ValidationException::withMessages(['stock' => sprintf('Isi paket %s baru saja diubah. Muat ulang halaman.', BundleChanged::name($changed->sku))]);
+            }
+
             $this->ensureDestinationStock($order, $normalizedMoves);
 
             $cleanReason = is_string($reason) && trim($reason) !== '' ? trim($reason) : null;
@@ -301,82 +312,41 @@ final class OverrideAllocation
     }
 
     /**
+     * Each move in turn, as transferStock() runs them (it gives the units back
+     * at the source, then takes them at the destination): no stock unit of a
+     * destination goes below zero, also mid-way (cyclic moves like C->B then
+     * B->A must not drive B negative). A bundle's units are the components
+     * the order took for it, so a bundle and its component moved together
+     * take from the same units. A bundle the order sold with a component
+     * deleted since cannot move, as a deleted SKU cannot (purchasable()).
+     *
      * @param  list<array{purchasable_type: string, purchasable_id: int, qty: int, from_inventory_id: int, to_inventory_id: int}>  $moves
      */
     private function ensureDestinationStock(Order $order, array $moves): void
     {
-        $currentBeforeMoves = $this->currentAllocationTotals($order);
-        $projected = $currentBeforeMoves;
-        $destinationKeys = [];
-        $runningStock = [];
+        $recipes = StockRecipes::forOrder($order, array_map(static fn (array $move): string => StockRecipe::key($move['purchasable_type'], $move['purchasable_id']), $moves));
+        $components = array_keys(array_merge(...array_map(static fn (StockRecipe $recipe): array => $recipe->bundle ? $recipe->units : [], array_values($recipes))));
+
+        if (count(StockLevels::existing($components)) < count($components)) {
+            throw ValidationException::withMessages([
+                'purchasable' => __('Unable to find the allocated product.'),
+            ]);
+        }
+
+        $warehouses = array_values(array_unique([...array_column($moves, 'from_inventory_id'), ...array_column($moves, 'to_inventory_id')]));
+        $stock = StockPool::load($recipes, $warehouses);
 
         foreach ($moves as $move) {
-            $fromKey = $this->stockKey($move['from_inventory_id'], $move['purchasable_type'], $move['purchasable_id']);
-            $toKey = $this->stockKey($move['to_inventory_id'], $move['purchasable_type'], $move['purchasable_id']);
+            $recipe = $recipes[StockRecipe::key($move['purchasable_type'], $move['purchasable_id'])];
+            $stock->give($recipe, $move['from_inventory_id'], $move['qty']);
+            $stock->take($recipe, $move['to_inventory_id'], $move['qty']);
 
-            if (! array_key_exists($fromKey, $runningStock)) {
-                $runningStock[$fromKey] = (int) $this->purchasable($move['purchasable_type'], $move['purchasable_id'])
-                    ->stockInventory($move['from_inventory_id']);
-            }
-            if (! array_key_exists($toKey, $runningStock)) {
-                $runningStock[$toKey] = (int) $this->purchasable($move['purchasable_type'], $move['purchasable_id'])
-                    ->stockInventory($move['to_inventory_id']);
-            }
-
-            // Simulate sequential execution (transferStock restores source then
-            // debits destination): cyclic moves like C->B then B->A must not
-            // drive B negative mid-loop.
-            $runningStock[$fromKey] += $move['qty'];
-            $runningStock[$toKey] -= $move['qty'];
-
-            if ($runningStock[$toKey] < 0) {
-                throw ValidationException::withMessages([
-                    'stock' => __('Destination inventory does not have enough stock for this allocation.'),
-                ]);
-            }
-
-            $projected[$fromKey] = ($projected[$fromKey] ?? 0) - $move['qty'];
-            $projected[$toKey] = ($projected[$toKey] ?? 0) + $move['qty'];
-            $destinationKeys[$toKey] = [
-                'inventory_id' => $move['to_inventory_id'],
-                'purchasable_type' => $move['purchasable_type'],
-                'purchasable_id' => $move['purchasable_id'],
-            ];
-        }
-
-        foreach ($destinationKeys as $key => $destination) {
-            $purchasable = $this->purchasable($destination['purchasable_type'], $destination['purchasable_id']);
-            $available = (int) $purchasable->stockInventory($destination['inventory_id']);
-            $additionalNeeded = max(0, ($projected[$key] ?? 0) - ($currentBeforeMoves[$key] ?? 0));
-
-            if ($available < $additionalNeeded) {
+            if ($stock->lowest($recipe, $move['to_inventory_id']) < 0) {
                 throw ValidationException::withMessages([
                     'stock' => __('Destination inventory does not have enough stock for this allocation.'),
                 ]);
             }
         }
-    }
-
-    /**
-     * @return array<string, int>
-     */
-    private function currentAllocationTotals(Order $order): array
-    {
-        $totals = [];
-
-        foreach ($this->activeShipments($order) as $shipment) {
-            foreach ($shipment->lines as $line) {
-                $key = $this->stockKey((int) $shipment->inventory_id, $line->purchasable_type, (int) $line->purchasable_id);
-                $totals[$key] = ($totals[$key] ?? 0) + (int) $line->qty;
-            }
-        }
-
-        return $totals;
-    }
-
-    private function stockKey(int $inventoryId, string $purchasableType, int $purchasableId): string
-    {
-        return "{$inventoryId}:{$purchasableType}:{$purchasableId}";
     }
 
     private function purchasable(string $purchasableType, int $purchasableId): Model

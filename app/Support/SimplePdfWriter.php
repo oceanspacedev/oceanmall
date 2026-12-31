@@ -435,6 +435,12 @@ final class SimplePdfWriter
 
     private static function normalizeText(string $text): string
     {
+        // Already converted (wrapText() hands back converted lines): converting
+        // again reads them as UTF-8 and drops every letter outside ASCII.
+        if (! mb_check_encoding($text, 'UTF-8')) {
+            return preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $text) ?? $text;
+        }
+
         $replaced = str_replace(
             ["\u{00A0}", "\u{202F}", '—', '–', '·', '•', '“', '”', '‘', '’', '…'],
             [' ', ' ', '-', '-', '|', '-', '"', '"', "'", "'", '...'],

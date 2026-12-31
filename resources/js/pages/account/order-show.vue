@@ -2,6 +2,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import OrderStatusBadge from '@/components/account/order-status-badge.vue';
+import BundleItems from '@/components/shop/bundle-items.vue';
 import PaymentActionPanel from '@/components/shop/payment-action-panel.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -28,7 +29,7 @@ import {
 import { paidAfterRefunds } from '@/lib/refunds';
 import { cn } from '@/lib/utils';
 import * as shop from '@/routes/shop';
-import type { PaymentAction } from '@/types/shop';
+import type { BundleItem, PaymentAction } from '@/types/shop';
 
 type OrderShipping = {
     price?: number | null;
@@ -43,6 +44,8 @@ type OrderItem = {
     unit_price_amount: number;
     thumbnail_url?: string | null;
     product_slug?: string | null;
+    /** Units of each component in one bundle; null when the item is no bundle. */
+    bundle_items?: BundleItem[] | null;
     product?: {
         slug?: string;
         thumbnail?: string | null;
@@ -1279,6 +1282,17 @@ function submitReturn(): void {
                                 )
                             }}
                         </p>
+                        <!-- Full width under the item, in line with its name: a long component name gets room. -->
+                        <div
+                            v-if="item.bundle_items?.length"
+                            class="basis-full pl-19 text-xs text-muted-foreground"
+                        >
+                            <p class="text-foreground">Isi per paket</p>
+                            <BundleItems
+                                :items="item.bundle_items"
+                                class="mt-1"
+                            />
+                        </div>
                     </li>
                 </ul>
             </CardContent>

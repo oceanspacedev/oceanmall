@@ -484,7 +484,8 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   bundle holds something else once held ("Isi paket ... baru saja diubah orang lain"): the edit form, unlink and
   "Tambah bundle" pass it. `ImportBundles` compares what it checked with the store again once every row is held
   (an order that took own units meanwhile: nothing stored, the summary shown again), lists every SKU whose own units
-  it clears, a bundle's too, and drops the links of all bundles a file changes before saving each, so a file is judged
+  it clears, a bundle's too, names each bundle it changes with its contents now and from the file (the first
+  `BundleImport::LISTED`), and drops the links of all bundles a file changes before saving each, so a file is judged
   as it leaves the store (nesting is still refused); SKUs are text ("0", "001", "1E3"). A variant whose product is in
   the trash stays a bundle: listed and unlinkable, not editable until the product is restored, left out of the
   export; a product put in the trash loses its links (`HasBundleStock`). Its stock is, per warehouse, the lowest
@@ -492,7 +493,10 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   over warehouses (one warehouse never lends to another; a deleted component counts 0, and so does a variant whose
   product is trashed, which `SaveBundle` refuses as a component like a deleted one). A bundle with a component gone
   (`StockLevels::incomplete()`) is never sold without stock: the cart calls it short, courier pick and place order
-  refuse it, product pages, lists and the API show it sold out. Read stock only through the
+  refuse it, product pages, lists and the API show it sold out. So does a component the store does not show (hidden or
+  not yet published: `StockLevels::sellable()`), named to buyers as "Barang yang tidak tersedia"; cancels, returns,
+  restocks and staff moves of orders already placed still move it (`StockPool::load(..., forSale: false)` for the move;
+  `BundleHiddenComponentTest`). Read stock only through the
   model (`HasBundleStock` on Product and ProductVariant: `getStock()`, `stockInventory()`, `loadCurrentStock()`) or
   `App\Stock\StockLevels` / `StockPool` (several SKUs, one recipe query plus one sums query per batch), never with a
   `SUM(quantity)` of a SKU's own history rows; a page or an order reads the recipes once, not per product or line
@@ -530,7 +534,13 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   sharing a component; several such bundles over nearly empty warehouses may be refused, never oversold.
   `StockLock::hold($rows, $order)` takes the
   components' rows in the same ordered pass and reads the recipes again once held (and returns them): a recipe changed
-  meanwhile throws `App\Stock\BundleChanged` (422 at place order, a `stock` error on a staff move). The bundle
+  meanwhile throws `App\Stock\BundleChanged` (422 at place order, a `stock` error on a staff move). The plan keeps what
+  each bundle among the lines held at the courier pick (`AllocationPlan::$bundles`, `StockRecipes::fingerprint()`):
+  a place order that sends `checkout_revision` refuses a bundle relinked since ("Data checkout berubah..."), and the
+  web and app checkout reads drop such a pick; `SaveBundle` never touches a cart (lock order; app builds without
+  `checkout_revision` order as before; `BundleRelinkedAfterCourierPickTest`). The pick list, the packing slip and the
+  order page word contents alike, per bundle with the total beside it (`BundleContentsText`: "2 × Case Clear
+  (SET-19), total 4"). The bundle
   migrations change one table each (`2026_12_30_000100`–`000300`); link the first bundle only once every worker of
   every copy runs this release (`docs/deployment.md` 7.D, also how to roll back) (`tests/Feature/Bundles/*`,
   `tests/Feature/Cpanel/Bundle*`, `StockLockOrderTest`, race replays `BundleLastGlassPostgresTest`,

@@ -117,9 +117,11 @@ final class CheckoutController extends Controller
 
         // A courier whose price changed or that is no longer offered is
         // picked again, as on web checkout: the order charges the picked rate.
+        // So is one picked for a bundle staff relinked since.
         $selectedRates = resolve(SelectedShipmentRates::class);
         if ($hasSelectedShipping && (! $sellable || ($quotePlan instanceof AllocationPlan
-            && (! $selectedRates->coverPlan($quotePlan, $state) || ! $selectedRates->stillQuoted($quotePlan, $state, $ratesByShipment))))) {
+            && (! $selectedRates->coverPlan($quotePlan, $state) || ! $selectedRates->stillQuoted($quotePlan, $state, $ratesByShipment)
+                || ! $quotePlan->sameBundlesAs($state['allocation_plan'] ?? null))))) {
             unset($state['shipping_option'], $state['shipping_options_by_shipment'], $state['allocation_plan']);
             $stored->dropDelivery();
         }

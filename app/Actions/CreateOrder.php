@@ -28,6 +28,7 @@ use App\Shipping\ShippingCapabilities;
 use App\Stock\AllocationPlanStockAllocator;
 use App\Stock\BundleChanged;
 use App\Stock\StockRecipe;
+use App\Stock\StockRecipes;
 use App\Support\CartGone;
 use App\Support\CartLock;
 use App\Support\CartPricing;
@@ -231,6 +232,17 @@ final class CreateOrder
                     // checked against the stock once, as a whole, under those
                     // rows; Shopper then reserves what it says.
                     $recipes = $this->holdStockRows($cart);
+
+                    // The courier was picked for what each bundle held then
+                    // (the plan says it): one staff relinked since would ship
+                    // goods the buyer never confirmed. App builds that send no
+                    // checkout version order the stored checkout as before.
+                    abort_if(
+                        $confirmedVersion !== null && $allocationPlan->bundles !== StockRecipes::fingerprint($recipes),
+                        422,
+                        __('Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman.'),
+                    );
+
                     AllocationPlanStockAllocator::check($allocationPlan, $cart->lines, $recipes);
 
                     $context = resolve(CheckoutAllocationContext::class);

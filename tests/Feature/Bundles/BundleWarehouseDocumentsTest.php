@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Stock\BundleContents;
+use App\Support\OrderDocumentPdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
@@ -271,6 +272,36 @@ final class BundleWarehouseDocumentsTest extends TestCase
             $column = collect($texts)->first(static fn (array $text): bool => str_contains($unescape($text[3]), '(BND-PART-01)'))[1];
             $printed = collect($texts)->where(1, $column)->map(static fn (array $text): string => $unescape($text[3]))->implode(' ');
             $this->assertSame(iconv('UTF-8', 'Windows-1252', implode(' ', $lines)), $printed, $paper);
+        }
+    }
+
+    /**
+     * Contents that end the page's row right at the 40 pt bottom margin (ten
+     * components), and contents cut across pages (thirty). The border is a
+     * 0.5 pt stroke centred on the row's edge: the first slip drew it at
+     * 40.06 pt, so its outer half reached 39.81 pt, into the margin. No
+     * border's outer edge and no text crosses the margin.
+     */
+    public function test_no_row_border_reaches_into_the_bottom_margin(): void
+    {
+        $order = $this->order('ORD-EDGE');
+        $item = $this->bundleLine($order, 1);
+        $order->setRelation('shippingAddress', null)->setRelation('customer', null);
+
+        foreach ([10, 30] as $count) {
+            $parts = array_map(static fn (int $n): string => '1 × '.str_repeat('W', $n <= 8 ? 125 : 95).' (SKU-'.$n.')', range(1, $count));
+            $pdf = OrderDocumentPdf::packingSlip($order, [], [$item->id => $parts]);
+
+            preg_match_all('/([\d.]+) w [^\n]+\n([\d.]+) ([\d.]+) [\d.]+ [\d.]+ re [SB]/', $pdf, $borders, PREG_SET_ORDER);
+            $this->assertNotEmpty($borders);
+            foreach ($borders as [$op, $stroke, , $y]) {
+                $this->assertGreaterThanOrEqual(40.0, round((float) $y - (float) $stroke / 2, 2), $count.' components: a border reaches into the bottom margin: '.$op);
+            }
+            preg_match_all('/1 0 0 1 -?[\d.]+ (-?[\d.]+) Tm \(((?:\\\\.|[^\\\\)])*)\) Tj/', $pdf, $texts, PREG_SET_ORDER);
+            $this->assertNotEmpty($texts);
+            foreach ($texts as [, $y, $text]) {
+                $this->assertGreaterThanOrEqual(40.0, (float) $y, $count.' components: "'.$text.'" is drawn in the bottom margin.');
+            }
         }
     }
 

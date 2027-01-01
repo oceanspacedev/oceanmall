@@ -537,7 +537,10 @@ final class OrderDocumentPdf
      */
     private static function row(SimplePdfWriter $pdf, float $y, float $left, float $width, array $lines, Closure $newPage): float
     {
-        $bottom = SimplePdfWriter::A4_HEIGHT - 40.0;
+        // The border is stroked centred on the row's edge: its outer half
+        // stays above the 40 pt margin too.
+        $border = 0.5;
+        $bottom = SimplePdfWriter::A4_HEIGHT - 40.0 - $border / 2;
         $fresh = false;
 
         while (true) {
@@ -565,7 +568,7 @@ final class OrderDocumentPdf
 
             $piece = array_slice($lines, 0, $cut);
             $height = 8.0 + array_sum(array_column($piece, 'height'));
-            $pdf->rect($left, $y, $width, $height, null, self::BORDER_GRAY, 0.5);
+            $pdf->rect($left, $y, $width, $height, null, self::BORDER_GRAY, $border);
             $top = $y;
             foreach ($piece as $line) {
                 $line['draw']($top);

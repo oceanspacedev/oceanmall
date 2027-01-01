@@ -548,7 +548,8 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   stock, say); `SaveBundle` never touches a cart (lock order; `BundleRelinkedAfterCourierPickTest`,
   `BundleCardPaymentTest`). The pick list, the packing slip and the order page word contents alike, per bundle with
   the total beside it (`BundleContentsText`: "2 × Case Clear (SET-19), total 4"); on the two papers a row taller
-  than a page runs onto the next one between components (`OrderDocumentPdf::row()`), never below the page's edge. The bundle
+  than a page runs onto the next one between components (`OrderDocumentPdf::row()`), never below the page's edge,
+  and no row's border (its stroke included) reaches into the 40 pt bottom margin. The bundle
   migrations change one table each (`2026_12_30_000100`–`000300`); link the first bundle only once every worker of
   every copy runs this release (`docs/deployment.md` 7.D, also how to roll back) (`tests/Feature/Bundles/*`,
   `tests/Feature/Cpanel/Bundle*`, `StockLockOrderTest`, race replays `BundleLastGlassPostgresTest`,

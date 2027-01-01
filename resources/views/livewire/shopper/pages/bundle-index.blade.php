@@ -70,6 +70,52 @@
                     @endforeach
                 </dl>
 
+                @if ($preview->changes !== [])
+                    <p class="mt-4 text-sm text-gray-600 dark:text-gray-300">
+                        Isi bundle ini diganti dengan isi dari berkas. Jumlahnya per paket.
+                    </p>
+                    <div
+                        class="mt-2 max-h-96 overflow-y-auto rounded-lg ring-1 ring-gray-950/10 dark:ring-white/10"
+                    >
+                        <table class="min-w-full divide-y divide-gray-100 text-sm dark:divide-white/10">
+                            <thead class="bg-gray-50 dark:bg-white/5">
+                                <tr>
+                                    <th class="px-3 py-2 text-left font-medium text-gray-600 dark:text-gray-300">SKU</th>
+                                    <th class="px-3 py-2 text-left font-medium text-gray-600 dark:text-gray-300">Nama</th>
+                                    <th class="px-3 py-2 text-left font-medium text-gray-600 dark:text-gray-300">
+                                        Isi sekarang
+                                    </th>
+                                    <th class="px-3 py-2 text-left font-medium text-gray-600 dark:text-gray-300">
+                                        Isi dari berkas
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100 dark:divide-white/10">
+                                @foreach ($preview->changes as $change)
+                                    <tr class="align-top">
+                                        <td class="px-3 py-2 text-gray-950 dark:text-white">{{ $change['sku'] ?? '-' }}</td>
+                                        <td class="px-3 py-2 text-gray-700 dark:text-gray-200">{{ $change['name'] }}</td>
+                                        @foreach ([$change['before'], $change['after']] as $contents)
+                                            <td class="px-3 py-2 text-gray-700 dark:text-gray-200">
+                                                <ul>
+                                                    @foreach ($contents as $line)
+                                                        <li>{{ $line }}</li>
+                                                    @endforeach
+                                                </ul>
+                                            </td>
+                                        @endforeach
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                    @if ($preview->changed > count($preview->changes))
+                        <p class="mt-2 text-sm text-gray-600 dark:text-gray-300">
+                            {{ number_format($preview->changed - count($preview->changes), 0, ',', '.') }} bundle lain juga diganti isinya. Bagi berkasnya untuk melihat semuanya.
+                        </p>
+                    @endif
+                @endif
+
                 @if ($preview->cleared !== [])
                     <p class="mt-4 text-sm text-gray-600 dark:text-gray-300">
                         SKU ini jadi bundle. Stok sendirinya dikosongkan, lalu stoknya mengikuti isinya:

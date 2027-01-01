@@ -85,6 +85,29 @@ final class StockRecipes
         return $recipes;
     }
 
+    /**
+     * What each bundle among the recipes holds, as one value, also when none
+     * is a bundle. A plan keeps it (AllocationPlan::$bundles): an order sees
+     * that a bundle was relinked, or a SKU made a bundle, after the buyer
+     * picked the courier.
+     *
+     * @param  array<string, StockRecipe>  $recipes
+     */
+    public static function fingerprint(array $recipes): string
+    {
+        $bundles = [];
+
+        foreach ($recipes as $recipe) {
+            if ($recipe->bundle) {
+                $bundles[$recipe->sku] = $recipe->units;
+            }
+        }
+
+        ksort($bundles, SORT_STRING);
+
+        return hash('sha256', json_encode($bundles, JSON_THROW_ON_ERROR));
+    }
+
     /** The recipe the order moves this SKU's stock with (forOrder()). */
     public static function ofOrder(Order $order, string $type, int $id): StockRecipe
     {

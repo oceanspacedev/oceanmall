@@ -414,15 +414,33 @@ final class SimplePdfWriter
     {
         $chunks = [];
         $buf = '';
-        $len = strlen($word);
 
-        for ($i = 0; $i < $len; $i++) {
-            $ch = $word[$i];
-            if ($buf !== '' && $this->measureText($buf.$ch, $size, $bold, $mono) > $maxWidth) {
+        // A SKU breaks after a hyphen, slash or underscore ("RAPA-AR-" over
+        // "TEMPERED-GLASS-31"), inside a part only when that part alone is
+        // wider than the line.
+        foreach (preg_split('/(?<=[-\/_])/', $word, -1, PREG_SPLIT_NO_EMPTY) ?: [$word] as $part) {
+            if ($this->measureText($buf.$part, $size, $bold, $mono) <= $maxWidth) {
+                $buf .= $part;
+
+                continue;
+            }
+
+            if ($buf !== '' && $this->measureText($part, $size, $bold, $mono) <= $maxWidth) {
                 $chunks[] = $buf;
-                $buf = $ch;
-            } else {
-                $buf .= $ch;
+                $buf = $part;
+
+                continue;
+            }
+
+            $len = strlen($part);
+            for ($i = 0; $i < $len; $i++) {
+                $ch = $part[$i];
+                if ($buf !== '' && $this->measureText($buf.$ch, $size, $bold, $mono) > $maxWidth) {
+                    $chunks[] = $buf;
+                    $buf = $ch;
+                } else {
+                    $buf .= $ch;
+                }
             }
         }
 

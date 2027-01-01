@@ -167,10 +167,13 @@ final class BundleContents
     }
 
     /**
-     * @param  Collection<int, array{group: int|string, bundle: string, type: string, id: int, quantity: int}>  $rows
+     * Contents named as now() names them, also for links not stored (an
+     * import's summary): rows of one group make one list.
+     *
+     * @param  Collection<int, array{group: int|string, bundle: string, type: string, id: int, quantity: int}>  $rows  bundle: "type:id" of the bundle the row belongs to
      * @return array<int|string, non-empty-list<BundleItem>>
      */
-    private static function named(Collection $rows): array
+    public static function named(Collection $rows): array
     {
         if ($rows->isEmpty()) {
             return [];

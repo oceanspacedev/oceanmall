@@ -45,7 +45,7 @@
                     {{ $item->name }}
                     @isset ($contents[$item->id])
                         <div style="display:flex; gap:4px; font-size:12px; margin-top:4px;">
-                            <span>Isi:</span>
+                            <span>Isi per paket:</span>
                             <div>
                                 @foreach ($contents[$item->id] as $component)
                                     <div>{{ $component }}</div>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Cpanel;
 
 use App\Actions\Product\SaveBundle;
+use App\Livewire\Shopper\Pages\ProductIndex;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
@@ -117,6 +118,37 @@ final class BundleStockFormTest extends TestCase
             ->callAction('stock', data: ['inventory' => $this->inventory->id, 'quantity' => 5, 'reason' => 'Stock opname']);
 
         $this->assertSame(5, $case->stockInventory($this->inventory->id));
+    }
+
+    /**
+     * The charger is hidden, so its bundle cannot be sold: the list shows the
+     * bundle at 0, and the charger at its own 37 units whether or not the
+     * bundle is read with it.
+     */
+    public function test_the_product_list_shows_a_hidden_parts_own_stock_beside_its_bundle(): void
+    {
+        $charger = Product::factory()->standard()->create(['name' => 'Charger 20W', 'is_visible' => true, 'published_at' => now()->subDay()]);
+        $kit = Product::factory()->standard()->create(['name' => 'Paket Charger', 'is_visible' => true, 'published_at' => now()->subDay()]);
+        $charger->mutateStock($this->inventory->id, 37);
+        resolve(SaveBundle::class)->handle($kit, [['type' => 'product', 'id' => $charger->id, 'quantity' => 2]]);
+        $charger->update(['is_visible' => false]);
+
+        $alone = Product::query()->whereKey($charger->id)->get();
+        $both = Product::query()->whereKey([$charger->id, $kit->id])->get();
+        Product::loadCurrentStock($alone);
+        Product::loadCurrentStock($both);
+        $total = [$alone->sole()->stock, $both->find($charger->id)->stock, $both->find($kit->id)->stock];
+        Product::loadStockForInventory($alone, $this->inventory->id);
+        Product::loadStockForInventory($both, $this->inventory->id);
+        $warehouse = [$alone->sole()->stock, $both->find($charger->id)->stock, $both->find($kit->id)->stock];
+        $listed = Livewire::actingAs($this->admin)->test(ProductIndex::class)
+            ->assertOk()
+            ->instance()->getTableRecords()->getCollection();
+
+        $this->assertSame(
+            [[37, 37, 0], [37, 37, 0], [37, 0]],
+            [$total, $warehouse, [$listed->find($charger->id)->stock, $listed->find($kit->id)->stock]],
+        );
     }
 
     /** @return array{0: ProductVariant, 1: ProductVariant, 2: ProductVariant} */

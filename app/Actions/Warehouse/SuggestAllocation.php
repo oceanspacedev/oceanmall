@@ -102,11 +102,19 @@ final readonly class SuggestAllocation
             }
         }
 
+        // What each bundle among the lines the order takes stock for holds
+        // now: place order compares it with the recipes it holds (CreateOrder).
+        $tracked = $cart->lines->pluck('purchasable')
+            ->filter(static fn (Model $sku): bool => $sku instanceof Stockable && $sku->tracksInventory())
+            ->mapWithKeys(static fn (Model $sku): array => [StockRecipe::key($sku->getMorphClass(), (int) $sku->getKey()) => true])
+            ->all();
+
         return new AllocationPlan(
             array_map(
                 static fn (int $inventoryId): ShipmentDraft => new ShipmentDraft($inventoryId, $shipments[$inventoryId]),
                 $shipmentOrder,
             ),
+            StockRecipes::fingerprint(array_intersect_key($recipes, $tracked)),
         );
     }
 

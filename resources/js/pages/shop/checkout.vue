@@ -613,9 +613,14 @@ const inPageAction = computed<{
 });
 const total = computed<number>(() => {
     const sub = props.cartContext?.total ?? 0;
-    const delivery = isMultiPackage.value
+    const picked = isMultiPackage.value
         ? multiShippingTotal.value
-        : (selectedDelivery.value?.amount ?? 0);
+        : (selectedDelivery.value?.amount ?? null);
+    // When the plan cannot be read (a failed query or warehouse read), the
+    // courier stays stored server-side but the page's live options are empty,
+    // so fall back to the freight the stored confirmation carries. The shown
+    // and submitted total then include it.
+    const delivery = picked ?? props.confirmation?.shipping_total ?? 0;
 
     return sub + delivery;
 });
@@ -1973,6 +1978,14 @@ const steps = [
                                             ? formatMoney(
                                                   selectedDelivery.amount,
                                                   selectedDelivery.currency,
+                                              )
+                                            : 'Gratis'
+                                    }}</template>
+                                    <template v-else-if="confirmation">{{
+                                        confirmation.shipping_total > 0
+                                            ? formatMoney(
+                                                  confirmation.shipping_total,
+                                                  currency,
                                               )
                                             : 'Gratis'
                                     }}</template>

@@ -100,7 +100,8 @@ final class WarehouseDocsController extends Controller
 
     /**
      * What the packer puts in for each bundle line, as the order was sold:
-     * "2 × Case Clear (SET-19)" per component, times the line's units.
+     * per bundle, with the total for the line's units beside it, as the pick
+     * list words it (BundleContentsText).
      *
      * @return array<int, list<string>> order item id => contents
      */
@@ -166,7 +167,7 @@ final class WarehouseDocsController extends Controller
      *
      * A bundle is picked as its components, added to the same SKU picked for
      * other orders, and listed again under "bundles": how many to assemble,
-     * from what (per bundle) and for which orders. All of it is read from
+     * from what (per bundle, with the total beside it) and for which orders. All of it is read from
      * what each order was sold with (BundleContents::ofOrders()), so an order
      * placed before its SKU became a bundle picks that SKU itself.
      *
@@ -289,18 +290,22 @@ final class WarehouseDocsController extends Controller
                 'name' => (string) $item->name,
                 'sku' => $item->sku ?: '-',
                 'qty' => 0,
-                'contents' => array_map(static fn (BundleItem $component): string => BundleContentsText::item($component), $bundle),
+                'contents' => $bundle,
                 'orders' => [],
             ];
             $warehouses[$group]['bundles'][$recipe]['qty'] += $qty;
             $warehouses[$group]['bundles'][$recipe]['orders'][] = $number;
         }
 
+        // Worded once every order is counted: per bundle, with the total to assemble beside it.
         return array_values(array_map(
             static fn (array $warehouse): array => [
                 ...$warehouse,
                 'items' => array_values($warehouse['items']),
-                'bundles' => array_values($warehouse['bundles']),
+                'bundles' => array_values(array_map(static fn (array $bundle): array => [
+                    ...$bundle,
+                    'contents' => BundleContentsText::lines($bundle['contents'], $bundle['qty']),
+                ], $warehouse['bundles'])),
             ],
             $warehouses,
         ));

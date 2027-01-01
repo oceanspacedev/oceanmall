@@ -151,10 +151,10 @@ final class BundleDeletedSkuTest extends TestCase
         $this->assertSame(['1 × Case Clear (SET-19)', '2 × Tempered Glass (SET-27)'], $warehouses[0]['bundles'][0]['contents']);
         $this->actingAs($admin, 'web')->get(route('shopper.orders.warehouse.packing-slip', $order))
             ->assertOk()
-            ->assertSeeInOrder(['Isi:', '1 × Case Clear (SET-19)', '2 × Tempered Glass (SET-27)']);
+            ->assertSeeInOrder(['Isi per paket:', '1 × Case Clear (SET-19)', '2 × Tempered Glass (SET-27)']);
         $this->actingAs($admin, 'web')->get(route('shopper.orders.detail', $order))
             ->assertOk()
-            ->assertSeeInOrder(['Isi:', '1 × Case Clear (SET-19)', '2 × Tempered Glass (SET-27)']);
+            ->assertSeeInOrder(['Isi per paket:', '1 × Case Clear (SET-19)', '2 × Tempered Glass (SET-27)']);
 
         $this->actingAs($customer)->get(route('account.orders.show', $order))
             ->assertOk()
@@ -250,7 +250,7 @@ final class BundleDeletedSkuTest extends TestCase
 
     public function test_a_component_whose_listing_is_trashed_counts_as_deleted_until_restored(): void
     {
-        $glasses = Product::factory()->create(['name' => 'Tempered Glass', 'type' => ProductType::Variant]);
+        $glasses = Product::factory()->create(['name' => 'Tempered Glass', 'type' => ProductType::Variant, 'is_visible' => true, 'published_at' => now()->subDay()]);
         $this->glass->update(['product_id' => $glasses->id]);
         $this->stockIn($this->case, $this->cirebon, 5);
         $this->stockIn($this->glass, $this->cirebon, 5);

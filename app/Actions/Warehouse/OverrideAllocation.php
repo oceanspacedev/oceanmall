@@ -334,7 +334,8 @@ final class OverrideAllocation
         }
 
         $warehouses = array_values(array_unique([...array_column($moves, 'from_inventory_id'), ...array_column($moves, 'to_inventory_id')]));
-        $stock = StockPool::load($recipes, $warehouses);
+        // The order was sold already: a component staff hid since still moves.
+        $stock = StockPool::load($recipes, $warehouses, forSale: false);
 
         foreach ($moves as $move) {
             $recipe = $recipes[StockRecipe::key($move['purchasable_type'], $move['purchasable_id'])];

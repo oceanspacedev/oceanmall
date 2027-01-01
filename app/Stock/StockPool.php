@@ -69,18 +69,20 @@ final class StockPool
 
     /**
      * @param  array<string, array<int, int>>  $stock  "type:id" of each unit => warehouse id => units
-     * @param  array<string, true>  $gone  "type:id" of each bundle component that no longer exists
+     * @param  array<string, true>  $gone  "type:id" of each bundle component a bundle cannot take (load())
      */
     private function __construct(private array $stock, private readonly array $gone = []) {}
 
     /**
      * The units of these recipes as they stand (StockLevels), in two queries,
-     * three when a recipe is a bundle (its components must still exist).
+     * three when a recipe is a bundle (its components must still exist, and
+     * be sold).
      *
      * @param  array<string, StockRecipe>  $recipes
      * @param  list<int>|null  $inventoryIds  null = every warehouse
+     * @param  bool  $forSale  true: a bundle takes only components a buyer can be sold (StockLevels::sellable()); false: any that still exists (StockLevels::existing()), as a staff move of an order placed before does
      */
-    public static function load(array $recipes, ?array $inventoryIds = null, DateTimeInterface|string|null $at = null): self
+    public static function load(array $recipes, ?array $inventoryIds = null, DateTimeInterface|string|null $at = null, bool $forSale = true): self
     {
         $units = [];
         $components = [];
@@ -95,33 +97,31 @@ final class StockPool
             }
         }
 
-        $stock = StockLevels::sums(array_keys($units), $inventoryIds, $at);
-        $gone = $components === [] ? [] : array_diff_key($components, StockLevels::existing(array_keys($components)));
+        $gone = $components === [] ? [] : array_diff_key($components, $forSale ? StockLevels::sellable(array_keys($components)) : StockLevels::existing(array_keys($components)));
 
-        foreach (array_keys($gone) as $unit) {
-            $stock[$unit] = [];
-        }
-
-        return new self($stock, $gone);
+        return new self(StockLevels::sums(array_keys($units), $inventoryIds, $at), $gone);
     }
 
     /**
-     * Whether the recipe is a bundle that misses a component (deleted, or a
-     * variant of a trashed product: StockLevels::existing()). It makes no
-     * bundle anywhere, and nobody can get the goods, so it is not sold
-     * without stock either.
+     * Whether the recipe is a bundle that misses a component (deleted, a
+     * variant of a trashed product, or, for a sale, a product the store does
+     * not show: load()). It makes no bundle anywhere, and nobody can get the
+     * goods, so it is not sold without stock either. The component keeps its
+     * own units: read as itself, it counts them.
      */
     public function incomplete(StockRecipe $recipe): bool
     {
         return $recipe->bundle && array_intersect_key($recipe->units, $this->gone) !== [];
     }
 
-    /** Sold units of the recipe the warehouse can give. */
+    /** Sold units of the recipe the warehouse can give: none of a bundle that misses a component. */
     public function in(StockRecipe $recipe, int $inventoryId): int
     {
-        return $recipe->bundle
-            ? $recipe->available(fn (string $unit): int => $this->stock[$unit][$inventoryId] ?? 0)
-            : (int) ($this->stock[array_key_first($recipe->units)][$inventoryId] ?? 0);
+        if (! $recipe->bundle) {
+            return (int) ($this->stock[array_key_first($recipe->units)][$inventoryId] ?? 0);
+        }
+
+        return $this->incomplete($recipe) ? 0 : $recipe->available(fn (string $unit): int => $this->stock[$unit][$inventoryId] ?? 0);
     }
 
     /**

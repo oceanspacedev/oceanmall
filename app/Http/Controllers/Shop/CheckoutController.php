@@ -159,6 +159,11 @@ final class CheckoutController extends Controller
         $deliveryOptions = [];
         $allocation = null;
         $deliveryOptionsByShipment = [];
+        // True only when a read was attempted and failed for a reason that says
+        // nothing about the cart (a query or a provider), so the hint can tell
+        // the buyer to retry rather than blame stock. No read attempted stays
+        // false.
+        $planReadFailed = false;
 
         // Checkout sells in rupiah only (CheckoutCurrency): a cart in another
         // currency is offered no courier and no payment method, and loses
@@ -178,7 +183,9 @@ final class CheckoutController extends Controller
 
             $packages = resolve(BuildShippingPackages::class)->handle($cart);
 
-            [$allocation, $deliveryOptionsByShipment, $plan] = $this->resolveAllocationAndRates($cart, $shippingAddress);
+            $resolved = $this->resolveAllocationAndRates($cart, $shippingAddress);
+            [$allocation, $deliveryOptionsByShipment, $plan] = $resolved ?? [null, [], null];
+            $planReadFailed = $resolved === null;
 
             if (count($deliveryOptionsByShipment) === 1) {
                 $deliveryOptions = reset($deliveryOptionsByShipment) ?: [];
@@ -192,10 +199,18 @@ final class CheckoutController extends Controller
             // from another warehouse, or a package's lines changed), the
             // customer picks the courier again. So is a picked rate the
             // couriers now quote at another price (or no longer quote): the
-            // page shows the quote, the order charges the picked rate.
+            // page shows the quote, the order charges the picked rate. So is
+            // one picked for a bundle staff relinked since, or for a SKU they
+            // made a bundle (place order refuses it: the buyer confirmed
+            // other goods), and one for a cart no warehouse can ship now (no
+            // plan: a bundle relinked to a part out of stock, say), as no
+            // pick is stored without one. A plan that could not be read (a
+            // query or a provider failed) says nothing about the cart: the
+            // courier and the payment stay.
             $selectedRates = resolve(SelectedShipmentRates::class);
-            if ($shippingOption && $plan instanceof AllocationPlan
-                && (! $selectedRates->coverPlan($plan, $checkout) || ! $selectedRates->stillQuoted($plan, $checkout, $deliveryOptionsByShipment))) {
+            if ($shippingOption && $resolved !== null && ! ($plan instanceof AllocationPlan
+                && $selectedRates->coverPlan($plan, $checkout) && $selectedRates->stillQuoted($plan, $checkout, $deliveryOptionsByShipment)
+                && $plan->sameBundlesAs($checkout['allocation_plan'] ?? null))) {
                 ConfirmFirstAttempts::dropForm();
                 $stored->dropDelivery();
                 $checkout = Arr::except($checkout, ['shipping_option', 'shipping_options_by_shipment', 'allocation_plan', 'payment']);
@@ -303,6 +318,7 @@ final class CheckoutController extends Controller
                 $allocation,
                 $deliveryOptions,
                 $deliveryOptionsByShipment,
+                $planReadFailed,
             ) : CheckoutCurrency::message(),
             'couponCode' => $cart->coupon_code,
         ]);
@@ -345,12 +361,14 @@ final class CheckoutController extends Controller
      * @param  list<array<string, mixed>>|null  $allocation
      * @param  list<array<string, mixed>>  $deliveryOptions
      * @param  array<int|string, list<array<string, mixed>>>  $deliveryOptionsByShipment
+     * @param  bool  $planReadFailed  The plan could not be read (a query or provider failed), not a real shortage.
      */
     private function shippingRatesHint(
         ?array $shippingAddress,
         ?array $allocation,
         array $deliveryOptions,
         array $deliveryOptionsByShipment,
+        bool $planReadFailed,
     ): ?string {
         if ($shippingAddress === null) {
             return null;
@@ -377,6 +395,13 @@ final class CheckoutController extends Controller
         }
 
         if ($allocation === null || $allocation === []) {
+            // A plan that could not be read (a query or a provider failing)
+            // says nothing about stock, and the courier stays: tell the buyer
+            // to retry, not that the cart cannot be fulfilled.
+            if ($planReadFailed) {
+                return __('Gagal mengambil tarif ongkir (gangguan koneksi ke layanan pengiriman). Silakan muat ulang halaman atau coba lagi beberapa saat.');
+            }
+
             return __('Stok produk di keranjang tidak dapat dipenuhi oleh lokasi gudang toko saat ini.');
         }
 
@@ -524,7 +549,9 @@ final class CheckoutController extends Controller
             $allocationPlan = resolve(SuggestAllocation::class)->handle($cart, $shippingAddress);
         } catch (InsufficientStockException) {
             return back()->withErrors([$field => __('Some items in your cart are no longer in stock. Please update your cart and try again.')]);
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            report($e);
+
             return back()->withErrors([$field => __('Unable to determine shipment allocation.')]);
         }
 
@@ -1315,17 +1342,23 @@ final class CheckoutController extends Controller
 
     /**
      * The cart's allocation plan for the address and each package's rates:
-     * [allocationArray, deliveryOptionsByShipment, plan].
+     * [allocationArray, deliveryOptionsByShipment, plan], without a plan for
+     * a cart no warehouse can ship now. Null when the plan could not be read
+     * for another reason (reported).
      *
      * @param  array<string, mixed>  $shippingAddress
-     * @return array{0: array<string, mixed>|null, 1: array<int|string, array<int, array<string, mixed>>>, 2: AllocationPlan|null}
+     * @return array{0: array<string, mixed>|null, 1: array<int|string, array<int, array<string, mixed>>>, 2: AllocationPlan|null}|null
      */
-    private function resolveAllocationAndRates(Cart $cart, array $shippingAddress): array
+    private function resolveAllocationAndRates(Cart $cart, array $shippingAddress): ?array
     {
         try {
             $plan = resolve(SuggestAllocation::class)->handle($cart, $shippingAddress);
-        } catch (Throwable) {
+        } catch (InsufficientStockException) {
             return [null, [], null];
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
         }
 
         $allocationArray = array_map(

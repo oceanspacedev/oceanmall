@@ -337,7 +337,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   before anything is reserved, and `CreateOrder` checks it again under the lock. Web always requires
   it (a submit without it is refused). Old-app compatibility: an API submit WITHOUT `checkout_revision`
   (app builds released before it) orders the checkout stored at the submit, as before, still guarded
-  by `expected_total` when sent and by the under-lock delivery check. The courier pick follows the same
+  by `expected_total` when sent, by the under-lock delivery check and by the plan's bundles (below). The courier pick follows the same
   rule: web sends the page's `checkout_revision` (required), the app sends it when it has one (an API
   pick without it, from old builds, picks for the stored address); a pick for another version is
   refused. The web payment step shows the stored receiver, address and couriers (`confirmation` prop)
@@ -484,7 +484,8 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   bundle holds something else once held ("Isi paket ... baru saja diubah orang lain"): the edit form, unlink and
   "Tambah bundle" pass it. `ImportBundles` compares what it checked with the store again once every row is held
   (an order that took own units meanwhile: nothing stored, the summary shown again), lists every SKU whose own units
-  it clears, a bundle's too, and drops the links of all bundles a file changes before saving each, so a file is judged
+  it clears, a bundle's too, names each bundle it changes with its contents now and from the file (the first
+  `BundleImport::LISTED`), and drops the links of all bundles a file changes before saving each, so a file is judged
   as it leaves the store (nesting is still refused); SKUs are text ("0", "001", "1E3"). A variant whose product is in
   the trash stays a bundle: listed and unlinkable, not editable until the product is restored, left out of the
   export; a product put in the trash loses its links (`HasBundleStock`). Its stock is, per warehouse, the lowest
@@ -492,7 +493,16 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   over warehouses (one warehouse never lends to another; a deleted component counts 0, and so does a variant whose
   product is trashed, which `SaveBundle` refuses as a component like a deleted one). A bundle with a component gone
   (`StockLevels::incomplete()`) is never sold without stock: the cart calls it short, courier pick and place order
-  refuse it, product pages, lists and the API show it sold out. Read stock only through the
+  refuse it, product pages, lists and the API show it sold out. So does a component the store does not show (hidden or
+  not yet published: `StockLevels::sellable()`, to the second as `Product::isPublished()` and the order's line check
+  read it, never Shopper's date-only `scopePublish()`, so a part scheduled for later today is not sold), named to
+  buyers as "Barang yang tidak tersedia" (`BuyerBundleItems::forBuyer()`, web and app alike; the product page caches
+  each part's own name, `contents()`, and masks it when served, as it reads the stock, so a part published since the
+  page was cached is named at once); cancels, returns,
+  restocks and staff moves of orders already placed still move it (`StockPool::load(..., forSale: false)` for the move;
+  `BundleHiddenComponentTest`). Either way the component keeps its own stock, also read in one batch with the bundle
+  (`StockPool::in()` reads the bundle as 0 by `incomplete()`, never by zeroing the component's units, which showed a
+  hidden part at 0 on the product list). Read stock only through the
   model (`HasBundleStock` on Product and ProductVariant: `getStock()`, `stockInventory()`, `loadCurrentStock()`) or
   `App\Stock\StockLevels` / `StockPool` (several SKUs, one recipe query plus one sums query per batch), never with a
   `SUM(quantity)` of a SKU's own history rows; a page or an order reads the recipes once, not per product or line
@@ -530,7 +540,30 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   sharing a component; several such bundles over nearly empty warehouses may be refused, never oversold.
   `StockLock::hold($rows, $order)` takes the
   components' rows in the same ordered pass and reads the recipes again once held (and returns them): a recipe changed
-  meanwhile throws `App\Stock\BundleChanged` (422 at place order, a `stock` error on a staff move). The bundle
+  meanwhile throws `App\Stock\BundleChanged` (422 at place order, a `stock` error on a staff move). The plan keeps what
+  each bundle among the lines held at the courier pick (`AllocationPlan::$bundles`, `StockRecipes::fingerprint()`),
+  recorded for every checkout, a cart without a bundle included (the fingerprint of no bundle is a value too):
+  `CreateOrder` refuses a bundle relinked since, and a SKU sold on its own at the pick that staff made a bundle since
+  ("Data checkout berubah..."), with or without `checkout_revision`, the confirm-first card return included (its
+  card is paid back). `bundles` null means only a plan stored by a release before plans recorded it (no key in the
+  stored JSON; also no stored plan at all): it is not checked, and the checkout reads keep its courier
+  (`AllocationPlan::sameBundlesAs()`; the rate checks still guard it), which is why `docs/deployment.md` 7.D forgets
+  such picks once every worker runs this release and before the first bundle is linked. The web and app checkout
+  reads drop a pick whose bundles changed, and a pick for a cart no warehouse can ship now (no plan:
+  `SuggestAllocation` threw `InsufficientStockException`, a bundle relinked to a part out of stock, say). Any other
+  failure to plan the cart (a query or a provider failing) says nothing about it: it is reported and the reads keep
+  the pick and the payment, so a confirm-first card is not paid back for a cart that did not change
+  (`PlanReadFailureTest`). The web page then shows the freight the stored confirmation carries
+  (`CheckoutController::confirmation()` `shipping_total`, the split sum for a split cart) when its live
+  courier options are empty, so the shown total and the `expected_total` it submits still include shipping
+  (`checkout.vue` `total`). The courier step's hint then tells the buyer to try again (web
+  `shippingRatesHint`, app `shipping_rates_failure.reason = unavailable`), not that stock cannot be
+  fulfilled, since a read that failed says nothing about stock and the courier stays; a real shortage
+  still reads `no_allocation` (`PlanReadFailureTest`). `SaveBundle` never touches a cart (lock order; `BundleRelinkedAfterCourierPickTest`,
+  `BundleCardPaymentTest`). The pick list, the packing slip and the order page word contents alike, per bundle with
+  the total beside it (`BundleContentsText`: "2 × Case Clear (SET-19), total 4"); on the two papers a row taller
+  than a page runs onto the next one between components (`OrderDocumentPdf::row()`), never below the page's edge,
+  and no row's border (its stroke included) reaches into the 40 pt bottom margin. The bundle
   migrations change one table each (`2026_12_30_000100`–`000300`); link the first bundle only once every worker of
   every copy runs this release (`docs/deployment.md` 7.D, also how to roll back) (`tests/Feature/Bundles/*`,
   `tests/Feature/Cpanel/Bundle*`, `StockLockOrderTest`, race replays `BundleLastGlassPostgresTest`,

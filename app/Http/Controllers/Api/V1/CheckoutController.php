@@ -96,7 +96,8 @@ final class CheckoutController extends Controller
         // Checkout sells in rupiah only (CheckoutCurrency): a cart in another
         // currency is quoted no courier and listed no payment method.
         $sellable = CheckoutCurrency::accepts($cart->currency_code);
-        if (is_array($address) && $cart->lines->isNotEmpty() && $sellable) {
+        $quoted = is_array($address) && $cart->lines->isNotEmpty() && $sellable;
+        if ($quoted) {
             $quote = $this->quoteCart($cart, $address);
             $rates = $quote['rates'];
             $ratesByShipment = $quote['by_shipment'];
@@ -117,11 +118,12 @@ final class CheckoutController extends Controller
 
         // A courier whose price changed or that is no longer offered is
         // picked again, as on web checkout: the order charges the picked rate.
-        // So is one picked for a bundle staff relinked since.
+        // So is one picked for a bundle staff relinked since, and one for a
+        // cart no warehouse can ship now (no plan).
         $selectedRates = resolve(SelectedShipmentRates::class);
-        if ($hasSelectedShipping && (! $sellable || ($quotePlan instanceof AllocationPlan
-            && (! $selectedRates->coverPlan($quotePlan, $state) || ! $selectedRates->stillQuoted($quotePlan, $state, $ratesByShipment)
-                || ! $quotePlan->sameBundlesAs($state['allocation_plan'] ?? null))))) {
+        if ($hasSelectedShipping && (! $sellable || ($quoted && ! ($quotePlan instanceof AllocationPlan
+            && $selectedRates->coverPlan($quotePlan, $state) && $selectedRates->stillQuoted($quotePlan, $state, $ratesByShipment)
+            && $quotePlan->sameBundlesAs($state['allocation_plan'] ?? null))))) {
             unset($state['shipping_option'], $state['shipping_options_by_shipment'], $state['allocation_plan']);
             $stored->dropDelivery();
         }

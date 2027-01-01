@@ -337,7 +337,7 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   before anything is reserved, and `CreateOrder` checks it again under the lock. Web always requires
   it (a submit without it is refused). Old-app compatibility: an API submit WITHOUT `checkout_revision`
   (app builds released before it) orders the checkout stored at the submit, as before, still guarded
-  by `expected_total` when sent and by the under-lock delivery check. The courier pick follows the same
+  by `expected_total` when sent, by the under-lock delivery check and by the plan's bundles (below). The courier pick follows the same
   rule: web sends the page's `checkout_revision` (required), the app sends it when it has one (an API
   pick without it, from old builds, picks for the stored address); a pick for another version is
   refused. The web payment step shows the stored receiver, address and couriers (`confirmation` prop)
@@ -538,9 +538,11 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   components' rows in the same ordered pass and reads the recipes again once held (and returns them): a recipe changed
   meanwhile throws `App\Stock\BundleChanged` (422 at place order, a `stock` error on a staff move). The plan keeps what
   each bundle among the lines held at the courier pick (`AllocationPlan::$bundles`, `StockRecipes::fingerprint()`):
-  a place order that sends `checkout_revision` refuses a bundle relinked since ("Data checkout berubah..."), and the
-  web and app checkout reads drop such a pick; `SaveBundle` never touches a cart (lock order; app builds without
-  `checkout_revision` order as before; `BundleRelinkedAfterCourierPickTest`). The pick list, the packing slip and the
+  `CreateOrder` refuses a bundle relinked since ("Data checkout berubah...") whenever the plan recorded one, with or
+  without `checkout_revision`, the confirm-first card return included (its card is paid back); a plan stored before
+  plans recorded bundles (null) is not checked. The web and app checkout reads drop such a pick, and a pick for a cart
+  no warehouse can ship now (no plan: a bundle relinked to a part out of stock, say); `SaveBundle` never touches a cart
+  (lock order; `BundleRelinkedAfterCourierPickTest`, `BundleCardPaymentTest`). The pick list, the packing slip and the
   order page word contents alike, per bundle with the total beside it (`BundleContentsText`: "2 × Case Clear
   (SET-19), total 4"). The bundle
   migrations change one table each (`2026_12_30_000100`–`000300`); link the first bundle only once every worker of

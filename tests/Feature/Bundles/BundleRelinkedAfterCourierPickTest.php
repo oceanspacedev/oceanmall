@@ -23,7 +23,8 @@ use Tests\TestCase;
  * staff swap the glass for a privacy glass before the buyer pays. The order
  * the buyer confirmed is not the one the store would ship: nothing is
  * ordered, and the checkout asks for the courier again. Picked again, the
- * order holds what the bundle holds then.
+ * order holds what the bundle holds then. Swapped for a glass out of stock,
+ * the cart cannot ship at all: the checkout drops the courier all the same.
  */
 final class BundleRelinkedAfterCourierPickTest extends TestCase
 {
@@ -88,7 +89,91 @@ final class BundleRelinkedAfterCourierPickTest extends TestCase
         $this->assertSame([9, 0], $this->own($this->glass), 'Only the glass sold on its own.');
     }
 
+    public function test_an_app_build_that_sends_no_checkout_version_is_refused_it_too(): void
+    {
+        $this->buyer();
+        $this->checkoutOf([[$this->bundle, 1]]);
+        $rows = InventoryHistory::query()->count();
+
+        $this->relink();
+
+        $this->placeOrder()->assertStatus(422)->assertJsonPath('message', self::CHANGED);
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame($rows, InventoryHistory::query()->count(), 'Nothing was reserved.');
+    }
+
     public function test_the_web_checkout_refuses_it_too_and_asks_for_the_courier_again(): void
+    {
+        $this->pickCourierOnWeb();
+        $shown = $this->checkoutRevision();
+        $total = $this->checkoutTotal();
+
+        $this->relink();
+
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $shown, 'payment_method_id' => $this->transfer->id, 'expected_total' => $total])
+            ->assertSessionHasErrors(['order' => self::CHANGED]);
+        $this->assertSame(0, Order::query()->count());
+
+        $this->get(route('shop.checkout.index'))->assertOk();
+        $this->assertNull(CartCheckout::query()->sole()->shipping_option, 'The page asks for the courier again.');
+    }
+
+    public function test_the_app_checkout_drops_the_courier_once_a_relink_leaves_the_cart_nothing_to_ship(): void
+    {
+        $this->buyer();
+        $this->checkoutOf([[$this->bundle, 1]]);
+        $shown = $this->getJson('/api/v1/checkout')->assertOk();
+        $this->assertNotNull($shown->json('data.shipping_option'));
+
+        $this->relink($this->variant('Glass Matte', 'SET-29', 30000, 10000));
+
+        $checkout = $this->getJson('/api/v1/checkout')->assertOk();
+        $this->assertNull($checkout->json('data.shipping_option'), 'The app asks for the courier again.');
+        $this->assertNull(CartCheckout::query()->sole()->shipping_option);
+        $this->assertNotSame($shown->json('data.checkout_revision'), $checkout->json('data.checkout_revision'));
+        $this->postJson('/api/v1/checkout/shipping-option', [
+            'service_code' => (string) $this->courier->id,
+            'checkout_revision' => $checkout->json('data.checkout_revision'),
+        ])->assertStatus(422);
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    public function test_the_web_checkout_drops_the_courier_once_a_relink_leaves_the_cart_nothing_to_ship(): void
+    {
+        $this->pickCourierOnWeb();
+        $shown = $this->checkoutRevision();
+        $this->assertNotNull(CartCheckout::query()->sole()->shipping_option);
+
+        $this->relink($this->variant('Glass Matte', 'SET-29', 30000, 10000));
+
+        $this->get(route('shop.checkout.index'))->assertOk();
+        $this->assertNull(CartCheckout::query()->sole()->shipping_option, 'The page asks for the courier again.');
+        $this->assertNotSame($shown, $this->checkoutRevision());
+    }
+
+    public function test_a_cart_without_a_bundle_is_ordered_while_staff_relink_a_bundle(): void
+    {
+        $this->buyer();
+        $this->checkoutOf([[$this->glass, 1]]);
+        $shown = $this->getJson('/api/v1/checkout')->assertOk()->json('data.checkout_revision');
+
+        $this->relink();
+
+        $this->placeOrderFor($shown)->assertCreated();
+        $this->assertSame([9, 0], $this->own($this->glass));
+    }
+
+    /** Staff swap the clear glass for another (a privacy glass): same price, other goods. */
+    private function relink(?ProductVariant $glass = null): void
+    {
+        resolve(SaveBundle::class)->handle($this->bundle, [
+            ['type' => 'variant', 'id' => $this->case->id, 'quantity' => 1],
+            ['type' => 'variant', 'id' => ($glass ?? $this->privacy)->id, 'quantity' => 1],
+        ]);
+    }
+
+    /** A signed-in web buyer with the bundle in the cart picks the courier. */
+    private function pickCourierOnWeb(): void
     {
         $this->withoutVite();
         $buyer = User::factory()->create();
@@ -107,38 +192,6 @@ final class BundleRelinkedAfterCourierPickTest extends TestCase
         ])->assertSessionHasNoErrors();
         $this->post(route('shop.checkout.shipping-option'), ['checkout_revision' => $this->checkoutRevision(), 'service_code' => (string) $this->courier->id])
             ->assertSessionHasNoErrors();
-        $shown = $this->checkoutRevision();
-        $total = $this->checkoutTotal();
-
-        $this->relink();
-
-        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $shown, 'payment_method_id' => $this->transfer->id, 'expected_total' => $total])
-            ->assertSessionHasErrors(['order' => self::CHANGED]);
-        $this->assertSame(0, Order::query()->count());
-
-        $this->get(route('shop.checkout.index'))->assertOk();
-        $this->assertNull(CartCheckout::query()->sole()->shipping_option, 'The page asks for the courier again.');
-    }
-
-    public function test_a_cart_without_a_bundle_is_ordered_while_staff_relink_a_bundle(): void
-    {
-        $this->buyer();
-        $this->checkoutOf([[$this->glass, 1]]);
-        $shown = $this->getJson('/api/v1/checkout')->assertOk()->json('data.checkout_revision');
-
-        $this->relink();
-
-        $this->placeOrderFor($shown)->assertCreated();
-        $this->assertSame([9, 0], $this->own($this->glass));
-    }
-
-    /** Staff swap the clear glass for a privacy glass: same price, other goods. */
-    private function relink(): void
-    {
-        resolve(SaveBundle::class)->handle($this->bundle, [
-            ['type' => 'variant', 'id' => $this->case->id, 'quantity' => 1],
-            ['type' => 'variant', 'id' => $this->privacy->id, 'quantity' => 1],
-        ]);
     }
 
     private function placeOrderFor(mixed $revision): TestResponse

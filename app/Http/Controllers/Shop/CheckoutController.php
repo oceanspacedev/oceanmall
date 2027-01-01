@@ -194,11 +194,13 @@ final class CheckoutController extends Controller
             // couriers now quote at another price (or no longer quote): the
             // page shows the quote, the order charges the picked rate. So is
             // one picked for a bundle staff relinked since (place order
-            // refuses it: the buyer confirmed other goods).
+            // refuses it: the buyer confirmed other goods), and one for a
+            // cart no warehouse can ship now (no plan: a bundle relinked to
+            // a part out of stock, say), as no pick is stored without one.
             $selectedRates = resolve(SelectedShipmentRates::class);
-            if ($shippingOption && $plan instanceof AllocationPlan
-                && (! $selectedRates->coverPlan($plan, $checkout) || ! $selectedRates->stillQuoted($plan, $checkout, $deliveryOptionsByShipment)
-                    || ! $plan->sameBundlesAs($checkout['allocation_plan'] ?? null))) {
+            if ($shippingOption && ! ($plan instanceof AllocationPlan
+                && $selectedRates->coverPlan($plan, $checkout) && $selectedRates->stillQuoted($plan, $checkout, $deliveryOptionsByShipment)
+                && $plan->sameBundlesAs($checkout['allocation_plan'] ?? null))) {
                 ConfirmFirstAttempts::dropForm();
                 $stored->dropDelivery();
                 $checkout = Arr::except($checkout, ['shipping_option', 'shipping_options_by_shipment', 'allocation_plan', 'payment']);

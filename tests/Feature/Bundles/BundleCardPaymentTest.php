@@ -8,8 +8,10 @@ use App\Actions\Product\SaveBundle;
 use App\DTO\CheckoutPurchase;
 use App\Models\Product;
 use App\Models\User;
+use App\Payment\ConfirmFirstAttempts;
 use App\Stock\BundleContents;
 use App\Stock\BundleItem;
+use App\Stock\StockRecipes;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -33,7 +35,8 @@ use Tests\TestCase;
 
 /**
  * A card payment prepared for a bundle pays for what the bundle held then
- * (CheckoutPurchase freezes it), never for what staff linked it to since.
+ * (CheckoutPurchase freezes it), never for what staff linked it to since, nor
+ * for a courier picked before staff relinked it (the plan's bundles).
  */
 final class BundleCardPaymentTest extends TestCase
 {
@@ -134,6 +137,28 @@ final class BundleCardPaymentTest extends TestCase
         $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']))
             ->assertRedirect(route('shop.checkout.index', ['step' => 3]))
             ->assertSessionHasErrors(['payment' => 'Isi checkout berubah setelah pembayaran kartu ini disiapkan. Pembayaran Rp65.000 tidak dipakai untuk pesanan: sudah kami batalkan dan dananya kembali ke kartumu sesuai waktu proses bank. Periksa checkout lalu bayar lagi.']);
+        $this->assertSame(['card_1' => 65000], $this->driver->refunded);
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(10, $this->glass->fresh()->stock);
+        $this->assertSame(10, $this->privacy->fresh()->stock);
+    }
+
+    public function test_a_card_payment_prepared_after_a_relink_for_a_courier_picked_before_gets_the_payment_back(): void
+    {
+        $this->driver->refunds = true;
+        $this->checkoutUntilPayment();
+        $picked = StockRecipes::fingerprint(StockRecipes::forModels([$this->set]));
+
+        // Same price, other contents, while the page the buyer pays from is open.
+        resolve(SaveBundle::class)->handle($this->set, [['type' => 'product', 'id' => $this->privacy->id, 'quantity' => 3]]);
+        $this->post(route('shop.checkout.prepare-payment'), ['cart_id' => $this->shownCartId(), 'payment_method_id' => $this->card->id])->assertSessionHasNoErrors();
+        $this->assertSame([65000], $this->driver->preparedAmounts);
+        $this->assertSame($picked, data_get(ConfirmFirstAttempts::find('cardpay', 'card_1')?->purchase?->checkout, 'allocation_plan.bundles'), 'The payment froze the plan made for the bundle as it was at the courier pick.');
+
+        // The return sends no checkout version: the plan's bundles still refuse it.
+        $this->get(route('shop.checkout.confirm-return', ['driver' => 'cardpay', 'ref' => 'card_1']))
+            ->assertRedirect(route('shop.cart'))
+            ->assertSessionHasErrors(['order' => 'Data checkout berubah. Periksa lagi isi keranjang, alamat, dan opsi pengiriman. Pembayaran Rp65.000 tidak dipakai untuk pesanan: sudah kami batalkan dan dananya kembali ke kartumu sesuai waktu proses bank. Periksa checkout lalu bayar lagi.']);
         $this->assertSame(['card_1' => 65000], $this->driver->refunded);
         $this->assertSame(0, Order::query()->count());
         $this->assertSame(10, $this->glass->fresh()->stock);

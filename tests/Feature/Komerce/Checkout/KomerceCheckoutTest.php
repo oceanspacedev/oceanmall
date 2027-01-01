@@ -9,6 +9,7 @@ use App\Actions\Checkout\FetchDeliveryRates;
 use App\Actions\Checkout\FetchPaymentMethods;
 use App\Actions\CreateOrder;
 use App\CheckoutSession;
+use App\DTO\AllocationPlan;
 use App\Integrations\Komerce\Actions\Payment\CreateKomercePayment;
 use App\Integrations\Komerce\Actions\Payment\MarkOrderPaidFromKomerce;
 use App\Integrations\Komerce\Exceptions\KomercePaidAfterCancellation;
@@ -33,6 +34,7 @@ use Shopper\Cart\Models\CartLine;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
 use Shopper\Core\Models\Country;
+use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\Order;
 use Shopper\Core\Models\OrderItem;
 use Shopper\Core\Models\PaymentMethod;
@@ -192,6 +194,9 @@ final class KomerceCheckoutTest extends TestCase
             'customer_id' => $user->id,
         ]);
         $product = Product::factory()->standard()->create(['name' => 'Batik Shirt']);
+        // In stock in a warehouse: the picked courier is kept only while a plan ships the cart.
+        $warehouse = Inventory::factory()->create(['is_default' => true]);
+        $product->mutateStock($warehouse->id, 5);
         CartLine::query()->create([
             'cart_id' => $cart->id,
             'purchasable_type' => $product->getMorphClass(),
@@ -211,6 +216,7 @@ final class KomerceCheckoutTest extends TestCase
         });
         $this->app->instance(FetchDeliveryRates::class, new class
         {
+            /** @return list<array<string, mixed>> */
             public function handle(): array
             {
                 return [[
@@ -225,6 +231,12 @@ final class KomerceCheckoutTest extends TestCase
                     'amount' => 15000,
                     'currency' => 'IDR',
                 ]];
+            }
+
+            /** @return array<int, list<array<string, mixed>>> */
+            public function forPlan(AllocationPlan $plan): array
+            {
+                return [$plan->shipments[0]->inventory_id => $this->handle()];
             }
         });
         $this->app->instance(CartManager::class, new class

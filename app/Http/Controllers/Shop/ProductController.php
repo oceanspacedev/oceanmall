@@ -76,7 +76,7 @@ final class ProductController extends Controller
         $currencyCode = current_currency();
         $data = CatalogCache::remember(
             CatalogCache::CATALOG,
-            "web_product.{$product->id}.{$currencyCode}",
+            "web_product.v2.{$product->id}.{$currencyCode}",
             60,
             fn (): array => $this->productData($product, $currencyCode),
         );
@@ -84,6 +84,9 @@ final class ProductController extends Controller
         $item = $data['product'];
         $variantOptions = $data['variantOptions'];
         $variants = $item['variants'];
+        // Named when served, as the stock below: a part published since the page was cached is named.
+        $bundles = BuyerBundleItems::forBuyer($data['bundles']);
+        $item['bundle_items'] = $variants ? null : ($bundles[$product->id] ?? null);
         // As loadCurrentStock() reads it (a bundle's from its components), without hydrating the variants on a cache hit.
         $type = $variants ? (new ProductVariant)->getMorphClass() : $product->getMorphClass();
         $recipes = StockRecipes::forKeys(array_map(
@@ -104,6 +107,7 @@ final class ProductController extends Controller
                 $quantity = $stock[$variant['id']] ?? 0;
                 $item['variants'][$index]['stock'] = $quantity;
                 $item['variants'][$index]['real_stock'] = $quantity;
+                $item['variants'][$index]['bundle_items'] = $bundles[$variant['id']] ?? null;
 
                 if (isset($incomplete[StockRecipe::key($type, (int) $variant['id'])])) {
                     $item['variants'][$index]['allow_backorder'] = false;
@@ -139,7 +143,7 @@ final class ProductController extends Controller
         ])->withViewData(['seo' => StorefrontSeo::product($item, $data['seo'])]);
     }
 
-    /** @return array{product: array, variantOptions: ?array, reviews: array, seo: array} */
+    /** @return array{product: array, bundles: array, variantOptions: ?array, reviews: array, seo: array} */
     private function productData(Product $product, string $currencyCode): array
     {
         $currencyId = Product::currencyIdFor($currencyCode);
@@ -175,15 +179,9 @@ final class ProductController extends Controller
             );
         }
 
-        $item = $product->toArray();
-        $bundles = BuyerBundleItems::ofProduct($product);
-        $item['bundle_items'] = $bundles['product'];
-        foreach ($item['variants'] as $index => $variant) {
-            $item['variants'][$index]['bundle_items'] = $bundles['variants'][$variant['id']] ?? null;
-        }
-
         return [
-            'product' => $item,
+            'product' => $product->toArray(),
+            'bundles' => BuyerBundleItems::contents($product),
             'variantOptions' => $product->variants->isNotEmpty() && $product->canUseVariants()
                 ? resolve(BuildVariantOptions::class)->structure($product)
                 : null,

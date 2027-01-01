@@ -496,7 +496,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   refuse it, product pages, lists and the API show it sold out. So does a component the store does not show (hidden or
   not yet published: `StockLevels::sellable()`, to the second as `Product::isPublished()` and the order's line check
   read it, never Shopper's date-only `scopePublish()`, so a part scheduled for later today is not sold), named to
-  buyers as "Barang yang tidak tersedia"; cancels, returns,
+  buyers as "Barang yang tidak tersedia" (`BuyerBundleItems::forBuyer()`, web and app alike; the product page caches
+  each part's own name, `contents()`, and masks it when served, as it reads the stock, so a part published since the
+  page was cached is named at once); cancels, returns,
   restocks and staff moves of orders already placed still move it (`StockPool::load(..., forSale: false)` for the move;
   `BundleHiddenComponentTest`). Either way the component keeps its own stock, also read in one batch with the bundle
   (`StockPool::in()` reads the bundle as 0 by `incomplete()`, never by zeroing the component's units, which showed a

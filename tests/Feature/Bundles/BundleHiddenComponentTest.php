@@ -12,6 +12,8 @@ use App\Models\User;
 use App\Stock\StockLevels;
 use App\Stock\StockRecipe;
 use App\Stock\StockRecipes;
+use App\Support\BuyerBundleItems;
+use App\Support\CatalogCache;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia;
@@ -206,6 +208,27 @@ final class BundleHiddenComponentTest extends TestCase
         $this->assertSame([20, 0], [$this->glass->fresh()->stock, $this->bundle->fresh()->stock]);
     }
 
+    /**
+     * The product page is cached for a minute, but what it says about stock
+     * and parts is read when it is served: a part published after the page
+     * was cached is sold and named at once, on the web as in the app.
+     */
+    public function test_a_cached_page_names_a_part_published_since(): void
+    {
+        $this->glasses->update(['published_at' => now()->addSeconds(10)]);
+        config(['cache.default' => 'database', 'cache.stores.database.connection' => config('database.default'), 'cache.serializable_classes' => false]);
+        $this->app['env'] = 'catalog-cache';
+        $unavailable = [['name' => 'Case Clear', 'quantity' => 1], ['name' => BuyerBundleItems::UNAVAILABLE, 'quantity' => 1]];
+
+        $this->assertSame([[0, $unavailable], [0, $unavailable]], [$this->webBundle(), $this->appBundle()]);
+
+        $this->travel(11)->seconds();
+        [$stock, $parts] = $this->appBundle();
+
+        $this->assertSame([20, [['name' => 'Case Clear', 'quantity' => 1], ['name' => 'Glass Rahasia 18 / Tempered Glass', 'quantity' => 1]]], [$stock, $parts]);
+        $this->assertSame([$stock, $parts], $this->webBundle(), 'The page cached before the part was published names it.');
+    }
+
     private function webStock(): int
     {
         $stock = null;
@@ -215,6 +238,23 @@ final class BundleHiddenComponentTest extends TestCase
         });
 
         return (int) $stock;
+    }
+
+    /** @return array{0: int, 1: mixed} The bundle's stock and parts as the product page shows them, served from the catalogue cache once stored */
+    private function webBundle(): array
+    {
+        $this->app->forgetInstance(CatalogCache::class);
+        $bundle = collect($this->get('/shop/set-iphone-17')->assertOk()->inertiaProps('product.variants'))->firstWhere('id', $this->bundle->id);
+
+        return [(int) $bundle['stock'], $bundle['bundle_items']];
+    }
+
+    /** @return array{0: int, 1: mixed} */
+    private function appBundle(): array
+    {
+        $bundle = collect($this->getJson('/api/v1/catalog/products/set-iphone-17')->assertOk()->json('data.variants'))->firstWhere('id', $this->bundle->id);
+
+        return [(int) $bundle['stock'], $bundle['bundle_items']];
     }
 
     private function appStock(): int

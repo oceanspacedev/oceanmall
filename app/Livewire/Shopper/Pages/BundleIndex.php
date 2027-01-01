@@ -612,6 +612,7 @@ final class BundleIndex extends Component implements HasActions, HasSchemas, Has
                 'unchanged' => $result->unchanged,
                 'cleared' => $result->cleared,
                 'fingerprint' => $result->fingerprint,
+                'changes' => $result->changes,
             ],
         ], now()->addHour());
 

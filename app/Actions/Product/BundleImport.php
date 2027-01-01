@@ -7,10 +7,14 @@ namespace App\Actions\Product;
 /** What a bundle CSV changes, or why it changes nothing (App\Actions\Product\ImportBundles). */
 final readonly class BundleImport
 {
+    /** The bundles whose contents the file replaces, listed one by one at most. */
+    public const int LISTED = 500;
+
     /**
      * @param  list<array{rows: list<int>, message: string}>  $errors  By first row; rows empty for the file as a whole
      * @param  list<array{sku: ?string, name: string, units: int}>  $cleared  Own stock of the SKUs that become bundles
      * @param  string  $fingerprint  The SKUs, contents and own stock it was read against
+     * @param  list<array{sku: ?string, name: string, before: list<string>, after: list<string>}>  $changes  The first LISTED bundles whose contents the file replaces: what each holds now and will hold, per bundle
      */
     public function __construct(
         public array $errors,
@@ -20,6 +24,7 @@ final readonly class BundleImport
         public array $cleared = [],
         public string $fingerprint = '',
         public bool $applied = false,
+        public array $changes = [],
     ) {}
 
     public function failed(): bool

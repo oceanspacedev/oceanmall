@@ -9,7 +9,10 @@ use App\Models\BundleComponent;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Stock\BundleChanged;
+use App\Stock\BundleContents;
+use App\Stock\BundleItem;
 use App\Stock\BundleRefused;
+use App\Support\BundleContentsText;
 use App\Support\StockLock;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -370,7 +373,41 @@ final class ImportBundles
                 ->all(),
             fingerprint: $plan['fingerprint'],
             applied: $applied,
+            changes: self::changes($plan['bundles']),
         );
+    }
+
+    /**
+     * The bundles whose contents the file replaces, by SKU: what each holds
+     * now and what it will hold, named as the bundle pages name them. Staff
+     * see whose work a file would undo, also when the summary is shown again
+     * because the store changed since the check.
+     *
+     * @param  array<string, array{sku: Product|ProductVariant, components: list<array{type: string, id: int, quantity: int}>, current: list<array{type: string, id: int, quantity: int}>, status: string}>  $bundles
+     * @return list<array{sku: ?string, name: string, before: list<string>, after: list<string>}>
+     */
+    private static function changes(array $bundles): array
+    {
+        $changed = array_slice(array_filter($bundles, static fn (array $bundle): bool => $bundle['status'] === 'changed'), 0, BundleImport::LISTED, true);
+        $rows = collect();
+
+        foreach ($changed as $key => $bundle) {
+            foreach (['before' => $bundle['current'], 'after' => self::sorted($bundle['components'])] as $side => $components) {
+                foreach ($components as $component) {
+                    $rows->push(['group' => $key.'|'.$side, 'bundle' => $key, ...$component]);
+                }
+            }
+        }
+
+        $named = BundleContents::named($rows);
+        $text = static fn (string $group): array => array_map(static fn (BundleItem $item): string => BundleContentsText::item($item), $named[$group] ?? []);
+
+        return array_values(array_map(static fn (array $bundle, string $key): array => [
+            'sku' => $bundle['sku']->sku,
+            'name' => BundleSkus::name($bundle['sku']),
+            'before' => $text($key.'|before'),
+            'after' => $text($key.'|after'),
+        ], $changed, array_keys($changed)));
     }
 
     /**

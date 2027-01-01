@@ -184,6 +184,41 @@ final class BundleImportTest extends TestCase
         $this->assertSame([['variant', $case->id, 1]], $this->contentsOf($set));
     }
 
+    /**
+     * A colleague relinked a bundle after the file was checked: the summary
+     * shown again says what the file now replaces, so pressing Impor once
+     * more cannot undo their change unseen.
+     */
+    public function test_the_summary_names_each_bundle_the_file_changes_with_what_it_holds_and_will_hold(): void
+    {
+        [$set, $case, $glass] = $this->iphoneSet();
+        $charger = $this->product('Charger 20W', 'CHG-20');
+        $kit = $this->product('Paket Charger', 'KIT-1');
+        resolve(SaveBundle::class)->handle($set, [['type' => 'variant', 'id' => $case->id, 'quantity' => 1]]);
+        resolve(SaveBundle::class)->handle($kit, [['type' => 'product', 'id' => $charger->id, 'quantity' => 1]]);
+        $csv = "sku_bundle,sku_isi,jumlah\nSET-10,SET-19,1\nSET-10,SET-20,2\nKIT-1,CHG-20,1\n";
+
+        $this->assertSame([[
+            'sku' => 'SET-10',
+            'name' => 'Set iPhone 17 / Bundle Case + TG',
+            'before' => ['1 × Case Clear (SET-19)'],
+            'after' => ['1 × Case Clear (SET-19)', '2 × TG Clear (SET-20)'],
+        ]], resolve(ImportBundles::class)->check($csv)->changes, 'The unchanged kit is not listed.');
+
+        $page = $this->upload($csv)->assertSeeHtmlInOrder([
+            'Isinya diubah', '1', 'Tidak berubah', '1',
+            'SET-10', 'Set iPhone 17 / Bundle Case + TG', '1 × Case Clear (SET-19)', '1 × Case Clear (SET-19)', '2 × TG Clear (SET-20)',
+        ]);
+
+        // A colleague puts three glasses in the set meanwhile.
+        resolve(SaveBundle::class)->handle($set, [['type' => 'variant', 'id' => $glass->id, 'quantity' => 3]]);
+
+        $page->callAction('confirmImport')
+            ->assertNotified('Data berubah sejak diperiksa.')
+            ->assertSeeHtmlInOrder(['SET-10', 'Set iPhone 17 / Bundle Case + TG', '3 × TG Clear (SET-20)', '1 × Case Clear (SET-19)', '2 × TG Clear (SET-20)']);
+        $this->assertSame([['variant', $glass->id, 3]], $this->contentsOf($set), 'Nothing was stored.');
+    }
+
     public function test_a_file_that_changes_nothing_offers_nothing_to_import(): void
     {
         [$set, $case] = $this->iphoneSet();

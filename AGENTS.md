@@ -553,7 +553,10 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `SuggestAllocation` threw `InsufficientStockException`, a bundle relinked to a part out of stock, say). Any other
   failure to plan the cart (a query or a provider failing) says nothing about it: it is reported and the reads keep
   the pick and the payment, so a confirm-first card is not paid back for a cart that did not change
-  (`PlanReadFailureTest`). `SaveBundle` never touches a cart (lock order; `BundleRelinkedAfterCourierPickTest`,
+  (`PlanReadFailureTest`). The web page then shows the freight the stored confirmation carries
+  (`CheckoutController::confirmation()` `shipping_total`, the split sum for a split cart) when its live
+  courier options are empty, so the shown total and the `expected_total` it submits still include shipping
+  (`checkout.vue` `total`). `SaveBundle` never touches a cart (lock order; `BundleRelinkedAfterCourierPickTest`,
   `BundleCardPaymentTest`). The pick list, the packing slip and the order page word contents alike, per bundle with
   the total beside it (`BundleContentsText`: "2 × Case Clear (SET-19), total 4"); on the two papers a row taller
   than a page runs onto the next one between components (`OrderDocumentPdf::row()`), never below the page's edge,

@@ -250,7 +250,7 @@ final class BundleDeletedSkuTest extends TestCase
 
     public function test_a_component_whose_listing_is_trashed_counts_as_deleted_until_restored(): void
     {
-        $glasses = Product::factory()->create(['name' => 'Tempered Glass', 'type' => ProductType::Variant]);
+        $glasses = Product::factory()->create(['name' => 'Tempered Glass', 'type' => ProductType::Variant, 'is_visible' => true, 'published_at' => now()->subDay()]);
         $this->glass->update(['product_id' => $glasses->id]);
         $this->stockIn($this->case, $this->cirebon, 5);
         $this->stockIn($this->glass, $this->cirebon, 5);

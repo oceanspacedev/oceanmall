@@ -1,0 +1,162 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Bundles;
+
+use App\Actions\Cpanel\ProcessReturnRequest;
+use App\Models\OrderShipment;
+use App\Models\Product;
+use App\Models\User;
+use Closure;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Enum\ProductType;
+use Shopper\Core\Models\InventoryHistory;
+use Shopper\Core\Models\Order;
+use Tests\TestCase;
+
+/**
+ * The bundle's glass is a variant of its own listing, which staff hide or
+ * schedule for later. The bundle then cannot be sold, as one whose glass was
+ * deleted: nobody may buy, or read the name of, a product the store does not
+ * show. Its glass is still a product, though: an order placed before gives it
+ * back on a cancel or a return, and staff can move it.
+ */
+final class BundleHiddenComponentTest extends TestCase
+{
+    use BundleStore;
+    use RefreshDatabase;
+
+    private Product $glasses;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutVite();
+        $this->glasses = Product::factory()->create([
+            'name' => 'Glass Rahasia 18', 'slug' => 'glass-rahasia-18', 'type' => ProductType::Variant,
+            'is_visible' => true, 'published_at' => now()->subDay(),
+        ]);
+        $this->glass->update(['product_id' => $this->glasses->id]);
+        $this->stockIn($this->case, $this->cirebon, 10);
+        $this->stockIn($this->glass, $this->cirebon, 10);
+        $this->stockIn($this->case, $this->bandung, 10);
+        $this->stockIn($this->glass, $this->bandung, 10);
+        $this->linkBundle();
+    }
+
+    /**
+     * @return array<string, array{0: Closure(Product): void}>
+     */
+    public static function unpublished(): array
+    {
+        return [
+            'hidden' => [static fn (Product $listing) => $listing->update(['is_visible' => false])],
+            'not yet published' => [static fn (Product $listing) => $listing->update(['published_at' => now()->addWeek()])],
+        ];
+    }
+
+    /**
+     * @param  Closure(Product): void  $unpublish
+     */
+    #[DataProvider('unpublished')]
+    public function test_a_bundle_whose_part_the_store_does_not_show_is_not_sold(Closure $unpublish): void
+    {
+        $this->buyer();
+        $this->checkoutOf([[$this->bundle, 1]]);
+        $rows = InventoryHistory::query()->count();
+
+        $unpublish($this->glasses);
+
+        $this->assertSame([0], array_column($this->getJson('/api/v1/cart')->assertOk()->json('data.lines'), 'stock_left'), 'The cart calls it short.');
+        $this->postJson('/api/v1/checkout/shipping-option', ['service_code' => (string) $this->courier->id])->assertStatus(422);
+        $this->placeOrder()->assertStatus(422);
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame($rows, InventoryHistory::query()->count(), 'Nothing was reserved.');
+
+        $this->buyer();
+        $this->postJson('/api/v1/cart/items', ['product_id' => $this->listing->id, 'variant_id' => $this->bundle->id, 'quantity' => 1])
+            ->assertStatus(422);
+    }
+
+    /**
+     * @param  Closure(Product): void  $unpublish
+     */
+    #[DataProvider('unpublished')]
+    public function test_its_listing_shows_it_sold_out_without_naming_the_part(Closure $unpublish): void
+    {
+        $this->assertSame([20, 20], [$this->webStock(), $this->appStock()]);
+
+        $unpublish($this->glasses);
+
+        $this->assertSame([0, 0], [$this->webStock(), $this->appStock()]);
+        $this->assertSame(0, $this->bundle->fresh()->stock);
+
+        $app = $this->getJson('/api/v1/catalog/products/set-iphone-17')->assertOk();
+        $this->assertStringNotContainsString('Glass Rahasia 18', (string) $app->getContent());
+        $this->assertSame(
+            [['name' => 'Case Clear', 'quantity' => 1], ['name' => 'Barang yang tidak tersedia', 'quantity' => 1]],
+            collect($app->json('data.variants'))->firstWhere('id', $this->bundle->id)['bundle_items'],
+        );
+        $this->assertStringNotContainsString('Glass Rahasia 18', (string) $this->get('/shop/set-iphone-17')->assertOk()->getContent());
+    }
+
+    public function test_an_order_placed_before_its_part_was_hidden_still_gives_the_part_back(): void
+    {
+        $order = $this->ordered([[$this->bundle, 2]]);
+        $this->assertSame([8, 10], $this->own($this->glass));
+        $this->glasses->update(['is_visible' => false]);
+
+        $this->postJson("/api/v1/orders/{$order->number}/cancel")->assertOk();
+
+        $this->assertSame(OrderStatus::Cancelled, $order->refresh()->status);
+        $this->assertSame([10, 10], $this->own($this->glass), 'Both glasses are back.');
+        $this->assertSame([10, 10], $this->own($this->case));
+    }
+
+    public function test_a_return_of_an_order_placed_before_its_part_was_hidden_restocks_the_part(): void
+    {
+        $order = $this->delivered($this->ordered([[$this->bundle, 2]]));
+        $this->glasses->update(['published_at' => now()->addWeek()]);
+
+        resolve(ProcessReturnRequest::class)->restock(
+            $this->approvedReturn($order, [[$order->items()->sole(), 2]]),
+            User::factory()->create(),
+        );
+
+        $this->assertSame([10, 10], $this->own($this->glass));
+        $this->assertSame([10, 10], $this->own($this->case));
+    }
+
+    public function test_staff_still_move_an_order_whose_part_was_hidden_since(): void
+    {
+        $order = $this->ordered([[$this->bundle, 2]]);
+        $this->glasses->update(['is_visible' => false]);
+
+        $this->staffMove()->handle($order, [$this->move($order, $this->bundle->id, 2)], User::factory()->create());
+
+        $this->assertSame([10, 8], $this->own($this->glass), 'The two glasses now ship from Bandung.');
+        $this->assertSame([10, 8], $this->own($this->case));
+        $this->assertSame($this->bandung->id, (int) OrderShipment::query()->where('order_id', $order->id)->sole()->inventory_id);
+    }
+
+    private function webStock(): int
+    {
+        $stock = null;
+
+        $this->get('/shop/set-iphone-17')->assertOk()->assertInertia(function (AssertableInertia $page) use (&$stock): void {
+            $stock = collect($page->toArray()['props']['product']['variants'])->firstWhere('id', $this->bundle->id)['stock'];
+        });
+
+        return (int) $stock;
+    }
+
+    private function appStock(): int
+    {
+        return (int) collect($this->getJson('/api/v1/catalog/products/set-iphone-17')->assertOk()->json('data.variants'))->firstWhere('id', $this->bundle->id)['stock'];
+    }
+}

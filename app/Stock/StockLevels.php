@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Carbon;
 use Shopper\Core\Models\InventoryHistory;
+use Shopper\Core\Models\Product;
 use Shopper\Core\Models\ProductVariant;
 
 /**
@@ -18,9 +19,10 @@ use Shopper\Core\Models\ProductVariant;
  * when sold on backorder). A bundle's stock in a warehouse is the bundles its
  * components there make up; its total is the sum of those per warehouse,
  * never what the components' totals would make up (a case in one warehouse
- * and its glass in another make no bundle). A component that no longer
- * exists (variants are deleted, products trashed, with their variants)
- * counts 0.
+ * and its glass in another make no bundle). A component a buyer cannot be
+ * sold counts 0: one that no longer exists (variants are deleted, products
+ * trashed, with their variants), or whose product the store does not show
+ * (sellable()).
  *
  * Inside a transaction, read only stock whose product and variant rows the
  * transaction holds (StockLock): the read then sees every committed movement
@@ -68,9 +70,9 @@ final class StockLevels
     }
 
     /**
-     * The bundles among the recipes that miss a component (StockPool::incomplete()):
-     * never sold without stock. No query without a bundle, else one per
-     * component type.
+     * The bundles among the recipes that miss a component a buyer can be sold
+     * (StockPool::incomplete()): never sold without stock. No query without a
+     * bundle, else one per component type.
      *
      * @param  array<string, StockRecipe>  $recipes
      * @return array<string, true> "type:id" of each such bundle
@@ -89,11 +91,11 @@ final class StockLevels
             return [];
         }
 
-        $existing = self::existing(array_keys($components));
+        $sellable = self::sellable(array_keys($components));
         $incomplete = [];
 
         foreach ($recipes as $key => $recipe) {
-            if ($recipe->bundle && array_diff_key($recipe->units, $existing) !== []) {
+            if ($recipe->bundle && array_diff_key($recipe->units, $sellable) !== []) {
                 $incomplete[$key] = true;
             }
         }
@@ -157,6 +159,30 @@ final class StockLevels
      */
     public static function existing(array $units, bool $trashed = false): array
     {
+        return self::found($units, $trashed, published: false);
+    }
+
+    /**
+     * The units a buyer can be sold inside a bundle: they exist (existing())
+     * and their product is published, as the storefront shows a product
+     * (Product::scopePublish()). A part staff hid or scheduled for later makes
+     * its bundle unsellable, as a deleted one does; it is still a product, so
+     * an order placed before moves its stock (existing(), StockMovements).
+     *
+     * @param  list<string>  $units  "type:id"
+     * @return array<string, true>
+     */
+    public static function sellable(array $units): array
+    {
+        return self::found($units, trashed: false, published: true);
+    }
+
+    /**
+     * @param  list<string>  $units  "type:id"
+     * @return array<string, true>
+     */
+    private static function found(array $units, bool $trashed, bool $published): array
+    {
         $byType = [];
 
         foreach ($units as $unit) {
@@ -164,7 +190,7 @@ final class StockLevels
             $byType[$type][$id] = $id;
         }
 
-        $existing = [];
+        $found = [];
 
         foreach ($byType as $type => $ids) {
             $class = Relation::getMorphedModel($type) ?? $type;
@@ -181,14 +207,16 @@ final class StockLevels
             if ($trashed) {
                 $query->withoutGlobalScope(SoftDeletingScope::class);
             } elseif ($model instanceof ProductVariant) {
-                $query->whereHas('product');
+                $query->whereHas('product', $published ? static fn ($product) => $product->scopes('publish') : null);
+            } elseif ($published && $model instanceof Product) {
+                $query->scopes('publish');
             }
 
             foreach ($query->whereKey(array_values($ids))->pluck($model->getKeyName()) as $id) {
-                $existing[StockRecipe::key($type, (int) $id)] = true;
+                $found[StockRecipe::key($type, (int) $id)] = true;
             }
         }
 
-        return $existing;
+        return $found;
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support;
 
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Shopper\Core\Enum\PaymentStatus;
@@ -319,13 +320,13 @@ final class OrderDocumentPdf
         };
 
         /**
-         * One row: the name cell may carry a list under the name (a bundle's contents).
+         * One row: the name cell may carry a list under the name (a bundle's
+         * contents), each entry of which may open a page (self::row()).
          *
          * @param  list<string>  $listed
          * @param  list<string>  $labels
          */
         $drawRow = static function (float $y, int $number, string $sku, string $name, array $listed, int $qty, array $orders, array $labels) use ($pdf, $left, $contentWidth, $colIdx, $colSku, $colName, $colQty, $colOrders, $drawHeader): float {
-            $lineH = 11.5;
             $nameLines = $pdf->wrapText($name, $colName - 10.0, 8.5);
             $listLines = [];
             foreach ($listed as $entry) {
@@ -335,40 +336,41 @@ final class OrderDocumentPdf
             }
             $skuLines = $pdf->wrapText($sku, $colSku - 8.0, 8.5);
             $orderLines = $pdf->wrapText(implode(', ', array_unique($orders)), $colOrders - 8.0, 8.5);
-            $lineCount = max(count($nameLines) + count($listLines), count($skuLines), count($orderLines), 1);
-            $rowH = ($lineCount * $lineH) + 8.0;
+            $xSku = $left + 5.0 + $colIdx;
+            $xName = $xSku + $colSku;
+            $xQty = $xName + $colName;
+            $lines = [];
 
-            if ($y + $rowH > SimplePdfWriter::A4_HEIGHT - 40.0) {
+            for ($i = 0, $count = max(count($nameLines) + count($listLines), count($skuLines), count($orderLines), 1); $i < $count; $i++) {
+                $entry = $listLines[$i - count($nameLines)] ?? null;
+                $lines[] = ['height' => 11.5, 'opens' => $entry !== null && $entry[0], 'draw' => static function (float $top) use ($pdf, $i, $number, $qty, $skuLines, $nameLines, $entry, $orderLines, $left, $xSku, $xName, $xQty, $colQty): void {
+                    $top += 4.5;
+                    if ($i === 0) {
+                        $pdf->text($left + 5.0, $top, (string) $number, 8.5);
+                        $pdf->text($xQty, $top, (string) $qty, 9.0, true, self::TEXT_PRIMARY, 'center', $colQty - 6.0);
+                    }
+                    if (isset($skuLines[$i])) {
+                        $pdf->text($xSku, $top, $skuLines[$i], 8.5, false, self::TEXT_MUTED);
+                    }
+                    if (isset($nameLines[$i])) {
+                        $pdf->text($xName, $top, $nameLines[$i], 8.5);
+                    } elseif ($entry !== null) {
+                        if ($entry[0]) {
+                            $pdf->text($xName + 2.0, $top, '-', 8.5);
+                        }
+                        $pdf->text($xName + 10.0, $top, $entry[1], 8.5);
+                    }
+                    if (isset($orderLines[$i])) {
+                        $pdf->text($xQty + $colQty, $top, $orderLines[$i], 8.5);
+                    }
+                }];
+            }
+
+            return self::row($pdf, $y, $left, $contentWidth, $lines, static function () use ($pdf, $drawHeader, $labels): float {
                 $pdf->addPage(SimplePdfWriter::A4_WIDTH, SimplePdfWriter::A4_HEIGHT);
-                $y = $drawHeader(36.0, $labels);
-            }
 
-            $pdf->rect($left, $y, $contentWidth, $rowH, null, self::BORDER_GRAY, 0.5);
-            $x = $left + 5.0;
-            $pdf->text($x, $y + 4.5, (string) $number, 8.5);
-            $x += $colIdx;
-            foreach ($skuLines as $i => $line) {
-                $pdf->text($x, $y + 4.5 + ($i * $lineH), $line, 8.5, false, self::TEXT_MUTED);
-            }
-            $x += $colSku;
-            foreach ($nameLines as $i => $line) {
-                $pdf->text($x, $y + 4.5 + ($i * $lineH), $line, 8.5);
-            }
-            foreach ($listLines as $i => [$first, $line]) {
-                $top = $y + 4.5 + ((count($nameLines) + $i) * $lineH);
-                if ($first) {
-                    $pdf->text($x + 2.0, $top, '-', 8.5);
-                }
-                $pdf->text($x + 10.0, $top, $line, 8.5);
-            }
-            $x += $colName;
-            $pdf->text($x, $y + 4.5, (string) $qty, 9.0, true, self::TEXT_PRIMARY, 'center', $colQty - 6.0);
-            $x += $colQty;
-            foreach ($orderLines as $i => $line) {
-                $pdf->text($x, $y + 4.5 + ($i * $lineH), $line, 8.5);
-            }
-
-            return $y + $rowH;
+                return $drawHeader(36.0, $labels);
+            });
         };
 
         if ($warehouses === []) {
@@ -476,44 +478,107 @@ final class OrderDocumentPdf
 
         foreach ($order->items as $item) {
             $nameLines = $pdf->wrapText((string) $item->name, $colItem - 10.0, 9.0);
-            $contentLines = [];
-            foreach ($contents[$item->id] ?? [] as $component) {
-                array_push($contentLines, ...$pdf->wrapText($component, $colItem - 10.0 - $contentIndent, 8.5));
-            }
             $skuLines = $pdf->wrapText((string) ($item->sku ?: '-'), $colSku - 8.0, 9.0);
-            // The label stands on a line of its own above the contents: "Isi per paket:" is wider than the indent.
-            $rowH = (max(count($nameLines), count($skuLines), 1) * 12.0) + (($contentLines === [] ? 0 : count($contentLines) + 1) * 11.0) + 8.0;
-
-            if ($y + $rowH > SimplePdfWriter::A4_HEIGHT - 40.0) {
-                $pdf->addPage(SimplePdfWriter::A4_WIDTH, SimplePdfWriter::A4_HEIGHT);
-                $y = $drawHeader(36.0);
-            }
-
-            $pdf->rect($left, $y, $contentWidth, $rowH, null, self::BORDER_GRAY, 0.5);
             $x = $left + 6.0;
-            foreach ($nameLines as $i => $line) {
-                $pdf->text($x, $y + 4.5 + ($i * 12.0), $line, 9.0);
-            }
-            $contentTop = $y + 5.5 + (count($nameLines) * 12.0);
-            if ($contentLines !== []) {
-                $pdf->text($x, $contentTop, 'Isi per paket:', 8.5);
-            }
-            foreach ($contentLines as $i => $line) {
-                $pdf->text($x + $contentIndent, $contentTop + (($i + 1) * 11.0), $line, 8.5);
-            }
-            $x += $colItem;
-            foreach ($skuLines as $i => $line) {
-                $pdf->text($x, $y + 4.5 + ($i * 12.0), $line, 9.0, false, self::TEXT_MUTED);
-            }
-            $x += $colSku;
-            $pdf->text($x, $y + 4.5, (string) $item->quantity, 9.5, true, self::TEXT_PRIMARY, 'center', $colQty - 6.0);
-            $x += $colQty;
-            $pdf->text($x, $y + 4.5, '[   ]', 9.0, false, self::TEXT_MUTED);
+            $lines = [];
 
-            $y += $rowH;
+            for ($i = 0, $count = max(count($nameLines), count($skuLines), 1); $i < $count; $i++) {
+                $lines[] = ['height' => 12.0, 'opens' => false, 'draw' => static function (float $top) use ($pdf, $i, $item, $nameLines, $skuLines, $x, $colItem, $colSku, $colQty): void {
+                    $top += 4.5;
+                    if (isset($nameLines[$i])) {
+                        $pdf->text($x, $top, $nameLines[$i], 9.0);
+                    }
+                    if (isset($skuLines[$i])) {
+                        $pdf->text($x + $colItem, $top, $skuLines[$i], 9.0, false, self::TEXT_MUTED);
+                    }
+                    if ($i === 0) {
+                        $pdf->text($x + $colItem + $colSku, $top, (string) $item->quantity, 9.5, true, self::TEXT_PRIMARY, 'center', $colQty - 6.0);
+                        $pdf->text($x + $colItem + $colSku + $colQty, $top, '[   ]', 9.0, false, self::TEXT_MUTED);
+                    }
+                }];
+            }
+
+            // The label stands on a line of its own above the contents ("Isi
+            // per paket:" is wider than the indent) and opens a page with
+            // the first component; each later component may open one.
+            foreach ($contents[$item->id] ?? [] as $n => $component) {
+                if ($n === 0) {
+                    $lines[] = ['height' => 11.0, 'opens' => true, 'draw' => static function (float $top) use ($pdf, $x): void {
+                        $pdf->text($x, $top + 5.5, 'Isi per paket:', 8.5);
+                    }];
+                }
+                foreach ($pdf->wrapText($component, $colItem - 10.0 - $contentIndent, 8.5) as $i => $line) {
+                    $lines[] = ['height' => 11.0, 'opens' => $n > 0 && $i === 0, 'draw' => static function (float $top) use ($pdf, $x, $contentIndent, $line): void {
+                        $pdf->text($x + $contentIndent, $top + 5.5, $line, 8.5);
+                    }];
+                }
+            }
+
+            $y = self::row($pdf, $y, $left, $contentWidth, $lines, static function () use ($pdf, $drawHeader): float {
+                $pdf->addPage(SimplePdfWriter::A4_WIDTH, SimplePdfWriter::A4_HEIGHT);
+
+                return $drawHeader(36.0);
+            });
         }
 
         return $pdf->output();
+    }
+
+    /**
+     * Draws a table row line by line from $y and returns where it ends. A row
+     * the page has no room left for starts a new page, as a whole; one taller
+     * than a page is cut across pages where an entry opens (a bundle's
+     * component), or where the page ends when no entry fits on one. No line
+     * is drawn below the margin; each piece gets its own border and each new
+     * page the table's header.
+     *
+     * @param  list<array{height: float, opens: bool, draw: Closure(float): void}>  $lines  Each line's height, whether a page may start at it, and what it draws below a top
+     * @param  Closure(): float  $newPage  Adds a page with the table's header and returns where its rows start
+     */
+    private static function row(SimplePdfWriter $pdf, float $y, float $left, float $width, array $lines, Closure $newPage): float
+    {
+        $bottom = SimplePdfWriter::A4_HEIGHT - 40.0;
+        $fresh = false;
+
+        while (true) {
+            $fit = 0;
+            $height = 8.0;
+            while ($fit < count($lines) && $y + $height + $lines[$fit]['height'] <= $bottom) {
+                $height += $lines[$fit]['height'];
+                $fit++;
+            }
+
+            if ($fit < count($lines) && ! $fresh) {
+                $y = $newPage();
+                $fresh = true;
+
+                continue;
+            }
+
+            $cut = $fit;
+            if ($cut < count($lines)) {
+                while ($cut > 0 && ! $lines[$cut]['opens']) {
+                    $cut--;
+                }
+                $cut = $cut > 0 ? $cut : max(1, $fit);
+            }
+
+            $piece = array_slice($lines, 0, $cut);
+            $height = 8.0 + array_sum(array_column($piece, 'height'));
+            $pdf->rect($left, $y, $width, $height, null, self::BORDER_GRAY, 0.5);
+            $top = $y;
+            foreach ($piece as $line) {
+                $line['draw']($top);
+                $top += $line['height'];
+            }
+
+            if ($cut === count($lines)) {
+                return $y + $height;
+            }
+
+            $lines = array_slice($lines, $cut);
+            $y = $newPage();
+        }
     }
 
     /**

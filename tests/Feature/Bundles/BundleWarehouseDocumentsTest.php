@@ -230,6 +230,50 @@ final class BundleWarehouseDocumentsTest extends TestCase
         }
     }
 
+    /**
+     * Ten components with names near the column's 255 characters, two
+     * bundles: the contents run past a page. They used to be drawn as one
+     * row, below the page's edge, so the last components never reached the
+     * paper.
+     */
+    public function test_contents_taller_than_a_page_run_onto_the_next_page(): void
+    {
+        $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
+        $parts = [];
+        $lines = [];
+        foreach (range(1, 10) as $n) {
+            $name = sprintf('PELINDUNG LAYAR TEMPERED GLASS ANTI GORES PREMIUM DENGAN LAPISAN OLEOFOBIK, BINGKAI APLIKATOR DAN KAIN PEMBERSIH UNTUK PONSEL LIPAT SERI TERBARU UKURAN BESAR, KEMASAN ISI ULANG BERGARANSI RESMI DARI DISTRIBUTOR NASIONAL, CADANGAN TAMBAHAN TOKO BAGIAN %02d', $n);
+            $part = ProductVariant::query()->create(['product_id' => $this->case->product_id, 'name' => $name, 'sku' => sprintf('BND-PART-%02d', $n)]);
+            $parts[] = [$part, 2];
+            $lines[] = sprintf('2 × %s (BND-PART-%02d), total 4', $name, $n);
+        }
+        $order = $this->order('ORD-LONG');
+        $this->parcel($order, $jakarta, [[$this->line($order, $this->bundle, 2, $parts), 2]]);
+
+        foreach (['pick list' => $this->pickList([$order], download: true), 'packing slip' => $this->packingSlip($order, download: true)] as $paper => $download) {
+            $pdf = (string) $download->getContent();
+            preg_match_all('/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/', $pdf, $pages);
+            $height = (float) $pages[2][0];
+            preg_match_all('/1 0 0 1 (-?[\d.]+) (-?[\d.]+) Tm \(((?:\\\\.|[^\\\\)])*)\) Tj/', $pdf, $texts, PREG_SET_ORDER);
+            preg_match_all('/(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) re [SfB]/', $pdf, $boxes, PREG_SET_ORDER);
+
+            $this->assertGreaterThan(1, count($pages[0]), $paper.' runs onto a second page.');
+            foreach ($texts as [, , $y, $text]) {
+                $this->assertGreaterThanOrEqual(0.0, (float) $y, $paper.': "'.$text.'" is drawn below the page.');
+                $this->assertLessThanOrEqual($height, (float) $y, $paper.': "'.$text.'" is drawn above the page.');
+            }
+            foreach ($boxes as [, , $y]) {
+                $this->assertGreaterThanOrEqual(0.0, (float) $y, $paper.': a row border reaches below the page.');
+            }
+
+            // Every component line, whole and in order, in the column the contents are printed in.
+            $unescape = static fn (string $text): string => str_replace(['\\(', '\\)', '\\\\'], ['(', ')', '\\'], $text);
+            $column = collect($texts)->first(static fn (array $text): bool => str_contains($unescape($text[3]), '(BND-PART-01)'))[1];
+            $printed = collect($texts)->where(1, $column)->map(static fn (array $text): string => $unescape($text[3]))->implode(' ');
+            $this->assertSame(iconv('UTF-8', 'Windows-1252', implode(' ', $lines)), $printed, $paper);
+        }
+    }
+
     public function test_the_order_page_lists_a_bundle_lines_contents(): void
     {
         $order = $this->order('ORD-PAGE');

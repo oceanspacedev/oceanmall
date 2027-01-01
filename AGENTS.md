@@ -537,15 +537,18 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   `StockLock::hold($rows, $order)` takes the
   components' rows in the same ordered pass and reads the recipes again once held (and returns them): a recipe changed
   meanwhile throws `App\Stock\BundleChanged` (422 at place order, a `stock` error on a staff move). The plan keeps what
-  each bundle among the lines held at the courier pick (`AllocationPlan::$bundles`, `StockRecipes::fingerprint()`):
-  `CreateOrder` refuses a bundle relinked since ("Data checkout berubah...") whenever the plan recorded one, with or
-  without `checkout_revision`, the confirm-first card return included (its card is paid back); a plan stored before
-  plans recorded bundles (null) is not checked. The web and app checkout reads drop such a pick, and a pick for a cart
-  no warehouse can ship now (no plan: a bundle relinked to a part out of stock, say); `SaveBundle` never touches a cart
-  (lock order; `BundleRelinkedAfterCourierPickTest`, `BundleCardPaymentTest`). The pick list, the packing slip and the
-  order page word contents alike, per bundle with the total beside it (`BundleContentsText`: "2 × Case Clear
-  (SET-19), total 4"); on the two papers a row taller than a page runs onto the next one between components
-  (`OrderDocumentPdf::row()`), never below the page's edge. The bundle
+  each bundle among the lines held at the courier pick (`AllocationPlan::$bundles`, `StockRecipes::fingerprint()`),
+  recorded for every checkout, a cart without a bundle included (the fingerprint of no bundle is a value too):
+  `CreateOrder` refuses a bundle relinked since, and a SKU sold on its own at the pick that staff made a bundle since
+  ("Data checkout berubah..."), with or without `checkout_revision`, the confirm-first card return included (its
+  card is paid back). `bundles` null means only a plan stored by a release before plans recorded it (no key in the
+  stored JSON; also no stored plan at all): it is not checked, and the checkout reads keep its courier
+  (`AllocationPlan::sameBundlesAs()`; the rate checks still guard it). The web and app checkout reads drop a pick
+  whose bundles changed, and a pick for a cart no warehouse can ship now (no plan: a bundle relinked to a part out of
+  stock, say); `SaveBundle` never touches a cart (lock order; `BundleRelinkedAfterCourierPickTest`,
+  `BundleCardPaymentTest`). The pick list, the packing slip and the order page word contents alike, per bundle with
+  the total beside it (`BundleContentsText`: "2 × Case Clear (SET-19), total 4"); on the two papers a row taller
+  than a page runs onto the next one between components (`OrderDocumentPdf::row()`), never below the page's edge. The bundle
   migrations change one table each (`2026_12_30_000100`–`000300`); link the first bundle only once every worker of
   every copy runs this release (`docs/deployment.md` 7.D, also how to roll back) (`tests/Feature/Bundles/*`,
   `tests/Feature/Cpanel/Bundle*`, `StockLockOrderTest`, race replays `BundleLastGlassPostgresTest`,

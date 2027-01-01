@@ -163,6 +163,139 @@ final class BundleRelinkedAfterCourierPickTest extends TestCase
         $this->assertSame([9, 0], $this->own($this->glass));
     }
 
+    /**
+     * @return array<string, array{0: bool}>
+     */
+    public static function submits(): array
+    {
+        return ['with the version shown' => [true], 'from an app build that sends none' => [false]];
+    }
+
+    /**
+     * The buyer picked the courier for a privacy glass sold on its own;
+     * staff then make that SKU a bundle of three cases. The plan recorded
+     * that no line was a bundle: the order is refused, nothing is reserved,
+     * and the checkout asks for the courier again.
+     */
+    #[DataProvider('submits')]
+    public function test_a_sku_made_a_bundle_after_the_courier_pick_is_not_ordered(bool $versioned): void
+    {
+        $this->buyer();
+        $this->checkoutOf([[$this->privacy, 1]]);
+        $shown = $this->getJson('/api/v1/checkout')->assertOk()->json('data.checkout_revision');
+
+        $this->makeBundleOfThreeCases($this->privacy);
+        $rows = InventoryHistory::query()->count();
+
+        ($versioned ? $this->placeOrderFor($shown) : $this->placeOrder())->assertStatus(422)->assertJsonPath('message', self::CHANGED);
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame($rows, InventoryHistory::query()->count(), 'Nothing was reserved.');
+        $this->assertSame([10, 0], $this->own($this->case));
+
+        $this->assertNull($this->getJson('/api/v1/checkout')->assertOk()->json('data.shipping_option'), 'The app asks for the courier again.');
+    }
+
+    public function test_the_web_checkout_refuses_a_sku_made_a_bundle_after_the_courier_pick_and_asks_for_the_courier_again(): void
+    {
+        $this->pickCourierOnWeb($this->privacy, 30000);
+        $shown = $this->checkoutRevision();
+        $total = $this->checkoutTotal();
+
+        $this->makeBundleOfThreeCases($this->privacy);
+
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $shown, 'payment_method_id' => $this->transfer->id, 'expected_total' => $total])
+            ->assertSessionHasErrors(['order' => self::CHANGED]);
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame([10, 0], $this->own($this->case));
+
+        $this->get(route('shop.checkout.index'))->assertOk();
+        $this->assertNull(CartCheckout::query()->sole()->shipping_option, 'The page asks for the courier again.');
+    }
+
+    /**
+     * @return array<string, array{0: list<string>}>
+     */
+    public static function unchangedCarts(): array
+    {
+        return ['a SKU sold on its own' => [['glass']], 'a bundle' => [['bundle']], 'a bundle and a SKU sold on its own' => [['bundle', 'privacy']]];
+    }
+
+    /** @param  list<string>  $skus */
+    #[DataProvider('unchangedCarts')]
+    public function test_an_unchanged_checkout_is_ordered(array $skus): void
+    {
+        $this->buyer();
+        $this->checkoutOf(array_map(fn (string $sku): array => [$this->{$sku}, 1], $skus));
+
+        $this->placeOrderFor($this->getJson('/api/v1/checkout')->assertOk()->json('data.checkout_revision'))->assertCreated();
+        $this->assertSame(1, Order::query()->count());
+    }
+
+    /**
+     * A plan stored by a release before plans recorded their bundles says
+     * nothing about them. Nothing changed since: the courier stays, on the
+     * app and on web, and the order is placed.
+     */
+    public function test_the_app_keeps_the_courier_of_a_plan_stored_before_plans_recorded_bundles_and_orders_it(): void
+    {
+        $this->buyer();
+        $this->checkoutOf([[$this->bundle, 1]]);
+        $this->forgetThePlansBundles();
+
+        $checkout = $this->getJson('/api/v1/checkout')->assertOk();
+        $this->assertNotNull($checkout->json('data.shipping_option'), 'The app keeps the courier.');
+        $this->placeOrderFor($checkout->json('data.checkout_revision'))->assertCreated();
+        $this->assertSame([9, 0], $this->own($this->case));
+        $this->assertSame([9, 0], $this->own($this->glass));
+    }
+
+    public function test_the_web_checkout_keeps_the_courier_of_a_plan_stored_before_plans_recorded_bundles_and_orders_it(): void
+    {
+        $this->pickCourierOnWeb();
+        $this->forgetThePlansBundles();
+
+        $this->get(route('shop.checkout.index'))->assertOk();
+        $this->assertNotNull(CartCheckout::query()->sole()->shipping_option, 'The page keeps the courier.');
+        $this->post(route('shop.checkout.place-order'), ['checkout_revision' => $this->checkoutRevision(), 'payment_method_id' => $this->transfer->id, 'expected_total' => $this->checkoutTotal()])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(1, Order::query()->count());
+        $this->assertSame([9, 0], $this->own($this->glass));
+    }
+
+    /**
+     * A courier stored without a plan (a release before could not make one)
+     * is kept for a bundle as for a SKU sold on its own, on the app and on
+     * web: the order plans the cart as it is then.
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function skusStoredWithoutAPlan(): array
+    {
+        return ['a bundle' => ['bundle'], 'a SKU sold on its own' => ['privacy']];
+    }
+
+    #[DataProvider('skusStoredWithoutAPlan')]
+    public function test_a_courier_stored_without_a_plan_is_kept_for_a_bundle_as_for_any_sku(string $sku): void
+    {
+        $this->buyer();
+        $this->checkoutOf([[$this->{$sku}, 1]]);
+        CartCheckout::query()->sole()->forceFill(['allocation_plan' => null])->save();
+
+        $checkout = $this->getJson('/api/v1/checkout')->assertOk();
+        $this->assertNotNull($checkout->json('data.shipping_option'), 'The app keeps the courier.');
+        $this->placeOrderFor($checkout->json('data.checkout_revision'))->assertCreated();
+    }
+
+    #[DataProvider('skusStoredWithoutAPlan')]
+    public function test_the_web_checkout_keeps_a_courier_stored_without_a_plan_for_a_bundle_as_for_any_sku(string $sku): void
+    {
+        $this->pickCourierOnWeb($this->{$sku}, $sku === 'bundle' ? 70000 : 30000);
+        CartCheckout::query()->sole()->forceFill(['allocation_plan' => null])->save();
+
+        $this->get(route('shop.checkout.index'))->assertOk();
+        $this->assertNotNull(CartCheckout::query()->sole()->shipping_option, 'The page keeps the courier.');
+    }
+
     /** Staff swap the clear glass for another (a privacy glass): same price, other goods. */
     private function relink(?ProductVariant $glass = null): void
     {
@@ -172,15 +305,32 @@ final class BundleRelinkedAfterCourierPickTest extends TestCase
         ]);
     }
 
-    /** A signed-in web buyer with the bundle in the cart picks the courier. */
-    private function pickCourierOnWeb(): void
+    /** Staff make a SKU sold on its own a bundle of three cases. */
+    private function makeBundleOfThreeCases(ProductVariant $sku): void
     {
+        resolve(SaveBundle::class)->handle($sku, [['type' => 'variant', 'id' => $this->case->id, 'quantity' => 3]]);
+    }
+
+    /** The stored plan as a release before plans recorded their bundles wrote it. */
+    private function forgetThePlansBundles(): void
+    {
+        $stored = CartCheckout::query()->sole();
+        $plan = $stored->allocation_plan;
+        $this->assertIsString($plan['bundles'] ?? null);
+        unset($plan['bundles']);
+        $stored->forceFill(['allocation_plan' => $plan])->save();
+    }
+
+    /** A signed-in web buyer with the SKU (the bundle by default) in the cart picks the courier. */
+    private function pickCourierOnWeb(?ProductVariant $sku = null, int $price = 70000): void
+    {
+        $sku ??= $this->bundle;
         $this->withoutVite();
         $buyer = User::factory()->create();
         $cart = Cart::query()->create(['currency_code' => 'IDR', 'customer_id' => $buyer->id]);
         CartLine::query()->create([
-            'cart_id' => $cart->id, 'purchasable_type' => $this->bundle->getMorphClass(), 'purchasable_id' => $this->bundle->id,
-            'quantity' => 1, 'unit_price_amount' => 70000,
+            'cart_id' => $cart->id, 'purchasable_type' => $sku->getMorphClass(), 'purchasable_id' => $sku->id,
+            'quantity' => 1, 'unit_price_amount' => $price,
         ]);
         $this->actingAs($buyer, 'web')->withSession([
             config('shopper.cart.session.key', 'shopper_cart') => $cart->id,

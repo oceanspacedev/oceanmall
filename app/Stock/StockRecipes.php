@@ -86,13 +86,14 @@ final class StockRecipes
     }
 
     /**
-     * What each bundle among the recipes holds, as one value; null when none
+     * What each bundle among the recipes holds, as one value, also when none
      * is a bundle. A plan keeps it (AllocationPlan::$bundles): an order sees
-     * that a bundle was relinked after the buyer picked the courier.
+     * that a bundle was relinked, or a SKU made a bundle, after the buyer
+     * picked the courier.
      *
      * @param  array<string, StockRecipe>  $recipes
      */
-    public static function fingerprint(array $recipes): ?string
+    public static function fingerprint(array $recipes): string
     {
         $bundles = [];
 
@@ -100,10 +101,6 @@ final class StockRecipes
             if ($recipe->bundle) {
                 $bundles[$recipe->sku] = $recipe->units;
             }
-        }
-
-        if ($bundles === []) {
-            return null;
         }
 
         ksort($bundles, SORT_STRING);

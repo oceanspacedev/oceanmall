@@ -234,11 +234,13 @@ final class CreateOrder
                     $recipes = $this->holdStockRows($cart);
 
                     // The courier was picked for what each bundle held then
-                    // (the plan says it): one staff relinked since would ship
-                    // goods the buyer never confirmed. App builds that send no
-                    // checkout version and card returns still order the stored
-                    // checkout, except one whose bundle changed since. A plan
-                    // stored before plans recorded bundles says nothing.
+                    // (the plan says it, also that no line was one): a bundle
+                    // staff relinked since, or a SKU they made a bundle, would
+                    // ship goods the buyer never confirmed. App builds that
+                    // send no checkout version and card returns still order
+                    // the stored checkout, except one whose bundles changed
+                    // since. A plan stored before plans recorded bundles says
+                    // nothing.
                     abort_if(
                         $allocationPlan->bundles !== null && $allocationPlan->bundles !== StockRecipes::fingerprint($recipes),
                         422,

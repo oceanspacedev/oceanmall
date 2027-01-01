@@ -193,10 +193,11 @@ final class CheckoutController extends Controller
             // customer picks the courier again. So is a picked rate the
             // couriers now quote at another price (or no longer quote): the
             // page shows the quote, the order charges the picked rate. So is
-            // one picked for a bundle staff relinked since (place order
-            // refuses it: the buyer confirmed other goods), and one for a
-            // cart no warehouse can ship now (no plan: a bundle relinked to
-            // a part out of stock, say), as no pick is stored without one.
+            // one picked for a bundle staff relinked since, or for a SKU they
+            // made a bundle (place order refuses it: the buyer confirmed
+            // other goods), and one for a cart no warehouse can ship now (no
+            // plan: a bundle relinked to a part out of stock, say), as no
+            // pick is stored without one.
             $selectedRates = resolve(SelectedShipmentRates::class);
             if ($shippingOption && ! ($plan instanceof AllocationPlan
                 && $selectedRates->coverPlan($plan, $checkout) && $selectedRates->stillQuoted($plan, $checkout, $deliveryOptionsByShipment)

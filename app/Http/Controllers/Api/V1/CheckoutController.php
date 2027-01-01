@@ -47,6 +47,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use LogicException;
+use Shopper\Cart\Exceptions\InsufficientStockException;
 use Shopper\Cart\Models\Cart;
 use Shopper\Core\Models\Inventory;
 use Shopper\Core\Models\PaymentMethod;
@@ -96,9 +97,8 @@ final class CheckoutController extends Controller
         // Checkout sells in rupiah only (CheckoutCurrency): a cart in another
         // currency is quoted no courier and listed no payment method.
         $sellable = CheckoutCurrency::accepts($cart->currency_code);
-        $quoted = is_array($address) && $cart->lines->isNotEmpty() && $sellable;
-        if ($quoted) {
-            $quote = $this->quoteCart($cart, $address);
+        $quote = is_array($address) && $cart->lines->isNotEmpty() && $sellable ? $this->quoteCart($cart, $address) : null;
+        if ($quote !== null) {
             $rates = $quote['rates'];
             $ratesByShipment = $quote['by_shipment'];
             $quotePlan = $quote['plan'];
@@ -120,9 +120,10 @@ final class CheckoutController extends Controller
         // picked again, as on web checkout: the order charges the picked rate.
         // So is one picked for a bundle staff relinked since (or a SKU they
         // made a bundle), and one for a cart no warehouse can ship now (no
-        // plan).
+        // plan). A plan that could not be read (no quote: a query or a
+        // provider failed) says nothing about the cart: the courier stays.
         $selectedRates = resolve(SelectedShipmentRates::class);
-        if ($hasSelectedShipping && (! $sellable || ($quoted && ! ($quotePlan instanceof AllocationPlan
+        if ($hasSelectedShipping && (! $sellable || ($quote !== null && ! ($quotePlan instanceof AllocationPlan
             && $selectedRates->coverPlan($quotePlan, $state) && $selectedRates->stillQuoted($quotePlan, $state, $ratesByShipment)
             && $quotePlan->sameBundlesAs($state['allocation_plan'] ?? null))))) {
             unset($state['shipping_option'], $state['shipping_options_by_shipment'], $state['allocation_plan']);
@@ -302,7 +303,8 @@ final class CheckoutController extends Controller
             return response()->json(['message' => CheckoutCurrency::message()], 422);
         }
 
-        ['plan' => $plan, 'by_shipment' => $ratesByShipment, 'rates' => $rates] = $this->quoteCart($cart, $address);
+        ['plan' => $plan, 'by_shipment' => $ratesByShipment, 'rates' => $rates] = $this->quoteCart($cart, $address)
+            ?? ['plan' => null, 'by_shipment' => [], 'rates' => []];
 
         if (! $plan instanceof AllocationPlan) {
             return response()->json(['message' => 'Opsi pengiriman tidak tersedia.'], 422);
@@ -553,33 +555,27 @@ final class CheckoutController extends Controller
     }
 
     /**
-     * @param  array<string, mixed>  $method
-     */
-    /**
-     * @param  array<string, mixed>  $address
-     * @return list<array<string, mixed>>
-     */
-    private function ratesForCart(Cart $cart, array $address): array
-    {
-        return $this->quoteCart($cart, $address)['rates'];
-    }
-
-    /**
      * Quote every package of the cart's allocation plan. The app picks one
      * service for the whole cart, so the rows it is offered are the services
-     * every package can ship with, priced as the sum of the packages.
+     * every package can ship with, priced as the sum of the packages. No plan
+     * for a cart no warehouse can ship now; null when the plan could not be
+     * read for another reason (reported).
      *
      * @param  array<string, mixed>  $address
-     * @return array{plan: AllocationPlan|null, by_shipment: array<int, list<array<string, mixed>>>, rates: list<array<string, mixed>>}
+     * @return array{plan: AllocationPlan|null, by_shipment: array<int, list<array<string, mixed>>>, rates: list<array<string, mixed>>}|null
      */
-    private function quoteCart(Cart $cart, array $address): array
+    private function quoteCart(Cart $cart, array $address): ?array
     {
         resolve(ShippingQuoteContext::class)->restoreFailure(null);
 
         try {
             $plan = resolve(SuggestAllocation::class)->handle($cart, $address);
-        } catch (Throwable) {
+        } catch (InsufficientStockException) {
             return ['plan' => null, 'by_shipment' => [], 'rates' => []];
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
         }
 
         if ($plan->shipments === []) {

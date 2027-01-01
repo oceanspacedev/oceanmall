@@ -547,9 +547,12 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   ("Data checkout berubah..."), with or without `checkout_revision`, the confirm-first card return included (its
   card is paid back). `bundles` null means only a plan stored by a release before plans recorded it (no key in the
   stored JSON; also no stored plan at all): it is not checked, and the checkout reads keep its courier
-  (`AllocationPlan::sameBundlesAs()`; the rate checks still guard it). The web and app checkout reads drop a pick
-  whose bundles changed, and a pick for a cart no warehouse can ship now (no plan: a bundle relinked to a part out of
-  stock, say); `SaveBundle` never touches a cart (lock order; `BundleRelinkedAfterCourierPickTest`,
+  (`AllocationPlan::sameBundlesAs()`; the rate checks still guard it). The web and app checkout
+  reads drop a pick whose bundles changed, and a pick for a cart no warehouse can ship now (no plan:
+  `SuggestAllocation` threw `InsufficientStockException`, a bundle relinked to a part out of stock, say). Any other
+  failure to plan the cart (a query or a provider failing) says nothing about it: it is reported and the reads keep
+  the pick and the payment, so a confirm-first card is not paid back for a cart that did not change
+  (`PlanReadFailureTest`). `SaveBundle` never touches a cart (lock order; `BundleRelinkedAfterCourierPickTest`,
   `BundleCardPaymentTest`). The pick list, the packing slip and the order page word contents alike, per bundle with
   the total beside it (`BundleContentsText`: "2 × Case Clear (SET-19), total 4"); on the two papers a row taller
   than a page runs onto the next one between components (`OrderDocumentPdf::row()`), never below the page's edge,

@@ -178,7 +178,8 @@ final class CheckoutController extends Controller
 
             $packages = resolve(BuildShippingPackages::class)->handle($cart);
 
-            [$allocation, $deliveryOptionsByShipment, $plan] = $this->resolveAllocationAndRates($cart, $shippingAddress);
+            $resolved = $this->resolveAllocationAndRates($cart, $shippingAddress);
+            [$allocation, $deliveryOptionsByShipment, $plan] = $resolved ?? [null, [], null];
 
             if (count($deliveryOptionsByShipment) === 1) {
                 $deliveryOptions = reset($deliveryOptionsByShipment) ?: [];
@@ -197,9 +198,11 @@ final class CheckoutController extends Controller
             // made a bundle (place order refuses it: the buyer confirmed
             // other goods), and one for a cart no warehouse can ship now (no
             // plan: a bundle relinked to a part out of stock, say), as no
-            // pick is stored without one.
+            // pick is stored without one. A plan that could not be read (a
+            // query or a provider failed) says nothing about the cart: the
+            // courier and the payment stay.
             $selectedRates = resolve(SelectedShipmentRates::class);
-            if ($shippingOption && ! ($plan instanceof AllocationPlan
+            if ($shippingOption && $resolved !== null && ! ($plan instanceof AllocationPlan
                 && $selectedRates->coverPlan($plan, $checkout) && $selectedRates->stillQuoted($plan, $checkout, $deliveryOptionsByShipment)
                 && $plan->sameBundlesAs($checkout['allocation_plan'] ?? null))) {
                 ConfirmFirstAttempts::dropForm();
@@ -530,7 +533,9 @@ final class CheckoutController extends Controller
             $allocationPlan = resolve(SuggestAllocation::class)->handle($cart, $shippingAddress);
         } catch (InsufficientStockException) {
             return back()->withErrors([$field => __('Some items in your cart are no longer in stock. Please update your cart and try again.')]);
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            report($e);
+
             return back()->withErrors([$field => __('Unable to determine shipment allocation.')]);
         }
 
@@ -1321,17 +1326,23 @@ final class CheckoutController extends Controller
 
     /**
      * The cart's allocation plan for the address and each package's rates:
-     * [allocationArray, deliveryOptionsByShipment, plan].
+     * [allocationArray, deliveryOptionsByShipment, plan], without a plan for
+     * a cart no warehouse can ship now. Null when the plan could not be read
+     * for another reason (reported).
      *
      * @param  array<string, mixed>  $shippingAddress
-     * @return array{0: array<string, mixed>|null, 1: array<int|string, array<int, array<string, mixed>>>, 2: AllocationPlan|null}
+     * @return array{0: array<string, mixed>|null, 1: array<int|string, array<int, array<string, mixed>>>, 2: AllocationPlan|null}|null
      */
-    private function resolveAllocationAndRates(Cart $cart, array $shippingAddress): array
+    private function resolveAllocationAndRates(Cart $cart, array $shippingAddress): ?array
     {
         try {
             $plan = resolve(SuggestAllocation::class)->handle($cart, $shippingAddress);
-        } catch (Throwable) {
+        } catch (InsufficientStockException) {
             return [null, [], null];
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
         }
 
         $allocationArray = array_map(

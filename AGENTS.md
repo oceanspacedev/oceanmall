@@ -556,7 +556,10 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   (`PlanReadFailureTest`). The web page then shows the freight the stored confirmation carries
   (`CheckoutController::confirmation()` `shipping_total`, the split sum for a split cart) when its live
   courier options are empty, so the shown total and the `expected_total` it submits still include shipping
-  (`checkout.vue` `total`). `SaveBundle` never touches a cart (lock order; `BundleRelinkedAfterCourierPickTest`,
+  (`checkout.vue` `total`). The courier step's hint then tells the buyer to try again (web
+  `shippingRatesHint`, app `shipping_rates_failure.reason = unavailable`), not that stock cannot be
+  fulfilled, since a read that failed says nothing about stock and the courier stays; a real shortage
+  still reads `no_allocation` (`PlanReadFailureTest`). `SaveBundle` never touches a cart (lock order; `BundleRelinkedAfterCourierPickTest`,
   `BundleCardPaymentTest`). The pick list, the packing slip and the order page word contents alike, per bundle with
   the total beside it (`BundleContentsText`: "2 × Case Clear (SET-19), total 4"); on the two papers a row taller
   than a page runs onto the next one between components (`OrderDocumentPdf::row()`), never below the page's edge,

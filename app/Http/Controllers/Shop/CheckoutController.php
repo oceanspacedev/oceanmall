@@ -159,6 +159,11 @@ final class CheckoutController extends Controller
         $deliveryOptions = [];
         $allocation = null;
         $deliveryOptionsByShipment = [];
+        // True only when a read was attempted and failed for a reason that says
+        // nothing about the cart (a query or a provider), so the hint can tell
+        // the buyer to retry rather than blame stock. No read attempted stays
+        // false.
+        $planReadFailed = false;
 
         // Checkout sells in rupiah only (CheckoutCurrency): a cart in another
         // currency is offered no courier and no payment method, and loses
@@ -180,6 +185,7 @@ final class CheckoutController extends Controller
 
             $resolved = $this->resolveAllocationAndRates($cart, $shippingAddress);
             [$allocation, $deliveryOptionsByShipment, $plan] = $resolved ?? [null, [], null];
+            $planReadFailed = $resolved === null;
 
             if (count($deliveryOptionsByShipment) === 1) {
                 $deliveryOptions = reset($deliveryOptionsByShipment) ?: [];
@@ -312,6 +318,7 @@ final class CheckoutController extends Controller
                 $allocation,
                 $deliveryOptions,
                 $deliveryOptionsByShipment,
+                $planReadFailed,
             ) : CheckoutCurrency::message(),
             'couponCode' => $cart->coupon_code,
         ]);
@@ -354,12 +361,14 @@ final class CheckoutController extends Controller
      * @param  list<array<string, mixed>>|null  $allocation
      * @param  list<array<string, mixed>>  $deliveryOptions
      * @param  array<int|string, list<array<string, mixed>>>  $deliveryOptionsByShipment
+     * @param  bool  $planReadFailed  The plan could not be read (a query or provider failed), not a real shortage.
      */
     private function shippingRatesHint(
         ?array $shippingAddress,
         ?array $allocation,
         array $deliveryOptions,
         array $deliveryOptionsByShipment,
+        bool $planReadFailed,
     ): ?string {
         if ($shippingAddress === null) {
             return null;
@@ -386,6 +395,13 @@ final class CheckoutController extends Controller
         }
 
         if ($allocation === null || $allocation === []) {
+            // A plan that could not be read (a query or a provider failing)
+            // says nothing about stock, and the courier stays: tell the buyer
+            // to retry, not that the cart cannot be fulfilled.
+            if ($planReadFailed) {
+                return __('Gagal mengambil tarif ongkir (gangguan koneksi ke layanan pengiriman). Silakan muat ulang halaman atau coba lagi beberapa saat.');
+            }
+
             return __('Stok produk di keranjang tidak dapat dipenuhi oleh lokasi gudang toko saat ini.');
         }
 

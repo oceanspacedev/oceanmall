@@ -147,6 +147,7 @@ final class CheckoutController extends Controller
             $allocationPayload,
             $rates,
             $ratesByShipment,
+            $quote === null,
         ) : ['hint' => CheckoutCurrency::message(), 'failure' => ['reason' => 'checkout_currency', 'retry_at_wib' => null]];
 
         return response()->json([
@@ -635,6 +636,7 @@ final class CheckoutController extends Controller
      * @param  list<array<string, mixed>>|null  $allocation
      * @param  list<array<string, mixed>>  $rates
      * @param  array<int|string, list<array<string, mixed>>>  $ratesByShipment
+     * @param  bool  $planReadFailed  The plan could not be read (no quote: a query or provider failed), not a real shortage.
      * @return array{hint: ?string, failure: ?array{reason: string, retry_at_wib: ?string}}
      */
     private function shippingRatesFeedback(
@@ -643,6 +645,7 @@ final class CheckoutController extends Controller
         ?array $allocation,
         array $rates,
         array $ratesByShipment,
+        bool $planReadFailed,
     ): array {
         if ($address === null || $cartIsEmpty) {
             return ['hint' => null, 'failure' => null];
@@ -672,6 +675,16 @@ final class CheckoutController extends Controller
         }
 
         if ($allocation === null || $allocation === []) {
+            // A plan that could not be read (no quote: a query or a provider
+            // failing) says nothing about stock, and the courier stays: the app
+            // gets retry wording and UNAVAILABLE, not no_allocation.
+            if ($planReadFailed) {
+                return [
+                    'hint' => __('Gagal mengambil tarif ongkir (gangguan koneksi ke layanan pengiriman). Silakan muat ulang halaman atau coba lagi beberapa saat.'),
+                    'failure' => ['reason' => ShippingQuoteFailure::UNAVAILABLE, 'retry_at_wib' => null],
+                ];
+            }
+
             return [
                 'hint' => __('Stok produk di keranjang tidak dapat dipenuhi oleh lokasi gudang toko saat ini.'),
                 'failure' => ['reason' => 'no_allocation', 'retry_at_wib' => null],

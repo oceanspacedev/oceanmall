@@ -45,6 +45,10 @@ final class PlanReadFailureTest extends TestCase
 
     public const string FAILURE = 'SQLSTATE[HY000]: General error: the warehouse read timed out';
 
+    public const string RETRY_HINT = 'Gagal mengambil tarif ongkir (gangguan koneksi ke layanan pengiriman). Silakan muat ulang halaman atau coba lagi beberapa saat.';
+
+    public const string STOCK_HINT = 'Stok produk di keranjang tidak dapat dipenuhi oleh lokasi gudang toko saat ini.';
+
     private CardPayDriver $driver;
 
     private PaymentMethod $card;
@@ -110,6 +114,7 @@ final class PlanReadFailureTest extends TestCase
         $this->get(route('shop.checkout.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('paymentAction.driver', 'cardpay')
             ->where('selectedPaymentMethod', $this->card->id)
+            ->where('shippingRatesHint', self::RETRY_HINT)
             ->has('confirmation.shipping', 1));
 
         Exceptions::assertReported(static fn (RuntimeException $e): bool => $e->getMessage() === self::FAILURE);
@@ -135,7 +140,8 @@ final class PlanReadFailureTest extends TestCase
         Exceptions::fake();
 
         $this->charger->mutateStock($this->inventory->id, -10);
-        $this->get(route('shop.checkout.index'))->assertOk();
+        $this->get(route('shop.checkout.index'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('shippingRatesHint', self::STOCK_HINT));
 
         $this->assertNull(CartCheckout::query()->sole()->shipping_option, 'The page asks for the courier again.');
         Exceptions::assertNotReported(InsufficientStockException::class);
@@ -152,6 +158,8 @@ final class PlanReadFailureTest extends TestCase
 
         Exceptions::assertReported(static fn (RuntimeException $e): bool => $e->getMessage() === self::FAILURE);
         $this->assertNotNull($checkout->json('data.shipping_option'), 'The app keeps the courier.');
+        $this->assertSame('unavailable', $checkout->json('data.shipping_rates_failure.reason'));
+        $this->assertSame(self::RETRY_HINT, $checkout->json('data.shipping_rates_hint'));
         $this->assertNotNull(CartCheckout::query()->sole()->shipping_option);
         $this->assertSame($shown, $checkout->json('data.checkout_revision'));
 
@@ -172,6 +180,8 @@ final class PlanReadFailureTest extends TestCase
         $checkout = $this->getJson('/api/v1/checkout')->assertOk();
 
         $this->assertNull($checkout->json('data.shipping_option'), 'The app asks for the courier again.');
+        $this->assertSame('no_allocation', $checkout->json('data.shipping_rates_failure.reason'));
+        $this->assertSame(self::STOCK_HINT, $checkout->json('data.shipping_rates_hint'));
         $this->assertNull(CartCheckout::query()->sole()->shipping_option);
         Exceptions::assertNotReported(InsufficientStockException::class);
     }

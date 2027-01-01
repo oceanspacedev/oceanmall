@@ -8,6 +8,9 @@ use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Models\OrderShipment;
 use App\Models\Product;
 use App\Models\User;
+use App\Stock\StockLevels;
+use App\Stock\StockRecipe;
+use App\Stock\StockRecipes;
 use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia;
@@ -20,10 +23,14 @@ use Tests\TestCase;
 
 /**
  * The bundle's glass is a variant of its own listing, which staff hide or
- * schedule for later. The bundle then cannot be sold, as one whose glass was
- * deleted: nobody may buy, or read the name of, a product the store does not
- * show. Its glass is still a product, though: an order placed before gives it
- * back on a cancel or a return, and staff can move it.
+ * schedule for later (next week, or this afternoon). The bundle then cannot be
+ * sold, as one whose glass was deleted: nobody may buy, or read the name of, a
+ * product the store does not show. Its glass is still a product, though: an
+ * order placed before gives it back on a cancel or a return, and staff can
+ * move it.
+ *
+ * Each test runs at nine in the morning, so a part scheduled for three hours
+ * later is scheduled for later today.
  */
 final class BundleHiddenComponentTest extends TestCase
 {
@@ -36,6 +43,7 @@ final class BundleHiddenComponentTest extends TestCase
     {
         parent::setUp();
 
+        $this->travelTo(now()->addDay()->setTime(9, 0));
         $this->withoutVite();
         $this->glasses = Product::factory()->create([
             'name' => 'Glass Rahasia 18', 'slug' => 'glass-rahasia-18', 'type' => ProductType::Variant,
@@ -57,6 +65,7 @@ final class BundleHiddenComponentTest extends TestCase
         return [
             'hidden' => [static fn (Product $listing) => $listing->update(['is_visible' => false])],
             'not yet published' => [static fn (Product $listing) => $listing->update(['published_at' => now()->addWeek()])],
+            'scheduled for later today' => [static fn (Product $listing) => $listing->update(['published_at' => now()->addHours(3)])],
         ];
     }
 
@@ -105,11 +114,15 @@ final class BundleHiddenComponentTest extends TestCase
         $this->assertStringNotContainsString('Glass Rahasia 18', (string) $this->get('/shop/set-iphone-17')->assertOk()->getContent());
     }
 
-    public function test_an_order_placed_before_its_part_was_hidden_still_gives_the_part_back(): void
+    /**
+     * @param  Closure(Product): void  $unpublish
+     */
+    #[DataProvider('unpublished')]
+    public function test_an_order_placed_before_its_part_was_hidden_still_gives_the_part_back(Closure $unpublish): void
     {
         $order = $this->ordered([[$this->bundle, 2]]);
         $this->assertSame([8, 10], $this->own($this->glass));
-        $this->glasses->update(['is_visible' => false]);
+        $unpublish($this->glasses);
 
         $this->postJson("/api/v1/orders/{$order->number}/cancel")->assertOk();
 
@@ -118,10 +131,14 @@ final class BundleHiddenComponentTest extends TestCase
         $this->assertSame([10, 10], $this->own($this->case));
     }
 
-    public function test_a_return_of_an_order_placed_before_its_part_was_hidden_restocks_the_part(): void
+    /**
+     * @param  Closure(Product): void  $unpublish
+     */
+    #[DataProvider('unpublished')]
+    public function test_a_return_of_an_order_placed_before_its_part_was_hidden_restocks_the_part(Closure $unpublish): void
     {
         $order = $this->delivered($this->ordered([[$this->bundle, 2]]));
-        $this->glasses->update(['published_at' => now()->addWeek()]);
+        $unpublish($this->glasses);
 
         resolve(ProcessReturnRequest::class)->restock(
             $this->approvedReturn($order, [[$order->items()->sole(), 2]]),
@@ -132,16 +149,38 @@ final class BundleHiddenComponentTest extends TestCase
         $this->assertSame([10, 10], $this->own($this->case));
     }
 
-    public function test_staff_still_move_an_order_whose_part_was_hidden_since(): void
+    /**
+     * @param  Closure(Product): void  $unpublish
+     */
+    #[DataProvider('unpublished')]
+    public function test_staff_still_move_an_order_whose_part_was_hidden_since(Closure $unpublish): void
     {
         $order = $this->ordered([[$this->bundle, 2]]);
-        $this->glasses->update(['is_visible' => false]);
+        $unpublish($this->glasses);
 
         $this->staffMove()->handle($order, [$this->move($order, $this->bundle->id, 2)], User::factory()->create());
 
         $this->assertSame([10, 8], $this->own($this->glass), 'The two glasses now ship from Bandung.');
         $this->assertSame([10, 8], $this->own($this->case));
         $this->assertSame($this->bandung->id, (int) OrderShipment::query()->where('order_id', $order->id)->sole()->inventory_id);
+    }
+
+    /**
+     * @param  Closure(Product): void  $unpublish
+     */
+    #[DataProvider('unpublished')]
+    public function test_its_part_still_exists_but_is_no_part_a_buyer_can_be_sold(Closure $unpublish): void
+    {
+        $glass = StockRecipe::key($this->glass->getMorphClass(), $this->glass->id);
+        $bundle = StockRecipe::key($this->bundle->getMorphClass(), $this->bundle->id);
+        $recipes = StockRecipes::forModels([$this->bundle]);
+
+        $unpublish($this->glasses);
+
+        $this->assertSame([], StockLevels::sellable([$glass]));
+        $this->assertSame([$glass => true], StockLevels::existing([$glass]));
+        $this->assertSame([$bundle => true], StockLevels::incomplete($recipes));
+        $this->assertSame([$bundle => 0], StockLevels::totals($recipes));
     }
 
     private function webStock(): int

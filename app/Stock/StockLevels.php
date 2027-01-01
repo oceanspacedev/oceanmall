@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Stock;
 
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
@@ -164,10 +165,12 @@ final class StockLevels
 
     /**
      * The units a buyer can be sold inside a bundle: they exist (existing())
-     * and their product is published, as the storefront shows a product
-     * (Product::scopePublish()). A part staff hid or scheduled for later makes
-     * its bundle unsellable, as a deleted one does; it is still a product, so
-     * an order placed before moves its stock (existing(), StockMovements).
+     * and their product is published to the second, as Product::isPublished()
+     * and an order's line check read it (Shopper's scopePublish() compares
+     * the date only, so it sells a part scheduled for later today). A part
+     * staff hid or scheduled for later makes its bundle unsellable, as a
+     * deleted one does; it is still a product, so an order placed before
+     * moves its stock (existing(), StockMovements).
      *
      * @param  list<string>  $units  "type:id"
      * @return array<string, true>
@@ -207,9 +210,9 @@ final class StockLevels
             if ($trashed) {
                 $query->withoutGlobalScope(SoftDeletingScope::class);
             } elseif ($model instanceof ProductVariant) {
-                $query->whereHas('product', $published ? static fn ($product) => $product->scopes('publish') : null);
+                $query->whereHas('product', $published ? self::published(...) : null);
             } elseif ($published && $model instanceof Product) {
-                $query->scopes('publish');
+                self::published($query);
             }
 
             foreach ($query->whereKey(array_values($ids))->pluck($model->getKeyName()) as $id) {
@@ -218,5 +221,10 @@ final class StockLevels
         }
 
         return $found;
+    }
+
+    private static function published(Builder $product): void
+    {
+        $product->where('is_visible', true)->where('published_at', '<=', Carbon::now());
     }
 }

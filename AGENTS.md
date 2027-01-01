@@ -494,7 +494,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   product is trashed, which `SaveBundle` refuses as a component like a deleted one). A bundle with a component gone
   (`StockLevels::incomplete()`) is never sold without stock: the cart calls it short, courier pick and place order
   refuse it, product pages, lists and the API show it sold out. So does a component the store does not show (hidden or
-  not yet published: `StockLevels::sellable()`), named to buyers as "Barang yang tidak tersedia"; cancels, returns,
+  not yet published: `StockLevels::sellable()`, to the second as `Product::isPublished()` and the order's line check
+  read it, never Shopper's date-only `scopePublish()`, so a part scheduled for later today is not sold), named to
+  buyers as "Barang yang tidak tersedia"; cancels, returns,
   restocks and staff moves of orders already placed still move it (`StockPool::load(..., forSale: false)` for the move;
   `BundleHiddenComponentTest`). Read stock only through the
   model (`HasBundleStock` on Product and ProductVariant: `getStock()`, `stockInventory()`, `loadCurrentStock()`) or

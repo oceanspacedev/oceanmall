@@ -20,10 +20,10 @@ use Shopper\Core\Models\ProductVariant;
  * when sold on backorder). A bundle's stock in a warehouse is the bundles its
  * components there make up; its total is the sum of those per warehouse,
  * never what the components' totals would make up (a case in one warehouse
- * and its glass in another make no bundle). A component a buyer cannot be
- * sold counts 0: one that no longer exists (variants are deleted, products
- * trashed, with their variants), or whose product the store does not show
- * (sellable()).
+ * and its glass in another make no bundle). A bundle with a component a
+ * buyer cannot be sold is 0: one that no longer exists (variants are deleted,
+ * products trashed, with their variants), or whose product the store does not
+ * show (sellable()). That component's own stock is still its ledger sum.
  *
  * Inside a transaction, read only stock whose product and variant rows the
  * transaction holds (StockLock): the read then sees every committed movement

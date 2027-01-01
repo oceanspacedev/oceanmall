@@ -7,6 +7,7 @@ namespace Tests\Feature\Bundles;
 use App\Actions\Cpanel\ProcessReturnRequest;
 use App\Models\OrderShipment;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
 use App\Stock\StockLevels;
 use App\Stock\StockRecipe;
@@ -181,6 +182,28 @@ final class BundleHiddenComponentTest extends TestCase
         $this->assertSame([$glass => true], StockLevels::existing([$glass]));
         $this->assertSame([$bundle => true], StockLevels::incomplete($recipes));
         $this->assertSame([$bundle => 0], StockLevels::totals($recipes));
+    }
+
+    /**
+     * The glass is no part a buyer can be sold, but it is still 20 glasses
+     * (10 in each warehouse): read beside its bundle, as the product list and
+     * the Bundle page read them, it counts them all and the bundle none.
+     *
+     * @param  Closure(Product): void  $unpublish
+     */
+    #[DataProvider('unpublished')]
+    public function test_its_part_read_beside_the_bundle_keeps_its_own_stock(Closure $unpublish): void
+    {
+        $unpublish($this->glasses);
+
+        $skus = ProductVariant::query()->whereKey([$this->glass->id, $this->bundle->id])->get();
+        ProductVariant::loadCurrentStock($skus);
+        $total = [$skus->find($this->glass->id)->stock, $skus->find($this->bundle->id)->stock];
+        ProductVariant::loadStockForInventory($skus, $this->cirebon->id);
+        $cirebon = [$skus->find($this->glass->id)->stock, $skus->find($this->bundle->id)->stock];
+
+        $this->assertSame([[20, 0], [10, 0]], [$total, $cirebon]);
+        $this->assertSame([20, 0], [$this->glass->fresh()->stock, $this->bundle->fresh()->stock]);
     }
 
     private function webStock(): int

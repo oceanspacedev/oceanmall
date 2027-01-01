@@ -498,7 +498,9 @@ and `package.json` (`scripts`) — use those; only the non-obvious notes below a
   read it, never Shopper's date-only `scopePublish()`, so a part scheduled for later today is not sold), named to
   buyers as "Barang yang tidak tersedia"; cancels, returns,
   restocks and staff moves of orders already placed still move it (`StockPool::load(..., forSale: false)` for the move;
-  `BundleHiddenComponentTest`). Read stock only through the
+  `BundleHiddenComponentTest`). Either way the component keeps its own stock, also read in one batch with the bundle
+  (`StockPool::in()` reads the bundle as 0 by `incomplete()`, never by zeroing the component's units, which showed a
+  hidden part at 0 on the product list). Read stock only through the
   model (`HasBundleStock` on Product and ProductVariant: `getStock()`, `stockInventory()`, `loadCurrentStock()`) or
   `App\Stock\StockLevels` / `StockPool` (several SKUs, one recipe query plus one sums query per batch), never with a
   `SUM(quantity)` of a SKU's own history rows; a page or an order reads the recipes once, not per product or line

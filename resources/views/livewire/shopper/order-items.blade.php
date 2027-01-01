@@ -34,7 +34,7 @@
                         </p>
                         @if ($listed)
                             <div class="mt-1 flex gap-1 text-xs text-gray-500 dark:text-gray-400">
-                                <span class="shrink-0">Isi:</span>
+                                <span class="shrink-0">Isi per paket:</span>
                                 <ul class="min-w-0 break-words">
                                     @foreach ($contents[$item->id] as $component)
                                         <li>{{ $component }}</li>

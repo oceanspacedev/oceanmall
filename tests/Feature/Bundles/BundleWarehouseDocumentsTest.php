@@ -69,18 +69,18 @@ final class BundleWarehouseDocumentsTest extends TestCase
                 ['name' => 'Set iPhone 17 / Case Clear', 'sku' => 'SET-19', 'qty' => 5, 'orders' => ['ORD-BUNDLE', 'ORD-SINGLE']],
                 ['name' => 'Set iPhone 17 / TG Clear', 'sku' => 'SET-01', 'qty' => 2, 'orders' => ['ORD-BUNDLE']],
             ], 'bundles' => [
-                ['name' => 'Set iPhone 17 / Bundle Case + TG', 'sku' => 'SET-10', 'qty' => 2, 'contents' => ['2 × Case Clear (SET-19)', '1 × TG Clear (SET-01)'], 'orders' => ['ORD-BUNDLE']],
+                ['name' => 'Set iPhone 17 / Bundle Case + TG', 'sku' => 'SET-10', 'qty' => 2, 'contents' => ['2 × Case Clear (SET-19), total 4', '1 × TG Clear (SET-01), total 2'], 'orders' => ['ORD-BUNDLE']],
             ]],
         ], $this->pickList([$bundleOrder, $single])->viewData('warehouses'));
 
         $this->pickList([$bundleOrder, $single])
             ->assertSeeInOrder(['SET-19', 'Set iPhone 17 / Case Clear', '5', 'ORD-BUNDLE, ORD-SINGLE'])
-            ->assertSeeInOrder(['Rakit paket', 'SET-10', 'Set iPhone 17 / Bundle Case + TG', '2 × Case Clear (SET-19)', '1 × TG Clear (SET-01)', '2', 'ORD-BUNDLE']);
+            ->assertSeeInOrder(['Rakit paket', 'SET-10', 'Set iPhone 17 / Bundle Case + TG', '2 × Case Clear (SET-19), total 4', '1 × TG Clear (SET-01), total 2', '2', 'ORD-BUNDLE']);
 
         $pdf = $this->pickList([$bundleOrder, $single], download: true)->assertHeader('Content-Type', 'application/pdf')->getContent();
         $this->assertStringContainsString('(Set iPhone 17 / Case Clear)', $pdf);
         $this->assertStringContainsString('(Rakit paket)', $pdf);
-        $this->assertStringContainsString("(2 \xD7 Case Clear \\(SET-19\\))", $pdf);
+        $this->assertStringContainsString("(2 \xD7 Case Clear \\(SET-19\\), total 4)", $pdf);
     }
 
     public function test_two_warehouses_pick_and_assemble_apart(): void
@@ -126,7 +126,7 @@ final class BundleWarehouseDocumentsTest extends TestCase
         $this->actingAs($this->admin)
             ->get(route('shopper.orders.warehouse.packing-slip', $order))
             ->assertOk()
-            ->assertDontSee('Isi:');
+            ->assertDontSee('Isi per paket');
     }
 
     public function test_a_sku_that_shares_another_skus_stock_is_picked_under_that_sku_without_assembly(): void
@@ -178,7 +178,7 @@ final class BundleWarehouseDocumentsTest extends TestCase
         );
     }
 
-    public function test_the_packing_slip_lists_a_bundle_lines_contents_times_its_units(): void
+    public function test_the_packing_slip_lists_a_bundle_lines_contents_per_bundle_and_in_total(): void
     {
         $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
         $order = $this->order('ORD-SLIP');
@@ -188,15 +188,46 @@ final class BundleWarehouseDocumentsTest extends TestCase
         $this->actingAs($this->admin)
             ->get(route('shopper.orders.warehouse.packing-slip', $order))
             ->assertOk()
-            ->assertSeeInOrder(['Set iPhone 17 / Bundle Case + TG', 'Isi:', '4 × Case Clear (SET-19)', '2 × TG Clear (SET-01)', 'SET-10', 'Set iPhone 17 / TG Clear', 'SET-01']);
+            ->assertSeeInOrder(['Set iPhone 17 / Bundle Case + TG', 'Isi per paket:', '2 × Case Clear (SET-19), total 4', '1 × TG Clear (SET-01), total 2', 'SET-10', 'Set iPhone 17 / TG Clear', 'SET-01']);
 
         $pdf = $this->actingAs($this->admin)
             ->get(route('shopper.orders.warehouse.packing-slip', ['order' => $order, 'download' => 1]))
             ->assertOk()
             ->getContent();
-        $this->assertSame(1, substr_count($pdf, '(Isi:)'));
-        $this->assertStringContainsString("(4 \xD7 Case Clear \\(SET-19\\))", $pdf);
-        $this->assertStringContainsString("(2 \xD7 TG Clear \\(SET-01\\))", $pdf);
+        $this->assertSame(1, substr_count($pdf, '(Isi per paket:)'));
+        $this->assertStringContainsString("(2 \xD7 Case Clear \\(SET-19\\), total 4)", $pdf);
+        $this->assertStringContainsString("(1 \xD7 TG Clear \\(SET-01\\), total 2)", $pdf);
+    }
+
+    /**
+     * The picker assembles what the pick list says, the packer checks it
+     * against the slip: both read per bundle, with the total beside it, so
+     * neither paper can be taken for the other's number.
+     */
+    public function test_the_pick_list_and_the_packing_slip_give_the_same_numbers_per_bundle_and_in_total(): void
+    {
+        $jakarta = Inventory::factory()->create(['name' => 'Gudang Jakarta', 'code' => 'JKT']);
+        $order = $this->order('ORD-SAME');
+        $item = $this->bundleLine($order, 2);
+        $this->parcel($order, $jakarta, [[$item, 2]]);
+        $lines = ['2 × Case Clear (SET-19), total 4', '1 × TG Clear (SET-01), total 2'];
+
+        $pickList = $this->pickList([$order]);
+        $slip = $this->packingSlip($order);
+
+        $this->assertSame($lines, $pickList->viewData('warehouses')[0]['bundles'][0]['contents']);
+        $this->assertSame($lines, $slip->viewData('contents')[$item->id]);
+        $pickList->assertSeeInOrder(['Rakit paket', 'per paket', 'Rakit', 'SET-10', 'Set iPhone 17 / Bundle Case + TG', ...$lines, '2', 'ORD-SAME']);
+        $slip->assertSeeInOrder(['Set iPhone 17 / Bundle Case + TG', 'Isi per paket:', ...$lines, 'SET-10', '2']);
+
+        foreach ([$this->pickList([$order], download: true), $this->packingSlip($order, download: true)] as $download) {
+            $pdf = (string) $download->getContent();
+            $this->assertMatchesRegularExpression('/\((Paket dan isi|Isi) per paket:?\)/', $pdf);
+
+            foreach ($lines as $line) {
+                $this->assertStringContainsString('('.str_replace(['(', ')', '×'], ['\\(', '\\)', "\xD7"], $line).')', $pdf);
+            }
+        }
     }
 
     public function test_the_order_page_lists_a_bundle_lines_contents(): void
@@ -208,9 +239,9 @@ final class BundleWarehouseDocumentsTest extends TestCase
         $page = $this->actingAs($this->admin)
             ->get(route('shopper.orders.detail', $order))
             ->assertOk()
-            ->assertSeeInOrder(['Set iPhone 17 / Bundle Case + TG', 'Isi:', '6 × Case Clear (SET-19)', '3 × TG Clear (SET-01)', 'Set iPhone 17 / TG Clear']);
+            ->assertSeeInOrder(['Set iPhone 17 / Bundle Case + TG', 'Isi per paket:', '2 × Case Clear (SET-19), total 6', '1 × TG Clear (SET-01), total 3', 'Set iPhone 17 / TG Clear']);
 
-        $this->assertSame(1, substr_count((string) $page->getContent(), 'Isi:'));
+        $this->assertSame(1, substr_count((string) $page->getContent(), 'Isi per paket:'));
     }
 
     /** @param  iterable<Order>  $orders */
@@ -221,6 +252,13 @@ final class BundleWarehouseDocumentsTest extends TestCase
                 'orders' => collect($orders)->pluck('id')->implode(','),
                 'download' => $download ? 1 : null,
             ])))
+            ->assertOk();
+    }
+
+    private function packingSlip(Order $order, bool $download = false): TestResponse
+    {
+        return $this->actingAs($this->admin)
+            ->get(route('shopper.orders.warehouse.packing-slip', array_filter(['order' => $order, 'download' => $download ? 1 : null])))
             ->assertOk();
     }
 

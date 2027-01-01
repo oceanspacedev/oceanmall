@@ -151,10 +151,10 @@ final class BundleDeletedSkuTest extends TestCase
         $this->assertSame(['1 × Case Clear (SET-19)', '2 × Tempered Glass (SET-27)'], $warehouses[0]['bundles'][0]['contents']);
         $this->actingAs($admin, 'web')->get(route('shopper.orders.warehouse.packing-slip', $order))
             ->assertOk()
-            ->assertSeeInOrder(['Isi:', '1 × Case Clear (SET-19)', '2 × Tempered Glass (SET-27)']);
+            ->assertSeeInOrder(['Isi per paket:', '1 × Case Clear (SET-19)', '2 × Tempered Glass (SET-27)']);
         $this->actingAs($admin, 'web')->get(route('shopper.orders.detail', $order))
             ->assertOk()
-            ->assertSeeInOrder(['Isi:', '1 × Case Clear (SET-19)', '2 × Tempered Glass (SET-27)']);
+            ->assertSeeInOrder(['Isi per paket:', '1 × Case Clear (SET-19)', '2 × Tempered Glass (SET-27)']);
 
         $this->actingAs($customer)->get(route('account.orders.show', $order))
             ->assertOk()

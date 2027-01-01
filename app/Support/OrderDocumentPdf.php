@@ -419,7 +419,7 @@ final class OrderDocumentPdf
 
     /**
      * @param  list<array<string, mixed>>  $shipments
-     * @param  array<int, list<string>>  $contents  order item id => what a bundle line holds, per component
+     * @param  array<int, list<string>>  $contents  order item id => what a bundle line holds, per component: per bundle and in total (BundleContentsText)
      */
     public static function packingSlip(Order $order, array $shipments = [], array $contents = []): string
     {
@@ -481,7 +481,8 @@ final class OrderDocumentPdf
                 array_push($contentLines, ...$pdf->wrapText($component, $colItem - 10.0 - $contentIndent, 8.5));
             }
             $skuLines = $pdf->wrapText((string) ($item->sku ?: '-'), $colSku - 8.0, 9.0);
-            $rowH = (max(count($nameLines), count($skuLines), 1) * 12.0) + (count($contentLines) * 11.0) + 8.0;
+            // The label stands on a line of its own above the contents: "Isi per paket:" is wider than the indent.
+            $rowH = (max(count($nameLines), count($skuLines), 1) * 12.0) + (($contentLines === [] ? 0 : count($contentLines) + 1) * 11.0) + 8.0;
 
             if ($y + $rowH > SimplePdfWriter::A4_HEIGHT - 40.0) {
                 $pdf->addPage(SimplePdfWriter::A4_WIDTH, SimplePdfWriter::A4_HEIGHT);
@@ -495,10 +496,10 @@ final class OrderDocumentPdf
             }
             $contentTop = $y + 5.5 + (count($nameLines) * 12.0);
             if ($contentLines !== []) {
-                $pdf->text($x, $contentTop, 'Isi:', 8.5);
+                $pdf->text($x, $contentTop, 'Isi per paket:', 8.5);
             }
             foreach ($contentLines as $i => $line) {
-                $pdf->text($x + $contentIndent, $contentTop + ($i * 11.0), $line, 8.5);
+                $pdf->text($x + $contentIndent, $contentTop + (($i + 1) * 11.0), $line, 8.5);
             }
             $x += $colItem;
             foreach ($skuLines as $i => $line) {
